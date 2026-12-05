@@ -16,12 +16,14 @@ package struct ReplySummaryInk {
     package let background: NSColor
     /// The dot for an unread reply or mention, as appropriate.
     package let dot: NSColor
+    /// Whether the last reply shows at rest too, or only while the bar is hovered.
+    package let lastAtRest: Bool
 
     /// Shapes the caller's localized labels with the same ink used to measure and draw their three lanes.
     package init(
         labels: (count: String, last: String, cue: String), type: (count: NSFont, last: NSFont, cue: NSFont),
         countColour: NSColor, secondary: NSColor, chevron: NSImage?, edge: NSColor, background: NSColor, dot: NSColor,
-        rightToLeft: Bool = false
+        rightToLeft: Bool = false, lastAtRest: Bool = true
     ) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
@@ -33,6 +35,7 @@ package struct ReplySummaryInk {
         self.edge = edge
         self.background = background
         self.dot = dot
+        self.lastAtRest = lastAtRest
     }
 }
 
@@ -61,7 +64,7 @@ private enum ReplySummaryFace {
             if let last = layout.lastReplyOnHover {
                 ink.last.draw(with: last, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
             }
-        } else if let last = layout.lastReply {
+        } else if ink.lastAtRest, let last = layout.lastReply {
             ink.last.draw(at: last.origin)
         }
         if let rule = layout.rule {

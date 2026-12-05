@@ -140,6 +140,40 @@ struct RepliesBarHoverTests {
         #expect(Self.changed(from: unhovered, to: after, in: barInRoot.insetBy(dx: -12, dy: -12)) == nil, "unhovered, the bar draws as before")
     }
 
+    /// As Slack's bar: at rest the count stands alone, no last reply after it; hovered, the last reply follows the count
+    /// and the bar's trailing end holds the › alone, no words before it, with only the hover fill between them.
+    @Test func theLastReplyShowsOnlyWhileTheBarIsHovered() throws {
+        // Arrange
+        let host = NSView(frame: CGRect(x: 0, y: 0, width: 440, height: 40))
+        host.appearance = NSAppearance(named: .darkAqua)
+        let bar = RepliesBarView()
+        bar.frame = CGRect(x: 10, y: 8, width: 400, height: 24)
+        host.addSubview(bar)
+        bar.show(replies: .exact(1), summary: RepliesSummary(repliers: [], day: "Oct 28", time: "9:46 AM"))
+        bar.layoutSubtreeIfNeeded()
+        /// The x of every half point column across the bar's middle that differs from the colour at `empty`, in `grid`.
+        func inked(_ grid: PixelGrid, empty: CGPoint) -> [CGFloat] {
+            let fill = grid.colour(atPoint: empty)
+            return stride(from: bar.frame.minX, to: bar.frame.maxX - 1, by: 0.5).filter { x in
+                stride(from: bar.frame.minY + 6, to: bar.frame.maxY - 6, by: 0.5).contains { grid.colour(atPoint: CGPoint(x: x, y: $0)) != fill }
+            }
+        }
+        let empty = CGPoint(x: bar.frame.minX + 320, y: bar.frame.midY)
+
+        // Act
+        let rest = inked(try PixelGrid(GalleryRenderer.bitmap(of: host)), empty: empty)
+        bar.setHovered(true)
+        let hovered = inked(try PixelGrid(GalleryRenderer.bitmap(of: host)), empty: empty)
+
+        // Assert
+        let countEnd = try #require(rest.last)
+        let words = hovered.filter { $0 > countEnd + 4 && $0 < bar.frame.maxX - 30 }
+        let arrow = hovered.filter { $0 >= bar.frame.maxX - 30 }
+        #expect(countEnd < bar.frame.minX + 60, "at rest the bar draws to \(countEnd), past its count")
+        #expect(!words.isEmpty && (words.last ?? 0) < bar.frame.minX + 310, "hovered, the last reply spans \(words.first ?? 0) to \(words.last ?? 0)")
+        #expect(!arrow.isEmpty && (arrow.last ?? 0) - (arrow.first ?? 0) <= 8, "hovered, the trailing end draws \(arrow)")
+    }
+
     /// A reply in the thread of `$root` from `sender`.
     static func threadReply(_ id: String, from sender: UserId, body: String, at timestamp: Int64) -> ListsMessage {
         ListsMessage(

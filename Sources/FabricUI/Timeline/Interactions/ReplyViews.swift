@@ -167,9 +167,10 @@ package final class ReplyQuoteView: NSView {
 }
 
 /// The replies bar under a thread root (DESIGN.md C53, Slack's thread summary, `threads/017`): up to three 24 pt repliers
-/// 4 pt apart at the text column, 8 pt on the count in 13 pt Bold `link` and 8 pt on "Last reply today at 9:46 AM" (or the
-/// reply's age) in 13 pt `metaText`, all one button that opens the thread card.
-/// The hover fill extends around the content with a `hairline` edge and "View thread ›" at its trailing end.
+/// 4 pt apart at the text column and 8 pt on the count in 13 pt Bold `link`, all one button that opens the thread card.
+/// Hovered, as Slack's bar, it shows "Last reply today at 9:46 AM" (or the reply's age) in 13 pt `metaText` 8 pt after the
+/// count and a › at its trailing end, in a fill that extends around the content with a `hairline` edge; at rest the count
+/// stands alone. VoiceOver reads the last reply either way.
 package final class RepliesBarView: NSView, PointerFollowing {
     /// Where a click goes.
     package var onActivate: () -> Void = {}
@@ -304,12 +305,13 @@ package final class RepliesBarView: NSView, PointerFollowing {
         let countRole: ColourRole = style == .divider ? .metaText : (unread.count > 0 ? .bodyText : .link)
         let meta = FabricColor.color(.metaText)
         let chevron = FabricSymbol.image(SymbolUse(rightToLeft ? .chevronLeft : .chevronRight, ReplySummaryLayout.cueChevronSide))
+        // Slack's bar names no action on hover: the › alone says the bar opens the thread.
         return ReplySummaryInk(
-            labels: (countText, lastReplyText, L10n.actionsViewThread()),
+            labels: (countText, lastReplyText, ""),
             type: (countFont, FabricFont.font(.lastReply), FabricFont.font(.viewThread)),
             countColour: FabricColor.color(countRole), secondary: meta, chevron: chevron.map { InteractionInk.tinted($0, meta) },
             edge: FabricColor.color(.hairline), background: FabricColor.color(.cardBackground),
-            dot: FabricColor.color(unread.mentions ? .newLine : .link), rightToLeft: rightToLeft)
+            dot: FabricColor.color(unread.mentions ? .newLine : .link), rightToLeft: rightToLeft, lastAtRest: false)
     }
 
     /// Shows or hides the hover state.
