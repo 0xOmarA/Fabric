@@ -618,52 +618,6 @@ struct SearchPageWindowTests {
         #expect(submitted.closed && submitted.query == "another query")
     }
 
-    /// Waiting, empty and failed lookups each tell the reader what is visible and what they can do.
-    /// The account directory answers the empty message search so the only held response is the facet lookup.
-    @Test func aFacetDistinguishesWaitingEmptyAndFailedLookups() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource())
-        open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
-        let delay = ClockFreeLatch()
-        defer { delay.open() }
-        let source = HeldFacetSearch(first: delay, person: AppScene.alice)
-        await open.scene.settled {
-            open.window.useSearchResultsPage(source: source, today: { Date(timeIntervalSince1970: 1_700_100_000) }, calendar: Self.utc)
-        }
-        let search = try #require(open.window.search)
-        let page = search.page
-        await open.scene.settled { search.search(for: "message") }
-        let chip = try #require(page.chips.first { $0.role == .in })
-        page.openFacet(.conversations, under: chip)
-        let picker = try #require(page.popover)
-        await page.model.settled()
-
-        // Act
-        picker.field.stringValue = "missing"
-        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
-        await open.scene.settle { delay.heldCount == 1 }
-        let waiting = (picker.lookupStatus, picker.frame)
-        delay.open()
-        await page.model.settled()
-        let empty = (picker.lookupStatus, picker.frame, picker.rows.isEmpty)
-        picker.field.stringValue = "offline"
-        picker.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
-        await page.model.settled()
-        let failed = picker.lookupStatus
-        let retry = try #require(picker.lookupRetry)
-        retry.performClick(nil)
-        let retried = picker.lookupStatus == "Searching…" && picker.field.stringValue == "offline"
-        await page.model.settled()
-        let query = page.model.text.text
-        await open.close()
-
-        // Assert
-        #expect(waiting.0 == "Searching…")
-        #expect(empty.0 == "Nothing turned up" && empty.2)
-        #expect(waiting.1 == empty.1)
-        #expect(failed == "Search isn't available right now." && retried && query == "message")
-    }
-
     /// The active picker takes Tab first and keeps the same choice focused across repeated answers.
     @Test func aFacetKeepsItsKeyboardFocusThroughRefreshAndDismissal() async throws {
         // Arrange

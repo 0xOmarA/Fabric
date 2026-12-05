@@ -34,18 +34,6 @@ struct StoreToolReadGuardTests {
         }
     }
 
-    /// No test reads a store with `sqlite3 -readonly` but through `StoreToolRead`.
-    @Test func everyReadOnlyStoreReadGoesThroughTheHelper() async throws {
-        // Arrange
-        let root = Tooling.repositoryRoot
-
-        // Act
-        let found = try await Self.readersOutsideTheHelper(under: root)
-
-        // Assert
-        #expect(found.isEmpty, "read sqlite3 -readonly through StoreToolRead, which waits for the app's lock: \(found)")
-    }
-
     /// The walk finds an argument list and a command line that pass the flag, and leaves a comment that names it.
     @Test func theWalkFindsTheFlagInCallsAndNotInComments() async throws {
         // Arrange

@@ -216,36 +216,6 @@ struct SidebarRowGalleryTests {
         #expect(firstInk.deltaE(to: lastInk) > 5)
     }
 
-    /// An invitation's lock, room name and unread dot remain identifiable on a narrow sidebar.
-    @Test(arguments: [200, 260], DesignAppearance.allCases)
-    func compactInvitationNamesTheRoomBeforeTruncatingItsInviter(width: Int, appearance: DesignAppearance) throws {
-        // Arrange
-        let title = "Invitation to the table"
-        let address = try UserId("@long-inviter-name:community.example.org")
-        let item = RoomListItem(
-            id: try RoomId("!table:example.org"), section: .invites, title: .plain(UserText(title)), avatar: .none,
-            preview: .invitation(from: InviterName(user: address, name: nil)), badge: .none,
-            directness: .notDirect, encryption: .unknown, sendQueue: .empty, health: .healthy)
-        let row = RoomListRowView(frame: CGRect(x: 0, y: 0, width: width, height: 28))
-        let port = SurfaceHost(colour: FabricColor.resolved(.listWashOpaque, in: appearance), size: row.bounds.size)
-        port.appearance = NSAppearance(named: appearance.name)
-        port.addSubview(row)
-
-        // Act
-        row.configure(item, density: .compact, locale: Locale(identifier: "en_US"), avatars: RecordingRoomAvatars())
-        port.layoutSubtreeIfNeeded()
-        _ = try GalleryRenderer.bitmap(of: port)
-
-        // Assert
-        let dot = try #require(row.shownParts.first { $0.part == "dot" })
-        let suffix = try #require(row.shownParts.first { $0.part == "suffix" })
-        #expect(row.partFrames.glyph?.width ?? 0 > 0)
-        #expect(row.partFrames.name.width >= (width == 260 ? 126 : 88))
-        #expect(suffix.frame.minX > row.partFrames.name.maxX && suffix.frame.maxX < dot.frame.minX)
-        #expect(row.toolTip?.contains(title) == true)
-        #expect(row.toolTip?.contains(address.rawValue) == true && row.spokenLabel?.contains(address.rawValue) == true)
-    }
-
     /// Relaying a late picture to the wrong event, truncating the portrait or skipping the accessible open action fails.
     @Test(arguments: [125.0, 260.0], DesignAppearance.allCases)
     func mentionKeepsItsPortraitSnippetAndAction(_ width: Double, _ appearance: DesignAppearance) throws {

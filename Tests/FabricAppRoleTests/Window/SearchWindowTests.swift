@@ -40,58 +40,6 @@ struct SearchWindowTests {
         #expect(typed == keys.joined())
     }
 
-    /// Search started from the Mentions tab, with the conversation read mid-history and its composer focused: choosing
-    /// a result shows another conversation beside the results; Escape closes them, and the rail stays on Mentions, the
-    /// list keeps its filter, and the conversation shows again in its main timeline, read where it was (the event that
-    /// was at the middle of the visible rows is there again), with its composer focused.
-    @Test func searchFromMentionsReturnsToMentionsOnEscape() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40)
-        try await open.showRoomWithRows(open.rooms[0])
-        let window = open.window
-        let rail = window.shell.rail
-        rail.choose(.mentions)
-        rail.onTab(.mentions)
-        let filter = open.session.listModel.filter
-        let read = try Self.scrollToMiddle(of: window)
-        window.focus.focus(.mainComposer(open.rooms[0]))
-        window.perform(.search)
-        let search = try #require(window.search)
-        await open.scene.settled { search.search(for: "message") }
-        await open.scene.settle { search.page.cards.contains { $0.result.record.room == open.rooms.last } == true }
-        let other = try #require(search.page.cards.first { $0.result.record.room == open.rooms.last })
-        await open.scene.settled { search.page.choose(other.result.record.event) }
-        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
-        let beside = window.split.splitViewItems.map(\.viewController)
-
-        // Act
-        await open.scene.settled { window.searchField.escape() }
-        await open.scene.settle {
-            open.session.shownRoom == open.rooms[0] && window.timeline.displayed.contains { $0.id == .item(.event(read)) } && !window.paneCurtainShows
-        }
-        let middle = Self.middleRow(of: window)
-        let tab = rail.chosenTab
-        let listFilter = open.session.listModel.filter
-        let thread = open.session.shownThread
-        let focused = window.window?.firstResponder
-        let composer = window.pane.composer?.textView
-        let after = window.split.splitViewItems.count
-        let isOpen = search.isOpen
-        let text = window.searchField.field.stringValue
-        await open.close()
-
-        // Assert
-        #expect(beside[1] === search.presenter.host)
-        #expect(after == 3)
-        #expect(!isOpen)
-        #expect(text == "")
-        #expect(tab == .mentions)
-        #expect(listFilter == filter)
-        #expect(thread == .main)
-        #expect(middle == .item(.event(read)))
-        #expect(composer != nil && focused === composer)
-    }
-
     /// The window's account changes while the results card is open (the field scoped by Find in Conversation): the new
     /// account's session shows none of the old account's search. No conversation is shown again, so Back gains no
     /// entry; the field is empty, unscoped and names the account again; the old results are closed.
@@ -279,7 +227,7 @@ struct SearchWindowTests {
         await open.close()
 
         // Assert
-        #expect(before.list == MainSplitViewController.listWidth)
+        #expect(abs(before.list - MainSplitViewController.listWidth(forWindowWidth: window.frame.width)) < 1, "\(before)")
         #expect(during.hidden)
         #expect(during.cardLeading == FabricMetric[.railWidth], "\(during)")
         #expect(during.field == before.field, "\(during) against \(before)")

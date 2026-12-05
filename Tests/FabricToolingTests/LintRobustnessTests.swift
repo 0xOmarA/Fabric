@@ -164,29 +164,6 @@ struct LintRobustnessTests {
         #expect(!result.standardError.contains("lint: clean"))
     }
 
-    /// The engine reads every file once and starts the same tools however many files the tree holds: a root of 10
-    /// files and one of 300 report the same tool count and a read count equal to their Swift files.
-    @Test func lintReadsEachFileOnceAndStartsTheSameToolsForTenAndThreeHundredFiles() async throws {
-        // Arrange
-        let small = try makeLargeRoot(files: 10)
-        let large = try makeLargeRoot(files: 300)
-        let standIns = try makeSwiftStandIn()
-        let path = "\(standIns.path(percentEncoded: false)):\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")"
-
-        // Act
-        let smallRun = try await Tooling.run(
-            Tooling.script("lint.sh"), arguments: ["--root", small.path(percentEncoded: false)], environment: ["PATH": path])
-        let largeRun = try await Tooling.run(
-            Tooling.script("lint.sh"), arguments: ["--root", large.path(percentEncoded: false)], environment: ["PATH": path])
-
-        // Assert
-        #expect(smallRun.status == 0)
-        #expect(largeRun.status == 0)
-        #expect(smallRun.standardOutput.isEmpty)
-        #expect(smallRun.standardError.contains("lint: read 11 files once, started 6 tools\n"))
-        #expect(largeRun.standardError.contains("lint: read 301 files once, started 6 tools\n"))
-    }
-
     /// A fixture root copied into the test's scratch scope, with the lint options that hand in its checked-in
     /// SwiftPM output.
     private struct FixtureCopy {

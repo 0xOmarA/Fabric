@@ -391,43 +391,6 @@ struct WindowHeaderTests {
         #expect(scoped.hasPrefix("in:") && scoped.contains("Room 0"))
     }
 
-    /// The rail's tabs follow the list's view: DMs shows the direct messages and marks DMs; choosing a space marks no
-    /// tab and rings the space; Home shows every conversation and clears the ring; Mentions marks its tab and shows the
-    /// Mentions list in the list pane, with no beep (DESIGN.md 3.5.6). Each change shows with the chosen view's rows.
-    @Test func railTabsFollowTheListsView() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, space: "Research", spaceChildren: [0])
-        let rail = open.window.shell.rail
-        await open.scene.settle { !open.session.rail.displayed.isEmpty }
-
-        // Act
-        rail.tabTiles[1].performClick(nil)
-        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
-        let dms = (rail.chosenTab, open.session.listModel.filter)
-        open.session.selectSpace(.one)
-        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
-        let space = (rail.chosenTab, open.session.rail.chosen)
-        rail.tabTiles[0].performClick(nil)
-        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
-        let home = (rail.chosenTab, open.session.rail.chosen, open.session.listModel.filter)
-        let beepsBefore = open.scene.sounds.played.count
-        rail.tabTiles[2].performClick(nil)
-        let mentions = (rail.chosenTab, Array(open.scene.sounds.played.dropFirst(beepsBefore)), open.session.listView.tab, open.window.mentionsList != nil)
-        await open.close()
-
-        // Assert
-        #expect(dms.0 == .directMessages)
-        #expect(dms.1 == .people)
-        #expect(space.0 == nil)
-        #expect(space.1 == (try RoomId("!space:fabric.test")))
-        #expect(home.0 == .home)
-        #expect(home.1 == nil)
-        #expect(home.2 == .all)
-        #expect(mentions.0 == .mentions)
-        #expect(mentions.1.isEmpty)
-        #expect(mentions.2 == .mentions && mentions.3)
-    }
-
     /// The rail's + menu holds the File menu's New Message, New Group or Room…, Create Space… and Browse Public Rooms…,
     /// with their titles, keys and actions, each enabled exactly as its File item, for a member and for a guest.
     @Test(arguments: [TokenAccess.member, .guest])

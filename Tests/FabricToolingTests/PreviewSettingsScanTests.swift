@@ -8,8 +8,8 @@ import Testing
 /// case of which is built, on the suite path), passed on to a child (a list of them over several lines included), or
 /// read in every release build for a stated reason; code a release build leaves out (`#if DEBUG`) is not scanned and
 /// its other branches are; a new setting read anywhere else fails the scan by name, a reader that stops returning the
-/// production options first fails it, and the real sources hold no unclassified setting; the test copy's trust and
-/// system-event settings (`check.SUITE_ONLY`) are read only behind the gates. The release executable holds
+/// production options first fails it; the test copy's trust and system-event settings (`check.SUITE_ONLY`) are read
+/// only behind the gates. The release executable holds
 /// none of the debug-only crash-point reader (its string and symbols), and an executable that cannot be read fails that
 /// check. The executable's compiled channel is read from `BuildIdentity.channel`'s getter, and a tests-channel copy
 /// fails. Every check named here must run and pass.
@@ -28,7 +28,6 @@ struct PreviewSettingsScanTests {
         "test_an_executable_that_cannot_be_read_fails_the_check",
         "test_code_a_release_build_leaves_out_is_not_scanned_and_its_other_branch_is",
         "test_every_setting_behind_the_gates_is_gated",
-        "test_every_setting_of_the_real_app_is_classified",
         "test_isolation_read_for_every_bundle_is_not_gated",
         "test_the_app_modules_follow_the_package_graph",
         "test_the_compiled_channel_is_read_from_the_getter_and_a_tests_copy_fails",

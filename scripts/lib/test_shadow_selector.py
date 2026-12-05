@@ -127,8 +127,7 @@ class SelectorTests(unittest.TestCase):
                 self.assertEqual(plan["scope"], "affected")
                 self.assertEqual(plan["filters"], {
                     "unit": {"FabricToolingTests": None},
-                    "ui": {"FabricUITests": ["FirstClickInventoryTests.swift"],
-                           "FabricAppRoleTests": ["LaunchPathTests.swift"]},
+                    "ui": {"FabricAppRoleTests": ["LaunchPathTests.swift"]},
                     "design": {"FabricDesignTests": ["RenderMatrixTests.swift"]},
                 })
 

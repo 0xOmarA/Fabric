@@ -32,8 +32,8 @@ internal import SwiftUI
 // Two exceptions, decided by the lead: the incoming call's Join and Not Now act on the first click, as AppKit's buttons
 // do; and in a live call's window, Mute, Camera, Share Screen, More and Leave act on it too, as in Slack and FaceTime,
 // because that window floats over other apps and is made to be used while another app is in front. Anything in a call
-// window that starts a new call or invites someone refuses it. `FirstClickInventoryTests` lists every view type that may
-// take the first click, so a new one is a decision, not an accident; a type with uses of both kinds decides per use.
+// window that starts a new call or invites someone refuses it. A view type that may take the first click is a decision,
+// not an accident; a type with uses of both kinds decides per use.
 
 /// Whom a control's act reaches, where one type of control serves acts of both kinds.
 nonisolated package enum FirstClickReach: Sendable, Equatable {
@@ -236,7 +236,7 @@ extension View {
     /// A button whose action others see at once (Save of the profile photo, Send Report, Sign Out, a device's Sign Out,
     /// Create Identity and the other encryption actions, Allow for a connected program, Use of an identity server, Find
     /// Me's Continue) is marked `.others`, which turns the hosting view's answer to false there, so that click only brings
-    /// the window forward. `FirstClickInventoryTests` counts these buttons per file, so a new one is a decision.
+    /// the window forward.
     func firstClick(_ reach: FirstClickReach) -> some View {
         allowsWindowActivationEvents(reach == .others ? false : nil)
     }

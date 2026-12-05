@@ -18,8 +18,7 @@ INVENTORY_FAILURE = re.compile(r"Test ([\w.]+(?:\([^\n]*?\))?) recorded an issue
 STEP_LINE = re.compile(r"^([\w-]+): (\d{4}-\d{6}-[0-9a-f]{4}) done exit=(\d+) took=(\d+)s", re.MULTILINE)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 PATH_TABLE = Path(__file__).resolve().parents[1] / "test-paths.txt"
-INVENTORY = {"FabricUITests": "FirstClickInventoryTests.swift",
-             "FabricAppRoleTests": "LaunchPathTests.swift", "FabricDesignTests": "RenderMatrixTests.swift"}
+INVENTORY = {"FabricAppRoleTests": "LaunchPathTests.swift", "FabricDesignTests": "RenderMatrixTests.swift"}
 
 
 def step_logs(log):

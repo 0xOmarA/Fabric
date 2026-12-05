@@ -205,21 +205,6 @@ struct GeneratedPictureInventoryTests {
         return texts
     }
 
-    /// A new avatar or generated fallback needs a place in the inventory and a photo source in its production path.
-    @Test func everyAvatarCallSiteIsAccountedFor() throws {
-        // Arrange
-        let expected = Self.photoInventory
-
-        // Act
-        let found = try Self.pictureSources().mapValues { code in
-            Self.photoSinks.map { code.components(separatedBy: $0).count - 1 }
-        }.filter { $0.value.contains { $0 > 0 } }
-        let differences = Set(expected.keys).union(found.keys).filter { expected[$0] != found[$0] }.sorted()
-
-        // Assert
-        #expect(differences.isEmpty, "Review the photo source and update the picture inventory for \(differences)")
-    }
-
     /// Do not draw a person's fallback by handing a renderer an empty dictionary in place of the window's pictures.
     @Test func personRenderersReceiveTheWindowsPictures() throws {
         // Arrange

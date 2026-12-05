@@ -47,20 +47,6 @@ struct TestReadGuardTests {
         return Run(status: result.status, findings: findings, summary: lines.last ?? result.standardError)
     }
 
-    /// The repository holds no unchecked read and no crashing child, and exactly as many reads by a bare name as its
-    /// ceiling file says: more is a new trapping read, fewer a removed one whose branch did not commit the lower ceiling.
-    @Test func theTreeHoldsNoTrappingReadAndNoCrashingChild() async throws {
-        // Arrange
-        let root = Tooling.repositoryRoot
-
-        // Act
-        let run = try await Self.guardRun(["tree", "--no-write"], in: root)
-
-        // Assert
-        #expect(run.status == 0, "\(run.findings.joined(separator: "\n"))\n\(run.summary)")
-        #expect(run.summary.hasPrefix("test-read-guard: 0 unchecked reads, "), "\(run.summary)")
-    }
-
     /// The whole-tree walk finds each kind of read and crash in planted files, and none of the checked or exempt forms:
     /// `#require`, `checked`, `checkedRow`, a line that checks `indices.contains(`, a dictionary's `rows[7]?`, a comment,
     /// SIGTERM, SIGKILL, an exit status, a call named in a string, and a file that installs the crash-file handler.

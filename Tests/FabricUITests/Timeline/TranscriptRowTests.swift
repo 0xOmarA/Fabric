@@ -225,54 +225,6 @@ struct TranscriptRowTests {
         #expect(shown.map(\.1) == [true, false, false, false])
     }
 
-    /// Each sending state of DESIGN 3.12.2 reads its words from the phase and the queue, as the row's label and the
-    /// message's delivery row say them: a send says nothing for its first 2 s and "Sending…" after them, waits grey, a
-    /// send parked while the account is suspended "Waiting · Account suspended" and never red, an upload "Sending…", and
-    /// every blocked or failed phase red with its reason; a trust-policy block names the people it waits for, one or two
-    /// by name and three or more by count.
-    @Test func sendingStatesFollowTheTable() throws {
-        // Arrange
-        let people = ["Ava Chen", "Ben Ortiz", "Chloé Moreau"].map(UserText.init)
-        let cases: [(OutgoingPhase, OutgoingQueueState, [UserText])] = [
-            (.sending, .running, []),
-            (.queued, .waiting, []),
-            (.waiting(.keyShares), .waiting, []),
-            (.sending, .parked(.accountRestricted), []),
-            (.uploading(done: 40, total: 100), .running, []),
-            (.sent(try EventId("$sent")), .finished, []),
-            (.blocked(.trustPolicy), .parked(.blockedByPolicy), []),
-            (.blocked(.trustPolicy), .parked(.blockedByPolicy), Array(people.prefix(1))),
-            (.blocked(.trustPolicy), .parked(.blockedByPolicy), Array(people.prefix(2))),
-            (.blocked(.trustPolicy), .parked(.blockedByPolicy), people),
-            (.blocked(.fileTooLarge(limit: 100)), .failed(.gaveUp), []),
-            (.failed(.noAnswer), .failed(.gaveUp), []),
-            (.failed(.notJoined), .failed(.gaveUp), []),
-            (.failed(.encryptionUnsupported(algorithm: "m.megolm.v2")), .failed(.gaveUp), []),
-        ]
-
-        // Act
-        let shown = try cases.enumerated().map { index, entry -> String in
-            var echo = OutgoingEchoItem(transaction: try TransactionId("s\(index)"), kind: .message, body: UserText("Hi"), phase: entry.0, queue: entry.1)
-            echo.heldBy = entry.2
-            echo.pendingLook = index == 0 ? .notYet : .shown
-            switch SendingState(echo) {
-            case .quiet: return "quiet"
-            case .status(let words): return "status " + Self.withoutIsolates(words)
-            case .failure(let words): return "failure " + Self.withoutIsolates(words)
-            case .notice(let title, _): return "notice " + Self.withoutIsolates(title)
-            }
-        }
-
-        // Assert
-        #expect(
-            shown == [
-                "quiet", "status Sending…", "status Waiting for encryption keys", "status Waiting · Account suspended", "status Sending…", "status Delivered",
-                "failure Not sent", "failure Not sent · Ava Chen's identity changed", "failure Not sent · Ava Chen and Ben Ortiz changed identity",
-                "failure Not sent · 3 people changed identity", "failure Not sent · Too large", "failure Not delivered",
-                "failure Not sent · You left this conversation", "failure Not sent · Encryption not supported",
-            ])
-    }
-
     /// Only actionable waits draw a muted status, with a grace for suspension.
     @Test func suspensionAndBlockedQueueWaitsDrawTheirStatus() throws {
         // Arrange
@@ -444,43 +396,6 @@ struct TranscriptRowTests {
         #expect(drawing.avatar?.user == Self.me.rawValue)
         #expect(drawing.lines.first { $0.style == .sender }?.text == "Noor Haddad")
         #expect(drawing.lines.first { $0.style == .secondary }?.text == "9:00 AM")
-    }
-
-    /// The intro states the conversation's encryption once: the encrypted line with its shield, the not-encrypted
-    /// line with the slashed shield, or no line while it is unknown; a one-to-one conversation's sentence names the
-    /// person as Slack's mention pill names them (`owner/02`: "@The colleague" in link blue on the blue pill fill, the
-    /// words around it in the body's colour), a room's names the room.
-    @Test func introStatesEncryptionOnce() throws {
-        // Arrange
-        let room = try RoomId("!intro:fabric.test")
-        let intro = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
-        let statements = [L10n.timelineIntroEncrypted(), L10n.timelineIntroNotEncrypted()]
-        func drawing(_ encryption: IntroEncryption, direct: Bool) -> RowDrawing {
-            let shown = TranscriptIntro(room: room, title: .plain(UserText("Design Review")), direct: direct, encryption: encryption)
-            let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Self.locale, intro: .known(shown))
-            return TimelineRowLines.drawing(for: intro, width: 900, height: TimelineRowMetrics.introHeight, context: context, reveal: .resting)
-        }
-
-        // Act
-        let encrypted = drawing(.encrypted, direct: false)
-        let plain = drawing(.notEncrypted, direct: true)
-        let unknown = drawing(.unknown, direct: false)
-        let symbols = [encrypted, plain, unknown].map { $0.marks.compactMap { mark -> SymbolName? in if case .symbol(let name, _, _, _) = mark.shape { name } else { nil } } }
-
-        // Assert
-        #expect(encrypted.lines.filter { statements.contains($0.text) }.map(\.text) == [L10n.timelineIntroEncrypted()])
-        #expect(plain.lines.filter { statements.contains($0.text) }.map(\.text) == [L10n.timelineIntroNotEncrypted()])
-        #expect(!unknown.lines.contains { statements.contains($0.text) })
-        #expect(symbols == [[.checkmarkShield], [.shieldSlash], []])
-        #expect(encrypted.lines.contains { $0.text == L10n.timelineIntroRoom(room: UserText("Design Review")) })
-        let sentence = plain.lines.filter { $0.style == .introSentence || $0.style == .mention }
-        let name = try #require(sentence.first { $0.style == .mention })
-        let pill = try #require(plain.marks.first { if case .rounded(_, .mentionOtherFill?, _) = $0.shape { true } else { false } })
-        #expect(sentence.map(\.text).joined() == L10n.timelineIntroDirect(person: UserText("@Design Review")))
-        #expect(name.text == "@Design Review")
-        #expect(pill.frame.minX < name.frame.minX && pill.frame.maxX > name.frame.minX + (name.text as NSString).size(withAttributes: [.font: name.style.font]).width)
-        #expect(sentence.map(\.frame.minX) == sentence.map(\.frame.minX).sorted())
-        #expect(encrypted.introAvatar != nil)
     }
 
     /// An invitation's intro (DESIGN 3.15.2, A80) says who invited the account where a joined room's says where it

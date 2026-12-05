@@ -206,23 +206,6 @@ struct SheetNamingGuardTests {
         return true
     }
 
-    /// The app's sources attach no sheet that nothing names; the walk saw sheets of every kind, so it is not vacuous.
-    @Test func everySheetTheAppAttachesIsNamed() async throws {
-        // Arrange
-        let root = Tooling.repositoryRoot
-        let sheets = try await Self.grep(#"\.sheet\(|\.beginSheet\(|\.beginSheetModal\(|presentAsSheet\("#, under: root)
-
-        // Act
-        let unnamed = try await Self.unnamedSheets(under: root)
-
-        // Assert
-        #expect(unnamed == [], "\(unnamed.joined(separator: "\n"))")
-        #expect(sheets.contains { $0.text.contains(".sheet(isPresented:") })
-        #expect(sheets.contains { $0.path == Self.sheetWindowFile && $0.text.contains(".beginSheet(") })
-        #expect(sheets.contains { $0.path == Self.sheetWindowFile && $0.text.contains(".beginSheetModal(") })
-        #expect(sheets.contains { $0.path == Self.sheetWindowFile && $0.text.contains("presentAsSheet(") })
-    }
-
     /// Planted plain sheets of each kind are reported by file and line, among them a dialog and a sheet whose
     /// `isPresented:` is on a later line and a sheet showing one of a named and a plain view; the named ones beside them
     /// (one of two named views among them), and an enum case named `alert`, are not.

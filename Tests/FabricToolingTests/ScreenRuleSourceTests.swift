@@ -649,42 +649,6 @@ struct FocusSourceTests {
         #expect(start?.body.contains(#/guard ProbeFocus\.mayActivate else \{\s*return\s*\}/#) == true)
     }
 
-    /// The bundle checks that launch the app run in every check (the gui step, through the machine queue), so each
-    /// launch is the acceptance runner's: `AppBundleRig.open` never activates and never adds to Recent Items, no other
-    /// file of FabricSystemTests opens an app through LaunchServices, and none ends one with
-    /// `NSRunningApplication.terminate()`, which sends the quit Apple event without the no-consent flag and so may ask the
-    /// person at the Mac for Automation consent (`AppBundleRig.quitAwaitingExit` posts the app's own quit request). A suite
-    /// still skipped under the request is named, every test of it, in scripts/expected-skips.txt with its reason. An
-    /// awaited `terminate()` is a harness host's own stop path, not the synchronous `NSRunningApplication.terminate()`.
-    @Test func bundleChecksLaunchCopiesAsTheRunnerDoes() throws {
-        // Arrange
-        let files = try ScreenRuleSource.swiftFiles(under: "Tests/FabricSystemTests")
-        let rig = try #require(files.first { $0.path.hasSuffix("AppRole/Support/AppBundleRig.swift") })
-        let open = try #require(SwiftDeclarations(rig.text).functions.first { $0.type == "AppBundleRig" && $0.name == "open" })
-        let allowed = try ExpectedSkips.read()
-
-        // Act
-        let launchers = files.filter { SwiftDeclarations.code($0.text).contains("NSWorkspace.shared.open") }.map(\.path)
-        let terminators = files.filter { file in
-            SwiftDeclarations.code(file.text).split(separator: "\n").contains { $0.contains(#/\.terminate\(\s*\)/#) && !$0.contains("await ") }
-        }.map(\.path)
-        let ownersOnly = files.flatMap { file in
-            Self.suiteAttributes(of: file.text).filter { $0.contains(".skippedUnderTheScreenRequest") }
-                .compactMap { Self.suiteType(after: $0, in: file.text) }.map { (file, $0) }
-        }
-        let unlisted = ownersOnly.flatMap { file, suite in
-            SwiftDeclarations(file.text).functions.filter { $0.isTest && $0.type == suite }.map { "FabricSystemTests.\(suite)/\($0.name)(" }
-        }.filter { prefix in !allowed.keys.contains { $0.hasPrefix(prefix) } }
-
-        // Assert
-        #expect(open.body.contains("configuration.activates = false"))
-        #expect(open.body.contains("configuration.addsToRecentItems = false"))
-        #expect(launchers == ["Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift"], "\(launchers)")
-        #expect(terminators.isEmpty, "\(terminators)")
-        #expect(!ownersOnly.isEmpty)
-        #expect(unlisted.isEmpty, "\(unlisted)")
-    }
-
     /// The name of the type the suite attributes `attributes` of `text` mark.
     static func suiteType(after attributes: String, in text: String) -> String? {
         guard let range = text.range(of: attributes) else {

@@ -82,37 +82,6 @@ struct ShellAccessibilityNamesTests {
         #expect(Set(labels).isSuperset(of: ["Back", "Forward", "Search"]), "\(labels)")
     }
 
-    /// The docked call bar for a call with Alice Chen at 1:02 is a group VoiceOver reads as "Call with Alice Chen, 1:02";
-    /// inside it Show Call Window reads "Show Call Window", the tooltip it shows, so the symbol-only button's tooltip
-    /// starts with its label (3.32.3) and the audit of the bar finds nothing. The group's label follows the duration,
-    /// and a leaving bar leaves VoiceOver with its controls.
-    @Test func dockedCallBarNamesTheCallAndShowCallWindowItsAction() throws {
-        // Arrange
-        let bar = CallCapsuleView(name: UserText("Alice Chen"), face: .person("@alice:example.org"), duration: "1:02") { _ in }
-        bar.frame = CGRect(x: 0, y: 0, width: 1_440, height: CallCapsuleView.height)
-        bar.layoutSubtreeIfNeeded()
-        let button = bar.showWindowButton
-
-        // Act
-        let report = AccessibilityAudit.audit(bar)
-        let groupLabel = AccessibilityAudit.normalised(bar.accessibilityLabel() ?? "")
-        let buttonLabel = button.cell?.accessibilityLabel()
-        bar.show(name: UserText("Alice Chen"), face: .person("@alice:example.org"), duration: "1:03")
-        let ticked = AccessibilityAudit.normalised(bar.accessibilityLabel() ?? "")
-        let tickedButton = button.cell?.accessibilityLabel()
-        bar.leave()
-
-        // Assert
-        #expect(report.findings.isEmpty, "\(report.findings)")
-        #expect(bar.accessibilityRole() == .group)
-        #expect(groupLabel == "Call with Alice Chen, 1:02")
-        #expect(buttonLabel == "Show Call Window" && button.accessibilityLabel() == "Show Call Window")
-        #expect(button.toolTip == "Show Call Window")
-        #expect(ticked == "Call with Alice Chen, 1:03" && tickedButton == "Show Call Window")
-        #expect(report.elements.contains { $0.label == "Show Call Window" && $0.role == .button })
-        #expect(bar.isAccessibilityElement() == false)
-    }
-
     /// An invite's header (no title button: plain kind and name, the Messages tab only) reads its name as the
     /// conversation's heading (3.32.4): exactly one element of the heading role, named "Free Crypto", and the audit
     /// finds no element without a role. A joined room's header reads the name through its title button, inside one

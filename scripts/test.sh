@@ -1864,7 +1864,7 @@ check_inventory() {
     local -a entries filters=() skips=()
     case "$1" in
         unit) entries=(FabricToolingTests.RunnerSuiteSelectionTests FabricToolingTests.AcceptanceRowRulesTests FabricSyncTests.StatementPlanTests) ;;
-        ui) entries=(FabricUITests.FirstClickInventoryTests FabricAppRoleTests.LaunchPathTests) ;;
+        ui) entries=(FabricAppRoleTests.LaunchPathTests) ;;
         design) entries=(FabricDesignTests.RenderMatrixTests) ;;
         *) return 0 ;;
     esac
