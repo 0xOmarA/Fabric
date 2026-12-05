@@ -2,7 +2,7 @@ package import AppKit
 
 /// The hover bar of a conversation card (DESIGN.md C51, message actions, `message-actions/001`, `006`,
 /// `messages/003`): one 40 pt Liquid Glass bar filled with the card's surface (solid, as Slack's: V2N-21), a rectangle
-/// with 6 pt corners and a 1 pt `hairline` edge, holding
+/// with Slack's 12 pt corners and a 1 pt edge in its ring's colour (the reference Slack, 2026-12-05), holding
 /// 32 pt cells with 15 pt symbols, floating over the hovered or keyboard-selected message: the recent emoji, a
 /// separator, then cells in reading order, Add Reaction, Reply in Thread and Forward, then Reply (Matrix's
 /// rich reply, in the place of Slack's Save, which Matrix has no counterpart of) and More, Slack's upright ⋮ with no
@@ -73,7 +73,7 @@ package final class TimelineHoverBar: NSView {
     package static let separatorSpace = HoverBarMetrics.separatorSpace
     /// The bar's inset around its cells.
     package static let inset: CGFloat = (height - cellSide) / 2
-    /// The bar's corner radius (`message-actions/001`: about 6 pt), a rectangle, not a capsule's.
+    /// The bar's corner radius (Slack's 12 pt), a rectangle, not a capsule's.
     package static let cornerRadius = HoverBarMetrics.radius
 
     /// Where a pressed cell goes, with the cell's view to anchor a menu or popover to.
@@ -319,8 +319,8 @@ package final class TimelineHoverBar: NSView {
 }
 
 /// The bar's content, on the glass: the cells, the vibrant separators between groups and the bar's 1 pt edge inside
-/// its 6 pt corners (Slack's #DDDDDD light, #3A3D42 dark: `hairline`). The edge is the glass's content, as the cells
-/// are, so it draws over the glass on screen and in a render alike.
+/// its 12 pt corners (Slack's ring, its low foreground at 13%). The edge is the glass's content, as the cells are, so it
+/// draws over the glass on screen and in a render alike.
 final class HoverBarContent: NSView {
     /// The separators' x positions.
     var separators: [CGFloat] = []

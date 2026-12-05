@@ -16,6 +16,7 @@ nonisolated package enum HoverBarMetrics {
     static let separatorSpace: CGFloat = 4
     /// The edge and separator stroke.
     static let stroke: CGFloat = 1
-    /// The glass corner radius. The cells are icon buttons (`IconButtonShape.messageAction`).
-    static let radius: CGFloat = 6
+    /// The glass corner radius: Slack's `--sk6-radius-xlarge` on `c-message_actions__group`, measured on the reference
+    /// Slack (2026-12-05). The cells are icon buttons (`IconButtonShape.messageAction`).
+    static let radius: CGFloat = 12
 }

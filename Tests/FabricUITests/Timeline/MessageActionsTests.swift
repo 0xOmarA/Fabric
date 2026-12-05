@@ -117,7 +117,7 @@ struct MessageActionsTests {
 
     /// The bar's emoji come from the recents, three at most, before the actions with a separator between the groups;
     /// More follows the actions with none, as Slack's ⋮ does (`message-actions/001`, `006`). The bar is Slack's 40 pt
-    /// rectangle with 6 pt corners, not a capsule, of 32 pt cells, and More is the ellipsis turned upright.
+    /// rectangle with 12 pt corners, not a capsule, of 32 pt cells, and More is the ellipsis turned upright.
     @Test func hoverBarShowsThreeRecentEmojiThenTheActions() throws {
         // Arrange
         let plain = Self.row(try Self.header())
@@ -134,7 +134,7 @@ struct MessageActionsTests {
         #expect(separators == [3])
         let expectedWidth: CGFloat = 8 + 8 * 32 + 9
         #expect(TimelineHoverBar.width(of: shown.cells) == expectedWidth)
-        #expect(TimelineHoverBar.height == 40 && TimelineHoverBar.cellSide == 32 && TimelineHoverBar.cornerRadius == 6)
+        #expect(TimelineHoverBar.height == 40 && TimelineHoverBar.cellSide == 32 && TimelineHoverBar.cornerRadius == 12)
         #expect(more.size.height > more.size.width)
     }
 
