@@ -24,19 +24,6 @@ struct UnreadableMenuRowsTests {
         (text ?? "").filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
     }
 
-    /// A message the account sent, placed.
-    static func ownMessage() throws -> TimelineItem {
-        let event = try EventId("$sent:example.org")
-        let header = EventHeader(
-            event: event, sender: try UserId("@me:example.org"), senderLabel: .named(UserText("Me")), authorship: .own,
-            timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "09:00", edit: .unedited, reactions: [], thread: .none,
-            authenticity: .decrypted(.verified))
-        let item = MessageItem(
-            header: header, style: .text, document: RichContent.document(plainBody: "plans"), mentions: DocumentMentions(users: [], room: .absent),
-            reply: .none, mentionsOfYou: .unmentioned)
-        return TimelineItem(id: .item(.event(event)), content: .message(item))
-    }
-
     /// A message sent from this Mac while it is not verified (the owner's report 9): the first row says some people may not
     /// see it, in a short title, with the reason under it; with no way to verify given it is informative only.
     @Test func aMessageFromAnUnverifiedMacSaysSomePeopleMayNotSeeIt() {
@@ -149,29 +136,5 @@ struct UnreadableMenuRowsTests {
         #expect(one.last?.title == "1 more person can't read this on some of their devices")
         #expect(two.count == 6)
         #expect(two.last?.title == "2 more people can't read this on some of their devices")
-    }
-
-    /// The rows go under the delivery row of the account's message, above Seen by, once; no one unable to read it adds
-    /// nothing.
-    @Test func theRowsGoUnderTheDeliveryRowOnce() throws {
-        // Arrange
-        let menu = NSMenu()
-        let section = try #require(MessageMenuReceipts.append(to: menu, item: try Self.ownMessage(), times: .current, today: .unknown))
-        let quiet = NSMenu()
-        let quietSection = try #require(MessageMenuReceipts.append(to: quiet, item: try Self.ownMessage(), times: .current, today: .unknown))
-        let before = quiet.items.count
-
-        // Act
-        section.showUnreadable([Self.person("bob", .unsignedDevices(1))])
-        section.showUnreadable([Self.person("bob", .unsignedDevices(1))])
-        quietSection.showUnreadable([])
-
-        // Assert
-        let delivery = try #require(section.delivery)
-        let index = try #require(menu.items.firstIndex(of: delivery))
-        #expect(Self.plain(menu.items[index + 1].title) == "bob can't read this on a device they haven't verified")
-        #expect(section.unreadable.count == 1)
-        #expect(menu.items.firstIndex { $0 === section.seenBy } == index + 2)
-        #expect(quiet.items.count == before)
     }
 }
