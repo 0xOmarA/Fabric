@@ -11,8 +11,9 @@ package import FabricSync
 /// One navigation row of the list pane ([C34 Sidebar row], DESIGN.md 3.4.4): reused, manually framed, one
 /// accessibility element reading "name, counts, state, preview".
 ///
-/// The compact row (the default) is the 28 pt line of Slack's sidebar: the join-rule glyph (`number` or `lock`) or a
-/// direct conversation's 20 pt avatar centred in the 20 pt column from x 20, the name from x 48, Regular when read,
+/// The compact row (the default) is the 28 pt line of Slack's sidebar: the join-rule glyph (`number` or `person.2`) or
+/// a direct conversation's 16 pt avatar centred in the 16 pt column from x 32 inside the pane's rim, the name from x 56,
+/// Regular when read,
 /// Black when unread, and the trailing slot (degraded, not delivered, then the count) ending 16 pt from the trailing
 /// edge. A row with alerts hidden is dimmed with `bell.slash` 10 pt after its name, as Slack's muted channels. The
 /// standard row is Slack's list with previews (its DMs list, sidebar/009 and 011): as tall as its preview
@@ -134,7 +135,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     private var clipsBeforeSwipe: Bool?
     /// The width the translated commands can occupy without taking over the whole row.
     var swipeWidth: CGFloat {
-        let nameX = density == .compact ? Self.compactNameX : StandardRowGeometry.textX - SidebarRowMetrics.labelPadding
+        let nameX = density == .compact ? Self.compactNameX(rowWidth: bounds.width) : StandardRowGeometry.textX - SidebarRowMetrics.labelPadding
         let leading = swipeEdge == .leading
         let titleInset = nameX + (leading ? 0 : FabricMetric[.space2] - swipeTravel)
         return swipeActionsView?.width(in: swipeLane.maxX - bounds.minX, titleInset: titleInset) ?? 0
@@ -961,23 +962,24 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         placed = []
     }
 
-    /// The compact row: the glyph column from x 16, 18 pt wide; the name 8 pt after it; the trailing slot ending 16 pt
-    /// from the trailing edge, glyphs 4 pt apart, the count last.
+    /// The compact row: the glyph column from x 32, 16 pt wide (from x 24 in a narrow pane, `narrowShift`); the name 8 pt
+    /// after it; the trailing slot ending 16 pt from the trailing edge, glyphs 4 pt apart, the count last.
     private func layoutCompact() {
         let height = bounds.height
         let column = MetricToken.listGlyphColumn.numbers
+        let columnStart = column[0] - Self.narrowShift(rowWidth: bounds.width)
         let columnWidth = column[1] - column[0]
         let side = avatar.side
-        place(avatar, NSRect(x: column[0] + (columnWidth - side) / 2, y: ((height - side) / 2).rounded(), width: side, height: side))
+        place(avatar, NSRect(x: columnStart + (columnWidth - side) / 2, y: ((height - side) / 2).rounded(), width: side, height: side))
         if let countTile {
             let tileSide = countTile.frame.width
-            place(countTile, NSRect(x: column[0] + (columnWidth - tileSide) / 2, y: ((height - tileSide) / 2).rounded(), width: tileSide, height: tileSide))
+            place(countTile, NSRect(x: columnStart + (columnWidth - tileSide) / 2, y: ((height - tileSide) / 2).rounded(), width: tileSide, height: tileSide))
         }
         if let image = glyph.image {
             let size = image.size
-            place(glyph, NSRect(x: column[0] + (columnWidth - size.width) / 2, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height))
+            place(glyph, NSRect(x: columnStart + (columnWidth - size.width) / 2, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height))
         }
-        let nameX = Self.compactNameX
+        let nameX = Self.compactNameX(rowWidth: bounds.width)
         let trailingEnd = layoutTrailing(centreY: height / 2, nameStart: nameX)
         name.sizeToFit()
         suffix.sizeToFit()
@@ -1003,10 +1005,18 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         place(suffix, NSRect(x: name.frame.maxX + suffixGap, y: suffixY, width: inviterWidth, height: suffix.frame.height))
     }
 
-    /// The compact row's name label: its text 8 pt after the glyph column (x 48, Slack's), the label's cell padding
-    /// before it.
-    static var compactNameX: CGFloat {
-        MetricToken.listGlyphColumn.numbers[1] + FabricMetric[.space8] - SidebarRowMetrics.labelPadding
+    /// The compact row's name label in a row `rowWidth` wide: its text 8 pt after the glyph column (x 56 inside the
+    /// pane's rim, Slack's, or 48 in a narrow pane), the label's cell padding before it.
+    static func compactNameX(rowWidth: CGFloat) -> CGFloat {
+        MetricToken.listGlyphColumn.numbers[1] + FabricMetric[.space8] - SidebarRowMetrics.labelPadding - narrowShift(rowWidth: rowWidth)
+    }
+
+    /// How far a compact row's glyph and name move toward the leading edge in a row `rowWidth` wide: none in a pane
+    /// 219 pt or wider between its rims, else 8 pt, as Slack's narrow sidebar pads its rows 16 px instead of 24
+    /// (`listNarrowRows`).
+    static func narrowShift(rowWidth: CGFloat) -> CGFloat {
+        let narrow = MetricToken.listNarrowRows.numbers
+        return rowWidth < narrow[0] ? narrow[1] : 0
     }
 
     /// The standard row, Slack's list with previews (`StandardRowGeometry`): the 36 pt avatar at (16, 16); the name's
@@ -1189,9 +1199,10 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     }
 }
 
-/// The weight a row's name draws in (3.4.4): Regular when read, Black when unread with alerts on, and Regular on the
-/// selected pill whatever its counts, as Slack's open conversation always is (owner-01, owner-02, the gallery thread
-/// capture). A row with alerts hidden or a held row never turns Black.
+/// The weight a row's name draws in (3.4.4): Regular when read, Black when unread with alerts on, on the selected pill
+/// as well, in the pill's text colour, as Slack's selected row reads while it holds unread messages (the atlas's
+/// self-reminder, its window not key); an open conversation that is read is Regular (owner-01, owner-02). A row with
+/// alerts hidden or a held row never turns Black.
 nonisolated package enum RowNameWeight: Sendable, Equatable {
     /// Regular, `listText`.
     case read
@@ -1199,13 +1210,16 @@ nonisolated package enum RowNameWeight: Sendable, Equatable {
     case unread
     /// Regular, the selected text role.
     case selected
+    /// Black, the selected text role.
+    case selectedUnread
 
     /// The weight of `item`'s name.
     init(item: RoomListItem?, selected: Bool) {
+        let bold = item.map(Self.isBold) ?? false
         if selected {
-            self = .selected
+            self = bold ? .selectedUnread : .selected
         } else {
-            self = item.map(Self.isBold) ?? false ? .unread : .read
+            self = bold ? .unread : .read
         }
     }
 
@@ -1229,7 +1243,7 @@ nonisolated package enum RowNameWeight: Sendable, Equatable {
     var role: TextRole {
         switch self {
         case .read: .listRow
-        case .unread: .listRowUnread
+        case .unread, .selectedUnread: .listRowUnread
         case .selected: .listRowSelected
         }
     }

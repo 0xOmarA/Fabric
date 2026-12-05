@@ -701,10 +701,10 @@ nonisolated package enum SpaceTileInitials {
     }
 }
 
-/// The rail (DESIGN.md 3.3.4, C31; the owner's word of 2026-11-13: one column, not two): the 72 pt column on the field
+/// The rail (DESIGN.md 3.3.4, C31; the owner's word of 2026-11-13: one column, not two): the 70 pt column on the field
 /// from the band to the window's bottom, with no background of its own: the account tile, the Home, DMs and Mentions
 /// tabs with their labels, then, while the account has spaces, a 24 pt hairline and the space region, whose tiles
-/// scroll under the fixed tabs, then the + circle and the own avatar, every tile centred on x 36. Nothing lies left of
+/// scroll under the fixed tabs, then the + circle and the own avatar, every tile centred on x 35. Nothing lies left of
 /// the rail.
 ///
 /// ```swift

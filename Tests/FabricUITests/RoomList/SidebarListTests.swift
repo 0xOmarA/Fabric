@@ -171,9 +171,9 @@ struct SidebarListTests {
         #expect(Self.outline(onceRead) == ["[Direct messages]", "Ava", "Notices"])
     }
 
-    /// A row with alerts hidden never turns Bold, whatever its counts; an unread row with alerts on does; a held row
-    /// never does; the selected row is Regular on the pill even while unread, and shows no count, as Slack's open
-    /// conversation.
+    /// A row with alerts hidden never turns Bold, whatever its counts; an unread row with alerts on does, on the selected
+    /// pill as well, as Slack's selected row reads while it holds unread messages; a held row never does; the selected
+    /// row shows no count, as Slack's open conversation.
     /// A room shows a count pill only for mentions (C-420); a direct message would show its unread count.
     @Test func mutedRowsNeverTurnBold() throws {
         // Arrange
@@ -182,8 +182,8 @@ struct SidebarListTests {
             (try Self.item("Muted marked", badge: .markedUnread, alerts: .hidden), false, .read),
             (try Self.item("Muted selected", badge: .notify(.exact(4)), alerts: .hidden), true, .selected),
             (try Self.item("Unread", badge: .notify(.exact(4))), false, .unread),
-            (try Self.item("Unread selected", badge: .notify(.exact(4))), true, .selected),
-            (try Self.item("Mention selected", badge: .highlight(.exact(2))), true, .selected),
+            (try Self.item("Unread selected", badge: .notify(.exact(4))), true, .selectedUnread),
+            (try Self.item("Mention selected", badge: .highlight(.exact(2))), true, .selectedUnread),
             (try Self.item("Held", badge: .notify(.exact(4)), standing: .held(.banned)), false, .read),
         ]
 
@@ -201,7 +201,7 @@ struct SidebarListTests {
 
         // Assert
         #expect(weights == cases.map(\.2))
-        #expect(fonts[4] == fonts[0] && fonts[5] == fonts[0] && fonts[3] != fonts[0], "\(fonts)")
+        #expect(fonts[2] == fonts[0] && fonts[4] == fonts[3] && fonts[5] == fonts[3] && fonts[3] != fonts[0], "\(fonts)")
         #expect(counts == ["2", nil, nil, nil, nil, nil, nil], "\(counts)")
     }
 
@@ -423,13 +423,13 @@ struct SidebarListTests {
         #expect(bell.minX > (frames.pill?.maxX ?? 0) && bell.maxX == 244)
     }
 
-    /// C34's compact row at 260 pt, Slack's (sidebar/039 at 1x): the selection pill inset 8 pt with radius 6 over the
-    /// row's full 28 pt, the glyph centred in the 20 pt column from x 20, the name's text 8 pt after it at x 48 (its
-    /// label's 2 pt cell padding before it), the 18 pt count pill ending 16 pt from the trailing edge; a direct
-    /// conversation's 20 pt avatar in the same column. C33's header, in light as in dark: the caret centred at x 30, the name's text
-    /// at x 48, 28 pt tall, 38 with the gap above. C32's header: 50 pt, the name's text at x 20, New Message ending 12 pt from
-    /// the trailing edge with Filter 4 pt before it, 26 x 24 pt each. The standard row with no preview: 68 pt, its 36 pt
-    /// avatar at (16, 16) and its name and count centred on the avatar; 73 pt with one preview line.
+    /// C34's compact row at 260 pt, Slack's: the selection pill inset 8 pt with radius 6 over the row's full 28 pt, the
+    /// glyph centred in the 16 pt column from x 32, the name's text 8 pt after it at x 56 (its label's 2 pt cell padding
+    /// before it), the 18 pt count pill ending 16 pt from the trailing edge; a direct conversation's 16 pt avatar in the
+    /// same column. C33's header, in light as in dark: the caret centred at x 24, the name's text at x 40, 28 pt tall, 38
+    /// with the gap above. C32's header: 50 pt, the name's text at x 16, New Message ending 8 pt from the trailing edge
+    /// with Filter 6 pt before it, 28 x 28 pt each. The standard row with no preview: 68 pt, its 36 pt avatar at (16, 16)
+    /// and its name and count centred on the avatar; 73 pt with one preview line.
     @Test func sidebarRowGeometryMatchesSpec() throws {
         // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
@@ -458,17 +458,17 @@ struct SidebarListTests {
         // Assert
         #expect(RoomListDensity.compact.rowHeight() == 28)
         #expect(frames.selection == NSRect(x: 8, y: 0, width: 244, height: 28))
-        #expect(abs(glyph.midX - 30) <= 0.5)
-        #expect(abs(frames.name.minX + 2 - 48) <= 0.5)
+        #expect(abs(glyph.midX - 40) <= 0.5)
+        #expect(abs(frames.name.minX + 2 - 56) <= 0.5)
         #expect(abs(pill.maxX - 244) <= 0.5 && pill.height == 18)
-        #expect(abs(avatar.midX - 30) <= 0.5 && avatar.width == 20)
+        #expect(abs(avatar.midX - 40) <= 0.5 && avatar.width == 16)
         #expect(SidebarSectionHeaderView.height(first: true) == 28 && SidebarSectionHeaderView.height(first: false) == 38)
-        #expect(abs(section.chevronFrame.midX - 30) <= 0.5)
-        #expect(abs(section.titleFrame.minX + 2 - 48) <= 0.5)
+        #expect(abs(section.chevronFrame.midX - 24) <= 0.5)
+        #expect(abs(section.titleFrame.minX + 2 - 40) <= 0.5)
         #expect(header.height == 74)
-        #expect(abs(header.titleFrame.minX + 2 - 20) <= 0.5)
-        #expect(header.newMessage.frame == NSRect(x: 222, y: header.newMessage.frame.minY, width: 26, height: 24))
-        #expect(header.filter.frame.maxX == header.newMessage.frame.minX - 4)
+        #expect(abs(header.titleFrame.minX + 2 - 16) <= 0.5)
+        #expect(header.newMessage.frame == NSRect(x: 224, y: header.newMessage.frame.minY, width: 28, height: 28))
+        #expect(header.filter.frame.maxX == header.newMessage.frame.minX - 6)
         #expect(room.pillRadius == 6)
         #expect(RoomListDensity.standard.rowHeight() == 68 && RoomListDensity.standard.rowHeight(previewLines: 1) == 73)
         #expect(standard.partFrames.selection == NSRect(x: 0, y: 0, width: 260, height: 68))
@@ -480,11 +480,11 @@ struct SidebarListTests {
     }
 
     /// In a right-to-left language the list pane mirrors (DESIGN.md 3.0, 3.3.3): at 260 pt the compact row's glyph is
-    /// centred 30 pt from the right edge with the name's text ending 48 pt from it and the count pill starting 16 pt from
-    /// the left edge; the standard row's avatar ends 16 pt from the right edge; the section header's caret is centred 30 pt from the
-    /// right edge with its name ending 48 pt from it, in light as in dark, a collapsed caret pointing left, toward the name; the list
-    /// header's name ends 20 pt from the right edge with its chevron after it to the left, and New Message starts 12 pt
-    /// from the left edge with Filter 4 pt after it.
+    /// centred 40 pt from the right edge with the name's text ending 56 pt from it and the count pill starting 16 pt from
+    /// the left edge; the standard row's avatar ends 16 pt from the right edge; the section header's caret is centred 24 pt
+    /// from the right edge with its name ending 40 pt from it, in light as in dark, a collapsed caret pointing left, toward
+    /// the name; the list header's name ends 16 pt from the right edge with its chevron after it to the left, and New
+    /// Message starts 8 pt from the left edge with Filter 6 pt after it.
     @Test func sidebarMirrorsForRightToLeft() throws {
         // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
@@ -515,22 +515,22 @@ struct SidebarListTests {
         let caret = try Self.caretSides(of: section)
 
         // Assert
-        #expect(abs(glyph.midX - (260 - 30)) <= 0.5, "\(glyph)")
-        #expect(abs(frames.name.maxX - 2 - (260 - 48)) <= 0.5, "\(frames.name)")
+        #expect(abs(glyph.midX - (260 - 40)) <= 0.5, "\(glyph)")
+        #expect(abs(frames.name.maxX - 2 - (260 - 56)) <= 0.5, "\(frames.name)")
         #expect(abs(pill.minX - 16) <= 0.5, "\(pill)")
         #expect(frames.selection == NSRect(x: 8, y: 0, width: 244, height: 28))
         #expect(avatar == NSRect(x: 260 - 16 - 36, y: 16, width: 36, height: 36))
         #expect(abs(standard.partFrames.name.maxX - 2 - (260 - 60)) <= 0.5, "\(standard.partFrames.name)")
         #expect(abs((standard.partFrames.pill?.minX ?? 0) - 16) <= 0.5)
-        #expect(abs(section.chevronFrame.midX - (260 - 30)) <= 0.5, "\(section.chevronFrame)")
-        #expect(abs(section.titleFrame.maxX - 2 - (260 - 48)) <= 0.5, "\(section.titleFrame)")
+        #expect(abs(section.chevronFrame.midX - (260 - 24)) <= 0.5, "\(section.chevronFrame)")
+        #expect(abs(section.titleFrame.maxX - 2 - (260 - 40)) <= 0.5, "\(section.titleFrame)")
         #expect(section.caretPointsAhead && caret == .pointsLeft, "\(caret)")
-        #expect(abs(lightSection.chevronFrame.midX - (260 - 30)) <= 0.5, "\(lightSection.chevronFrame)")
-        #expect(abs(lightSection.titleFrame.maxX - 2 - (260 - 48)) <= 0.5, "\(lightSection.titleFrame)")
-        #expect(abs(header.titleFrame.maxX - 2 - (260 - 20)) <= 0.5, "\(header.titleFrame)")
+        #expect(abs(lightSection.chevronFrame.midX - (260 - 24)) <= 0.5, "\(lightSection.chevronFrame)")
+        #expect(abs(lightSection.titleFrame.maxX - 2 - (260 - 40)) <= 0.5, "\(lightSection.titleFrame)")
+        #expect(abs(header.titleFrame.maxX - 2 - (260 - 16)) <= 0.5, "\(header.titleFrame)")
         #expect(header.chevronFrame.maxX < header.titleFrame.minX, "\(header.chevronFrame) \(header.titleFrame)")
-        #expect(header.newMessage.frame.minX == 12, "\(header.newMessage.frame)")
-        #expect(header.filter.frame.minX == header.newMessage.frame.maxX + 4, "\(header.filter.frame)")
+        #expect(header.newMessage.frame.minX == 8, "\(header.newMessage.frame)")
+        #expect(header.filter.frame.minX == header.newMessage.frame.maxX + 6, "\(header.filter.frame)")
     }
 
     /// Which way `section`'s caret points, from its ink drawn at 2x on the list pane: a triangle pointing left has its
@@ -618,8 +618,8 @@ struct SidebarListTests {
     }
 
     /// The section headers take one treatment in light and dark (DESIGN.md 3.4.3, C33; F01 of the W14.15 review): in
-    /// both, at rest, hovered and holding the keyboard cursor, the caret shows centred at x 30 and the name's text starts
-    /// at x 48 in 15 pt Regular `listText`; a collapsed section holding an unread row reads Bold in `listTextUnread`.
+    /// both, at rest, hovered and holding the keyboard cursor, the caret shows centred at x 24 and the name's text starts
+    /// at x 40 in 15 pt Regular `listText`; a collapsed section holding an unread row reads Bold in `listTextUnread`.
     /// Only the colours are the appearance's own. A light form that hides the caret at rest, moves it, or draws the name
     /// Bold fails. The room list's tracker decides which header shows its hover; here the look is set directly.
     @Test func sectionHeadersLookTheSameInLightAndDark() throws {
@@ -654,12 +654,12 @@ struct SidebarListTests {
         // Assert
         for (design, looks, unread) in drawn {
             for look in looks {
-                #expect(look.caret && abs(look.caretMidX - 30) <= 0.5, "\(design): \(look)")
-                #expect(abs(look.titleMinX + 2 - 48) <= 0.5, "\(design): \(look)")
+                #expect(look.caret && abs(look.caretMidX - 24) <= 0.5, "\(design): \(look)")
+                #expect(abs(look.titleMinX + 2 - 40) <= 0.5, "\(design): \(look)")
                 #expect(look.font == regular, "\(design): \(look)")
                 #expect(look.colour == FabricColor.resolved(.listText, in: design).color, "\(design): \(look)")
             }
-            #expect(unread.caret && abs(unread.caretMidX - 30) <= 0.5 && unread.font == bold, "\(design): \(unread)")
+            #expect(unread.caret && abs(unread.caretMidX - 24) <= 0.5 && unread.font == bold, "\(design): \(unread)")
             #expect(unread.colour == FabricColor.resolved(.listTextUnread, in: design).color, "\(design): \(unread)")
         }
         #expect(drawn[0].look.map(\.geometry) == drawn[1].look.map(\.geometry))
@@ -693,8 +693,8 @@ struct SidebarListTests {
 
     /// A one-to-one direct conversation's avatar shows its person's presence as Slack's DM rows do (owner-02, sidebar/036
     /// and 056): online fills; unavailable and offline ring, as Slack rings everyone who is not active; never received
-    /// draws nothing; a room row takes no presence. On the 20 pt row avatar the 8 pt mark's centre sits 1.5 pt inside the
-    /// trailing edge and 4.5 pt above the foot, where Slack's sits; the dot is the list's green and the ring the row's
+    /// draws nothing; a room row takes no presence. On the 16 pt row avatar the 5.5 pt mark's centre sits 0.8 pt inside
+    /// the trailing edge and 3.2 pt above the foot, where Slack's sits; the dot is the list's green and the ring the row's
     /// text colour, as Slack's grey ring.
     @Test func directRowsShowTheirPersonsPresence() throws {
         // Arrange
@@ -720,7 +720,7 @@ struct SidebarListTests {
         #expect(marks == [.presence(.online), .presence(.away), .presence(.away), .none, .none])
         #expect(roomRow.avatarMark == .none)
         #expect(later.avatarMark == .presence(.online))
-        #expect(later.presenceFrame == CGRect(x: 20 - 1.5 - 4, y: 4.5 - 4, width: 8, height: 8))
+        #expect(later.presenceFrame == CGRect(x: (16 - 16 * 0.05) - 5.5 / 2, y: 16 * 0.2 - 5.5 / 2, width: 5.5, height: 5.5))
         #expect(rows[0].presenceColour == FabricColor.resolved(.listPresence, in: appearance).color.cgColor)
         #expect(rows[2].presenceColour == FabricColor.resolved(.listText, in: appearance).color.cgColor)
     }
@@ -890,7 +890,7 @@ struct SidebarListTests {
         // Assert
         #expect(abs(compose.width - 18) <= 0.75 && abs(compose.height - 18) <= 1, "\(compose)")
         #expect(abs(filter.width - 14) <= 1.5 && filter.height <= 11, "\(filter)")
-        #expect(header.newMessage.frame.size == NSSize(width: 26, height: 24))
+        #expect(header.newMessage.frame.size == NSSize(width: 28, height: 28))
     }
 
     /// A standard row's time reads as Slack's list writes it (sidebar/009): the time today, "Yesterday", the weekday
@@ -998,8 +998,8 @@ struct SidebarListTests {
         #expect(rows.map { $0.partFrames.avatar != nil } == [false, true, false, true, true])
         #expect(rows.map(\.avatarMark) == [.none, .none, .none, .badge(.seal), .none])
         #expect(rows[2].groupGlyph?.avatar.content == .person("@ava:example.org"))
-        #expect(rows[2].groupGlyph?.avatar.frame == CGRect(x: 0, y: 0, width: 14, height: 14))
-        #expect(rows[2].groupGlyph?.chipFrame == CGRect(x: 7, y: 7, width: 13, height: 13))
+        #expect(rows[2].groupGlyph?.avatar.frame == CGRect(x: 0, y: 0, width: 11, height: 11))
+        #expect(rows[2].groupGlyph?.chipFrame == CGRect(x: 6, y: 6, width: 10, height: 10))
     }
 
     /// The group glyph's chip takes Slack's colours in each mode: in light a white chip under dark digits (shell/020);
@@ -1181,7 +1181,7 @@ struct SidebarListTests {
         // Assert
         #expect(avatars.asked == [roomPhoto, lead])
         #expect(rows[0].leadingSlot == .groupPhoto && rows[0].groupGlyph == nil && rows[0].showsAvatarImage)
-        #expect(rows[0].partFrames.avatar?.size == NSSize(width: 20, height: 20))
+        #expect(rows[0].partFrames.avatar?.size == NSSize(width: 16, height: 16))
         #expect(beforeDelivery == .roomMonogram(roomID: "!group:example.org", name: "Ben, Cleo and Dan"))
         #expect(rows[1].leadingSlot == .countTile(3) && rows[1].groupGlyph != nil && !rows[1].showsAvatarImage)
     }
@@ -1217,7 +1217,7 @@ struct SidebarListTests {
 
     /// The header names the scope as Slack names its workspace (C32; owner-01, owner-02, sidebar/046): the whole account
     /// by its server at 50 pt with the chevron, the name and chevron opening the account menu; a space with a topic by
-    /// its name, Slack's thin `chevron.down` 9 pt after its text (7 after the label) that opens the space menu and the
+    /// its name, Slack's thin `chevron.down` 7.5 pt after its text (5.5 after the label) that opens the space menu and the
     /// topic's first line, at 66 pt; a space without one at 50 pt, chevron included; the DMs view "Direct messages" at
     /// 50 pt with no chevron and no Filter, its Unread switch (Slack's 27 x 17 pt) 12 pt before New Message with its
     /// label 7 pt before it in Slack's 12 pt Bold (sidebar/011). At 200 pt the title uses the rail's short label,
@@ -1264,7 +1264,7 @@ struct SidebarListTests {
         // Assert
         #expect(home.title == "example.org" && home.topic == nil && home.height == 74 && home.chevron)
         #expect(space.title == "Climbing Club" && space.topic == "Weekend trips" && space.height == 90 && space.chevron)
-        #expect(chevronGap == 7)
+        #expect(chevronGap == 5.5)
         #expect(!homePressed && !pressed && opened == 2 && hit)
         #expect(bare.title == "Book Club" && bare.topic == nil && bare.height == 74 && bare.chevron)
         #expect(dms.title == "DMs" && dms.height == 50 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)

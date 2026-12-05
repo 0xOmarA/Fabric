@@ -49,9 +49,11 @@ struct WindowFieldSurfaceTests {
         #expect(field.drawCount > 0 && wash.drawCount > 0)
     }
 
-    /// The sidebar rim appears on its exposed edge and follows the reading direction.
+    /// The sidebar rim runs round the pane, down the edge it shares with the card after it too (Slack's sidebar's
+    /// `border-right`), its rounded corners on the leading side for the reading direction and square ones at the shared
+    /// edge.
     @Test(arguments: ComponentGalleryAppearance.allCases, [false, true])
-    func sidebarRimFollowsTheExposedEdge(appearance: ComponentGalleryAppearance, leftToRight: Bool) throws {
+    func sidebarRimRunsRoundThePaneWithItsRoundedCornersLeading(appearance: ComponentGalleryAppearance, leftToRight: Bool) throws {
         // Arrange
         let pane = CGRect(x: 0, y: 0, width: 24, height: 16)
         let wash = WindowFieldSurface(opaque: false)
@@ -70,12 +72,18 @@ struct WindowFieldSurfaceTests {
 
         // Act
         let bitmap = try #require(ComponentGallery.bitmap(size: pane.size, appearance: appearance) { _ in wash })
-        let left = try Self.pixel(bitmap, at: 1)
-        let right = try Self.pixel(bitmap, at: 23)
+        let sides = try [1, 12, 23].map { try Self.pixel(bitmap, at: $0) }
+        let corners = try [0, bitmap.pixelsWide - 1].map { try Self.pixel(bitmap, column: $0, row: 0) }
 
         // Assert
-        #expect(left == (leftToRight ? [1, 0, 0] : [0, 0, 1]))
-        #expect(right == (leftToRight ? [0, 0, 1] : [1, 0, 0]))
+        #expect(sides == [[1, 0, 0], [0, 0, 1], [1, 0, 0]])
+        #expect(corners == (leftToRight ? [[0, 0, 1], [1, 0, 0]] : [[1, 0, 0], [0, 0, 1]]))
+    }
+
+    /// Reads the three channels of the native pixel in `column` and `row`.
+    private static func pixel(_ image: NSBitmapImageRep, column: Int, row: Int) throws -> [CGFloat] {
+        let colour = try #require(image.colorAt(x: column, y: row)?.usingColorSpace(.sRGB))
+        return [colour.redComponent.rounded(), colour.greenComponent.rounded(), colour.blueComponent.rounded()]
     }
 
     /// Reads the three channels away from either clipped edge.

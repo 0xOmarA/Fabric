@@ -54,7 +54,7 @@ struct WindowShellTests {
     }
 
     /// The window has 3.3.1's chrome: full-size content under a transparent titlebar and a hidden title, the compact
-    /// unified toolbar with no separator, the 472 x 480 minimum (the rail, which holds the spaces, and the conversation card), and "Fabric" as the title with no conversation shown.
+    /// unified toolbar with no separator, the 470 x 480 minimum (the rail, which holds the spaces, and the conversation card), and "Fabric" as the title with no conversation shown.
     @Test func mainWindowChromeIsCompact() throws {
         // Arrange
         let scene = try AppScene()
@@ -70,7 +70,7 @@ struct WindowShellTests {
         #expect(window.titleVisibility == .hidden)
         #expect(window.toolbarStyle == .unifiedCompact)
         #expect(window.titlebarSeparatorStyle == .none)
-        #expect(window.contentMinSize == NSSize(width: 472, height: 480))
+        #expect(window.contentMinSize == NSSize(width: 470, height: 480))
         #expect(window.title == "Fabric")
     }
 
@@ -100,7 +100,7 @@ struct WindowShellTests {
     }
 
     /// The root field holds the rail, split view and keyboard resize handle. The split's items are the list pane
-    /// (a plain item, never the system's sidebar, 260 pt by default, 200 to 420), the conversation card (at least 400 pt)
+    /// (a plain item, never the system's sidebar, Slack's share of the window by default, 181 to 451), the conversation card (at least 400 pt)
     /// and the right card (collapsed; at least 320 pt plus the trailing gutter), every one
     /// without a titlebar separator, and the divider takes no width. The right card's numbers: DESIGN.md 2.10,
     /// `rightCardWidth` gives the 400 pt default and 320 pt minimum for the card itself (the thread and the profile in its
@@ -128,8 +128,8 @@ struct WindowShellTests {
         let listPane = split.listItem.viewController.view
         let glassAround = Self.views(in: split.splitView).contains { $0 is NSGlassEffectView && listPane.isDescendant(of: $0) }
         #expect(!glassAround)
-        #expect(split.listItem.minimumThickness == 200)
-        #expect(split.listItem.maximumThickness == 420)
+        #expect(split.listItem.minimumThickness == 181)
+        #expect(split.listItem.maximumThickness == 451)
         #expect(split.conversationItem.minimumThickness == 400)
         let gutter: CGFloat = controller.shell.layout == .edgeToEdge ? 0 : 4
         #expect(split.rightCardItem.minimumThickness == 320 + gutter)
@@ -138,11 +138,11 @@ struct WindowShellTests {
         #expect(split.rightCardItem.isCollapsed)
         #expect(split.splitView.dividerThickness == 0)
         #expect(split.splitViewItems.allSatisfy { $0.titlebarSeparatorStyle == .none })
-        #expect(abs(split.listItem.viewController.view.frame.width - 260) < 1)
+        #expect(abs(split.listItem.viewController.view.frame.width - MainSplitViewController.listWidth(forWindowWidth: window.frame.width)) < 1)
     }
 
-    /// At 1440 x 900 the shell is Slack's container: the rail is 72 pt wide from the band down, the split view starts
-    /// at x 72 and stops 4 pt above the bottom, and the conversation card meets the list pane and stops 4 pt before the
+    /// At 1440 x 900 the shell is Slack's container: the rail is 70 pt wide from the band down, the split view starts
+    /// at x 70 and stops 4 pt above the bottom, and the conversation card meets the list pane and stops 4 pt before the
     /// trailing edge; with the right card open the two cards meet, and the right card stops 4 pt before the edge. Only
     /// the container's outer corners are round, each Slack's 6 pt, the bottom trailing one included.
     @Test func cardsJoinTheListPaneInSlacksContainer() throws {
@@ -168,8 +168,8 @@ struct WindowShellTests {
         let rightRadii = controller.shell.rightCard.card.appliedRadii
 
         // Assert
-        #expect(rail == CGRect(x: 0, y: 40, width: 72, height: 860))
-        #expect(splitFrame == CGRect(x: 72, y: 40, width: 1368, height: 856))
+        #expect(rail == CGRect(x: 0, y: 40, width: 70, height: 860))
+        #expect(splitFrame == CGRect(x: 70, y: 40, width: 1370, height: 856))
         #expect(abs(closedCard.minX - list.maxX) < 0.5)
         #expect(abs(1440 - closedCard.maxX - 4) < 0.5)
         #expect(abs(closedCard.minY - 4) < 0.5)
@@ -274,17 +274,17 @@ struct WindowShellTests {
         [root] + root.subviews.flatMap(views(in:))
     }
 
-    /// A drag of the list pane's divider stops at 200 and 420 pt (3.3.3's cases; the drags themselves are
-    /// `ShellPaneLimitsTests`').
+    /// A drag of the list pane's divider stops at 181 and 451 pt, Slack's sidebar's limits (3.3.3's cases; the drags
+    /// themselves are `ShellPaneLimitsTests`').
     @Test func listPaneStopsAtItsLimits() {
         // Arrange
-        let proposed: [CGFloat] = [56, 150, 199, 200, 230, 420, 500]
+        let proposed: [CGFloat] = [56, 150, 180, 181, 230, 451, 500]
 
         // Act
         let widths = proposed.map(MainSplitViewController.constrainedListWidth)
 
         // Assert
-        #expect(widths == [200, 200, 200, 200, 230, 420, 420])
+        #expect(widths == [181, 181, 181, 181, 230, 451, 451])
     }
 
     /// Below 1100 pt, opening the right card collapses the list pane and closing it brings the pane back; at 1100 pt the
@@ -342,7 +342,7 @@ struct WindowShellTests {
         // Assert
         #expect(controller.shell.rail.frame == railBefore)
         #expect(controller.shell.field.subviews.contains { $0 === controller.shell.rail })
-        #expect(abs(card.minX - 72) < 0.5)
+        #expect(abs(card.minX - 70) < 0.5)
         #expect(controller.shell.conversationCard.card.appliedRadii.topLeading == 6)
     }
 
@@ -460,7 +460,8 @@ struct WindowShellTests {
         #expect(same)
     }
 
-    /// The toolbar follows window resizing and stays in place when the sidebar opens and closes.
+    /// The toolbar follows window resizing and stays in place when the sidebar opens and closes; a wider window widens the
+    /// list pane, as Slack's sidebar takes its share of the window, and the search still starts where the conversation does.
     @Test func globalToolbarStaysInPlaceWhenTogglingTheSidebar() throws {
         // Arrange
         let scene = try AppScene()
@@ -481,23 +482,26 @@ struct WindowShellTests {
         window.layoutIfNeeded()
         controller.split.view.layoutSubtreeIfNeeded()
         let reopened = (pane: controller.split.listItem.isCollapsed, leading: band.contentLeading)
+        let card = controller.shell.conversationCard.card
+        let reopenedCard = card.convert(card.bounds, to: nil)
         window.setContentSize(NSSize(width: 1500, height: 900))
         window.layoutIfNeeded()
-        let wider = band.windowWidth
+        controller.split.view.layoutSubtreeIfNeeded()
+        let wider = (width: band.windowWidth, leading: band.contentLeading, card: card.convert(card.bounds, to: nil))
         band.help.performClick(nil)
         let helpOpened = controller.statistics.helpOpened
 
         // Assert
-        let card = controller.shell.conversationCard.card
-        #expect(open.leading > 72)
+        #expect(open.leading > 70)
         #expect(open.width == 1300)
         #expect(ToolbarBandView.searchLeading(contentLeading: open.leading) == open.leading)
         #expect(collapsed.pane)
         #expect(collapsed.leading == open.leading)
         #expect(reopened.pane == false)
         #expect(reopened.leading == open.leading)
-        #expect(abs(card.convert(card.bounds, to: nil).minX - reopened.leading) < 0.5)
-        #expect(wider == 1500)
+        #expect(abs(reopenedCard.minX - reopened.leading) < 0.5)
+        #expect(wider.width == 1500)
+        #expect(wider.leading > open.leading && abs(wider.card.minX - wider.leading) < 0.5, "\(wider)")
         #expect(helpOpened == 1)
     }
 
@@ -554,16 +558,17 @@ struct WindowShellTests {
         let collapsedCard = inWindow(shell.conversationCard.card)
 
         // Assert
-        #expect(rail == CGRect(x: 1368, y: 40, width: 72, height: 860))
-        #expect(splitFrame == CGRect(x: 0, y: 40, width: 1368, height: 856))
-        #expect(abs(list.maxX - 1368) < 0.5 && abs(list.minX - 1108) < 0.5, "\(list)")
+        let listWidth = MainSplitViewController.listWidth(forWindowWidth: 1440)
+        #expect(rail == CGRect(x: 1370, y: 40, width: 70, height: 860))
+        #expect(splitFrame == CGRect(x: 0, y: 40, width: 1370, height: 856))
+        #expect(abs(list.maxX - 1370) < 0.5 && abs(list.minX - (1370 - listWidth)) < 0.5, "\(list)")
         #expect(abs(card.maxX - list.minX) < 0.5 && abs(card.minX - 4) < 0.5, "\(card)")
         let clipOutline = (shell.listPane.clip.layer?.mask as? CAShapeLayer)?.path
         let clipSize = shell.listPane.clip.bounds.size
         #expect(clipOutline?.contains(CGPoint(x: 1, y: clipSize.height - 1)) == true)
         #expect(clipOutline?.contains(CGPoint(x: clipSize.width - 1, y: clipSize.height - 1)) == false)
         #expect(shell.fieldState.direction == .rightToLeft)
-        #expect(heard.leading == 332 && heard.width == 1440)
+        #expect(heard.leading == 70 + listWidth && heard.width == 1440)
         #expect(abs(band.searchField.frame.maxX - card.maxX) < 0.5, "\(band.searchField.frame) \(card)")
         #expect(band.forward.frame.minX >= card.maxX && band.back.frame.maxX <= list.maxX, "\(band.forward.frame) \(band.back.frame)")
         #expect(abs(rightCard.minX - 4) < 0.5 && abs(openCard.minX - rightCard.maxX) < 0.5, "\(openCard) \(rightCard)")

@@ -297,27 +297,31 @@ struct GeometryFixture {
     /// The sidecar of a 1440 x 900 window.
     func sidecar(key: RenderKey) -> RenderSidecar {
         let o = offset
+        let rail = Double(FabricMetric[.railWidth])
+        let list = 260.0
+        let card = rail + list
+        let cardWidth = 1440 - card - 4
         let views = [
             Self.view(0, nil, "NSThemeFrame", nil, DesignRect(x: 0, y: 0, width: 1440, height: 900)),
             Self.view(1, 0, "NSTitlebarContainerView", .toolbar, DesignRect(x: 0, y: 0, width: 1440, height: 40 + o)),
-            Self.view(2, 1, "NSSearchField", nil, DesignRect(x: 332 + o, y: 6, width: 665, height: 28)),
+            Self.view(2, 1, "NSSearchField", nil, DesignRect(x: card + o, y: 6, width: 665, height: 28)),
             Self.view(3, 1, "NSToolbarItemViewer", nil, DesignRect(x: 100, y: 6, width: 28, height: 28 + o)),
             Self.view(4, 1, "_NSThemeCloseWidget", nil, DesignRect(x: 12 + o, y: 13, width: 14, height: 14)),
             Self.view(5, 1, "_NSThemeWidget", nil, DesignRect(x: 35, y: 13, width: 14, height: 14)),
             Self.view(6, 1, "_NSThemeZoomWidget", nil, DesignRect(x: 58, y: 13, width: 14, height: 14)),
-            Self.view(7, 0, "NSView", .rail, DesignRect(x: 0, y: 40, width: 72 - o, height: 860)),
-            Self.view(8, 0, "NSView", .listPane, DesignRect(x: 72, y: 40, width: 260, height: 860)),
-            Self.view(9, 8, "NSTableRowView", nil, DesignRect(x: 80, y: 100, width: 244, height: 28 + o), row: .unselected),
-            Self.view(10, 0, "NSView", .card, DesignRect(x: 332, y: 40, width: 1104 + o, height: 856 + o)),
-            Self.view(11, 10, "NSView", .conversationHeader, DesignRect(x: 332, y: 40, width: 1104, height: 87 + o)),
-            Self.view(12, 10, "NSView", .cardDocument, DesignRect(x: 332, y: 127, width: 1104, height: 700)),
-            Self.view(13, 12, "NSTableRowView", .tableRow, DesignRect(x: 332, y: 200, width: 1104, height: 60), row: .unselected),
-            Self.view(14, 13, "FabricUI.AvatarView", nil, DesignRect(x: 352 + o, y: 204, width: 36 - o, height: 36)),
+            Self.view(7, 0, "NSView", .rail, DesignRect(x: 0, y: 40, width: rail - o, height: 860)),
+            Self.view(8, 0, "NSView", .listPane, DesignRect(x: rail, y: 40, width: list, height: 860)),
+            Self.view(9, 8, "NSTableRowView", nil, DesignRect(x: rail + 8, y: 100, width: list - 16, height: 28 + o), row: .unselected),
+            Self.view(10, 0, "NSView", .card, DesignRect(x: card, y: 40, width: cardWidth + o, height: 856 + o)),
+            Self.view(11, 10, "NSView", .conversationHeader, DesignRect(x: card, y: 40, width: cardWidth, height: 87 + o)),
+            Self.view(12, 10, "NSView", .cardDocument, DesignRect(x: card, y: 127, width: cardWidth, height: 700)),
+            Self.view(13, 12, "NSTableRowView", .tableRow, DesignRect(x: card, y: 200, width: cardWidth, height: 60), row: .unselected),
+            Self.view(14, 13, "FabricUI.AvatarView", nil, DesignRect(x: card + 20 + o, y: 204, width: 36 - o, height: 36)),
             Self.view(
-                15, 13, "FabricUI.MessageTextView", nil, DesignRect(x: 396 + o, y: 204, width: 600, height: 18),
+                15, 13, "FabricUI.MessageTextView", nil, DesignRect(x: card + 64 + o, y: 204, width: 600, height: 18),
                 text: SidecarTextRun(
                     text: "Pushed the padding fix.", font: ".AppleSystemUIFont", size: 14, weight: 0, ink: .context, colourRole: nil,
-                    frame: DesignRect(x: 396 + o, y: 204, width: 160, height: 18))),
+                    frame: DesignRect(x: card + 64 + o, y: 204, width: 160, height: 18))),
         ]
         return RenderSidecar(render: key, set: .a, scale: 2, displayOptions: .standard, transcriptTextSize: 14, media: .ready, views: views, menus: [])
     }
@@ -455,11 +459,12 @@ struct GeometryPartsFixture {
             Self.view(7, 0, .listPane, nil, DesignRect(x: rail, y: 40, width: listWidth, height: 860)),
             Self.view(8, 7, nil, .listHeader, DesignRect(x: rail, y: 40, width: listWidth, height: p.listHeader + o)),
             Self.view(
-                9, 7, nil, .listSelection, DesignRect(x: rail + p.selectionInset + o, y: 120, width: listWidth - 2 * p.selectionInset, height: 28),
+                9, 7, nil, .listSelection,
+                DesignRect(x: rail + p.paneRim + p.selectionInset + o, y: 120, width: listWidth - 2 * p.paneRim - 2 * p.selectionInset, height: 28),
                 radius: p.selectionRadius + o),
             Self.view(
-                10, 7, nil, .listSectionLabel, DesignRect(x: rail + p.sectionLabel + o, y: 160, width: 100, height: 16),
-                text: DesignRect(x: rail + p.sectionLabel + o, y: 160, width: 60, height: 16)),
+                10, 7, nil, .listSectionLabel, DesignRect(x: rail + p.paneRim + p.sectionLabel + o, y: 160, width: 100, height: 16),
+                text: DesignRect(x: rail + p.paneRim + p.sectionLabel + o, y: 160, width: 60, height: 16)),
             Self.view(11, 0, .card, nil, card, radius: p.cardRadius + o),
             Self.view(12, 11, .conversationHeader, nil, DesignRect(x: card.x, y: 48, width: card.width, height: header)),
             Self.view(13, 12, nil, .headerHairline, DesignRect(x: card.x, y: 48 + header - 1 - o, width: card.width, height: 1)),

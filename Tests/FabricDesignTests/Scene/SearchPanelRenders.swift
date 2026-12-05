@@ -113,8 +113,8 @@ extension SearchRenders {
         return standard + increased
     }
 
-    /// The narrowest main window: 472 pt wide (`windowMinimum`).
-    static let narrowest = DesignSize(width: 472, height: 760)
+    /// The narrowest main window: 470 pt wide (`windowMinimum`).
+    static let narrowest = DesignSize(width: 470, height: 760)
 
     /// Scoped search keeps a conversation token in the query field; the unscoped query has no trailing label.
     @Test func searchFieldWithAQueryDrawsNoServerName() async throws {

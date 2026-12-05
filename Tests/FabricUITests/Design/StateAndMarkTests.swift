@@ -97,9 +97,10 @@ struct StateAndMarkTests {
         #expect(store.secondary.map { !($0 is TintedPushButton) } == true)
     }
 
-    /// 2.9.12 in Slack's container: above the narrow width and in full screen a card carries its rim in dark and nothing
-    /// in light, but a hairline along its leading edge after another card; edge to edge nothing separates a card from
-    /// the list pane, a card after another card draws the hairline, and Increase Contrast keeps `cardEdge` everywhere.
+    /// 2.9.12 in Slack's container: above the narrow width and in full screen a card carries its rim in dark, open along
+    /// its leading edge after the list pane or another card (whose own rim is the divider), and nothing in light but a
+    /// hairline along its leading edge after another card; edge to edge nothing separates a card from the list pane, a
+    /// card after another card draws the hairline, and Increase Contrast keeps `cardEdge` everywhere.
     @Test func edgeToEdgeCardsSeparateOnlyAtTheThreadSeam() {
         // Arrange
         let placements = [
@@ -112,6 +113,7 @@ struct StateAndMarkTests {
         let light = placements.map { $0.separation(in: .light) }
         let thread = CardPlacement(layout: .floating, isTrailingPane: true, follows: .card).separation(in: .light)
         let darkThread = CardPlacement(layout: .floating, isTrailingPane: true, follows: .card).separation(in: .dark)
+        let darkLeading = CardPlacement(layout: .floating, isLeadingPane: true, follows: .field).separation(in: .dark)
         let increased = placements.map { $0.separation(in: .highContrastLight) }
         let card = FloatingCardView(options: .fixed(.standard), frame: CGRect(x: 0, y: 0, width: 200, height: 120))
         card.appearance = NSAppearance(named: .darkAqua)
@@ -119,10 +121,10 @@ struct StateAndMarkTests {
         card.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(standard == [.rim, .rim, .none, .leadingHairline])
+        #expect(standard == [.rimAfterNeighbour, .rimAfterNeighbour, .none, .leadingHairline])
         #expect(light == [.none, .none, .none, .leadingHairline])
         #expect(thread == .leadingHairline)
-        #expect(darkThread == .rimAfterCard)
+        #expect(darkThread == .rimAfterNeighbour && darkLeading == .rim)
         #expect(increased == [.edge, .edge, .edge, .edge])
         #expect(card.appliedSeparation == CardSeparation.none && card.edgeWidth == 0)
     }

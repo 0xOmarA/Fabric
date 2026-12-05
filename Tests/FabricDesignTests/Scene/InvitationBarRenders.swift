@@ -87,7 +87,7 @@ struct InvitationBarRenders {
         // Arrange
         let folder = try DesignRenders.folder(named: "invitation-bar")
         let instruction = "Für diese Unterhaltung ist eine Einladung erforderlich. Bitten Sie ein Mitglied, Ihnen vor dem Beitritt eine neue Einladung zu senden."
-        let size = DesignSize(width: 472, height: 480)
+        let size = DesignSize(width: 470, height: 480)
 
         // Act
         let run = try await DesignScene.run(seeding: [.row(.invites)]) { scene, corpus in

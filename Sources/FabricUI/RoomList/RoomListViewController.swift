@@ -432,19 +432,28 @@ package final class RoomListViewController: NSViewController, FrameClient {
         header.content.kind == .directMessages ? 0 : ListHeaderRule.band
     }
 
+    /// The pane's bounds inside its rims (`listPaneRim`), where its header and rows lie: every inset of the pane counts
+    /// from its inner edges, as Slack's sidebar lies inside its 1 px border by the rail and its 1 px separator before the
+    /// conversation. The rims are alike, so the bounds are the same in a right-to-left language.
+    static func innerBounds(of bounds: CGRect) -> CGRect {
+        let rim = FabricMetric[.listPaneRim]
+        return CGRect(x: bounds.minX + rim, y: bounds.minY, width: max(bounds.width - 2 * rim, 0), height: bounds.height)
+    }
+
     /// Frames the list from the footer lines' top edge (`footerHeight`, the pane's foot while none show) up to the
     /// header's rule: the footer has no backdrop, so a list that ran on under it would draw its rows under the lines.
     private func frameList() {
         let clip = scrollView.contentView
         let wasAtEnd = listIsAtEnd
         let inset = FabricMetric[.listRowInset]
-        let width = max(view.bounds.width - inset * 2, 0)
+        let content = Self.innerBounds(of: view.bounds)
+        let width = max(content.width - inset * 2, 0)
         let noticeHeight = failedScope?.notice.height(forWidth: width) ?? 0
         let layout = SidebarViewportLayout(
-            in: view.bounds, headerHeight: header.height, ruleHeight: headerRuleHeight, heldHeight: heldStrip.height,
+            in: content, headerHeight: header.height, ruleHeight: headerRuleHeight, heldHeight: heldStrip.height,
             footerHeight: footerHeight, liveListHeight: 2 * rowDensity.rowHeight(environment.listSize),
             noticeHeight: noticeHeight > 0 ? noticeHeight + FabricMetric[.space4] : 0, footerShown: followsFooter)
-        failedScope?.notice.frame = CGRect(x: inset, y: layout.notice.maxY - noticeHeight, width: width, height: noticeHeight)
+        failedScope?.notice.frame = CGRect(x: content.minX + inset, y: layout.notice.maxY - noticeHeight, width: width, height: noticeHeight)
         header.frame = layout.header
         headerRule.frame = layout.headerRule
         heldStrip.frame = layout.held

@@ -11,7 +11,8 @@ import Testing
 struct ComponentTests {
     /// C28's table: 3.5 at 14, 4 at 16, 4.5 at 18, 5 at 20, 6 at 24, 7 at 28, 7.5 at 32, 8 at 36, 9 at 40, 12 at 72, 14
     /// at 96, other sizes between their neighbours rounded to 0.5; an avatar view takes its side's radius and is a
-    /// rounded square, never a circle; the presence dot follows its table and is none below 18 pt.
+    /// rounded square, never a circle; the presence dot follows its table, Slack's 5.5 on the sidebar's 16 pt avatars and
+    /// none below.
     @Test func avatarRadiusFollowsTheTable() {
         // Arrange
         let sides: [CGFloat] = [14, 16, 18, 20, 24, 28, 32, 36, 40, 72, 96, 29, 56]
@@ -23,7 +24,7 @@ struct ComponentTests {
 
         // Assert
         #expect(radii == [3.5, 4, 4.5, 5, 6, 7, 7.5, 8, 9, 12, 14, 7, 10.5])
-        #expect(dots == [nil, nil, 7, 8, 9, 10, 11, 12, 13, 18, 22])
+        #expect(dots == [nil, 5.5, 7, 8, 9, 10, 11, 12, 13, 18, 22])
         #expect(view.cornerRadius == 8 && view.cornerRadius < view.side / 2)
     }
 

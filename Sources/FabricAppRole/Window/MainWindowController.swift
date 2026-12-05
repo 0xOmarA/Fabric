@@ -588,8 +588,14 @@ package final class MainWindowController: NSWindowController {
         searchField.band = toolbar.band
         searchField.attach(to: window, host: shell.field)
         header.onClose = { [weak self] in self?.closeBesideCard() }
+        // The band's search starts at the conversation's leading edge while the list pane takes Slack's share of the
+        // window, and stays where it was once the person has set the pane's width, as it stays while the pane is hidden.
         shell.windowWidthChanged = { [weak self] width in
-            self?.toolbar.band.windowWidth = width
+            guard let self else { return }
+            toolbar.band.windowWidth = width
+            if split.listFollowsWindow {
+                toolbar.band.contentLeading = FabricMetric[.railWidth] + MainSplitViewController.listWidth(forWindowWidth: width)
+            }
         }
         // The one hook of the split view's layout the results card follows; each account's presenter is reached through
         // `search`, so switching accounts adds nothing to the hook.
@@ -859,7 +865,7 @@ package final class MainWindowController: NSWindowController {
             window.layoutIfNeeded()
         }
         split.splitView.layoutSubtreeIfNeeded()
-        split.splitView.setPosition(MainSplitViewController.listWidth, ofDividerAt: 0)
+        split.splitView.setPosition(MainSplitViewController.listWidth(forWindowWidth: window.frame.width), ofDividerAt: 0)
     }
 
     /// Orders in the window `present(orderingIn: false)` left out, once AppKit has finished launching the app; nothing

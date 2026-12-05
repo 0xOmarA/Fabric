@@ -2,7 +2,7 @@ package import AppKit
 package import FabricComponents
 
 /// The main window's content view controller (DESIGN.md 3.3.1, 3.3.3, C30): its view is the field, the window's root,
-/// holding the rail, 72 pt along the window's leading edge below the band, and the split view from the rail to the
+/// holding the rail, 70 pt along the window's leading edge below the band, and the split view from the rail to the
 /// trailing edge; while the account has spaces, Slack's workspace switcher too, the 64 pt space column along the leading
 /// edge, with the rail and the split view moved inward by it. The list pane and the cards sit in the split view; the
 /// field shows in the band, the rail, the gutters and the corners outside the rounded list pane. In a right-to-left
@@ -222,6 +222,7 @@ package final class ShellRootController: NSViewController {
         split.fitPanes(width: placement.split.width)
         split.view.frame = placement.split
         if widthChanged {
+            split.fitListToWindow()
             split.fitRightCardWidth()
         }
         if let notice = placement.accountNotice { (footBanner ?? footBandExit?.banner)?.frame = notice }

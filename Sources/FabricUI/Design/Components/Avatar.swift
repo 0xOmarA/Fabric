@@ -100,13 +100,13 @@ extension PresenceMark {
 nonisolated package enum PresencePlacement: Sendable, Hashable {
     /// Its centre 0.3 of its diameter inside the bottom trailing corner on each axis.
     case corner
-    /// Slack's DM rows (owner-02, sidebar/036 and 056, measured on 20 pt avatars): its centre 1.5 pt inside the
-    /// trailing edge and 4.5 pt above the bottom, so it hangs past the trailing edge and its foot sits on the
-    /// avatar's.
+    /// Slack's DM rows (its 5.4 px dot on the sidebar's 16 px avatars): its centre a twentieth of the side inside the
+    /// trailing edge and a fifth of it above the bottom, 0.8 and 3.2 pt on the 16 pt avatar, so it hangs past the
+    /// trailing edge and its foot sits on the avatar's.
     case sidebarRow
 
-    /// The sidebar row's centre, from the trailing edge and from the bottom.
-    package static let sidebarRowInset: (x: CGFloat, y: CGFloat) = (1.5, 4.5)
+    /// The sidebar row's centre, from the trailing edge and from the bottom, as fractions of the avatar's side.
+    package static let sidebarRowInset: (x: CGFloat, y: CGFloat) = (0.05, 0.2)
 }
 
 /// What a corner badge shows (C28).
@@ -126,9 +126,9 @@ nonisolated package enum AvatarSurface: Sendable, Hashable, CaseIterable {
     case listPane
     /// The selected pill: `listPresenceOnSelected`.
     case listSelected
-    /// The selected pill while the window is not key (`listSelectedInactive`, #6B456D in light and #3A2D3E in dark):
-    /// the pane's `listPresence`, since the receded pill is dark in both modes and the near-white pill's darker green
-    /// would fall to about 1.2:1 on it.
+    /// The selected pill while the window is not key (`listSelectedInactive`, #6B456D in light, and in dark the active
+    /// pill, as Slack's): `listPresenceOnSelectedInactive`, the pane's green on light's receded pill, where the
+    /// near-white pill's darker green would fall to about 1.2:1, and the pill's text colour in dark.
     case listSelectedInactive
     /// The field (the rail's own avatar): `presenceOnTheme`.
     case field
@@ -139,7 +139,7 @@ nonisolated package enum AvatarSurface: Sendable, Hashable, CaseIterable {
         case .card: .fixed(.presenceOnline)
         case .listPane: .theme(.listPresence)
         case .listSelected: .theme(.listPresenceOnSelected)
-        case .listSelectedInactive: .theme(.listPresence)
+        case .listSelectedInactive: .theme(.listPresenceOnSelectedInactive)
         case .field: .theme(.presenceOnTheme)
         }
     }
@@ -373,7 +373,7 @@ package final class AvatarView: AvatarFace {
         guard let diameter = presenceDiameter else { return nil }
         switch presencePlacement {
         case .corner: return CGPoint(x: 0.3 * diameter, y: 0.3 * diameter)
-        case .sidebarRow: return CGPoint(x: PresencePlacement.sidebarRowInset.x, y: PresencePlacement.sidebarRowInset.y)
+        case .sidebarRow: return CGPoint(x: PresencePlacement.sidebarRowInset.x * side, y: PresencePlacement.sidebarRowInset.y * side)
         }
     }
 

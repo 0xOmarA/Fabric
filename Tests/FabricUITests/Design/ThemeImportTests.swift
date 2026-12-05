@@ -23,7 +23,7 @@ struct ThemeImportTests {
         #expect(reading.theme?.json() == text)
         #expect(reading.theme?.palettes[.dark]?.colours.count == ImportedTheme.aubergine.palettes[.dark]?.colours.count)
         #expect((reading.theme?.palettes[.dark]?.colours.count ?? 0) > 80)
-        #expect(text.contains("\"listSelected\": \"#7D3886\""))
+        #expect(text.contains("\"listSelected\": \"#7D3986\""))
         #expect(text.contains("\"railCreateFill\": \"#FFFFFF38\""))
         #expect(Self.differences(ImportedTheme.aubergine, reading.theme) == [])
     }

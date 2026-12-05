@@ -80,8 +80,12 @@ nonisolated package enum ThemeColourRole: String, CaseIterable, Sendable, Codabl
     case listMentionText
     /// 2.6.5: presence in rows.
     case listPresence
-    /// 2.6.5: presence on the selected pill.
+    /// 2.6.5: presence on the selected pill; in dark the pill's text colour, as Slack draws the active dot on its
+    /// selected row.
     case listPresenceOnSelected
+    /// 2.6.5: presence on the selected pill while the window is not key: the row's green on light's receded pill, the
+    /// selected pill's text colour in dark, where the pill stays as it is while the window is key, as Slack's does.
+    case listPresenceOnSelectedInactive
     /// 2.6.5: the not-delivered glyph in rows.
     case listFailure
     /// 2.6.5: the not-delivered glyph on the selected pill; in dark it takes `listSelectedText`, since no red reaches 3:1 there.
@@ -173,8 +177,12 @@ nonisolated package struct ThemeColours: Codable, Equatable, Sendable {
     package let listMentionText: AppearanceValues<ThemeColour?>
     /// 2.6.5: presence in rows.
     package let listPresence: AppearanceValues<ThemeColour?>
-    /// 2.6.5: presence on the selected pill.
+    /// 2.6.5: presence on the selected pill; in dark the pill's text colour, as Slack draws the active dot on its
+    /// selected row.
     package let listPresenceOnSelected: AppearanceValues<ThemeColour?>
+    /// 2.6.5: presence on the selected pill while the window is not key: the row's green on light's receded pill, the
+    /// selected pill's text colour in dark, where the pill stays as it is while the window is key, as Slack's does.
+    package let listPresenceOnSelectedInactive: AppearanceValues<ThemeColour?>
     /// 2.6.5: the not-delivered glyph in rows.
     package let listFailure: AppearanceValues<ThemeColour?>
     /// 2.6.5: the not-delivered glyph on the selected pill; in dark it takes `listSelectedText`, since no red reaches 3:1 there.
@@ -228,6 +236,7 @@ nonisolated package struct ThemeColours: Codable, Equatable, Sendable {
         case .listMentionText: listMentionText
         case .listPresence: listPresence
         case .listPresenceOnSelected: listPresenceOnSelected
+        case .listPresenceOnSelectedInactive: listPresenceOnSelectedInactive
         case .listFailure: listFailure
         case .listFailureOnSelected: listFailureOnSelected
         case .tabUnderline: tabUnderline

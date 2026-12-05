@@ -10,8 +10,8 @@ struct DesignTokenTests {
     /// The theme fixture's field, lifts, wash, muted opacity and drift limits are 2.6.2's, 2.6.5's and 2.6.13's
     /// numbers: the light near-flat 100° base, the dark 180° base, the flat increased-contrast forms, dark's two lifts
     /// in drawing order and none in light, the 90 and 85 percent veil, the three wash stops per mode with light's
-    /// opaque increased-contrast wash and dark's stops at 92 percent, 72 and 80 percent muting, and the six region rows
-    /// with the neutral limit.
+    /// opaque increased-contrast wash and dark's stops at 92 percent, 72 percent muting in light, Slack's 75 in dark and
+    /// 80 under Increase Contrast, and the six region rows with the neutral limit.
     @Test func themeFieldWashAndLimitsMatchTheSpec() throws {
         // Arrange
         let theme = try ThemeFixture.decoded()
@@ -42,7 +42,7 @@ struct DesignTokenTests {
         #expect(washes.dark == ["#1E1122 86%@0.0", "#1C0F20 87%@0.5", "#180D1C 89%@1.0"])
         #expect(washes.lightIncreasedContrast == ["opaque #552557"])
         #expect(washes.darkIncreasedContrast == ["#1E1122 92%@0.0", "#1C0F20 92%@0.5", "#180D1C 92%@1.0"])
-        #expect(theme.listMuted.all == [0.72, 0.72, 0.80, 0.80])
+        #expect(theme.listMuted.all == [0.72, 0.75, 0.80, 0.80])
         #expect(theme.driftLimits.limit(.field, .dark).map { [$0.hueLower, $0.hueUpper, $0.chromaFloor, $0.lightnessMax ?? -1, $0.chromaMax] } == [312, 330, 0.02, 0.31, 0.11])
         #expect(theme.driftLimits.limit(.listPane, .dark).map { [$0.hueLower, $0.hueUpper, $0.lightnessMax ?? -1, $0.chromaMax] } == [312, 330, 0.24, 0.06])
         #expect(theme.driftLimits.limit(.selectedRow, .dark).map { [$0.lightnessMax ?? -1, $0.chromaMax] } == [0.47, 0.145])
@@ -78,8 +78,9 @@ struct DesignTokenTests {
     }
 
     /// At the three sidebar sizes the "list" roles and the list metrics take 2.2's and 2.5's three values (15, 14 and
-    /// 17 pt rows on 28, 24 and 32 pt pitches, 20, 18 and 24 pt avatars, 18, 16 and 20 pt count pills), every other role
-    /// keeps its size, and the global default's 1, 2 and 3 name small, medium and large with medium for anything else.
+    /// 17 pt rows on 28, 24 and 32 pt pitches, Slack's 16 pt avatars with 14 and 20 pt beside them, 18, 16 and 20 pt
+    /// count pills), every other role keeps its size, and the global default's 1, 2 and 3 name small, medium and large
+    /// with medium for anything else.
     @Test func listFollowsTheSidebarSize() {
         // Arrange
         let sizes = ListSize.allCases
@@ -95,7 +96,7 @@ struct DesignTokenTests {
         // Assert
         #expect(rows == [14, 15, 17])
         #expect(pitches == [24, 28, 32])
-        #expect(avatars == [18, 20, 24])
+        #expect(avatars == [14, 16, 20])
         #expect(pills == [16, 18, 20])
         #expect(moved.isEmpty, "\(moved)")
         #expect([1, 2, 3, 0, 7].map { ListSize(defaultSizeMode: $0) } == [.small, .medium, .large, .medium, .medium])

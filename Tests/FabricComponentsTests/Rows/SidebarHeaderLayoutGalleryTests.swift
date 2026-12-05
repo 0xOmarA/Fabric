@@ -110,7 +110,7 @@ struct SidebarHeaderLayoutGalleryTests {
             let menu = try #require(frames.menu)
             let arrow = try #require(frames.chevron)
             #expect(menu.contains(arrow) && menu.maxX < (frames.buttons.last?.minX ?? size.width))
-            #expect(arrow.minX - title.frame.maxX == 7)
+            #expect(arrow.minX - title.frame.maxX == 5.5)
         }
     }
 

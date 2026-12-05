@@ -4,8 +4,9 @@ internal import FabricStrings
 
 /// A section header row of the list pane ([C33 Section header], DESIGN.md 3.4.3), Slack's: 28 pt, with 10 pt of space
 /// above every section but the first. One treatment in light and dark, as Slack's sidebar draws its sections in both
-/// (sidebar/042, sidebar/046, owner-02): Slack's filled caret (pointing down, right when collapsed) centred on the rows'
-/// glyph column at x 30, then the name in 15 pt Regular `listText` at x 48, on the rows' names; a collapsed section that
+/// (sidebar/042, sidebar/046, owner-02): Slack's filled caret (pointing down, right when collapsed) centred at x 24 inside
+/// the pane's rim, then the name in 15 pt Regular `listText` at x 40, each 16 pt before the rows' glyphs and names, as
+/// Slack's section headings stand out from the channels under them; a collapsed section that
 /// holds an unread row reads Bold in `listTextUnread`. Only the colours differ between the modes. A click anywhere on it
 /// collapses or expands the section; its menu (3.4.5) is the room list's. In a right-to-left language both are measured
 /// from the right edge and a collapsed section's caret points left, toward the name.
@@ -240,13 +241,13 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     }
 }
 
-/// The list header ([C32 List header], DESIGN.md 3.4.2, 3.5.5): the scope's name in 18 pt Black `listTextUnread` 20 pt
-/// from the pane's leading edge, as Slack's workspace name: in the whole account the account's server (Slack's
-/// workspace) and in a space the space's name, each with Slack's thin chevron 9 pt after it, the name and chevron one
+/// The list header ([C32 List header], DESIGN.md 3.4.2, 3.5.5): the scope's name in 18 pt Black `listTextUnread` 16 pt
+/// inside the pane's rim, as Slack's workspace name: in the whole account the account's server (Slack's workspace) and
+/// in a space the space's name, each with Slack's thin chevron 5.5 pt after its cell, the name and chevron one
 /// button that opens the account menu or the space menu. A space's topic and the Unread switch follow the title. In DMs
 /// the Unread switch sits on the title line. It uses the rail's short title when the full
-/// name won't fit. Filter and New Message are trailing, 26 x 24 pt plain symbols in `listText`, 4 pt
-/// apart, 12 pt from the trailing edge, centred on the name row, with `listHover` fills on hover.
+/// name won't fit. Filter and New Message are trailing, Slack's 28 x 28 pt plain symbols in `listText`, 6 pt
+/// apart, 8 pt from the trailing edge, centred on the name row, with `listHover` fills on hover.
 /// While a filter is on, Filter shows `line.3.horizontal.decrease.circle.fill` in `listTextUnread` and its tooltip and
 /// label name the filter, so the state is a shape as well as a fill.
 package final class ListHeaderView: NSView {
@@ -346,7 +347,7 @@ package final class ListHeaderView: NSView {
     }
 
     /// The height of the labeled Unread row.
-    private var unreadRowHeight: CGFloat { MetricToken.listHeaderButton.numbers[1] }
+    private var unreadRowHeight: CGFloat { MetricToken.listHeader.numbers[2] }
 
     /// DMs has room for the Unread switch on the title line. Workspace and space titles get their full width.
     package var height: CGFloat {

@@ -6,16 +6,16 @@ package enum SidebarHeaderLayout {
     nonisolated package static let switchSize = CGSize(width: 27, height: 17)
     /// The switch's single circular mark.
     nonisolated package static let switchKnob: CGFloat = 11
-    /// Between glyph controls in C32.
-    private nonisolated static let buttonGap: CGFloat = 4
+    /// Between glyph controls, as Slack's sidebar header buttons.
+    private nonisolated static let buttonGap: CGFloat = 6
     /// Between the DMs switch and the closest glyph control.
     private nonisolated static let switchToButton: CGFloat = 12
     /// Between Unread and its switch.
     private nonisolated static let captionGap: CGFloat = 7
     /// The native label's leading padding.
     private nonisolated static let labelPadding: CGFloat = 2
-    /// Between the end of the name's cell and the chevron.
-    private nonisolated static let chevronGap: CGFloat = 7
+    /// Between the end of the name's cell and the chevron, as Slack's caret follows its workspace name.
+    private nonisolated static let chevronGap: CGFloat = 5.5
     /// Keeps the name and its menu affordance apart from adjacent commands.
     private nonisolated static let titleClearance: CGFloat = 8
     /// The menu hit rectangle extends around both its name and chevron.

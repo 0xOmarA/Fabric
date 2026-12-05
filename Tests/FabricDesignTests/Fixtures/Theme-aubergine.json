@@ -210,7 +210,7 @@
     },
     "presenceOnTheme": {
       "light": "#3DBB83",
-      "dark": "#3DBB83",
+      "dark": "#3DAA7C",
       "lightIC": "#5FD39F",
       "darkIC": "#5FD39F"
     },
@@ -228,13 +228,13 @@
     },
     "listTextUnread": {
       "light": "#FFFFFF",
-      "dark": "#FEF6FF",
+      "dark": "#F8F8F8",
       "lightIC": "#FFFFFF",
       "darkIC": "#FFFFFF"
     },
     "listText": {
       "light": "#F7E0F9",
-      "dark": "#BFAFC4",
+      "dark": "#BCA8C3",
       "lightIC": "#FAEBFB",
       "darkIC": "#D3C6D8"
     },
@@ -252,25 +252,25 @@
     },
     "listSelected": {
       "light": "#FAEDFF",
-      "dark": "#7D3886",
+      "dark": "#7D3986",
       "lightIC": "#FFFFFF",
-      "darkIC": "#7D3886"
+      "darkIC": "#7D3986"
     },
     "listSelectedText": {
       "light": "#2A0F2D",
-      "dark": "#EDBBF7",
+      "dark": "#EFE1F5",
       "lightIC": "#2A0F2D",
       "darkIC": "#FFFFFF"
     },
     "listSelectedInactive": {
       "light": "#FFFFFF 16%",
-      "dark": "#3A2D3E",
+      "dark": "#7D3986",
       "lightIC": "#FFFFFF 16%",
-      "darkIC": "#3A2D3E"
+      "darkIC": "#7D3986"
     },
     "listSelectedInactiveText": {
       "light": "#FFFFFF",
-      "dark": "#E8DDEB",
+      "dark": "#EFE1F5",
       "lightIC": "#FFFFFF",
       "darkIC": "#FFFFFF"
     },
@@ -342,15 +342,21 @@
     },
     "listPresence": {
       "light": "#3DBB83",
-      "dark": "#3DBB83",
+      "dark": "#3DAA7C",
       "lightIC": "#5FD39F",
       "darkIC": "#5FD39F"
     },
     "listPresenceOnSelected": {
       "light": "#0A6E42",
-      "dark": "#3DBB83",
+      "dark": "#EFE1F5",
       "lightIC": "#075A36",
-      "darkIC": "#5FD39F"
+      "darkIC": "#FFFFFF"
+    },
+    "listPresenceOnSelectedInactive": {
+      "light": "#3DBB83",
+      "dark": "#EFE1F5",
+      "lightIC": "#5FD39F",
+      "darkIC": "#FFFFFF"
     },
     "listFailure": {
       "light": "#FF6961",
@@ -360,7 +366,7 @@
     },
     "listFailureOnSelected": {
       "light": "#BE1E2B",
-      "dark": "#EDBBF7",
+      "dark": "#EFE1F5",
       "lightIC": "#A3121F",
       "darkIC": "#FFFFFF"
     },
@@ -438,7 +444,7 @@
   },
   "listMuted": {
     "light": 0.72,
-    "dark": 0.72,
+    "dark": 0.75,
     "lightIC": 0.8,
     "darkIC": 0.8
   },

@@ -14,7 +14,7 @@ nonisolated package enum ListPaneCollapse: Sendable, Hashable {
     /// Search's results took its place, as Slack's results replace the sidebar (DESIGN.md 3.6.3); it comes back when
     /// search closes.
     case search
-    /// The window narrowed until the list pane at its 200 pt and the conversation card at its 400 pt no longer fit; it
+    /// The window narrowed until the list pane at its 181 pt and the conversation card at its 400 pt no longer fit; it
     /// comes back when the window is wide enough again.
     case narrowWindow
 }
@@ -28,10 +28,11 @@ nonisolated package enum ListPaneCollapse: Sendable, Hashable {
 /// Fabric's own `toggleListPane(_:)` action, which the shell's menu responder carries to `toggleListPane()` whatever
 /// has focus.
 ///
-/// The list pane is 260 pt by default in the Home list and 380 pt in the DMs view, as Slack's DMs list is about half as
-/// wide again as its Home sidebar (sidebar/008 and 009); each view keeps the width it was last dragged to. Either is
-/// 200 to 420 pt: as Slack's sidebar, the pane stops at 200 pt however far a drag goes, and a window resize that
-/// cannot keep it at 200 pt collapses it rather than squeezing its rows (`canCollapseFromWindowResize`).
+/// The list pane opens at Slack's sidebar width for the window, 24% of the width beside the rail and the gutter
+/// (`listWidth(forWindowWidth:)`), and keeps that share as the window resizes, as Slack's sidebar does, until the person
+/// drags its divider or moves it from the keyboard. It is 181 to 451 pt, its rims included: as Slack's sidebar, the
+/// pane stops at 181 pt however far a drag goes, and a window resize that cannot keep it at 181 pt collapses it rather
+/// than squeezing its rows (`canCollapseFromWindowResize`).
 /// NSSplitViewController has no implementation of `splitView(_:constrainSplitPosition:ofSubviewAt:)` or
 /// `splitView(_:effectiveRect:forDrawnRect:ofDividerAt:)` at run time (P6, 4.2), so the overrides never call `super`. Below 1100 pt of window width, opening
 /// the right card collapses the list pane so the conversation card keeps 400 pt; closing the card brings the pane back
@@ -57,6 +58,9 @@ package final class MainSplitViewController: NSSplitViewController {
     private var activityDetail: Bool?
     private var previousListCollapse: ListPaneCollapse?
     private var previousListWidth: CGFloat = 0
+    /// Whether the list pane keeps Slack's share of the window (`listWidth(forWindowWidth:)`) as the window resizes, as
+    /// Slack's sidebar does: until the person sets its width, by dragging its divider or moving it from the keyboard.
+    package private(set) var listFollowsWindow = true
     /// Called after the layout changed, so the shell places its cards and corners again.
     package var layoutChanged: () -> Void = {}
     /// The window's width, which the shell gives the split at each layout (the 1100 pt rule reads it).
@@ -199,6 +203,9 @@ package final class MainSplitViewController: NSSplitViewController {
             if activityDetail == true {
                 return min(max(proposedPosition, listItem.minimumThickness), listItem.maximumThickness)
             }
+            if (splitView as? RightCardPlacement.ClearSplitView)?.isTrackingDivider == true {
+                listFollowsWindow = false
+            }
             return Self.constrainedListWidth(proposedPosition)
         }
         guard dividerIndex == splitViewItems.count - 2, isRightCardShown, !rightCardStacked else {
@@ -274,10 +281,21 @@ package final class MainSplitViewController: NSSplitViewController {
         drawnRect.insetBy(dx: -Self.dragReach, dy: 0)
     }
 
-    /// Where a drag of the list pane's divider to `proposed` ends: within 200 to 420 pt, as Slack's sidebar stops at its
-    /// minimum.
+    /// Where a drag of the list pane's divider to `proposed` ends: within 181 to 451 pt, where Slack's sidebar stops, its
+    /// rims included.
     package static func constrainedListWidth(_ proposed: CGFloat) -> CGFloat {
         min(max(proposed, listMinimum), listMaximum)
+    }
+
+    /// The share of the window beside the rail and the trailing gutter that the list pane opens at.
+    package static let listShare: CGFloat = 0.24
+
+    /// The list pane's width when a window `windowWidth` wide opens: its leading rim and Slack's sidebar, `listShare` of
+    /// the width beside the tab rail and the window's trailing gutter (295 px in a 1302 px window, 318 in a 1399 one), so
+    /// the conversation starts where Slack's does, within the drag range.
+    package static func listWidth(forWindowWidth windowWidth: CGFloat) -> CGFloat {
+        let beside = windowWidth - FabricMetric[.railWidth] - FabricMetric[.cardGutter]
+        return constrainedListWidth(FabricMetric[.listPaneRim] + (beside * listShare).rounded())
     }
 
     /// The sidebar's width from a keyboard step, clamped to the split view's usable divider range.
@@ -299,13 +317,28 @@ package final class MainSplitViewController: NSSplitViewController {
     /// Moves the same split divider a pointer drag uses.
     package func resizeList(by direction: Int) {
         guard let width = keyboardListWidth(by: direction), canResizeList(by: direction) else { return }
+        listFollowsWindow = false
         splitView.setPosition(width, ofDividerAt: 0)
         layoutChanged()
     }
 
+    /// Gives the shown list pane Slack's share of the window (`listWidth(forWindowWidth:)`) while it follows the window:
+    /// the shell calls it after the split view's width changes, and the pane calls it as it comes back.
+    package func fitListToWindow() {
+        guard listFollowsWindow, !exchangingRightCard, activityDetail == nil, !listItem.isCollapsed, windowWidth > 0 else {
+            return
+        }
+        let width = Self.listWidth(forWindowWidth: windowWidth)
+        splitView.layoutSubtreeIfNeeded()
+        guard abs(listItem.viewController.view.frame.width - width) >= 0.5 else {
+            return
+        }
+        splitView.setPosition(width, ofDividerAt: 0)
+    }
+
     /// Fits the panes into a split view `width` wide, as the window narrows or widens (3.3.3), so no pane is ever
     /// squeezed below its minimum: narrowing first stacks an open right card in the conversation card's place, while the
-    /// list pane, the conversation card and the right card no longer fit at 200, 400 and 320 pt, then collapses the list
+    /// list pane, the conversation card and the right card no longer fit at 181, 400 and 320 pt, then collapses the list
     /// pane, while it and the conversation card's 400 pt no longer fit; widening brings the list pane back first, then
     /// the right card beside the conversation. Only what the window took away comes back. The shell calls it before it
     /// sizes the split view.
@@ -483,9 +516,10 @@ package final class MainSplitViewController: NSSplitViewController {
         listItem.maximumThickness = Self.listMaximum
         listCollapse = previousListCollapse ?? .shown
         listItem.isCollapsed = listCollapse != .shown
-        if !listItem.isCollapsed, previousListWidth >= Self.listMinimum {
+        if !listItem.isCollapsed, !listFollowsWindow, previousListWidth >= Self.listMinimum {
             splitView.setPosition(Self.constrainedListWidth(previousListWidth), ofDividerAt: 0)
         }
+        fitListToWindow()
         previousListCollapse = nil
     }
 
@@ -520,6 +554,7 @@ package final class MainSplitViewController: NSSplitViewController {
         }
         listCollapse = .shown
         listItem.isCollapsed = false
+        fitListToWindow()
     }
 
     /// Show Sidebar: the person collapses or shows the list pane.
@@ -527,5 +562,6 @@ package final class MainSplitViewController: NSSplitViewController {
         let collapse = !listItem.isCollapsed
         listCollapse = collapse ? .byPerson : .shown
         listItem.isCollapsed = collapse
+        fitListToWindow()
     }
 }

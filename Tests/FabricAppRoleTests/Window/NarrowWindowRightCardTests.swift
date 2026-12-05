@@ -30,7 +30,7 @@ struct NarrowWindowRightCardTests {
         await open.scene.settle { controller.timeline.displayed.contains { $0.id == .item(.event(Self.root)) } }
         let window = try #require(controller.window)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        window.setContentSize(NSSize(width: 472, height: 480))
+        window.setContentSize(NSSize(width: 470, height: 480))
         window.layoutIfNeeded()
         await open.scene.settle { controller.timeline.displayed.contains { $0.id == .item(.event(Self.root)) } }
         let before = window.frame
@@ -65,7 +65,7 @@ struct NarrowWindowRightCardTests {
         await open.close()
 
         // Assert
-        #expect(before.size == CGSize(width: 472, height: 480))
+        #expect(before.size == CGSize(width: 470, height: 480))
         #expect(during == before && after == before)
         #expect(contentDuring == before.width, "content view \(contentDuring) pt wide in a \(before.width) pt window")
         #expect(reported.allSatisfy { $0 == before }, "resize notifications: \(reported)")

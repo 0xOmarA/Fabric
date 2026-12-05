@@ -2,7 +2,7 @@ package import AppKit
 internal import FabricComponents
 
 /// A group direct conversation's leading glyph on a compact row, Slack's group DM mark (shell/020): the first other
-/// member's 14 pt avatar at the top leading corner of the 20 pt slot, and over its bottom trailing corner a 13 pt rounded
+/// member's 11 pt avatar at the top leading corner of the 16 pt slot, and over its bottom trailing corner a 10 pt rounded
 /// chip holding the number of other members, "9+" above nine: dark digits on a white chip in light (shell/020), white
 /// digits on a chip of the pane's own colour in dark (sidebar/036, 056). On a selected row the chip follows the pill in
 /// both modes: the pill's own colour under the selected text's colour, a notch cut into the avatar as Slack's chip is on

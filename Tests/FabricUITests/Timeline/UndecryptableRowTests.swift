@@ -264,7 +264,7 @@ struct UndecryptableRowTests {
         #expect(!offered.contains(.restoreFromRecoveryKey), "an account without key storage was offered the recovery key: \(offered)")
     }
 
-    /// At the smallest window (472 pt: the rail and a 400 pt conversation card, the list pane collapsed) the line under
+    /// At the smallest window (470 pt: the rail and a 400 pt conversation card, the list pane collapsed) the line under
     /// the newest message from before this Mac wraps at the text column and is never cut: every drawn line fits its frame,
     /// the lines read the whole sentence in order, the fix stands inside the column after the last words or on a line of
     /// its own, and the row is as tall as the lines it draws. Before, the sentence was one line, cut at the column's end.

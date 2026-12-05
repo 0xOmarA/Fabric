@@ -9,7 +9,7 @@ import Testing
 
 /// The resizable panes of the main window keep their limits on the paths AppKit takes (DESIGN.md 3.3.3): a divider drag
 /// goes through the split view's delegate (`constrainSplitPosition`) and then the items' own limits as the split view
-/// sets the position; a window resize goes through the items' constraints. The list pane is never narrower than 200 pt
+/// sets the position; a window resize goes through the items' constraints. The list pane is never narrower than 181 pt
 /// in either view (Slack's sidebar stops shrinking), the right card (a thread or a profile) stays at least 320 pt
 /// and the conversation card keeps 400 pt. As the window narrows the right card takes the conversation card's place
 /// first, then the list pane collapses, and widening brings them back in the other order; the window's own minimum is the rail
@@ -17,7 +17,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ShellPaneLimitsTests {
-    /// Drags ending at 199, 150, 120 and 60 pt leave the sidebar at 200 pt. A drag ending at 230 pt leaves it there.
+    /// Drags ending at 180, 150, 120 and 60 pt leave the sidebar at 181 pt. A drag ending at 230 pt leaves it there.
     @Test func listPaneCannotBeDraggedNarrowerThanItsMinimum() throws {
         // Arrange
         let (scene, controller, window) = try Self.window(width: 1440)
@@ -26,18 +26,18 @@ struct ShellPaneLimitsTests {
         window.layoutIfNeeded()
 
         // Act
-        let widths = [199, 150, 120, 60, 230].map { (proposed: CGFloat) -> CGFloat in
+        let widths = [180, 150, 120, 60, 230].map { (proposed: CGFloat) -> CGFloat in
             Self.drag(divider: 0, to: proposed, in: split, window: window)
             return split.listItem.viewController.view.frame.width
         }
 
         // Assert
-        #expect(widths == [200, 200, 200, 200, 230])
+        #expect(widths == [181, 181, 181, 181, 230])
         #expect(split.listItem.isCollapsed == false)
     }
 
     /// Narrowing the window from 1440 pt to its minimum, 10 pt at a time, and widening it back, with the list pane shown
-    /// in either view and with the right card open, never leaves the list pane shown narrower than 200 pt, the
+    /// in either view and with the right card open, never leaves the list pane shown narrower than 181 pt, the
     /// conversation card narrower than 400 pt or the right card narrower than 320 pt; the right card never closes: it
     /// takes the conversation card's place before the list pane collapses, and is back beside it at 1440 pt.
     @Test(arguments: [false, true])
@@ -76,7 +76,7 @@ struct ShellPaneLimitsTests {
     }
 
     /// The same divider reaches 600 pt when asked, then stops widening only at the conversation's 400 pt minimum.
-    @Test(arguments: [(CGFloat(1440), CGFloat(704), false), (1800, 1064, false), (1440, 704, true)])
+    @Test(arguments: [(CGFloat(1440), CGFloat(637), false), (1800, 911, false), (1440, 637, true)])
     func rightCardWidensUntilTheConversationReachesItsMinimum(windowWidth: CGFloat, maximum: CGFloat, rightToLeft: Bool) throws {
         // Arrange
         let (scene, controller, window) = try Self.window(width: windowWidth)
@@ -105,7 +105,7 @@ struct ShellPaneLimitsTests {
         #expect(widened == 600)
         #expect(atLimit.right == maximum)
         #expect(atLimit.conversation == 400)
-        #expect(atLimit.sidebar == 260)
+        #expect(atLimit.sidebar == MainSplitViewController.listWidth(forWindowWidth: windowWidth))
     }
 
     /// Resizing temporarily takes width from a wide card. Closing, reopening, and making a new window over the same
@@ -140,7 +140,7 @@ struct ShellPaneLimitsTests {
         let restored = next.shell.rightCard.card.frame.width
 
         // Assert
-        #expect(narrowed.right == 464)
+        #expect(narrowed.right == 455)
         #expect(narrowed.conversation == 400)
         #expect(scene.preferences.rightCardWidth == 760)
         #expect(widened == 760)
@@ -203,7 +203,7 @@ struct ShellPaneLimitsTests {
         let split = controller.split
         var faults: [String] = []
         let list = split.listItem.viewController.view.frame.width
-        if !split.listItem.isCollapsed, list < 200 - 0.5 {
+        if !split.listItem.isCollapsed, list < MainSplitViewController.listMinimum - 0.5 {
             faults.append("\(Int(width)): the list pane is \(list) wide")
         }
         let conversation = split.conversationItem.viewController.view.frame.width

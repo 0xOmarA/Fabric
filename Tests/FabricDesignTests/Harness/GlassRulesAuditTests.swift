@@ -201,7 +201,7 @@ struct GlassRulesAuditTests {
     }
 
     /// A selected list row whose pill is a fill view of its own, drawn on top of the row: in dark with Slack's selection
-    /// (#7D3886, the theme's `listSelected`) it lies inside 2.6.13's limits; with the first renders' #8A3F96 it is flagged
+    /// (#7D3986, the theme's `listSelected`) it lies inside 2.6.13's limits; with the first renders' #8A3F96 it is flagged
     /// for the selected row by the ceilings it passes, not by its hue, which sits inside the band (principle 14).
     @Test func themeDriftCheckJudgesTheSelectedRowDrawnAsItsOwnView() throws {
         // Arrange

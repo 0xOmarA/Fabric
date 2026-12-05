@@ -116,7 +116,7 @@ nonisolated package enum ThemeRoleCatalog {
     static func ownColour(of role: ThemeColourRole) -> FabricsOwnColour? {
         switch role {
         case .listFailure, .listFailureOnSelected: .red
-        case .presenceOnTheme, .presenceOnThemeOnSelected, .listPresence, .listPresenceOnSelected: .presence
+        case .presenceOnTheme, .presenceOnThemeOnSelected, .listPresence, .listPresenceOnSelected, .listPresenceOnSelectedInactive: .presence
         case .listFocusRing: .focus
         case .railTileSelectedEdge, .listSelectedEdge: .increasedContrast
         default: nil

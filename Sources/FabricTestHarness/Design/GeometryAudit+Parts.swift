@@ -46,26 +46,27 @@ extension GeometryAudit {
         }
     }
 
-    /// The list pane's width within its range, its header, the selection pill's 8 pt inset and radius 6, and the section
-    /// labels' leading edge.
+    /// The list pane's width within its range, its header, the selection pill's 8 pt inset inside the pane's rims and
+    /// radius 6, and the section labels' leading edge.
     private static func listChecks(_ shown: [SidecarView], parts: GeometryPartSpec) -> [GeometryCheck] {
         guard let list = shown.first(where: { $0.region == .listPane }) else {
             return []
         }
+        let inset = parts.selectionInset + parts.paneRim
         var checks = [GeometryCheck(element: "list pane width", measured: list.frame.width, range: parts.listWidth)]
         for header in shown where header.part == .listHeader {
             checks.append(GeometryCheck(element: "list header height", measured: header.frame.height, expected: parts.listHeader))
         }
         for pill in shown where pill.part == .listSelection {
-            checks.append(GeometryCheck(element: "selection leading inset", measured: pill.frame.x - list.frame.x, expected: parts.selectionInset))
-            checks.append(GeometryCheck(element: "selection trailing inset", measured: list.frame.maxX - pill.frame.maxX, expected: parts.selectionInset))
+            checks.append(GeometryCheck(element: "selection leading inset", measured: pill.frame.x - list.frame.x, expected: inset))
+            checks.append(GeometryCheck(element: "selection trailing inset", measured: list.frame.maxX - pill.frame.maxX, expected: inset))
             if let radius = pill.layer.cornerRadius {
                 checks.append(GeometryCheck(element: "selection radius", measured: radius, expected: parts.selectionRadius))
             }
         }
         for label in shown where label.part == .listSectionLabel {
             let leading = label.textRuns.first?.frame.x ?? label.frame.x
-            checks.append(GeometryCheck(element: "section label leading edge", measured: leading - list.frame.x, expected: parts.sectionLabel))
+            checks.append(GeometryCheck(element: "section label leading edge", measured: leading - list.frame.x, expected: parts.sectionLabel + parts.paneRim))
         }
         return checks
     }
@@ -188,8 +189,10 @@ package struct GeometryPartSpec: Sendable, Equatable {
     package let listWidth: ClosedRange<Double>
     /// The list header's height (`listHeader`).
     package let listHeader: Double
-    /// The selection pill's inset on both sides of the pane (`listRowInset`).
+    /// The selection pill's inset on both sides of the pane, inside its rims (`listRowInset`).
     package let selectionInset: Double
+    /// The pane's rim on each side, between which its rows and header lie (`listPaneRim`).
+    package let paneRim: Double
     /// The selection pill's radius (`listPillRadius`).
     package let selectionRadius: Double
     /// A section label's leading edge in the pane (`listSectionLabel`).
@@ -237,7 +240,7 @@ package struct GeometryPartSpec: Sendable, Equatable {
     package init(
         railTile: Double, railTileRadius: Double, railTabPitch: Double, railSpacePitch: Double, railSpaceTile: Double, railSpaceTileRadius: Double,
         listWidth: ClosedRange<Double>, listHeader: Double,
-        selectionInset: Double, selectionRadius: Double, sectionLabel: Double, cardRadius: Double, cardRadiusEdge: Double, readableMeasure: Double,
+        selectionInset: Double, paneRim: Double, selectionRadius: Double, sectionLabel: Double, cardRadius: Double, cardRadiusEdge: Double, readableMeasure: Double,
         hoverBar: Double, hoverCell: Double, hoverBarRise: Double, hoverBarInset: Double, reactionPill: Double, reactionGap: Double, repliesBar: Double,
         dateDivider: Double, newLine: Double, composerSideInset: Double, composerBottom: Double, composerRows: [Double], composerSend: Double,
         typingStrip: Double, rightCardMinimum: Double, searchResultsWidth: ClosedRange<Double>
@@ -251,6 +254,7 @@ package struct GeometryPartSpec: Sendable, Equatable {
         self.listWidth = listWidth
         self.listHeader = listHeader
         self.selectionInset = selectionInset
+        self.paneRim = paneRim
         self.selectionRadius = selectionRadius
         self.sectionLabel = sectionLabel
         self.cardRadius = cardRadius

@@ -323,7 +323,8 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
         }
     }
 
-    /// The existing dark rim outside Increase Contrast, on the pane's exposed edge.
+    /// The dark rim in Slack's container outside Increase Contrast: round the pane's outline, the divider before the card
+    /// that follows it included (that card leaves its leading rim open).
     private func rim(leftToRight: Bool) -> WindowFieldRim? {
         let appearance = DesignAppearance(effectiveAppearance, contrast: state.options.contrast)
         guard corners == .floating, appearance.isDark, !appearance.isHighContrast, FabricColor.draws(.cardRim, in: appearance),

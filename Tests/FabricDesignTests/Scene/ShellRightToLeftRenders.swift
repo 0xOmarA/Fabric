@@ -19,15 +19,15 @@ import Testing
 struct ShellRightToLeftRenders {
     /// design-review shown at 1440 x 900, light and dark (`rightToLeftMirrorsTheShell`): the corpus account has spaces,
     /// and they are tiles inside the rail, which runs along the window's right edge with nothing beyond it (one column,
-    /// the owner's word of 2026-11-13); the list pane meets the rail on
-    /// its left, the conversation card fills the rest to 4 pt before the left edge, and the band's search field ends
+    /// the owner's word of 2026-11-13); the list pane, 329 pt (Slack's 24 percent of the window beside the rail), meets
+    /// the rail on its left, the conversation card fills the rest to 4 pt before the left edge, and the band's search field ends
     /// where the conversation card does. The title bar is the real one: the traffic lights at the right edge (close
     /// outermost), Help centred 21 pt from the left edge, and Back and Forward after the search field, Back's right
     /// edge clear of the arrows' 84 pt floor and of the traffic lights. Inside the shell every part Fabric places by hand
     /// mirrors too (DESIGN.md 3.0): the search field's placeholder ends 29 pt before the field's right end; the list
-    /// header's name ends 20 pt from the list pane's right edge with Filter and New Message at its left end, and the rows'
-    /// names end 48 pt from it (a section header's name ends there in dark and 20 pt from it in light, the owner's light
-    /// capture); the conversation header's title stands in the card left of the star, which is at the
+    /// header's name ends 17 pt from the list pane's right edge (its 1 pt rim and 16) with Filter and New Message within
+    /// 71 pt of its left end (the rim, 8, and two 28 pt boxes 6 apart), the rows' names end 57 pt from its right edge
+    /// and a section header's name 41; the conversation header's title stands in the card left of the star, which is at the
     /// card's right end, and the tabs the window serves read Files, Pins, Threads and Messages from the left, each
     /// holding its label (Pins its count after it); the messages' avatars end 20 pt from
     /// the card's right edge; "New" sits 20 pt from its left edge; and the composer's Send is at the box's left end. All
@@ -66,9 +66,9 @@ struct ShellRightToLeftRenders {
             let close = try #require(widget("_NSThemeCloseWidget"))
             let zoom = try #require(widget("_NSThemeZoomWidget"))
             let lights = [close, zoom, try #require(widget("_NSThemeWidget"))]
-            #expect(abs(rail.x - 1368) < 0.5 && abs(rail.x + rail.width - width) < 0.5, "\(rail)")
+            #expect(abs(rail.x - 1370) < 0.5 && abs(rail.x + rail.width - width) < 0.5, "\(rail)")
             #expect(abs(spaces.x - rail.x) < 0.5 && abs(spaces.width - rail.width) < 0.5, "\(spaces) \(rail)")
-            #expect(abs(list.x + list.width - 1368) < 0.5 && abs(list.x - 1108) < 0.5, "\(list)")
+            #expect(abs(list.x + list.width - 1370) < 0.5 && abs(list.x - 1041) < 0.5, "\(list)")
             #expect(abs(card.x - 4) < 0.5 && abs(card.x + card.width - list.x) < 0.5, "\(card)")
             #expect(abs(search.x + search.width - (card.x + card.width)) < 0.5, "\(search) \(card)")
             #expect(lights.allSatisfy { $0.x > width - 84 }, "\(lights)")
@@ -84,13 +84,13 @@ struct ShellRightToLeftRenders {
             #expect(abs(placeholder.frame.x + placeholder.frame.width - (search.x + search.width - 29)) < 0.5, "\(placeholder.frame) \(search)")
             #expect(placeholder.frame.x >= search.x + 22, "\(placeholder.frame) \(search)")
             let scope = try #require(runs("example.org").first { $0.view.frame.y < 100 }).view.frame
-            #expect(abs(scope.x + scope.width - 2 - (list.x + list.width - 20)) < 0.5, "\(scope) \(list)")
+            #expect(abs(scope.x + scope.width - 2 - (list.x + list.width - 17)) < 0.5, "\(scope) \(list)")
             let headerButtons = views.filter { $0.className.hasSuffix(".IconButton") && $0.frame.x >= list.x && $0.frame.x + $0.frame.width <= list.x + list.width && $0.frame.y < 100 }
-            #expect(headerButtons.count == 2 && headerButtons.allSatisfy { $0.frame.x + $0.frame.width <= list.x + 70 }, "\(headerButtons.map(\.frame))")
+            #expect(headerButtons.count == 2 && headerButtons.allSatisfy { $0.frame.x >= list.x + 9 && $0.frame.x + $0.frame.width <= list.x + 71 }, "\(headerButtons.map(\.frame))")
             let rowNames = views.filter { $0.className.hasSuffix(".RowLabel") && $0.frame.y > 100 && $0.frame.x >= list.x && !$0.textRuns.isEmpty }
-            let namesAt48 = rowNames.filter { abs($0.frame.x + $0.frame.width - 2 - (list.x + list.width - 48)) < 0.5 }
-            let namesAt20 = rowNames.filter { abs($0.frame.x + $0.frame.width - 2 - (list.x + list.width - 20)) < 0.5 }
-            #expect(namesAt48.count > namesAt20.count && namesAt48.count + namesAt20.count == rowNames.count, "\(rowNames.map(\.frame))")
+            let namesAt57 = rowNames.filter { abs($0.frame.x + $0.frame.width - 2 - (list.x + list.width - 57)) < 0.5 }
+            let namesAt41 = rowNames.filter { abs($0.frame.x + $0.frame.width - 2 - (list.x + list.width - 41)) < 0.5 }
+            #expect(namesAt57.count > namesAt41.count && namesAt57.count + namesAt41.count == rowNames.count, "\(rowNames.map(\.frame))")
             let title = try #require(runs("Design Review").first { $0.view.className == "NSTextField" && $0.view.frame.y < card.y + 40 }).view.frame
             let glyphButtons = views.filter { $0.className.hasSuffix(".IconButton") && $0.frame.x >= card.x && $0.frame.y < card.y + 40 }.map(\.frame)
             let star = try #require(glyphButtons.max { $0.x < $1.x })

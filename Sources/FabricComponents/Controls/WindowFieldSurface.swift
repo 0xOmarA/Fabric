@@ -6,7 +6,7 @@ package struct WindowFieldPane {
     package let frame: CGRect
     /// The pane's measured corner clip in field coordinates.
     package let clip: CGPath
-    /// The outline on the exposed edge, when the current palette draws it.
+    /// The rim round the pane, when the current palette draws it.
     package let rim: WindowFieldRim?
     /// Paints the wash in the supplied clip, aligned to the background.
     package let paint: @MainActor (CGContext, CGRect, CGPath) -> Void
@@ -20,7 +20,9 @@ package struct WindowFieldPane {
     }
 }
 
-/// The sidebar's visible rim follows the two outside corners and stops at the shared edge.
+/// The sidebar's visible rim: along its top, its two rounded outside corners and its bottom, and down the edge it shares
+/// with the card after it, square at that edge's corners, so the one divider between them is the pane's last column,
+/// as Slack's sidebar's `border-right` is (the card after it leaves its own leading rim open).
 package struct WindowFieldRim {
     /// The visual leading edge, used when mirroring the window.
     private let leftToRight: Bool
@@ -31,7 +33,7 @@ package struct WindowFieldRim {
     /// The role colour in the current appearance.
     private let colour: CGColor
 
-    /// Draws the rim on the exposed edge only.
+    /// A rim `width` thick in `colour`, its outside corners `radius`, on the leading side for `leftToRight`.
     package init(leftToRight: Bool, radius: CGFloat, width: CGFloat, colour: CGColor) {
         self.leftToRight = leftToRight
         self.radius = radius
@@ -39,16 +41,17 @@ package struct WindowFieldRim {
         self.colour = colour
     }
 
-    /// Strokes from the shared edge along the top, outside corners and bottom.
+    /// Strokes from the shared edge along the top, outside corners and bottom, then back up the shared edge.
     fileprivate func draw(in pane: CGRect, context: CGContext) {
         let inset = pane.insetBy(dx: width / 2, dy: width / 2)
-        let (open, leading) = leftToRight ? (inset.maxX, inset.minX) : (inset.minX, inset.maxX)
+        let (shared, leading) = leftToRight ? (inset.maxX, inset.minX) : (inset.minX, inset.maxX)
         let corner = max(radius - width / 2, 0)
         let path = CGMutablePath()
-        path.move(to: CGPoint(x: open, y: inset.minY))
+        path.move(to: CGPoint(x: shared, y: inset.minY))
         path.addArc(tangent1End: CGPoint(x: leading, y: inset.minY), tangent2End: CGPoint(x: leading, y: inset.maxY), radius: corner)
-        path.addArc(tangent1End: CGPoint(x: leading, y: inset.maxY), tangent2End: CGPoint(x: open, y: inset.maxY), radius: corner)
-        path.addLine(to: CGPoint(x: open, y: inset.maxY))
+        path.addArc(tangent1End: CGPoint(x: leading, y: inset.maxY), tangent2End: CGPoint(x: shared, y: inset.maxY), radius: corner)
+        path.addLine(to: CGPoint(x: shared, y: inset.maxY))
+        path.closeSubpath()
         context.addPath(path)
         context.setStrokeColor(colour)
         context.setLineWidth(width)

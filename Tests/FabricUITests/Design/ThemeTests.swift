@@ -116,7 +116,7 @@ struct ThemeTests {
         #expect(abs(card.oklch.chroma - 0.009) < 0.002 && abs(card.oklch.hue - 256) < 4, "\(card.oklch)")
     }
 
-    /// Every dark value of `listSelected` has OKLCH lightness at most 0.469 and chroma at most 0.145, Slack's #7D3886
+    /// Every dark value of `listSelected` has OKLCH lightness at most 0.469 and chroma at most 0.145, Slack's #7D3986
     /// plus 0.005 and 0.004.
     @Test func darkSelectionNoBrighterThanSlack() {
         // Arrange
@@ -140,7 +140,7 @@ struct ThemeTests {
 
         // Act
         let marks: [(ThemeColourRole, UInt32)] = [
-            (.railBadge, 0xCC9ED6), (.listCountPill, 0xCDA1DB), (.listSelectedText, 0xEDBBF7), (.railGlyph, 0xFFEAFF), (.railDot, 0xFFEAFF),
+            (.railBadge, 0xCC9ED6), (.listCountPill, 0xCDA1DB), (.listSelectedText, 0xEFE1F5), (.railGlyph, 0xFFEAFF), (.railDot, 0xFFEAFF),
             (.railRing, 0xFFEAFF),
         ]
         let results = marks.map { role, reference in
