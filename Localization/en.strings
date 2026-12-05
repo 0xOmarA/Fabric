@@ -4661,6 +4661,14 @@
 /* @args time:text */
 "actionsLastReplyToday" = "Last reply today at %1$@";
 
+/* The replies bar's time of a thread whose only reply came today, after the count: Slack's thread summary says no "last reply" for a single one (DESIGN.md C53). */
+/* @args time:text */
+"actionsOnlyReplyToday" = "Today at %1$@";
+
+/* The replies bar's age of the latest of several replies before today, after the count, the age one of the bar's ages ("3 days ago"), as Slack's thread summary says "Last reply 3 days ago" (DESIGN.md C53). */
+/* @args age:text */
+"actionsLastReplyAge" = "Last reply %1$@";
+
 /* The replies bar's age of a thread whose latest reply came one day ago (Slack's thread summary, DESIGN.md C53). */
 "actionsLastReplyDayAgo" = "1 day ago";
 

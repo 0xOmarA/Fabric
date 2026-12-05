@@ -31,12 +31,13 @@ nonisolated package struct ReplySummaryMetrics {
 
 /// Positions for the face stack, words, and marks of a reply summary.
 nonisolated package struct ReplySummaryLayout {
-    /// The 520 pt cap on the hover outline and button.
-    package static let hoverLimit: CGFloat = 520
+    /// The cap on the button and its hover outline: Slack's bar is 600 pt wide at most.
+    package static let hoverLimit: CGFloat = 600
     /// The button starts this far before its first face or label: Slack's 1 pt edge and 4 pt padding.
     package static let leadingInset: CGFloat = 5
-    /// The trailing inset of the hover chevron and cue.
-    private static let hoverTrailingInset: CGFloat = 6
+    /// The trailing inset of the hover chevron and cue, which centres the chevron's ink 14 pt from the box's trailing
+    /// edge, as Slack's arrow is.
+    private static let hoverTrailingInset: CGFloat = 10.5
     /// The size of the chevron after View Thread (DESIGN C53).
     package static let cueChevronSide: CGFloat = 10
     /// The gap between the cue and its symbol.

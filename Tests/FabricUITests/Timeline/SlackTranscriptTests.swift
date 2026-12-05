@@ -270,27 +270,30 @@ struct SlackTranscriptTests {
         #expect(!denied.showsAddPill)
     }
 
-    /// The replies bar says "Last reply today at" and the time for a reply of today, and the reply's age before that:
-    /// a day, days, a month, months, a year, years; while today is unknown, the day and the time.
+    /// The replies bar words the last reply as Slack's thread summary does: a reply of today by its time, "Today at" for
+    /// the only reply and "Last reply today at" for the latest of several; an earlier one by its age (a day, days, a
+    /// month, months, a year, years), bare for the only reply and after "Last reply" for several; while today is
+    /// unknown, the day and the time.
     @Test func repliesBarSaysTheLastReplyAsSlackDoes() throws {
         // Arrange
         let today = try DayStamp(year: 2026, month: 11, day: 8)
         let days: [(Int, Int, Int)] = [(2026, 11, 8), (2026, 11, 7), (2026, 10, 27), (2026, 10, 1), (2026, 6, 1), (2025, 9, 1), (2023, 1, 1)]
+        let summaries = try days.map { year, month, day in
+            RepliesSummary(repliers: [], day: "Oct 28", time: "9:46 AM", stamp: try DayStamp(year: year, month: month, day: day))
+        }
+        let ages = ["1 day ago", "12 days ago", "1 month ago", "5 months ago", "1 year ago", "3 years ago"]
 
         // Act
-        let words = try days.map { year, month, day in
-            RowInteractionsLayout.lastReplyText(
-                RepliesSummary(repliers: [], day: "Oct 28", time: "9:46 AM", stamp: try DayStamp(year: year, month: month, day: day)), today: .known(today))
+        let one = summaries.map { RowInteractionsLayout.lastReplyText($0, replies: .exact(1), today: .known(today)) }
+        let several = summaries.map { RowInteractionsLayout.lastReplyText($0, replies: .exact(3), today: .known(today)) }
+        let unknown = [ThreadReplyCount.exact(1), .approximate(atLeast: 1)].map {
+            RowInteractionsLayout.lastReplyText(RepliesSummary(repliers: [], day: "Oct 28", time: "9:46 AM", stamp: today), replies: $0, today: .unknown)
         }
-        let unknown = RowInteractionsLayout.lastReplyText(
-            RepliesSummary(repliers: [], day: "Oct 28", time: "9:46 AM", stamp: today), today: .unknown)
 
         // Assert
-        #expect(
-            words.map(TranscriptRowTests.withoutIsolates) == [
-                "Last reply today at 9:46 AM", "1 day ago", "12 days ago", "1 month ago", "5 months ago", "1 year ago", "3 years ago",
-            ])
-        #expect(TranscriptRowTests.withoutIsolates(unknown) == "Last reply Oct 28 at 9:46 AM")
+        #expect(one.map(TranscriptRowTests.withoutIsolates) == ["Today at 9:46 AM"] + ages)
+        #expect(several.map(TranscriptRowTests.withoutIsolates) == ["Last reply today at 9:46 AM"] + ages.map { "Last reply " + $0 })
+        #expect(unknown.map(TranscriptRowTests.withoutIsolates) == ["Last reply Oct 28 at 9:46 AM", "Last reply Oct 28 at 9:46 AM"])
     }
 
     /// Lines that arrive after a row was configured without them take their own height in the row, so a row whose

@@ -4338,6 +4338,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The replies bar's time of a thread whose latest reply came today, after the count (Slack's thread summary, DESIGN.md C53).
     case actionsLastReplyToday
 
+    /// The replies bar's time of a thread whose only reply came today, after the count: Slack's thread summary says no "last reply" for a single one (DESIGN.md C53).
+    case actionsOnlyReplyToday
+
+    /// The replies bar's age of the latest of several replies before today, after the count, the age one of the bar's ages ("3 days ago"), as Slack's thread summary says "Last reply 3 days ago" (DESIGN.md C53).
+    case actionsLastReplyAge
+
     /// The replies bar's age of a thread whose latest reply came one day ago (Slack's thread summary, DESIGN.md C53).
     case actionsLastReplyDayAgo
 
@@ -15086,6 +15092,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsLastReplyToday:
             return L10nTemplate(segments: [
                 .literal("Last reply today at "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionsOnlyReplyToday:
+            return L10nTemplate(segments: [
+                .literal("Today at "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionsLastReplyAge:
+            return L10nTemplate(segments: [
+                .literal("Last reply "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .actionsLastReplyDayAgo:
@@ -33914,6 +33930,24 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsLastReplyToday(time: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsLastReplyToday, arguments: [.plain(time)])
+    }
+
+    /// The replies bar's time of a thread whose only reply came today, after the count: Slack's thread summary says no "last reply" for a single one (DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsOnlyReplyToday(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsOnlyReplyToday, arguments: [.plain(time)])
+    }
+
+    /// The replies bar's age of the latest of several replies before today, after the count, the age one of the bar's ages ("3 days ago"), as Slack's thread summary says "Last reply 3 days ago" (DESIGN.md C53).
+    ///
+    /// - Parameters:
+    ///   - age: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsLastReplyAge(age: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsLastReplyAge, arguments: [.plain(age)])
     }
 
     /// The replies bar's age of a thread whose latest reply came one day ago (Slack's thread summary, DESIGN.md C53).

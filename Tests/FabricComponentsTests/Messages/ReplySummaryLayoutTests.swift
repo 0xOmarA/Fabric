@@ -79,7 +79,7 @@ struct ReplySummaryGalleryTests {
                 let frame = CGRect(origin: .zero, size: canvas)
                 let host = NSView(frame: frame)
                 host.addSubview(MessageGalleryPictures.panel(frame))
-                let view = ReplySummaryView(ink: { _ in ink }, pixel: { _ in 0.5 })
+                let view = ReplySummaryView(ink: { _ in ink })
                 view.frame = bounds.offsetBy(dx: 10, dy: 18)
                 view.show(geometry)
                 view.hovered = hovered
@@ -153,7 +153,7 @@ enum ReplySummarySample: CaseIterable, Sendable {
             bounds: CGRect(origin: .zero, size: size), variant: self == .divider ? .divider : .bar,
             faceCount: 0, countSize: ink.count.size(), lastSize: ink.last.size(), cueSize: ink.cue.size(),
             unread: self == .unread || self == .mention, metrics: ReplySummaryLayoutTests.metrics)
-        let view = ReplySummaryView(ink: { _ in ink }, pixel: { _ in 1 })
+        let view = ReplySummaryView(ink: { _ in ink })
         view.hovered = self == .hovered
         view.show(geometry)
         return view

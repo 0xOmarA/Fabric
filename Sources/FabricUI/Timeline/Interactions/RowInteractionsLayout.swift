@@ -83,22 +83,29 @@ nonisolated package enum RowInteractionsLayout {
         String(count)
     }
 
-    /// The replies bar's words after the count, Slack's (`threads/017`, `021`, `messages/065`): "Last reply today at
-    /// 9:46 AM" for a reply of today, and the reply's age before that: "1 day ago", "12 days ago", "2 months ago", "1 year
-    /// ago". While today or the reply's day is unknown, the day and time ("Last reply Oct 28 at 9:46 AM").
-    package static func lastReplyText(_ summary: RepliesSummary, today: TranscriptToday) -> String {
+    /// The replies bar's words after the count, as Slack's thread summary words them (`getThreadLatestReplyText`): a
+    /// reply of today by its time, "Today at 9:46 AM" for the only reply and "Last reply today at 9:46 AM" for the latest
+    /// of several; an earlier one by its age, bare for the only reply ("1 day ago", "12 days ago", "2 months ago", "1 year
+    /// ago") and "Last reply 12 days ago" for the latest of several. While today or the reply's day is unknown, the day
+    /// and time ("Last reply Oct 28 at 9:46 AM").
+    package static func lastReplyText(_ summary: RepliesSummary, replies: ThreadReplyCount, today: TranscriptToday) -> String {
         guard case .known(let current) = today, let stamp = summary.stamp, let days = DayDividerLabel.days(from: stamp, to: current), days >= 0 else {
             return L10n.actionsLastReply(day: summary.day, time: summary.time)
         }
-        switch days {
-        case 0: return L10n.actionsLastReplyToday(time: summary.time)
-        case 1: return L10n.actionsLastReplyDayAgo()
-        case 2..<30: return L10n.actionsLastReplyDaysAgo(count: days)
-        case 30..<60: return L10n.actionsLastReplyMonthAgo()
-        case 60..<365: return L10n.actionsLastReplyMonthsAgo(count: days / 30)
-        case 365..<730: return L10n.actionsLastReplyYearAgo()
-        default: return L10n.actionsLastReplyYearsAgo(count: days / 365)
+        let only = replies == .exact(1)
+        if days == 0 {
+            return only ? L10n.actionsOnlyReplyToday(time: summary.time) : L10n.actionsLastReplyToday(time: summary.time)
         }
+        let age =
+            switch days {
+            case 1: L10n.actionsLastReplyDayAgo()
+            case 2..<30: L10n.actionsLastReplyDaysAgo(count: days)
+            case 30..<60: L10n.actionsLastReplyMonthAgo()
+            case 60..<365: L10n.actionsLastReplyMonthsAgo(count: days / 30)
+            case 365..<730: L10n.actionsLastReplyYearAgo()
+            default: L10n.actionsLastReplyYearsAgo(count: days / 365)
+            }
+        return only ? age : L10n.actionsLastReplyAge(age: age)
     }
 
     /// The replies bar's count words: "1 reply", "4 replies", or "12+ replies" while the server knows of more replies

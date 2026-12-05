@@ -347,7 +347,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     /// 2.5: emoji 14 (a pack image 16), count 12
     case reactionPill
     /// 2.5: the thread summary: Slack's 34 pt box, its 24 pt faces 5 pt inside its edge; its hover fill fills the box,
-    /// which reaches the text column's end or 520
+    /// which reaches the text column's end or 600
     case repliesBar
     /// 2.5: the band the thread card's "N replies" divider adds to its root, its count centred in it and overhanging it
     /// 2 pt each way, as Slack's separator (`p-threads_flexpane__separator`) runs 2 pt into the first reply's padding;

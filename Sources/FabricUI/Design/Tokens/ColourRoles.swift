@@ -288,6 +288,14 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// The divider's rule: Slack's tertiary outline (`p-threads_flexpane__separator_line`, #797C81 at 30%) in dark; light
     /// and increased contrast keep the hairline.
     case threadDividerRule
+    /// The replies bar's last reply while it is hovered: Slack's secondary ink (`c-message__reply_bar_description`,
+    /// #B9BABD) in dark; light and increased contrast keep the meta text.
+    case repliesBarDetail
+    /// The replies bar's › while it is hovered: Slack's #818385 in dark; light and increased contrast keep the meta text.
+    case repliesBarChevron
+    /// The hovered replies bar's 1 pt edge: Slack's tertiary outline (`c-message__reply_bar`'s border, #797C81 at 30%)
+    /// over the bar's own fill in dark; light and increased contrast keep the hairline.
+    case repliesBarEdge
     /// The 1 pt divider down the leading edge of a card that follows another card (the thread card after the
     /// conversation): Slack's tertiary outline (`p-view_contents--secondary`'s `border-left`, #797C81 at 30%) in dark;
     /// light keeps the hairline, which it draws there instead.
@@ -575,6 +583,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .threadHeaderIconHover: ColourDefinition(.role(.iconButtonHover), .white(0.18), .role(.iconButtonHover), .role(.iconButtonHover))
         case .threadDividerCount: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
         case .threadDividerRule: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .role(.hairline))
+        case .repliesBarDetail: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
+        case .repliesBarChevron: ColourDefinition(.role(.metaText), .hex(0x818385), .role(.metaText), .role(.metaText))
+        case .repliesBarEdge: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .role(.hairline))
         case .paneDivider: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .role(.hairline))
         case .bodyIconGlyph: ColourDefinition(.role(.bodyText), .role(.iconButtonGlyph), .role(.bodyText), .role(.bodyText))
         case .quietIconGlyph: ColourDefinition(.role(.metaText), .role(.iconButtonGlyph), .role(.metaText), .role(.metaText))

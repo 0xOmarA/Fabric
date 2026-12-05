@@ -10,7 +10,7 @@ package struct ReplySummaryInk {
     package let cue: NSAttributedString
     /// Its tinted chevron.
     package let chevron: NSImage?
-    /// The hover outline and divider rule.
+    /// The hover outline's 1 pt edge, drawn over the fill, and the divider's rule.
     package let edge: NSColor
     /// The fill behind the bar on hover.
     package let background: NSColor
@@ -41,19 +41,22 @@ package struct ReplySummaryInk {
 
 /// Paints the measured reply summary. The host supplies the face views and any action.
 private enum ReplySummaryFace {
-    /// The radius of the bar's hover outline (DESIGN C53).
+    /// The outer radius of the bar's hover outline (DESIGN C53).
     private static let hoverRadius: CGFloat = 6
+    /// The width of the hover outline's edge: Slack's 1 pt border.
+    private static let hoverEdge: CGFloat = 1
 
-    /// Draws from the layout that positions the repliers and the button.
-    static func draw(_ layout: ReplySummaryLayout, ink: ReplySummaryInk, hovered: Bool, pixel: CGFloat) {
+    /// Draws from the layout that positions the repliers and the button. Hovered, the fill covers the whole box and the
+    /// edge lies over it, as Slack's border lies over its bar's background.
+    static func draw(_ layout: ReplySummaryLayout, ink: ReplySummaryInk, hovered: Bool) {
         if hovered, let hover = layout.hover {
-            let inset = hover.insetBy(dx: pixel / 2, dy: pixel / 2)
-            let outline = NSBezierPath(roundedRect: inset, xRadius: hoverRadius, yRadius: hoverRadius)
             ink.background.setFill()
-            outline.fill()
+            NSBezierPath(roundedRect: hover, xRadius: hoverRadius, yRadius: hoverRadius).fill()
+            let half = hoverEdge / 2
+            let edge = NSBezierPath(roundedRect: hover.insetBy(dx: half, dy: half), xRadius: hoverRadius - half, yRadius: hoverRadius - half)
+            edge.lineWidth = hoverEdge
             ink.edge.setStroke()
-            outline.lineWidth = pixel
-            outline.stroke()
+            edge.stroke()
         }
         if let dot = layout.dot {
             ink.dot.setFill()
@@ -86,8 +89,6 @@ private enum ReplySummaryFace {
 package final class ReplySummaryView: NSView {
     /// Resolves the current appearance's words and ink from the host.
     private let ink: (NSView?) -> ReplySummaryInk?
-    /// Resolves the thickness of one pixel on the host's screen.
-    private let pixel: (NSView?) -> CGFloat
     /// The geometry shared by the drawing and the host's portrait placement.
     private var measured: ReplySummaryLayout?
     /// The view that supplies the reply summary's appearance.
@@ -101,10 +102,9 @@ package final class ReplySummaryView: NSView {
         }
     }
 
-    /// Creates a passive reply summary, passing its appearance host to the callbacks.
-    package init(ink: @escaping (NSView?) -> ReplySummaryInk?, pixel: @escaping (NSView?) -> CGFloat) {
+    /// Creates a passive reply summary, passing its appearance host to the callback.
+    package init(ink: @escaping (NSView?) -> ReplySummaryInk?) {
         self.ink = ink
-        self.pixel = pixel
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
@@ -128,6 +128,6 @@ package final class ReplySummaryView: NSView {
     package override func draw(_ dirtyRect: NSRect) {
         let host = appearanceHost
         guard let measured, let ink = ink(host) else { return }
-        ReplySummaryFace.draw(measured, ink: ink, hovered: hovered, pixel: pixel(host))
+        ReplySummaryFace.draw(measured, ink: ink, hovered: hovered)
     }
 }

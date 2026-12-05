@@ -169,8 +169,9 @@ package final class ReplyQuoteView: NSView {
 /// The replies bar under a thread root (DESIGN.md C53, Slack's thread summary, `c-message__reply_bar`): a 34 pt box that
 /// starts 5 pt before the text column, its up to three 24 pt repliers 4 pt apart 5 pt inside it, at the text column, and
 /// 7 pt on the count in 13 pt Bold `link`, all one button that opens the thread card. Hovered, as Slack's bar, it shows
-/// "Last reply today at 9:46 AM" (or the reply's age) in 13 pt `metaText` 8 pt after the count and a › at its trailing
-/// end, the box filled with a `hairline` edge; at rest the count stands alone. VoiceOver reads the last reply either way.
+/// the last reply ("Today at 9:46 AM", "Last reply 3 days ago") in 13 pt `repliesBarDetail` 8 pt after the count and a
+/// `repliesBarChevron` › centred 14 pt from its trailing edge, the box filled with a 1 pt `repliesBarEdge`; at rest the
+/// count stands alone. VoiceOver reads the last reply either way.
 package final class RepliesBarView: NSView, PointerFollowing {
     /// Where a click goes.
     package var onActivate: () -> Void = {}
@@ -187,10 +188,9 @@ package final class RepliesBarView: NSView, PointerFollowing {
     package private(set) var hovered = false
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
-    /// A drawing surface large enough for the hover outline while the button keeps its original bounds.
+    /// The surface the bar draws on: the bar's box, and the divider's count where it overhangs the bounds.
     private let drawing = ReplySummaryView(
-        ink: { host in (host as? RepliesBarView).map { $0.drawingInk(rightToLeft: LayoutMirror($0).rightToLeft) } },
-        pixel: { host in 1 / (host.flatMap { FormKit.window(of: $0) }?.backingScaleFactor ?? 1) })
+        ink: { host in (host as? RepliesBarView).map { $0.drawingInk(rightToLeft: LayoutMirror($0).rightToLeft) } })
 
     /// The widest the hover fill reaches.
     static let hoverLimit = ReplySummaryLayout.hoverLimit
@@ -263,7 +263,7 @@ package final class RepliesBarView: NSView, PointerFollowing {
         // The bar says how many replies are new where the person reads (R18), in the count's own place and weight, so
         // the row keeps its height when the thread is read.
         countText = unread.count > 0 ? L10n.actionsNewReplies(count: unread.count) : RowInteractionsLayout.repliesText(replies)
-        lastReplyText = summary.map { RowInteractionsLayout.lastReplyText($0, today: today) } ?? ""
+        lastReplyText = summary.map { RowInteractionsLayout.lastReplyText($0, replies: replies, today: today) } ?? ""
         let repliers = style == .bar ? summary?.repliers ?? [] : []
         if avatars.count != repliers.count {
             avatars.forEach { $0.removeFromSuperview() }
@@ -291,8 +291,8 @@ package final class RepliesBarView: NSView, PointerFollowing {
             bounds: bounds, variant: style == .bar ? .bar : .divider, faceCount: avatars.count,
             countSize: ink.count.size(), lastSize: ink.last.size(), cueSize: ink.cue.size(), chevronSize: ink.chevron?.size ?? .zero,
             unread: unread != .read, rightToLeft: mirror.rightToLeft, metrics: metrics)
-        // The bar's hover outline, and the divider's count, overhang the bounds.
-        let drawingFrame = bounds.union(geometry.count).union(geometry.hover ?? bounds)
+        // The divider's count overhangs the bounds.
+        let drawingFrame = bounds.union(geometry.count)
         drawing.frame = drawingFrame
         drawing.bounds = drawingFrame
         for (avatar, frame) in zip(avatars, geometry.faces) {
@@ -305,14 +305,14 @@ package final class RepliesBarView: NSView, PointerFollowing {
     private func drawingInk(rightToLeft: Bool) -> ReplySummaryInk {
         let countFont = FabricFont.font(style == .divider ? .threadDivider : .replyCount)
         let countRole: ColourRole = style == .divider ? .threadDividerCount : (unread.count > 0 ? .bodyText : .link)
-        let meta = FabricColor.color(.metaText)
         let chevron = FabricSymbol.image(SymbolUse(rightToLeft ? .chevronLeft : .chevronRight, ReplySummaryLayout.cueChevronSide))
         // Slack's bar names no action on hover: the › alone says the bar opens the thread.
         return ReplySummaryInk(
             labels: (countText, lastReplyText, ""),
             type: (countFont, FabricFont.font(.lastReply), FabricFont.font(.viewThread)),
-            countColour: FabricColor.color(countRole), secondary: meta, chevron: chevron.map { InteractionInk.tinted($0, meta) },
-            edge: FabricColor.color(style == .divider ? .threadDividerRule : .hairline), background: FabricColor.color(.cardBackground),
+            countColour: FabricColor.color(countRole), secondary: FabricColor.color(.repliesBarDetail),
+            chevron: chevron.map { InteractionInk.tinted($0, FabricColor.color(.repliesBarChevron)) },
+            edge: FabricColor.color(style == .divider ? .threadDividerRule : .repliesBarEdge), background: FabricColor.color(.cardBackground),
             dot: FabricColor.color(unread.mentions ? .newLine : .link), rightToLeft: rightToLeft, lastAtRest: false)
     }
 
