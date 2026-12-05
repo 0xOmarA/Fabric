@@ -165,26 +165,32 @@ struct TranscriptPeopleTests {
         #expect(sentence.first?.text.hasPrefix("This") == true && sentence.first.map { $0.frame.minY < pill.frame.minY } == true)
     }
 
-    /// A direct conversation with two other members draws a room's intro, never the one-to-one intro naming everyone in
-    /// one pill: no View Profile, no mention pill.
+    /// A direct conversation with two other members draws a room's intro, the same lines at the same height, never the
+    /// one-to-one intro naming everyone in one pill: no View Profile, no mention pill.
     @Test func groupDirectConversationDrawsARoomsIntro() throws {
         // Arrange
         let room = try RoomId("!group:fabric.test")
+        let locale = Locale(identifier: "en_US")
         var intro = TranscriptIntro(room: room, title: .plain(UserText("Alice and Bob")), direct: true, encryption: .encrypted)
         intro.group = true
+        let roomIntro = TranscriptIntro(room: room, title: .plain(UserText("Alice and Bob")), direct: false, encryption: .encrypted)
         let item = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
-        let context = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Locale(identifier: "en_US"), intro: .known(intro))
+        func context(_ intro: TranscriptIntro) -> TimelineRowContext {
+            TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: locale, intro: .known(intro))
+        }
+        let textWidth = TimelineRowMetrics.textWidth(inTableOf: Self.width)
 
         // Act
-        let drawing = TimelineRowLines.drawing(for: item, width: Self.width, height: 300, context: context, reveal: .resting)
-        let height = TimelineRowLines.introHeight(of: .known(intro), textWidth: TimelineRowMetrics.textWidth(inTableOf: Self.width), locale: Locale(identifier: "en_US"))
+        let drawing = TimelineRowLines.drawing(for: item, width: Self.width, height: 300, context: context(intro), reveal: .resting)
+        let roomDrawing = TimelineRowLines.drawing(for: item, width: Self.width, height: 300, context: context(roomIntro), reveal: .resting)
+        let height = TimelineRowLines.introHeight(of: .known(intro), textWidth: textWidth, locale: locale)
+        let roomHeight = TimelineRowLines.introHeight(of: .known(roomIntro), textWidth: textWidth, locale: locale)
 
         // Assert
         #expect(drawing.profileButton == nil)
         #expect(!drawing.lines.contains { $0.style == .mention || $0.style == .introPersonTitle })
-        #expect(drawing.lines.contains { $0.style == .introTitle && $0.text == "Alice and Bob" })
-        #expect(drawing.introAvatar?.content == .roomMonogram(roomID: room.rawValue, name: "Alice and Bob"))
-        #expect(height == TimelineRowMetrics.introHeight)
+        #expect(!drawing.lines.isEmpty && drawing.lines.map(\.text) == roomDrawing.lines.map(\.text))
+        #expect(height == roomHeight)
     }
 
     /// A rich reply that also draws the highlight badge places the badge after the "replied to" context, 6 pt on, never
