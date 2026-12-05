@@ -353,7 +353,7 @@ struct WindowHeaderPeopleTests {
         // Assert
         #expect(scoped.hasPrefix("in:") && scoped.contains("Room 0"))
         #expect(afterNone == accountPlaceholder)
-        #expect(accountPlaceholder == "Search all of \u{2068}fabric.test\u{2069}")
+        #expect(accountPlaceholder == "Search \u{2068}fabric.test\u{2069}")
         #expect(searched.text == "message" && !searched.hasFilters)
     }
 

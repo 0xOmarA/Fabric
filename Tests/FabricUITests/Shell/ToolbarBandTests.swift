@@ -113,7 +113,7 @@ struct ToolbarBandTests {
         band.windowWidth = 1_440
         band.layoutSubtreeIfNeeded()
         let field = band.searchField
-        field.placeholderString = "Search all of example.org"
+        field.placeholderString = "Search example.org"
         let placeholder = try #require((field.cell as? NSSearchFieldCell)?.searchTextRect(forBounds: field.bounds))
 
         // Act
@@ -247,7 +247,7 @@ struct ToolbarBandTests {
         // Arrange
         let (mirrored, window) = Self.band(windowWidth: 1_440, contentLeading: 332, direction: .rightToLeft)
         let (plain, plainWindow) = Self.band(windowWidth: 1_440, contentLeading: 332)
-        mirrored.searchField.placeholderString = "Search all of example.org"
+        mirrored.searchField.placeholderString = "Search example.org"
         let glyph = try #require(FabricSymbol.image(BandSearchField.glyph)).size
 
         // Act

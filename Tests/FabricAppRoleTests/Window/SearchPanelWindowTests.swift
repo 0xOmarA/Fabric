@@ -446,7 +446,7 @@ struct SearchPanelWindowTests {
         // Assert
         #expect(text == "in:\"\u{2003}Room 0\" ", "\(text)")
         #expect(caret == 13, "\(String(describing: caret))")
-        #expect(placeholder == "Search all of \u{2068}fabric.test\u{2069}")
+        #expect(placeholder == "Search \u{2068}fabric.test\u{2069}")
     }
 
     /// The pointer over a row selects it and opens nothing: the conversation shown, the field's text and the results stay.

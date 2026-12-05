@@ -2453,9 +2453,9 @@
 /* Accessibility label of the toolbar's search field. */
 "toolbarSearch" = "Search";
 
-/* Placeholder of the toolbar's search field, naming the window's account's server. */
+/* Placeholder of the toolbar's search field, naming the window's account's server as Slack's names its workspace ("Search matrix.org"). */
 /* @args server:text */
-"toolbarSearchPlaceholder" = "Search all of %1$@";
+"toolbarSearchPlaceholder" = "Search %1$@";
 
 /* Label and tooltip of the rail's Home tab. */
 "railHome" = "Home";

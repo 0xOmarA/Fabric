@@ -69,7 +69,7 @@ struct SearchSurfaceTests {
         window.close()
 
         // Assert
-        #expect(alone == "Search all of \u{2068}example.org\u{2069}")
+        #expect(alone == "Search \u{2068}example.org\u{2069}")
         #expect(shared == "Search \u{2068}@noor:example.org\u{2069}")
     }
 

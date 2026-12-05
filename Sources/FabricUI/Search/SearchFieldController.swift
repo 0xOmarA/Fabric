@@ -51,7 +51,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// A person's profile was chosen in the panel.
     package var onOpenProfile: (UserId) -> Void = { _ in }
-    /// The placeholder naming the account: "Search all of example.org".
+    /// The placeholder naming the account as Slack names its workspace: "Search example.org".
     package private(set) var basePlaceholder = ""
     /// Whether "Message @user:server" is offered for any user: the account can start a direct conversation (a guest
     /// cannot, DC 9.10).
@@ -191,7 +191,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
     }
 
-    /// Names the account in the placeholder: "Search all of example.org", or the full user ID when two signed-in
+    /// Names the account in the placeholder: "Search example.org", or the full user ID when two signed-in
     /// accounts share the server.
     package func name(server: String, user: String?) {
         basePlaceholder = user.map { L10n.toolbarSearchPlaceholderUser(user: $0) } ?? L10n.toolbarSearchPlaceholder(server: server)

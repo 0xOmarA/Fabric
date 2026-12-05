@@ -68,7 +68,7 @@ struct SearchWindowTests {
         // Assert
         #expect(entries == visits)
         #expect(state.0 == "")
-        #expect(state.1 == "Search all of \u{2068}fabric.test\u{2069}")
+        #expect(state.1 == "Search \u{2068}fabric.test\u{2069}")
         #expect(replaced)
         #expect(!isOpen)
     }
@@ -259,7 +259,7 @@ struct SearchWindowTests {
 
         // Assert
         #expect(registry == [AppScene.me])
-        #expect(alone == "Search all of \u{2068}fabric.test\u{2069}")
+        #expect(alone == "Search \u{2068}fabric.test\u{2069}")
         #expect(shared == "Search \u{2068}@me:fabric.test\u{2069}")
         #expect(elsewhere == alone)
     }

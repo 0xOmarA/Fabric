@@ -2326,7 +2326,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility label of the toolbar's search field.
     case toolbarSearch
 
-    /// Placeholder of the toolbar's search field, naming the window's account's server.
+    /// Placeholder of the toolbar's search field, naming the window's account's server as Slack's names its workspace ("Search matrix.org").
     case toolbarSearchPlaceholder
 
     /// Label and tooltip of the rail's Home tab.
@@ -12109,7 +12109,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .toolbarSearchPlaceholder:
             return L10nTemplate(segments: [
-                .literal("Search all of "),
+                .literal("Search "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .railHome:
@@ -28383,7 +28383,7 @@ package enum L10n {
         resolver.render(.toolbarSearch, arguments: [])
     }
 
-    /// Placeholder of the toolbar's search field, naming the window's account's server.
+    /// Placeholder of the toolbar's search field, naming the window's account's server as Slack's names its workspace ("Search matrix.org").
     ///
     /// - Parameters:
     ///   - server: Text for `%1$@`, isolated for bidirectional rendering.

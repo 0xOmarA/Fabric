@@ -71,7 +71,7 @@ struct SearchTokenFieldRenders {
                 let toolbar = MainToolbar()
                 toolbar.isLocked = state.name == "token-field-locked"
                 let field = toolbar.searchField
-                field.placeholderString = "Search all of example.org"
+                field.placeholderString = "Search example.org"
                 field.tokenizer = Self.standIn
                 field.stringValue = state.text
                 let window = Self.window(holding: field, width: state.width, appearance: nativeAppearance)

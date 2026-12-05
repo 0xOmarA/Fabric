@@ -496,12 +496,12 @@ struct WindowAccountSwitchTests {
 
         // Assert
         #expect(alone.0 == "Room 0")
-        #expect(alone.1 == "Search all of \u{2068}\(server)\u{2069}")
+        #expect(alone.1 == "Search \u{2068}\(server)\u{2069}")
         #expect(joined.0.0 == "Room 0 – \(user)")
         #expect(joined.0.1 == "Search \u{2068}\(user)\u{2069}")
         #expect(joined.1 == open.account.key)
         #expect(left.0 == "Room 0")
-        #expect(left.1 == "Search all of \u{2068}\(server)\u{2069}")
+        #expect(left.1 == "Search \u{2068}\(server)\u{2069}")
     }
 
     /// The list header's scope name in the whole account opens the account menu, as Slack's workspace name opens its
