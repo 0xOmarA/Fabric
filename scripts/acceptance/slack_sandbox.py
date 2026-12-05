@@ -93,6 +93,7 @@ def main():
     pic.add_argument('name')
     pic.add_argument('--set', default='baseline')
     pic.add_argument('--inactive', action='store_true')
+    pic.add_argument('--window-of', help='draw the window holding what this Accessibility query matches, such as a popup')
     recording = sub.add_parser('record')
     recording.add_argument('name')
     recording.add_argument('seconds', type=float)
@@ -145,7 +146,7 @@ def main():
         print(json.dumps(request(json.loads(value)), ensure_ascii=False, indent=2))
     elif args.command == 'picture':
         print(json.dumps(request({'op': 'picture', 'name': args.name, 'set': args.set,
-                                  'inactive': args.inactive}), ensure_ascii=False, indent=2))
+                                  'inactive': args.inactive, 'window_of': args.window_of}), ensure_ascii=False, indent=2))
     else:
         result = request({'op': 'driver', 'command': args.command, 'args': args.args})
         print(result['stdout'], end='')

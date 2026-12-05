@@ -125,7 +125,7 @@ def perform(req, app, users, rooms):
         target = ROOT / 'captures' / folder
         target.mkdir(parents=True, exist_ok=True)
         app.ax('key-look', 'off' if req.get('inactive') else 'on', backend=backends.IN_APP)
-        shot = app.in_app_picture('sandbox-' + uuid.uuid4().hex, name, including_sheets=True)
+        shot = app.in_app_picture('sandbox-' + uuid.uuid4().hex, name, including_sheets=True, window_of=req.get('window_of'))
         png = target / (name + '.png')
         kit.run(['/usr/bin/sips', '-s', 'format', 'png', shot['path'], '--out', str(png)])
         Path(shot['path']).unlink(missing_ok=True)
