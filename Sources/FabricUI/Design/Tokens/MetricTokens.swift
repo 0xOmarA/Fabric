@@ -138,7 +138,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case headerBadgeGap
     /// 2.3: the chevron (or name) to the badge slot; the badge slot to the topic, and the topic to the capsules
     case headerTopicGap
-    /// 2.3: between the header's buttons (C35)
+    /// 2.3: between the header's buttons (C35): Slack's `p-view_header__actions--gap-6px`
     case headerCapsuleGap
     /// 2.3: between header tabs; a tab's symbol to its label; the tab dot or count 4 after the label
     case tabGap
@@ -489,7 +489,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .headerChevronGap: [4]
         case .headerBadgeGap: [6]
         case .headerTopicGap: [12]
-        case .headerCapsuleGap: [9]
+        case .headerCapsuleGap: [6]
         case .tabGap: [20]
         case .tabSymbolGap: [6]
         case .hoverBarRise: [18]

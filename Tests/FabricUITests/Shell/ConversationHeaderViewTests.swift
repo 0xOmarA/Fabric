@@ -74,10 +74,10 @@ struct ConversationHeaderViewTests {
         view.subviews.flatMap { sub in (sub is NSGlassEffectView || sub is NSGlassEffectContainerView ? [sub] : []) + glass(in: sub) }
     }
 
-    /// The header draws Slack's buttons (owner/02, channel-header/011, gallery 2026): nothing in it is glass; a room's
-    /// facepile and a one-to-one conversation's call split button are its only boxes, `HeaderButtonBox`es that draw
-    /// their edge; the star, the bell, Find and More are bare buttons outside any box; and a conversation shown after
-    /// another shows exactly its own boxes.
+    /// The header draws Slack's buttons: nothing in it is glass; a room's facepile and a one-to-one conversation's call
+    /// split button are its only boxes, `HeaderButtonBox`es that draw no edge, as Slack's current header
+    /// (`p-avatar_stack--no-outline`, `p-huddle_channel_header_button__container--polish`); the star, the bell, Find and
+    /// More are bare buttons outside any box; and a conversation shown after another shows exactly its own boxes.
     @Test func headerBoxesOnlyTheFacepileAndTheCallButton() throws {
         // Arrange
         let room = Self.header(showing: Self.room("!room"))
@@ -100,17 +100,16 @@ struct ConversationHeaderViewTests {
         #expect(Self.glass(in: room).isEmpty && Self.glass(in: switched).isEmpty)
         #expect(roomBoxes == [ObjectIdentifier(room.facepileBox)])
         #expect(personBoxes == [ObjectIdentifier(switched.callBox)])
-        #expect(room.facepileBox.drawsEdge && switched.callBox.drawsEdge)
+        #expect(!room.facepileBox.drawsEdge && !switched.callBox.drawsEdge)
         #expect(bare.allSatisfy { button in !button.isBordered && room.subviews.contains(button) })
         #expect(room.trailingButtons.map(ObjectIdentifier.init) == [room.facepileBox, room.bell, room.find].map(ObjectIdentifier.init))
     }
 
-    /// Drawn in light and in dark, the facepile and the call split button are Slack's outlined buttons (owner/02,
-    /// channel-header/011): their 1 pt edge is `headerButtonEdge` and their inside, away from the glyphs, draws nothing,
-    /// so the card's own colour shows through (owner/02: the huddle button's inside is the background's); the star, the
-    /// bell and Find draw nothing round their glyphs, no tile, rim or fill, as Slack's current header (gallery 2026).
+    /// Drawn in light and in dark, the facepile and the call split button draw nothing round their contents, no edge
+    /// and no fill, so the card's own colour shows through, as Slack's current header; nor do the star, the bell and
+    /// Find round their glyphs, no tile, rim or fill.
     @Test(arguments: [DesignAppearance.light, .dark])
-    func headerButtonsAreSlacksOutlinedBoxesAndBareGlyphs(_ appearance: DesignAppearance) throws {
+    func headerButtonsAreBareAsSlacks(_ appearance: DesignAppearance) throws {
         // Arrange
         let header = Self.header(showing: Self.room("!a", call: .menu(.enabled)))
         header.appearance = appearance.appearance
@@ -139,11 +138,7 @@ struct ConversationHeaderViewTests {
         let bare = bareFrames.flatMap(ring).map(pixel)
 
         // Assert
-        let edge = FabricColor.resolved(.headerButtonEdge, in: appearance)
-        func near(_ value: SRGBValue, _ expected: SRGBValue) -> Bool {
-            [value.red - expected.red, value.green - expected.green, value.blue - expected.blue].allSatisfy { abs($0) <= 3 / 255 } && value.alpha > 0.98
-        }
-        #expect(edges.allSatisfy { near($0, edge) }, "\(edges) against \(edge)")
+        #expect(edges.allSatisfy { $0.alpha < 0.02 }, "\(edges)")
         #expect(insides.allSatisfy { $0.alpha < 0.02 }, "\(insides)")
         #expect(bare.allSatisfy { $0.alpha < 0.02 }, "\(bare)")
     }
@@ -312,8 +307,8 @@ struct ConversationHeaderViewTests {
         #expect(label.minX >= 0 && label.maxX <= tab.bounds.maxX + 3, "\(label) in \(tab.bounds)")
     }
 
-    /// The call split button shows only with a call to offer: ready with Slack's headphones segment, a divider and the
-    /// chevron (58 pt, as Slack's huddle button), Join as Slack's Join pill with its chevron, and nothing where no call
+    /// The call split button shows only with a call to offer: ready with Slack's 28 pt headphones segment and the 20 pt
+    /// chevron (48 pt, as Slack's huddle button), Join as Slack's Join pill with its chevron, and nothing where no call
     /// can be placed; its segment calls the window's call action.
     @Test func callSplitButtonFollowsItsState() {
         // Arrange
@@ -330,7 +325,8 @@ struct ConversationHeaderViewTests {
         #expect(ready.callBox.isHidden == false)
         #expect(ready.callChevron.isHidden == false)
         #expect(ready.callButton.image?.accessibilityDescription?.isEmpty == false)
-        #expect(ready.callBox.frame.width == 58)
+        #expect(ready.callBox.frame.width == 48)
+        #expect(ready.callDivider.isHidden && ready.callChevron.frame.minX == ready.callButton.frame.maxX)
         #expect(!join.callChevron.isHidden)
         #expect(join.callButton.accessibilityLabel() == "Join")
         #expect(none.callBox.isHidden)
@@ -340,8 +336,8 @@ struct ConversationHeaderViewTests {
     /// While the conversation's call is under way the call button is Slack's green huddle button (`huddles/038`): a
     /// 68 x 32 pt `callActive` rounded rectangle of radius 8 on the buttons' centre line, Slack's outlined headphones
     /// (20 pt wide) in its 42 pt main segment whatever the call's media, a hairline at 42 pt, then the chevron, the fill
-    /// drawing the button with no box edge round it; the ready button keeps its outlined split button, headphones, rule
-    /// and chevron, with no fill.
+    /// drawing the button with no box edge round it; the ready button keeps its bare headphones and chevron, with no
+    /// fill.
     @Test func inCallButtonIsSlacksGreenButtonWithTheCallsGlyph() {
         // Arrange
         let video = Self.header(showing: Self.room("!v", call: .join(JoinItem(purpose: .showCall, enablement: .enabled, video: true))))
@@ -365,7 +361,7 @@ struct ConversationHeaderViewTests {
         #expect(!video.callChevron.isHidden && video.callChevron.isEnabled && segments.chevron.minX == 43 && segments.chevron.maxX == 68)
         #expect(centres[0] == centres[1] && centres[0] == centres[2])
         let readySize = ready.callBox.frame.size
-        #expect(ready.callFill.isHidden && ready.callBox.drawsEdge && readySize == CGSize(width: 58, height: ConversationHeaderView.buttonSide))
+        #expect(ready.callFill.isHidden && !ready.callBox.drawsEdge && readySize == CGSize(width: 48, height: ConversationHeaderView.buttonSide))
     }
 
     /// While the call rings for the user the call button is Slack's Join pill (`huddles/039`), measured ink to ink: 32 pt

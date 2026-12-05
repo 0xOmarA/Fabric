@@ -134,8 +134,8 @@ struct ShellIncreaseContrastTests {
     /// With Increase Contrast in its display options the header draws 3.7.4's increased-contrast forms in light and in
     /// dark: the selected tab's underline in `tabUnderline`'s increased-contrast value, the facepile's outline in
     /// `headerButtonEdge`'s, and the "Not encrypted" badge's words in `metaText`'s with its 1 pt `notEncryptedBadgeEdge`
-    /// (the increased-contrast `hairline`); turned off while it shows, the standard values come back and the badge's
-    /// edge goes.
+    /// (the increased-contrast `hairline`); turned off while it shows, the standard values come back, and the badge's
+    /// edge and the facepile's outline go, as Slack draws none.
     @Test(arguments: [DesignAppearance.light, .dark])
     func headerTakesItsIncreasedContrastValues(_ appearance: DesignAppearance) throws {
         // Arrange
@@ -157,7 +157,7 @@ struct ShellIncreaseContrastTests {
         #expect(Self.same(increased.badgeEdgeColour, FabricColor.resolved(.notEncryptedBadgeEdge, in: high)), "\(String(describing: increased.badgeEdgeColour))")
         #expect(Self.same(increased.badgeWords, FabricColor.resolved(.metaText, in: high)), "\(String(describing: increased.badgeWords))")
         #expect(Self.same(standard.underline, FabricColor.resolved(.tabUnderline, in: appearance)), "\(String(describing: standard.underline))")
-        #expect(standard.facepile.allSatisfy { Self.same($0, FabricColor.resolved(.headerButtonEdge, in: appearance)) }, "\(standard.facepile)")
+        #expect(standard.facepile.allSatisfy { $0.alpha < 0.02 }, "\(standard.facepile)")
         #expect(standard.badgeEdge == 0)
         #expect(Self.same(standard.badgeWords, FabricColor.resolved(.metaText, in: appearance)), "\(String(describing: standard.badgeWords))")
     }

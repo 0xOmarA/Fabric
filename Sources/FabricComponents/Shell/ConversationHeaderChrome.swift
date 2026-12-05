@@ -20,12 +20,12 @@ package final class ConversationHeaderChrome: NSView {
     package static let minimumNameForBadge: CGFloat = 120
     /// Radius of the title hover treatment.
     package static let titleHover = InteractionGeometry(radius: 6, continuous: false)
-    /// Leading space inside the facepile capsule.
-    package static let peopleLeading: CGFloat = 5
-    /// Space between the portraits and the count.
-    package static let peopleGap: CGFloat = 6
-    /// Trailing space inside the facepile capsule.
-    package static let peopleTrailing: CGFloat = 9
+    /// Leading space inside the facepile button: Slack's `p-avatar_stack--details` pads 3 pt.
+    package static let peopleLeading: CGFloat = 3
+    /// Space between the portraits and the count: Slack's count starts 8 pt after its avatar.
+    package static let peopleGap: CGFloat = 8
+    /// Trailing space inside the facepile button: the count's 8 pt end padding.
+    package static let peopleTrailing: CGFloat = 8
     /// Thickness of the divider and call outline.
     package static let line: CGFloat = 1
     /// The active call's divider is one step darker than its fill.

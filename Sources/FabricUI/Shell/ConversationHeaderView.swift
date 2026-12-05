@@ -210,11 +210,13 @@ nonisolated package enum TabGlyph: Sendable, Hashable {
 /// the title's face or Slack's filled 13 x 15 pt padlock 5 pt before the name's ink, a person's 24 pt avatar with
 /// presence 6 pt before it, as owner/01), the name in 18 pt Black, Slack's 6.5 x 4 pt chevron 6 pt after the name's ink, the
 /// badge slot, and a room's topic on one line in 13 pt `headerSecondary` 12 pt after them on the
-/// name's baseline, truncated 12 pt before the buttons (channel-header/004, /005). Trailing, Slack's buttons: the facepile
-/// (rooms) and the call split button (where a call can be placed), Slack's two outlined buttons, 28 pt tall with 8 pt
-/// corners and a 1 pt `headerButtonEdge` edge round the card's own colour (owner/02, channel-header/011); then the bell
-/// and Find as bare 28 pt glyph buttons, 9 pt apart, and More as a bare vertical ellipsis whose glyph is centred 25 pt
-/// from the trailing edge, as Slack's current header draws them (gallery 2026 `slack-product-channel-thread`). The
+/// name's baseline, truncated 12 pt before the buttons (channel-header/004, /005). Trailing, Slack's buttons 6 pt apart
+/// (`p-view_header__actions--gap-6px`): the facepile (rooms) and the call split button (where a call can be placed),
+/// 28 pt tall with no edge, as Slack's current header draws them (`p-avatar_stack--no-outline`,
+/// `p-huddle_channel_header_button__container--polish`), each filling 8 pt corners while hovered and keeping a 1 pt
+/// `headerButtonEdge` edge only under Increase Contrast; then the bell and
+/// Find as bare 28 pt glyph buttons, and More as a bare vertical ellipsis whose glyph is centred 25 pt from the trailing
+/// edge. The
 /// buttons' glyphs are Slack's 17 pt (the bell, Find and Slack's outlined headphones) in `headerGlyph`, Slack's grey, as
 /// are the member count, More and the unselected tabs. Nothing in the header is glass, as nothing in Slack's header is
 /// filled: a hovered button shows `rowHover` behind it.
@@ -239,13 +241,13 @@ package final class ConversationHeaderView: NSView {
     package static let titleRow = MetricToken.headerHeight.numbers[1]
     /// The height of a header with only its title row and hairline: the right card's, as Slack's side pane's.
     package static let titleOnlyHeight = MetricToken.headerHeight.numbers[1] + MetricToken.headerHeight.numbers[3]
-    /// A header button's side and the outlined buttons' height.
+    /// A header button's side and the facepile's and call button's height.
     package static let buttonSide = MetricToken.headerCapsule.numbers[0]
-    /// The outlined buttons' corner radius.
+    /// The facepile's and call button's corner radius, which their hover fill takes.
     package static let buttonRadius = MetricToken.headerCapsule.numbers[2]
-    /// The call split button's main segment, before its rule (owner/02: the rule 37 pt from the button's leading edge).
-    package static let callMain: CGFloat = 37
-    /// The call split button's chevron segment, after its rule (owner/02: 20 pt).
+    /// The call split button's main segment: Slack's 28 pt Start huddle button.
+    package static let callMain: CGFloat = 28
+    /// The call split button's chevron segment: Slack's 20 pt More Huddles options button.
     package static let callChevronWidth: CGFloat = 20
     /// A tab's underline reaches this far past its symbol's ink and its label's, as Slack's does (channel-header/009).
     package static let underlineOverhang: CGFloat = 8.5
@@ -393,7 +395,7 @@ package final class ConversationHeaderView: NSView {
     /// The verified seal of a one-to-one conversation's person, first in the badge slot (3.14.5): a picture, so it carries
     /// its words for VoiceOver and as its tooltip.
     package let seal = ConversationHeaderChrome.symbol()
-    /// The facepile's outlined button.
+    /// The facepile's button.
     package let facepileBox = HeaderButtonBox()
     /// The facepile, rebuilt per conversation.
     private var facepile: FacepileView?
@@ -403,7 +405,7 @@ package final class ConversationHeaderView: NSView {
     private let memberCount = ConversationHeaderChrome.label()
     /// The facepile's transparent full-size button, which opens the members (3.7.2).
     package let facepileButton = HeaderShapedButton()
-    /// The call split button's outlined box [D26]; the in-call button and the Join pill fill it with their own colour.
+    /// The call split button's box [D26]; the in-call button and the Join pill fill it with their own colour.
     package let callBox = HeaderButtonBox()
     /// The call segment: Voice Call, Join, or the call under way.
     package let callButton = HeaderShapedButton()
@@ -641,7 +643,7 @@ package final class ConversationHeaderView: NSView {
             self?.titleHover.isHidden = !over
         }
         for box in [facepileBox, callBox] {
-            box.showOutline(radius: Self.buttonRadius, visible: true)
+            box.showOutline(radius: Self.buttonRadius, visible: false)
         }
         seal.image = FabricSymbol.image(SymbolUse(.checkmarkSealFill, 13))
         seal.imageScaling = .scaleNone
@@ -1105,8 +1107,8 @@ package final class ConversationHeaderView: NSView {
             height: topic.frame.height)
     }
 
-    /// Lays the trailing buttons out from the trailing edge: More's glyph centred 25 pt from it, Find 9 pt before More,
-    /// then the bell, the call split button and the facepile 9 pt apart, each centred on the title row; returns the
+    /// Lays the trailing buttons out from the trailing edge: More's glyph centred 25 pt from it, Find 6 pt before More,
+    /// then the bell, the call split button and the facepile 6 pt apart, each centred on the title row; returns the
     /// leading edge of the first one. Every button is a whole number of points wide at a whole point.
     /// How many trailing controls can step aside for the name: the people capsule's portraits, then the find button.
     static let droppingLevels = 2
@@ -1150,7 +1152,7 @@ package final class ConversationHeaderView: NSView {
             buttons.append((find, side, side))
         }
         let total = buttons.reduce(0) { $0 + $1.1 } + gap * CGFloat(max(buttons.count - 1, 0))
-        var x = (buttons.isEmpty ? more.frame.minX : more.frame.minX - 9) - total
+        var x = (buttons.isEmpty ? more.frame.minX : more.frame.minX - gap) - total
         let start = x
         for (button, buttonWidth, buttonHeight) in buttons {
             button.frame = CGRect(x: x, y: top + ((side - buttonHeight) / 2).rounded(), width: buttonWidth, height: buttonHeight)
@@ -1165,7 +1167,7 @@ package final class ConversationHeaderView: NSView {
         switch call {
         case .join(let join):
             // Slack's green huddle button (`huddles/038`): a 32 pt rounded rectangle of radius 8, standing 2 pt past
-            // the outlined buttons above and below on their centre line. In call it is 68 pt wide: the headphones in its
+            // the 28 pt buttons above and below on their centre line. In call it is 68 pt wide: the headphones in its
             // 42 pt main segment, a hairline, the chevron in the 25 pt after it; Join is the headphones and the word.
             let tall = Self.inCallHeight
             let buttonWidth: CGFloat
@@ -1207,17 +1209,16 @@ package final class ConversationHeaderView: NSView {
             LayoutMirror(width: buttonWidth, direction: userInterfaceLayoutDirection).apply(to: pill + [callButton, callDivider, callChevron, callFill])
             return (callBox, buttonWidth, tall)
         case .menu, .hidden:
-            // Slack's outlined huddle button (owner/02): the headphones in the 37 pt main segment, a 1 pt rule in the
-            // edge's colour 5 pt from the top and bottom, the chevron in the 20 pt after it.
+            // Slack's huddle button (`--polish`): the headphones in a 28 pt segment and the chevron in the 20 pt after
+            // it, with no edge round them and no rule between them.
             callChevron.isHidden = false
-            callBox.showOutline(radius: Self.buttonRadius, visible: true)
+            callBox.showOutline(radius: Self.buttonRadius, visible: contrast == .increased)
             callButton.ringRadius = Self.buttonRadius
             callButton.frame = CGRect(x: 0, y: 0, width: Self.callMain, height: side)
-            callDivider.isHidden = false
-            callDivider.frame = CGRect(x: Self.callMain, y: 5, width: 1, height: side - 10)
-            callChevron.frame = CGRect(x: Self.callMain + 1, y: 0, width: Self.callChevronWidth, height: side)
+            callDivider.isHidden = true
+            callChevron.frame = CGRect(x: Self.callMain, y: 0, width: Self.callChevronWidth, height: side)
             let buttonWidth = callChevron.frame.maxX
-            LayoutMirror(width: buttonWidth, direction: userInterfaceLayoutDirection).apply(to: [callButton, callDivider, callChevron])
+            LayoutMirror(width: buttonWidth, direction: userInterfaceLayoutDirection).apply(to: [callButton, callChevron])
             return (callBox, buttonWidth, side)
         }
     }
@@ -1341,6 +1342,12 @@ package final class ConversationHeaderView: NSView {
         }
         facepileBox.contrast = contrast
         callBox.contrast = contrast
+        // Slack draws no edge round them; Increase Contrast keeps one so the two read as buttons. A call button with a
+        // fill of its own (in call, Join) draws its edge with the fill.
+        facepileBox.showOutline(radius: Self.buttonRadius, visible: contrast == .increased)
+        if callFill.isHidden {
+            callBox.showOutline(radius: Self.buttonRadius, visible: contrast == .increased)
+        }
         badge.material = PrivacyBadgeStyle.palette(contrast: contrast)
         seal.contentTintColor = roleColour(.accent)
         refreshCallFillHover()
@@ -1444,8 +1451,8 @@ package final class ConversationHeaderView: NSView {
         onTab(tab)
     }
 
-    /// The trailing buttons that show, leading to trailing: the facepile and the call split button (Slack's outlined
-    /// boxes), the bell and Find; More, after them, is not among them.
+    /// The trailing buttons that show, leading to trailing: the facepile and the call split button, the bell and Find;
+    /// More, after them, is not among them.
     package var trailingButtons: [NSView] {
         [facepileBox, callBox, bell, find].filter { !$0.isHidden }
     }
@@ -1463,7 +1470,7 @@ package final class ConversationHeaderView: NSView {
 
 /// Connects the header outline to the shell's pointer tracking and contrast setting.
 package final class HeaderButtonBox: HeaderButtonOutline, PointerHoverable {
-    /// The display-options contrast for the outlined control.
+    /// The display-options contrast for the box.
     package var contrast = ContrastSetting.standard {
         didSet { colours = Self.palette(contrast: contrast) }
     }
@@ -1482,7 +1489,7 @@ package final class HeaderButtonBox: HeaderButtonOutline, PointerHoverable {
             let design = DesignAppearance(appearance, contrast: contrast)
             return HeaderOutlineColours(
                 edge: FabricColor.resolved(.headerButtonEdge, in: design).color,
-                hover: FabricColor.resolved(.rowHover, in: design).color)
+                hover: FabricColor.resolved(.iconButtonHover, in: design).color)
         }
     }
 
