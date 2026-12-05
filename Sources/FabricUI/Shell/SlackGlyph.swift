@@ -3,7 +3,7 @@ package import AppKit
 /// The frame's glyphs that SF Symbols has no match for, drawn as vectors to Slack's measurements (DESIGN.md 2.8): the
 /// header's padlock and headphones, the tab row's Messages bubble and push-pin, the
 /// rail's Home and DMs, the sidebar's section icons and section buttons, the list header's gear and the menu card's
-/// check. Each is a template
+/// check and submenu arrow. Each is a template
 /// image exactly its ink's size, with no padding, so a view that centres it centres the ink, and it takes its
 /// colour from the view's tint as a symbol does.
 ///
@@ -57,6 +57,8 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
     case menuCheck
     /// The list header's gear, which opens Filter and sort: eight teeth outlined round a small ring.
     case gear
+    /// A menu card row's submenu arrow: two short arms meeting in a round point on the trailing side.
+    case submenuArrow
 
     /// The ink's size.
     package var size: CGSize {
@@ -74,6 +76,7 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .verticalEllipsis: Self.verticalEllipsisSize
         case .menuCheck: Self.menuCheckSize
         case .gear: Self.gearSize
+        case .submenuArrow: Self.submenuArrowSize
         }
     }
 
@@ -152,6 +155,7 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .verticalEllipsis: Self.drawVerticalEllipsis(context)
         case .menuCheck: Self.drawMenuCheck(context)
         case .gear: Self.drawGear(context)
+        case .submenuArrow: Self.drawSubmenuArrow(context)
         }
     }
 

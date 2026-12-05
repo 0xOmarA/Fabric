@@ -14,7 +14,8 @@ internal import FabricStrings
 /// full-bleed `menuCardHighlight` with white text and symbol; a destructive item (`MenuCard.destructive`) in
 /// `destructive` red; a section heading (`MenuCard.heading`) a 24 pt row of Lato 13 in `menuCardHeading`; the chosen one
 /// of a section's options (`MenuCard.option`) in `link` ink after Slack's check. A row with a submenu shows Slack's
-/// chevron and opens its own card beside it on hover or →.
+/// arrow in `menuCardHeading`, its hint ending where the arrow's 15 pt square starts, and opens its own card beside it
+/// on hover or →.
 ///
 /// The card is a view of the window, so the window's renders show it. While it shows, a local event monitor gives it the
 /// keyboard (↑ ↓ move, → ← open and close a submenu, Return chooses, Escape closes, an item's key chooses it) and
@@ -439,7 +440,8 @@ package enum MenuCardLayout {
         let leading = titleInset(of: menu)
         let widest = menu.items.filter { !$0.isSeparatorItem && !$0.isHidden && $0.identifier != MenuCard.information }.map { item -> CGFloat in
             let words = words(of: item)
-            let tail = [Self.trailing(of: item), item.submenu == nil ? nil : "›"].compactMap { $0 }.map { measure($0, font: hintFont) + 16 }.max() ?? 0
+            let hint = Self.trailing(of: item).map { measure($0, font: hintFont) + 12 } ?? 0
+            let tail = hint + (item.submenu == nil ? 0 : AppKitMenuCardSurface.submenuArrowSlot)
             let title = measure(words.title, font: item.identifier == MenuCard.heading ? hintFont : font)
             return leading + title + tail + AppKitMenuCardSurface.trailingInset
         }.max() ?? 0
@@ -578,8 +580,9 @@ package final class MenuCardView: NSView {
     }
 
     /// Passes native menu entries and the current viewport to the kit's C65 surface, in Slack's menu inks: titles in
-    /// `menuCardText`, hints and subtitles in `menuCardMeta`, headings in `menuCardHeading` and the chosen option in
-    /// `link` after Slack's check, drawn at 0.8 as Slack draws its 20-unit check in a 16 px box.
+    /// `menuCardText`, hints and subtitles in `menuCardMeta`, headings and submenu arrows in `menuCardHeading` and the
+    /// chosen option in `link` after Slack's check, drawn at 0.8 as Slack draws its 20-unit check in a 16 px box; the
+    /// arrow at 0.75, as Slack draws it in a 15 px one.
     package override func draw(_ dirtyRect: NSRect) {
         let look = AppKitMenuCardSurface.Look(
             font: MenuCardLayout.font, hintFont: MenuCardLayout.hintFont,
@@ -587,7 +590,8 @@ package final class MenuCardView: NSView {
             fill: FabricColor.color(.menuCardFill), edge: FabricColor.color(.hairline), highlight: FabricColor.color(.menuCardHighlight),
             selected: FabricColor.color(.onPrimary), body: FabricColor.color(.menuCardText), subtle: FabricColor.color(.menuCardMeta),
             destructive: FabricColor.color(.destructive), heading: FabricColor.color(.menuCardHeading), chosen: FabricColor.color(.link),
-            check: SlackGlyph.menuCheck.image(scale: SlackGlyph.menuCheckScale, label: ""))
+            check: SlackGlyph.menuCheck.image(scale: SlackGlyph.menuCheckScale, label: ""),
+            submenuArrow: SlackGlyph.submenuArrow.image(scale: SlackGlyph.submenuArrowScale, label: ""))
         let items = cardMenu.items
         AppKitMenuCardSurface.draw(frames: rows.map(\.frame), in: viewport, offset: scrollOffset,
                                    symbols: items.contains { $0.image != nil }, look: look) { row in

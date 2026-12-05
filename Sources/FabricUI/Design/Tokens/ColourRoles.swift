@@ -331,7 +331,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case fileTileAudio
     /// 2.6.10; used by C65, C50, C68: Slack's own menu card, emoji picker and modal (`message-actions/015`, `026`, `036`)
     case menuCardFill
-    /// 2.6.10; used by C65: the highlighted row of Slack's menu card, full width, white text on it (`message-actions/018`, `026`)
+    /// 2.6.10; used by C65: the highlighted row of Slack's menu card, full width, white text on it (`message-actions/018`, `026`);
+    /// in dark Slack's `--dt_color-base-inv-hgl-1`
     case menuCardHighlight
     /// 2.6.10; used by C65: a menu card's titles and symbols, Slack's bright menu ink in dark
     case menuCardText
@@ -572,7 +573,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .fileTileGeneric: ColourDefinition(.hex(0x4A99CC), .hex(0x4A99CC), .hex(0x2B76A8), .hex(0x2B76A8))
         case .fileTileAudio: ColourDefinition(.hex(0x1264A3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x0B4F84))
         case .menuCardFill: ColourDefinition(.hex(0xFFFFFF), .hex(0x212327), .hex(0xFFFFFF), .hex(0x212327))
-        case .menuCardHighlight: ColourDefinition(.hex(0x1264A3), .hex(0x1164A3), .hex(0x0B4F84), .hex(0x0B4F84))
+        case .menuCardHighlight: ColourDefinition(.hex(0x1264A3), .hex(0x0A77A7), .hex(0x0B4F84), .hex(0x0B4F84))
         case .menuCardText: ColourDefinition(.role(.bodyText), .hex(0xF8F8F8), .role(.bodyText), .hex(0xF8F8F8))
         case .menuCardMeta: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .role(.metaText))
         case .menuCardHeading: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))

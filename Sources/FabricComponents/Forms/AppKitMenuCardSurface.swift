@@ -33,6 +33,9 @@ package enum AppKitMenuCardSurface {
     private static let headingDrop: CGFloat = 1
     /// The square a chosen option's check is centred in, before the option's title.
     package static let checkSlot = CGRect(x: 4, y: 0, width: 16, height: 16)
+    /// The side of the square a submenu's arrow is centred in, at the trailing inset, the row's hint ending where it
+    /// starts, as Slack's 15 px submenu indicator.
+    package static let submenuArrowSlot: CGFloat = 15
 
     /// The type and semantic ink for the current appearance.
     package struct Look {
@@ -62,12 +65,15 @@ package enum AppKitMenuCardSurface {
         package let chosen: NSColor
         /// The template check a chosen option shows before its title, drawn at its own size.
         package let check: NSImage?
+        /// The template arrow a row with a submenu shows at its trailing side, drawn at its own size in `heading` ink;
+        /// without one the row shows `chevronFont`'s › in the hint's ink.
+        package let submenuArrow: NSImage?
 
         /// Supplies the current type and colour roles when the card is drawn.
         package init(
             font: NSFont, hintFont: NSFont, chevronFont: NSFont, fill: NSColor, edge: NSColor,
             highlight: NSColor, selected: NSColor, body: NSColor, subtle: NSColor, destructive: NSColor,
-            heading: NSColor, chosen: NSColor, check: NSImage?
+            heading: NSColor, chosen: NSColor, check: NSImage?, submenuArrow: NSImage? = nil
         ) {
             self.font = font
             self.hintFont = hintFont
@@ -82,6 +88,7 @@ package enum AppKitMenuCardSurface {
             self.heading = heading
             self.chosen = chosen
             self.check = check
+            self.submenuArrow = submenuArrow
         }
     }
 
@@ -309,7 +316,13 @@ package enum AppKitMenuCardSurface {
         }
         let leading = symbols ? titleInset : plainTitleInset
         var titleRight = rect.maxX - trailingInset
-        if item.hasSubmenu {
+        if item.hasSubmenu, let arrow = look.submenuArrow {
+            let slot = NSRect(x: titleRight - submenuArrowSlot, y: rect.minY + (rowHeight - submenuArrowSlot) / 2, width: submenuArrowSlot, height: submenuArrowSlot)
+            let size = arrow.size
+            let tint = lit ? look.selected : item.isEnabled ? look.heading : look.subtle
+            Self.draw(arrow, in: NSRect(x: slot.midX - size.width / 2, y: slot.midY - size.height / 2, width: size.width, height: size.height), tint: tint)
+            titleRight = slot.minX
+        } else if item.hasSubmenu {
             let chevron = NSAttributedString(string: "›", attributes: [.font: look.chevronFont, .foregroundColor: quiet])
             let size = chevron.size()
             chevron.draw(at: NSPoint(x: titleRight - size.width, y: rect.minY + (rowHeight - size.height) / 2 - 1))

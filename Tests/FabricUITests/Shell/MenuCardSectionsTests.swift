@@ -97,6 +97,41 @@ struct MenuCardSectionsTests {
         #expect(inBox(rows[2]).allSatisfy { $0 == fill }, "the unchosen option drew in its check box")
     }
 
+    /// A row with a submenu draws Slack's arrow centred in a 15 pt square 24 pt in from the trailing edge, in dark in
+    /// `menuCardHeading` ink, and its hint ends where the square starts: the hint's ink stops within 2 pt before it and
+    /// the arrow's 4 x 7 pt ink sits in its middle.
+    @Test func aSubmenuRowDrawsSlacksArrowRightAfterItsHint() throws {
+        // Arrange
+        let menu = NSMenu()
+        let row = NSMenuItem(title: "Filter and sort\tAll", action: nil, keyEquivalent: "")
+        row.submenu = Self.section()
+        menu.addItem(row)
+        let view = MenuCardView(menu: menu)
+        view.frame = CGRect(origin: .zero, size: view.fittingSize)
+        view.appearance = NSAppearance(named: .darkAqua)
+        let heading = try #require(FabricColor.resolved(.menuCardHeading, in: .dark).color.usingColorSpace(.sRGB))
+
+        // Act
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: view))
+        let frame = view.rows[0].frame
+        let fill = grid.colour(atPoint: CGPoint(x: 12, y: frame.minY + 2))
+        let slot = CGRect(x: view.bounds.width - 24 - 15, y: frame.midY - 7.5, width: 15, height: 15)
+        let ink = { (x: CGFloat) -> [SRGBValue] in
+            stride(from: frame.minY + 4, to: frame.maxY - 4, by: 0.5).map { grid.colour(atPoint: CGPoint(x: x, y: $0)) }.filter { $0 != fill }
+        }
+        let hint = stride(from: slot.minX - 20, to: slot.minX + 2, by: 0.5).filter { !ink($0).isEmpty }
+        let arrow = stride(from: slot.minX + 2, to: slot.maxX + 4, by: 0.5).filter { !ink($0).isEmpty }
+        let inHeadingInk = arrow.flatMap(ink).contains {
+            abs($0.red - heading.redComponent) < 0.06 && abs($0.green - heading.greenComponent) < 0.06 && abs($0.blue - heading.blueComponent) < 0.06
+        }
+
+        // Assert
+        let hintEnd = try #require(hint.last)
+        #expect(hintEnd < slot.minX && hintEnd >= slot.minX - 2, "the hint's ink ends at \(hintEnd), the arrow's square starts at \(slot.minX)")
+        #expect((arrow.first ?? 0) >= slot.minX + 4.5 && (arrow.last ?? .infinity) <= slot.maxX - 4.5, "the arrow's ink spans \(arrow)")
+        #expect(inHeadingInk, "no heading ink in the arrow")
+    }
+
     /// A submenu's card is its least 220 pt unless its menu asks for more, as Slack's Filter and sort submenu keeps
     /// Slack's 300.
     @Test func aSubmenuIsAsWideAsItsMenuAsks() {
