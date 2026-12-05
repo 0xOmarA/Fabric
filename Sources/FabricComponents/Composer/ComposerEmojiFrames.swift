@@ -12,6 +12,12 @@ nonisolated package struct ComposerEmojiFrames {
     package static let footerHeight: CGFloat = 60
     /// A tab glyph's side.
     package static let tabGlyph: CGFloat = 20
+    /// A tab's size; tabs sit side by side from the strip's leading inset, leaving any spare width after the last.
+    package static let tabSize = CGSize(width: 34.3, height: 38)
+    /// The tab glyph's inset from its tab's top leading corner.
+    package static let tabGlyphInset = CGPoint(x: 5.8, y: 4)
+    /// The first tab's inset from the card's leading edge.
+    package static let tabsLeading: CGFloat = 8
     /// The search field's height.
     package static let searchHeight: CGFloat = 36
     /// The search field's corner radius.
@@ -73,12 +79,11 @@ nonisolated package struct ComposerEmojiFrames {
     /// The frames for `categories` tabs, `selected` underlined, and `tones` choices.
     package init(size: CGSize = Self.size, categories: Int, selected: Int, tones: Int) {
         let width = size.width
-        let count = CGFloat(max(categories, 1))
-        let pitch = (width - 18) / count
-        let glyphCentre = (pitch - 34.3) / 2 + 15.8
-        tabs = (0..<categories).map { CGRect(x: 8 + CGFloat($0) * pitch, y: 4, width: glyphCentre * 2, height: 28) }
+        let tab = Self.tabSize
+        let tabTop = Self.stripHeight - tab.height
+        tabs = (0..<categories).map { CGRect(x: Self.tabsLeading + CGFloat($0) * tab.width, y: tabTop, width: tab.width, height: tab.height) }
         tabRule = CGRect(x: 0, y: Self.stripHeight - 1, width: width, height: 1)
-        activeTab = CGRect(x: 8 + CGFloat(selected) * pitch, y: Self.stripHeight - 2, width: pitch, height: 2)
+        activeTab = CGRect(x: Self.tabsLeading + CGFloat(selected) * tab.width, y: Self.stripHeight - 2, width: tab.width, height: 2)
         searchBox = CGRect(x: 17.5, y: 56, width: width - 35, height: Self.searchHeight)
         search = CGRect(x: 10.5, y: 9.2, width: searchBox.width - 23, height: 20)
         let footerTop = size.height - Self.footerHeight

@@ -297,11 +297,25 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         nil
     }
 
+    /// A tab's glyph on a canvas that puts it at Slack's inset once the button centres the canvas in the tab.
+    private static func tabImage(_ glyph: SlackComposerGlyph) -> NSImage {
+        let side = ComposerEmojiFrames.tabGlyph
+        let inset = ComposerEmojiFrames.tabGlyphInset
+        let tab = ComposerEmojiFrames.tabSize
+        let source = glyph.image(side: side)
+        let canvas = NSImage(size: CGSize(width: tab.width - 2 * inset.x, height: tab.height - 2 * inset.y), flipped: true) { _ in
+            source.draw(in: CGRect(x: 0, y: 0, width: side, height: side), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            return true
+        }
+        canvas.isTemplate = true
+        return canvas
+    }
+
     /// The parts.
     private func build() {
         let places: [(SlackComposerGlyph, String)] = [(.search, L10n.emojiPickerSearch())] + EmojiSection.allCases.map { (Self.glyph(of: $0), $0.title) }
         for (index, place) in places.enumerated() {
-            let tab = IconButton(image: place.0.image(side: ComposerEmojiFrames.tabGlyph), tint: .pickerTabGlyph, label: place.1, shape: .composer)
+            let tab = IconButton(image: Self.tabImage(place.0), tint: .pickerTabGlyph, label: place.1, shape: .composer)
             tab.drawsPlate = false
             tab.tag = index
             tab.target = self
