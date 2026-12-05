@@ -944,8 +944,8 @@ struct SidebarListTests {
         #expect(presence.state(of: try UserId("@cleo:example.org")) == nil)
     }
 
-    /// The list header's New Message glyph is Slack's compose glyph, 18 pt across (owner-02 at 1:1, sidebar/046), and
-    /// Filter is Slack's gear, 18 pt across; both stay in Slack's 28 x 28 pt buttons.
+    /// The list header's New Message glyph is Slack's compose glyph, 17 x 17 pt (a 16x render of the reference Slack's
+    /// button, 2026-12-05), and Filter is Slack's gear, 18 pt across; both stay in Slack's 28 x 28 pt buttons.
     @Test func newMessageGlyphIsSlacksComposeSize() throws {
         // Arrange
         let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 50))
@@ -957,7 +957,7 @@ struct SidebarListTests {
         let filter = try #require(header.symbolInk(of: header.filter))
 
         // Assert
-        #expect(abs(compose.width - 18) <= 0.75 && abs(compose.height - 18) <= 1, "\(compose)")
+        #expect(abs(compose.width - 17) <= 0.5 && abs(compose.height - 17) <= 0.5, "\(compose)")
         #expect(abs(filter.width - 18) <= 0.75 && abs(filter.height - 18) <= 0.75, "\(filter)")
         #expect(header.newMessage.frame.size == NSSize(width: 28, height: 28))
     }

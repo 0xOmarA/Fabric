@@ -1007,18 +1007,12 @@ package final class ListSwitch: NSControl {
 
 /// The list header's icon buttons and what tests read of them.
 extension ListHeaderView {
-    /// New Message's symbol at its point size: Slack's compose glyph is 18 pt across (owner-02, sidebar/046), which
-    /// `square.and.pencil` draws at 18.5 pt.
-    private var composeSymbol: SymbolUse {
-        SymbolUse(.squareAndPencil, SidebarHeaderLayout.composeGlyphSize, .regular)
-    }
-
-    /// Gives Filter Slack's gear, at the full size Slack draws its 20-unit icon in the header's 28 px button, and New
-    /// Message its compose symbol, both in the sidebar's colours.
+    /// Gives Filter Slack's gear and New Message Slack's compose glyph, each at the full size Slack draws its 20-unit
+    /// icons in the header's 28 px buttons, both in the sidebar's colours.
     fileprivate func styleButtons() {
         let palette = sidebarPalette
         filter.image = SlackGlyph.gear.image(label: "")
-        newMessage.image = FabricSymbol.image(composeSymbol)
+        newMessage.image = SlackGlyph.compose.image(label: "")
         for button in [filter, newMessage] {
             let emphasised = button === filter && filterOn
             button.colours = IconButton.colours(
@@ -1029,8 +1023,7 @@ extension ListHeaderView {
 
     /// The drawn ink of `button`'s glyph, in points (tests read it back).
     package func symbolInk(of button: IconButton) -> CGRect? {
-        guard let image = button.image else { return nil }
-        return button === filter ? SymbolInk.bounds(of: image) : GlyphInk.bounds(of: image, key: composeSymbol)
+        button.image.flatMap(SymbolInk.bounds(of:))
     }
 }
 

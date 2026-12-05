@@ -197,9 +197,6 @@ package enum SidebarHeaderLayout {
         return CGRect(x: x, y: bounds.minY + inset, width: switchKnob, height: switchKnob)
     }
 
-    /// The compose symbol's point size, at which its ink is as wide as the reference glyph's.
-    nonisolated package static let composeGlyphSize: CGFloat = 18.5
-
     /// Paints the sidebar switch without changing its native keyboard or activation behavior.
     package static func drawSwitch(
         in bounds: CGRect, knob: CGRect, isOn: Bool, off: NSColor, track: NSColor, onKnob: NSColor, pressed: Bool = false
