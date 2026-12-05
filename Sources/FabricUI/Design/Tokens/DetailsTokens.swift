@@ -155,8 +155,10 @@ enum DetailsType {
 
 /// System symbol sizes measured against the title row in DESIGN §3.13.2.
 nonisolated enum DetailsHeaderTokens {
-    /// The close glyph inside the 28 pt hit target.
-    static let closeGlyph: CGFloat = 15
+    /// Slack's close glyph box inside the hit target.
+    static let closeGlyph: CGFloat = 20
+    /// Slack's star glyph box inside the favourite button.
+    static let starGlyph: CGFloat = 16
     /// The chevron for a pushed page.
     static let backGlyph: CGFloat = 13
     /// The public room's number glyph.
@@ -175,8 +177,8 @@ nonisolated enum DetailsHeaderTokens {
     static let membersSearchGlyph: CGFloat = 13.5
     /// The Settings tab’s upgrade mark.
     static let upgradeGlyph: CGFloat = 11
-    /// The footnote's copy glyph.
-    static let copyGlyph: CGFloat = 11
+    /// The footnote's copy glyph box.
+    static let copyGlyph: CGFloat = 13
     /// The filled lock before a private room's title.
     static let lockSize: CGFloat = 18
 }

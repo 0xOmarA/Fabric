@@ -37,7 +37,7 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
     /// The footnote's words.
     private let footnoteLabel = detailsLabel("", font: DetailsType.meta, selectable: true)
     /// Copies the room's ID.
-    package let copyRoomID = ContentButton(symbol: SymbolUse(.squareOnSquare, DetailsHeaderTokens.copyGlyph), label: L10n.detailsCopyRoomID(), ink: .detailsFootnote)
+    package let copyRoomID = ContentButton(glyph: SlackComposerGlyph.detailsCopy.image(side: DetailsHeaderTokens.copyGlyph), label: L10n.detailsCopyRoomID(), ink: .detailsFootnote)
     /// Hands the header's and the Members tab's commands to the sheet.
     private let relay: DetailsSheetRelay
     /// The Settings tab's form, if the sheet has one.

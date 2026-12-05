@@ -49,7 +49,7 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
         self.command = command
         self.chose = chose
         let titleLabel = detailsLabel("", font: DetailsType.title)
-        let close = ContentButton(symbol: SymbolUse(.xmark, DetailsHeaderTokens.closeGlyph, .regular), label: L10n.detailsClose(), ink: .pageTabText)
+        let close = ContentButton(glyph: SlackComposerGlyph.detailsClose.image(side: DetailsHeaderTokens.closeGlyph), label: L10n.detailsClose(), ink: .pageTabText)
         self.titleLabel = titleLabel
         self.close = close
         super.init(title: titleLabel, close: close)
@@ -100,6 +100,8 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
                 avatar.show(face)
             }
             favourite.symbol = content.star == .on ? .starFill : .star
+            // Slack's outlined star; the starred state keeps the filled symbol.
+            favourite.drawnGlyph = content.star == .on ? nil : SlackComposerGlyph.star.image(side: DetailsHeaderTokens.starGlyph)
             favourite.toolTip = content.star == .on ? L10n.detailsFavouriteRemove() : L10n.detailsFavouriteAdd()
             favourite.setVoiceOverLabel(favourite.toolTip)
             if let level = content.notifications {

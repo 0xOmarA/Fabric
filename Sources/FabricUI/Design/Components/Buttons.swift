@@ -116,6 +116,11 @@ package final class ContentButton: ContentButtonView, PointerHoverable {
         self.init(.icon(FabricSymbol.image(symbol), label), style: .plain, ink: ink, font: ContentButtonStyle.plain.font, reach: reach)
     }
 
+    /// A C67 icon action drawing a supplied template glyph, as Slack's own paths.
+    package convenience init(glyph: NSImage, label: String, ink: ColourRole = ContentButtonStyle.plain.ink, reach: ActionButtonReach = .native) {
+        self.init(.icon(glyph, label), style: .plain, ink: ink, font: ContentButtonStyle.plain.font, reach: reach)
+    }
+
     /// A button with a measured face, explicit first-click reach and the common inside edge.
     private init(_ content: ContentButtonLabel, style: ContentButtonStyle, ink: ColourRole, font: NSFont, reach: ActionButtonReach) {
         self.style = style

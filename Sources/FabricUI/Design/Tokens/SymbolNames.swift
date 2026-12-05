@@ -143,8 +143,6 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case megaphone = "megaphone"
     /// 2.8: Copy.
     case docOnDoc = "doc.on.doc"
-    /// Copy beside the room ID, as Slack's two squares.
-    case squareOnSquare = "square.on.square"
     /// 2.8: Message menu.
     case squareAndArrowUp = "square.and.arrow.up"
     /// 2.8: Message menu.

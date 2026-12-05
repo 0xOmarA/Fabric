@@ -77,6 +77,8 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
     case prefsCalls
     case close
     case statusSmile
+    case detailsCopy
+    case detailsClose
 
     /// One outline step in canvas points from the top left.
     enum Step {
@@ -114,7 +116,7 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
     /// Whether the outline fills by the even-odd rule.
     private var usesEvenOdd: Bool {
         switch self {
-        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled, .edit, .table, .menu, .ellipsisVertical, .directMessages, .mentions, .threads, .plusFilled, .markAsUnread, .refine, .markSelectedRead, .entityInChannel, .caretDownFilled, .user, .channelChip, .linkChip, .threadsChip, .calendar, .home, .openInWindow, .emojiSmileys, .emojiFood, .emojiActivities, .emojiObjects, .emojiSymbols, .clock, .addReaction, .reactionAddPill: true
+        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled, .edit, .table, .menu, .ellipsisVertical, .directMessages, .mentions, .threads, .plusFilled, .markAsUnread, .refine, .markSelectedRead, .entityInChannel, .caretDownFilled, .user, .channelChip, .linkChip, .threadsChip, .calendar, .home, .openInWindow, .emojiSmileys, .emojiFood, .emojiActivities, .emojiObjects, .emojiSymbols, .clock, .addReaction, .reactionAddPill, .detailsCopy: true
         default: false
         }
     }
@@ -960,6 +962,24 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
             .move(10, 14.7), .curve(12.92, 14.7, 14.5, 12.61, 14.5, 11.45), .curve(14.5, 11.05, 14.19, 10.7, 13.75, 10.7), .curve(13.41, 10.7, 13.11, 10.93, 13.03, 11.27),
             .curve(12.76, 12.42, 11.23, 13.2, 10, 13.2), .curve(8.67, 13.2, 7.25, 12.42, 6.97, 11.26), .curve(6.89, 10.93, 6.59, 10.7, 6.25, 10.7), .curve(5.81, 10.7, 5.5, 11.05, 5.5, 11.45),
             .curve(5.5, 12.7, 7.13, 14.7, 10, 14.7), .close,
+        ]
+        case .detailsCopy: [
+            .move(16.25, 3), .curve(16.664, 3, 17, 3.336, 17, 3.75), .line(17, 12.25), .curve(17, 12.664, 16.664, 13, 16.25, 13),
+            .line(7.75, 13), .curve(7.336, 13, 7, 12.664, 7, 12.25), .line(7, 3.75), .curve(7, 3.336, 7.336, 3, 7.75, 3),
+            .close, .move(16.25, 14.5), .curve(17.493, 14.5, 18.5, 13.493, 18.5, 12.25), .line(18.5, 3.75),
+            .curve(18.5, 2.507, 17.493, 1.5, 16.25, 1.5), .line(7.75, 1.5), .curve(6.507, 1.5, 5.5, 2.507, 5.5, 3.75), .line(5.5, 12.25),
+            .curve(5.5, 13.493, 6.507, 14.5, 7.75, 14.5), .close, .move(1.5, 7.75), .line(1.5, 16.25),
+            .curve(1.5, 17.493, 2.507, 18.5, 3.75, 18.5), .line(12.25, 18.5), .curve(13.493, 18.5, 14.5, 17.493, 14.5, 16.25), .line(14.5, 16),
+            .line(13, 16), .line(13, 16.25), .curve(13, 16.664, 12.664, 17, 12.25, 17), .line(3.75, 17),
+            .curve(3.336, 17, 3, 16.664, 3, 16.25), .line(3, 7.75), .curve(3, 7.336, 3.336, 7, 3.75, 7), .line(4, 7),
+            .line(4, 5.5), .line(3.75, 5.5), .curve(2.507, 5.5, 1.5, 6.507, 1.5, 7.75),
+        ]
+        case .detailsClose: [
+            .move(15.47, 3.47), .curve(15.657, 3.269, 15.939, 3.187, 16.204, 3.255), .curve(16.47, 3.322, 16.678, 3.53, 16.745, 3.796), .curve(16.813, 4.061, 16.731, 4.343, 16.53, 4.53),
+            .line(11.06, 10), .line(16.53, 15.47), .curve(16.805, 15.766, 16.797, 16.226, 16.512, 16.512), .curve(16.226, 16.797, 15.766, 16.805, 15.47, 16.53),
+            .line(10, 11.06), .line(4.53, 16.53), .curve(4.343, 16.731, 4.061, 16.813, 3.796, 16.745), .curve(3.53, 16.678, 3.322, 16.47, 3.255, 16.204),
+            .curve(3.187, 15.939, 3.269, 15.657, 3.47, 15.47), .line(8.94, 10), .line(3.47, 4.53), .curve(3.269, 4.343, 3.187, 4.061, 3.255, 3.796),
+            .curve(3.322, 3.53, 3.53, 3.322, 3.796, 3.255), .curve(4.061, 3.187, 4.343, 3.269, 4.53, 3.47), .line(10, 8.94), .close,
         ]
         }
     }
