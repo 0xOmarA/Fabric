@@ -27,6 +27,7 @@ DraftsPageController surface
 DraftsPageDayRowView part:DraftsPageController
 DraftsPageRowView part:DraftsPageController
 DraftsPageView part:DraftsPageController
+DraftsSelectAllBar part:DraftsPageController
 FilterDocument legacy
 MentionsFailureState legacy
 MentionsListViewController legacy
@@ -610,6 +611,7 @@ SheetHeaderView legacy
 SheetTabsView legacy
 SidebarOutlinedButton kit:sidebar-outlined-button
 SkeletonView legacy
+SlackCheckboxView kit:checkbox
 SlackModalButton legacy
 SlackSpinnerView legacy
 TextStateView legacy

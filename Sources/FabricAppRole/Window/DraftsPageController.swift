@@ -14,7 +14,9 @@ internal import Observation
 /// place, as Slack's Drafts & sent view: the page header over the Drafts and Sent tabs. Drafts lists every unsent draft of
 /// the account, the most recently saved first, each its own card; a click opens its conversation or thread with the
 /// draft in the message box, and the hovered card's Delete deletes it. Sent lists the messages the account sent, the
-/// newest first, one card per day under the day's name; a click opens the message, in its thread for a reply.
+/// newest first, one card per day under the day's name; a click opens the message, in its thread for a reply. The
+/// header's Edit, over drafts, chooses drafts as Slack's does: Select all in the tabs' place, a checkbox before each card,
+/// a click choosing the card, Delete deleting the chosen and Done or Escape ending it.
 ///
 /// ```swift
 /// let page = DraftsPageController(sources: sources, actions: actions)
@@ -109,6 +111,36 @@ package final class DraftsPageController: NSViewController {
     package private(set) var tab = Tab.drafts
     /// The drafts listed, which the Drafts tab counts.
     private var draftCount = 0
+    /// The drafts Edit has chosen.
+    package private(set) var selection = DraftsPageSelection<DraftKey>()
+    /// Edit, over a Drafts tab that lists drafts.
+    package private(set) lazy var editButton: SidebarOutlinedButton = {
+        let button = SidebarOutlinedButton(title: L10n.draftsPageEdit())
+        button.leadingGlyph = (SlackComposerGlyph.edit.image(side: 13), 13, 4)
+        button.target = self
+        button.action = #selector(beginEditing(_:))
+        return button
+    }()
+    /// Delete, while choosing: unavailable until a draft is chosen.
+    package private(set) lazy var deleteChosenButton: SidebarOutlinedButton = {
+        let button = SidebarOutlinedButton(title: L10n.draftsPageDeleteChosen(), look: .danger)
+        button.target = self
+        button.action = #selector(deleteChosen(_:))
+        return button
+    }()
+    /// Done, while choosing.
+    package private(set) lazy var doneButton: SidebarOutlinedButton = {
+        let button = SidebarOutlinedButton(title: L10n.draftsPageDone())
+        button.target = self
+        button.action = #selector(endEditing(_:))
+        return button
+    }()
+    /// Select all, in the tabs' place while choosing.
+    private lazy var selectAll: DraftsSelectAllBar = {
+        let bar = DraftsSelectAllBar()
+        bar.onToggle = { [weak self] in self?.toggleAll() }
+        return bar
+    }()
 
     /// Where the page reads.
     private let sources: Sources
@@ -153,7 +185,9 @@ package final class DraftsPageController: NSViewController {
 
     /// The header over the tabs over the lists.
     override package func loadView() {
-        let root = DraftsPageView(header: header, tabs: tabs, lists: [drafts.scroll, sent.scroll], empties: [draftsEmpty, sentEmpty])
+        let root = DraftsPageView(
+            header: header, tabs: tabs, lists: [drafts.scroll, sent.scroll], empties: [draftsEmpty, sentEmpty],
+            buttons: [editButton, deleteChosenButton, doneButton], selectAll: selectAll)
         root.joinedWindow = { [weak self] in
             self?.drafts.installHover()
             self?.sent.installHover()
@@ -167,7 +201,13 @@ package final class DraftsPageController: NSViewController {
             list.loadMore = { [weak self] in self?.sources.sent.loadMore() }
         }
         drafts.open = { [weak self] row in
-            if case .draft(let key) = row.target { self?.actions.openDraft(key) }
+            guard let self, case .draft(let key) = row.target else { return }
+            if selection.editing {
+                selection.toggle(key)
+                updateShown()
+            } else {
+                actions.openDraft(key)
+            }
         }
         drafts.delete = { [weak self] row in
             if case .draft(let key) = row.target { self?.deleteDraft(key) }
@@ -185,6 +225,7 @@ package final class DraftsPageController: NSViewController {
     /// Shows `tab`'s list.
     package func show(_ tab: Tab) {
         self.tab = tab
+        if tab != .drafts { selection.end() }
         _ = view
         showTabs()
         updateShown()
@@ -218,17 +259,28 @@ package final class DraftsPageController: NSViewController {
         readingDrafts = true
         let sources = self.sources
         sources.tasks.spawn { [weak self] in
-            let listed = try? await sources.drafts.drafts(of: sources.account)
-            let rooms = Set((listed ?? []).map(\.key.room))
-            let destinations = (try? await ConversationDestination.read(rooms, own: sources.own, locale: sources.formatter.locale, reader: sources.reader)) ?? [:]
+            let read = await Self.listedDrafts(
+                of: sources.account, own: sources.own, locale: sources.formatter.locale, drafts: sources.drafts, reader: sources.reader)
             guard let self else { return }
             readingDrafts = false
-            applyDrafts(listed, destinations: destinations)
+            applyDrafts(read?.drafts, destinations: read?.destinations ?? [:])
             if draftsStale {
                 draftsStale = false
                 refreshDrafts()
             }
         }
+    }
+
+    /// The drafts of `account` the Drafts tab lists, the most recently saved first, with their conversations: those whose
+    /// conversation the store names. The sidebar's Drafts & sent link counts the same list. Nil when the drafts cannot be
+    /// read.
+    package nonisolated static func listedDrafts(
+        of account: AccountKey, own: UserId, locale: Locale, drafts: any DraftStoring, reader: any SnapshotReading
+    ) async -> (drafts: [DraftListing], destinations: [RoomId: ConversationDestination])? {
+        guard let listed = try? await drafts.drafts(of: account) else { return nil }
+        let rooms = Set(listed.map(\.key.room))
+        let destinations = (try? await ConversationDestination.read(rooms, own: own, locale: locale, reader: reader)) ?? [:]
+        return (listed.filter { destinations[$0.key.room] != nil }, destinations)
     }
 
     /// Shows the drafts read, each its own card.
@@ -243,6 +295,9 @@ package final class DraftsPageController: NSViewController {
                 time: sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)), place: .alone, target: .draft(draft.key)))
         }
         drafts.show(rows, failed: listed == nil)
+        selection.list(rows.compactMap { row in
+            if case .card(let card) = row, case .draft(let key) = card.target { key } else { nil }
+        })
         if rows.count != draftCount {
             draftCount = rows.count
             showTabs()
@@ -314,7 +369,7 @@ package final class DraftsPageController: NSViewController {
         }
     }
 
-    /// Shows the selected tab's list, or its empty state when it lists nothing.
+    /// Shows the selected tab's list, or its empty state when it lists nothing, and Edit's buttons, bar and checkboxes.
     private func updateShown() {
         guard isViewLoaded else { return }
         let showsDrafts = tab == .drafts
@@ -322,6 +377,56 @@ package final class DraftsPageController: NSViewController {
         sent.scroll.isHidden = showsDrafts || sent.isEmpty
         draftsEmpty.isHidden = !showsDrafts || !drafts.isEmpty || !drafts.loaded
         sentEmpty.isHidden = showsDrafts || !sent.isEmpty || !sent.loaded
+        let editing = selection.editing
+        editButton.isHidden = editing || !showsDrafts || drafts.isEmpty
+        deleteChosenButton.isHidden = !editing
+        deleteChosenButton.isEnabled = !selection.chosen.isEmpty
+        doneButton.isHidden = !editing
+        tabs.isHidden = editing
+        selectAll.isHidden = !editing
+        selectAll.show(chosen: selection.chosen.count)
+        (view as? DraftsPageView)?.editing = editing
+        view.needsLayout = true
+        let chosen = selection.chosen
+        drafts.showChoosing(editing) { card in
+            if case .draft(let key) = card.target { chosen.contains(key) } else { false }
+        }
+    }
+
+    /// Edit: starts choosing drafts.
+    @objc private func beginEditing(_ sender: Any?) {
+        selection.begin()
+        updateShown()
+    }
+
+    /// Done: stops choosing.
+    @objc private func endEditing(_ sender: Any?) {
+        selection.end()
+        updateShown()
+        focus()
+    }
+
+    /// Delete: deletes the chosen drafts as a card's Delete does; choosing ends once none is left.
+    @objc private func deleteChosen(_ sender: Any?) {
+        for key in selection.takeChosen() {
+            deleteDraft(key)
+        }
+        updateShown()
+    }
+
+    /// The bar's box: chooses every draft while none is chosen, else lets them go.
+    private func toggleAll() {
+        selection.toggleAll()
+        updateShown()
+    }
+
+    /// Escape ends choosing; otherwise it goes on up the chain.
+    override package func cancelOperation(_ sender: Any?) {
+        guard selection.editing else {
+            super.cancelOperation(sender)
+            return
+        }
+        endEditing(sender)
     }
 
     /// New Message.
@@ -401,6 +506,67 @@ package struct DraftsPageCard: Equatable {
     package let target: Target
 }
 
+/// Which drafts the Drafts tab's Edit has chosen, as Slack's Edit: Edit starts choosing, a card or its checkbox chooses
+/// one or lets it go, the bar's box chooses every one while none is chosen and lets every chosen one go otherwise,
+/// Delete takes the chosen and choosing ends once no draft is left, and Done ends it.
+nonisolated package struct DraftsPageSelection<Key: Hashable>: Equatable {
+    /// Whether drafts are being chosen.
+    package private(set) var editing = false
+    /// The drafts chosen.
+    package private(set) var chosen: Set<Key> = []
+    /// The drafts listed, in their order.
+    package private(set) var listed: [Key] = []
+
+    /// Nothing listed or chosen.
+    package init() {}
+
+    /// Lists `keys`: a chosen draft no longer listed drops out, and choosing ends once none is listed.
+    package mutating func list(_ keys: [Key]) {
+        listed = keys
+        chosen.formIntersection(keys)
+        if keys.isEmpty { end() }
+    }
+
+    /// Starts choosing with none chosen; not while nothing is listed.
+    package mutating func begin() {
+        guard !listed.isEmpty else { return }
+        editing = true
+        chosen = []
+    }
+
+    /// Ends choosing.
+    package mutating func end() {
+        editing = false
+        chosen = []
+    }
+
+    /// Chooses the listed draft `key`, or lets it go.
+    package mutating func toggle(_ key: Key) {
+        guard editing, listed.contains(key) else { return }
+        if chosen.remove(key) == nil { chosen.insert(key) }
+    }
+
+    /// Whether every listed draft is chosen.
+    package var allChosen: Bool {
+        !listed.isEmpty && chosen.count == listed.count
+    }
+
+    /// Chooses every listed draft while none is chosen, else lets every chosen one go, as the bar's ticked box does.
+    package mutating func toggleAll() {
+        guard editing else { return }
+        chosen = chosen.isEmpty ? Set(listed) : []
+    }
+
+    /// The chosen drafts in list order, which leave the list; choosing ends once none is left.
+    package mutating func takeChosen() -> [Key] {
+        let taken = listed.filter(chosen.contains)
+        let left = listed.filter { !chosen.contains($0) }
+        chosen = []
+        list(left)
+        return taken
+    }
+}
+
 /// One tab's list: its table, rows and hover.
 @MainActor
 package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
@@ -448,6 +614,10 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     private let kind: Kind
     /// Whether the store holds more rows.
     private var more = false
+    /// Whether drafts are being chosen.
+    private var choosing = false
+    /// Whether a card is chosen.
+    private var chosen: (DraftsPageCard) -> Bool = { _ in false }
     /// The rows' one hover.
     private let hover = HoverTracker<String>(container: .draftsAndSent, clock: TimeSourceInstantClock(.system))
     /// The scrolls the hover follows.
@@ -497,6 +667,16 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
         hover.recompute(.layout)
     }
 
+    /// Shows the checkboxes while `choosing`, ticked where `chosen` says, or drops them.
+    func showChoosing(_ choosing: Bool, chosen: @escaping (DraftsPageCard) -> Bool) {
+        self.choosing = choosing
+        self.chosen = chosen
+        table.enumerateAvailableRowViews { view, index in
+            guard let view = view as? DraftsPageRowView, rows.indices.contains(index), case .card(let card) = rows[index] else { return }
+            view.showChoosing(choosing, chosen: choosing && chosen(card))
+        }
+    }
+
     /// The card under `point` (window coordinates), by its identity.
     private func card(at point: CGPoint) -> String? {
         let local = table.convert(point, from: nil)
@@ -529,13 +709,20 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         switch rows[row] {
         case .day: DraftsPageDayRowView.height
-        case .card(let card): DraftsPageRowView.cardHeight + topGap(card)
+        case .card: DraftsPageRowView.cardHeight + topGap(at: row) + bottomRoom
         }
     }
 
-    /// The room above a row: each draft's card stands clear of the one above it.
-    private func topGap(_ card: DraftsPageCard) -> CGFloat {
-        kind == .drafts ? DraftsPageRowView.draftGap : 0
+    /// The room above a row's card: each draft's card stands clear of the one above it, and from the second on the
+    /// row above holds a point of that room, the ring under its card.
+    private func topGap(at row: Int) -> CGFloat {
+        guard kind == .drafts else { return 0 }
+        return row == 0 ? DraftsPageRowView.draftGap : DraftsPageRowView.draftGap - DraftsPageRowView.ring
+    }
+
+    /// The room under a row's card: a draft's ring.
+    private var bottomRoom: CGFloat {
+        kind == .drafts ? DraftsPageRowView.ring : 0
     }
 
     /// The row's view, asking for more rows near the end.
@@ -550,7 +737,8 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
             return view
         case .card(let card):
             let view = tableView.makeView(withIdentifier: DraftsPageRowView.reuse, owner: nil) as? DraftsPageRowView ?? DraftsPageRowView()
-            view.show(card, gap: topGap(card), people: people, deletes: kind == .drafts)
+            view.show(card, gap: topGap(at: row), people: people, deletes: kind == .drafts)
+            view.showChoosing(choosing, chosen: choosing && chosen(card))
             view.showHover(hover.current == card.id)
             view.onPress = { [weak self] in self?.open(card) }
             view.onDelete = { [weak self] in self?.delete(card) }
@@ -581,10 +769,17 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     }
 }
 
-/// The page's view: the header along the top, the tabs under it and the shown list or empty state in the field below.
+/// The page's view: the header along the top with its buttons at the trailing end, the tabs under it, or Select all
+/// while choosing, and the shown list or empty state in the field below.
 private final class DraftsPageView: NSView {
     /// The tab strip's band.
     static let stripHeight: CGFloat = 32.5
+    /// Select all's band.
+    static let selectBarHeight: CGFloat = 36
+    /// The last button's end from the trailing edge.
+    static let buttonsInset: CGFloat = 28
+    /// The room between two buttons.
+    static let buttonsGap: CGFloat = 4
     /// The first tab's words from the leading edge.
     static let stripInset: CGFloat = 24
 
@@ -596,19 +791,38 @@ private final class DraftsPageView: NSView {
     private let lists: [NSView]
     /// The empty states.
     private let empties: [NSView]
+    /// The header's buttons, in reading order.
+    private let buttons: [NSView]
+    /// Select all.
+    private let selectAll: NSView
     /// Hears the page join a window.
     var joinedWindow: () -> Void = {}
+    /// Whether drafts are being chosen: Select all's band in the strip's place.
+    var editing = false {
+        didSet {
+            guard editing != oldValue else { return }
+            needsLayout = true
+            needsDisplay = true
+        }
+    }
 
     /// A page of these parts.
-    init(header: PageHeaderView, tabs: TabStripView, lists: [NSView], empties: [NSView]) {
+    init(header: PageHeaderView, tabs: TabStripView, lists: [NSView], empties: [NSView], buttons: [NSView], selectAll: NSView) {
         self.header = header
         self.tabs = tabs
         self.lists = lists
         self.empties = empties
+        self.buttons = buttons
+        self.selectAll = selectAll
         super.init(frame: .zero)
-        for view in lists + empties + [header, tabs] {
+        for view in lists + empties + [header, tabs, selectAll] + buttons {
             addSubview(view)
         }
+    }
+
+    /// The band under the header.
+    private var bandHeight: CGFloat {
+        editing ? Self.selectBarHeight : Self.stripHeight
     }
 
     /// Views are built in code only.
@@ -627,24 +841,32 @@ private final class DraftsPageView: NSView {
         if FormKit.window(of: self) != nil { joinedWindow() }
     }
 
-    /// The header and the strip along the top; the lists and empty states fill the rest.
+    /// The header with its shown buttons and the strip or Select all along the top; the lists and empty states fill the rest.
     override func layout() {
         super.layout()
         let top = min(PageHeaderView.height, bounds.height)
         header.frame = NSRect(x: 0, y: 0, width: bounds.width, height: top)
+        var x = bounds.width - Self.buttonsInset
+        for button in buttons.reversed() where !button.isHidden {
+            let size = button.intrinsicContentSize
+            button.frame = NSRect(x: x - size.width, y: (top - size.height) / 2, width: size.width, height: size.height)
+            x = button.frame.minX - Self.buttonsGap
+        }
         let tabsSize = tabs.intrinsicContentSize
         tabs.frame = NSRect(x: Self.stripInset, y: ((top + Self.stripHeight - tabsSize.height) * 2).rounded() / 2, width: tabsSize.width, height: tabsSize.height)
-        let field = NSRect(x: 0, y: top + Self.stripHeight, width: bounds.width, height: max(bounds.height - top - Self.stripHeight, 0))
+        selectAll.frame = NSRect(x: 0, y: top, width: bounds.width, height: Self.selectBarHeight)
+        let band = bandHeight
+        let field = NSRect(x: 0, y: top + band, width: bounds.width, height: max(bounds.height - top - band, 0))
         for view in lists + empties {
             view.frame = field
         }
     }
 
-    /// The strip's card fill and bottom line, and the field under it.
+    /// The strip's card fill, or Select all's, and its bottom line, and the field under it.
     override func draw(_ dirtyRect: NSRect) {
         let top = min(PageHeaderView.height, bounds.height)
-        let strip = NSRect(x: 0, y: top, width: bounds.width, height: Self.stripHeight)
-        FabricColor.color(.cardBackground).setFill()
+        let strip = NSRect(x: 0, y: top, width: bounds.width, height: bandHeight)
+        FabricColor.color(editing ? .draftsSelectBar : .cardBackground).setFill()
         strip.fill()
         FabricColor.color(.paneDivider).setFill()
         NSRect(x: 0, y: strip.maxY - 1, width: bounds.width, height: 1).fill(using: .sourceOver)
@@ -656,6 +878,93 @@ private final class DraftsPageView: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
+    }
+}
+
+/// Select all in the tab strip's place while drafts are chosen, as Slack's: the checkbox and its words, which read
+/// "Selected (N)" over a ticked box while some are chosen; a click anywhere on the band chooses every draft while none is
+/// chosen and lets them go otherwise. VoiceOver reads it as a checkbox.
+private final class DraftsSelectAllBar: NSView {
+    /// The box's leading edge.
+    static let boxInset: CGFloat = 24
+    /// The words' leading edge.
+    static let wordsInset: CGFloat = 49
+
+    /// The checkbox.
+    private let box = SlackCheckboxView()
+    /// "Select all".
+    private let label = NSTextField(labelWithString: L10n.draftsPageSelectAll())
+    /// Chooses every draft or none.
+    var onToggle: () -> Void = {}
+    /// Whether the box is ticked: some draft is chosen.
+    var checked: Bool {
+        box.checked
+    }
+
+    /// Shows `count` drafts chosen: "Select all" over an empty box at none, "Selected (N)" over a ticked one otherwise.
+    func show(chosen count: Int) {
+        box.checked = count > 0
+        let words = count > 0 ? L10n.draftsPageSelected(count: count) : L10n.draftsPageSelectAll()
+        guard label.stringValue != words else { return }
+        label.stringValue = words
+        setAccessibilityLabel(words)
+        needsLayout = true
+    }
+
+    /// A bar with its box unticked.
+    init() {
+        super.init(frame: .zero)
+        label.font = FabricFont.font(size: 15, weight: .regular, design: .standard)
+        label.textColor = FabricColor.color(.bodyText)
+        label.setAccessibilityElement(false)
+        addSubview(box)
+        addSubview(label)
+        isHidden = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.checkBox)
+        setAccessibilityLabel(L10n.draftsPageSelectAll())
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// The box centred on the words' 22 pt line, where Slack's stand.
+    override func layout() {
+        super.layout()
+        label.sizeToFit()
+        let height = label.frame.height
+        let line: CGFloat = 4
+        label.frame = NSRect(x: Self.wordsInset - 2, y: ((line + (22 - height) / 2) * 2).rounded() / 2, width: label.frame.width, height: height)
+        let side = SlackCheckboxView.side
+        box.frame = NSRect(x: Self.boxInset, y: line + (22 - side) / 2 + 0.5, width: side, height: side)
+    }
+
+    /// A click anywhere on the band toggles.
+    override func mouseDown(with event: NSEvent) {
+        onToggle()
+    }
+
+    /// The pointing hand over the band.
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .pointingHand)
+    }
+
+    /// Ticked or not.
+    override func accessibilityValue() -> Any? {
+        checked ? 1 : 0
+    }
+
+    /// VoiceOver's press toggles.
+    override func accessibilityPerformPress() -> Bool {
+        onToggle()
+        return true
     }
 }
 
@@ -719,8 +1028,12 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
     static let cardHeight: CGFloat = 69
     /// The room above each draft's card.
     static let draftGap: CGFloat = 16
+    /// The ring a draft's card draws outside its edge.
+    static let ring: CGFloat = 1
     /// The list's inset on each side.
     static let inset: CGFloat = 20
+    /// The card's leading edge while drafts are chosen, the checkbox before it.
+    static let choosingInset: CGFloat = 45
     /// The corners of a card.
     static let radius: CGFloat = 12
 
@@ -742,6 +1055,8 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
     private let deleteButton = IconButton(symbol: SymbolUse(.trash, 16), tint: .messageActionGlyph, label: L10n.draftsPageDelete(), shape: .messageAction)
     /// The element VoiceOver reads and presses.
     private let pressTarget = RowPressTarget()
+    /// The checkbox before the card while drafts are chosen.
+    private let checkbox = SlackCheckboxView()
 
     /// The card shown.
     private var card: DraftsPageCard?
@@ -751,7 +1066,9 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
     private var deletes = false
     /// Whether the pointer is over the card.
     private var hovered = false
-    /// Opens the card.
+    /// Whether drafts are being chosen.
+    private var choosing = false
+    /// Opens the card, or chooses it while drafts are chosen.
     var onPress: () -> Void = {}
     /// Deletes the card's draft.
     var onDelete: () -> Void = {}
@@ -785,12 +1102,17 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         deleteButton.target = self
         deleteButton.action = #selector(deletePressed(_:))
         deleteButton.isHidden = true
-        for view in [avatar, tileGlyph, threadIn, nameGlyph, name, words, time, deleteButton] as [NSView] {
+        checkbox.isHidden = true
+        for view in [checkbox, avatar, tileGlyph, threadIn, nameGlyph, name, words, time, deleteButton] as [NSView] {
             addSubview(view)
         }
         pressTarget.install(in: self)
         pressTarget.role = .button
         pressTarget.read = { [weak self] in self?.spoken }
+        pressTarget.value = { [weak self] in
+            guard let self, choosing else { return nil }
+            return checkbox.checked ? 1 : 0
+        }
         pressTarget.press = { [weak self] in
             self?.onPress()
             return true
@@ -809,7 +1131,8 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
 
     /// The card's part of the row.
     var cardFrame: NSRect {
-        NSRect(x: Self.inset, y: gap, width: max(bounds.width - 2 * Self.inset, 0), height: Self.cardHeight)
+        let x = choosing ? Self.choosingInset : Self.inset
+        return NSRect(x: x, y: gap, width: max(bounds.width - x - Self.inset, 0), height: Self.cardHeight)
     }
 
     /// What VoiceOver reads.
@@ -824,6 +1147,13 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         self.card = card
         self.gap = gap
         self.deletes = deletes
+        // Slack's draft cards draw the name brighter and the words and time in their own greys.
+        for label in [threadIn, name] {
+            label.textColor = FabricColor.color(deletes ? .draftCardName : .bodyText)
+        }
+        nameGlyph.contentTintColor = FabricColor.color(deletes ? .draftCardName : .bodyText)
+        words.textColor = FabricColor.color(deletes ? .draftCardText : .listCardDetail)
+        time.textColor = FabricColor.color(deletes ? .draftCardTime : .listCardDetail)
         let destination = card.destination
         threadIn.isHidden = !card.inThread
         name.stringValue = card.name
@@ -860,6 +1190,18 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         mark == .room(.open) ? SlackComposerGlyph.channelFilled.image(side: 15) : glyph(of: mark)
     }
 
+    /// Shows the checkbox while drafts are chosen, ticked when `chosen`, with the card moved after it; drops it otherwise.
+    func showChoosing(_ choosing: Bool, chosen: Bool) {
+        checkbox.checked = chosen
+        guard choosing != self.choosing else { return }
+        self.choosing = choosing
+        checkbox.isHidden = !choosing
+        pressTarget.role = choosing ? .checkBox : .button
+        updateHover()
+        needsLayout = true
+        needsDisplay = true
+    }
+
     /// Shows or drops the hover look; the list's one tracker decides which row has it.
     func showHover(_ on: Bool) {
         guard on != hovered else { return }
@@ -870,7 +1212,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
 
     /// Delete in the time's place while hovered, for a draft.
     private func updateHover() {
-        let offers = hovered && deletes
+        let offers = hovered && deletes && !choosing
         deleteButton.isHidden = !offers
         time.isHidden = offers
         if !offers { deleteButton.resetHover() }
@@ -880,14 +1222,21 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
     override func layout() {
         super.layout()
         let card = cardFrame
-        let content = card.minX + 65
-        avatar.frame = NSRect(x: card.minX + 17, y: card.minY + 16, width: 36, height: 36)
+        // Slack's draft cards hold their picture, words and time nearer the card's edges than its sent cards.
+        let pad: CGFloat = deletes ? 12 : 17
+        let side = SlackCheckboxView.side
+        // Slack aligns the box on the card's baseline, which lands it half a point under the middle.
+        checkbox.frame = NSRect(x: Self.inset, y: card.midY - side / 2 + 0.5, width: side, height: side)
+        let content = card.minX + pad + 48
+        avatar.frame = NSRect(x: card.minX + pad, y: card.minY + 16, width: 36, height: 36)
         tileGlyph.frame = avatar.frame.insetBy(dx: 10.5, dy: 10.5)
         time.sizeToFit()
         let timeHeight = time.frame.height
+        let timeTop = card.minY + (deletes ? 17.125 : 12)
         time.frame = NSRect(
-            x: card.maxX - 18.5 - time.attributedStringValue.size().width, y: (card.minY + 12 + (16.25 - timeHeight) / 2).rounded(), width: time.frame.width, height: timeHeight)
-        let end = (time.isHidden ? card.maxX - 17 : time.frame.minX) - 8
+            x: card.maxX - (deletes ? 14 : 18.5) - time.attributedStringValue.size().width, y: (timeTop + (16.25 - timeHeight) / 2).rounded(),
+            width: time.frame.width, height: timeHeight)
+        let end = (time.isHidden ? card.maxX - pad : time.frame.minX) - 8
         var x = content - 2
         let lineOne = card.minY + 12
         if !threadIn.isHidden {
@@ -902,9 +1251,9 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         name.sizeToFit()
         name.frame = centred(name, x: x, width: min(name.frame.width, max(end - x, 0)), line: lineOne)
         words.sizeToFit()
-        words.frame = centred(words, x: content - 2, width: max(card.maxX - 17 - content + 4, 0), line: lineOne + 22.5, half: .down)
-        let side = deleteButton.shape.side
-        deleteButton.frame = NSRect(x: card.maxX - 12 - side, y: (card.midY - side / 2).rounded(), width: side, height: side)
+        words.frame = centred(words, x: content - 2, width: max(card.maxX - pad - content + 4, 0), line: lineOne + 22.5, half: .down)
+        let deleteSide = deleteButton.shape.side
+        deleteButton.frame = NSRect(x: card.maxX - 12 - deleteSide, y: (card.midY - deleteSide / 2).rounded(), width: deleteSide, height: deleteSide)
     }
 
     /// `label`'s frame on Slack's 22.5 pt line at `line`, `width` wide from `x`.
@@ -923,6 +1272,16 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         let outer = PageCardPath.make(frame, top: top, bottom: bottom)
         FabricColor.color(hovered ? .listCardHover : .cardBackground).setFill()
         outer.fill()
+        if deletes {
+            // Slack rings a draft's card outside its edge, light, where a sent card's rows draw dark lines inside.
+            let ring = NSBezierPath(roundedRect: frame.insetBy(dx: -Self.ring, dy: -Self.ring), xRadius: Self.radius + Self.ring, yRadius: Self.radius + Self.ring)
+            ring.append(outer)
+            ring.windingRule = .evenOdd
+            FabricColor.color(.draftCardEdge).setFill()
+            ring.fill()
+            drawTile(of: card)
+            return
+        }
         let lined = top > 0 ? 1 : 0 as CGFloat
         let inner = PageCardPath.make(
             NSRect(x: frame.minX + 1, y: frame.minY + lined, width: frame.width - 2, height: frame.height - 1 - lined),
@@ -933,6 +1292,11 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         edges.windingRule = .evenOdd
         FabricColor.color(.listCardEdge).setFill()
         edges.fill()
+        drawTile(of: card)
+    }
+
+    /// A room's tile in its picture's place.
+    private func drawTile(of card: DraftsPageCard) {
         if card.destination.person == nil {
             FabricColor.color(.listCardTile).setFill()
             NSBezierPath(roundedRect: avatar.frame, xRadius: 8, yRadius: 8).fill()

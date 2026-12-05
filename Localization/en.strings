@@ -2650,6 +2650,22 @@
 /* The button on a hovered draft's row that deletes the draft at once, and its VoiceOver name. */
 "draftsPageDelete" = "Delete draft";
 
+/* The Drafts & sent page's header button that turns on choosing drafts to delete, as Slack's Edit. */
+"draftsPageEdit" = "Edit";
+
+/* The Drafts & sent page's header button that ends choosing drafts, as Slack's Done. */
+"draftsPageDone" = "Done";
+
+/* The Drafts & sent page's header button that deletes the chosen drafts, as Slack's Delete. */
+"draftsPageDeleteChosen" = "Delete";
+
+/* The Drafts & sent page's checkbox over the drafts that chooses them all, as Slack's Select all. */
+"draftsPageSelectAll" = "Select all";
+
+/* The Drafts & sent page's checkbox over the drafts while some are chosen, with how many, as Slack's Selected (1). */
+/* @args count:int */
+"draftsPageSelected" = "Selected (%1$d)";
+
 /* The Drafts & sent page's line when its drafts or sent messages cannot be read. */
 "draftsPageReadFailed" = "Fabric couldn’t read your drafts and sent messages.";
 

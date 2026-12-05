@@ -77,6 +77,32 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case listCardEdge
     /// A Drafts & sent row under the pointer, Slack's #222529 in dark; the suggestion fill in light
     case listCardHover
+    /// A Drafts tab card's conversation name and its glyph, Slack's #F8F8F8 in dark; the name text in light
+    case draftCardName
+    /// A Drafts tab card's words, Slack's #B9BABD in dark; the meta text in light
+    case draftCardText
+    /// A Drafts tab card's time, Slack's #9A9B9E in dark; the meta text in light
+    case draftCardTime
+    /// The Drafts & sent page's Select all bar in Edit mode, Slack's in dark; the suggestion fill in light
+    case draftsSelectBar
+    /// A danger button's fill (the Drafts & sent page's Delete), Slack's in dark; the destructive fill in light
+    case dangerButton
+    /// A disabled danger button's fill (the Drafts & sent page's Delete), Slack's in dark; the Threads field in light
+    case dangerButtonDisabled
+    /// A disabled danger button's title, Slack's in dark; the meta text in light
+    case dangerButtonDisabledText
+    /// A checkbox's box, the native dark one Slack's pages draw; the card background in light
+    case checkboxFill
+    /// A checkbox's 1 pt edge, the native dark one's; the control edge in light
+    case checkboxEdge
+    /// A checked checkbox's fill, the native dark one's; the link blue in light
+    case checkboxChecked
+    /// A checked checkbox's fill under the pointer, the native dark one's; the link blue in light
+    case checkboxCheckedHover
+    /// A Drafts tab card's 1 pt ring outside its edge, Slack's #E8E8E8 at 13% in dark; the hairline in light
+    case draftCardEdge
+    /// A checked checkbox's tick, the native dark one's; white in light
+    case checkboxMark
     /// A Drafts & sent row's message and time; Slack's #E8E8E8 at 70% over the card is the meta text
     case listCardDetail
     /// The tile a room's Drafts & sent row draws in its avatar's place, Slack's #35373B at 50% in dark; the hairline in
@@ -572,6 +598,19 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .pageTabBar: ColourDefinition(.role(.createTileMessageGlyph), .hex(0xE3CEEB), .role(.createTileMessageGlyph), .hex(0xE3CEEB))
         case .listCardEdge: ColourDefinition(.role(.hairline), .black(0.1), .role(.hairline), .black(0.1))
         case .listCardHover: ColourDefinition(.role(.suggestionFill), .hex(0x222529), .role(.suggestionFill), .hex(0x222529))
+        case .draftCardName: ColourDefinition(.role(.nameText), .hex(0xF8F8F8), .role(.nameText), .hex(0xF8F8F8))
+        case .draftCardText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xB9BABD))
+        case .draftCardTime: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .hex(0x9A9B9E))
+        case .draftsSelectBar: ColourDefinition(.role(.suggestionFill), .hex(0x222529), .role(.suggestionFill), .hex(0x222529))
+        case .dangerButton: ColourDefinition(.role(.destructiveFill), .hex(0xD3305D), .role(.destructiveFill), .hex(0xD3305D))
+        case .dangerButtonDisabled: ColourDefinition(.role(.threadsField), .hex(0x212428), .role(.threadsField), .hex(0x212428))
+        case .dangerButtonDisabledText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xB9BABD))
+        case .checkboxFill: ColourDefinition(.role(.cardBackground), .hex(0x3B3B3B), .role(.cardBackground), .hex(0x3B3B3B))
+        case .checkboxEdge: ColourDefinition(.role(.controlEdge), .hex(0x858585), .role(.controlEdge), .hex(0x858585))
+        case .checkboxChecked: ColourDefinition(.role(.link), .hex(0x99C8FF), .role(.link), .hex(0x99C8FF))
+        case .checkboxCheckedHover: ColourDefinition(.role(.link), .hex(0xD1E6FF), .role(.link), .hex(0xD1E6FF))
+        case .draftCardEdge: ColourDefinition(.role(.hairline), .hex(0xE8E8E8, alpha: 0.13), .role(.hairline), .hex(0xE8E8E8, alpha: 0.13))
+        case .checkboxMark: ColourDefinition(.role(.onPrimary), .hex(0x3B3B3B), .role(.onPrimary), .hex(0x3B3B3B))
         case .listCardDetail: ColourDefinition(.role(.metaText), .role(.metaText), .role(.metaText), .role(.metaText))
         case .listCardTile: ColourDefinition(.role(.hairline), .hex(0x35373B, alpha: 0.5), .role(.hairline), .hex(0x35373B, alpha: 0.5))
         case .directoryDetail: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))

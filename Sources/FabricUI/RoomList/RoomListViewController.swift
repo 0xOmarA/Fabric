@@ -1478,6 +1478,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
                 view.configure(section, listSize: environment.listSize)
             case (.link(let link), let view as SidebarLinkRowView):
                 view.configure(link, listSize: environment.listSize)
+                view.badge = badge(of: link)
             case (.hint(let section), let view as SidebarHintRowView):
                 view.configure(section, listSize: environment.listSize)
             default:
@@ -1886,6 +1887,23 @@ package final class RoomListViewController: NSViewController, FrameClient {
             redrawDraftMarks(of: draftRooms.symmetricDifference(oldValue))
         }
     }
+    /// How many unsent drafts the account holds, which the Drafts & sent link counts as Slack's does; the session sets it
+    /// with `draftRooms`.
+    package var draftCount = 0 {
+        didSet {
+            guard draftCount != oldValue, isViewLoaded else { return }
+            table.enumerateAvailableRowViews { view, _ in
+                guard let view = view as? SidebarLinkRowView, let link = view.link else { return }
+                view.badge = badge(of: link)
+            }
+        }
+    }
+
+    /// The count a link's row shows.
+    private func badge(of link: SidebarLink) -> Int {
+        link == .draftsAndSent ? draftCount : 0
+    }
+
     /// Draws the pencil again on the shown rows of `changed`, the rooms whose draft came or went.
     private func redrawDraftMarks(of changed: Set<RoomId>) {
         table.enumerateAvailableRowViews { view, index in
@@ -2212,6 +2230,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         case .link(let link):
             let view = tableView.makeView(withIdentifier: SidebarLinkRowView.reuseIdentifier, owner: nil) as? SidebarLinkRowView ?? SidebarLinkRowView()
             view.configure(link, listSize: environment.listSize)
+            view.badge = badge(of: link)
             view.current = link == currentLink
             view.windowKey = windowKey
             view.keyboardFocused = table.showsKeyboardRing && focusedMark == .link(link)

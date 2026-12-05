@@ -838,7 +838,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         trailingViews.forEach { $0.removeFromSuperview() }
         trailingViews = trailing.map { mark in
             let view = DecorativeImageView()
-            view.image = FabricSymbol.image(SymbolUse(mark.symbol, FabricMetric.listValue(.listTrailingGlyph, listSize)))
+            let side = FabricMetric.listValue(.listTrailingGlyph, listSize)
+            view.image = mark == .draft ? Self.draftMark(side: side) : FabricSymbol.image(SymbolUse(mark.symbol, side))
             view.contentTintColor = sidebarPalette.color(Self.markRole(mark, row: ink), in: appearance)
             addSubview(view)
             return view
@@ -1236,6 +1237,18 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         return x
     }
 
+    /// Slack's sidebar pencil `side` points tall, centred in its icon slot, which is wider than the glyph.
+    private static func draftMark(side: CGFloat) -> NSImage {
+        let glyph = SlackComposerGlyph.draftPencil.image(side: side)
+        let width = (side * 20 / 14).rounded()
+        let image = NSImage(size: NSSize(width: width, height: side), flipped: false) { _ in
+            glyph.draw(in: NSRect(x: (width - side) / 2, y: 0, width: side, height: side))
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     /// What VoiceOver reads for the row ("Design Review, 3 unread, Ava: the plan"; "Ava Chen, Away, …" where the avatar
     /// draws the person's presence), through its target: what the mark shows a sighted person is read too.
     package var spokenLabel: String? {
@@ -1379,8 +1392,8 @@ nonisolated package enum TrailingMark: Sendable, Hashable {
     case notDelivered
     /// An invitation awaiting the server's answer shows the same clock as its standing strip.
     case awaitingDecline
-    /// An unsent draft in the conversation or one of its threads: `pencil` in `listMeta`, leading the slot and the
-    /// first mark to go when the name would get less than 80 pt (C-241).
+    /// An unsent draft in the conversation or one of its threads: Slack's sidebar pencil (`SlackComposerGlyph.draftPencil`) in
+    /// `listMeta`, leading the slot and the first mark to go when the name would get less than 80 pt (C-241).
     case draft
 
     /// The marks `item` carries, in slot order.

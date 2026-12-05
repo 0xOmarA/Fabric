@@ -2518,6 +2518,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button on a hovered draft's row that deletes the draft at once, and its VoiceOver name.
     case draftsPageDelete
 
+    /// The Drafts & sent page's header button that turns on choosing drafts to delete, as Slack's Edit.
+    case draftsPageEdit
+
+    /// The Drafts & sent page's header button that ends choosing drafts, as Slack's Done.
+    case draftsPageDone
+
+    /// The Drafts & sent page's header button that deletes the chosen drafts, as Slack's Delete.
+    case draftsPageDeleteChosen
+
+    /// The Drafts & sent page's checkbox over the drafts that chooses them all, as Slack's Select all.
+    case draftsPageSelectAll
+
+    /// The Drafts & sent page's checkbox over the drafts while some are chosen, with how many, as Slack's Selected (1).
+    case draftsPageSelected
+
     /// The Drafts & sent page's line when its drafts or sent messages cannot be read.
     case draftsPageReadFailed
 
@@ -12538,6 +12553,28 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .draftsPageDelete:
             return L10nTemplate(segments: [
                 .literal("Delete draft"),
+            ])
+        case .draftsPageEdit:
+            return L10nTemplate(segments: [
+                .literal("Edit"),
+            ])
+        case .draftsPageDone:
+            return L10nTemplate(segments: [
+                .literal("Done"),
+            ])
+        case .draftsPageDeleteChosen:
+            return L10nTemplate(segments: [
+                .literal("Delete"),
+            ])
+        case .draftsPageSelectAll:
+            return L10nTemplate(segments: [
+                .literal("Select all"),
+            ])
+        case .draftsPageSelected:
+            return L10nTemplate(segments: [
+                .literal("Selected ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(")"),
             ])
         case .draftsPageReadFailed:
             return L10nTemplate(segments: [
@@ -29305,6 +29342,47 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func draftsPageDelete(resolver: L10nResolver = .main) -> String {
         resolver.render(.draftsPageDelete, arguments: [])
+    }
+
+    /// The Drafts & sent page's header button that turns on choosing drafts to delete, as Slack's Edit.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageEdit(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageEdit, arguments: [])
+    }
+
+    /// The Drafts & sent page's header button that ends choosing drafts, as Slack's Done.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageDone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageDone, arguments: [])
+    }
+
+    /// The Drafts & sent page's header button that deletes the chosen drafts, as Slack's Delete.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageDeleteChosen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageDeleteChosen, arguments: [])
+    }
+
+    /// The Drafts & sent page's checkbox over the drafts that chooses them all, as Slack's Select all.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageSelectAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageSelectAll, arguments: [])
+    }
+
+    /// The Drafts & sent page's checkbox over the drafts while some are chosen, with how many, as Slack's Selected (1).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageSelected(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageSelected, arguments: [.integer(count)])
     }
 
     /// The Drafts & sent page's line when its drafts or sent messages cannot be read.

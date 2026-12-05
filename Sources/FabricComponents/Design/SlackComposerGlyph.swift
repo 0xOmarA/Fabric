@@ -28,6 +28,8 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
     case roomsFilled
     case search
     case joinedCheck
+    case edit
+    case draftPencil
 
     /// One outline step in canvas points from the top left.
     enum Step {
@@ -65,7 +67,7 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
     /// Whether the outline fills by the even-odd rule.
     private var usesEvenOdd: Bool {
         switch self {
-        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled: true
+        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled, .edit: true
         default: false
         }
     }
@@ -329,6 +331,26 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
             .curve(14.95, 6.29, 14.86, 6.09, 14.68, 5.94), .curve(14.53, 5.82, 14.39, 5.77, 14.19, 5.77), .curve(13.96, 5.77, 13.76, 5.86, 13.63, 6.03), .line(8.16, 12.52),
             .line(6.41, 10.04), .curve(6.27, 9.84, 6.06, 9.73, 5.8, 9.73), .curve(5.63, 9.73, 5.5, 9.77, 5.36, 9.86), .curve(5.15, 9.99, 5.05, 10.21, 5.05, 10.46),
             .curve(5.05, 10.62, 5.09, 10.76, 5.19, 10.91), .line(7.47, 14.17), .curve(7.63, 14.38, 7.83, 14.5, 8.09, 14.5), .close,
+        ]
+        case .edit: [
+            .move(16.444, 2.383), .curve(15.37, 1.31, 13.63, 1.31, 12.556, 2.383), .line(3.22, 11.72), .curve(3.152, 11.79, 3.097, 11.872, 3.059, 11.962),
+            .line(3.026, 12.053), .line(1.526, 17.553), .curve(1.455, 17.813, 1.529, 18.09, 1.719, 18.281), .curve(1.91, 18.471, 2.187, 18.545, 2.447, 18.474),
+            .line(7.947, 16.974), .curve(8.073, 16.94, 8.188, 16.873, 8.28, 16.781), .line(17.616, 7.445), .curve(18.69, 6.371, 18.69, 4.63, 17.616, 3.556),
+            .close, .move(13.616, 3.444), .curve(13.85, 3.21, 14.168, 3.078, 14.5, 3.078), .curve(14.832, 3.078, 15.15, 3.21, 15.384, 3.444),
+            .line(16.556, 4.616), .curve(17.044, 5.104, 17.044, 5.895, 16.556, 6.383), .line(15.5, 7.44), .line(12.56, 4.5),
+            .close, .move(11.5, 5.56), .line(4.42, 12.638), .line(3.318, 16.68),
+            .line(7.36, 15.578), .line(14.44, 8.5), .close,
+        ]
+        case .draftPencil: [
+            .move(3.58, 18), .curve(3.76, 18, 3.94, 17.97, 4.12, 17.91), .line(8.19, 16.52), .curve(8.46, 16.42, 8.64, 16.31, 8.84, 16.11),
+            .line(17.27, 7.68), .curve(17.75, 7.2, 18, 6.56, 18, 5.92), .curve(18, 5.28, 17.75, 4.63, 17.26, 4.14), .line(15.86, 2.74),
+            .curve(15.38, 2.26, 14.75, 2, 14.08, 2), .curve(13.41, 2, 12.79, 2.26, 12.32, 2.73), .line(3.9, 11.15), .curve(3.7, 11.35, 3.59, 11.53, 3.49, 11.8),
+            .line(2.09, 15.88), .curve(2.03, 16.06, 2, 16.24, 2, 16.42), .curve(2, 16.75, 2.1, 17.07, 2.29, 17.34), .curve(2.59, 17.75, 3.07, 18, 3.58, 18),
+            .close, .move(12.41, 4.76), .line(13.38, 3.79), .curve(13.57, 3.6, 13.82, 3.5, 14.08, 3.5),
+            .curve(14.34, 3.5, 14.59, 3.6, 14.8, 3.8), .line(16.2, 5.2), .curve(16.4, 5.39, 16.49, 5.65, 16.49, 5.91), .curve(16.49, 6.17, 16.4, 6.42, 16.2, 6.62),
+            .line(15.23, 7.59), .close, .move(3.82, 16.42), .curve(3.62, 16.49, 3.51, 16.38, 3.58, 16.18),
+            .line(4.86, 12.42), .curve(4.9, 12.31, 4.97, 12.2, 5.05, 12.12), .line(11.35, 5.82), .line(14.17, 8.65),
+            .line(7.88, 14.94), .curve(7.8, 15.02, 7.69, 15.09, 7.58, 15.13), .close,
         ]
         }
     }

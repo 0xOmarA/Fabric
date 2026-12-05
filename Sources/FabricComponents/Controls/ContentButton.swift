@@ -417,6 +417,14 @@ open class ContentButtonView: ActionButtonView {
         return (fill, ring, halo)
     }
 
+    /// A glyph of `side` points before a title in its ink, `gap` points before the words, as Slack's pencil before Edit.
+    package var leadingGlyph: (image: NSImage, side: CGFloat, gap: CGFloat)? {
+        didSet {
+            applyLook()
+            invalidateIntrinsicContentSize()
+        }
+    }
+
     /// Resolves the measured face and title in each reachable state.
     private func applyLook() {
         let colours = palette.resolve(effectiveAppearance, faceState, isEnabled)
@@ -425,8 +433,34 @@ open class ContentButtonView: ActionButtonView {
         if let opacity = colours.opacity { alphaValue = opacity }
         contentTintColor = colours.ink
         if case .title(_, let font) = content {
-            attributedTitle = NSAttributedString(
-                string: title, attributes: [.font: font, .foregroundColor: colours.ink, .paragraphStyle: Self.centred])
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: colours.ink, .paragraphStyle: Self.centred]
+            let words = title.hasPrefix(Self.attachmentCharacter) ? String(title.dropFirst()) : title
+            let shown = NSMutableAttributedString(string: words, attributes: attributes)
+            if let glyph = leadingGlyph {
+                let attachment = NSTextAttachment()
+                // The gap is part of the attachment: a title's kern after an attachment is neither drawn nor measured.
+                let width = glyph.side + glyph.gap
+                attachment.image = Self.tinted(glyph.image, colours.ink, side: glyph.side, width: width)
+                attachment.bounds = CGRect(x: 0, y: (font.ascender + font.descender - glyph.side) / 2, width: width, height: glyph.side)
+                let lead = NSMutableAttributedString(attachment: attachment)
+                lead.addAttributes(attributes, range: NSRange(location: 0, length: lead.length))
+                shown.insert(lead, at: 0)
+            }
+            attributedTitle = shown
+        }
+    }
+
+    /// The character an attachment stands on in a title.
+    private static let attachmentCharacter = String(Character(UnicodeScalar(NSTextAttachment.character)!))
+
+    /// `image` filled with `ink`, `side` points square at the leading end of a canvas `width` wide.
+    private static func tinted(_ image: NSImage, _ ink: NSColor, side: CGFloat, width: CGFloat) -> NSImage {
+        NSImage(size: NSSize(width: width, height: side), flipped: false) { _ in
+            let square = NSRect(x: 0, y: 0, width: side, height: side)
+            image.draw(in: square)
+            ink.set()
+            square.fill(using: .sourceAtop)
+            return true
         }
     }
 

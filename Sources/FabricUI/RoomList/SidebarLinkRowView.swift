@@ -7,7 +7,8 @@ internal import FabricComponents
 /// `listText`. Under the pointer it takes the rows' `listHover` pill; while its page shows, the selected pill
 /// (`listSelected`, its words and icon in `listSelectedText`; `listSelectedInactive` while the window is not key), as
 /// Slack marks the link to the page it shows; while it holds the keyboard cursor, the rows' ring. A click, Return on it
-/// and VoiceOver's press open its page (`onPress`).
+/// and VoiceOver's press open its page (`onPress`). A `badge` shows at the pill's end after Slack's pencil in the row's
+/// ink, as Slack's Drafts & sent counts the drafts.
 package final class SidebarLinkRowView: NSTableRowView, HoverLook {
     /// The reuse identifier of link rows.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.link")
@@ -32,6 +33,14 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
     package var windowKey = WindowKeyState.key {
         didSet { if windowKey != oldValue { restyle() } }
     }
+    /// The count at the row's end after the pencil; none at zero.
+    package var badge = 0 {
+        didSet {
+            guard badge != oldValue else { return }
+            needsLayout = true
+            needsDisplay = true
+        }
+    }
     /// Opens the link's page, for a click, Return or VoiceOver's press; answers whether it opened.
     package var onPress: () -> Bool = { false }
     /// The element VoiceOver reads and presses for the row: a button named for the page, whose press opens it.
@@ -45,7 +54,10 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
         identifier = Self.reuseIdentifier
         pressTarget.install(in: self)
         pressTarget.role = .button
-        pressTarget.read = { [weak self] in self?.link?.title }
+        pressTarget.read = { [weak self] in
+            guard let self, let title = link?.title else { return nil }
+            return badge > 0 ? "\(title), \(badge.formatted())" : title
+        }
         pressTarget.focused = { [weak self] in self?.keyboardFocused ?? false }
         pressTarget.press = { [weak self] in self?.onPress() ?? false }
     }
@@ -90,6 +102,38 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
         return FabricColor.resolved(role, in: appearance).color
     }
 
+    /// The badge's pencil and count, the count ending inside the pill's end as Slack's; nil without a badge.
+    package var badgeFrames: (glyph: NSRect, count: NSRect)? {
+        guard let badge = leftToRightBadge else { return nil }
+        let mirror = LayoutMirror(self)
+        return (mirror(badge.glyph), mirror(badge.count))
+    }
+
+    /// The badge's frames in a left-to-right row.
+    private var leftToRightBadge: (glyph: NSRect, count: NSRect)? {
+        guard badge > 0 else { return nil }
+        let font = Self.badgeFont
+        let width = badgeText.size().width
+        let lineHeight = font.ascender - font.descender
+        let count = NSRect(x: plate.fillRect.maxX - 8 - width, y: (bounds.height - lineHeight) / 2, width: width, height: lineHeight)
+        let side = Self.badgeGlyphSide
+        let glyph = NSRect(x: count.minX - 2 - side, y: (bounds.height - side) / 2, width: side, height: side)
+        return (glyph, count)
+    }
+
+    /// The badge's font.
+    private static var badgeFont: NSFont {
+        FabricFont.font(size: 13, weight: .regular, design: .standard)
+    }
+
+    /// The pencil's side.
+    private static let badgeGlyphSide: CGFloat = 13
+
+    /// The count in the row's ink.
+    private var badgeText: NSAttributedString {
+        NSAttributedString(string: badge.formatted(), attributes: [.font: Self.badgeFont, .foregroundColor: ink])
+    }
+
     /// Whether the row draws its hover pill (tests read it back): under the pointer, unless its page shows.
     package var showsHover: Bool {
         hovered && !current
@@ -130,7 +174,10 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
         super.layout()
         label.sizeToFit()
         let x = FabricMetric[.listSectionLabel] - SidebarRowMetrics.labelPadding
-        let end = bounds.width - FabricMetric[.listTrailingInset]
+        var end = bounds.width - FabricMetric[.listTrailingInset]
+        if let badge = leftToRightBadge {
+            end = min(end, badge.glyph.minX - 8)
+        }
         label.frame = NSRect(
             x: x, y: ((bounds.height - label.frame.height) / 2).rounded(), width: min(label.frame.width, max(end - x, 0)),
             height: label.frame.height)
@@ -159,6 +206,14 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
         ink.setFill()
         ink.setStroke()
         link.glyph.draw(in: context, rect: iconFrame)
+        guard let badge = badgeFrames else { return }
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        SlackComposerGlyph.edit.image(side: Self.badgeGlyphSide).draw(
+            in: badge.glyph, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        ink.set()
+        badge.glyph.fill(using: .sourceAtop)
+        context.endTransparencyLayer()
+        badgeText.draw(at: badge.count.origin)
     }
 
     /// The table never selects the row.
@@ -188,6 +243,7 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
         hovered = false
         keyboardFocused = false
         current = false
+        badge = 0
         onPress = { false }
     }
 }

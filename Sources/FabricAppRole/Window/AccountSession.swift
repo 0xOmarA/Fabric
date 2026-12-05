@@ -241,6 +241,8 @@ package final class AccountSession {
     private var shownPresence = ListPresence()
     /// Whether the session's own followers stopped for good (`stopFollowing()`).
     private var stopped = false
+    /// The number `DraftKeeper.observeChanges` gave the session.
+    private var draftsObserver: Int?
     /// Every composer the session made that is still alive (the shown room's and the thread card's): each one's
     /// suggestions name the account's people and rooms, so the account's departure dismisses them all.
     private let composers = NSHashTable<ComposerController>.weakObjects()
@@ -398,6 +400,7 @@ package final class AccountSession {
         }
         followServerFacts()
         refreshDraftMarks()
+        followDrafts()
         ownWindows()
     }
 
@@ -564,17 +567,30 @@ package final class AccountSession {
         return versions.advertises(atLeast: AccountManagementPolicy.profileFieldsVersion)
     }
 
-    /// Reads which of the account's rooms hold an unsent draft and gives them to the sidebar's rows, after a draft was
-    /// kept for the conversation the person left and when the session starts (C-241).
+    /// Reads which of the account's rooms hold an unsent draft and how many drafts the Drafts tab lists, and gives them to
+    /// the sidebar's rows and its Drafts & sent link, after a draft was kept for the conversation the person left, whenever
+    /// the window's drafts change and when the session starts (C-241).
     package func refreshDraftMarks() {
+        guard !stopped else { return }
         let drafts = services.drafts
         let account = surface.key
+        let own = surface.account.userId
+        let locale = services.locale
+        let reader = surface.readers
         tasks.spawn { [weak self] in
             guard let rooms = try? await drafts.roomsWithDrafts(of: account) else {
                 return
             }
+            let listed = await DraftsPageController.listedDrafts(of: account, own: own, locale: locale, drafts: drafts, reader: reader)
             self?.list.draftRooms = rooms
+            if let listed { self?.list.draftCount = listed.drafts.count }
         }
+    }
+
+    /// Reads the draft marks again whenever a draft of the window is held, saved, sent or deleted.
+    private func followDrafts() {
+        guard let keeper = services.drafts as? DraftKeeper else { return }
+        draftsObserver = keeper.observeChanges { [weak self] in self?.refreshDraftMarks() }
     }
 
     /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing
@@ -822,6 +838,10 @@ package final class AccountSession {
         serverNotices.stop()
         receiptChoice.stop()
         ownProfileListening = nil
+        if let draftsObserver, let keeper = services.drafts as? DraftKeeper {
+            keeper.stopObserving(draftsObserver)
+        }
+        draftsObserver = nil
         settings.stopFollowing()
     }
 
