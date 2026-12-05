@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import time
 import uuid
 from datetime import datetime
@@ -16,8 +17,17 @@ from rows_activity_inbox import send
 from rows_b9_b19 import set_presence, set_typing
 from rows_c2 import upload
 
+# Shared by every checkout and worktree, so any checkout's slack_sandbox.py finds every instance's state.
 ROOT = Path('/Users/omarabdulla/personal/matrix/.build/slack-match')
 SANDBOX = ROOT / 'sandbox'
+DEFAULT_INSTANCE = 147
+
+
+def state_folder(instance):
+    """The instance's state, requests, responses and stop file; 147 keeps the original folder (slack_sandbox.py)."""
+    return SANDBOX if instance == DEFAULT_INSTANCE else SANDBOX / str(instance)
+
+
 SEED_TOKEN = 'fabric-sandbox-seed'
 prior_frontmost = None
 
@@ -185,10 +195,11 @@ def perform(req, app, users, rooms):
 
 @kit.row('SLACK1', 'Persistent seeded visual comparison sandbox')
 def slack_sandbox(t):
-    SANDBOX.mkdir(parents=True, exist_ok=True, mode=0o700)
-    os.chmod(SANDBOX, 0o700)
+    folder = state_folder(t.instance.number)
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(folder, 0o700)
     for name in ('requests', 'responses'):
-        (SANDBOX / name).mkdir(exist_ok=True, mode=0o700)
+        (folder / name).mkdir(exist_ok=True, mode=0o700)
     registration = ('appservice = { seed = { as_token = "' + SEED_TOKEN + '", '
                     'hs_token = "fabric-sandbox-homeserver", sender_localpart = "sandboxseed", '
                     'users = [{ exclusive = false, regex = "^@omar:localhost$" }] } }')
@@ -251,8 +262,8 @@ def slack_sandbox(t):
     reaction_target = seed_event(owner, dm, {'msgtype': 'm.text', 'body': 'Reference interaction target for this capture. Revised.'}, 18, 56)
     for key in ('👍', '🎉', '❤️'):
         perform({'op': 'reaction', 'room': 'Alex Rivera', 'event_id': reaction_target, 'key': key}, None, users, rooms)
-    extra = os.environ.get('SLACK_SANDBOX_APP_ARGS', '').split()
-    app = t.launch(agent=False, attention='attended', arguments=['-AppleInterfaceStyle', 'Dark'] + extra)
+    arguments = ['-AppleInterfaceStyle', 'Dark'] + os.environ.get('SLACK_SANDBOX_APP_ARGS', '').split()
+    app = t.launch(agent=False, attention='attended', arguments=arguments)
     recovery = sign_in_with_recovery(t, app, server, owner)
     app.wait_for('the workspace space', 60, role='AXButton', exact="Omar's Workspace")
     app.press("role=AXButton;exact=Omar's Workspace")
@@ -262,20 +273,57 @@ def slack_sandbox(t):
     if app.find(role='AXGroup', label='Fabric needs your permission to show notifications'):
         app.press('role=AXButton;exact=Dismiss')
     app.resize(1399, 978)
-    state = {'pid': app.pid, 'runner_pid': os.getpid(), 'checkout': str(kit.REPO), 'driver_socket': str(app.socket), 'driver': str(kit.AXDRIVE), 'data_root': str(t.root), 'server_url': server.url, 'users': {key: {'user_id': u.user_id, 'token': u.token} for key, u in users.items()}, 'rooms': rooms, 'space': space, 'recovery_setup': recovery, 'events': {'thread_parent': parent, 'edited': edited}, 'instance': t.instance.number}
-    atomic_json(SANDBOX / 'state.json', state)
+    state = {'pid': app.pid, 'runner_pid': os.getpid(), 'checkout': str(kit.REPO), 'driver_socket': str(app.socket), 'driver': str(kit.AXDRIVE), 'data_root': str(t.root), 'server_url': server.url, 'users': {key: {'user_id': u.user_id, 'token': u.token} for key, u in users.items()}, 'rooms': rooms, 'space': space, 'recovery_setup': recovery, 'events': {'thread_parent': parent, 'edited': edited}, 'instance': t.instance.number, 'state_folder': str(folder), 'bundle': str(t.bundle), 'build_id': kit.plist_value(t.bundle, 'FabricBuildID')}
+    atomic_json(folder / 'state.json', state)
     try:
         deadline = time.monotonic() + 10 * 60 * 60
-        while time.monotonic() < deadline and not (SANDBOX / 'stop').exists():
-            for path in sorted((SANDBOX / 'requests').glob('*.json')):
+        while time.monotonic() < deadline and not (folder / 'stop').exists():
+            for path in sorted((folder / 'requests').glob('*.json')):
                 try:
                     request = json.loads(path.read_text())
-                    result = {'ok': True, 'result': perform(request, app, users, rooms)}
+                    if request.get('op') == 'relaunch':
+                        app = relaunch(t, app, arguments)
+                        state.update(pid=app.pid, driver_socket=str(app.socket), build_id=kit.plist_value(t.bundle, 'FabricBuildID'))
+                        atomic_json(folder / 'state.json', state)
+                        result = {'ok': True, 'result': {'pid': app.pid, 'build_id': state['build_id'], 'built_from': kit.built_from(t.bundle)}}
+                    else:
+                        result = {'ok': True, 'result': perform(request, app, users, rooms)}
                 except Exception as error:
                     result = {'ok': False, 'error': f'{type(error).__name__}: {error}'}
-                atomic_json(SANDBOX / 'responses' / path.name, result)
+                atomic_json(folder / 'responses' / path.name, result)
                 path.unlink(missing_ok=True)
             time.sleep(0.2)
     finally:
-        (SANDBOX / 'state.json').unlink(missing_ok=True)
-        (SANDBOX / 'stop').unlink(missing_ok=True)
+        (folder / 'state.json').unlink(missing_ok=True)
+        (folder / 'stop').unlink(missing_ok=True)
+
+
+def relaunch(t, app, arguments):
+    """Builds this checkout, quits the copy, swaps the new build in at the same path and reopens it in the background
+    on the same data root, keychain run and server; returns the new app once its in-app driver answers."""
+    started = time.monotonic()
+    source = kit.build_bundles(False, t.instance, notifying=False)[t.identity]
+    built = time.monotonic()
+    # The quit Apple event, never the menu or an activation; the copy saves its drafts as it quits. A copy an earlier
+    # failed relaunch left ended is only replaced.
+    if app.alive():
+        t.quit_event(app.pid)
+    end = time.monotonic() + 20
+    while app.alive() and time.monotonic() < end:
+        for button in ('Quit', 'Quit Anyway'):
+            # The quit questions' buttons, pressed in the copy; a copy without the question answers nothing.
+            app.ax('press', f'role=AXButton;exact={button}', check=False, quick=True, backend=backends.IN_APP)
+        time.sleep(0.3)
+    if app.alive():
+        kit.stop_processes(t.app_folder, [app.pid])
+    t.wait('the old copy to end', lambda: not app.alive(), 15)
+    shutil.rmtree(kit.guarded_folder(t.bundle))
+    kit.run(['/bin/cp', '-cR', str(source), str(t.bundle)])
+    app = t.launch(agent=False, attention='attended', arguments=arguments)
+    t.wait('the in-app driver to answer', lambda: app.ax('tree', check=False, backend=backends.IN_APP).returncode == 0, 60)
+    t.wait('the main window', lambda: app.find(role='AXWindow', quick=True), 60)
+    if app.find(role='AXGroup', label='Fabric needs your permission to show notifications'):
+        app.press('role=AXButton;exact=Dismiss')
+    app.resize(1399, 978)
+    print(f'  relaunched: build {built - started:.1f} s, swap and reopen {time.monotonic() - built:.1f} s, pid {app.pid}', flush=True)
+    return app

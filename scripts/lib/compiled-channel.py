@@ -31,9 +31,13 @@ def main(argv: list) -> int:
     if check.CHANNEL_GETTER not in symbols.stdout.split():
         print("absent")
         return 0
-    disassembly = subprocess.run(["/usr/bin/otool", "-tV", "-p", check.CHANNEL_GETTER, str(executable)],
-                                 capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
-    index = check.compiled_index(disassembly.stdout) if disassembly.returncode == 0 else None
+    # `otool -p` disassembles from the getter to the end of the section (30 s on a debug app); only its first lines count.
+    otool = subprocess.Popen(["/usr/bin/otool", "-tV", "-p", check.CHANNEL_GETTER, str(executable)],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, stdin=subprocess.DEVNULL)
+    head = [line for _, line in zip(range(40), otool.stdout)]
+    otool.kill()
+    otool.wait()
+    index = check.compiled_index("".join(head))
     cases = check.channel_cases(source)
     print(cases[index] if index is not None and 0 <= index < len(cases) else "unreadable")
     return 0
