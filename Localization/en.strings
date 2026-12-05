@@ -2620,6 +2620,39 @@
 /* The Threads page's inline weather line when its stored threads cannot be read. */
 "threadsPageReadFailed" = "Fabric couldn’t read your threads.";
 
+/* The title of the Drafts & sent page the Home list's Drafts & sent link opens: the person's unsent drafts and the messages they sent, in every conversation; as Slack's Drafts & sent view's header. */
+"draftsPageTitle" = "Drafts & sent";
+
+/* The Drafts & sent page's tab listing the person's unsent drafts, as Slack's. */
+"draftsPageTabDrafts" = "Drafts";
+
+/* The Drafts & sent page's tab listing the messages the person sent, as Slack's. */
+"draftsPageTabSent" = "Sent";
+
+/* The VoiceOver name of the Drafts & sent page's tabs. */
+"draftsPageTabs" = "Drafts and sent messages";
+
+/* The words before a conversation's name on a Drafts & sent row whose draft or message is in a thread of it, as Slack's "Thread in #design". */
+"draftsPageThreadIn" = "Thread in";
+
+/* The title of the Drafts tab when the person has no unsent draft, as Slack's. */
+"draftsPageEmptyTitle" = "Draft messages to send when you’re ready";
+
+/* The sentence under the Drafts tab's empty title, as Slack's. */
+"draftsPageEmptyDetail" = "Start typing a message anywhere, then find it here. Re-read, revise, and send whenever you’d like.";
+
+/* The button under the Drafts tab's empty words that starts a new message, as Slack's. */
+"draftsPageNewMessage" = "New Message";
+
+/* The title of the Sent tab when the person has sent no message Fabric holds, as Slack's. */
+"draftsPageSentEmptyTitle" = "Messages you send will appear here";
+
+/* The button on a hovered draft's row that deletes the draft at once, and its VoiceOver name. */
+"draftsPageDelete" = "Delete draft";
+
+/* The Drafts & sent page's line when its drafts or sent messages cannot be read. */
+"draftsPageReadFailed" = "Fabric couldn’t read your drafts and sent messages.";
+
 /* The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others"). */
 /* @args count:int */
 "threadsTabPeopleOthers" = "%1$d others";

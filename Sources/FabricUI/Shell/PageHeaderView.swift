@@ -15,6 +15,10 @@ package final class PageHeaderView: NSView {
 
     /// The page's title.
     package let title: NSTextField
+    /// Whether the header draws its bottom line; a page whose tab strip draws one leaves it out, as Slack's Drafts & sent.
+    package var showsBottomLine = true {
+        didSet { needsDisplay = true }
+    }
 
     /// A header titled `title`.
     package init(title: String) {
@@ -45,8 +49,10 @@ package final class PageHeaderView: NSView {
     override package func draw(_ dirtyRect: NSRect) {
         FabricColor.color(.cardBackground).setFill()
         bounds.fill()
-        FabricColor.color(.paneDivider).setFill()
-        bottomLine.fill(using: .sourceOver)
+        if showsBottomLine {
+            FabricColor.color(.paneDivider).setFill()
+            bottomLine.fill(using: .sourceOver)
+        }
     }
 
     /// The 1 pt line along the bottom, inside the header (tests read it back).
@@ -64,7 +70,7 @@ package final class PageHeaderView: NSView {
         let width = max(bounds.width - 2 * start, 0)
         let x = userInterfaceLayoutDirection == .rightToLeft ? bounds.width - start - width : start
         title.alignment = userInterfaceLayoutDirection == .rightToLeft ? .right : .natural
-        title.frame = NSRect(x: x, y: ((bounds.height - height) / 2).rounded(.down), width: width, height: height)
+        title.frame = NSRect(x: x, y: (bounds.height - height).rounded(.up) / 2, width: width, height: height)
     }
 
     /// Redraws the fill and the line in the new appearance.

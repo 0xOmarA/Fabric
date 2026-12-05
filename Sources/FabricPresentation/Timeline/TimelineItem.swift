@@ -1237,4 +1237,10 @@ nonisolated package struct DaySeparatorItem: Sendable, Hashable {
     package let day: DayStamp
     /// The day as shown.
     package let text: String
+
+    /// A separator of `day` shown as `text`.
+    package init(day: DayStamp, text: String) {
+        self.day = day
+        self.text = text
+    }
 }

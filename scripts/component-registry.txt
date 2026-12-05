@@ -17,6 +17,10 @@
 ActivityFiltersController legacy
 ActivityInboxController legacy
 ActivityViewNameController legacy
+DraftsPageController surface
+DraftsPageDayRowView part:DraftsPageController
+DraftsPageRowView part:DraftsPageController
+DraftsPageView part:DraftsPageController
 FilterDocument legacy
 MentionsFailureState legacy
 MentionsListViewController legacy

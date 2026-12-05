@@ -67,6 +67,21 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// 2.6.6; used by C54 and 3.4.3: a Threads card's 1 pt edge, Slack's rgba(121, 124, 129, 0.3) in dark (the reference
     /// Slack, 2026-12-05), the hairline in light
     case threadsCardEdge
+    /// A page's tab at rest (the Drafts & sent page's Drafts and Sent), Slack's #B9BABD in dark; the meta text in light
+    case pageTabText
+    /// A page's selected tab, Slack's #F8F8F8 in dark; the name text in light
+    case pageTabSelected
+    /// The bar under a page's selected tab, Slack's #E3CEEB in dark; the create tile's aubergine in light
+    case pageTabBar
+    /// The edges of a Drafts & sent card's rows, Slack's black at 10% in dark; the hairline in light
+    case listCardEdge
+    /// A Drafts & sent row under the pointer, Slack's #222529 in dark; the suggestion fill in light
+    case listCardHover
+    /// A Drafts & sent row's message and time; Slack's #E8E8E8 at 70% over the card is the meta text
+    case listCardDetail
+    /// The tile a room's Drafts & sent row draws in its avatar's place, Slack's #35373B at 50% in dark; the hairline in
+    /// light
+    case listCardTile
     /// 2.6.6; used by C47
     case localNoticeFill
     /// 2.6.6; used by The 1 pt edge a local notice band gains under Increase Contrast (2.6.6).
@@ -538,6 +553,13 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .tabField: ColourDefinition(.hex(0xF8F8F8), .hex(0x1A1D21), .hex(0xF8F8F8), .hex(0x1A1D21))
         case .threadsField: ColourDefinition(.hex(0xF8F8F8), .hex(0x212428), .hex(0xF8F8F8), .hex(0x212428))
         case .threadsCardEdge: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .hex(0x6E6874), .white(0.42))
+        case .pageTabText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xB9BABD))
+        case .pageTabSelected: ColourDefinition(.role(.nameText), .hex(0xF8F8F8), .role(.nameText), .hex(0xF8F8F8))
+        case .pageTabBar: ColourDefinition(.role(.createTileMessageGlyph), .hex(0xE3CEEB), .role(.createTileMessageGlyph), .hex(0xE3CEEB))
+        case .listCardEdge: ColourDefinition(.role(.hairline), .black(0.1), .role(.hairline), .black(0.1))
+        case .listCardHover: ColourDefinition(.role(.suggestionFill), .hex(0x222529), .role(.suggestionFill), .hex(0x222529))
+        case .listCardDetail: ColourDefinition(.role(.metaText), .role(.metaText), .role(.metaText), .role(.metaText))
+        case .listCardTile: ColourDefinition(.role(.hairline), .hex(0x35373B, alpha: 0.5), .role(.hairline), .hex(0x35373B, alpha: 0.5))
         case .threadsUnreadTint: ColourDefinition(.hex(0xEDF5FA), .hex(0x1D9BD1, alpha: 0.12), .hex(0xDCEBF6), .hex(0x1D9BD1, alpha: 0.18))
         case .resultCardEdge: ColourDefinition(.role(.hairline), .white(0.14), .hex(0x6E6874), .white(0.42))
         case .selectedCardTint: ColourDefinition(.accent(alpha: 0.07), .accent(alpha: 0.09), .accent(alpha: 0.12), .accent(alpha: 0.14))

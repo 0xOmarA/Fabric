@@ -23,12 +23,13 @@ extension DraftStore: DraftRestoring {
             Log.ui.notice("a salvaged draft does not open with the account's key: \(cases: error)")
             return .couldNotUnseal
         }
+        let savedAt = now()
         do {
             let stored = try await database.write { txn throws(StoreFailure) -> Bool in
                 guard try txn.query(DraftQuery.document, DraftBindings(key: row, document: .none)).first == nil else {
                     return false
                 }
-                try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed)))
+                try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed, savedAt: savedAt)))
                 try txn.execute(DraftSentStatement.delete, DraftSentBindings(key: row, send: .none))
                 return true
             }

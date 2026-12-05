@@ -2488,6 +2488,39 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Threads page's inline weather line when its stored threads cannot be read.
     case threadsPageReadFailed
 
+    /// The title of the Drafts & sent page the Home list's Drafts & sent link opens: the person's unsent drafts and the messages they sent, in every conversation; as Slack's Drafts & sent view's header.
+    case draftsPageTitle
+
+    /// The Drafts & sent page's tab listing the person's unsent drafts, as Slack's.
+    case draftsPageTabDrafts
+
+    /// The Drafts & sent page's tab listing the messages the person sent, as Slack's.
+    case draftsPageTabSent
+
+    /// The VoiceOver name of the Drafts & sent page's tabs.
+    case draftsPageTabs
+
+    /// The words before a conversation's name on a Drafts & sent row whose draft or message is in a thread of it, as Slack's "Thread in #design".
+    case draftsPageThreadIn
+
+    /// The title of the Drafts tab when the person has no unsent draft, as Slack's.
+    case draftsPageEmptyTitle
+
+    /// The sentence under the Drafts tab's empty title, as Slack's.
+    case draftsPageEmptyDetail
+
+    /// The button under the Drafts tab's empty words that starts a new message, as Slack's.
+    case draftsPageNewMessage
+
+    /// The title of the Sent tab when the person has sent no message Fabric holds, as Slack's.
+    case draftsPageSentEmptyTitle
+
+    /// The button on a hovered draft's row that deletes the draft at once, and its VoiceOver name.
+    case draftsPageDelete
+
+    /// The Drafts & sent page's line when its drafts or sent messages cannot be read.
+    case draftsPageReadFailed
+
     /// The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others").
     case threadsTabPeopleOthers
 
@@ -12420,6 +12453,50 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .threadsPageReadFailed:
             return L10nTemplate(segments: [
                 .literal("Fabric couldn’t read your threads."),
+            ])
+        case .draftsPageTitle:
+            return L10nTemplate(segments: [
+                .literal("Drafts & sent"),
+            ])
+        case .draftsPageTabDrafts:
+            return L10nTemplate(segments: [
+                .literal("Drafts"),
+            ])
+        case .draftsPageTabSent:
+            return L10nTemplate(segments: [
+                .literal("Sent"),
+            ])
+        case .draftsPageTabs:
+            return L10nTemplate(segments: [
+                .literal("Drafts and sent messages"),
+            ])
+        case .draftsPageThreadIn:
+            return L10nTemplate(segments: [
+                .literal("Thread in"),
+            ])
+        case .draftsPageEmptyTitle:
+            return L10nTemplate(segments: [
+                .literal("Draft messages to send when you’re ready"),
+            ])
+        case .draftsPageEmptyDetail:
+            return L10nTemplate(segments: [
+                .literal("Start typing a message anywhere, then find it here. Re-read, revise, and send whenever you’d like."),
+            ])
+        case .draftsPageNewMessage:
+            return L10nTemplate(segments: [
+                .literal("New Message"),
+            ])
+        case .draftsPageSentEmptyTitle:
+            return L10nTemplate(segments: [
+                .literal("Messages you send will appear here"),
+            ])
+        case .draftsPageDelete:
+            return L10nTemplate(segments: [
+                .literal("Delete draft"),
+            ])
+        case .draftsPageReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn’t read your drafts and sent messages."),
             ])
         case .threadsTabPeopleOthers:
             return L10nTemplate(segments: [
@@ -29042,6 +29119,94 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func threadsPageReadFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.threadsPageReadFailed, arguments: [])
+    }
+
+    /// The title of the Drafts & sent page the Home list's Drafts & sent link opens: the person's unsent drafts and the messages they sent, in every conversation; as Slack's Drafts & sent view's header.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageTitle, arguments: [])
+    }
+
+    /// The Drafts & sent page's tab listing the person's unsent drafts, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageTabDrafts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageTabDrafts, arguments: [])
+    }
+
+    /// The Drafts & sent page's tab listing the messages the person sent, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageTabSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageTabSent, arguments: [])
+    }
+
+    /// The VoiceOver name of the Drafts & sent page's tabs.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageTabs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageTabs, arguments: [])
+    }
+
+    /// The words before a conversation's name on a Drafts & sent row whose draft or message is in a thread of it, as Slack's "Thread in #design".
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageThreadIn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageThreadIn, arguments: [])
+    }
+
+    /// The title of the Drafts tab when the person has no unsent draft, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageEmptyTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageEmptyTitle, arguments: [])
+    }
+
+    /// The sentence under the Drafts tab's empty title, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageEmptyDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageEmptyDetail, arguments: [])
+    }
+
+    /// The button under the Drafts tab's empty words that starts a new message, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageNewMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageNewMessage, arguments: [])
+    }
+
+    /// The title of the Sent tab when the person has sent no message Fabric holds, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageSentEmptyTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageSentEmptyTitle, arguments: [])
+    }
+
+    /// The button on a hovered draft's row that deletes the draft at once, and its VoiceOver name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageDelete(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageDelete, arguments: [])
+    }
+
+    /// The Drafts & sent page's line when its drafts or sent messages cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageReadFailed, arguments: [])
     }
 
     /// The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others").

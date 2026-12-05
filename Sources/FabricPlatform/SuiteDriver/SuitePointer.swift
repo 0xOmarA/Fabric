@@ -158,6 +158,8 @@ package enum SuitePointer {
         exchange(NSWindow.self, #selector(getter: NSWindow.mouseLocationOutsideOfEventStream), #selector(NSWindow.suiteMouseLocationOutsideOfEventStream))
         exchange(NSApplication.self, #selector(getter: NSApplication.isActive), #selector(NSApplication.suiteIsActive))
         exchange(object_getClass(NSEvent.self), #selector(getter: NSEvent.mouseLocation), #selector(NSEvent.suiteMouseLocation))
+        exchange(object_getClass(NSWindow.self), #selector(NSWindow.windowNumber(at:belowWindowWithWindowNumber:)),
+                 #selector(NSWindow.suiteWindowNumber(at:belowWindowWithWindowNumber:)))
     }
 
     /// Exchanges two instance methods of `type` (a metaclass for class methods).
@@ -174,6 +176,13 @@ extension NSWindow {
 
     @objc dynamic func suiteIsMainWindow() -> Bool {
         SuitePointer.keyWindow === self || suiteIsMainWindow()
+    }
+
+    /// The stand-in's window is the one under the stand-in, whatever the window server has on top there.
+    @objc dynamic class func suiteWindowNumber(at point: CGPoint, belowWindowWithWindowNumber number: Int) -> Int {
+        guard Thread.isMainThread, number == 0 else { return suiteWindowNumber(at: point, belowWindowWithWindowNumber: number) }
+        let standIn = MainActor.assumeIsolated { SuitePointer.pointerWindow?.windowNumber }
+        return standIn ?? suiteWindowNumber(at: point, belowWindowWithWindowNumber: number)
     }
 
     @objc dynamic func suiteMouseLocationOutsideOfEventStream() -> CGPoint {

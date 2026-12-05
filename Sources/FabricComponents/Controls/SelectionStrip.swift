@@ -501,7 +501,7 @@ private final class StripTabButton: ActionButtonView {
         if selected {
             colours.underline.setFill()
             NSBezierPath(
-                roundedRect: CGRect(x: 0, y: 0, width: bounds.width, height: style.underlineHeight),
+                roundedRect: CGRect(x: 0, y: 0, width: min(bounds.width, titleStart + title.size().width + badgeWidth), height: style.underlineHeight),
                 xRadius: style.underlineRadius, yRadius: style.underlineRadius).fill()
         }
     }

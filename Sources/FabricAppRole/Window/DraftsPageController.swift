@@ -1,0 +1,968 @@
+package import AppKit
+package import FabricComponents
+package import FabricCore
+package import FabricPresentation
+internal import FabricRichText
+internal import FabricRuntime
+package import FabricStore
+internal import FabricStrings
+internal import FabricSync
+package import FabricUI
+internal import Observation
+
+/// The Drafts & sent page (DESIGN.md 3.4.3), which the Home list's Drafts & sent link opens in the conversation card's
+/// place, as Slack's Drafts & sent view: the page header over the Drafts and Sent tabs. Drafts lists every unsent draft of
+/// the account, the most recently saved first, in one card; a click opens its conversation or thread with the
+/// draft in the message box, and the hovered card's Delete deletes it. Sent lists the messages the account sent, the
+/// newest first, one card per day under the day's name; a click opens the message, in its thread for a reply.
+///
+/// ```swift
+/// let page = DraftsPageController(sources: sources, actions: actions)
+/// page.show(.drafts)
+/// ```
+package final class DraftsPageController: NSViewController {
+    /// The page's tabs, in Slack's order.
+    package enum Tab: String, CaseIterable {
+        /// The unsent drafts.
+        case drafts
+        /// The sent messages.
+        case sent
+    }
+
+    /// Where the page reads what it lists.
+    package struct Sources {
+        /// The account.
+        let account: AccountKey
+        /// The account's user.
+        let own: UserId
+        /// The window's drafts, held ones included.
+        let drafts: DraftKeeper
+        /// The account's sent messages.
+        let sent: SentMessagesModel
+        /// The account's store, which names each draft's conversation.
+        let reader: any SnapshotReading
+        /// The people's pictures.
+        let people: any RoomAvatarImages
+        /// The formatter of times.
+        let formatter: TimeFormatter
+        /// The current local day, for the day names.
+        let today: () -> TranscriptToday
+        /// The window's tasks.
+        let tasks: ModelTasks
+
+        /// Sources from their parts.
+        package init(
+            account: AccountKey, own: UserId, drafts: DraftKeeper, sent: SentMessagesModel, reader: any SnapshotReading, people: any RoomAvatarImages,
+            formatter: TimeFormatter, today: @escaping () -> TranscriptToday, tasks: ModelTasks
+        ) {
+            self.account = account
+            self.own = own
+            self.drafts = drafts
+            self.sent = sent
+            self.reader = reader
+            self.people = people
+            self.formatter = formatter
+            self.today = today
+            self.tasks = tasks
+        }
+    }
+
+    /// What the page asks the window to do.
+    package struct Actions {
+        /// Opens a draft's conversation or thread with the draft in its message box.
+        let openDraft: (DraftKey) -> Void
+        /// Opens a sent message, in its thread for a reply.
+        let openSent: (SentMessage) -> Void
+        /// Starts a new message.
+        let newMessage: () -> Void
+
+        /// Actions from their parts.
+        package init(openDraft: @escaping (DraftKey) -> Void, openSent: @escaping (SentMessage) -> Void, newMessage: @escaping () -> Void) {
+            self.openDraft = openDraft
+            self.openSent = openSent
+            self.newMessage = newMessage
+        }
+    }
+
+    /// The page's header.
+    package let header: PageHeaderView = {
+        let header = PageHeaderView(title: L10n.draftsPageTitle())
+        header.showsBottomLine = false
+        return header
+    }()
+    /// The Drafts and Sent tabs.
+    package let tabs = TabStripView(
+        style: TabStripStyle(font: FabricFont.font(size: 13, weight: .bold, design: .standard), spacing: 28, underlineGap: 6.5, underlineHeight: 2, underlineRadius: 0)
+    ) { appearance in
+        let design = DesignAppearance(appearance)
+        return TabStripColours(
+            rest: FabricColor.resolved(.pageTabText, in: design).color, selected: FabricColor.resolved(.pageTabSelected, in: design).color,
+            underline: FabricColor.resolved(.pageTabBar, in: design).color)
+    }
+    /// The drafts.
+    package let drafts = DraftsPageList(kind: .drafts)
+    /// The sent messages.
+    package let sent = DraftsPageList(kind: .sent)
+    /// The tab shown.
+    package private(set) var tab = Tab.drafts
+
+    /// Where the page reads.
+    private let sources: Sources
+    /// What the page asks for.
+    private let actions: Actions
+    /// The number `DraftKeeper.observeChanges` gave.
+    private var draftsObserver: Int?
+    /// Whether a read of the drafts runs.
+    private var readingDrafts = false
+    /// Whether a draft changed while the drafts were read.
+    private var draftsStale = false
+    /// The empty Drafts tab.
+    private lazy var draftsEmpty = Self.emptyState(title: L10n.draftsPageEmptyTitle(), detail: L10n.draftsPageEmptyDetail(), button: newMessageButton)
+    /// The empty Sent tab.
+    private lazy var sentEmpty = Self.emptyState(title: L10n.draftsPageSentEmptyTitle(), detail: nil, button: nil)
+    /// The empty Drafts tab's New Message.
+    private lazy var newMessageButton: SidebarOutlinedButton = {
+        let button = SidebarOutlinedButton(title: L10n.draftsPageNewMessage(), size: .medium)
+        button.target = self
+        button.action = #selector(startNewMessage(_:))
+        return button
+    }()
+
+    /// A page reading `sources` and asking `actions`.
+    package init(sources: Sources, actions: Actions) {
+        self.sources = sources
+        self.actions = actions
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Stops hearing of the drafts' changes.
+    isolated deinit {
+        if let draftsObserver {
+            sources.drafts.stopObserving(draftsObserver)
+        }
+    }
+
+    /// The header over the tabs over the lists.
+    override package func loadView() {
+        let root = DraftsPageView(header: header, tabs: tabs, lists: [drafts.scroll, sent.scroll], empties: [draftsEmpty, sentEmpty])
+        root.joinedWindow = { [weak self] in
+            self?.drafts.installHover()
+            self?.sent.installHover()
+        }
+        root.setAccessibilityElement(true)
+        root.setAccessibilityRole(.group)
+        root.setAccessibilityLabel(L10n.draftsPageTitle())
+        tabs.setAccessibilityLabel(L10n.draftsPageTabs())
+        for list in [drafts, sent] {
+            list.people = sources.people
+            list.loadMore = { [weak self] in self?.sources.sent.loadMore() }
+        }
+        drafts.open = { [weak self] row in
+            if case .draft(let key) = row.target { self?.actions.openDraft(key) }
+        }
+        drafts.delete = { [weak self] row in
+            if case .draft(let key) = row.target { self?.deleteDraft(key) }
+        }
+        sent.open = { [weak self] row in
+            if case .sent(let message) = row.target { self?.actions.openSent(message) }
+        }
+        view = root
+        draftsObserver = sources.drafts.observeChanges { [weak self] in self?.refreshDrafts() }
+        refreshDrafts()
+        followSent()
+        show(tab)
+    }
+
+    /// Shows `tab`'s list.
+    package func show(_ tab: Tab) {
+        self.tab = tab
+        _ = view
+        tabs.show(
+            [StripItem(id: Tab.drafts.rawValue, title: L10n.draftsPageTabDrafts()), StripItem(id: Tab.sent.rawValue, title: L10n.draftsPageTabSent())],
+            selected: tab.rawValue
+        ) { [weak self] id in
+            self?.show(Tab(rawValue: id) ?? .drafts)
+        }
+        updateShown()
+    }
+
+    /// The view taking the keyboard: the shown list.
+    package var keyboardTarget: NSView {
+        tab == .drafts ? drafts.table : sent.table
+    }
+
+    /// Puts the keyboard in the shown list.
+    package func focus() {
+        _ = view
+        FormKit.window(of: view)?.makeFirstResponder(keyboardTarget)
+    }
+
+    /// Reads the drafts again: when the page opens and whenever one is held, saved, sent or deleted.
+    package func refreshDrafts() {
+        guard !readingDrafts else {
+            draftsStale = true
+            return
+        }
+        readingDrafts = true
+        let sources = self.sources
+        sources.tasks.spawn { [weak self] in
+            let listed = try? await sources.drafts.drafts(of: sources.account)
+            let rooms = Set((listed ?? []).map(\.key.room))
+            let destinations = (try? await ConversationDestination.read(rooms, own: sources.own, locale: sources.formatter.locale, reader: sources.reader)) ?? [:]
+            guard let self else { return }
+            readingDrafts = false
+            applyDrafts(listed, destinations: destinations)
+            if draftsStale {
+                draftsStale = false
+                refreshDrafts()
+            }
+        }
+    }
+
+    /// Shows the drafts read in one card, as Sent shows a day's messages.
+    private func applyDrafts(_ listed: [DraftListing]?, destinations: [RoomId: ConversationDestination]) {
+        let shown = (listed ?? []).filter { destinations[$0.key.room] != nil }
+        let rows: [DraftsPageList.Row] = shown.enumerated().compactMap { index, draft in
+            guard let destination = destinations[draft.key.room] else { return nil }
+            var thread = false
+            if case .thread = draft.key.thread { thread = true }
+            return .card(DraftsPageCard(
+                id: "\(draft.key.room.rawValue) \(draft.key.thread)", destination: destination, name: name(of: destination), inThread: thread,
+                text: Self.oneLine(VisibleText.shown(of: draft.document)),
+                time: sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)), place: .of(index, in: shown.count), target: .draft(draft.key)))
+        }
+        drafts.show(rows, failed: listed == nil)
+        updateShown()
+    }
+
+    /// Shows the sent messages as they are read, and again each time they change.
+    private func followSent() {
+        let content = withObservationTracking {
+            sources.sent.content
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followSent() }
+        }
+        switch content {
+        case .loading: return
+        case .failed: sent.show([], failed: true)
+        case .loaded(let output): sent.show(sentRows(output), failed: false, more: output.more == .available)
+        }
+        updateShown()
+    }
+
+    /// The sent messages under their days' names, each day one card.
+    private func sentRows(_ output: SentMessagesOutput) -> [DraftsPageList.Row] {
+        let today = sources.today()
+        var rows: [DraftsPageList.Row] = []
+        for day in SentDay.group(output.items) {
+            if let stamp = day.day {
+                let separator = DaySeparatorItem(day: stamp, text: sources.formatter.day(of: day.messages[0].time))
+                rows.append(.day(DayDividerLabel.text(of: separator, today: today, locale: sources.formatter.locale)))
+            }
+            for (index, message) in day.messages.enumerated() {
+                rows.append(.card(DraftsPageCard(
+                    id: message.id.rawValue, destination: message.destination, name: name(of: message.destination), inThread: message.root != nil,
+                    text: text(of: message),
+                    time: message.timeText, place: .of(index, in: day.messages.count), target: .sent(message))))
+            }
+        }
+        return rows
+    }
+
+    /// A sent message's words on one line, as a quote of it reads.
+    private func text(of message: SentMessage) -> String {
+        guard case .shown(let content) = message.event else {
+            return ""
+        }
+        if case .message(let item) = content {
+            return Self.oneLine(VisibleText.shown(of: item.document))
+        }
+        let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: sources.formatter.locale, remedies: .unknown)
+        return Self.oneLine(TimelineText.summary(of: content, context: context))
+    }
+
+    /// The conversation's name as its row says it.
+    private func name(of destination: ConversationDestination) -> String {
+        RoomListText.title(destination.title, locale: sources.formatter.locale)
+    }
+
+    /// `text` with its line breaks as spaces.
+    private static func oneLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isNewline).joined(separator: " ")
+    }
+
+    /// Deletes the draft of `key` at once.
+    private func deleteDraft(_ key: DraftKey) {
+        let drafts = sources.drafts
+        sources.tasks.spawn {
+            try? await drafts.delete(key)
+        }
+    }
+
+    /// Shows the selected tab's list, or its empty state when it lists nothing.
+    private func updateShown() {
+        guard isViewLoaded else { return }
+        let showsDrafts = tab == .drafts
+        drafts.scroll.isHidden = !showsDrafts || drafts.isEmpty
+        sent.scroll.isHidden = showsDrafts || sent.isEmpty
+        draftsEmpty.isHidden = !showsDrafts || !drafts.isEmpty || !drafts.loaded
+        sentEmpty.isHidden = showsDrafts || !sent.isEmpty || !sent.loaded
+    }
+
+    /// New Message.
+    @objc private func startNewMessage(_ sender: Any?) {
+        actions.newMessage()
+    }
+
+    /// An empty tab's state: Slack's title, its words and its button.
+    private static func emptyState(title: String, detail: String?, button: NSButton?) -> ContentStateView {
+        let heading = ContentStateView.makeLabel(styled(title, font: FabricFont.font(size: 18, weight: .black, design: .standard)))
+        let details = detail.map { [ContentStateView.makeLabel(styled(ContentStateView.keepingLastWordsTogether($0), font: FabricFont.font(size: 15, weight: .regular, design: .standard)))] } ?? []
+        let state = ContentStateView(placement: .emptyPage, spokenText: ([title] + (detail.map { [$0] } ?? [])).joined(separator: " "), heading: heading, details: details, actions: button.map { [$0] } ?? [])
+        state.isHidden = true
+        return state
+    }
+
+    /// `text` centred on Slack's 22.5 pt lines in `font` and the body ink.
+    private static func styled(_ text: String, font: NSFont) -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = 22.5
+        paragraph.maximumLineHeight = 22.5
+        paragraph.alignment = .center
+        return NSAttributedString(string: text, attributes: [
+            .font: font, .foregroundColor: FabricColor.color(.bodyText), .paragraphStyle: paragraph,
+            .baselineOffset: max((22.5 - (font.ascender - font.descender)) / 2, 0),
+        ])
+    }
+}
+
+/// One card of the page: a draft or a sent message, as its row draws it.
+package struct DraftsPageCard: Equatable {
+    /// Where the row stands in its day's card.
+    package enum Place: Equatable {
+        /// A card of its own.
+        case alone
+        /// The day's first.
+        case first
+        /// Between the day's first and last.
+        case middle
+        /// The day's last.
+        case last
+
+        /// The place of the row at `index` of a card's `count`.
+        static func of(_ index: Int, in count: Int) -> Place {
+            switch (index == 0, index == count - 1) {
+            case (true, true): .alone
+            case (true, false): .first
+            case (false, true): .last
+            case (false, false): .middle
+            }
+        }
+    }
+
+    /// What a click opens.
+    package enum Target: Equatable {
+        /// A draft's conversation or thread.
+        case draft(DraftKey)
+        /// A sent message.
+        case sent(SentMessage)
+    }
+
+    /// The row's identity, stable across reads.
+    package let id: String
+    /// The conversation.
+    package let destination: ConversationDestination
+    /// Its name.
+    package let name: String
+    /// Whether the draft or message is in a thread of it.
+    package let inThread: Bool
+    /// The words on one line.
+    package let text: String
+    /// The time.
+    package let time: String
+    /// Where the row stands in its card.
+    package let place: Place
+    /// What a click opens.
+    package let target: Target
+}
+
+/// One tab's list: its table, rows and hover.
+@MainActor
+package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    /// Which tab.
+    package enum Kind {
+        /// Drafts: each card on its own, with Delete under the pointer.
+        case drafts
+        /// Sent: days' names over a card per day.
+        case sent
+    }
+
+    /// One row.
+    package enum Row: Equatable {
+        /// A day's name.
+        case day(String)
+        /// A card or a part of one.
+        case card(DraftsPageCard)
+
+        /// The row's identity.
+        var id: String {
+            switch self {
+            case .day(let words): "day " + words
+            case .card(let card): card.id
+            }
+        }
+    }
+
+    /// The list's table.
+    package let table = MentionsTable()
+    /// Its scroll view.
+    package let scroll = ListScrollView()
+    /// The rows shown.
+    package private(set) var rows: [Row] = []
+    /// Whether a read answered.
+    package private(set) var loaded = false
+    /// Opens a card's draft or message.
+    var open: (DraftsPageCard) -> Void = { _ in }
+    /// Deletes a card's draft.
+    var delete: (DraftsPageCard) -> Void = { _ in }
+    /// Asks for more rows.
+    var loadMore: () -> Void = {}
+    /// The people's pictures.
+    var people: (any RoomAvatarImages)?
+    /// Which tab.
+    private let kind: Kind
+    /// Whether the store holds more rows.
+    private var more = false
+    /// The rows' one hover.
+    private let hover = HoverTracker<String>(container: .draftsAndSent, clock: TimeSourceInstantClock(.system))
+    /// The scrolls the hover follows.
+    private var scrolled: NotificationObservation?
+
+    /// An empty list of `kind`.
+    package init(kind: Kind) {
+        self.kind = kind
+        super.init()
+        table.dataSource = self
+        table.delegate = self
+        table.target = self
+        table.action = #selector(clicked(_:))
+        table.onReturn = { [weak self] row in self?.press(row) }
+        table.setAccessibilityLabel(kind == .drafts ? L10n.draftsPageTabDrafts() : L10n.draftsPageTabSent())
+        scroll.show(table)
+        scroll.isHidden = true
+        hover.element = { [weak self] point in self?.card(at: point) }
+        hover.elementKind = { $0 == nil ? .none : .row }
+        hover.changed = { [weak self] old, new in self?.showHover(old, new) }
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrolled = NotificationObservation(center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost) {
+            [weak self] in self?.hover.recompute(.scroll)
+        }
+    }
+
+    /// Whether the list shows no row.
+    package var isEmpty: Bool {
+        rows.isEmpty
+    }
+
+    /// Puts the hover on the list's scroll view, in its window.
+    func installHover() {
+        hover.install(on: scroll)
+        hover.recompute(.layout)
+    }
+
+    /// Shows `rows`; `more` says the store holds more.
+    func show(_ rows: [Row], failed: Bool, more: Bool = false) {
+        loaded = true
+        self.more = more
+        guard rows != self.rows else { return }
+        self.rows = rows
+        hover.forget()
+        table.reloadData()
+        hover.install(on: scroll)
+        hover.recompute(.layout)
+    }
+
+    /// The card under `point` (window coordinates), by its identity.
+    private func card(at point: CGPoint) -> String? {
+        let local = table.convert(point, from: nil)
+        let index = table.row(at: local)
+        guard rows.indices.contains(index), case .card(let card) = rows[index],
+            let view = table.rowView(atRow: index, makeIfNecessary: false) as? DraftsPageRowView,
+            view.cardFrame.contains(view.convert(point, from: nil))
+        else {
+            return nil
+        }
+        return card.id
+    }
+
+    /// Moves the hover look from `old`'s row to `new`'s.
+    private func showHover(_ old: String?, _ new: String?) {
+        for id in [old, new].compactMap({ $0 }) {
+            guard let index = rows.firstIndex(where: { $0.id == id }),
+                let view = table.rowView(atRow: index, makeIfNecessary: false) as? DraftsPageRowView
+            else { continue }
+            view.showHover(id == new)
+        }
+    }
+
+    /// The rows.
+    package func numberOfRows(in tableView: NSTableView) -> Int {
+        rows.count
+    }
+
+    /// A day's name over its card, or a card's row: the drafts' first with room above it.
+    package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        switch rows[row] {
+        case .day: DraftsPageDayRowView.height
+        case .card(let card): DraftsPageRowView.cardHeight + topGap(card)
+        }
+    }
+
+    /// The room above a row: the drafts' one card stands clear of the tabs, as Sent's cards stand under their day.
+    private func topGap(_ card: DraftsPageCard) -> CGFloat {
+        kind == .drafts && (card.place == .alone || card.place == .first) ? DraftsPageRowView.draftGap : 0
+    }
+
+    /// The row's view, asking for more rows near the end.
+    package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        if more, row >= rows.count - 10 {
+            loadMore()
+        }
+        switch rows[row] {
+        case .day(let words):
+            let view = tableView.makeView(withIdentifier: DraftsPageDayRowView.reuse, owner: nil) as? DraftsPageDayRowView ?? DraftsPageDayRowView()
+            view.show(words)
+            return view
+        case .card(let card):
+            let view = tableView.makeView(withIdentifier: DraftsPageRowView.reuse, owner: nil) as? DraftsPageRowView ?? DraftsPageRowView()
+            view.show(card, gap: topGap(card), people: people, deletes: kind == .drafts)
+            view.showHover(hover.current == card.id)
+            view.onPress = { [weak self] in self?.open(card) }
+            view.onDelete = { [weak self] in self?.delete(card) }
+            return view
+        }
+    }
+
+    /// The rows draw everything; no cell views.
+    package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        nil
+    }
+
+    /// A card's row can be chosen with the keyboard, a day's name not.
+    package func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        if case .card = rows[row] { return true }
+        return false
+    }
+
+    /// A click on a card opens it.
+    @objc private func clicked(_ sender: Any?) {
+        press(table.clickedRow)
+    }
+
+    /// Opens the card of `row`.
+    private func press(_ row: Int) {
+        guard rows.indices.contains(row), case .card(let card) = rows[row] else { return }
+        open(card)
+    }
+}
+
+/// The page's view: the header along the top, the tabs under it and the shown list or empty state in the field below.
+private final class DraftsPageView: NSView {
+    /// The tab strip's band.
+    static let stripHeight: CGFloat = 32.5
+    /// The first tab's words from the leading edge.
+    static let stripInset: CGFloat = 24
+
+    /// The page's header.
+    private let header: PageHeaderView
+    /// The tabs.
+    private let tabs: TabStripView
+    /// The lists' scroll views.
+    private let lists: [NSView]
+    /// The empty states.
+    private let empties: [NSView]
+    /// Hears the page join a window.
+    var joinedWindow: () -> Void = {}
+
+    /// A page of these parts.
+    init(header: PageHeaderView, tabs: TabStripView, lists: [NSView], empties: [NSView]) {
+        self.header = header
+        self.tabs = tabs
+        self.lists = lists
+        self.empties = empties
+        super.init(frame: .zero)
+        for view in lists + empties + [header, tabs] {
+            addSubview(view)
+        }
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// The lists' hover follows the new window.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if FormKit.window(of: self) != nil { joinedWindow() }
+    }
+
+    /// The header and the strip along the top; the lists and empty states fill the rest.
+    override func layout() {
+        super.layout()
+        let top = min(PageHeaderView.height, bounds.height)
+        header.frame = NSRect(x: 0, y: 0, width: bounds.width, height: top)
+        let tabsSize = tabs.intrinsicContentSize
+        tabs.frame = NSRect(x: Self.stripInset, y: ((top + Self.stripHeight - tabsSize.height) * 2).rounded() / 2, width: tabsSize.width, height: tabsSize.height)
+        let field = NSRect(x: 0, y: top + Self.stripHeight, width: bounds.width, height: max(bounds.height - top - Self.stripHeight, 0))
+        for view in lists + empties {
+            view.frame = field
+        }
+    }
+
+    /// The strip's card fill and bottom line, and the field under it.
+    override func draw(_ dirtyRect: NSRect) {
+        let top = min(PageHeaderView.height, bounds.height)
+        let strip = NSRect(x: 0, y: top, width: bounds.width, height: Self.stripHeight)
+        FabricColor.color(.cardBackground).setFill()
+        strip.fill()
+        FabricColor.color(.paneDivider).setFill()
+        NSRect(x: 0, y: strip.maxY - 1, width: bounds.width, height: 1).fill(using: .sourceOver)
+        FabricColor.color(.threadsField).setFill()
+        NSRect(x: 0, y: strip.maxY, width: bounds.width, height: max(bounds.height - strip.maxY, 0)).fill()
+    }
+
+    /// Redraws in the new appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// A day's name over its card of sent messages.
+private final class DraftsPageDayRowView: NSTableRowView {
+    /// The reuse identifier.
+    static let reuse = NSUserInterfaceItemIdentifier("draftsPage.day")
+    /// The row's height.
+    static let height: CGFloat = 52
+
+    /// The day's name.
+    private let label = NSTextField(labelWithString: "")
+
+    /// An empty row.
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.reuse
+        label.font = FabricFont.font(size: 13, weight: .bold, design: .standard)
+        label.textColor = FabricColor.color(.bodyText)
+        label.setAccessibilityRole(.staticText)
+        addSubview(label)
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// Shows `words`.
+    func show(_ words: String) {
+        label.stringValue = words
+        needsLayout = true
+    }
+
+    /// The words on their line, its top 24 pt down.
+    override func layout() {
+        super.layout()
+        label.sizeToFit()
+        let height = label.frame.height
+        label.frame = NSRect(x: 34, y: (24 + (16.25 - height) / 2).rounded(), width: min(label.frame.width, max(bounds.width - 54, 0)), height: height)
+    }
+
+    /// No selection or fill: the field shows through.
+    override func drawBackground(in dirtyRect: NSRect) {}
+
+    /// No selection.
+    override func drawSelection(in dirtyRect: NSRect) {}
+}
+
+/// A draft's or a sent message's row: its card's fill and edges, the conversation's picture or tile, the conversation's
+/// name over the words, the time at the top right, and for a draft the Delete under the pointer.
+private final class DraftsPageRowView: NSTableRowView, HoverLook {
+    /// The reuse identifier.
+    static let reuse = NSUserInterfaceItemIdentifier("draftsPage.card")
+    /// A card row's height.
+    static let cardHeight: CGFloat = 69
+    /// The room between the tabs and the drafts' card.
+    static let draftGap: CGFloat = 16
+    /// The list's inset on each side.
+    static let inset: CGFloat = 20
+    /// The corners of a card.
+    static let radius: CGFloat = 12
+
+    /// The person's picture of a one-to-one conversation.
+    private let avatar = AvatarView(side: 36, surface: .card)
+    /// A room's glyph on its tile.
+    private let tileGlyph = NSImageView()
+    /// "Thread in".
+    private let threadIn = NSTextField(labelWithString: L10n.draftsPageThreadIn())
+    /// A room's glyph before its name.
+    private let nameGlyph = NSImageView()
+    /// The conversation's name.
+    private let name = NSTextField(labelWithString: "")
+    /// The words.
+    private let words = NSTextField(labelWithString: "")
+    /// The time.
+    private let time = NSTextField(labelWithString: "")
+    /// Delete, under the pointer.
+    private let deleteButton = IconButton(symbol: SymbolUse(.trash, 16), tint: .messageActionGlyph, label: L10n.draftsPageDelete(), shape: .messageAction)
+    /// The element VoiceOver reads and presses.
+    private let pressTarget = RowPressTarget()
+
+    /// The card shown.
+    private var card: DraftsPageCard?
+    /// The room above the card.
+    private var gap: CGFloat = 0
+    /// Whether the row offers Delete.
+    private var deletes = false
+    /// Whether the pointer is over the card.
+    private var hovered = false
+    /// Opens the card.
+    var onPress: () -> Void = {}
+    /// Deletes the card's draft.
+    var onDelete: () -> Void = {}
+
+    /// An empty row.
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.reuse
+        let bold = FabricFont.font(size: 15, weight: .bold, design: .standard)
+        for label in [threadIn, name] {
+            label.font = bold
+            label.textColor = FabricColor.color(.bodyText)
+        }
+        words.font = FabricFont.font(size: 15, weight: .regular, design: .standard)
+        words.textColor = FabricColor.color(.listCardDetail)
+        time.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
+        time.textColor = FabricColor.color(.listCardDetail)
+        for label in [threadIn, name, words, time] {
+            label.lineBreakMode = .byTruncatingTail
+            label.maximumNumberOfLines = 1
+            label.setAccessibilityElement(false)
+        }
+        for glyph in [tileGlyph, nameGlyph] {
+            glyph.contentTintColor = FabricColor.color(.bodyText)
+            glyph.imageScaling = .scaleNone
+            glyph.setAccessibilityElement(false)
+        }
+        deleteButton.colours = IconButtonColours(
+            ink: FabricColor.color(.messageActionGlyph), hoverInk: FabricColor.color(.messageActionGlyphHover),
+            hover: FabricColor.color(.messageActionHover), pressed: FabricColor.color(.messageActionHover))
+        deleteButton.target = self
+        deleteButton.action = #selector(deletePressed(_:))
+        deleteButton.isHidden = true
+        for view in [avatar, tileGlyph, threadIn, nameGlyph, name, words, time, deleteButton] as [NSView] {
+            addSubview(view)
+        }
+        pressTarget.install(in: self)
+        pressTarget.role = .button
+        pressTarget.read = { [weak self] in self?.spoken }
+        pressTarget.press = { [weak self] in
+            self?.onPress()
+            return true
+        }
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// The card's part of the row.
+    var cardFrame: NSRect {
+        NSRect(x: Self.inset, y: gap, width: max(bounds.width - 2 * Self.inset, 0), height: Self.cardHeight)
+    }
+
+    /// What VoiceOver reads.
+    private var spoken: String? {
+        guard let card else { return nil }
+        let destination = (card.inThread ? threadIn.stringValue + " " : "") + name.stringValue
+        return [destination, card.text, card.time].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// Shows `card` with `gap` above it; `deletes` offers Delete under the pointer.
+    func show(_ card: DraftsPageCard, gap: CGFloat, people: (any RoomAvatarImages)?, deletes: Bool) {
+        self.card = card
+        self.gap = gap
+        self.deletes = deletes
+        let destination = card.destination
+        threadIn.isHidden = !card.inThread
+        name.stringValue = card.name
+        words.stringValue = card.text
+        time.stringValue = card.time
+        let glyph = Self.glyph(of: destination.mark)
+        nameGlyph.image = glyph
+        nameGlyph.isHidden = glyph == nil
+        tileGlyph.image = Self.tileGlyph(of: destination.mark)
+        tileGlyph.isHidden = glyph == nil
+        if let person = destination.person {
+            avatar.isHidden = false
+            avatar.show(person: person, photo: destination.personAvatar, in: destination.room, from: people)
+        } else {
+            avatar.isHidden = true
+            avatar.releasePhoto()
+        }
+        updateHover()
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    /// The 15 pt hash of a room anyone may join, the padlock of one people must be invited to; none for a person.
+    private static func glyph(of mark: MentionConversationMark) -> NSImage? {
+        switch mark {
+        case .person: nil
+        case .room(.open): SlackComposerGlyph.inlineHash.image(side: 15)
+        case .room(.closed): SlackComposerGlyph.inlineLock.image(side: 15)
+        }
+    }
+
+    /// The heavier 15 pt hash a room's tile draws, Slack's filled channel mark; the padlock as the name has it.
+    private static func tileGlyph(of mark: MentionConversationMark) -> NSImage? {
+        mark == .room(.open) ? SlackComposerGlyph.channelFilled.image(side: 15) : glyph(of: mark)
+    }
+
+    /// Shows or drops the hover look; the list's one tracker decides which row has it.
+    func showHover(_ on: Bool) {
+        guard on != hovered else { return }
+        hovered = on
+        updateHover()
+        needsDisplay = true
+    }
+
+    /// Delete in the time's place while hovered, for a draft.
+    private func updateHover() {
+        let offers = hovered && deletes
+        deleteButton.isHidden = !offers
+        time.isHidden = offers
+        if !offers { deleteButton.resetHover() }
+    }
+
+    /// The picture, the lines and the time where Slack's stand on the card.
+    override func layout() {
+        super.layout()
+        let card = cardFrame
+        let content = card.minX + 65
+        avatar.frame = NSRect(x: card.minX + 17, y: card.minY + 16, width: 36, height: 36)
+        tileGlyph.frame = avatar.frame.insetBy(dx: 10.5, dy: 10.5)
+        time.sizeToFit()
+        let timeHeight = time.frame.height
+        time.frame = NSRect(
+            x: card.maxX - 18.5 - time.attributedStringValue.size().width, y: (card.minY + 12 + (16.25 - timeHeight) / 2).rounded(), width: time.frame.width, height: timeHeight)
+        let end = (time.isHidden ? card.maxX - 17 : time.frame.minX) - 8
+        var x = content - 2
+        let lineOne = card.minY + 12
+        if !threadIn.isHidden {
+            threadIn.sizeToFit()
+            threadIn.frame = centred(threadIn, x: x, width: threadIn.frame.width, line: lineOne)
+            x = threadIn.frame.maxX
+        }
+        if let image = nameGlyph.image, !nameGlyph.isHidden {
+            nameGlyph.frame = NSRect(x: x + 2, y: (lineOne + (22.5 - image.size.height) / 2).rounded(), width: image.size.width, height: image.size.height)
+            x = nameGlyph.frame.maxX
+        }
+        name.sizeToFit()
+        name.frame = centred(name, x: x, width: min(name.frame.width, max(end - x, 0)), line: lineOne)
+        words.sizeToFit()
+        words.frame = centred(words, x: content - 2, width: max(card.maxX - 17 - content + 4, 0), line: lineOne + 22.5, half: .down)
+        let side = deleteButton.shape.side
+        deleteButton.frame = NSRect(x: card.maxX - 12 - side, y: (card.midY - side / 2).rounded(), width: side, height: side)
+    }
+
+    /// `label`'s frame on Slack's 22.5 pt line at `line`, `width` wide from `x`.
+    private func centred(_ label: NSTextField, x: CGFloat, width: CGFloat, line: CGFloat, half: FloatingPointRoundingRule? = nil) -> NSRect {
+        let height = ceil(label.intrinsicContentSize.height)
+        let y = line + (22.5 - height) / 2
+        return NSRect(x: x, y: half.map { (y * 2).rounded($0) / 2 } ?? y.rounded(), width: width, height: height)
+    }
+
+    /// The card's fill and edges, and a room's tile.
+    override func drawBackground(in dirtyRect: NSRect) {
+        guard let card = self.card else { return }
+        let frame = cardFrame
+        let top: CGFloat = card.place == .alone || card.place == .first ? Self.radius : 0
+        let bottom: CGFloat = card.place == .alone || card.place == .last ? Self.radius : 0
+        let outer = Self.path(frame, top: top, bottom: bottom)
+        FabricColor.color(hovered ? .listCardHover : .cardBackground).setFill()
+        outer.fill()
+        let lined = top > 0 ? 1 : 0 as CGFloat
+        let inner = Self.path(
+            NSRect(x: frame.minX + 1, y: frame.minY + lined, width: frame.width - 2, height: frame.height - 1 - lined),
+            top: max(top - 1, 0), bottom: max(bottom - 1, 0))
+        let edges = NSBezierPath()
+        edges.append(outer)
+        edges.append(inner)
+        edges.windingRule = .evenOdd
+        FabricColor.color(.listCardEdge).setFill()
+        edges.fill()
+        if card.destination.person == nil {
+            FabricColor.color(.listCardTile).setFill()
+            NSBezierPath(roundedRect: avatar.frame, xRadius: 8, yRadius: 8).fill()
+        }
+    }
+
+    /// A rectangle with `top` corners along its top and `bottom` corners along its bottom, in flipped coordinates.
+    private static func path(_ rect: NSRect, top: CGFloat, bottom: CGFloat) -> NSBezierPath {
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: rect.minX, y: rect.minY + top))
+        if top > 0 {
+            path.appendArc(withCenter: NSPoint(x: rect.minX + top, y: rect.minY + top), radius: top, startAngle: 180, endAngle: 270)
+        }
+        path.line(to: NSPoint(x: rect.maxX - top, y: rect.minY))
+        if top > 0 {
+            path.appendArc(withCenter: NSPoint(x: rect.maxX - top, y: rect.minY + top), radius: top, startAngle: 270, endAngle: 360)
+        }
+        path.line(to: NSPoint(x: rect.maxX, y: rect.maxY - bottom))
+        if bottom > 0 {
+            path.appendArc(withCenter: NSPoint(x: rect.maxX - bottom, y: rect.maxY - bottom), radius: bottom, startAngle: 0, endAngle: 90)
+        }
+        path.line(to: NSPoint(x: rect.minX + bottom, y: rect.maxY))
+        if bottom > 0 {
+            path.appendArc(withCenter: NSPoint(x: rect.minX + bottom, y: rect.maxY - bottom), radius: bottom, startAngle: 90, endAngle: 180)
+        }
+        path.close()
+        return path
+    }
+
+    /// No selection look: the keyboard's row shows by VoiceOver and Return.
+    override func drawSelection(in dirtyRect: NSRect) {}
+
+    /// Redraws in the new appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    /// Delete.
+    @objc private func deletePressed(_ sender: Any?) {
+        onDelete()
+    }
+}

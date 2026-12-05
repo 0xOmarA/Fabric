@@ -30,6 +30,16 @@ struct RoomBrowserPresence {
         case space(SpaceBrowserPageController)
         /// The threads the account took part in (the Home list's Threads link, 3.4.3).
         case threads(ThreadsPageController)
+        /// The account's unsent drafts and sent messages (the Home list's Drafts & sent link, 3.4.3).
+        case drafts(DraftsPageController)
+
+        /// Whether the page is a destination of its own, which Escape does not leave and Back never returns to a directory from.
+        var isDestination: Bool {
+            switch self {
+            case .threads, .drafts: true
+            case .directory, .preview, .space: false
+            }
+        }
     }
 
     /// Whether the directory is the destination shown, which the Home list's Directories link marks.
@@ -41,6 +51,7 @@ struct RoomBrowserPresence {
     /// The Home list's link whose page this is, which the link marks as the current one while it shows.
     var link: SidebarLink? {
         if case .threads = page { return .threads }
+        if case .drafts = page { return .draftsAndSent }
         return fromDirectory ? .directories : nil
     }
 }
@@ -67,6 +78,12 @@ extension MainWindowController {
     /// The mounted Threads page, while it is the active page.
     package var threadsPage: ThreadsPageController? {
         if case .threads(let page)? = roomBrowser?.page { return page }
+        return nil
+    }
+
+    /// The mounted Drafts & sent page, while it is the active page.
+    package var draftsPage: DraftsPageController? {
+        if case .drafts(let page)? = roomBrowser?.page { return page }
         return nil
     }
 
@@ -126,9 +143,8 @@ extension MainWindowController {
         directoryPage?.keepFieldEdits()
         roomPreviewPage?.model.close()
         threadsPage?.threads.letGoOfReply()
-        // The Threads page is a destination of its own: Back from it never returns to a directory shown before it.
-        var returnToDirectory = before?.fromDirectory == true
-        if case .threads = page { returnToDirectory = false }
+        // The Threads and Drafts & sent pages are destinations: Back from one never returns to a directory shown before it.
+        let returnToDirectory = before?.fromDirectory == true && !page.isDestination
         roomBrowser = RoomBrowserPresence(
             session: session, previousFocus: focusBefore, previousSection: sectionBefore, returnToDirectory: returnToDirectory, page: page)
         session.list.select(nil)
@@ -146,6 +162,9 @@ extension MainWindowController {
             conversationCard.slots.fill(.overlay, with: page)
             page.focus()
         case .threads(let page):
+            conversationCard.slots.fill(.overlay, with: page)
+            page.focus()
+        case .drafts(let page):
             conversationCard.slots.fill(.overlay, with: page)
             page.focus()
         }

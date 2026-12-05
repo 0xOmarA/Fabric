@@ -157,6 +157,8 @@ struct ContentStateGalleryTests {
             case .emojiCard:
                 #expect(first.maxY + 12 == pass.title.minY)
                 #expect(abs(first.minY + bottom - pass.bounds.height) <= 2)
+            case .emptyPage:
+                break
             case .card, .blockingPage:
                 #expect(abs(first.minY + bottom - pass.bounds.height) <= 2)
                 let inset: CGFloat = example.placement == .card ? 16 : 24

@@ -8,15 +8,15 @@ internal import FabricUI
 /// the conversation card, and the list marks the link of the page that shows.
 extension MainWindowController {
     /// The links the Home list shows, in Slack's order.
-    static let sidebarLinks: [SidebarLink] = [.threads, .directories]
+    static let sidebarLinks: [SidebarLink] = [.threads, .draftsAndSent, .directories]
 
-    /// Opens `link`'s page: Threads shows the threads the account took part in, Directories the account's public
-    /// directory, as File › Browse Public Rooms does.
+    /// Opens `link`'s page: Threads shows the threads the account took part in, Drafts & sent its unsent drafts and sent
+    /// messages, Directories the account's public directory, as File › Browse Public Rooms does.
     func openSidebarLink(_ link: SidebarLink) {
         switch link {
         case .threads: presentThreadsPage()
         case .directories: presentDirectory()
-        case .draftsAndSent: break
+        case .draftsAndSent: presentDraftsPage()
         }
     }
 
@@ -80,6 +80,67 @@ extension MainWindowController {
             openThreadEvent(event, root: root, in: conversation)
         } else {
             openThread(root, in: conversation)
+        }
+    }
+
+    /// Shows the Drafts & sent page, or puts the keyboard in it while it shows: the account's unsent drafts and the
+    /// messages it sent, as Slack's Drafts & sent view lists them. A draft opens its conversation or thread with the draft
+    /// in the message box; a sent message opens at the message, in its thread for a reply; the page gives way.
+    func presentDraftsPage() {
+        guard let session, session.drawsInWindow, let keeper = draftKeeper else { return }
+        if let draftsPage {
+            draftsPage.focus()
+            return
+        }
+        let surface = session.surface
+        let account = surface.key
+        let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)
+        let sent = SentMessagesModel(
+            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account), reader: surface.readers, feed: surface.feed,
+            scheduler: scheduler, formatter: formatter)
+        let today = ClockTranscriptDay(clock: parts.echoClock)
+        let sources = DraftsPageController.Sources(
+            account: account, own: surface.account.userId, drafts: keeper, sent: sent, reader: surface.readers, people: peoplePhotos, formatter: formatter,
+            today: { today.today() }, tasks: tasks)
+        let actions = DraftsPageController.Actions(
+            openDraft: { [weak self] key in self?.openDraftFromPage(key) },
+            openSent: { [weak self] message in self?.openSentFromPage(message) },
+            newMessage: { [weak self] in
+                guard let self, let session = self.session else { return }
+                showNewMessage(in: session)
+            })
+        mountRoomBrowser(.drafts(DraftsPageController(sources: sources, actions: actions)), in: session)
+    }
+
+    /// Opens the conversation or thread of the draft of `key`, which shows the draft in its message box, with the keyboard
+    /// there: the page gives way, as any navigation makes it.
+    private func openDraftFromPage(_ key: DraftKey) {
+        switch key.thread {
+        case .main:
+            show(key.room, of: key.account, anchor: .readPosition, thread: .main, record: .room(key.account, key.room)) { [weak self] _ in
+                self?.focusComposer(of: key.room, turnsLeft: 3)
+            }
+        case .thread(let root):
+            _ = startNavigation()
+            openThread(root, in: TimelineKey(account: key.account, room: key.room, thread: .main))
+        }
+    }
+
+    /// Puts the keyboard in `room`'s message box, waiting a few turns for it to be drawn.
+    private func focusComposer(of room: RoomId, turnsLeft: Int) {
+        guard session?.shownRoom == room, focus.focus(.mainComposer(room)) != .focused, turnsLeft > 0 else { return }
+        tasks.onNextTurn { [weak self] in self?.focusComposer(of: room, turnsLeft: turnsLeft - 1) }
+    }
+
+    /// Opens `message` of the Drafts & sent page in its conversation, in its thread for a reply.
+    private func openSentFromPage(_ message: SentMessage) {
+        guard let session else { return }
+        let account = session.surface.key
+        if let root = message.root {
+            _ = startNavigation()
+            openThreadEvent(message.id, root: root, in: TimelineKey(account: account, room: message.room, thread: .main))
+        } else {
+            showPinnedMessage(message.id, in: message.room, of: account)
         }
     }
 }

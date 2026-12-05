@@ -253,8 +253,41 @@ extension DraftStore {
         let sealing = keys.key(for: key.account)
         try await database.write { txn throws(StoreFailure) in
             let sealed = try txn.seal(html, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
-            try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed)))
+            try txn.execute(VersionOneDraftStatement.upsert, VersionOneDraftBindings(key: row, document: sealed))
         }
+    }
+}
+
+/// Version 1's upsert of a draft, before `saved_at`.
+private enum VersionOneDraftStatement: StoreStatement {
+    /// Inserts or replaces one draft.
+    case upsert
+
+    /// Account, room, thread and the sealed document.
+    typealias Bindings = VersionOneDraftBindings
+
+    /// The SQL.
+    var sql: StaticString {
+        "INSERT INTO draft (account, room_id, thread, document) VALUES (?, ?, ?, ?) ON CONFLICT (account, room_id, thread) DO UPDATE SET document = excluded.document"
+    }
+
+    /// `uiDraft`.
+    var module: SchemaModuleID { .uiDraft }
+}
+
+/// The key and the sealed document.
+private struct VersionOneDraftBindings: SQLBindable {
+    /// The row's key.
+    let key: DraftRowKey
+    /// The sealed document.
+    let document: SealedBlob
+
+    /// Binds the four columns.
+    func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
+        try key.account.bind(to: &cursor)
+        try key.room.bind(to: &cursor)
+        try key.thread.bind(to: &cursor)
+        try document.bind(to: &cursor)
     }
 }
 
@@ -269,7 +302,7 @@ private enum DraftModuleVersionOne: SchemaModule {
     /// Every build.
     static let minWriterBuild = BuildFloor.anyBuild
     /// Version 1's table.
-    static let creation = Array(DraftModule.creation.dropLast(DraftModule.versionTwo.count))
+    static let creation = Array(DraftModule.creation.dropLast(DraftModule.versionTwo.count + DraftModule.versionThree.count))
     /// None.
     static let steps: [MigrationStep] = []
 }

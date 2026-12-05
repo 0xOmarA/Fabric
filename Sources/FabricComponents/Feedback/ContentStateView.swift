@@ -48,11 +48,14 @@ open class ContentStateView: NSView {
         case sidebarFind
         /// An account lock or an unavailable store.
         case blockingPage
+        /// Slack's empty page (Drafts & sent): its title and words on adjoining lines, centred in the field, and its button
+        /// under them.
+        case emptyPage
 
         /// Inset from the placement's left and right edges.
         fileprivate var inset: CGFloat {
             switch self {
-            case .card, .upperCard, .emojiCard: 16
+            case .card, .upperCard, .emojiCard, .emptyPage: 16
             case .sidebar, .blockingPage: ContentStateView.sidebarInset
             case .sidebarFind: ContentStateView.sidebarFindSide
             }
@@ -63,7 +66,7 @@ open class ContentStateView: NSView {
             switch self {
             case .card, .upperCard, .emojiCard: ContentStateView.cardMeasure
             case .sidebar, .sidebarFind: .greatestFiniteMagnitude
-            case .blockingPage: ContentStateView.blockingMeasure
+            case .blockingPage, .emptyPage: ContentStateView.blockingMeasure
             }
         }
 
@@ -73,13 +76,17 @@ open class ContentStateView: NSView {
             case .emojiCard: ContentStateView.emojiGap
             case .sidebar, .sidebarFind: 10
             case .blockingPage: 16
-            case .card, .upperCard: 0
+            case .card, .upperCard, .emptyPage: 0
             }
         }
 
         /// Space between the title, explanation and optional subsequent lines.
         fileprivate var detailGap: CGFloat {
-            self == .sidebar || self == .sidebarFind ? 6 : 8
+            switch self {
+            case .sidebar, .sidebarFind: 6
+            case .emptyPage: 7.5
+            case .card, .upperCard, .emojiCard, .blockingPage: 8
+            }
         }
 
         /// The gap from the final description to the offered actions.
@@ -89,6 +96,7 @@ open class ContentStateView: NSView {
             case .sidebarFind: ContentStateView.sidebarFindGap + ContentStateView.sidebarFindHalfLeading
             case .blockingPage: 20
             case .card, .upperCard, .emojiCard: 16
+            case .emptyPage: 16.5
             }
         }
 
@@ -98,7 +106,7 @@ open class ContentStateView: NSView {
             case .sidebar: inset
             case .sidebarFind: ContentStateView.sidebarFindPadding + ContentStateView.sidebarFindHalfLeading
             case .upperCard: max((height * ContentStateView.upperAnchor - contentHeight / 2).rounded(), inset)
-            case .card, .emojiCard, .blockingPage: ((height - contentHeight) / 2).rounded()
+            case .card, .emojiCard, .blockingPage, .emptyPage: ((height - contentHeight) / 2).rounded()
             }
         }
 
@@ -107,7 +115,7 @@ open class ContentStateView: NSView {
             switch self {
             case .card, .upperCard, .emojiCard: CGSize(width: 480, height: 200)
             case .sidebar, .sidebarFind: CGSize(width: 260, height: hasIllustration ? 260 : 120)
-            case .blockingPage: CGSize(width: 800, height: 600)
+            case .blockingPage, .emptyPage: CGSize(width: 800, height: 600)
             }
         }
     }
@@ -289,7 +297,7 @@ open class ContentStateView: NSView {
         switch statePlacement {
         case .card, .upperCard:
             measured = CGSize(width: width, height: size.height)
-        case .emojiCard:
+        case .emojiCard, .emptyPage:
             measured = CGSize(width: width, height: size.height.rounded(.up))
         case .blockingPage, .sidebar, .sidebarFind:
             measured = CGSize(width: min(width, size.width.rounded(.up)), height: size.height.rounded(.up))

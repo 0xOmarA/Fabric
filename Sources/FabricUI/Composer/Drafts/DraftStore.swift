@@ -22,16 +22,25 @@ package actor DraftStore: DraftStoring {
     let database: SharedDatabase
     /// The sealing key of each draft's account.
     let keys: DraftSealingKeys
+    /// This Mac's wall clock in Unix milliseconds, which stamps each save.
+    let now: @Sendable () -> Int64
 
-    /// A store over the open `ui.sqlite` whose drafts are sealed with `keys`, each with its own account's key.
-    package init(database: SharedDatabase, keys: DraftSealingKeys) {
+    /// A store over the open `ui.sqlite` whose drafts are sealed with `keys`, each with its own account's key, each save
+    /// stamped with `now`.
+    package init(database: SharedDatabase, keys: DraftSealingKeys, now: @escaping @Sendable () -> Int64 = DraftStore.wallClock) {
         self.database = database
         self.keys = keys
+        self.now = now
     }
+
+    /// This Mac's wall clock in Unix milliseconds.
+    package static let wallClock: @Sendable () -> Int64 = { Int64((Date().timeIntervalSince1970 * 1_000).rounded()) }
 
     /// Opens `url` with only the drafts module, every account's drafts sealed with `sealing` (the composer's tests; the
     /// app opens `ui.sqlite` with all its modules).
-    package static func open(_ url: URL, sealing: any SealingKeyProvider) async throws(StoreFailure) -> DraftStore {
+    package static func open(
+        _ url: URL, sealing: any SealingKeyProvider, now: @escaping @Sendable () -> Int64 = DraftStore.wallClock
+    ) async throws(StoreFailure) -> DraftStore {
         let modules: SchemaModuleSet
         do {
             modules = try SchemaModuleSet.uiDrafts
@@ -39,7 +48,7 @@ package actor DraftStore: DraftStoring {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "draft module set: \(error)"))
         }
         let opening = try await SharedDatabase.open(url, kind: .uiState, modules: modules, profile: .app, sealing: .perRowKeys)
-        return DraftStore(database: opening.database, keys: DraftSealingKeys { _ in sealing })
+        return DraftStore(database: opening.database, keys: DraftSealingKeys { _ in sealing }, now: now)
     }
 
     /// Saves `document` as the draft of `key`; an empty document deletes it.
@@ -62,10 +71,11 @@ package actor DraftStore: DraftStoring {
         }
         let row = key.row
         let sealing = keys.key(for: key.account)
+        let savedAt = now()
         do {
             try await database.write { txn throws(StoreFailure) in
                 let sealed = try txn.seal(Array((position?.header ?? "").utf8) + html, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
-                try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed)))
+                try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed, savedAt: savedAt)))
                 try txn.execute(DraftSentStatement.delete, DraftSentBindings(key: row, send: .none))
             }
         } catch {
@@ -83,10 +93,11 @@ package actor DraftStore: DraftStoring {
         }
         let row = key.row
         let sealing = keys.key(for: key.account)
+        let savedAt = now()
         do {
             try await database.write { txn throws(StoreFailure) in
                 let sealed = try txn.seal(html, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
-                try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed)))
+                try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed, savedAt: savedAt)))
                 try txn.execute(DraftSentStatement.upsert, DraftSentBindings(key: row, send: .sent(transaction, sealed)))
             }
         } catch {
@@ -158,6 +169,31 @@ package actor DraftStore: DraftStoring {
         return Set(rows.compactMap { try? RoomId($0.room) })
     }
 
+    /// Every unsent draft of `account` with its text and when it was saved, the newest first; a draft whose room or
+    /// thread no longer parses, or whose text does not open, is left out.
+    package func drafts(of account: AccountKey) async throws(StoreFailure) -> [DraftListing] {
+        let binding = DraftAccountBinding(account: Array(account.rawValue.utf8))
+        let sealing = keys.key(for: account)
+        let rows = try await database.read { txn throws(StoreFailure) -> [(DraftKey, [UInt8], Int64)] in
+            var found: [(DraftKey, [UInt8], Int64)] = []
+            for row in try txn.query(DraftListQuery.ofAccount, binding) {
+                guard let room = try? RoomId(row.room), let thread = DraftKey.thread(row.thread) else {
+                    continue
+                }
+                let key = DraftKey(account: account, room: room, thread: thread)
+                guard let html = try? txn.unseal(row.document, column: DraftModule.documentColumn, rowKey: key.row.sealingKey, with: sealing) else {
+                    continue
+                }
+                found.append((key, html, row.savedAt))
+            }
+            return found
+        }
+        return rows.map { key, html, savedAt in
+            let (body, _) = DraftEditingPosition.unpack(String(decoding: html, as: UTF8.self))
+            return DraftListing(key: key, document: RichContent.document(html: body), savedAt: savedAt)
+        }
+    }
+
     /// Deletes the draft of `key` and the record of its send.
     package func delete(_ key: DraftKey) async throws(StoreFailure) {
         let row = key.row
@@ -184,6 +220,8 @@ nonisolated package protocol DraftStoring: Sendable {
     func delete(_ key: DraftKey) async throws(StoreFailure)
     /// The rooms of `account` holding an unsent draft in the room or one of its threads, for the sidebar's draft mark.
     func roomsWithDrafts(of account: AccountKey) async throws(StoreFailure) -> Set<RoomId>
+    /// Every unsent draft of `account`, the most recently saved first (the Drafts & sent page).
+    func drafts(of account: AccountKey) async throws(StoreFailure) -> [DraftListing]
     /// Takes `document` as the draft of `key` now, in memory, and saves it, trying again at a growing pace on `time`'s
     /// clock while it cannot be saved: a composer about to be let go (another conversation shown, the window closed,
     /// the account handed over) hands its text here, so nothing typed goes with it (`DraftKeeper`). A store that keeps
@@ -208,6 +246,9 @@ extension DraftStoring {
 
     /// A store that keeps no file lists no drafts.
     package func roomsWithDrafts(of account: AccountKey) async throws(StoreFailure) -> Set<RoomId> { [] }
+
+    /// A store that keeps no file lists no drafts.
+    package func drafts(of account: AccountKey) async throws(StoreFailure) -> [DraftListing] { [] }
 
     /// A store that keeps no file records no send.
     package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {}
@@ -257,6 +298,17 @@ nonisolated package struct DraftKey: Sendable, Hashable {
         self.thread = thread
     }
 
+    /// The thread of a stored `thread` column; nil when it does not parse.
+    static func thread(_ column: String) -> ThreadSelection? {
+        if column == "main" {
+            return .main
+        }
+        guard column.hasPrefix("thread:"), let root = try? EventId(String(column.dropFirst("thread:".count))) else {
+            return nil
+        }
+        return .thread(root: root)
+    }
+
     /// The stored columns.
     var row: DraftRowKey {
         let thread: String =
@@ -265,6 +317,23 @@ nonisolated package struct DraftKey: Sendable, Hashable {
             case .thread(let root): "thread:" + root.rawValue
             }
         return DraftRowKey(account: Array(account.rawValue.utf8), room: room.rawValue, thread: thread)
+    }
+}
+
+/// One unsent draft as the Drafts & sent page lists it.
+nonisolated package struct DraftListing: Sendable, Equatable {
+    /// Its conversation and thread.
+    package let key: DraftKey
+    /// Its text.
+    package let document: RichDocument
+    /// When it was last saved, in Unix milliseconds.
+    package let savedAt: Int64
+
+    /// A listing from its parts.
+    package init(key: DraftKey, document: RichDocument, savedAt: Int64) {
+        self.key = key
+        self.document = document
+        self.savedAt = savedAt
     }
 }
 

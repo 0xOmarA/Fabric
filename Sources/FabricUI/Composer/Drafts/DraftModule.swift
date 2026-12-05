@@ -16,11 +16,14 @@ package import FabricStore
 /// transaction and drops the draft when it did, so the text never comes back to be sent twice. Every other write of the
 /// draft deletes the row, and a build of version 1, which never reads or writes it, changes the draft's sealed bytes
 /// with any save, so the row counts only while the draft still holds exactly what was being sent.
+///
+/// Version 3 adds `draft.saved_at`, when the draft was last saved, which the Drafts & sent page lists drafts by; a draft
+/// an older build saved keeps 0 or its last time.
 nonisolated package enum DraftModule: SchemaModule {
     /// `uiDraft`.
     package static let id = SchemaModuleID.uiDraft
-    /// Version 2: version 1 with `draft_sent`.
-    package static let currentVersion = SchemaVersion.second
+    /// Version 3: version 2 with `draft.saved_at`.
+    package static let currentVersion = SchemaVersion.third
     /// Every build reads version 2: an older build never queries `draft_sent`.
     package static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes version 2: an older build's save changes the draft's sealed bytes, so a `draft_sent` row it
@@ -37,10 +40,15 @@ nonisolated package enum DraftModule: SchemaModule {
           PRIMARY KEY (account, room_id, thread)
         ) STRICT, WITHOUT ROWID
         """
-    ] + versionTwo
-    /// Version 1 to 2: `draft_sent`, created empty (schema only).
+    ] + versionTwo + versionThree
+    /// Version 1 to 2: `draft_sent`, created empty (schema only); 2 to 3: `saved_at`, 0 in the drafts that exist.
     package static let steps: [MigrationStep] = [
-        MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)
+        MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly),
+        MigrationStep(from: .second, statements: versionThree, followUp: .schemaOnly),
+    ]
+    /// What version 3 adds: when each draft was last saved, in Unix milliseconds.
+    package static let versionThree: [StaticString] = [
+        "ALTER TABLE draft ADD COLUMN saved_at INTEGER NOT NULL DEFAULT 0"
     ]
     /// What version 2 adds: `draft_sent`, one row per draft whose text was handed to a send, with the send's transaction
     /// and the draft's sealed document as it was then, byte for byte. A `[StaticString]` list literal so lint L11 and the
@@ -85,14 +93,14 @@ nonisolated enum DraftStatement: StoreStatement {
     /// Deletes one draft.
     case delete
 
-    /// Account, room, thread and (for `upsert`) the sealed document; `delete` binds the first three.
+    /// Account, room, thread and (for `upsert`) the sealed document and the save's time; `delete` binds the first three.
     typealias Bindings = DraftBindings
 
     /// The SQL.
     var sql: StaticString {
         switch self {
         case .upsert:
-            "INSERT INTO draft (account, room_id, thread, document) VALUES (?, ?, ?, ?) ON CONFLICT (account, room_id, thread) DO UPDATE SET document = excluded.document"
+            "INSERT INTO draft (account, room_id, thread, document, saved_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (account, room_id, thread) DO UPDATE SET document = excluded.document, saved_at = excluded.saved_at"
         case .delete: "DELETE FROM draft WHERE account = ? AND room_id = ? AND thread = ?"
         }
     }
@@ -212,7 +220,9 @@ nonisolated struct DraftBindings: SQLBindable {
         try key.room.bind(to: &cursor)
         try key.thread.bind(to: &cursor)
         switch document {
-        case .sealed(let blob): try blob.bind(to: &cursor)
+        case .sealed(let blob, let savedAt):
+            try blob.bind(to: &cursor)
+            try savedAt.bind(to: &cursor)
         case .none: break
         }
     }
@@ -222,8 +232,8 @@ nonisolated struct DraftBindings: SQLBindable {
 nonisolated enum DraftDocumentBinding: Sendable {
     /// The key only.
     case none
-    /// The key and this document.
-    case sealed(SealedBlob)
+    /// The key, this document and when it was saved, in Unix milliseconds.
+    case sealed(SealedBlob, savedAt: Int64)
 }
 
 /// The three key columns of a draft row as stored.
@@ -342,5 +352,49 @@ nonisolated struct DraftAccountRow: SQLRowDecodable, Sendable {
     /// The blob of column 0.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         account = try row.blob(0)
+    }
+}
+
+/// Every unsent draft of one account with when it was saved, newest first, leaving out a draft whose text a send already
+/// took, as `DraftRoomsQuery` does.
+nonisolated enum DraftListQuery: StoreQuery {
+    /// The account's drafts.
+    case ofAccount
+
+    /// The account's key bytes.
+    typealias Bindings = DraftAccountBinding
+    /// One draft.
+    typealias Row = DraftListRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT d.room_id, d.thread, d.document, d.saved_at FROM draft AS d
+        LEFT JOIN draft_sent AS s ON s.account = d.account AND s.room_id = d.room_id AND s.thread = d.thread AND s.document = d.document
+        WHERE d.account = ?1 AND s.txn_id IS NULL
+        ORDER BY d.saved_at DESC
+        """
+    }
+    /// `uiDraft`.
+    var module: SchemaModuleID { .uiDraft }
+}
+
+/// One listed draft as stored.
+nonisolated struct DraftListRow: SQLRowDecodable, Sendable {
+    /// `room_id`.
+    let room: String
+    /// `thread`.
+    let thread: String
+    /// The sealed document.
+    let document: SealedBlob
+    /// When it was saved, in Unix milliseconds.
+    let savedAt: Int64
+
+    /// Columns 0 to 3.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        room = try row.text(0)
+        thread = try row.text(1)
+        document = try row.sealed(2)
+        savedAt = try row.int64(3)
     }
 }

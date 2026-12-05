@@ -37,15 +37,58 @@ package final class DraftKeeper: DraftStoring {
     private var generation: UInt64 = 0
     /// The retry loops, made with the first hand-over's activity.
     private var tasks: ModelTasks?
+    /// Who hears that a draft changed, by the number `observeChanges` gave.
+    private var observers: [Int: @MainActor () -> Void] = [:]
+    /// The number of the latest observer.
+    private var observerCount = 0
+    /// The wall clock in Unix milliseconds, which stamps a held draft.
+    private let now: @Sendable () -> Int64
 
     /// The first wait before a failed save is tried again.
     package static let firstRetry = Duration.seconds(2)
     /// The longest wait between two tries.
     package static let longestRetry = Duration.seconds(60)
 
-    /// A keeper over `store`, the drafts file.
-    package init(store: any DraftStoring) {
+    /// A keeper over `store`, the drafts file, stamping held drafts with `now`.
+    package init(store: any DraftStoring, now: @escaping @Sendable () -> Int64 = DraftStore.wallClock) {
         self.store = store
+        self.now = now
+    }
+
+    /// Calls `body` whenever a draft is held, saved, sent or deleted, until `stopObserving` with the number returned.
+    package func observeChanges(_ body: @escaping @MainActor () -> Void) -> Int {
+        observerCount += 1
+        observers[observerCount] = body
+        return observerCount
+    }
+
+    /// Stops calling the observer numbered `observer`.
+    package func stopObserving(_ observer: Int) {
+        observers[observer] = nil
+    }
+
+    /// Tells every observer a draft changed.
+    private func changed() {
+        for observer in observers.values {
+            observer()
+        }
+    }
+
+    /// The file's drafts of `account` with the drafts held here in place of what it has for their keys, the most recently
+    /// saved first; a held empty draft is one being deleted.
+    nonisolated package func drafts(of account: AccountKey) async throws(StoreFailure) -> [DraftListing] {
+        let stored = try await store.drafts(of: account)
+        return await merged(stored, of: account)
+    }
+
+    /// `stored` with the held drafts of `account` over it.
+    private func merged(_ stored: [DraftListing], of account: AccountKey) -> [DraftListing] {
+        let mine = held.filter { $0.key.account == account }
+        var listed = stored.filter { mine[$0.key] == nil }
+        for (key, kept) in mine where !kept.document.blocks.isEmpty {
+            listed.append(DraftListing(key: key, document: kept.document, savedAt: kept.savedAt))
+        }
+        return listed.sorted { $0.savedAt > $1.savedAt }
     }
 
     /// The rooms of `account` with a draft: the file's, with the drafts held here, which the file may not have yet, in
@@ -123,6 +166,7 @@ package final class DraftKeeper: DraftStoring {
     private func markHeld(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {
         held[key] = nil
         failing.remove(key)
+        defer { changed() }
         try await store.markSending(document, as: transaction, for: key)
         fireWaiters(of: key)
     }
@@ -136,6 +180,7 @@ package final class DraftKeeper: DraftStoring {
     private func deleteHeld(_ key: DraftKey) async throws(StoreFailure) {
         held[key] = nil
         failing.remove(key)
+        defer { changed() }
         try await store.delete(key)
         fireWaiters(of: key)
     }
@@ -185,7 +230,8 @@ package final class DraftKeeper: DraftStoring {
     /// Holds `document` for `key` as the newest hand-over, returning its number.
     private func record(_ document: RichDocument, position: DraftEditingPosition?, for key: DraftKey) -> UInt64 {
         generation &+= 1
-        held[key] = HeldDraft(document: document, position: position, generation: generation)
+        held[key] = HeldDraft(document: document, position: position, generation: generation, savedAt: now())
+        changed()
         return generation
     }
 
@@ -197,6 +243,7 @@ package final class DraftKeeper: DraftStoring {
         held[key] = nil
         failing.remove(key)
         fireWaiters(of: key)
+        changed()
     }
 
     /// Calls and forgets the waiters of `key`.
@@ -252,4 +299,6 @@ private struct HeldDraft {
     let position: DraftEditingPosition?
     /// The hand-over it came with.
     let generation: UInt64
+    /// When it was handed over, in Unix milliseconds.
+    let savedAt: Int64
 }
