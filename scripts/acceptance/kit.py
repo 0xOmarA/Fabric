@@ -62,7 +62,6 @@ SYNAPSE_PYTHON = TOOLS / "synapse" / "venv" / "bin" / "python"
 SYNAPSE_MODULE = "synapse.app.homeserver"
 # The homeservers a run may use (`run.py --server`); a row asks for `t.server()` and gets the run's.
 HOMESERVERS = ("tuwunel", "synapse")
-QUEUE = TOOLS / "testq" / "q"
 WORK = REPO / ".build" / "acceptance"
 AXDRIVE = WORK / "bin" / "axdrive"
 # How long the outside driver's quit event may take as a whole (its consent check gives up after 5 s).
@@ -513,75 +512,6 @@ class NotificationLock:
     def __exit__(self, *exc: Any) -> None:
         if self.fd is not None:
             os.close(self.fd)
-
-
-class RowPlace:
-    """A row's place among the acceptance rows running on this Mac: a job of the machine limiter's `row` class, whose cap
-    (`classes.row.max_running` in .tools/testq/config.json, 8 to start) is counted apart from builds and tests. The job
-    is a holder that ends when the place is given back or this runner process dies, so a killed run never keeps one."""
-
-    def __init__(self, row: "Row") -> None:
-        self.row = row
-        self.token = SCRATCH / f"place-{row.instance.number}-{row.id}-{os.getpid()}"
-        self.job: Optional[str] = None
-
-    def take(self) -> None:
-        q = ["/usr/bin/python3", str(QUEUE)]
-        enclosing = self.enclosing_row_job(q)
-        if enclosing:
-            # A runner started inside a row-class job already holds a place: that job. A second place for it waited
-            # behind the very jobs that held the class's places, and with every place held by such a job no row ran
-            # (2026-11-23 10:20, four of four).
-            print(f"  row place: the enclosing row job {enclosing}", flush=True)
-            return
-        self.token.write_text(f"{self.row.id} of instance {self.row.instance.number}\n")
-        holder = ["/bin/sh", "-c", 'while [ -e "$1" ] && kill -0 "$2" 2>/dev/null; do sleep 1; done', "row-place",
-                  str(self.token), str(os.getpid())]
-        started = time.monotonic()
-        submitted = run(q + ["submit", "--class", "row", "--label", job_label(f"acceptance {self.row.id} instance {self.row.instance.number}"),
-                             "--cwd", str(REPO), "--"] + holder, check=False, timeout=60)
-        if submitted.returncode != 0:
-            self.row.note(f"no row place taken: the machine limiter refused the row class ({submitted.stderr.strip()[-200:]})")
-            return
-        self.job = submitted.stdout.strip().splitlines()[-1].split()[0]
-        announced = False
-        while True:
-            status = run(q + ["status", self.job], check=False).stdout
-            if " running " in status:
-                break
-            if not any(word in status for word in (" waiting ", " running ")):
-                raise SetupError(f"the row place {self.job} ended before it started: {status.strip()}")
-            if not announced and time.monotonic() - started > 6:
-                print(f"  waiting for a row place ({self.job}; at most {row_cap()} rows run at once on this Mac)", flush=True)
-                announced = True
-            # The limiter admits a free place at once: look again soon, then once a second while the place is taken.
-            time.sleep(0.2 if time.monotonic() - started < 10 else 1)
-        waited = time.monotonic() - started
-        print(f"  row place {self.job} after {waited:.0f} s", flush=True)
-        if waited >= 10:
-            self.row.note(f"waited {waited:.0f} s for a row place ({self.job}) before launching the app")
-
-    @staticmethod
-    def enclosing_row_job(q: List[str]) -> Optional[str]:
-        """The machine limiter's job this runner runs inside (TESTQ_JOB, set by the limiter for every job it starts)
-        when that job is of the row class and running, else None."""
-        job = os.environ.get("TESTQ_JOB", "")
-        if not re.fullmatch(r"[0-9]{4}-[0-9]{6}-[0-9a-f]{4}", job):
-            return None
-        status = run(q + ["status", job], check=False).stdout
-        return job if re.search(rf"^{re.escape(job)} running \S+ \[row\] ", status, re.M) else None
-
-    def give_back(self) -> None:
-        self.token.unlink(missing_ok=True)
-
-
-def row_cap() -> Any:
-    """The row class's cap as the limiter's config.json sets it."""
-    try:
-        home = Path(os.environ.get("TESTQ_HOME") or os.path.dirname(os.path.realpath(QUEUE)))
-        return json.loads((home / "config.json").read_text())["classes"]["row"]["max_running"]
-    except (OSError, ValueError, KeyError):
-        return "?"
 
 
 # MARK: Processes and launchd
@@ -1055,7 +985,7 @@ class InstanceGuard:
 
 
 def install_stop_signals() -> None:
-    """Makes SIGTERM (the machine limiter's end of a job at its time limit or on cancel) and SIGHUP end the runner as
+    """Makes SIGTERM and SIGHUP end the runner as
     Ctrl-C does: `KeyboardInterrupt`, whose handling runs the row's clean-up and releases the instance. Once one of
     them arrived, SIGTERM, SIGHUP and SIGINT are ignored, so a second one does not cut the clean-up short."""
 
@@ -1071,31 +1001,14 @@ def install_stop_signals() -> None:
 # MARK: Bundles
 
 
-def job_label(label: str) -> str:
-    """A limiter job's label, after the prefix FABRIC_ACCEPTANCE_LABEL names ("OWNER rows": the label the machine's
-    owner lane gives a place, 2026-11-18), or as it is."""
-    prefix = os.environ.get("FABRIC_ACCEPTANCE_LABEL", "").strip()
-    return f"{prefix} {label}" if prefix else label
-
-
-def queue(arguments: List[str], label: str) -> None:
-    """Runs a build through the machine limiter and waits for it."""
-    q = ["/usr/bin/python3", str(QUEUE)]
-    group = str(REPO / ".build" / "b")
-    # The lead's build of the shared app sets FABRIC_ACCEPTANCE_PRIORITY, so it does not wait behind every helper's.
-    priority = os.environ.get("FABRIC_ACCEPTANCE_PRIORITY", "1")
-    submitted = run(q + ["submit", "--class", "build", "--label", job_label(label), "--priority", priority, "--cwd", str(REPO),
-                         "--group", group, "--"] + arguments, timeout=60)
-    job_id = submitted.stdout.strip().splitlines()[-1].split()[0]
-    print(f"  queued build {job_id}", flush=True)
-    while True:
-        waited = run(q + ["wait", "--max", "540", job_id], check=False, timeout=600)
-        if waited.returncode != 3:
-            break
-    status = run(q + ["status", job_id], check=False).stdout
-    if "exit=0" not in status:
-        tail = run(q + ["log", job_id, "--tail", "40"], check=False).stdout
-        raise SetupError(f"build {job_id} failed: {status.strip()}\n{tail}")
+def build(arguments: List[str], label: str) -> None:
+    """Runs a build to its end in this folder."""
+    started = time.monotonic()
+    built = run(arguments, check=False, timeout=7200, cwd=REPO)
+    if built.returncode != 0:
+        tail = "\n".join((built.stdout + built.stderr).splitlines()[-40:])
+        raise SetupError(f"{label} failed (exit {built.returncode})\n{tail}")
+    print(f"  built {label} in {time.monotonic() - started:.0f} s", flush=True)
 
 
 def parallel_identity(instance: "Instance") -> str:
@@ -1194,7 +1107,7 @@ def build_shared(skip_build: bool, configuration: str = "debug") -> Path:
     shared = output / "Fabric.app"
     if not skip_build or not shared.exists():
         source = source_state()
-        queue([str(REPO / "scripts" / "bundle.sh"), "assemble", "--suite", "gui", "--configuration", configuration,
+        build([str(REPO / "scripts" / "bundle.sh"), "assemble", "--suite", "gui", "--configuration", configuration,
                "--identity-plist", str(shared_identity_plist()), "--scratch-path", str(REPO / ".build" / "b"),
                "--output", str(output)], f"acceptance-bundle{suffix}")
         (output / SOURCE_RECORD).write_text(json.dumps(dict(source, buildID=plist_value(shared, "FabricBuildID"))) + "\n")
@@ -2971,12 +2884,9 @@ class Row:
 
     def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False,
                  frames: str = "timer", driver: str = backends.OUTSIDE, comparison: Optional[backends.Comparison] = None,
-                 place: bool = True, measures: bool = False):
+                 measures: bool = False):
         # Whether the row measures the app (`row(..., measures=True)`): it then makes no in-app request (`App.ax`).
         self.measures = measures
-        # Whether the row takes a place among the rows running on this Mac (`RowPlace`) at its first launch: every row
-        # does; the permission commands, which only start the test identity's self-tests, do not wait for one.
-        self.uses_place = place
         # The driver's backend for the row's own app (`backends.choose`), and in a comparison run the record of how the
         # in-app backend differs from the outside one.
         self.driver = driver
@@ -3014,8 +2924,6 @@ class Row:
         self.watches: List[LogWatch] = []
         # Whether a read found the windows unreachable (`windows_unreachable`) during the row.
         self.blind = False
-        # The row's place among the rows running on this Mac, taken at its first launch (`RowPlace`).
-        self.place: Optional[RowPlace] = None
         # What could make macOS show its background-activity notice for this row's copy, started at the first launch.
         self.background: Optional[BackgroundWatch] = None
         if identity in OWNER_IDENTITIES:
@@ -3156,9 +3064,6 @@ class Row:
         record the copy as an app with background activity; `BackgroundWatch` fails the clean-up otherwise."""
         if self.driver == backends.OUTSIDE and windows_unreachable():
             raise WindowsUnreachable()
-        if self.place is None:
-            self.place = RowPlace(self)
-            self.place.take()
         if self.background is None:
             self.background = BackgroundWatch(self)
         frames = frames or self.frames
@@ -3243,9 +3148,6 @@ class Row:
         most `timeout` seconds for it to exit and returns its report lines; `waiting` is called with the seconds waited
         so far, every tenth of a second while it runs. The self-tests run before the app takes `app.lock`, so they run
         beside the row's app and agent."""
-        if self.place is None and self.uses_place:
-            self.place = RowPlace(self)
-            self.place.take()
         report = self.folder / f"self-test-{secrets.token_hex(4)}.jsonl"
         env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run, "FABRIC_WINDOW_SCREEN": "builtin",
                "FABRIC_AGENT_LABEL": self.instance.label, "FABRIC_APP_REPORT": str(report)}
@@ -3482,11 +3384,7 @@ class Row:
         return [e for e in entries if "eventMessage" in e]
 
     def clean(self, keep: bool) -> None:
-        try:
-            self._clean(keep)
-        finally:
-            if self.place:
-                self.place.give_back()
+        self._clean(keep)
 
     def _clean(self, keep: bool) -> None:
         for watch in self.watches:

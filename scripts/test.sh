@@ -19,7 +19,7 @@
 #   --prebuilt-only     as --prebuilt, but a record that does not hold fails the run before anything starts: suites
 #                       running side by side in one build folder must never build while another one tests
 #   --shard NAME        a shard of the design suite to run (scripts/design-shards.txt), for `design` and
-#                       `cost design` only: each shard is its own machine-queue job, so the queue runs them side by side;
+#                       `cost design` only;
 #                       `design` takes the option more than once and runs the shards named, `cost design` takes one
 #   --keep-renders      `design` only, off by default: every render the run writes goes to
 #                       .build/design-renders/<short commit>/ of the checkout (FABRIC_DESIGN_RENDERS, unless the caller
@@ -121,8 +121,7 @@
 #                permission and no logged-in GUI session is needed beyond the one every AppKit test uses. Sharded by
 #                surface (scripts/design-shards.txt): one call per shard, labelled design-<shard>, the shards' test
 #                processes side by side when `direct_apply` holds (one `swift test` call after another otherwise),
-#                or the one shard `--shard NAME` names, so the machine queue runs each shard as a job
-#                of its own; a caller's --filter without --shard splits the target across processes by test file
+#                or the one shard `--shard NAME` names; a caller's --filter without --shard splits the target across processes by test file
 #                when direct launches are available. Not part of `all`, since the whole matrix renders for minutes
 #                (DESIGN.md 5.1)
 #   all          every suite above except design, after `scripts/lint.sh` over the whole tree (every rule but L6
@@ -179,8 +178,8 @@
 #                The glass checks (Tests/Platform/Glass, DESIGN.md 2.9.11) show W14.16's probe shell on the real
 #                screen and capture it through the driver, which also needs the one-time Screen Recording grant; the
 #                check reads the driver's status first and stops with the exact step when a grant is missing or the
-#                screen is locked. A run that includes them (`-- --filter GlassShell`) is a screen check: submit it to
-#                the machine queue as class quiet, so nothing else draws on the screen while it captures.
+#                screen is locked. A run that includes them (`-- --filter GlassShell`) is a screen check: nothing else
+#                may draw on the screen while it captures.
 #   gui          the bundled app and app benchmarks; needs the owner at the machine
 # Dispatch-only subcommands (outside `swift test` and outside `all`, the scripts belong to later packages;
 # profile, gui-automation and gui-notify refuse a --filter after `--`, which only narrows a `swift test` run):
@@ -220,9 +219,7 @@
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests), FABRIC_WATCHDOG_TICKS (the
 # watchdog's tick FIFO, set only by the runner's own tests; see `WATCHDOG`), FABRIC_UNIT_BUNDLE_WIDTH (how many unit
 # bundles run at once, at least 1; see `unit`), FABRIC_SUITE_WIDTH and FABRIC_SUITE_PROCESS_WIDTH (how many suites of
-# `all`, and how many test processes of one other suite's call, run at once, at least 1), FABRIC_TEST_PROCESSES and
-# FABRIC_TEST_WIDTH (the machine queue's share for the job: test processes of the whole run at once, and tests at once
-# in each; see where the widths are read), FABRIC_TESTING_HELPER
+# `all`, and how many test processes of one other suite's call, run at once, at least 1), FABRIC_TESTING_HELPER
 # (SwiftPM's swiftpm-testing-helper, which launches a unit bundle; replaced only by the runner's own tests). Set only by
 # the runner's own tests, so none of them waits on a clock or touches the Mac: FABRIC_SLEEP (the program every pause of
 # the runner runs, `runner_sleep`), FABRIC_CLOCK (the program every time reading of the runner runs, `runner_clock`),
@@ -271,19 +268,11 @@ RUN_STARTED="$(runner_clock "run start")"
 [[ -z "${FABRIC_PROXY_PROFILE+set}" ]] \
     || fail "FABRIC_PROXY_PROFILE is set; whole-suite profile runs no longer exist (profiles are cases of the tests that need them), so unset it"
 
-# Every run runs at Swift Testing's default width unless the machine queue gives it one: FABRIC_TEST_WIDTH, which
-# .tools/testq/q sets from the job's share of the Mac's test budget, is how many tests each test process of the run
-# runs at once. A width the caller's environment names under Swift Testing's own name (a person's shell, or an outer
-# run inherited by a test that starts this runner) never changes it.
+# Every run runs at Swift Testing's default width; a width the caller's environment names (a person's shell, or an
+# outer run inherited by a test that starts this runner) never changes it.
 unset SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH
-if [[ -n "${FABRIC_TEST_WIDTH:-}" ]]; then
-    [[ "$FABRIC_TEST_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_TEST_WIDTH must be a whole number, at least 1"
-    export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$FABRIC_TEST_WIDTH"
-fi
 
 SUITE="${1:-}"
-CHECK_INVENTORY_FIRST="${FABRIC_CHECK_INVENTORY_FIRST:-0}"
-unset FABRIC_CHECK_INVENTORY_FIRST
 [[ -n "$SUITE" ]] || fail "no suite given; see the header of scripts/test.sh"
 shift
 
@@ -878,17 +867,8 @@ bundle_start() {
 # started processes' logs, in launch order, into <run>/swift-test-LABEL.log (unless one process is LABEL's own call,
 # whose log that already is), prints it and names each failed process; fails when one failed or never started.
 bundle_pool_run() {
-    local label="$1" index call status=0 own=no tested=no at_once width
-    # With the machine queue's share (FABRIC_TEST_WIDTH), a pool that runs fewer processes at once than it may gives
-    # the rest of its share to the width of those it runs: the pool's places times FABRIC_TEST_WIDTH, divided by the
-    # processes it actually runs at once (the system suite's one process gets the whole share, not one place of it).
-    if [[ -n "${FABRIC_TEST_WIDTH:-}" ]]; then
-        at_once=${#POOL_NAMES[@]}; [[ $at_once -le $2 ]] || at_once=$2; [[ $at_once -ge 1 ]] || at_once=1
-        width=$(($2 * FABRIC_TEST_WIDTH / at_once)); [[ $width -ge $FABRIC_TEST_WIDTH ]] || width=$FABRIC_TEST_WIDTH
-        export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$width"
-    fi
+    local label="$1" index call status=0 own=no tested=no
     pool_run "$label" "$2" "$3" "$4" bundle_start || status=1
-    [[ -z "${FABRIC_TEST_WIDTH:-}" ]] || export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$FABRIC_TEST_WIDTH"
     for index in ${POOL_STARTED[@]+"${POOL_STARTED[@]}"}; do
         call="${POOL_LABELS[$index]}"
         [[ "$call" == "$label" ]] && own=yes
@@ -921,10 +901,8 @@ direct_suite() {
 
 # direct_apply: whether this run's suite calls launch their test processes themselves (see the header): the conditions
 # of `unit`'s bundles, which a `swift test` call needs for a test's own duration or SwiftPM's merged coverage.
-# An admission lane with one reserved place can still launch its prebuilt bundles directly.
 direct_apply() {
-    [[ $COVERAGE -eq 0 && $COST -eq 0 ]] &&
-        [[ "$UNIT_BUNDLE_WIDTH" -gt 1 || ( -n "$PROOF_PROCESS_LIMIT" && $PREBUILT -eq 2 ) ]] && helper_arguments
+    [[ $COVERAGE -eq 0 && $COST -eq 0 && "$UNIT_BUNDLE_WIDTH" -gt 1 ]] && helper_arguments
 }
 
 # suite_word SUITE: prints the word every test of SUITE's pattern has in its ID when the pattern names no target
@@ -1199,13 +1177,6 @@ PLAN=0
 # Tooling held 84% of the serial unit time), so the longest bundle never starts last and the suite ends
 # about when its longest bundle does. An order only: a name that no bundle has is passed over.
 UNIT_LONG_BUNDLES=(FabricSearchTests FabricRuntimeTests FabricSyncTests FabricNotifyTests FabricToolingTests)
-# How many test processes the whole run may have at once (FABRIC_TEST_PROCESSES, set by the machine queue from the
-# job's share of the Mac's test budget, so that processes times FABRIC_TEST_WIDTH stays within it; 2026-11-17: with only
-# the width bounded, one design run still had 16 test processes at once). When set, it is the default of
-# FABRIC_UNIT_BUNDLE_WIDTH (at least 2: a width of 1 makes `unit` one `swift test` call) and of
-# FABRIC_SUITE_PROCESS_WIDTH, and `all` divides it among the suites it runs side by side; a width set by name is kept.
-JOB_PROCESSES="${FABRIC_TEST_PROCESSES:-}"
-[[ -z "$JOB_PROCESSES" || "$JOB_PROCESSES" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_TEST_PROCESSES must be a whole number, at least 1"
 UNIT_BUNDLE_WIDTH="${FABRIC_UNIT_BUNDLE_WIDTH:-4}"
 [[ "$UNIT_BUNDLE_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_UNIT_BUNDLE_WIDTH must be a whole number, at least 1"
 # How many suites of `all` run at once (see the header): every one of them unless FABRIC_SUITE_WIDTH says fewer.
@@ -1214,27 +1185,6 @@ SUITE_WIDTH="${FABRIC_SUITE_WIDTH:-7}"
 # How many test processes of one call of another suite run at once (see the header): one per processor.
 SUITE_PROCESS_WIDTH="${FABRIC_SUITE_PROCESS_WIDTH:-$(sysctl -n hw.ncpu 2>/dev/null || echo 8)}"
 [[ "$SUITE_PROCESS_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_SUITE_PROCESS_WIDTH must be a whole number, at least 1"
-if [[ -n "$JOB_PROCESSES" ]]; then
-    per_suite=$JOB_PROCESSES
-    if [[ "$SUITE" == all ]]; then
-        [[ -n "${FABRIC_SUITE_WIDTH:-}" || $SUITE_WIDTH -le $JOB_PROCESSES ]] || SUITE_WIDTH=$JOB_PROCESSES
-        per_suite=$((JOB_PROCESSES / SUITE_WIDTH)); [[ $per_suite -ge 1 ]] || per_suite=1
-    fi
-    [[ -n "${FABRIC_UNIT_BUNDLE_WIDTH:-}" ]] || UNIT_BUNDLE_WIDTH=$((per_suite < 2 ? 2 : per_suite))
-    [[ -n "${FABRIC_SUITE_PROCESS_WIDTH:-}" ]] || SUITE_PROCESS_WIDTH=$per_suite
-fi
-# Admission reserves places across its selected lanes. The limiter can grant
-# fewer places to this job, and neither explicit width can widen the reservation.
-PROOF_PROCESS_LIMIT="${FABRIC_TEST_PROCESS_LIMIT:-}"
-unset FABRIC_TEST_PROCESS_LIMIT
-if [[ -n "$PROOF_PROCESS_LIMIT" ]]; then
-    [[ "$PROOF_PROCESS_LIMIT" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_TEST_PROCESS_LIMIT must be a whole number, at least 1"
-    if [[ -n "$JOB_PROCESSES" && "$JOB_PROCESSES" -lt "$PROOF_PROCESS_LIMIT" ]]; then
-        PROOF_PROCESS_LIMIT="$JOB_PROCESSES"
-    fi
-    [[ "$UNIT_BUNDLE_WIDTH" -le "$PROOF_PROCESS_LIMIT" ]] || UNIT_BUNDLE_WIDTH="$PROOF_PROCESS_LIMIT"
-    [[ "$SUITE_PROCESS_WIDTH" -le "$PROOF_PROCESS_LIMIT" ]] || SUITE_PROCESS_WIDTH="$PROOF_PROCESS_LIMIT"
-fi
 # The bundles split across several processes, `<Target>:<processes>` (see the header): the interface targets, whose
 # tests are nearly all @MainActor (FabricUITests 174 of 204 files, FabricAppRoleTests 170 of 197, FabricCapabilityTests
 # 55 of 65). FabricAppRoleTests gets more processes than FabricUITests for fewer tests: its composition tests take
@@ -1742,8 +1692,7 @@ STREAMS="$FABRIC_RUN_DIR/streams.tsv"
 WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-300}"
 # The design suite (FabricDesignTests, outside `all`, never gating) renders for minutes inside one test, so
 # its interval is fifteen minutes unless FABRIC_WATCHDOG_SECONDS names one: about twice the longest design test
-# measured (503 s), and half the machine queue's 1800 s limit for a `test`-class job, so a filtered design run that
-# hangs is stopped with its hang report instead of being killed by the queue without one.
+# measured (503 s).
 DESIGN_WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-900}"
 WATCHDOG_GRACE_SECONDS="${FABRIC_WATCHDOG_GRACE_SECONDS:-10}"
 [[ "$WATCHDOG_SECONDS" =~ ^[0-9]+$ && "$WATCHDOG_SECONDS" -ge 1 ]] \
@@ -1857,36 +1806,9 @@ report_run() {
         --work-items "$reports/test-work-items.json" --expected-skips "$SCRIPT_DIR/expected-skips.txt" "${timing[@]}"
 }
 
-# The admission check runs these inventory suites before the rest of their usual suite. Keep their events in the
-# same report and skip them in the remaining processes. Exit 65 tells the check to stop at a failed inventory.
-check_inventory() {
-    local label="$1-inventory" entry pattern
-    local -a entries filters=() skips=()
-    case "$1" in
-        unit) entries=(FabricToolingTests.RunnerSuiteSelectionTests FabricToolingTests.AcceptanceRowRulesTests FabricSyncTests.StatementPlanTests) ;;
-        ui) entries=(FabricAppRoleTests.LaunchPathTests) ;;
-        design) entries=(FabricDesignTests.RenderMatrixTests) ;;
-        *) return 0 ;;
-    esac
-    for entry in "${entries[@]}"; do
-        pattern="${entry%%.*}\\.${entry#*.}(/|\$)"
-        filters+=(--filter "$pattern")
-        skips+=(--skip "$pattern")
-    done
-    swift_test "$label" "${filters[@]}" || return 1
-    for entry in "${entries[@]}"; do
-        grep -qsF "Suite ${entry#*.} passed" "$FABRIC_RUN_DIR/swift-test-$label.log" || {
-            echo "test.sh: $label: ${entry#*.} did not pass" >&2
-            return 1
-        }
-    done
-    EXTRA+=("${skips[@]}")
-}
-
 # 4. Suites, then the report over their event streams (`report` runs no `swift_test` and is judged by its exit
 # statuses).
 OVERALL=0
-INVENTORY_FAILED=0
 case "$SUITE" in
     all) run_suites unit integration interop calls system ui locale || OVERALL=1 ;;
     cost)
@@ -1900,13 +1822,6 @@ case "$SUITE" in
             fi
         done
         COST=0 ;;
-    unit | ui | design)
-        if [[ "$CHECK_INVENTORY_FIRST" == 1 && ${#USER_FILTERS[@]} -eq 0 \
-            && ${#EXTRA[@]} -eq 0 && -z "$DESIGN_SHARD" ]] && ! check_inventory "$SUITE"; then
-            INVENTORY_FAILED=1
-        else
-            suite_timed "$SUITE" || OVERALL=1
-        fi ;;
     *) suite_timed "$SUITE" || OVERALL=1 ;;
 esac
 # --keep-renders: the index of the kept renders (see the header).
@@ -1921,5 +1836,4 @@ case "$SUITE" in
     cost) report_run cost || OVERALL=1 ;;
     *) report_run run || OVERALL=1 ;;
 esac
-[[ $INVENTORY_FAILED -eq 0 ]] || exit 65
 exit $OVERALL

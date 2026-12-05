@@ -1,6 +1,5 @@
 """Release and delivery controls exercised in a temporary repository with fake receipts."""
 
-from datetime import datetime
 import json
 from pathlib import Path
 import shutil
@@ -19,11 +18,9 @@ PLAN = "B45 | - | - | - | keeps the row still\nA8 | - | - | - | quits\n"
 FRAME_PASS = "PASS B45 (rows read in-app at every frame)"
 BASIC_PASS = "PASS A8 (outside driver)"
 GATE = f"""== B45 (FIRST): {{checkout}}/scripts/acceptance.sh --only B45 --instance 9{{reuse}}
-{{build}}  row place 1121-100003-0001 after 0 s
-  - the copy was built from commit {{source}}
+{{build}}  - the copy was built from commit {{source}}
 {FRAME_PASS}
 == A8 (group 1): {{checkout}}/scripts/acceptance.sh --only A8 --instance 9 --no-build
-  row place 1121-100004-0002 after 0 s
 {BASIC_PASS}
 == the gate, one line per row
 B45   PASS     as expected
@@ -48,7 +45,7 @@ class PreviewQualificationTests(unittest.TestCase):
         self.git("add", "source.txt")
         self.b = self.git("commit-tree", self.git("write-tree"), "-p", self.a, "-m", "B")
         self.git("update-ref", "refs/heads/develop", self.b)
-        self.git("update-ref", "refs/heads/green", self.a)
+        self.certify(self.a)
 
         signer = patch.object(qualification, "signed_bundle", side_effect=self.fake_signature)
         signer.start()
@@ -81,34 +78,20 @@ class PreviewQualificationTests(unittest.TestCase):
                 "build_id": (app / "build-id").read_text(),
                 "signing": {"verified": True, "cdhash": "0" * 40}}
 
+    def certify(self, commit):
+        report = self.root / "whole-check.log"
+        report.write_text("fixture whole check passed\n")
+        certificate.certify(self.repo, commit, report)
+
     def qualify(self, commit, app, *, runs=11, summary=11, gate=GATE, gate_commit=None, gate_tree=None,
-                source=None, fresh=True, build_exit=0, build_ended=2):
+                source=None, fresh=True):
         identity = qualification.artifact(self.repo, commit, app)
         logs = Path(tempfile.mkdtemp(dir=self.root))
         checkout = str(self.root / "lead-check")
-        state = logs / "limiter"
-        (state / "jobs" / "done").mkdir(parents=True)
-        clock = datetime(2026, 11, 21, 10).timestamp()
-        build_id = "1121-100001-0000"
         gate_commit = gate_commit or commit
         gate_tree = gate_tree or self.git("rev-parse", f"{gate_commit}^{{tree}}")
-
-        def job(job_id, kind, seconds, **fields):
-            certificate.write_json(state / "jobs" / "done" / f"{job_id}.json", {
-                "id": job_id, "class": kind, "cwd": checkout, "status": "done", "exit": 0,
-                "submitted": clock + seconds, "started": clock + seconds, **fields,
-            })
-
-        job(build_id, "build", 1, exit=build_exit, ended=clock + build_ended,
-            cmd=[f"{checkout}/scripts/bundle.sh", "assemble", "--suite", "gui",
-                 "--output", f"{checkout}/.build/acceptance/bundle"])
-        job("1121-100003-0001", "row", 3, label="acceptance B45 instance 9")
-        job("1121-100004-0002", "row", 4, label="acceptance A8 instance 9")
         for index in range(1, runs + 1):
-            job_id = f"1121-1001{index:02}-{index:04x}"
-            job(job_id, "row", 60 + index, label="acceptance B45 instance 9")
-            (logs / f"repeats-B45-{index}.log").write_text(
-                f"  row place {job_id} after 0 s\n{FRAME_PASS}\n")
+            (logs / f"repeats-B45-{index}.log").write_text(f"{FRAME_PASS}\n")
         repeats = (
             f"at {commit[:10]}, started 10:01:00\n"
             f"ROW B45: {summary} passed, 0 failed, 0 without a result, of 11\n"
@@ -117,7 +100,7 @@ class PreviewQualificationTests(unittest.TestCase):
         session = (f"rows started 10:00:00 at {gate_commit} tree {gate_tree} in {checkout}\n"
                    "rows ended 10:00:05 exit 0\n")
         gate = gate.format(checkout=checkout, reuse="" if fresh else " --no-build",
-                           build=f"  queued build {build_id}\n" if fresh else "", source=source or gate_commit)
+                           build="  built acceptance-bundle in 40 s\n" if fresh else "", source=source or gate_commit)
         build = (
             "PASS bundle.sh verify: codesign --verify --deep --strict\n"
             f"all checks passed\ncommit:  {commit}\n"
@@ -135,17 +118,17 @@ class PreviewQualificationTests(unittest.TestCase):
             path = logs / f"{name}.log"
             path.write_text(contents)
             log_paths.append(path)
-        return qualification.qualify(self.repo, commit, app, *log_paths, state)
+        return qualification.qualify(self.repo, commit, app, *log_paths)
 
-    def advance_green(self):
-        self.git("update-ref", "refs/heads/green", self.b)
+    def certify_b(self):
+        self.certify(self.b)
 
     def assert_older_kept(self):
         self.assertEqual((self.old_delivery / "binary").read_text(), "first build")
         self.assertFalse(self.new_delivery.exists())
 
     def test_pending_build_cannot_displace_qualified_build(self):
-        self.advance_green()
+        self.certify_b()
         with self.assertRaises(FileNotFoundError):
             qualification.copy(self.newer, self.record_b, self.new_delivery, self.repo)
         self.assert_older_kept()
@@ -157,7 +140,7 @@ class PreviewQualificationTests(unittest.TestCase):
         self.assertEqual((self.old_delivery / "binary").read_text(), "first build")
 
     def test_missing_twelfth_run_is_refused_even_with_a_passing_summary(self):
-        self.advance_green()
+        self.certify_b()
         with self.assertRaisesRegex(certificate.Refusal, "eleven individually"):
             self.qualify(self.b, self.newer, runs=10)
         with self.assertRaisesRegex(certificate.Refusal, "eleven additional"):
@@ -171,7 +154,7 @@ class PreviewQualificationTests(unittest.TestCase):
         self.assert_older_kept()
 
     def test_swapped_artifact_is_refused_at_source_and_incoming(self):
-        self.advance_green()
+        self.certify_b()
         certificate.write_json(self.record_b, self.qualify(self.b, self.newer))
         (self.newer / "binary").write_text("different bundle with the same build ID")
         with self.assertRaisesRegex(certificate.Refusal, "differs from the qualification"):
@@ -186,10 +169,6 @@ class PreviewQualificationTests(unittest.TestCase):
         self.assert_older_kept()
 
     def test_certificate_for_another_commit_stops_release_before_checkout(self):
-        self.git("update-ref", "-d", "refs/heads/green")
-        report = self.root / "whole-check.log"
-        report.write_text("fixture whole check passed\n")
-        certificate.certify(self.repo, self.a, report)
         certificate.require(self.repo, self.a)
         fixture_scripts = self.repo / "scripts"
         (fixture_scripts / "preview").mkdir(parents=True)
@@ -206,24 +185,20 @@ class PreviewQualificationTests(unittest.TestCase):
             self.assertFalse((self.repo / ".build" / "preview-source").exists())
         self.assert_older_kept()
 
-    def test_green_takes_precedence_and_allows_its_ancestors(self):
-        report = self.root / "whole-check.log"
-        report.write_text("fixture whole check passed\n")
-        certificate.certify(self.repo, self.b, report)
-        with self.assertRaisesRegex(certificate.Refusal, "outside green"):
-            certificate.require(self.repo, self.b)
-        self.advance_green()
-        self.assertEqual(certificate.require(self.repo, self.a), {"green": self.b})
-        self.assertEqual(certificate.require(self.repo, self.b), {"green": self.b})
+    def test_certificate_allows_only_its_own_commit(self):
+        self.certify_b()
+        self.assertEqual(certificate.require(self.repo, self.b)["commit"], self.b)
+        with self.assertRaisesRegex(certificate.Refusal, "does not certify"):
+            certificate.require(self.repo, self.a)
 
     def test_missing_planned_row_is_refused(self):
-        self.advance_green()
+        self.certify_b()
         with self.assertRaisesRegex(certificate.Refusal, "gate results differ"):
             self.qualify(self.b, self.newer, gate=GATE.replace(BASIC_PASS + "\n", ""))
         self.assert_older_kept()
 
     def test_gate_copy_from_another_commit_or_tree_is_refused(self):
-        self.advance_green()
+        self.certify_b()
         with self.assertRaisesRegex(certificate.Refusal, "commit or tree differ"):
             self.qualify(self.b, self.newer, gate_commit=self.a)
         with self.assertRaisesRegex(certificate.Refusal, "commit or tree differ"):
@@ -238,17 +213,13 @@ class PreviewQualificationTests(unittest.TestCase):
         self.assert_older_kept()
 
     def test_first_row_must_build_successfully_before_any_row_runs(self):
-        self.advance_green()
+        self.certify_b()
         with self.assertRaisesRegex(certificate.Refusal, "first row did not build"):
             self.qualify(self.b, self.newer, fresh=False)
-        with self.assertRaisesRegex(certificate.Refusal, "was not a successful build"):
-            self.qualify(self.b, self.newer, build_exit=1)
-        with self.assertRaisesRegex(certificate.Refusal, "ran out of order"):
-            self.qualify(self.b, self.newer, build_ended=4)
         self.assert_older_kept()
 
     def test_restart_refuses_interrupted_copy_and_partial_payload(self):
-        self.advance_green()
+        self.certify_b()
         certificate.write_json(self.record_b, self.qualify(self.b, self.newer))
 
         def interrupt(_source, destination, **_):

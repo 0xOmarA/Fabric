@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Require the green ref, or an exact manual whole-check certificate until green exists."""
+"""Require an exact manual whole-check certificate for a release commit."""
 
 import argparse
 import hashlib
@@ -87,20 +87,9 @@ def certify(repo, ref, evidence):
 def require(repo, commit):
     if not OBJECT_ID.fullmatch(commit) or revision(repo, commit) != commit:
         raise Refusal("certification requires the full commit ID")
-    green = "refs/heads/green"
-    status = git(repo, "show-ref", "--exists", green, check=False).returncode
-    if status == 0:
-        checkpoint = revision(repo, green)
-        ancestor = git(repo, "merge-base", "--is-ancestor", commit, checkpoint, check=False)
-        if ancestor.returncode != 0:
-            raise Refusal(f"{commit} is outside green ({checkpoint}) or ancestry could not be verified")
-        return {"green": checkpoint}
-    if status != 2:
-        raise Refusal("could not determine whether refs/heads/green exists")
-
     path = certificate_path(repo)
     if not path.is_file():
-        raise Refusal(f"green does not exist and no whole-check certificate exists at {path}")
+        raise Refusal(f"no whole-check certificate exists at {path}")
     certificate = read_json(path)
     if not is_whole_check(certificate, commit, revision(repo, commit, "tree")):
         raise Refusal(f"whole-check certificate does not certify {commit}")

@@ -549,7 +549,7 @@ struct GlassProbeShell {
     /// The facts the shell recorded once its window was visible, where it showed among them.
     let shown: ShellFacts
 
-    /// The run's `FABRIC_WINDOW_SCREEN` (the machine queue sets `builtin`), passed on to the shell
+    /// The run's `FABRIC_WINDOW_SCREEN`, passed on to the shell
     /// (`openConfiguration`), which LaunchServices starts outside this process's environment.
     static var windowScreen: String? {
         ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"]

@@ -110,8 +110,6 @@ J4 | - | - | - | Signposts mark sync processing, transactions, decryption, layou
 K10 | - | - | - | A first click from another app selects a header tab and opens the scope menu
 K1 | - | - | - | No web view; nothing made by Element in the app; every third-party dependency is a large, trusted project
 K2 | - | - | - | Unsafe code only in the approved files
-K3 | - | - | - | The full test run is green in under ten minutes and lint under thirty seconds
-K5 | - | - | - | No flaky test
 K6 | - | - | - | VoiceOver reaches and operates every screen
 K6S | - | - | - | The Settings sidebar names, selects and presses every row through Accessibility
 K6M | - | - | - | VoiceOver reaches and operates the parts of a message

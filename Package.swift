@@ -22,8 +22,7 @@ let strict: [SwiftSetting] = [
 ///   `-gnone` goes to the frontend, where the last debug option wins.
 /// - Six batches per module. The build system hands every module's driver `-j16`, so a module with sixteen or more
 ///   files to recompile is split into sixteen frontend jobs, and every job loads the module's imports and checks the
-///   declarations its files use again, about 1 to 15 billion instructions each in this package. The machine limiter
-///   runs six compile jobs per build at a time, so more batches than six only repeat that work.
+///   declarations its files use again, about 1 to 15 billion instructions each in this package.
 let debugBuildSettings: [SwiftSetting] = [
     .unsafeFlags(["-Xfrontend", "-gnone", "-driver-batch-count", "6"], .when(configuration: .debug))
 ]

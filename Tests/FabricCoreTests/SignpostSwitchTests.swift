@@ -43,7 +43,7 @@ struct SignpostSwitchTests {
     }
 
     /// The facade's shared signposters follow this process's switch, read from its own environment: disabled when the
-    /// run set `off` (the machine queue does), the category's own otherwise.
+    /// run set `off`, the category's own otherwise.
     @Test func sharedSignpostersFollowTheProcessSwitch() {
         // Arrange
         let expected = SignpostSwitch.read(ProcessInfo.processInfo.environment)

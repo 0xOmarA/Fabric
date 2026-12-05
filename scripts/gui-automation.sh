@@ -21,8 +21,8 @@
 # which macOS asks the owner for at the first run; the project is generated, never checked in (*.xcodeproj is
 # ignored by git). Generated files and the scratch data root stay under .tools/xcui/ in the repository.
 #
-# While the run asks for the built-in display (FABRIC_WINDOW_SCREEN=builtin, compared without regard to case; the
-# machine queue sets it), neither mode tests: the script prints a skip line and exits 0 before it assembles a bundle
+# While the run asks for the built-in display (FABRIC_WINDOW_SCREEN=builtin, compared without regard to case),
+# neither mode tests: the script prints a skip line and exits 0 before it assembles a bundle
 # or starts `xcodebuild test`. Starting the tests launches the UI-test runner app before any test's setUp can skip,
 # and that launch may ask for the runner's Accessibility permission or turn on Automation Mode, prompts on the main
 # display; the tests then launch Fabric, activating it, and click and type. --build-only still builds (it launches

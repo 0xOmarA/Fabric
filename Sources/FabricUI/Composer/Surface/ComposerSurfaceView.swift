@@ -1517,7 +1517,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     /// The key state of `window` on screen, or `nil` while it is not on screen. A suite bundle that its run asks never to
-    /// take the focus (`WindowScreenRequest`, which the machine queue and the acceptance runner set) never becomes
+    /// take the focus (`WindowScreenRequest`, which the acceptance runner sets) never becomes
     /// active, so none of its windows ever becomes key; there a window on screen reads as key, so Send works as it does
     /// once a person clicked into the window.
     private static func keyState(of window: NSWindow) -> WindowKeyState? {

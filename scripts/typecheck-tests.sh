@@ -23,7 +23,7 @@
 # completed with every C module map, C include folder and framework folder of its description (see the Python file);
 # --flags-from-library takes those even when a test target's task is kept. The pass prints whose flags it took. A target of 40 files or more is split into parallel batches of the
 # compiler's batch mode (3 below 150 files, 8 from 150); the targets run largest first within a budget of N compiler
-# processes (--slots, default twice FABRIC_BUILD_JOBS, the compilers the machine limiter gives one build job, else 12).
+# processes (--slots, default 12).
 # The whole pass is about 455 processor-seconds (2026-11-13); at a load average of 140 it took 524 s with 6 processes
 # and 351 s with 12, the processes mostly waiting for a core.
 #
@@ -48,9 +48,6 @@
 # they are. --sources TARGET=FOLDER checks every Swift file under FOLDER as the sources of TARGET (with --no-build and
 # no other target unless --only names more); FabricToolingTests' TypecheckToolTests plants breaks that way in a copy
 # of a test target, since the outer `swift test` holds the build folder's lock and a child may run no SwiftPM there.
-#
-# Run it through the machine limiter as class build (`q submit --class build ...`). With the default slots it runs as
-# many compiler processes as two build jobs.
 set -uo pipefail
 
 fail() { echo "typecheck-tests.sh: $*" >&2; exit 2; }
@@ -69,9 +66,7 @@ source "$SCRIPT_DIR/lib/swift-flags.sh"
 SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
 BUILD=1
 ONLY=""
-JOBS="${FABRIC_BUILD_JOBS:-6}"
-[[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || JOBS=6
-SLOTS=$((JOBS * 2))
+SLOTS=12
 SOURCES=()
 FROM_LIBRARY=()
 RECHECK=()

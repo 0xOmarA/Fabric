@@ -11,8 +11,8 @@
 // versions that call AppKit's own first and then check, the menu before it tracks, and once a second it sweeps every
 // window of the process on the main run loop, for what reaches the screen without those calls (the text input bubble
 // of 2026-11-13 did). Visible means ordered in, as AppKit's own `isVisible` answers: a test's stand-in that overrides
-// `isVisible` to say it shows, and never reaches the window server, is not reported. It reads AppKit's frame, not the window server's: the machine
-// queue's injected stopgap library moves only the window server's copy of a top-level window, so a window whose AppKit
+// `isVisible` to say it shows, and never reaches the window server, is not reported. It reads AppKit's frame, not the window server's: an
+// injected window-placing library moves only the window server's copy of a top-level window, so a window whose AppKit
 // frame lies on the external display shows on the built-in one while its menus, popovers, tooltips and child windows,
 // which AppKit places from that frame, open on the external one. Each report goes to `fabric_test_window_off_screen`,
 // which FabricTestScratchTesting defines to fail the test whose call ordered the window (`TestWindows`). With

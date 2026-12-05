@@ -22,7 +22,7 @@ scratch folder and opens each part.
 A scratch checkout of `795dd0509` (`git worktree add --detach`, its `.tools` linked for the vendored binaries), with
 build 6's `GrantWorld` given `make(at:anchor:)`, `MemoryGrantAnchor(value:)` and `rawValue()`, and the test below in
 `Tests/FabricRuntimeTests/AgentAccess/Grants/`, run with
-`swift test --scratch-path .build/b --filter Build6FixtureGenerator` through the limiter. Build 6's background part may
+`swift test --scratch-path .build/b --filter Build6FixtureGenerator`. Build 6's background part may
 own only an initialised store, so the store is first marked initialised as build 6's app does. The join's handler is a
 stand-in that creates the join's intent as build 6's membership handler does for a join with no history to share;
 everything else is build 6's production code (the grant writer, the inbox, its submitter, the importer). The same

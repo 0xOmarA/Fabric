@@ -18,9 +18,9 @@ import Testing
 /// silent audio device), nothing asks for access and nothing reaches the login keychain.
 ///
 /// Not yet run in a check (`.skippedUnderTheScreenRequest`, scripts/expected-skips.txt): on 2026-11-16 neither reached
-/// its checks under the machine queue (the host's wait for the 30 decrypted messages of PN-S40 never ended on a Mac at
-/// load 187, and ES-S5 was cut off with it), so they run only in `scripts/test.sh gui --opt-in` outside the queue until
-/// a run under it passes. The rows that check the same on the real copy are E4 and G1.
+/// its checks (the host's wait for the 30 decrypted messages of PN-S40 never ended on a Mac at
+/// load 187, and ES-S5 was cut off with it), so they run only in `scripts/test.sh gui --opt-in` until
+/// an unattended run passes. The rows that check the same on the real copy are E4 and G1.
 @Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest)
 struct AppWindowGuiTests {
     /// PN-S40 `notificationClickOpensTheEventOfflineOnColdLaunch`: an account signed in and filled through an app-role

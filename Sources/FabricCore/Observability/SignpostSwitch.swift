@@ -6,7 +6,7 @@ internal import Synchronization
 /// `Signposts` makes into `OSSignposter.disabled`; unset or any other value leaves them as they are, so the shipping
 /// app always signposts.
 ///
-/// The machine queue sets `off` for every build, test and lint job. A test run writes a store transaction, a request
+/// Set it to `off` for test runs. A test run writes a store transaction, a request
 /// and a frame application thousands of times a second across its processes, and each interval is two signposts in
 /// the unified log; the system's signpost reader (PerfPowerServicesSignpostReader) holds what it reads in memory and
 /// grew to 21 GB in four hours of test load (2026-11-11). The variable is read once per process (`process`), when the

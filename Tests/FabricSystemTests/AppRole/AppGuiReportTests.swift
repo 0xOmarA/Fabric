@@ -19,7 +19,7 @@ import Testing
 /// the Mac (the windows come on screen and the sealing items go into the login keychain). It is skipped while the run
 /// asks for the built-in display (`.skippedUnderTheScreenRequest`). `app.idleCPU` brings the app forward for its
 /// frontmost phase, floats a window over it and sends it to the Dock, so it runs only when the owner marks by hand that
-/// they are at the Mac (`OwnerAtTheMac`, never in a queue job) and its launch says so (`--perf-owner-present`); without
+/// they are at the Mac (`OwnerAtTheMac`) and its launch says so (`--perf-owner-present`); without
 /// that the bundle refuses the scenario on screen.
 @Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest, .reportRun)
 struct AppGuiReportTests {

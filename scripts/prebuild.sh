@@ -8,7 +8,7 @@
 # scripts/test.sh runs before its build, and refuses when they change a file (the checked-in indexes are stale; the
 # lint's L38 names them). It removes any earlier record before it starts, so a build or an assembly that fails or is
 # stopped leaves no record, and writes it only when the requested work succeeded and the tree is the one it started
-# from. Run it through the machine limiter, as any build.
+# from.
 set -uo pipefail
 
 fail() { echo "prebuild.sh: $*" >&2; exit 1; }

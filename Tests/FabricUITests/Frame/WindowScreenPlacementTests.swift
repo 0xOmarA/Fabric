@@ -19,7 +19,7 @@ struct WindowScreenPlacementTests {
     /// A second external display, to the external one's left.
     static let otherExternal = PlacementScreen(
         frame: CGRect(x: -1920, y: 0, width: 1920, height: 1080), visibleFrame: CGRect(x: -1920, y: 0, width: 1920, height: 1055), isBuiltin: false)
-    /// The environment of a queue job.
+    /// The environment of a run that asks for the built-in display.
     static let asked = ["FABRIC_WINDOW_SCREEN": "builtin"]
 
     /// A placement for `environment` over `screens`.

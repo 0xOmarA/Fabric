@@ -85,9 +85,8 @@ done
 
 [[ -n "${FABRIC_SCRATCH_PATH:-}" && "$ROOT" == "$OWN_ROOT" ]] && SCRATCH_ARGS=(--scratch-path "$FABRIC_SCRATCH_PATH")
 # Checking its own repository with no folder named, the build is the repository's one build folder, `.build/b`
-# instead of SwiftPM's default `.build`: a lint run from a job that does not set FABRIC_SCRATCH_PATH
-# (the hand-in script's, which runs in the test class) otherwise built the whole package a second time from nothing
-# beside the tests' build, 2.2 GB in each of 47 folders on 2026-11-17. Exported, so check-unloggable.sh builds there too.
+# instead of SwiftPM's default `.build`: a lint run that does not set FABRIC_SCRATCH_PATH otherwise built the whole
+# package a second time from nothing beside the tests' build, 2.2 GB in each of 47 folders on 2026-11-17. Exported, so check-unloggable.sh builds there too.
 if [[ ${#SCRATCH_ARGS[@]} -eq 0 && "$ROOT" == "$OWN_ROOT" ]]; then
     export FABRIC_SCRATCH_PATH="$OWN_ROOT/.build/b"
     SCRATCH_ARGS=(--scratch-path "$FABRIC_SCRATCH_PATH")

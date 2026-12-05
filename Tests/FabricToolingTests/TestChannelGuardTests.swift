@@ -96,7 +96,7 @@ struct TestChannelGuardTests {
 
     /// `bundle.sh` writes nothing into the checkout's `BuildIdentity.swift`: the script names the file only to check
     /// it, every `swift build` it runs carries the channel's environment (`env "${BUILD_ENV[@]}"`) and nothing exports
-    /// it, so a build the limiter or a person stops leaves the file on the tests channel (2026-11-15: a stopped
+    /// it, so a build that is stopped leaves the file on the tests channel (2026-11-15: a stopped
     /// FabricPlatformChecks run left it on the release channel, and the next test run compiled as the owner's app).
     @Test func theBundleScriptRewritesNoFileOfTheCheckout() throws {
         // Arrange

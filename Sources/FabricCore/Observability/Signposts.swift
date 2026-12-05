@@ -5,7 +5,7 @@ package import os
 ///
 /// Intervals the user can feel are also emitted on the points-of-interest category, so an Instruments
 /// trace shows them on the timeline next to the frame rate. Owners add names through backbone 10.5.
-/// Under `FABRIC_SIGNPOSTS=off` (`SignpostSwitch`, which the machine queue sets for every test run) every
+/// Under `FABRIC_SIGNPOSTS=off` (`SignpostSwitch`) every
 /// signposter here is `OSSignposter.disabled`, so nothing reaches the unified log.
 ///
 /// ```swift

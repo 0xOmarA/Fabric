@@ -19,7 +19,7 @@ import Testing
 ///
 /// These two read the agent's heap and threads with `heap` and `sample`, which attach to the running agent (and need a
 /// bundle signed `--debuggable`): no check run while the owner works at the Mac may attach to a process, so they run only
-/// in `scripts/test.sh gui --opt-in` started by him outside the machine queue (docs/ACCEPTANCE.md, "Checks that need the
+/// in `scripts/test.sh gui --opt-in` started by the owner (docs/ACCEPTANCE.md, "Checks that need the
 /// owner"; scripts/expected-skips.txt). Every other check of the bundled agent runs in the system step
 /// (`BundledAgentTests`). The bundled agent runs on the system clocks, so the waits are `BundledAgentScenario`'s, on the
 /// process launchd started.

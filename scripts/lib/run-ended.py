@@ -53,8 +53,8 @@ def unended(stream_path):
                 case = (payload.get("_testCase") or {}).get("id") if "Case" in kind else "-"
                 key = (test, payload.get("iteration"), "case" in kind.lower(), case)
                 (starts if kind.endswith("Started") else ends)[key] += 1
-    # The final line counts every function test the run planned, the skipped ones too (2026-11-13: 181 bundles of the
-    # limiter's logs named started plus skipped).
+    # The final line counts every function test the run planned, the skipped ones too (2026-11-13: 181 bundles'
+    # logs named started plus skipped).
     started_functions = {key[0] for key in starts if not key[2]} | skipped
     started_functions = {test for test in started_functions if kinds.get(test, "function") == "function"}
     open_tests, open_suites = set(), set()

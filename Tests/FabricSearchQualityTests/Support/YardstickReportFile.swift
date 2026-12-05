@@ -11,7 +11,7 @@ import Foundation
 /// ```
 ///
 /// The command: `FABRIC_SEARCH_YARDSTICK_REPORT=<file> scripts/test-target.sh FabricSearchQualityTests --scratch-path
-/// .build/b -- --filter <the suite that measures the engine>`, through the limiter.
+/// .build/b -- --filter <the suite that measures the engine>`.
 enum YardstickReportFile {
     /// Prints `run`'s summary and writes its report when asked.
     static func write(_ run: YardstickRun, title: String) throws {

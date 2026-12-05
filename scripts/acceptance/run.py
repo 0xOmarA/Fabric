@@ -419,8 +419,7 @@ def permission_command(args: argparse.Namespace, ask: bool) -> int:
         with kit.NotificationLock():
             t = None
             try:
-                t = kit.Row(instance, "PERMISSION", kit.NOTIFYING, {kit.NOTIFYING: kit.NOTIFY_BUNDLE}, hidden=True,
-                            place=False)
+                t = kit.Row(instance, "PERMISSION", kit.NOTIFYING, {kit.NOTIFYING: kit.NOTIFY_BUNDLE}, hidden=True)
                 permission = t.notification_permission()
                 step = kit.permission_step(permission)
                 if step == "ask" and ask:
@@ -504,7 +503,7 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--prepare-notification-identity", action="store_true")
     parser.add_argument("--may-come-forward", action="store_true")
     args = parser.parse_args(argv)
-    # The machine limiter ends a job with SIGTERM at its time limit and on cancel: clean up as on Ctrl-C.
+    # SIGTERM and SIGHUP clean up as Ctrl-C does.
     kit.install_stop_signals()
     if args.may_come_forward:
         kit.MAY_COME_FORWARD = True

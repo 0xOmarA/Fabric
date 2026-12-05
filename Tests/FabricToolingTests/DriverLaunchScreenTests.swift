@@ -49,7 +49,7 @@ struct DriverLaunchScreenTests {
 
     /// Sources the library and runs `driver_launch` on a bundle and a channel, with `folder` first on `PATH` and the
     /// run's `FABRIC_WINDOW_SCREEN` set to `screen` (unset when nil, whatever this process's environment says) and no
-    /// `FABRIC_SIGNPOSTS` (the machine queue sets it; `LaunchForwardingScriptTests` covers it).
+    /// `FABRIC_SIGNPOSTS` (`LaunchForwardingScriptTests` covers it).
     private static func launch(_ folder: URL, screen: String?) async throws -> ProcessResult {
         let library = Tooling.script("lib/platform-driver.sh").path(percentEncoded: false)
         var base = ProcessInfo.processInfo.environment

@@ -83,8 +83,7 @@ struct RunnerHangGuardTests {
     }
 
     /// Without an injected interval the watchdog waits five minutes for a test to end, and fifteen minutes in the
-    /// design suite, whose renders take minutes inside one test: under the machine queue's 1800 s limit for a filtered
-    /// run, so a hung design run gets its hang report.
+    /// design suite, whose renders take minutes inside one test, so a hung design run gets its hang report.
     @Test(arguments: [DefaultInterval(suite: "unit", seconds: 300), DefaultInterval(suite: "design", seconds: 900)])
     func watchdogIntervalDefaultsToFiveMinutesAndFifteenMinutesForDesign(expected: DefaultInterval) async throws {
         // Arrange

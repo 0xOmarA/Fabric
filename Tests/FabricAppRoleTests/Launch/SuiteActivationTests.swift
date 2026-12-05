@@ -8,8 +8,8 @@ import FabricTestTime
 import Foundation
 import Testing
 
-/// A test copy whose run asks for the built-in display (`FABRIC_WINDOW_SCREEN=builtin`, which the acceptance runner and
-/// the machine queue set) never activates itself or bounces its Dock tile to show a destination, so it never takes the
+/// A test copy whose run asks for the built-in display (`FABRIC_WINDOW_SCREEN=builtin`, which the acceptance runner
+/// sets) never activates itself or bounces its Dock tile to show a destination, so it never takes the
 /// person's keyboard, menu bar or Dock; the shipping app activates whatever its environment says.
 @MainActor
 @Suite(.scratchDirectory)

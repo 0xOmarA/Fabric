@@ -431,9 +431,8 @@ struct LintRobustnessTests {
         #expect(calls.first?.hasSuffix(" --scratch-path \(scratchPath)") == true)
     }
 
-    /// With no `FABRIC_SCRATCH_PATH` (the hand-in script's lint runs in a test-class job, which the limiter gives none),
-    /// lint on its own repository builds in the repository's one build folder, `.build/b`, never in SwiftPM's default
-    /// `.build`: 47 folders held such a second build of 2.2 GB each on 2026-11-17.
+    /// With no `FABRIC_SCRATCH_PATH`, lint on its own repository builds in the repository's one build folder,
+    /// `.build/b`, never in SwiftPM's default `.build`: 47 folders held such a second build of 2.2 GB each on 2026-11-17.
     @Test func lintBuildsInTheRepositorysBuildFolderWhenNoneIsNamed() async throws {
         // Arrange
         let repository = try Tooling.copyToScratch(Tooling.lintFixtures.appending(path: "L6/bad", directoryHint: .isDirectory))

@@ -99,7 +99,7 @@ struct RunnerMemoryGuardTests {
         #expect(!small.output.contains("memory guard"), "\(small.output)")
     }
 
-    /// Starts the script as the limiter starts a job, in a session of its own, sends that session TERM once the
+    /// Starts the script in a session of its own, sends that session TERM once the
     /// planted test says it is waiting, and reads the output to its end: the stopper holds it until the test process
     /// it started has ended, so the end of the output is the end of the cancel. Prints whether the test said so.
     static let cancelDriver = """

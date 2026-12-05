@@ -3,10 +3,10 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// A stopped `scripts/test-target.sh` run (the machine limiter cancelling or timing out the job: SIGTERM to the job's
-/// process group) ends its test process before it deletes the run folder, and leaves nothing running. On 2026-11-15 a
-/// cancelled run's test process, which `scripts/lib/stall-stop.py` starts in a session of its own, went on alone after
-/// the script had deleted its temporary folder: every store it held failed, a retry line repeated past the log guard's
+/// A stopped `scripts/test-target.sh` run (a cancel or a timeout: SIGTERM to the run's process group) ends its test
+/// process before it deletes the run folder, and leaves nothing running. On 2026-11-15 a cancelled run's test process,
+/// which `scripts/lib/stall-stop.py` starts in a session of its own, went on alone after the script had deleted its
+/// temporary folder: every store it held failed, a retry line repeated past the log guard's
 /// limit, and the guard's report to the closed standard error aborted it with a crash report.
 ///
 /// The run is the real script and stopper in a throwaway repository, with stand-ins for `swift`, `xcrun` and the
@@ -44,7 +44,7 @@ struct RunnerStopTests {
 
         """
 
-    /// Starts the run, stops it as the limiter does, and prints `key=value` lines: `helper` (the stand-in started),
+    /// Starts the run, stops it with SIGTERM to its process group, and prints `key=value` lines: `helper` (the stand-in started),
     /// `stopped` (it got the SIGTERM), `runnerWaited` (the script was still running while its test process stopped),
     /// `whenStopped` (at that moment: the script's status, whether the stopper and the helper ran, the term file's age),
     /// `folder` (what the helper saw of its TMPDIR as it ended), `status` (the script's exit), `helperLeft` (the helper

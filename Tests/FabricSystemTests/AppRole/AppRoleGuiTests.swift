@@ -11,7 +11,7 @@ import Foundation
 import Testing
 
 /// The app role of the real bundle that needs the owner at the Mac (ES 4.3 gui checks; ES-S1, C100): they run only in
-/// `scripts/test.sh gui --opt-in` started by him outside the machine queue, and are listed in docs/ACCEPTANCE.md
+/// `scripts/test.sh gui --opt-in` started by the owner, and are listed in docs/ACCEPTANCE.md
 /// ("Checks that need the owner") and scripts/expected-skips.txt. ES-S1 needs a person in the system browser sheet: it
 /// prints what to do and waits for the account. The foreground check explicitly opens an isolated ordinary GUI
 /// and reads WindowServer’s frontmost window after it draws. Automated duplicate launches only signal the running test copy.

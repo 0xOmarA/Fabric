@@ -28,7 +28,7 @@ enum GuiSuite {
     }
 
     /// Whether the run leaves the suite free to take the screen: false while it asks for the built-in display
-    /// (`FABRIC_WINDOW_SCREEN=builtin`, which the machine queue sets while the owner works at the Mac).
+    /// (`FABRIC_WINDOW_SCREEN=builtin`, set while the owner works at the Mac).
     static var mayTakeTheScreen: Bool {
         WindowScreenRequest.allowsActivation(ProcessInfo.processInfo.environment)
     }
@@ -49,9 +49,9 @@ enum GuiSuite {
 
 extension Trait where Self == ConditionTrait {
     /// The trait of the bundle checks that need the owner at the Mac: skipped while the run asks for the built-in display
-    /// (`GuiSuite.mayTakeTheScreen`), which the machine queue always does. They take the person's focus (a second launch
+    /// (`GuiSuite.mayTakeTheScreen`). They take the person's focus (a second launch
     /// activates the first instance), need a person (the system browser sheet of a sign-in) or attach to a process
-    /// (`heap`, `sample`), so they run only when he starts `scripts/test.sh gui --opt-in` at the Mac outside the queue;
+    /// (`heap`, `sample`), so they run only when the owner starts `scripts/test.sh gui --opt-in` at the Mac;
     /// each is named in scripts/expected-skips.txt and docs/ACCEPTANCE.md ("Checks that need the owner"). Every other
     /// bundle check runs in the system or gui step (`FocusSourceTests`, FabricToolingTests).
     static var skippedUnderTheScreenRequest: Self {

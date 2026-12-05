@@ -17,8 +17,7 @@
 #   `.scroll(byDeltaX:`, `XCUICoordinate`, `.typeKey(`, `.typeText(`) in Swift code anywhere, and an XCUI launch or
 #   activation (`.launch()`, `.activate()`) in Tests/XCUI/, outside the functions of a class of Tests/XCUI/ whose
 #   `setUp` throws `XCTSkip` while `FABRIC_WINDOW_SCREEN` is `builtin` before anything in it launches: they are real
-#   pointer and key events, and a launch activates the app, so the machine queue, which sets the request, never runs
-#   them;
+#   pointer and key events, and a launch activates the app, so a run that sets the request never runs them;
 # - a LaunchServices open that brings the app forward: `"/usr/bin/open"` in Swift whose argument list (up to its first
 #   `]`) lacks `"-g"`; a shell command that runs `open` without `-g`, at the start of a line or after `&&`, `||`, `;`,
 #   `|`, `(`, `$(`, `then`, `do` or `else`; in Python, an argument list that starts with `"open"` or

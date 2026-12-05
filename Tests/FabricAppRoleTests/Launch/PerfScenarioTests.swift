@@ -122,7 +122,7 @@ struct PerfScenarioTests {
     }
 
     /// The idle scenario activates the app for its frontmost phase only on screen and only when the run does not ask
-    /// for the built-in display: a run of the machine queue never takes the focus of someone at the Mac.
+    /// for the built-in display: such a run never takes the focus of someone at the Mac.
     @Test func idleActivatesTheAppOnlyOnScreenAndOnlyWithoutTheBuiltInRequest() {
         // Arrange
         let cases = [(true, false), (true, true), (false, false), (false, true)]

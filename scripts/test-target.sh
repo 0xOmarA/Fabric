@@ -44,8 +44,7 @@
 # stopper and fails its bundle with "test process ended by the memory guard at N GB (resident R GB) while <tests> ran"
 # (scripts/lib/stall-stop.py says how the footprint is read; compressed memory counts).
 #
-# It is not a suite run: no run report, no history. Run it through the machine limiter, whose timeout
-# ends a run that hangs. Each bundle writes its event stream into the run folder, so the in-process stall watch
+# It is not a suite run: no run report, no history. Each bundle writes its event stream into the run folder, so the in-process stall watch
 # (FabricTestScratchTesting's `StallWatch`) follows it and, once no test ended for FABRIC_STALL_STACK_SECONDS (240
 # unless set), writes the main thread's stack and the tests started and not ended into the output. A target whose tests start FabricHost or servers (integration, interop, system, design,
 # capability) runs through scripts/test.sh, and the suites a brief names and lint always do.
@@ -107,22 +106,6 @@ RUNTIME_EXECUTABLES=(
 )
 
 cd "$REPO_ROOT" || fail "cannot enter $REPO_ROOT"
-# swiftpm COMMAND...: runs a `swift build` command without the variables that differ from one job of the machine
-# limiter to the next. SwiftPM keeps the evaluated Package.swift in a cache whose key holds the whole environment, so
-# the job's own id (TESTQ_JOB, read only by test processes) and the limiter's compiler count (FABRIC_BUILD_JOBS, which
-# the limiter's `swift` launcher turns into `--jobs N`; it is passed here as that option instead) made every job compile
-# and run the manifest again, about a second before the build starts. The test processes still get both variables.
-swiftpm() {
-    (
-        unset TESTQ_JOB
-        if [[ -n "${FABRIC_BUILD_JOBS:-}" && "$1 $2" == "swift build" ]]; then
-            jobs="$FABRIC_BUILD_JOBS"
-            unset FABRIC_BUILD_JOBS
-            exec "$1" "$2" --jobs "$jobs" "${@:3}"
-        fi
-        exec "$@"
-    )
-}
 # The folder of the products: SwiftPM points `<build folder>/<configuration>` at it on every build. The link is taken
 # only when the last build of this run wrote it (its own time is not older than that build's start), so a link left by
 # another build system or an older layout is never read; otherwise `swift build --show-bin-path` names the folder, as
@@ -133,12 +116,12 @@ LINK="$BUILD_FOLDER/${CONFIGURATION[1]:-debug}"
 last_build_start=0
 for target in "${TARGETS[@]}"; do
     last_build_start="$(date +%s)"
-    swiftpm swift build --target "$target" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --target $target failed"
+    swift build --target "$target" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --target $target failed"
     for entry in "${RUNTIME_EXECUTABLES[@]}"; do
         [[ "${entry%%:*}" == "$target" ]] || continue
         for product in ${entry#*:}; do
             last_build_start="$(date +%s)"
-            swiftpm swift build --product "$product" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --product $product failed"
+            swift build --product "$product" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --product $product failed"
         done
     done
 done
@@ -146,18 +129,20 @@ done
 if [[ -L "$LINK" && "$(stat -f %m "$LINK")" -ge "$last_build_start" ]] && BIN_PATH="$(cd -P "$LINK" 2>/dev/null && pwd -P)"; then
     :
 else
-    BIN_PATH="$(swiftpm swift build ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} --show-bin-path)" || fail "swift build --show-bin-path failed"
+    BIN_PATH="$(swift build ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} --show-bin-path)" || fail "swift build --show-bin-path failed"
 fi
 
 HELPER="${FABRIC_TESTING_HELPER:-$(dirname "$(xcrun --find swift)")/../libexec/swift/pm/swiftpm-testing-helper}"
 [[ -x "$HELPER" ]] || fail "no swiftpm-testing-helper at $HELPER"
-PLATFORM="$(xcrun --show-sdk-platform-path)" && SDK="$(xcrun --show-sdk-path)" || fail "xcrun names no macOS platform"
+# The selected developer directory's macOS SDK, never an inherited or default Command Line Tools one (as scripts/test.sh).
+SDK="$(env -u SDKROOT xcrun --sdk macosx --show-sdk-path 2>/dev/null)" && [[ -d "$SDK" ]] \
+    && PLATFORM="$(xcrun --sdk "$SDK" --show-sdk-platform-path)" || fail "xcrun names no macOS platform"
 
 mkdir -p "$REPO_ROOT/.build/test-tmp" || fail "cannot create .build/test-tmp"
 RUN_TMP="$(mktemp -d "$REPO_ROOT/.build/test-tmp/target-XXXXXXXX")" || fail "cannot create a run folder in .build/test-tmp"
 # On exit: the bundle checks' agent jobs a stopped test left loaded (scripts/lib/gui-bundle.sh), then the folder.
 trap 'declare -F gui_bundle_jobs_sweep >/dev/null && gui_bundle_jobs_sweep "$RUN_TMP"; rm -rf "$RUN_TMP"' EXIT
-# A stop sent to this run's process group (the machine limiter cancelling or timing out the job) reaches stall-stop.py
+# A stop sent to this run's process group (a cancel or a timeout) reaches stall-stop.py
 # too, which passes it on to the test process's own session and returns once that process ended. Bash runs a trap only
 # after its foreground command returns, so with these the run folder above is deleted after the test process ended,
 # never under it; without them bash would end at once, and on 2026-11-15 a cancelled run's test process went on alone

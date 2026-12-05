@@ -2,7 +2,6 @@
 """Qualify a certified release using window rows on a fresh test copy of its source."""
 
 import argparse
-from datetime import datetime
 import hashlib
 import json
 import os
@@ -21,9 +20,7 @@ from certificate import OBJECT_ID, Refusal, is_whole_check, read_json, require, 
 ROW = r"[A-Z][0-9A-Z]*"
 PASS = re.compile(rf"PASS ({ROW}) \(.+\)")
 SUMMARY = re.compile(rf"ROW ({ROW}): (\d+) passed, (\d+) failed, (\d+) without a result, of (\d+)(?:\|.*)?")
-JOB_ID = r"\d{4}-\d{6}-[0-9a-f]{4}"
-BUILD_JOB = re.compile(rf"^  queued build ({JOB_ID})$", re.MULTILINE)
-ROW_JOB = re.compile(rf"^  row place ({JOB_ID}) after \d+ s$", re.MULTILINE)
+BUILT = re.compile(r"^  built acceptance-bundle in \d+ s$", re.MULTILINE)
 TIME = r"\d\d:\d\d:\d\d"
 GATE_TABLE = "== the gate, one line per row"
 BUILD_RECEIPT = "FABRIC BUILD ARTIFACT "
@@ -146,66 +143,30 @@ def gate_rows(gate, plan):
     return body, results
 
 
-def seconds(clock):
-    hour, minute, second = map(int, clock.split(":"))
-    if hour >= 24 or minute >= 60 or second >= 60:
-        raise Refusal(f"invalid gate time {clock}")
-    return hour * 3600 + minute * 60 + second
-
-
-def within(timestamp, start, end):
-    clock = datetime.fromtimestamp(timestamp).strftime("%H:%M:%S")
-    return (seconds(clock) - seconds(start)) % 86400 <= (seconds(end) - seconds(start)) % 86400
-
-
-def completed_job(state, job_id, kind, checkout):
-    path = state / "jobs" / "done" / f"{job_id}.json"
-    if not path.is_file():
-        path = state / "jobs" / f"{job_id}.json"
-    job = read_json(path)
-    if (job["id"], job["class"], job["cwd"], job["status"], job["exit"]) != (
-        job_id, kind, checkout, "done", 0
-    ):
-        raise Refusal(f"limiter job {job_id} was not a successful {kind} in {checkout}")
-    return job
-
-
-def row_job(log, row, instance, state, checkout, last_started, start, end):
-    jobs = ROW_JOB.findall(log)
-    if len(jobs) != 1:
-        raise Refusal(f"{row} has no unique limiter row place")
-    job = completed_job(state, jobs[0], "row", checkout)
-    if (not job["label"].endswith(f"acceptance {row} instance {instance}")
-            or not 0 < job["started"] - last_started < 86400 or not within(job["started"], start, end)):
-        raise Refusal(f"{row} row job {jobs[0]} is outside its gate or ran out of order")
-    return jobs[0], job["started"]
-
-
 def check_reported_source(log, row, commit):
     for source in re.findall(r"(?m)^  - the copy was built from ([^\n]+)$", log):
         if source.partition(";")[0] != f"commit {commit}":
             raise Refusal(f"{row} reports a test copy from a different or unknown source: {source}")
 
 
-def gate_copy(repo, identity, session, body, planned, state):
+def gate_copy(repo, identity, session, body, planned):
     lines = session.splitlines()
     started = re.fullmatch(rf"rows started ({TIME}) at ([0-9a-f]{{7,64}})(?: tree ([0-9a-f]{{40,64}}))? in (/.+)",
                            lines[0]) if lines else None
     ended = re.fullmatch(rf"rows ended ({TIME}) exit 0", lines[1]) if len(lines) >= 2 else None
     if not started or not ended:
         raise Refusal("gate session lacks a checkout and successful exit")
-    start, ref, reported_tree, checkout = started.groups()
+    _, ref, reported_tree, checkout = started.groups()
     commit = revision(repo, ref)
     tree = revision(repo, commit, "tree")
     if commit != identity["commit"] or tree != identity["tree"] or reported_tree not in (None, tree):
         raise Refusal("gate test copy and release commit or tree differ")
 
-    # The runner waits for the build and refreshes the instance copy before taking a row place.
-    # All later calls must reuse the same checkout and instance without building again.
+    # The first call builds the test copy; all later calls reuse the same checkout and instance without building again.
     sections = re.split(r"(?m)^== ", body)
     if sections[0].strip() or len(sections) != len(planned) + 1:
         raise Refusal("gate log does not show each planned runner call")
-    jobs = []
+    instance = None
     for (row, description), section in zip(planned.items(), sections[1:]):
         header, _, output = section.partition("\n")
         label, _, command = header.partition(": ")
@@ -221,33 +182,18 @@ def gate_copy(repo, identity, session, body, planned, state):
             and argv[4].isdigit() and set(argv[5:]) <= {"--no-build", "--keep"}
         ):
             raise Refusal(f"gate runner call differs from the plan or checkout for {row}")
-        builds = BUILD_JOB.findall(output)
+        builds = BUILT.findall(output)
         passes = [line for line in output.splitlines() if line.startswith("PASS ")]
         if len(passes) != 1 or pass_row(passes[0]) != row:
             raise Refusal(f"gate results differ from the runner call for {row}")
-        if not jobs:
+        if instance is None:
             if "--no-build" in argv or len(builds) != 1:
                 raise Refusal("the gate's first row did not build a fresh test copy")
-            instance, build_id = argv[4], builds[0]
-            build = completed_job(state, build_id, "build", checkout)
-            command = build["cmd"]
-            if (
-                command[:4] != [f"{checkout}/scripts/bundle.sh", "assemble", "--suite", "gui"]
-                or command[-2:] != ["--output", f"{checkout}/.build/acceptance/bundle"]
-                or not 0 < build["ended"] - build["submitted"] < 86400
-                or not within(build["submitted"], start, ended[1])
-                or not within(build["ended"], start, ended[1])
-                or not re.search(rf"queued build {build_id}\n.*?^  row place ", output, re.DOTALL | re.MULTILINE)
-            ):
-                raise Refusal("the first row did not record a successful fresh GUI test build before running")
-            last_started = build["ended"]
+            instance = argv[4]
         elif builds or "--no-build" not in argv or argv[4] != instance:
             raise Refusal(f"{row} did not reuse the first row's test copy")
         check_reported_source(output, row, commit)
-        row_id, last_started = row_job(output, row, instance, state, checkout, last_started, start, ended[1])
-        jobs.append(row_id)
-    return {"commit": commit, "tree": tree, "checkout": checkout, "instance": instance,
-            "build_job": build_id, "gate_jobs": jobs}, last_started
+    return {"commit": commit, "tree": tree, "checkout": checkout, "instance": instance}
 
 
 def repeat_summaries(repeats, commit, results):
@@ -269,28 +215,25 @@ def repeat_summaries(repeats, commit, results):
     missing = sorted(required - set(passed))
     if missing:
         raise Refusal(f"missing repeat summaries for {', '.join(missing)}")
-    return passed, started[2], ended[1]
+    return passed
 
 
-def repeat_runs(summary_path, rows, state, test_copy, last_started, start, end):
-    runs, jobs = {}, {}
+def repeat_runs(summary_path, rows, test_copy):
+    runs = {}
     for row in rows:
-        runs[row], jobs[row] = [], []
+        runs[row] = []
         for index in range(1, REPEATS + 1):
             path = summary_path.with_name(f"{summary_path.stem}-{row}-{index}.log")
             if not path.is_file():
                 raise Refusal(f"{row} lacks eleven individually recorded repeat passes ({path.name} is missing)")
             log = path.read_bytes().decode()
             results = [line for line in log.splitlines() if line.startswith("PASS ")]
-            if (BUILD_JOB.search(log) or len(results) != 1 or pass_row(results[0]) != row
+            if (BUILT.search(log) or len(results) != 1 or pass_row(results[0]) != row
                     or re.search(r"^(?:FAIL |SKIP |NOT RUN |[1-9]\d* surprise\(s\))", log, re.MULTILINE)):
                 raise Refusal(f"invalid repeat result in {path}")
             check_reported_source(log, row, test_copy["commit"])
-            row_id, last_started = row_job(log, row, test_copy["instance"], state, test_copy["checkout"],
-                                          last_started, start, end)
-            jobs[row].append(row_id)
             runs[row].append(results[0])
-    return runs, jobs
+    return runs
 
 
 def check_rows(plan, rows, runs, repeated):
@@ -327,8 +270,7 @@ def split_receipt(log, prefix):
     return "".join(lines), json.loads(line[len(prefix):])
 
 
-def qualify(repo, commit, app, plan, gate_log, gate_session, repeat_log, build_log, limiter_state,
-            *, legacy_build_log=False):
+def qualify(repo, commit, app, plan, gate_log, gate_session, repeat_log, build_log, *, legacy_build_log=False):
     plan = plan.read_bytes().decode()
     gate = gate_log.read_bytes().decode()
     session = gate_session.read_bytes().decode()
@@ -338,11 +280,10 @@ def qualify(repo, commit, app, plan, gate_log, gate_session, repeat_log, build_l
     planned = plan_rows(plan)
     body, results = gate_rows(gate, planned)
     identity = artifact(repo, commit, app)
-    test_copy, last_started = gate_copy(repo, identity, session, body, planned, limiter_state)
-    repeated, start, end = repeat_summaries(repeats, commit, results)
-    runs, jobs = repeat_runs(repeat_log, repeated, limiter_state, test_copy, last_started, start, end)
+    test_copy = gate_copy(repo, identity, session, body, planned)
+    repeated = repeat_summaries(repeats, commit, results)
+    runs = repeat_runs(repeat_log, repeated, test_copy)
     check_rows(planned, results, runs, repeated)
-    test_copy["repeat_jobs"] = jobs
 
     expected_build = {
         f"commit:  {commit}",
@@ -358,8 +299,7 @@ def qualify(repo, commit, app, plan, gate_log, gate_session, repeat_log, build_l
         raise Refusal("build log lacks a matching receipt for the signed release artifact")
     certificate = require(repo, commit)
     frame_rows = [pass_row(line) for line in results if FRAME_PROOF in line]
-    print(f"Release and test copy share {commit} (tree {identity['tree']}). "
-          f"Test copy build job: {test_copy['build_job']}.", flush=True)
+    print(f"Release and test copy share {commit} (tree {identity['tree']}).", flush=True)
     print(f"Window rows: {len(results)}/{len(planned)} passed. "
           f"Eleven additional passes each for {len(repeated)} rows. "
           f"At every frame: {', '.join(frame_rows) or 'none'}.", flush=True)
@@ -386,18 +326,9 @@ def verify(app, record_path, repo=None):
     test_copy = record["test_copy"]
     if any(test_copy.get(field) != identity[field] for field in ("commit", "tree")):
         raise Refusal("gate test copy and release commit or tree differ")
-    gate_jobs, repeat_jobs = test_copy["gate_jobs"], test_copy["repeat_jobs"]
-    if (not Path(test_copy["checkout"]).is_absolute() or not test_copy["instance"].isdigit()
-            or not isinstance(gate_jobs, list) or len(gate_jobs) != len(record["rows"])
-            or set(repeat_jobs) != set(record["repeated"])
-            or any(not isinstance(jobs, list) or len(jobs) != REPEATS for jobs in repeat_jobs.values())):
+    if not Path(test_copy["checkout"]).is_absolute() or not test_copy["instance"].isdigit():
         raise Refusal("incomplete test copy evidence")
-    jobs = [test_copy["build_job"], *gate_jobs, *(job for row in repeat_jobs.values() for job in row)]
-    if len(set(jobs)) != len(jobs) or any(not re.fullmatch(JOB_ID, job) for job in jobs):
-        raise Refusal("missing or repeated test copy job IDs")
-    certificate = record["whole_check"]
-    green = isinstance(certificate, dict) and set(certificate) == {"green"} and OBJECT_ID.fullmatch(certificate["green"])
-    if not green and not is_whole_check(certificate, identity["commit"], identity["tree"]):
+    if not is_whole_check(record["whole_check"], identity["commit"], identity["tree"]):
         raise Refusal("record lacks whole-check certification for its commit and tree")
     logs = record["logs"]
     if set(logs) != {"build", "gate", "gate_session", "repeats"} or any(
@@ -465,8 +396,6 @@ def main():
         if name == "qualify":
             for option in ("plan", "gate-log", "gate-session", "repeat-log", "build-log"):
                 command.add_argument(f"--{option}", type=Path, required=True)
-            command.add_argument("--limiter-state", type=Path,
-                                 help="archived limiter job records (default: REPO/.tools/testq/state)")
             command.add_argument("--legacy-build-log", action="store_true",
                                  help="allow a pre-receipt release log with a matching signed build ID")
     args = parser.parse_args()
@@ -483,9 +412,8 @@ def main():
                 require(args.repo, commit)
                 print(BUILD_RECEIPT + json.dumps(artifact(args.repo, commit, args.app), sort_keys=True))
             else:
-                state = args.limiter_state or args.repo / ".tools/testq/state"
                 record = qualify(args.repo, commit, args.app, args.plan, args.gate_log, args.gate_session,
-                                 args.repeat_log, args.build_log, state, legacy_build_log=args.legacy_build_log)
+                                 args.repeat_log, args.build_log, legacy_build_log=args.legacy_build_log)
                 write_json(args.record, record)
                 print(f"Qualified {commit}: {args.record}")
     except (OSError, ValueError, subprocess.CalledProcessError, AttributeError, KeyError, TypeError) as error:

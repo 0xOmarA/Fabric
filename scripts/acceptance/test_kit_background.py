@@ -401,7 +401,6 @@ class DefaultStandIn(Scratch):
         row.keychain_run = "acceptance-7-check"
         row.instance = types.SimpleNamespace(label="app.fabric.acceptance.7.agent", launchd=None)
         row.driver = None
-        row.place = object()
         row.background = object()
         row.frames = "timer"
         row.hidden = True

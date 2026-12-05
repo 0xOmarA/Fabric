@@ -387,7 +387,7 @@ package final class PerfScenarioDriver {
     }
 
     /// Whether the idle scenario activates the app for its frontmost phase: only on screen, and only when the run does
-    /// not ask for the built-in display (a run of the machine queue, beside someone at the Mac, never takes their focus).
+    /// not ask for the built-in display (a run beside someone at the Mac never takes their focus).
     package static func activatesForIdle(onScreen: Bool, runAsksForBuiltin: Bool) -> Bool {
         onScreen && !runAsksForBuiltin
     }

@@ -55,13 +55,11 @@ class SuiteLaunchArgumentsTests(unittest.TestCase):
         row.keychain_run = "acceptance-7-check"
         row.instance = types.SimpleNamespace(label="app.fabric.acceptance.7.agent", launchd=None)
         row.driver = None
-        row.place = object()
         row.background = object()
         row.frames = "timer"
         row.hidden = True
         row.bundle = self.base / "Fabric.app"
         row.folder = self.base
-        row.uses_place = False
         return row
 
     def caught(self, call) -> List[str]:

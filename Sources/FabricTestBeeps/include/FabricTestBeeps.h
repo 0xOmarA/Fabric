@@ -12,7 +12,7 @@
 // compares one word of each debug-level line with AppKit's beep format; it finds which word holds a line's format by
 // logging a line of its own as it installs, and listens only once it found it (`fabric_test_beeps_listening`). Each beep recorded goes to `fabric_test_appkit_beep`, which
 // FabricTestScratchTesting defines to fail the test that made it unless the test expected it (`AppKitBeeps.expecting`).
-// Nothing here depends on the machine queue's injected stopgap library, so a test beeps nowhere on a server without one.
+// Nothing here depends on an injected library, so a test beeps nowhere on a server without one.
 #ifndef FABRIC_TEST_BEEPS_H
 #define FABRIC_TEST_BEEPS_H
 

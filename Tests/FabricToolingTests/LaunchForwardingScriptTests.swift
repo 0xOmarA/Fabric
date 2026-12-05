@@ -11,8 +11,7 @@ struct LaunchForwardingScriptTests {
     /// The settings of a quiet run on the built-in display.
     private static let quietRun = ["FABRIC_SIGNPOSTS": "off", "FABRIC_WINDOW_SCREEN": "builtin"]
 
-    /// This test process's environment without either setting, so a test of an unset run does not inherit the
-    /// machine queue's.
+    /// This test process's environment without either setting, so a test of an unset run does not inherit the caller's.
     private static var bareBase: [String: String] {
         ProcessInfo.processInfo.environment.filter { !quietRun.keys.contains($0.key) }
     }

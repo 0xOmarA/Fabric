@@ -3,7 +3,7 @@
 
 A child process plays the runner: it takes an instance under a root of the test's own, with a number above every real
 instance (so its label is no real run's), loads a `/bin/sleep` job under that instance's label as a row's agent would
-be, and waits. The test ends it as the machine limiter or a crash would, and asks launchd whether the label is still
+be, and waits. The test ends it as a SIGTERM or a crash would, and asks launchd whether the label is still
 loaded. Every job a check loads is booted out at the end whatever happens. Nothing here signals a process the test did
 not start.
 

@@ -12,8 +12,8 @@ internal import Testing
 /// silent and heard through the line AppKit's sound log writes for each. Every beep the guard records reaches
 /// `fabric_test_appkit_beep` below: inside `expecting(_:)` it is collected, anywhere else it is an issue of the test
 /// whose action made it ("AppKit beeped: a keyDown: nobody handled at NSWindow, the end of the responder chain",
-/// "AppKit beeped: NSBeep() from -[NSTextField textShouldEndEditing:]"). The guard never depends on the machine queue's
-/// injected stopgap library. Fabric's own beeps go through its alert-sounds part (`InterfaceParts.sounds`), which tests
+/// "AppKit beeped: NSBeep() from -[NSTextField textShouldEndEditing:]"). The guard never depends on an
+/// injected library. Fabric's own beeps go through its alert-sounds part (`InterfaceParts.sounds`), which tests
 /// record instead.
 ///
 /// ```swift

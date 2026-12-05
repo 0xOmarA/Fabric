@@ -30,9 +30,6 @@
 # with nothing to report and prints clean, so compare also refuses a reference in which a bad-* fixture found
 # nothing: such a run compared nothing. The engine's stderr line `lint: read N files once, started K tools` is not
 # part of the old output and is left out of the comparison.
-#
-# Every lint run goes through the machine queue as the caller's job: run this script itself as a queue job of class
-# lint.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || exit 70

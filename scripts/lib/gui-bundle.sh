@@ -33,7 +33,7 @@ gui_bundle_assemble() {
 
 # gui_bundle_jobs_sweep FOLDER: removes every scratch agent job of the bundle checks (`AgentJob`, label
 # `app.fabric.mac.tests.guitest.<uuid>`) whose plist lies under FOLDER, the run's own temporary folder. A check stopped
-# by the watchdog or the limiter never runs its own teardown, and its job, loaded with KeepAlive, would stay in the
+# by the watchdog or a cancel never runs its own teardown, and its job, loaded with KeepAlive, would stay in the
 # user's session holding the copy's Mach service, so the next run's agent could not listen on it (measured 2026-11-16).
 # Only this run's jobs: a job whose plist lies anywhere else is left alone. FABRIC_LAUNCHCTL replaces launchctl in the
 # runner's own tests.

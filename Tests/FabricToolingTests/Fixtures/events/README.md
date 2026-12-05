@@ -6,8 +6,7 @@ Testing library 2084, stream version `6.4.0`).
 
 They are recorded, never written by hand: `recorder/` is a package with two test targets (`RecorderAlphaTests`,
 `RecorderBetaTests`) whose tests cover each outcome the report derives, and `recorder/record.sh <build folder>` builds
-it and rewrites the streams here. Run it through the machine queue with a build folder inside the worktree's scratch
-path. It replaces the recorder's absolute folder with `/fixture/recorder`.
+it and rewrites the streams here. Run it with a build folder inside the worktree's scratch path. It replaces the recorder's absolute folder with `/fixture/recorder`.
 
 | File | Recorded run |
 |---|---|

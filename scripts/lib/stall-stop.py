@@ -22,8 +22,8 @@ compressed or swapped out, where `ps`'s resident size counts only the resident p
 compressor holds is seen at its real size. The call reads the kernel's accounting of a process of the same user; it
 does not attach to the process or read its memory.
 
-COMMAND's session is not the caller's, so a stop sent to the caller's process group (the machine limiter cancelling or
-timing out a job) does not reach it by itself. A SIGTERM, SIGINT or SIGHUP to this script goes on to COMMAND's whole
+COMMAND's session is not the caller's, so a stop sent to the caller's process group (a cancel or a
+timeout) does not reach it by itself. A SIGTERM, SIGINT or SIGHUP to this script goes on to COMMAND's whole
 session, SIGKILL follows after FABRIC_STALL_STOP_GRACE_SECONDS (10) if anything of it is left, and the script exits
 128 + the signal only once COMMAND has ended. On 2026-11-15 a cancelled run's test process went on alone after its
 runner had deleted its temporary folder: every store it held failed, and it aborted with a crash report; on 2026-11-17

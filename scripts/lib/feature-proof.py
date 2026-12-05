@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Run the row geometry and transcript anchoring proof in shadow.
 
-Run inside the limiter, after scripts/prebuild.sh in the same scratch folder.
+Run after scripts/prebuild.sh in the same scratch folder.
 Use --base to select against the first parent of the merged tree, or omit it
-to rehearse all cases. The command never builds or writes admission state.
+to rehearse all cases. The command never builds.
 """
 import argparse
 from collections import Counter, defaultdict

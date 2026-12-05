@@ -51,8 +51,8 @@ struct ManagedProcessTests {
         #expect(overridden == ["FABRIC_SIGNPOSTS": "on", "HOME": "/Users/someone"])
     }
 
-    /// A launched process sees the test process's own `FABRIC_SIGNPOSTS` (`off` under the machine queue, unset under a
-    /// bare run), as a host started this way reads it for its signposters.
+    /// A launched process sees the test process's own `FABRIC_SIGNPOSTS` (`off` when the run sets it, unset
+    /// otherwise), as a host started this way reads it for its signposters.
     @Test func launchedProcessSeesTheTestProcessSignpostSwitch() async throws {
         // Arrange
         let directory = try await HarnessPool.shared.allocateDirectory(suite: "managed-process")

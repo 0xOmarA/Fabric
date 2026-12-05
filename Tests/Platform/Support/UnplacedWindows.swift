@@ -10,7 +10,7 @@ import Testing
 /// draws for a process macOS does not trust with an item (the custody checks look for one, and the shell-launched write
 /// may wait on one). Each app shows them where it chooses, the main display; moving one afterwards would still show it
 /// there first. So while the run asks for the built-in display and another display is attached, beside it or alone with
-/// the lid closed (`FABRIC_WINDOW_SCREEN=builtin`, which the machine queue sets; `WindowScreenRequest.forbidsUnplacedWindows`),
+/// the lid closed (`FABRIC_WINDOW_SCREEN=builtin`; `WindowScreenRequest.forbidsUnplacedWindows`),
 /// whatever would open one is skipped with the reason `skipped(windowOffTheBuiltInDisplay)`: a check through
 /// `opensSystemSettingsOrControlCenter`, `showsSystemNotificationUI`, `mayShowAKeychainDialog` or
 /// `registersABackgroundItem` (registering the job through `SMAppService` may show macOS's "Background Items Added"

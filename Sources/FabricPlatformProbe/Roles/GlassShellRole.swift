@@ -73,7 +73,7 @@ enum ShellScreen {
     }
 }
 
-/// Where the shell shows its windows: with `FABRIC_WINDOW_SCREEN=builtin` (the machine queue's setting, passed on by
+/// Where the shell shows its windows: with `FABRIC_WINDOW_SCREEN=builtin` (passed on by
 /// the glass checks; `WindowScreenRequest`, read as `ProbeWindowScreen` reads it for every UI role of the probe) and the
 /// Mac's built-in display connected beside another, on the built-in display, so the on-screen check never draws on the
 /// owner's external display; otherwise where AppKit puts them, the main screen. The probe's `WindowScreenWatch` keeps
