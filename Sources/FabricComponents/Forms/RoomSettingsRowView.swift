@@ -132,16 +132,20 @@ final class RoomSettingsRowView: NSView {
         if let action {
             addSubview(action)
             NSLayoutConstraint.activate([
-                action.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+                // Slack's Edit ends at the text edge, on a baseline 1 pt under the title's; the button's words sit 2 pt in.
+                action.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: Self.actionTextInset),
                 action.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor),
                 action.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor),
-                action.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+                action.firstBaselineAnchor.constraint(equalTo: title.firstBaselineAnchor, constant: DetailsRowMetrics.linkBaselineDrop),
                 text.trailingAnchor.constraint(lessThanOrEqualTo: action.leadingAnchor, constant: -DetailsRowMetrics.trailingGap),
             ])
         } else {
             text.trailingAnchor.constraint(lessThanOrEqualTo: guide.trailingAnchor).isActive = true
         }
     }
+
+    /// How far a trailing action's words sit inside its frame.
+    private static let actionTextInset: CGFloat = 2
 
     /// A value row speaks its summary once while its action remains separately available.
     private static func hideDuplicatedText(_ text: NSView) {
@@ -162,14 +166,14 @@ final class RoomSettingsRowView: NSView {
             titleLine.leadingAnchor.constraint(equalTo: leadingAnchor, constant: DetailsRowMetrics.rowInset),
             titleLine.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -DetailsRowMetrics.rowInset),
             titleLine.topAnchor.constraint(equalTo: topAnchor, constant: DetailsRowMetrics.labelRowPadding),
-            checkbox.leadingAnchor.constraint(equalTo: titleLine.leadingAnchor, constant: DetailsChoiceMetrics.headingTextInset),
+            checkbox.leadingAnchor.constraint(equalTo: titleLine.leadingAnchor),
             checkbox.widthAnchor.constraint(equalToConstant: side),
             checkbox.heightAnchor.constraint(equalToConstant: side),
             checkbox.centerYAnchor.constraint(equalTo: sentence.firstBaselineAnchor, constant: -capCentre),
             firstLine.leadingAnchor.constraint(equalTo: checkbox.leadingAnchor, constant: DetailsChoiceMetrics.sentenceIndent),
             firstLine.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -DetailsRowMetrics.rowInset),
-            firstLine.topAnchor.constraint(equalTo: titleLine.bottomAnchor),
-            firstLine.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -DetailsRowMetrics.checkboxFoot),
+            firstLine.topAnchor.constraint(equalTo: titleLine.bottomAnchor, constant: -DetailsRowMetrics.checkboxTextLift),
+            firstLine.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -DetailsRowMetrics.checkboxFoot - DetailsRowMetrics.checkboxTextLift),
         ])
     }
 

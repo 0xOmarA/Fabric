@@ -3,11 +3,11 @@ public import AppKit
 /// The Find members search field in DESIGN §3.13.5 and channel-header/041.
 nonisolated package enum MemberLookupFieldMetrics {
     /// Gap below the sheet tabs.
-    package static let top: CGFloat = 17
+    package static let top: CGFloat = 16
     /// The same 36 pt field and 8 pt corners as other one-line editing controls.
     package static let height = TextFieldChromeVariant.lineHeight
     /// Gap between the field and the table.
-    package static let gap: CGFloat = 8
+    package static let gap: CGFloat = 8.5
     /// The measured plate radius.
     package static let radius = TextFieldChromeVariant.radius
     /// The initial text measure before the sheet sets its actual width.

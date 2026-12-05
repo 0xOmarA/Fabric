@@ -52,6 +52,8 @@ extension MainWindowController {
             turn(which, to: isOn, of: room, in: session)
         case .copyLink:
             copyLink(of: room)
+        case .copyRoomID:
+            copy(room.rawValue)
         case .encryption:
             pushEncryptionPage(of: room, in: session)
         case .activityLines:

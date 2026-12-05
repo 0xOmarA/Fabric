@@ -13,25 +13,29 @@ nonisolated package enum ConversationDetailsHeaderMetrics {
     /// Space between available header actions.
     package static let pillGap = PillActionMetrics.gap
     /// The title row, also used by a pushed page.
-    package static let titleRow: CGFloat = 61
+    package static let titleRow: CGFloat = 59.5
     /// The tab row, including the line underneath it.
-    package static let tabRow: CGFloat = 44
+    package static let tabRow: CGFloat = 40.25
     /// Vertical centre of the title and navigation controls.
-    package static let titleCentre: CGFloat = 36
+    package static let titleCentre: CGFloat = 33.75
+    /// The close target's side, larger than Back's.
+    package static let closeSide: CGFloat = 36
+    /// Vertical centre of the close target.
+    package static let closeCentre: CGFloat = 38
     /// Measured distance from Close's centre to the trailing edge.
-    package static let closeCentreInset: CGFloat = 37
+    package static let closeCentreInset: CGFloat = 38
     /// Measured gap between adjacent tab frames.
-    package static let tabGap: CGFloat = 26.5
+    package static let tabGap: CGFloat = 28
     /// The group or space picture in the title.
     package static let avatarSide: CGFloat = 28
     /// Vertical offset of a room glyph to align its ink with the title.
-    package static let glyphLift: CGFloat = 1
+    package static let glyphLift: CGFloat = 0
     /// Horizontal adjustment for the system number glyph.
-    package static let numberOffset: CGFloat = -1.5
+    package static let numberOffset: CGFloat = 0
     /// Horizontal adjustment for the filled padlock.
     package static let lockOffset: CGFloat = 1.5
     /// Distance from the leading edge to a public room title.
-    package static let numberAdvance: CGFloat = 21
+    package static let numberAdvance: CGFloat = 24
     /// Distance from the leading edge to a private room title.
     package static let lockAdvance: CGFloat = 20
     /// Space after the avatar or encryption badge.
@@ -45,11 +49,10 @@ nonisolated package enum ConversationDetailsHeaderMetrics {
     /// Height of the encryption badge.
     package static let badgeHeight: CGFloat = 20
     /// Centre of tab titles from the top of their row.
-    package static let tabCentre: CGFloat = 27
-    /// How far a tab reacts above and below its title's centre: down to the hairline, so the underline drawn under a
-    /// chosen tab lies inside the tab, and as far up, so its title stays centred (B-118: a click on the underline's
-    /// place chose nothing).
-    package static var tabReach: CGFloat { tabRow - hairline - tabCentre }
+    package static let tabCentre: CGFloat = 24.125
+    /// How far a tab reacts above and below its title's centre: down to the strip's foot, where the underline lies, and
+    /// as far up, so its title stays centred (B-118).
+    package static var tabReach: CGFloat { tabRow - tabCentre }
     /// The hairline under the header and the radius of the tab underline.
     package static let hairline: CGFloat = 1
     /// The selected tab mark above the hairline.
@@ -140,8 +143,8 @@ open class ConversationDetailsHeader: NSView {
         closeControl = close
         super.init(frame: CGRect(origin: .zero, size: CGSize(width: Metrics.sheetWidth, height: Metrics.titleRow)))
         wantsLayer = true
-        layer?.addSublayer(underline)
         layer?.addSublayer(hairline)
+        layer?.addSublayer(underline)
         underline.cornerRadius = Metrics.hairline
     }
 
@@ -158,9 +161,9 @@ open class ConversationDetailsHeader: NSView {
             view.isHidden = !visible.contains(ObjectIdentifier(view))
         }
 
-        let side = Metrics.controlSide
+        let side = Metrics.closeSide
         let centre = Metrics.titleCentre
-        closeControl.frame = CGRect(x: bounds.width - Metrics.closeCentreInset - side / 2, y: centre - side / 2, width: side, height: side)
+        closeControl.frame = CGRect(x: bounds.width - Metrics.closeCentreInset - side / 2, y: Metrics.closeCentre - side / 2, width: side, height: side)
         let x = placeLeading(content.leading)
         titleField.sizeToFit()
         let badgeWidth = content.badge.map { $0.width + Metrics.titleItemGap } ?? 0
@@ -219,7 +222,7 @@ open class ConversationDetailsHeader: NSView {
             tab.view.frame = CGRect(x: x, y: top + Metrics.tabCentre - Metrics.tabReach, width: tab.width, height: 2 * Metrics.tabReach)
             if index == selected {
                 underline.isHidden = false
-                underline.frame = CGRect(x: x, y: bounds.height - Metrics.hairline - Metrics.underlineHeight,
+                underline.frame = CGRect(x: x, y: bounds.height - Metrics.underlineHeight,
                                          width: tab.width, height: Metrics.underlineHeight)
             }
             x = tab.view.frame.maxX + Metrics.tabGap

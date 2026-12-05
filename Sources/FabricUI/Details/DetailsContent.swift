@@ -28,13 +28,17 @@ nonisolated package struct DetailsSheetContent: Sendable, Hashable {
     package let settings: DetailsSettingsTab?
     /// The About tab's cards, top to bottom.
     package let about: [DetailsCard]
+    /// The room's ID under the About tab's cards, as Slack's Channel ID, nil where there is none to show.
+    package let footnote: String?
 
     /// A sheet showing these parts; without a `notificationMenu`, the menu the level implies, its Hide Alerts silencing
     /// everything.
     package init(
         title: String, kind: DetailsSheetKind, notEncrypted: Bool, star: HeaderStar, notifications: DetailsNotificationLevel?,
-        notificationMenu: DetailsNotificationMenu? = nil, members: DetailsMembersTab?, settings: DetailsSettingsTab?, about: [DetailsCard]
+        notificationMenu: DetailsNotificationMenu? = nil, members: DetailsMembersTab?, settings: DetailsSettingsTab?, about: [DetailsCard],
+        footnote: String? = nil
     ) {
+        self.footnote = footnote
         self.title = title
         self.kind = kind
         self.notEncrypted = notEncrypted
@@ -458,6 +462,8 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case editTopic
     /// Copy the conversation's link.
     case copyLink
+    /// Copy the room's ID (the About tab's footnote).
+    case copyRoomID
     /// The Encryption page.
     case encryption
     /// A switch moved to the value.

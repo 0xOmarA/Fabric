@@ -49,7 +49,7 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
         self.command = command
         self.chose = chose
         let titleLabel = detailsLabel("", font: DetailsType.title)
-        let close = ContentButton(symbol: SymbolUse(.xmark, DetailsHeaderTokens.closeGlyph, .regular), label: L10n.detailsClose())
+        let close = ContentButton(symbol: SymbolUse(.xmark, DetailsHeaderTokens.closeGlyph, .regular), label: L10n.detailsClose(), ink: .pageTabText)
         self.titleLabel = titleLabel
         self.close = close
         super.init(title: titleLabel, close: close)
@@ -94,8 +94,8 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
             titleLabel.toolTip = content.title
             switch content.kind {
             case .room(let isPublic):
-                // Slack's channel # is 18 pt wide and heavy; its private channel's padlock is a filled one, 15 x 18 pt.
-                glyph.image = isPublic ? FabricSymbol.image(SymbolUse(.number, DetailsHeaderTokens.numberGlyph, .bold)) : DetailsGlyphs.filledLock(height: DetailsHeaderTokens.lockSize)
+                // Slack's channel-filled # in its 22 pt box; its private channel's padlock is a filled one, 15 x 18 pt.
+                glyph.image = isPublic ? SlackComposerGlyph.channelFilled.image(side: DetailsHeaderTokens.numberGlyph) : DetailsGlyphs.filledLock(height: DetailsHeaderTokens.lockSize)
             case .group(let face), .space(let face):
                 avatar.show(face)
             }
@@ -149,7 +149,7 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
         }
         return ConversationDetailsHeaderContent(
             leading: leading,
-            badge: content.notEncrypted ? .init(badge, width: badge.fittingWidth) : nil,
+            badge: nil,
             pills: pills,
             tabs: tabButtons.map { .init($0, width: $0.fittingWidth) },
             selectedTab: tabButtons.firstIndex { $0.tab == selected })
@@ -159,12 +159,12 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
     override package func layout() {
         super.layout()
         let appearance = DesignAppearance(effectiveAppearance)
-        layoutHeader(headerContent, divider: FabricColor.resolved(.hairline, in: appearance).color,
-                     selection: FabricColor.resolved(.tabUnderline, in: appearance).color)
-        titleLabel.textColor = FabricColor.resolved(.nameText, in: appearance).color
+        layoutHeader(headerContent, divider: FabricColor.resolved(.containerRim, in: appearance).color,
+                     selection: FabricColor.resolved(.pageTabBar, in: appearance).color)
+        titleLabel.textColor = FabricColor.resolved(.bodyText, in: appearance).color
         glyph.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
         if case .tabs(let content, _) = mode {
-            favourite.symbolInk = content.star == .on ? .favouriteStar : .bodyText
+            favourite.symbolInk = content.star == .on ? .favouriteStar : .listButtonText
         }
     }
 
@@ -312,7 +312,7 @@ package final class DetailsPillButton: PillAction, PointerHoverable {
         didSet { needsLayout = true }
     }
     /// The glyph's role in the current state.
-    package var symbolInk: ColourRole = .bodyText {
+    package var symbolInk: ColourRole = .listButtonText {
         didSet { needsLayout = true }
     }
     /// Whether the action shows a trailing menu indication.
@@ -332,10 +332,10 @@ package final class DetailsPillButton: PillAction, PointerHoverable {
             outlined: outlined || primary, edge: edge, placeEdge: { rect, radius, width, colour in
                 edge.place(in: rect, radius: radius, width: width, colour: colour)
             }, palette: { native, state, enabled in
-                Self.colours(in: native, state: state, enabled: enabled, symbol: .bodyText, outlined: outlined, primary: primary)
+                Self.colours(in: native, state: state, enabled: enabled, symbol: .listButtonText, outlined: outlined, primary: primary)
             })
         palette = { [weak self] native, state, enabled in
-            Self.colours(in: native, state: state, enabled: enabled, symbol: self?.symbolInk ?? .bodyText, outlined: outlined, primary: primary)
+            Self.colours(in: native, state: state, enabled: enabled, symbol: self?.symbolInk ?? .listButtonText, outlined: outlined, primary: primary)
         }
         pointerHover.install(on: self)
         pointerHand.install(on: self)
@@ -393,13 +393,13 @@ package final class DetailsPillButton: PillAction, PointerHoverable {
     /// Resolves the same C67 roles for the profile card and the details pills.
     static func colours(in native: NSAppearance, state: ButtonFaceState, enabled: Bool, symbol: ColourRole, outlined: Bool, primary: Bool = false) -> PillAction.Palette {
         let appearance = DesignAppearance(native)
-        let ink: ColourRole = enabled ? (primary ? .onPrimary : .bodyText) : .disabledGlyph
+        let ink: ColourRole = enabled ? (primary ? .onPrimary : .listButtonText) : .disabledGlyph
         let style: ContentButtonStyle = primary ? .green : outlined ? .outlined : .plain
         return PillAction.Palette(
             fill: ContentButtonLook.fill(of: style, in: ContentButtonState(state), appearance: appearance),
             text: FabricColor.resolved(ink, in: appearance).color,
             glyph: FabricColor.resolved(enabled ? (primary ? .onPrimary : symbol) : .disabledGlyph, in: appearance).color,
-            outline: outlined ? FabricColor.resolved(.controlEdge, in: appearance).color : nil)
+            outline: outlined ? FabricColor.resolved(.listButtonEdge, in: appearance).color : nil)
     }
 }
 
@@ -424,9 +424,9 @@ package final class DetailsTabButton: DetailsSectionTab, PointerHoverable {
             requestsWait: requests > 0, font: DetailsType.link, countFont: DetailsType.count
         ) { native in
             let appearance = DesignAppearance(native)
-            let meta = FabricColor.resolved(.metaText, in: appearance).color
+            let rest = FabricColor.resolved(.pageTabText, in: appearance).color
             return DetailsSectionTab.Palette(
-                normal: meta, active: FabricColor.resolved(.bodyText, in: appearance).color, detail: meta,
+                normal: rest, active: FabricColor.resolved(.pageTabSelected, in: appearance).color, detail: rest,
                 badge: FabricColor.resolved(.accent, in: appearance).color)
         }
         setVoiceOverRole(.radioButton)

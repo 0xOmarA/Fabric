@@ -75,6 +75,14 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case pageTabText
     /// A page's selected tab, Slack's #F8F8F8 in dark; the name text in light
     case pageTabSelected
+    /// The dim behind the details dialog, Slack's `--dt_color-base-modal`
+    case detailsScrim
+    /// The details dialog's body under its tabs, Slack's #212428 in dark
+    case detailsBody
+    /// The details dialog's ring and its cards' edges, Slack's #E8E8E8 at 13 percent
+    case detailsEdge
+    /// The details dialog's footnote (the room's ID), Slack's #E8E8E8 at 70 percent
+    case detailsFootnote
     /// The bar under a page's selected tab, Slack's #E3CEEB in dark; the create tile's aubergine in light
     case pageTabBar
     /// The edges of a Drafts & sent card's rows, Slack's black at 10% in dark; the hairline in light
@@ -705,6 +713,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .tabField: ColourDefinition(.hex(0xF8F8F8), .hex(0x1A1D21), .hex(0xF8F8F8), .hex(0x1A1D21))
         case .threadsField: ColourDefinition(.hex(0xF8F8F8), .hex(0x212428), .hex(0xF8F8F8), .hex(0x212428))
         case .threadsCardEdge: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .hex(0x6E6874), .white(0.42))
+        case .detailsScrim: ColourDefinition(.role(.modalScrim), .hex(0x101214, alpha: 0.6), .role(.modalScrim), .hex(0x101214, alpha: 0.6))
+        case .detailsBody: ColourDefinition(.role(.threadsField), .hex(0x212428), .role(.threadsField), .hex(0x212428))
+        case .detailsEdge: ColourDefinition(.role(.hairline), .hex(0xE8E8E8, alpha: 0.13), .role(.hairline), .hex(0xE8E8E8, alpha: 0.13))
+        case .detailsFootnote: ColourDefinition(.role(.metaText), .hex(0xE8E8E8, alpha: 0.7), .role(.metaText), .hex(0xE8E8E8, alpha: 0.7))
         case .pageTabText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xB9BABD))
         case .pageTabSelected: ColourDefinition(.role(.nameText), .hex(0xF8F8F8), .role(.nameText), .hex(0xF8F8F8))
         case .pageTabBar: ColourDefinition(.role(.createTileMessageGlyph), .hex(0xE3CEEB), .role(.createTileMessageGlyph), .hex(0xE3CEEB))

@@ -23,7 +23,7 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
     /// The fixed header.
     package let header: DetailsSheetHeaderView
     /// The About tab's scroll view.
-    package let aboutScroll = DetailsScrollView(document: DetailsCardDocument())
+    package let aboutScroll = DetailsScrollView(document: DetailsCardDocument(), alwaysOverlay: true)
     /// The About tab's cards.
     package private(set) var aboutCards: [DetailsCardView] = []
     /// Schedules the departure of a confirmation the About tab shows ("Link copied") on the window's clock.
@@ -32,6 +32,12 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
     }
     /// The Members tab.
     package let members: DetailsMembersView
+    /// The room's ID under the About tab's cards, and its copy button, as Slack's Channel ID line.
+    private let footnote = FlippedContainerView()
+    /// The footnote's words.
+    private let footnoteLabel = detailsLabel("", font: DetailsType.meta, selectable: true)
+    /// Copies the room's ID.
+    package let copyRoomID = ContentButton(symbol: SymbolUse(.squareOnSquare, DetailsHeaderTokens.copyGlyph), label: L10n.detailsCopyRoomID(), ink: .detailsFootnote)
     /// Hands the header's and the Members tab's commands to the sheet.
     private let relay: DetailsSheetRelay
     /// The Settings tab's form, if the sheet has one.
@@ -74,7 +80,10 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
         let frame = CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.sheetMaxHeight)
         let container = DetailsPaneSurface(frame: frame) { native in
             let appearance = DesignAppearance(native)
-            return (FabricColor.resolved(.cardBackground, in: appearance).color, FabricColor.resolved(.localNoticeFill, in: appearance).color)
+            return (FabricColor.resolved(.cardBackground, in: appearance).color, FabricColor.resolved(.detailsBody, in: appearance).color)
+        }
+        container.edge = { native in
+            (FabricColor.resolved(.detailsEdge, in: DesignAppearance(native)).color, AppKitConfirmationLayout.radius)
         }
         container.onLayout = { [weak self] in self?.layoutParts() }
         container.addSubview(aboutScroll)
@@ -88,8 +97,19 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
         container.setAccessibilityRole(.group)
         container.setAccessibilityLabel(Self.isSpace(content) ? L10n.detailsSpaceSheetLabel() : L10n.detailsSheetLabel())
         view = container
+        footnote.addSubview(footnoteLabel)
+        footnote.addSubview(copyRoomID)
+        copyRoomID.toolTip = L10n.detailsCopyRoomID()
+        copyRoomID.target = self
+        copyRoomID.action = #selector(copyRoomIDClicked(_:))
+        aboutScroll.documentView?.addSubview(footnote)
         buildAbout()
         showTab()
+    }
+
+    /// The footnote's copy button.
+    @objc private func copyRoomIDClicked(_ sender: Any?) {
+        command(.copyRoomID)
     }
 
     /// Whether `content` is a space's.
@@ -117,6 +137,8 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
 
     /// Keeps the close control inside the parent at its narrowest size.
     private func fit(to parent: NSSize) {
+        // A centred dialog is fitted by its window (`SheetWindow.centeredSize`).
+        guard sheetWindow?.centeredSize == nil else { return }
         let width = min(DetailsMetrics.sheetWidth, max(1, parent.width - 2 * SheetShellMetrics.parentMargin))
         let size = NSSize(width: width, height: DetailsMetrics.sheetHeight(windowHeight: parent.height))
         guard let sheetWindow, sheetWindow.contentView?.frame.size != size else { return }
@@ -132,6 +154,9 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.presentsAtOnce = true
+        window.centeredSize = CGSize(width: DetailsMetrics.sheetWidth, height: DetailsMetrics.sheetMaxHeight)
+        window.centeredInsets = DetailsMetrics.dialogInsets
+        window.scrimRole = .detailsScrim
         for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             window.standardWindowButton(button)?.isHidden = true
         }
@@ -278,8 +303,18 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
             surface.bodyTop = headerHeight
             surface.tinted = pages.isEmpty && selectedTab != .members
         }
+        let shown = content.footnote != nil
+        footnote.isHidden = !shown
+        footnoteLabel.stringValue = content.footnote.map { L10n.detailsRoomID(id: $0) } ?? ""
+        footnoteLabel.textColor = FabricColor.resolved(.detailsFootnote, in: DesignAppearance(view.effectiveAppearance)).color
+        footnoteLabel.sizeToFit()
+        // Slack's line sits under the last card, its words in line with the cards' text.
+        let lead = DetailsMetrics.rowInset - 3
+        footnoteLabel.frame.origin = CGPoint(x: lead, y: DetailsMetrics.footnoteDrop)
+        copyRoomID.frame = CGRect(x: footnoteLabel.frame.maxX - 2, y: footnoteLabel.frame.minY, width: DetailsMetrics.copyTarget, height: footnoteLabel.frame.height)
         (aboutScroll.documentView as? DetailsCardDocument)?.fitSections(
-            aboutCards, viewport: aboutScroll.contentSize, columnWidth: aboutScroll.contentSize.width, inset: DetailsMetrics.sideInset)
+            aboutCards, viewport: aboutScroll.contentSize, columnWidth: aboutScroll.contentSize.width, inset: DetailsMetrics.sideInset,
+            placeholder: shown ? footnote : nil, placeholderHeight: shown ? footnoteLabel.frame.maxY : 0)
     }
 }
 
@@ -322,7 +357,7 @@ package struct DetailsPage {
     @MainActor
     package static func person(_ profile: ProfileContent, command: @escaping @MainActor (DetailsCommand) -> Void) -> DetailsPage {
         let body = ProfileBodyView(content: profile, inset: DetailsMetrics.sideInset, command: command)
-        let scroll = DetailsScrollView(document: body, fittedHeight: body.height(forWidth:))
+        let scroll = DetailsScrollView(document: body, fittedHeight: body.height(forWidth:), alwaysOverlay: true)
         return DetailsPage(title: L10n.detailsProfile(), body: scroll, profile: body)
     }
 

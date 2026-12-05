@@ -3,7 +3,7 @@ public import AppKit
 /// The bordered details card shared by conversations and profiles.
 nonisolated package enum DetailsSectionMetrics {
     /// The rounded surface around a channel's detail rows.
-    package static let radius: CGFloat = 9
+    package static let radius: CGFloat = 12
     /// The rule at each edge or between two rows.
     package static let rule: CGFloat = 1
     /// The line reserved for the caption.

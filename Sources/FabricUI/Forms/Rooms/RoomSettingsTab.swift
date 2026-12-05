@@ -420,16 +420,13 @@ package final class RoomSettingsTabController: NSViewController {
         let root = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
         root.translatesAutoresizingMaskIntoConstraints = true
         root.frame = CGRect(x: 0, y: 0, width: 560, height: 640)
-        let wash = FormSurfaceView(fill: .localNoticeFill, edge: nil, radius: 0)
+        let wash = FormSurfaceView(fill: .detailsBody, edge: nil, radius: 0)
         root.addSubview(wash)
-        let scroll = NSScrollView()
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
         let document = FlippedFormDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
-        scroll.documentView = document
+        // The About tab's overlay scroller, so the cards keep Slack's full column.
+        let scroll = DetailsScrollView(document: document, alwaysOverlay: true)
+        scroll.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(column)
         root.addSubview(scroll)
         let clip = scroll.contentView

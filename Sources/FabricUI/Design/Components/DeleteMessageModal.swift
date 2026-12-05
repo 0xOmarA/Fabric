@@ -216,10 +216,10 @@ package final class ModalScrimView: AppKitFormSurface {
     /// The modal size and scale the shadow image was drawn for.
     private var shadowDrawn: (size: CGSize, scale: CGFloat)?
 
-    /// Dims the background with the current modal palette, or, `clear`, only takes its clicks, as Slack's Preferences.
-    package init(clear: Bool = false) {
+    /// Dims the background in `role`, or, `clear`, only takes its clicks, as Slack's Preferences.
+    package init(clear: Bool = false, role: ColourRole = .modalScrim) {
         super.init(radius: 0) { appearance in
-            (clear ? .clear : FabricColor.resolved(.modalScrim, in: DesignAppearance(appearance)).color, nil, nil)
+            (clear ? .clear : FabricColor.resolved(role, in: DesignAppearance(appearance)).color, nil, nil)
         }
         translatesAutoresizingMaskIntoConstraints = true
         ringLayer.fillColor = nil

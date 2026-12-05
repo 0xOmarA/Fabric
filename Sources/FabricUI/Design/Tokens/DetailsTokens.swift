@@ -7,12 +7,18 @@ internal import FabricComponents
 nonisolated package enum DetailsMetrics {
     /// The sheet's width: Slack's channel details modal.
     package static let sheetWidth = ConversationDetailsHeaderMetrics.sheetWidth
-    /// The sheet's tallest height.
-    package static let sheetMaxHeight: CGFloat = 640
+    /// The sheet's tallest height: Slack's fixed dialog.
+    package static let sheetMaxHeight: CGFloat = 820
+    /// The margins Slack's modal overlay keeps inside the window, the dialog centred between them.
+    package static let dialogInsets = NSEdgeInsets(top: 41, left: 28, bottom: 28, right: 28)
     /// The sheet's smallest height.
     package static let sheetMinHeight: CGFloat = 400
+    /// The footnote's words under the last card, past the cards' gap.
+    package static let footnoteDrop: CGFloat = 4
+    /// The footnote's copy button.
+    package static let copyTarget: CGFloat = 21
     /// What the sheet leaves of the window's height.
-    package static let sheetWindowMargin: CGFloat = 80
+    package static let sheetWindowMargin: CGFloat = 69
     /// The sheet's side insets.
     package static let sideInset = ConversationDetailsHeaderMetrics.inset
     /// The close and back buttons' side.
@@ -88,7 +94,7 @@ nonisolated package enum DetailsMetrics {
     /// status and View as, the gallery's profile), each about 45 percent of the pane, so a lone button keeps that width.
     package static let profileButtonShares = 2
 
-    /// The sheet's height in a window `windowHeight` tall: min(640, the window's height minus 80), at least 400.
+    /// The sheet's height in a window `windowHeight` tall: Slack's dialog height, less where the overlay's margins need it.
     package static func sheetHeight(windowHeight: CGFloat) -> CGFloat {
         max(sheetMinHeight, min(sheetMaxHeight, windowHeight - sheetWindowMargin))
     }
@@ -154,7 +160,7 @@ nonisolated enum DetailsHeaderTokens {
     /// The chevron for a pushed page.
     static let backGlyph: CGFloat = 13
     /// The public room's number glyph.
-    static let numberGlyph: CGFloat = 20.25
+    static let numberGlyph: CGFloat = 22
     /// The symbol inside a titled details action.
     static let pillGlyph: CGFloat = 14
     /// The close glyph of the profile pane inside its glass circle.
@@ -169,6 +175,8 @@ nonisolated enum DetailsHeaderTokens {
     static let membersSearchGlyph: CGFloat = 13.5
     /// The Settings tab’s upgrade mark.
     static let upgradeGlyph: CGFloat = 11
+    /// The footnote's copy glyph.
+    static let copyGlyph: CGFloat = 11
     /// The filled lock before a private room's title.
     static let lockSize: CGFloat = 18
 }
@@ -177,7 +185,7 @@ extension DetailsType {
     /// Slack's line pitch for wrapped text in `font`: 22 pt for its 15 pt text and 18 pt for its 13 pt, the line heights
     /// its pages give them (1.4667 and 1.3846 of the size); a Description wraps on 22 pt lines (`channel-header/039`).
     static func pitch(of font: NSFont) -> CGFloat {
-        (font.pointSize >= 15 ? font.pointSize * 22 / 15 : font.pointSize * 18 / 13).rounded()
+        font.pointSize >= 15 ? font.pointSize * 1.5 : (font.pointSize * 18 / 13).rounded()
     }
 
     /// The attributes that set text in `font` on Slack's pitch, each line's glyphs centred on its line as Slack's are: a

@@ -49,8 +49,8 @@ struct DetailsMembersViewTests {
         #expect(mixedRows[5] == .header(.invited, count: 1))
     }
 
-    /// Slack's Find members field leads the tab (`channel-header/041`): 17 pt under the tab's top, 36 pt tall, 28 pt from
-    /// either side, the list starting 8 pt under it; its placeholder reads "Find members", and each change of its text
+    /// Slack's Find people field leads the tab: 16 pt under the tab's top, 36 pt tall, 28 pt from either side, the list
+    /// starting 8.5 pt under it; its placeholder reads "Find people", and each change of its text
     /// asks for the members the text finds.
     @Test func findMembersFieldLeadsTheTab() throws {
         // Arrange
@@ -68,12 +68,12 @@ struct DetailsMembersViewTests {
         withExtendedLifetime(window) {}
 
         // Assert
-        #expect(top - field.maxY == 17, "\(field)")
+        #expect(top - field.maxY == 16, "\(field)")
         #expect(field.height == 36)
         #expect(field.minX == 28)
         #expect(abs(field.width - (view.bounds.width - 56)) < 0.01, "\(field) in \(view.bounds)")
-        #expect(field.minY - list.maxY == 8, "\(list) under \(field)")
-        #expect(view.findField.placeholderString == "Find members")
+        #expect(field.minY - list.maxY == 8.5, "\(list) under \(field)")
+        #expect(view.findField.placeholderString == "Find people")
         #expect(asked == ["ali"])
     }
 

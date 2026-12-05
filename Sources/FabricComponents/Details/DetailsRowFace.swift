@@ -5,13 +5,13 @@ nonisolated package enum DetailsRowMetrics {
     /// The default column before the parent supplies a width.
     package static let initialWidth: CGFloat = 512
     /// Horizontal inset in a bordered card.
-    package static let rowInset: CGFloat = 20
+    package static let rowInset: CGFloat = 21
     /// Minimum label and value content height before the card rule.
-    package static let labelRowMinimum: CGFloat = 76
+    package static let labelRowMinimum: CGFloat = 77
     /// Above and below wrapped labels or a value.
     package static let labelRowPadding: CGFloat = 16
     /// A single row text line.
-    package static let rowLine: CGFloat = 22
+    package static let rowLine: CGFloat = 22.5
     /// A single-line disclosure or action.
     package static let row: CGFloat = 54
     /// A disclosure with a subtitle.
@@ -34,6 +34,8 @@ nonisolated package enum DetailsRowMetrics {
     package static let symbolCentre: CGFloat = 10.5
     /// After the last line in a checkbox row.
     package static let checkboxFoot: CGFloat = 20
+    /// Slack's sentence beside a checkbox rides above its line slot by this much.
+    package static let checkboxTextLift: CGFloat = 1
     /// From a heading to its select face.
     package static let selectGap: CGFloat = 16
     /// Between the title and subtitle.
@@ -149,11 +151,10 @@ open class DetailsRowFace: NSView {
     package func height(forWidth width: CGFloat) -> CGFloat {
         switch kind {
         case .label:
-            let textWidth = labelTextWidth(in: width)
-            let valueHeight = detail?.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height ?? 0
+            let valueHeight = detail?.sizeThatFits(CGSize(width: statementWidth(in: width), height: .greatestFiniteMagnitude)).height ?? 0
             let text = DetailsRowMetrics.labelRowPadding * 2 + DetailsRowMetrics.rowLine + valueHeight
             let avatarHeight = avatar == nil ? 0 : DetailsRowMetrics.identityAvatar + 2 * DetailsRowMetrics.labelRowPadding
-            return max(DetailsRowMetrics.labelRowMinimum, text.rounded(.up), avatarHeight) + DetailsSectionMetrics.rule
+            return max(DetailsRowMetrics.labelRowMinimum, (text * 2).rounded(.up) / 2, avatarHeight) + DetailsSectionMetrics.rule
         case .toggle:
             let lineHeight = detail?.sizeThatFits(CGSize(width: checkboxTextWidth(in: width), height: .greatestFiniteMagnitude)).height ?? 0
             return (DetailsRowMetrics.labelRowPadding + DetailsRowMetrics.rowLine + lineHeight + DetailsRowMetrics.checkboxFoot).rounded(.up)
@@ -189,7 +190,7 @@ open class DetailsRowFace: NSView {
 
     /// A checkbox row's sentence width.
     private func checkboxTextWidth(in width: CGFloat) -> CGFloat {
-        max(width - 2 * inset - DetailsChoiceMetrics.headingTextInset - DetailsChoiceMetrics.sentenceIndent, DetailsRowMetrics.minimumTextWidth)
+        max(width - 2 * inset - DetailsChoiceMetrics.sentenceIndent, DetailsRowMetrics.minimumTextWidth)
     }
 
     /// The text column's leading edge: after the avatar or symbol where there is one.
@@ -206,7 +207,7 @@ open class DetailsRowFace: NSView {
         return inset
     }
 
-    /// A label row's text width: the row less its insets, its avatar and its link.
+    /// A label row's title width: the row less its insets, its avatar and its link.
     private func labelTextWidth(in width: CGFloat) -> CGFloat {
         let linkWidth = faceLink.map { $0.attributedTitle.size().width.rounded(.up) + DetailsRowMetrics.trailingGap } ?? 0
         return max(width - textLeading - inset - linkWidth, DetailsRowMetrics.minimumTextWidth)
@@ -226,9 +227,11 @@ open class DetailsRowFace: NSView {
             let labelHeight = title.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
             title.frame = CGRect(x: leading, y: (DetailsRowMetrics.labelRowPadding + (line - labelHeight) / 2).rounded(), width: textWidth, height: labelHeight)
             if let detail {
-                let valueHeight = detail.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
+                // Slack's value runs under the link, across the whole column.
+                let valueWidth = statementWidth(in: width)
+                let valueHeight = detail.sizeThatFits(CGSize(width: valueWidth, height: .greatestFiniteMagnitude)).height
                 let top = DetailsRowMetrics.labelRowPadding + line
-                detail.frame = CGRect(x: leading, y: top, width: textWidth, height: valueHeight)
+                detail.frame = CGRect(x: leading, y: top, width: valueWidth, height: valueHeight)
             }
             if let avatar {
                 avatar.frame = CGRect(x: inset, y: DetailsRowMetrics.labelRowPadding, width: DetailsRowMetrics.identityAvatar, height: DetailsRowMetrics.identityAvatar)
@@ -258,10 +261,10 @@ open class DetailsRowFace: NSView {
             let titleHeight = title.sizeThatFits(CGSize(width: width - 2 * inset, height: .greatestFiniteMagnitude)).height
             title.frame = CGRect(x: inset, y: (DetailsRowMetrics.labelRowPadding + (line - titleHeight) / 2).rounded(), width: width - 2 * inset, height: titleHeight)
             let textWidth = checkboxTextWidth(in: width)
-            let top = DetailsRowMetrics.labelRowPadding + line
+            let top = DetailsRowMetrics.labelRowPadding + line - DetailsRowMetrics.checkboxTextLift
             if let detail {
-                /// The square starts at the heading's text edge.
-                let boxLeading = title.frame.minX + DetailsChoiceMetrics.headingTextInset
+                /// The square starts at the heading's leading edge.
+                let boxLeading = title.frame.minX
                 let lineHeight = detail.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
                 detail.frame = CGRect(x: boxLeading + DetailsChoiceMetrics.sentenceIndent, y: top, width: textWidth, height: lineHeight)
                 /// The first baseline in the row's top-down coordinates.
@@ -327,6 +330,17 @@ open class DetailsRowFace: NSView {
             } else {
                 title.frame = CGRect(x: leading, y: ((height - titleHeight) / 2).rounded(), width: max(right - leading, 0), height: titleHeight)
             }
+        }
+        alignLeadingText()
+    }
+
+    /// Puts each leading label's words, not its cell, on the column edge, as Auto Layout places Slack-matched labels.
+    private func alignLeadingText() {
+        if kind == .conversation || kind == .sharedConversation { return }
+        var fields = [title, subtitle]
+        if kind == .label || kind == .toggle { fields.append(detail) }
+        for case let field? in fields {
+            field.frame.origin.x -= field.alignmentRectInsets.left
         }
     }
 

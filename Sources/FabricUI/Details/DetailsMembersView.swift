@@ -104,7 +104,7 @@ package final class DetailsMembersView: DetailsMembersSurface {
         self.command = command
         let table = MemberPressTable()
         self.table = table
-        scrollView = DetailsScrollView(rows: table)
+        scrollView = DetailsScrollView(rows: table, alwaysOverlay: true)
         super.init(inset: DetailsMetrics.sideInset)
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("member"))
         column.resizingMask = .autoresizingMask
@@ -743,7 +743,7 @@ extension DetailsMembersView {
 }
 
 /// The Add People row (3.13.5), as Slack's Add people: a 36 pt tile in Slack's light blue (`mentionOtherFill`), radius
-/// 8, with Slack's outline person-plus 20 pt wide in `link`, then "Add People" in 15 pt Bold.
+/// 4, with Slack's outline person-plus 20 pt wide in `link`, then "Add People" in 15 pt Bold.
 package final class DetailsAddPeopleCell: DetailsMemberActionRow {
     /// The element VoiceOver reads and presses (`RowPressTarget`): a press on the cell itself answers failure out of
     /// process although it acts.
@@ -755,7 +755,7 @@ package final class DetailsAddPeopleCell: DetailsMemberActionRow {
         super.init(inset: DetailsMetrics.sideInset, label: words) { native in
             let appearance = DesignAppearance(native)
             return (FabricColor.resolved(.mentionOtherFill, in: appearance).color, FabricColor.resolved(.link, in: appearance).color,
-                    FabricColor.resolved(.nameText, in: appearance).color)
+                    FabricColor.resolved(.bodyText, in: appearance).color)
         }
         words.hideFromVoiceOver()
         pressTarget.install(in: self)
@@ -959,7 +959,7 @@ final class DetailsMemberCell: NSView {
     /// Applies the room identity, notice and semantic colours before the kit fits their row.
     override func layout() {
         let appearance = DesignAppearance(effectiveAppearance)
-        let ink = FabricColor.resolved(.nameText, in: appearance).color
+        let ink = FabricColor.resolved(.bodyText, in: appearance).color
         let detail = FabricColor.resolved(.metaText, in: appearance).color
         let suffix = member.isYou ? L10n.detailsYou() : nil
         let seal = member.isVerified ? FabricSymbol.image(SymbolUse(.checkmarkSealFill, DetailsMemberRowMetrics.sealGlyph)) : nil

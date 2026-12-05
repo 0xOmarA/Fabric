@@ -6427,6 +6427,20 @@
 /* The Topic row's placeholder when the conversation has no topic and the user may set one. */
 "detailsAddTopic" = "Add a topic";
 
+/* The label of the About tab's row naming who created the room, as Slack's Created by. */
+"detailsCreatedBy" = "Created by";
+
+/* The Created by row's value: the creator's name and the day the room was created. */
+/* @args name:text, day:text */
+"detailsCreatedByValue" = "%1$@ on %2$@";
+
+/* The footnote under the About tab's cards: the room's ID, which the copy button after it copies. */
+/* @args id:text */
+"detailsRoomID" = "Room ID: %1$@";
+
+/* The VoiceOver label and tooltip of the button after the About tab's room ID, which copies the ID. */
+"detailsCopyRoomID" = "Copy room ID";
+
 /* The label of the About tab's Address row, which shows the canonical alias. */
 "detailsAddress" = "Address";
 
@@ -6497,7 +6511,7 @@
 "detailsAddPeople" = "Add people";
 
 /* The Members tab's search field placeholder, which narrows the member list to the people it finds. */
-"detailsFindMembers" = "Find members";
+"detailsFindMembers" = "Find people";
 
 /* Members tab: a completed Find members query found no members. */
 "detailsNoMatchingMembers" = "No members match your search.";

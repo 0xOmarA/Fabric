@@ -5988,6 +5988,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Topic row's placeholder when the conversation has no topic and the user may set one.
     case detailsAddTopic
 
+    /// The label of the About tab's row naming who created the room, as Slack's Created by.
+    case detailsCreatedBy
+
+    /// The Created by row's value: the creator's name and the day the room was created.
+    case detailsCreatedByValue
+
+    /// The footnote under the About tab's cards: the room's ID, which the copy button after it copies.
+    case detailsRoomID
+
+    /// The VoiceOver label and tooltip of the button after the About tab's room ID, which copies the ID.
+    case detailsCopyRoomID
+
     /// The label of the About tab's Address row, which shows the canonical alias.
     case detailsAddress
 
@@ -17768,6 +17780,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Add a topic"),
             ])
+        case .detailsCreatedBy:
+            return L10nTemplate(segments: [
+                .literal("Created by"),
+            ])
+        case .detailsCreatedByValue:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" on "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .detailsRoomID:
+            return L10nTemplate(segments: [
+                .literal("Room ID: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsCopyRoomID:
+            return L10nTemplate(segments: [
+                .literal("Copy room ID"),
+            ])
         case .detailsAddress:
             return L10nTemplate(segments: [
                 .literal("Address"),
@@ -17862,7 +17893,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsFindMembers:
             return L10nTemplate(segments: [
-                .literal("Find members"),
+                .literal("Find people"),
             ])
         case .detailsNoMatchingMembers:
             return L10nTemplate(segments: [
@@ -39171,6 +39202,41 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsAddTopic(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsAddTopic, arguments: [])
+    }
+
+    /// The label of the About tab's row naming who created the room, as Slack's Created by.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsCreatedBy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsCreatedBy, arguments: [])
+    }
+
+    /// The Created by row's value: the creator's name and the day the room was created.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - day: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsCreatedByValue(name: String, day: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsCreatedByValue, arguments: [.plain(name), .plain(day)])
+    }
+
+    /// The footnote under the About tab's cards: the room's ID, which the copy button after it copies.
+    ///
+    /// - Parameters:
+    ///   - id: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRoomID(id: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRoomID, arguments: [.plain(id)])
+    }
+
+    /// The VoiceOver label and tooltip of the button after the About tab's room ID, which copies the ID.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsCopyRoomID(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsCopyRoomID, arguments: [])
     }
 
     /// The label of the About tab's Address row, which shows the canonical alias.

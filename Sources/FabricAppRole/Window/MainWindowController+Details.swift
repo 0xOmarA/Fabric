@@ -882,6 +882,15 @@ extension MainWindowController {
                 case .known(.left), .known(.banned): membership = .held
                 default: membership = .other
                 }
+                var creation: DetailsCreation?
+                if let created = try facts.creation(of: room, in: snapshot) {
+                    let creator: String =
+                        switch try RoomSummaryRead.memberName(of: created.creator, in: room, snapshot: snapshot) {
+                        case .named(let name): name.revealForDisplay()
+                        case .notNamed: created.creator.rawValue
+                        }
+                    creation = DetailsCreation(name: creator, at: created.at)
+                }
                 let name: RoomDisplayName?
                 let directness: Directness?
                 switch try RoomSummaryRead.summary(of: room, in: snapshot) {
@@ -902,7 +911,8 @@ extension MainWindowController {
                     ignored: Set(try IgnoredUsersReading.list(in: snapshot)),
                     earlier: try RoomUpgradeLinks.read(room, account: user, in: snapshot).predecessor?.room,
                     activity: ConversationChoicesShown(
-                        settings: try ActivityLineChoices.settings(in: snapshot), conversation: try ActivityLineChoices.conversation(room, in: snapshot)))
+                        settings: try ActivityLineChoices.settings(in: snapshot), conversation: try ActivityLineChoices.conversation(room, in: snapshot)),
+                    creation: creation)
             }.value
         } catch {
             Log.ui.error("a conversation's details could not be read: \(cases: error)")
@@ -988,6 +998,8 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
     package let earlier: RoomId?
     /// Which activity lines the conversation shows: Settings' choices and the conversation's overrides (DESIGN 3.8.8.5).
     package let activity: ConversationChoicesShown
+    /// Who created the room and when, from its `m.room.create`; nil while unread.
+    package let creation: DetailsCreation?
 
     /// Facts as read.
     package init(
@@ -995,8 +1007,9 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
         isSpace: Bool, membership: DetailsMembership,
         joinedCount: Int, favourite: Bool = false, notifications: RoomNotificationState? = nil, avatar: MxcUri? = nil, peer: DetailsPeer? = nil,
         name: RoomDisplayName? = nil, directness: Directness? = nil, accountSendsReceipts: Bool = true, keySharing: DetailsKeySharingState = .standard,
-        ignored: Set<UserId> = [], earlier: RoomId? = nil, activity: ConversationChoicesShown = .standard
+        ignored: Set<UserId> = [], earlier: RoomId? = nil, activity: ConversationChoicesShown = .standard, creation: DetailsCreation? = nil
     ) {
+        self.creation = creation
         self.earlier = earlier
         self.activity = activity
         self.topic = topic
@@ -1016,6 +1029,25 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
         self.accountSendsReceipts = accountSendsReceipts
         self.keySharing = keySharing
         self.ignored = ignored
+    }
+}
+
+/// Who created a room and when, as the About tab's Created by row says it.
+nonisolated package struct DetailsCreation: Sendable, Equatable {
+    /// The creator's name in the room, else their user ID.
+    package let name: String
+    /// The create event's server time.
+    package let at: ServerInstant
+
+    /// A creation from its parts.
+    package init(name: String, at: ServerInstant) {
+        self.name = name
+        self.at = at
+    }
+
+    /// The day in the locale's long form, as Slack's "March 21, 2025".
+    package var day: String {
+        Date(timeIntervalSince1970: TimeInterval(at.milliseconds) / 1000).formatted(date: .long, time: .omitted)
     }
 }
 
@@ -1322,7 +1354,7 @@ package enum DetailsPlan {
         return DetailsSheetContent(
             title: name, kind: kind, notEncrypted: !facts.isSpace && facts.encryption == .unencrypted, star: star,
             notifications: notifies ? (level?.level ?? .defaultLevel(.everyMessage)) : nil, notificationMenu: notifies ? level?.menu : nil, members: membersTab,
-            settings: settingsForm ? settingsTab(facts: facts, account: account) : nil, about: about)
+            settings: settingsForm ? settingsTab(facts: facts, account: account) : nil, about: about, footnote: room.rawValue)
     }
 
     /// The glyph Slack sets before a channel's name in its Name row: `#` for a room anyone may join, the padlock
@@ -1523,6 +1555,10 @@ package enum DetailsPlan {
         }
         if let alias = facts.alias {
             rows.append(.label(DetailsLabelRow(label: L10n.detailsAddress(), value: alias, link: DetailsLink(title: L10n.detailsCopyLink(), command: .copyLink))))
+        }
+        // Slack closes the topic's card with Created by; a one-to-one conversation has no such row.
+        if let creation = facts.creation, facts.directness == nil || facts.directness == .notDirect {
+            rows.append(.label(DetailsLabelRow(label: L10n.detailsCreatedBy(), value: L10n.detailsCreatedByValue(name: creation.name, day: creation.day))))
         }
         return rows
     }

@@ -99,7 +99,7 @@ open class DetailsSectionTab: ActionButtonView {
         let ink = isSelected || isHovered ? colours.active : colours.normal
         let line = NSMutableAttributedString(string: name, attributes: [.font: fonts.name, .foregroundColor: ink])
         if let count {
-            line.append(NSAttributedString(string: " " + count, attributes: [.font: fonts.count, .foregroundColor: colours.detail]))
+            line.append(NSAttributedString(string: " " + count, attributes: [.font: fonts.count, .foregroundColor: ink]))
         }
         if let upgrade {
             let attachment = NSTextAttachment()

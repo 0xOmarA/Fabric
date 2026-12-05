@@ -4,19 +4,32 @@ public import AppKit
 open class DetailsScrollView: NSScrollView {
     /// The document's measured height at the current clip width, when the host fits it as one view.
     private let fittedHeight: ((CGFloat) -> CGFloat)?
+    /// Whether the scroller always overlays, as in Slack's channel details dialog.
+    private let alwaysOverlay: Bool
 
     /// Installs a document, optionally sizing it to its content or the full viewport.
-    package init(document: NSView, fittedHeight: ((CGFloat) -> CGFloat)? = nil) {
+    package init(document: NSView, fittedHeight: ((CGFloat) -> CGFloat)? = nil, alwaysOverlay: Bool = false) {
         self.fittedHeight = fittedHeight
+        self.alwaysOverlay = alwaysOverlay
         super.init(frame: .zero)
         hasVerticalScroller = true
+        if alwaysOverlay {
+            autohidesScrollers = true
+            scrollerStyle = .overlay
+        }
         drawsBackground = false
         documentView = document
     }
 
+    /// Keeps an always-overlay scroller from taking a track's width when the system prefers legacy scrollers.
+    override open var scrollerStyle: NSScroller.Style {
+        get { super.scrollerStyle }
+        set { super.scrollerStyle = alwaysOverlay ? .overlay : newValue }
+    }
+
     /// The Members and Threads lists show the same field around their native table rows.
-    package convenience init(rows: NSTableView) {
-        self.init(document: rows)
+    package convenience init(rows: NSTableView, alwaysOverlay: Bool = false) {
+        self.init(document: rows, alwaysOverlay: alwaysOverlay)
         backgroundColor = .clear
         rows.backgroundColor = .clear
     }

@@ -135,16 +135,15 @@ struct ChoiceMarkTests {
         let label = NSTextField(labelWithString: "Allow replies")
 
         // Act
-        let leading = DetailsChoiceMetrics.headingTextInset
-        mark.frame.origin = CGPoint(x: leading, y: 4)
-        label.frame = CGRect(x: leading + DetailsChoiceMetrics.sentenceIndent, y: 0, width: 110, height: size.height)
+        mark.frame.origin = CGPoint(x: 0, y: 4)
+        label.frame = CGRect(x: DetailsChoiceMetrics.sentenceIndent, y: 0, width: 110, height: size.height)
         container.addSubview(mark)
         container.addSubview(label)
         let gallery = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in container })
 
         // Assert
-        #expect(mark.frame.minX == 2 && mark.frame.width == 14)
-        #expect(label.frame.minX == 27 && gallery.pixelsWide == 300)
+        #expect(mark.frame.minX == 0 && mark.frame.width == 14)
+        #expect(label.frame.minX == 25 && gallery.pixelsWide == 300)
     }
 
     /// Holding the Details choice changes its 14 pt fill. Dragging off restores the same value and exact pixels.

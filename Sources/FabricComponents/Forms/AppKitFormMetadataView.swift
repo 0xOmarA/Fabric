@@ -17,6 +17,8 @@ nonisolated package enum ServerAdministrationLayout {
 package final class AppKitFormMetadataView: NSView {
     /// A metadata line's pitch under a Details title.
     private static let detailPitch: CGFloat = 18
+    /// The heading's line, kept apart from the details cards' Slack-matched line.
+    private static let headingLine: CGFloat = 22
 
     /// The heading, often an address that is distinct at both ends.
     package let heading: NSTextField
@@ -39,7 +41,7 @@ package final class AppKitFormMetadataView: NSView {
         NSLayoutConstraint.activate(labels.map { $0.widthAnchor.constraint(equalTo: text.widthAnchor) })
         NSLayoutConstraint.activate(metadata.map { $0.heightAnchor.constraint(equalToConstant: Self.detailPitch) })
         NSLayoutConstraint.activate([
-            heading.heightAnchor.constraint(equalToConstant: DetailsRowMetrics.rowLine),
+            heading.heightAnchor.constraint(equalToConstant: Self.headingLine),
             text.topAnchor.constraint(equalTo: topAnchor),
             text.leadingAnchor.constraint(equalTo: leadingAnchor),
             text.trailingAnchor.constraint(equalTo: trailingAnchor),

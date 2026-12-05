@@ -53,8 +53,6 @@ nonisolated package enum ChoiceMarkVariant: Sendable, Hashable {
 
 /// The label offsets beside the checkbox in room Details and Room Settings (DESIGN 3.13.2).
 nonisolated package enum DetailsChoiceMetrics {
-    /// The inset from the heading field to its text.
-    package static let headingTextInset: CGFloat = 2
     /// The label slot from the mark's leading edge to the start of the sentence field.
     package static let sentenceIndent: CGFloat = 25
 }

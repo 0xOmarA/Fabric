@@ -4,8 +4,8 @@ public import AppKit
 open class DetailsMemberActionRow: NSView {
     /// The 36 pt invitation tile and its measured continuous corners.
     private static let side = StandardRowGeometry.avatarSide
-    /// The radius fits the tile in the large-portrait column.
-    private static let radius: CGFloat = 8
+    /// Slack's Add people tile corners.
+    private static let radius: CGFloat = 4
     /// The member row's space from picture to text.
     private static let gap: CGFloat = 12
     /// The leading edge shared by actions and member labels.
