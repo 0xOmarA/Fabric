@@ -115,6 +115,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case checkboxCheckedHover
     /// A Drafts tab card's 1 pt ring outside its edge, Slack's #E8E8E8 at 13% in dark; the hairline in light
     case draftCardEdge
+    /// A card popover's ring outside its fill, Slack's in dark; the hairline in light
+    case cardPopoverRing
     /// A checked checkbox's tick, the native dark one's; white in light
     case checkboxMark
     /// A Drafts & sent row's message and time; Slack's #E8E8E8 at 70% over the card is the meta text
@@ -721,6 +723,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .checkboxChecked: ColourDefinition(.role(.link), .hex(0x99C8FF), .role(.link), .hex(0x99C8FF))
         case .checkboxCheckedHover: ColourDefinition(.role(.link), .hex(0xD1E6FF), .role(.link), .hex(0xD1E6FF))
         case .draftCardEdge: ColourDefinition(.role(.hairline), .hex(0xE8E8E8, alpha: 0.13), .role(.hairline), .hex(0xE8E8E8, alpha: 0.13))
+        case .cardPopoverRing: ColourDefinition(.role(.hairline), .hex(0xE8E8E8, alpha: 0.13), .role(.hairline), .role(.hairline))
         case .checkboxMark: ColourDefinition(.role(.onPrimary), .hex(0x3B3B3B), .role(.onPrimary), .hex(0x3B3B3B))
         case .listCardDetail: ColourDefinition(.role(.metaText), .role(.metaText), .role(.metaText), .role(.metaText))
         case .listCardTile: ColourDefinition(.role(.hairline), .hex(0x35373B, alpha: 0.5), .role(.hairline), .hex(0x35373B, alpha: 0.5))

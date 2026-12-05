@@ -1,17 +1,19 @@
 package import AppKit
 
-/// A popover card with a clipped content surface, an inside edge and room for the soft shadow.
+/// A popover card with a clipped content surface, a ring outside it and room for the soft shadow.
 package final class CardPopoverFrame: NSView {
     /// The card's corner radius: Slack's 8 pt.
     package static let radius: CGFloat = 8
     /// The room round the card for its shadow.
     package static let margin: CGFloat = 24
+    /// The ring's width outside the card's fill, as Slack's box-shadow ring.
+    package static let ring: CGFloat = 1
 
     /// The content, filling the card.
     package private(set) var content: NSView
     /// The card: its fill, its edge, and the clip of the content to its corners.
     package let card = NSView()
-    /// The card's edge, drawn over the content.
+    /// The card's ring, drawn outside its fill.
     private let edge = ComponentInsideEdgeLayer()
     /// Colors and the soft shadow for the current appearance.
     private let look: (NSAppearance) -> Look
@@ -20,7 +22,7 @@ package final class CardPopoverFrame: NSView {
     package struct Look {
         /// Card fill.
         package let fill: NSColor
-        /// One-point interior outline.
+        /// The ring outside the fill.
         package let edge: NSColor
         /// The soft shadow, when the current appearance draws one.
         package let shadow: Shadow?
@@ -101,7 +103,7 @@ package final class CardPopoverFrame: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         card.layer?.backgroundColor = palette.fill.cgColor
-        edge.placeEdge(in: rect, radius: Self.radius, width: 1, colour: palette.edge.cgColor)
+        edge.placeEdge(in: rect.insetBy(dx: -Self.ring, dy: -Self.ring), radius: Self.radius + Self.ring, width: Self.ring, colour: palette.edge.cgColor)
         if let soft = palette.shadow {
             layer?.shadowOpacity = 1
             layer?.shadowColor = soft.ink.cgColor

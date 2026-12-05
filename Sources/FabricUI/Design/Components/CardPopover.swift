@@ -81,7 +81,7 @@ package final class CardPopover {
                 CardPopoverFrame.Shadow(ink: $0.colour.color, radius: $0.blur / 2, offset: CGSize(width: 0, height: -$0.offsetY / 2))
             }
             return CardPopoverFrame.Look(fill: FabricColor.resolved(.cardBackground, in: palette).color,
-                                         edge: FabricColor.resolved(.hairline, in: palette).color, shadow: shadow)
+                                         edge: FabricColor.resolved(.cardPopoverRing, in: palette).color, shadow: shadow)
         }
     }
 
