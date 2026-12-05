@@ -12,9 +12,9 @@ import Testing
 /// clicked from DMs or Mentions kept its inactive look, and Mentions chosen only turned its glyph bolder). Home, DMs,
 /// Mentions and two spaces are chosen in every order of two, by a click on the tile and by the View menu's item, and a
 /// chosen space is clicked again to go back to Home; and the owner's order, a space, then
-/// DMs or Mentions, then Home. After each step exactly one tile draws
-/// the chosen look (read from what its layers paint), and it is the tile of what the window shows: the list's view, or
-/// in the Home view the chosen space; and what shows is what was chosen (Home, from any view, shows the whole account).
+/// DMs or Mentions, then Home. After each step the tiles that draw the chosen look (read from what their layers paint)
+/// are those of what the window shows: the list's view, and in the Home view the chosen space with Home, as Slack keeps
+/// Home lit in every workspace; and what shows is what was chosen (Home, from any view, shows the whole account).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RailActiveTileCompositionTests {
@@ -61,7 +61,7 @@ struct RailActiveTileCompositionTests {
             steps += 1
             let drawn = Self.drawnActive(in: open)
             let shown = Self.shown(in: open)
-            if drawn != [shown] || shown != choice {
+            if drawn != Self.lit(shown) || shown != choice {
                 wrong.append("\(previous) > \(choice) by \(route): shows \(shown), draws \(drawn)")
             }
         }
@@ -70,7 +70,7 @@ struct RailActiveTileCompositionTests {
             try await Self.choose(space, by: .click, in: open)
             let drawn = Self.drawnActive(in: open)
             let shown = Self.shown(in: open)
-            if drawn != [shown] || shown != .home {
+            if drawn != Self.lit(shown) || shown != .home {
                 wrong.append("\(space) clicked again: shows \(shown), draws \(drawn)")
             }
         }
@@ -80,7 +80,7 @@ struct RailActiveTileCompositionTests {
                     try await Self.choose(choice, by: route, in: open)
                     let drawn = Self.drawnActive(in: open)
                     let shown = Self.shown(in: open)
-                    if drawn != [shown] || shown != choice {
+                    if drawn != Self.lit(shown) || shown != choice {
                         wrong.append("\(space) > \(view) > \(choice) by \(route): shows \(shown), draws \(drawn)")
                     }
                 }
@@ -146,6 +146,11 @@ struct RailActiveTileCompositionTests {
     /// The tiles that draw the chosen look now.
     static func drawnActive(in open: OpenWindow) -> [Choice] {
         Choice.allCases.filter { (try? Self.tile($0, in: open))?.drawsChosen == true }
+    }
+
+    /// The tiles lit while the window shows `shown`: its own, and Home with a space.
+    static func lit(_ shown: Choice) -> [Choice] {
+        shown == .work || shown == .play ? [.home, shown] : [shown]
     }
 
     /// What the window shows: the list's view, or in the Home view a chosen space.

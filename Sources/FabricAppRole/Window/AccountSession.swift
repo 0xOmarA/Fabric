@@ -1058,16 +1058,17 @@ package final class AccountSession {
         }
     }
 
-    /// The one rail tile the window's content belongs to (DESIGN.md 3.5.1, C31): the list's view, or in the Home view the
-    /// space it shows. Every tile draws from it, whatever route changed the content (a tile, a key, a menu item, a link,
-    /// the Dock menu, a relaunch), so no tile keeps a stale look.
+    /// The rail tiles the window's content belongs to (DESIGN.md 3.5.1, C31): the list's view, and in the Home view the
+    /// space it shows, ringed while Home stays lit, as Slack keeps Home lit in every workspace. Every tile draws from it,
+    /// whatever route changed the content (a tile, a key, a menu item, a link, the Dock menu, a relaunch), so no tile
+    /// keeps a stale look.
     package var railSelection: RailSelection {
         switch listView.tab {
         case .directMessages: return RailSelection(tab: .directMessages, space: nil)
         case .mentions: return RailSelection(tab: .mentions, space: nil)
         case .home:
             switch listModel.filter {
-            case .space(let space): return RailSelection(tab: nil, space: .space(space))
+            case .space(let space): return RailSelection(tab: .home, space: .space(space))
             case .people: return RailSelection(tab: .directMessages, space: nil)
             case .all, .unread, .section: return RailSelection(tab: .home, space: nil)
             }

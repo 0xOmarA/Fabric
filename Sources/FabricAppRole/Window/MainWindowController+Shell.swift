@@ -1137,8 +1137,8 @@ extension MainWindowController: MenuBarFacts {
         return "\(title) – \(user.rawValue)"
     }
 
-    /// The rail lights the one tile of what the window shows (3.5.1, C31): the session's `railSelection`, a tab or the
-    /// space the Home view shows, never both.
+    /// The rail lights the tiles of what the window shows (3.5.1, C31): the session's `railSelection`, its tab, and the
+    /// space the Home view shows ringed under a lit Home, as Slack keeps Home lit in every workspace.
     ///
     /// A view whose rows the list has not read yet changes nothing on screen: the window keeps showing the view it shows,
     /// its tile, background and rows, until the list's `presentScope` brings the new rows, and then changes all of them

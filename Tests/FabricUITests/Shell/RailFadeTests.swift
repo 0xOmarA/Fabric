@@ -100,13 +100,14 @@ struct SingleRailColumnTests {
         window.close()
 
         // Assert
-        #expect(without.0 == CGRect(x: 0, y: 40, width: 72, height: 860) && without.1 == 72)
-        #expect(with.0 == without.0 && with.1 == 72)
+        let width = FabricMetric[.railWidth]
+        #expect(without.0 == CGRect(x: 0, y: 40, width: width, height: 860) && without.1 == width)
+        #expect(with.0 == without.0 && with.1 == width)
         #expect(rail.spaceRegion.isDescendant(of: rail) && !rail.spaceRegion.isHidden && !rail.spaceHairline.isHidden)
-        #expect(hairline.width == 24 && hairline.height == 1 && hairline.minY > mentions.maxY && abs(hairline.midX - 36) < 0.5)
-        #expect(spaces.minY >= hairline.maxY && spaces.maxY <= rail.createTile.frame.minY && spaces.width == 72)
+        #expect(hairline.width == 24 && hairline.height == 1 && hairline.minY > mentions.maxY && abs(hairline.midX - width / 2) < 0.5)
+        #expect(spaces.minY >= hairline.maxY && spaces.maxY <= rail.createTile.frame.minY && spaces.width == width)
         #expect(leftOfRail.isEmpty, "\(leftOfRail.map { "\(type(of: $0)) \($0.frame)" })")
-        #expect(abs(leading - (72 + shell.listPane.view.frame.width)) < 0.5)
+        #expect(abs(leading - (width + shell.listPane.view.frame.width)) < 0.5)
     }
 
     /// Scrolling the space region moves its tiles and never the tabs, their labels or the hairline above it.
@@ -137,7 +138,7 @@ struct SingleRailColumnTests {
     }
 
     /// In a right-to-left language the rail mirrors with the shell (3.3.3): at 1440 pt it runs along the window's right
-    /// edge from x 1368, with its spaces inside it, and the split view fills the rest from x 0.
+    /// edge, with its spaces inside it, and the split view fills the rest from x 0.
     @Test func singleRailMirrorsRightToLeft() {
         // Arrange
         let (shell, window, region) = Self.shell(documentHeight: 200, rightToLeft: true)
@@ -153,8 +154,9 @@ struct SingleRailColumnTests {
         window.close()
 
         // Assert
-        #expect(rail == CGRect(x: 1368, y: 40, width: 72, height: 860))
-        #expect(split.minX == 0 && split.width == 1368)
+        let width = FabricMetric[.railWidth]
+        #expect(rail == CGRect(x: 1440 - width, y: 40, width: width, height: 860))
+        #expect(split.minX == 0 && split.width == 1440 - width)
         #expect(inside)
     }
 }

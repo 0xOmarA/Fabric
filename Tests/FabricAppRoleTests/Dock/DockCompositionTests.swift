@@ -53,9 +53,9 @@ struct DockCompositionTests {
         #expect(menu.items.last?.isEnabled == true)
     }
 
-    /// Home shows the whole account from every view and keeps its filter (3.5.1, 3.5.6), and exactly one rail tile is lit,
-    /// the one the window shows. DMs shows the people and marks DMs; a space chosen there shows the Home view in that
-    /// space, the space lit and no tab; Mentions marks Mentions and lights no space; Home from there shows every
+    /// Home shows the whole account from every view and keeps its filter (3.5.1, 3.5.6), and the rail lights the tab the
+    /// window shows. DMs shows the people and marks DMs; a space chosen there shows the Home view in that space, the
+    /// space ringed and Home lit, as Slack keeps Home lit in every workspace; Mentions marks Mentions and lights no space; Home from there shows every
     /// conversation and marks Home, as Home chosen while shown does. Unread stays when Home is chosen while shown and
     /// comes back after DMs, Home marked; Go › Space while Mentions is shown scopes Home as a tile does, and Home after
     /// DMs shows the whole account again. The legacy Mentions route selects Activity.
@@ -110,7 +110,7 @@ struct DockCompositionTests {
         let space = RoomListFilter.space(Self.space)
         #expect(
             steps == [
-                RailStep(filter: .people, tab: .directMessages), RailStep(filter: space, tab: nil), RailStep(filter: space, tab: .mentions),
+                RailStep(filter: .people, tab: .directMessages), RailStep(filter: space, tab: .home), RailStep(filter: space, tab: .mentions),
                 RailStep(filter: .all, tab: .home), RailStep(filter: .all, tab: .home), RailStep(filter: .unread, tab: .home),
                 RailStep(filter: .unread, tab: .home), RailStep(filter: .all, tab: .home),
             ])
@@ -159,9 +159,10 @@ struct DockCompositionTests {
         #expect(byTabRing == nil)
     }
 
-    /// A space tile is lit only while the window shows that space (3.5.1: exactly one tile lit, the one whose content
-    /// shows): DMs and Mentions light their tab and no space; a click on the space there shows that space again, lit;
-    /// a click on it while it is shown goes back to every conversation, Home lit; View › Home clears it too.
+    /// A space tile is ringed only while the window shows that space, with Home lit, as Slack keeps Home lit in every
+    /// workspace (3.5.1): DMs and Mentions light their tab and no space; a click on the space there shows that space
+    /// again, ringed under Home; a click on it while it is shown goes back to every conversation, Home lit; View › Home
+    /// clears it too.
     @Test func spaceIsLitOnlyWhileItIsShown() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3, messages: 0, space: "Design", spaceChildren: [0])
@@ -195,10 +196,10 @@ struct DockCompositionTests {
         await open.close()
 
         // Assert
-        #expect(shownSpace.ring == Self.space && shownSpace.tab == nil)
+        #expect(shownSpace.ring == Self.space && shownSpace.tab == .home)
         #expect(inDirect.ring == nil && inDirect.tab == .directMessages)
         #expect(inMentions.ring == nil && inMentions.tab == .mentions)
-        #expect(clickedFromDirect.ring == Self.space && clickedFromDirect.tab == nil && clickedFromDirect.filter == .space(Self.space))
+        #expect(clickedFromDirect.ring == Self.space && clickedFromDirect.tab == .home && clickedFromDirect.filter == .space(Self.space))
         #expect(clickedAgain.ring == nil && clickedAgain.tab == .home && clickedAgain.filter == .all)
         #expect(afterHome.ring == nil && afterHome.tab == .home)
     }
