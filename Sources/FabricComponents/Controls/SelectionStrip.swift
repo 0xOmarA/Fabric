@@ -147,13 +147,19 @@ package struct TabStripStyle {
     package let glyphGap: CGFloat
     /// The font of a count read as plain text after the title, as Slack's page tabs do; nil draws a badge.
     package let countFont: NSFont?
+    /// The room on each side inside a tab, which its underline spans, as Slack's padded page tabs.
+    package let padding: CGFloat
+    /// The room above a tab's title inside the tab.
+    package let topPadding: CGFloat
 
     /// Applies an existing tab placement's title and underline measurements.
     package init(
         font: NSFont, spacing: CGFloat, underlineGap: CGFloat, underlineHeight: CGFloat, underlineRadius: CGFloat, glyphGap: CGFloat = 6,
-        countFont: NSFont? = nil
+        countFont: NSFont? = nil, padding: CGFloat = 0, topPadding: CGFloat = 0
     ) {
         self.countFont = countFont
+        self.padding = padding
+        self.topPadding = topPadding
         self.font = font
         self.spacing = spacing
         self.underlineGap = underlineGap
@@ -187,7 +193,7 @@ package final class TabStripView: NSView {
     /// The current available sections and chosen ID.
     private var selection = StripSelection([], selected: nil)
     /// The placement's measured title and underline.
-    private let style: TabStripStyle
+    private var style: TabStripStyle
     /// Resolves tab colours in the current appearance.
     private var colours: (NSAppearance) -> TabStripColours
     /// Lets the host route arrows through its window's key loop.
@@ -211,6 +217,16 @@ package final class TabStripView: NSView {
         for tab in tabs.values {
             tab.observePointer(pointerChanged)
         }
+    }
+
+    /// Takes a new font and spacing; the tabs are rebuilt at the next `show`.
+    package func setStyle(_ style: TabStripStyle) {
+        self.style = style
+        for tab in tabs.values {
+            tab.removeFromSuperview()
+        }
+        tabs.removeAll()
+        needsLayout = true
     }
 
     /// Re-resolves the tab palette when the SwiftUI form's contrast preference changes.
@@ -419,7 +435,7 @@ private final class StripTabButton: ActionButtonView {
         title = item.title
         image = item.image
         cell?.setAccessibilityLabel(item.accessibilityTitle)
-        setAccessibilityLabel(item.count > 0 || item.showsDot ? item.accessibilityTitle : nil)
+        setAccessibilityLabel(item.count > 0 || item.showsDot || item.accessibilityTitle != item.title ? item.accessibilityTitle : nil)
         isEnabled = item.isEnabled
         hoverRegion.enabled = item.isEnabled
         setSelected(selected)
@@ -483,14 +499,16 @@ private final class StripTabButton: ActionButtonView {
     /// An integral title line and underline region.
     private func measuredSize() -> CGSize {
         let size = NSAttributedString(string: title, attributes: titleAttributes).size()
+        let width = size.width + titleStart + badgeWidth + style.padding
+        // A padded tab keeps its fractional width, as Slack's tabs sit edge to edge.
         return CGSize(
-            width: (size.width + titleStart + badgeWidth).rounded(.up),
-            height: max(size.height, image?.size.height ?? 0).rounded(.up) + style.underlineGap + style.underlineHeight)
+            width: style.padding > 0 ? width : width.rounded(.up),
+            height: max(size.height, image?.size.height ?? 0).rounded(.up) + style.underlineGap + style.underlineHeight + style.topPadding)
     }
 
     /// The heading remains at the first point when there is no symbol.
     private var titleStart: CGFloat {
-        image.map { $0.size.width + style.glyphGap } ?? 0
+        style.padding + (image.map { $0.size.width + style.glyphGap } ?? 0)
     }
 
     override func layout() {
@@ -499,7 +517,7 @@ private final class StripTabButton: ActionButtonView {
         let size = badge.fittingSize
         let titleWidth = NSAttributedString(string: title, attributes: titleAttributes).size().width
         let foot = style.underlineHeight + style.underlineGap
-        badge.frame = CGRect(x: titleStart + titleWidth + badgeGap, y: foot + (bounds.height - foot - size.height) / 2,
+        badge.frame = CGRect(x: titleStart + titleWidth + badgeGap, y: foot + (bounds.height - foot - style.topPadding - size.height) / 2,
                              width: size.width, height: size.height)
     }
 
@@ -511,7 +529,7 @@ private final class StripTabButton: ActionButtonView {
         attributes[.foregroundColor] = ink
         let title = NSAttributedString(string: title, attributes: attributes)
         let lineSpace = style.underlineHeight + style.underlineGap
-        let centre = bounds.minY + lineSpace + (bounds.height - lineSpace) / 2
+        let centre = bounds.minY + lineSpace + (bounds.height - lineSpace - style.topPadding) / 2
         title.draw(at: CGPoint(x: titleStart, y: centre - title.size().height / 2))
         if let textCount {
             let count = NSMutableAttributedString(attributedString: textCount)
@@ -519,12 +537,13 @@ private final class StripTabButton: ActionButtonView {
             count.draw(at: CGPoint(x: titleStart + title.size().width + textCountGap, y: centre - count.size().height / 2))
         }
         if let image {
-            drawGlyph(image, at: CGPoint(x: 0, y: centre - image.size.height / 2), ink: ink)
+            drawGlyph(image, at: CGPoint(x: style.padding, y: centre - image.size.height / 2), ink: ink)
         }
         if selected {
             colours.underline.setFill()
+            let width = style.padding > 0 ? bounds.width : min(bounds.width, titleStart + title.size().width + badgeWidth)
             NSBezierPath(
-                roundedRect: CGRect(x: 0, y: 0, width: min(bounds.width, titleStart + title.size().width + badgeWidth), height: style.underlineHeight),
+                roundedRect: CGRect(x: 0, y: 0, width: width, height: style.underlineHeight),
                 xRadius: style.underlineRadius, yRadius: style.underlineRadius).fill()
         }
     }

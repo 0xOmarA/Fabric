@@ -8963,7 +8963,7 @@
 "activityInboxCaughtUp" = "All caught up";
 
 /* Activity inbox EmptyHint. */
-"activityInboxEmptyHint" = "New mentions, direct messages and thread replies will appear here.";
+"activityInboxEmptyHint" = "Looks like things are quiet for now. When there’s new activity, it’ll be here.";
 
 /* Activity inbox NoMatches. */
 "activityInboxNoMatches" = "No matching activity";
@@ -9325,6 +9325,36 @@
 /* Activity feed controls, including the compact menu. */
 "activityFeedDense" = "Dense";
 
+/* Activity toolbar's quick filter, as Slack's. */
+"activityFeedUnreads" = "Unreads";
+
+/* Activity empty state's link back to every activity, as Slack's. */
+"activityFeedShowAll" = "Show all activity";
+
+/* Activity toolbar's chevron beside the page checkbox, as Slack's. */
+"activityFeedSelectOptions" = "Select options";
+
+/* Activity toolbar's select menu row that checks the page, as Slack's. */
+"activityFeedSelectAllRows" = "Select all";
+
+/* Activity bulk bar's buttons, as Slack's. */
+"activityFeedMarkSelectedRead" = "Mark selected as read";
+
+/* Activity bulk bar's buttons, as Slack's. */
+"activityFeedClearSelected" = "Clear selected";
+
+/* Activity header's density toggle, Slack's tooltip for the detailed layout. */
+"activityFeedMultiLine" = "Multi-line view";
+
+/* Activity header's density toggle, Slack's tooltip for the dense layout. */
+"activityFeedSingleLine" = "Single-line view";
+
+/* Activity header's settings menu row that opens the notification settings, as Slack's. */
+"activityFeedAllNotificationSettings" = "See all notification settings";
+
+/* Activity header's settings menu heading for the sort order. */
+"activityFeedSortHeading" = "Sort activity";
+
 /* Activity feed controls, including the compact menu. */
 "activityFeedNotifications" = "Activity notifications";
 
@@ -9345,6 +9375,10 @@
 /* Activity feed controls, including the compact menu. */
 /* @args count:int */
 "activityFeedSelected" = "%1$d selected";
+
+/* Activity feed: the band over the list while rows are checked for bulk actions. */
+/* @args count:int */
+"activityFeedSelectedOnPage" = "%1$d items selected on page.";
 
 /* Activity feed controls, including the compact menu. */
 /* @args selected:int, total:int */

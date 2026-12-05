@@ -112,13 +112,12 @@ struct ActivityFeedTests {
         #expect(stack.arrangedSubviews.last === first)
     }
 
-    @Test func anUnreadTabKeepsItsButtonAndBadgeWhenTheCountBecomesADot() throws {
+    @Test func anUnreadTabKeepsItsButtonAndSpokenCountWithoutABadge() throws {
         // Arrange
         let feed = ActivityFeedPane()
         feed.show(ActivityFeedState(tabs: [.init(id: "threads", title: "Threads", unread: 2)], selectedTab: "threads", rows: []))
         let strip = try #require(feed.subviews.compactMap { $0 as? TabStripView }.first)
         let button = try #require(strip.buttons.first)
-        let badge = try #require(button.subviews.compactMap { $0 as? CountBadgeView }.first)
         let counted = button.accessibilityLabel()
 
         // Act
@@ -128,8 +127,7 @@ struct ActivityFeedTests {
         #expect(counted == "Threads, 2 unread")
         #expect(strip.buttons.first === button)
         #expect(button.accessibilityLabel() == "Threads, unread messages")
-        #expect(button.subviews.contains { $0 === badge })
-        #expect(badge.fittingSize == CGSize(width: 8, height: 8))
+        #expect(!button.subviews.contains { $0 is CountBadgeView && !$0.isHidden })
     }
 
     @Test func aLiveArrivalKeepsTheExistingRowsTrackingArea() throws {

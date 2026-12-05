@@ -23,9 +23,20 @@ package struct ActivityFeedLabels {
     package var deselect = "Deselect all"
     package var newest = "Newest first"
     package var oldest = "Oldest first"
+    package var unreads = "Unreads"
+    package var showAll = "Show all activity"
+    package var selectOptions = "Select options"
+    package var selectAllRows = "Select all"
+    package var markSelectedRead = "Mark selected as read"
+    package var clearSelected = "Clear selected"
+    package var multiLine = "Multi-line view"
+    package var singleLine = "Single-line view"
+    package var markUnread = "Mark as unread"
+    package var moreActions = "More actions"
     package var selectPage: (Int) -> String = { count in "Select \(count)" }
     package var filterCount: (Int) -> String = { count in "Filters (\(count))" }
     package var selected: (Int) -> String = { count in "\(count) selected" }
+    package var selectedOnPage: (Int) -> String = { count in count == 1 ? "1 item selected on page." : "\(count) items selected on page." }
     package var selectAll: (Int, Int) -> String = { selected, total in "\(selected) selected. Select all \(total)" }
     package var sortOrder: (String) -> String = { order in "Sort activity (\(order))" }
     package var selectedView: (String) -> String = { view in "All Activity views (\(view) selected)" }

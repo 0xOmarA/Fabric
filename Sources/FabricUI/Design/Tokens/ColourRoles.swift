@@ -124,6 +124,30 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case directoryFieldEdge
     /// The Directories search field's placeholder, Slack's in dark; the placeholder in light
     case directoryPlaceholder
+    /// An Activity row's name and words once read, Slack's secondary content in dark; the body text in light
+    case activityRowText
+    /// An Activity row's time, context line and dense location, Slack's tertiary content in dark; the meta text in light
+    case activityRowMeta
+    /// An unread Activity row's name and words, Slack's primary content in dark; the name text in light
+    case activityRowUnread
+    /// An Activity row and outlined toolbar button under the pointer, Slack's secondary base hover in dark; the row hover
+    /// in light
+    case activityRowHover
+    /// The fill behind a mention or room name in an Activity row's words, Slack's highlight surface in dark; the other
+    /// mention fill in light
+    case activityPillFill
+    /// The edge of the density toggle's chosen half, Slack's secondary outline in dark; the control edge in light
+    case activityToggleEdge
+    /// The ring round the hovered Activity row's buttons, Slack's in dark; the hairline in light
+    case activityActionRing
+    /// The page checkbox's fill, as Slack's draws in dark; the control background in light
+    case activityCheckboxFill
+    /// The page checkbox's edge, as Slack's draws in dark; the control edge in light
+    case activityCheckboxEdge
+    /// The Unreads button's fill while on, Slack's highlight base in dark; the selected card tint in light
+    case activityQuickFilterFill
+    /// The Unreads button's edge, glyph and words while on, Slack's highlight outline in dark; the link in light
+    case activityQuickFilterInk
     /// 2.6.6; used by C47
     case localNoticeFill
     /// 2.6.6; used by The 1 pt edge a local notice band gains under Increase Contrast (2.6.6).
@@ -623,6 +647,17 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .directoryPresence: ColourDefinition(.role(.presenceOnline), .hex(0x3DAA7C), .role(.presenceOnline), .role(.presenceOnline))
         case .directoryFieldEdge: ColourDefinition(.role(.controlEdge), .hex(0x797C81, alpha: 0.3), .role(.controlEdge), .role(.controlEdge))
         case .directoryPlaceholder: ColourDefinition(.role(.placeholder), .hex(0x9A9B9E), .role(.placeholder), .role(.placeholder))
+        case .activityRowText: ColourDefinition(.role(.bodyText), .hex(0xB9BABD), .role(.bodyText), .hex(0xB9BABD))
+        case .activityRowMeta: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .hex(0x9A9B9E))
+        case .activityRowUnread: ColourDefinition(.role(.nameText), .hex(0xF8F8F8), .role(.nameText), .hex(0xF8F8F8))
+        case .activityRowHover: ColourDefinition(.role(.rowHover), .hex(0xF8F8F8, alpha: 0.08), .role(.rowHover), .hex(0xF8F8F8, alpha: 0.08))
+        case .activityPillFill: ColourDefinition(.role(.mentionOtherFill), .hex(0x036696, alpha: 0.25), .role(.mentionOtherFill), .hex(0x036696, alpha: 0.25))
+        case .activityToggleEdge: ColourDefinition(.role(.controlEdge), .hex(0x797C81, alpha: 0.5), .role(.controlEdge), .hex(0x797C81, alpha: 0.5))
+        case .activityActionRing: ColourDefinition(.role(.hairline), .hex(0xE8E8E8, alpha: 0.13), .role(.hairline), .hex(0xE8E8E8, alpha: 0.13))
+        case .activityCheckboxFill: ColourDefinition(.role(.cardBackground), .hex(0x3B3B3B), .role(.cardBackground), .hex(0x3B3B3B))
+        case .activityCheckboxEdge: ColourDefinition(.role(.controlEdge), .hex(0x858585), .role(.controlEdge), .hex(0x858585))
+        case .activityQuickFilterFill: ColourDefinition(.role(.selectedCardTint), .hex(0x001A2D), .role(.selectedCardTint), .hex(0x001A2D))
+        case .activityQuickFilterInk: ColourDefinition(.role(.link), .hex(0x2BA5CE), .role(.link), .hex(0x2BA5CE))
         case .threadsUnreadTint: ColourDefinition(.hex(0xEDF5FA), .hex(0x1D9BD1, alpha: 0.12), .hex(0xDCEBF6), .hex(0x1D9BD1, alpha: 0.18))
         case .resultCardEdge: ColourDefinition(.role(.hairline), .white(0.14), .hex(0x6E6874), .white(0.42))
         case .selectedCardTint: ColourDefinition(.accent(alpha: 0.07), .accent(alpha: 0.09), .accent(alpha: 0.12), .accent(alpha: 0.14))

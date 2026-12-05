@@ -50,12 +50,15 @@ package struct ActivityFeedRow {
     package var reason: NSImage?
     package var absoluteTime: String?
     package var status: String?
+    /// The day's name drawn over the row when it starts a new day, as Slack's date headings.
+    package var heading: String?
 
     package init(
         id: String, sender: String, context: String, preview: String, time: String, unread: Int = 0, total: Int = 1,
         opened: Bool = false, checked: Bool = false, avatar: NSImage? = nil, reason: NSImage? = nil,
-        absoluteTime: String? = nil, status: String? = nil
+        absoluteTime: String? = nil, status: String? = nil, heading: String? = nil
     ) {
+        self.heading = heading
         self.id = id
         self.sender = sender
         self.context = context
@@ -106,6 +109,10 @@ package struct ActivityFeedState {
     package var retryTitle: String?
     package var oldestFirst: Bool
     package var olderMentionsAction: String?
+    /// The empty state's emoji over its title, as Slack's caught-up check.
+    package var emptyEmoji: String?
+    /// The empty state's link back to every activity.
+    package var emptyLink: String?
     var hasHistoryFooter: Bool { !rows.isEmpty && retryTitle == nil && (notices != nil || olderMentionsAction != nil) }
 
     package init(
@@ -114,8 +121,11 @@ package struct ActivityFeedState {
         pageCheck: NSControl.StateValue = .off, canMarkRead: Bool = false, isLoading: Bool = false,
         canLoadMore: Bool = false, query: String = "", emptyTitle: String = "No activity",
         emptyMessage: String = "", scope: String? = nil, filteredRowCount: Int? = nil,
-        selectAllOffered: Bool = false, canReset: Bool = false, notices: String? = nil, olderMentionsAction: String? = nil, retryTitle: String? = nil, oldestFirst: Bool = false
+        selectAllOffered: Bool = false, canReset: Bool = false, notices: String? = nil, olderMentionsAction: String? = nil, retryTitle: String? = nil, oldestFirst: Bool = false,
+        emptyEmoji: String? = nil, emptyLink: String? = nil
     ) {
+        self.emptyEmoji = emptyEmoji
+        self.emptyLink = emptyLink
         self.tabs = tabs
         self.selectedTab = selectedTab
         self.rows = rows
@@ -167,6 +177,7 @@ nonisolated package enum ActivityFeedAction: Equatable, Sendable {
     case cancelSelection
     case nextPage
     case loadOlderMentions
+    case showAllActivity
 }
 
 /// A single set of ink and geometry roles used by the feed and its reusable row.
@@ -187,13 +198,53 @@ package struct ActivityFeedStyle {
     package var tabUnderline: NSColor?
     /// The header's, toolbar's and rows' icon buttons.
     package var icon: IconButtonColours
+    /// A read row's name and words.
+    package var rowText: NSColor
+    /// A row's time, context line and the date headings' neighbours.
+    package var rowMeta: NSColor
+    /// An unread row's name and words.
+    package var unreadText: NSColor
+    /// The toolbar buttons' words and glyphs, and the empty state's words.
+    package var toolbarText: NSColor
+    /// Mentions and room names in a row's words.
+    package var link: NSColor
+    /// The fill behind a mention or room name in a row's words.
+    package var pillFill: NSColor
+    /// The density toggle's track.
+    package var toggleTrack: NSColor
+    /// The edge of the density toggle's chosen half.
+    package var toggleEdge: NSColor
+    /// The ring round the hovered row's buttons.
+    package var actionRing: NSColor
+    /// The page checkbox's fill and edge.
+    package var checkboxFill: NSColor
+    package var checkboxEdge: NSColor
+    /// The Unreads button's fill, and its edge, glyph and words, while on.
+    package var quickFilterFill: NSColor
+    package var quickFilterInk: NSColor
 
     package init(
         surface: NSColor, ink: NSColor, metadata: NSColor, border: NSColor, accent: NSColor,
         selection: NSColor, hover: NSColor, baseFont: NSFont, headingFont: NSFont, scale: CGFloat = 1,
         senderFont: NSFont? = nil, messageFont: NSFont? = nil, timeFont: NSFont? = nil, tabUnderline: NSColor? = nil,
-        icon: IconButtonColours = IconButtonColours(ink: .controlTextColor)
+        icon: IconButtonColours = IconButtonColours(ink: .controlTextColor), rowText: NSColor? = nil, rowMeta: NSColor? = nil,
+        unreadText: NSColor? = nil, toolbarText: NSColor? = nil, link: NSColor? = nil, pillFill: NSColor? = nil,
+        toggleTrack: NSColor? = nil, toggleEdge: NSColor? = nil, actionRing: NSColor? = nil, checkboxFill: NSColor? = nil,
+        checkboxEdge: NSColor? = nil, quickFilterFill: NSColor? = nil, quickFilterInk: NSColor? = nil
     ) {
+        self.rowText = rowText ?? ink
+        self.rowMeta = rowMeta ?? metadata
+        self.unreadText = unreadText ?? ink
+        self.toolbarText = toolbarText ?? ink
+        self.link = link ?? .linkColor
+        self.pillFill = pillFill ?? accent.withAlphaComponent(0.12)
+        self.toggleTrack = toggleTrack ?? hover
+        self.toggleEdge = toggleEdge ?? border
+        self.actionRing = actionRing ?? border
+        self.checkboxFill = checkboxFill ?? surface
+        self.checkboxEdge = checkboxEdge ?? border
+        self.quickFilterFill = quickFilterFill ?? accent.withAlphaComponent(0.09)
+        self.quickFilterInk = quickFilterInk ?? accent
         self.surface = surface
         self.ink = ink
         self.metadata = metadata

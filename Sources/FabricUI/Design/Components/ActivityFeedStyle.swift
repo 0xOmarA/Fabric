@@ -13,18 +13,31 @@ extension ActivityFeedStyle {
             surface: FabricColor.color(.fixed(.cardBackground), contrast: contrast),
             ink: FabricColor.color(.fixed(.bodyText), contrast: contrast),
             metadata: FabricColor.color(.fixed(.metaText), contrast: contrast),
-            border: FabricColor.color(.fixed(.hairline), contrast: contrast),
+            border: FabricColor.color(.fixed(.paneDivider), contrast: contrast),
             accent: FabricColor.color(.fixed(.accent), contrast: contrast),
             selection: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast),
-            hover: FabricColor.color(.fixed(.rowHover), contrast: contrast),
+            hover: FabricColor.color(.fixed(.activityRowHover), contrast: contrast),
             baseFont: FabricFont.font(.messageBody),
             headingFont: FabricFont.font(.headerTitle),
             scale: textScale,
             senderFont: scaled(.senderName),
             messageFont: scaled(.messageBody),
             timeFont: scaled(.messageTime),
-            tabUnderline: FabricColor.color(ThemeColourRole.tabUnderline),
-            icon: iconColours(contrast: contrast))
+            tabUnderline: FabricColor.color(.fixed(.pageTabBar), contrast: contrast),
+            icon: iconColours(contrast: contrast),
+            rowText: FabricColor.color(.fixed(.activityRowText), contrast: contrast),
+            rowMeta: FabricColor.color(.fixed(.activityRowMeta), contrast: contrast),
+            unreadText: FabricColor.color(.fixed(.activityRowUnread), contrast: contrast),
+            toolbarText: FabricColor.color(.fixed(.bodyText), contrast: contrast),
+            link: FabricColor.color(.fixed(.link), contrast: contrast),
+            pillFill: FabricColor.color(.fixed(.activityPillFill), contrast: contrast),
+            toggleTrack: FabricColor.color(.fixed(.threadsField), contrast: contrast),
+            toggleEdge: FabricColor.color(.fixed(.activityToggleEdge), contrast: contrast),
+            actionRing: FabricColor.color(.fixed(.activityActionRing), contrast: contrast),
+            checkboxFill: FabricColor.color(.fixed(.activityCheckboxFill), contrast: contrast),
+            checkboxEdge: FabricColor.color(.fixed(.activityCheckboxEdge), contrast: contrast),
+            quickFilterFill: FabricColor.color(.fixed(.activityQuickFilterFill), contrast: contrast),
+            quickFilterInk: FabricColor.color(.fixed(.activityQuickFilterInk), contrast: contrast))
     }
 
     /// The feed's icon buttons: in dark Slack's #B9BABD glyph, #F8F8F8 on its #E8E8E8 wash while hovered; in light the
@@ -77,9 +90,19 @@ extension ActivityFeedLabels {
         labels.deselect = L10n.activityFeedDeselect()
         labels.newest = L10n.activityInboxNewest()
         labels.oldest = L10n.activityInboxOldest()
+        labels.unreads = L10n.activityFeedUnreads()
+        labels.showAll = L10n.activityFeedShowAll()
+        labels.selectOptions = L10n.activityFeedSelectOptions()
+        labels.selectAllRows = L10n.activityFeedSelectAllRows()
+        labels.markSelectedRead = L10n.activityFeedMarkSelectedRead()
+        labels.clearSelected = L10n.activityFeedClearSelected()
+        labels.multiLine = L10n.activityFeedMultiLine()
+        labels.singleLine = L10n.activityFeedSingleLine()
+        labels.markUnread = L10n.activityInboxMarkUnread()
         labels.selectPage = { L10n.activityFeedSelectPage(count: $0) }
         labels.filterCount = { L10n.activityFeedFilterCount(count: $0) }
         labels.selected = { L10n.activityFeedSelected(count: $0) }
+        labels.selectedOnPage = { L10n.activityFeedSelectedOnPage(count: $0) }
         labels.selectAll = { L10n.activityFeedSelectAll(selected: $0, total: $1) }
         labels.sortOrder = { L10n.activityFeedSortOrder(order: $0) }
         labels.selectedView = { L10n.activityFeedSelectedView(view: $0) }

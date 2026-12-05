@@ -60,7 +60,9 @@ ActivityFacetChecklist legacy
 ActivityFeedPane legacy
 ActivityFeedTable legacy
 ActivityFilterLabel legacy
-ActivityFilterTrigger legacy
+ActivityDensityToggle part:ActivityFeedPane
+ActivitySelectSplit part:ActivityFeedPane
+ActivityToolbarButton part:ActivityFeedPane
 ActivityHistoryFooter legacy
 ActivityNotificationRowView legacy
 Choice legacy

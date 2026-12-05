@@ -19,6 +19,14 @@ package final class PageHeaderView: NSView {
     package var showsBottomLine = true {
         didSet { needsDisplay = true }
     }
+    /// The title's words from the leading edge; Activity's header stands them closer than the conversation header's.
+    package var titleLeading = PageHeaderView.titleInset {
+        didSet { needsLayout = true }
+    }
+    /// The top of the title's 22.5 pt line, for a header taller than its title band; nil centres the title.
+    package var titleLineTop: CGFloat? {
+        didSet { needsLayout = true }
+    }
 
     /// A header titled `title`.
     package init(title: String) {
@@ -66,11 +74,12 @@ package final class PageHeaderView: NSView {
     override package func layout() {
         super.layout()
         let height = ceil(title.intrinsicContentSize.height)
-        let start = Self.titleInset - Self.labelPadding
+        let start = titleLeading - Self.labelPadding
         let width = max(bounds.width - 2 * start, 0)
         let x = userInterfaceLayoutDirection == .rightToLeft ? bounds.width - start - width : start
         title.alignment = userInterfaceLayoutDirection == .rightToLeft ? .right : .natural
-        title.frame = NSRect(x: x, y: (bounds.height - height).rounded(.up) / 2, width: width, height: height)
+        let y = titleLineTop.map { $0 + (22.5 - height) / 2 } ?? (bounds.height - height).rounded(.up) / 2
+        title.frame = NSRect(x: x, y: y, width: width, height: height)
     }
 
     /// Redraws the fill and the line in the new appearance.

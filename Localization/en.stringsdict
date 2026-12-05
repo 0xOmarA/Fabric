@@ -14,6 +14,22 @@
 -->
 <plist version="1.0">
 <dict>
+	<key>activityFeedSelectedOnPage</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d item selected on page.</string>
+			<key>other</key>
+			<string>%1$d items selected on page.</string>
+		</dict>
+	</dict>
 	<key>roomSummaryWithMentions</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

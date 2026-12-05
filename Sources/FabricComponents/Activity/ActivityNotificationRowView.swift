@@ -1,19 +1,17 @@
 package import AppKit
 
-/// A reusable notification cell. The table owns focus, scrolling and source activation.
+/// A reusable notification row, as Slack's Activity row: full width over a 1 pt rule, the day's name above it when it
+/// starts a new day. The table owns focus, scrolling and source activation; the feed owns the hovered row's buttons.
 package final class ActivityNotificationRowView: NSTableCellView {
     private let avatar = NSImageView()
     private let initials = NSTextField(labelWithString: "")
     private let reason = NSImageView()
     private let sender = NSTextField(labelWithString: "")
-    private let context = NSTextField(wrappingLabelWithString: "")
-    private let preview = NSTextField(wrappingLabelWithString: "")
+    private let context = NSTextField(labelWithString: "")
     private let timestamp = NSTextField(labelWithString: "")
     private let stateLabel = NSTextField(labelWithString: "")
+    private let heading = NSTextField(labelWithString: "")
     private let checkbox = NotificationCheckbox(checkboxWithTitle: "", target: nil, action: nil)
-    private let mark = ActivityNotificationRowView.actionButton()
-    private let clear = ActivityNotificationRowView.actionButton()
-    private let more = ActivityNotificationRowView.actionButton()
     private var row: ActivityFeedRow?
     private var density: ActivityFeedDensity = .detailed
     private var isCleared = false
@@ -22,8 +20,10 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private var keyboardFocused = false
     private var onAction: ((ActivityFeedAction) -> Void)?
     private var style: ActivityFeedStyle
+    /// Hears the pointer enter and leave the row's content.
+    package var onHover: (String, Bool) -> Void = { _, _ in }
 
-    /// A row in `style`; `installIconButton` gives its actions the host's hover by pointer reach.
+    /// A row in `style`; `installIconButton` is kept for hosts that build rows with buttons.
     package init(style: ActivityFeedStyle = .system, installIconButton: (IconButtonView) -> Void = { _ in }) {
         self.style = style
         super.init(frame: .zero)
@@ -32,29 +32,18 @@ package final class ActivityNotificationRowView: NSTableCellView {
         avatar.layer?.masksToBounds = true
         reason.imageScaling = .scaleProportionallyDown
         initials.alignment = .center
-        for view in [avatar, initials, reason, sender, context, preview, timestamp, stateLabel] {
+        for view in [avatar, initials, reason, sender, context, timestamp, stateLabel, heading] {
             view.setAccessibilityElement(false)
             addSubview(view)
         }
-        for label in [sender, timestamp, stateLabel] {
+        for label in [sender, context, timestamp, stateLabel, heading] {
             label.lineBreakMode = .byTruncatingTail
+            label.maximumNumberOfLines = 1
         }
-        context.maximumNumberOfLines = 0
-        context.lineBreakMode = .byWordWrapping
-        context.cell?.wraps = true
-        preview.cell?.truncatesLastVisibleLine = true
-        for (button, action) in [(checkbox, #selector(check)), (mark, #selector(markRow)),
-                                 (clear, #selector(clearRow)), (more, #selector(moreActions))] {
-            button.target = self
-            button.action = action
-            addSubview(button)
-        }
+        checkbox.target = self
+        checkbox.action = #selector(check)
+        addSubview(checkbox)
         checkbox.setAccessibilityLabel("Select notification")
-        Self.icon(more, symbol: "ellipsis", label: "More actions")
-        for button in [mark, clear, more] {
-            installIconButton(button)
-            button.colours = style.icon
-        }
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .inVisibleRect, .activeInKeyWindow], owner: self))
@@ -64,74 +53,54 @@ package final class ActivityNotificationRowView: NSTableCellView {
 
     package override var isFlipped: Bool { true }
 
-    /// Labels and artwork share the card's click target. Row action buttons keep their native hit areas.
+    /// Labels and artwork share the row's click target; the checkbox keeps its own.
     package override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
         if hit is NSTextField || hit is NSImageView, subviews.contains(hit) { return self }
         return hit
     }
 
-    private static let denseInlineWidth: CGFloat = 560
-    private static let actionWidth: CGFloat = 24
-    /// A row action's plate: the row's 24 pt slot with the 4 pt corners of Slack's small icon buttons.
-    private static let actionShape = IconButtonShape(side: actionWidth, radius: 4)
-    private static let reasonWidth: CGFloat = 16
+    // MARK: Metrics
 
-    private static func hasInlineTime(width: CGFloat, scale: CGFloat) -> Bool {
-        width >= denseInlineWidth && scale <= 1.2
-    }
-
-    private static func isStacked(_ density: ActivityFeedDensity, width: CGFloat, scale: CGFloat) -> Bool {
-        density == .detailed || !hasInlineTime(width: width, scale: scale)
-    }
+    /// A detailed row's content without its words: the padding, the name line, the footer and the rule.
+    private static let detailedChrome: CGFloat = 12 + 2 + 22 + 8 + 16.25 + 12 + 1
+    /// A dense row: its padding round Slack's 29 pt line, and the rule.
+    private static let denseHeight: CGFloat = 50
+    /// The day heading's band over a detailed and a dense row.
+    private static func headingHeight(_ density: ActivityFeedDensity) -> CGFloat { density == .detailed ? 50 : 42 }
+    /// The room a checkbox takes before the row while rows are being selected.
+    private static let selectionShift: CGFloat = 48
 
     package static func height(for density: ActivityFeedDensity, scale: CGFloat) -> CGFloat {
-        density == .detailed ? max(76, ceil(22 + 56 * scale)) : max(40, ceil(12 + 22 * scale))
+        density == .detailed ? (detailedChrome + 22.5 * scale).rounded(.up) : denseHeight
     }
 
-    /// Measures source identity at the same width and font as its on-screen label.
-    static func height(for row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, width: CGFloat) -> CGFloat {
-        guard width > 0, isStacked(density, width: width, scale: style.scale) else {
-            return height(for: density, scale: style.scale)
-        }
-        let detailed = density == .detailed
-        let cardInsets = WorkspaceCollectionMetrics.inset * 2
-        let textWidth = max(1, width - (detailed ? 87 + cardInsets : 73))
-        let contextWidth = textWidth - (row.reason == nil ? 0 : reasonWidth)
-        let sourceHeight = row.context.isEmpty ? 0 : measure(row.context, font: style.font(13), width: contextWidth)
-        let senderHeight = lineHeight(style.senderFont ?? style.font(15, emphasized: row.unread > 0))
-        let body = style.messageFont ?? style.font(15)
-        let excerptHeight = measurePreview(row.preview, font: body, width: textWidth, density: density)
-        let timeHeight = lineHeight(style.timeFont ?? style.font(12))
-        let footer = hasInlineTime(width: width, scale: style.scale) ? 0 : max(actionWidth, timeHeight) + 3
-        return (detailed ? 26 : 20) + senderHeight + sourceHeight + excerptHeight + footer
+    /// Measures the words at the same width and font as they draw.
+    static func height(for row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, width: CGFloat, selecting: Bool = false) -> CGFloat {
+        let top = row.heading == nil ? 0 : headingHeight(density)
+        guard density == .detailed else { return top + denseHeight }
+        let words = ActivityRowWords(row.preview, style: style, unread: row.unread > 0, lines: 2)
+        let textWidth = max(1, width - 52 - 20 - (selecting ? selectionShift : 0))
+        return top + detailedChrome + words.height(width: textWidth)
     }
 
-    private static func measure(_ text: String, font: NSFont, width: CGFloat) -> CGFloat {
-        // NSTextField's label cell reserves two points at each edge for its text.
-        let size = CGSize(width: max(1, width - 4), height: .greatestFiniteMagnitude)
-        let rect = (text as NSString).boundingRect(with: size, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
-        return max(lineHeight(font), ceil(rect.height) + 2)
+    /// The row's content: everything under its day heading.
+    package var contentFrame: CGRect {
+        let top = row?.heading == nil ? 0 : Self.headingHeight(density)
+        return CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
     }
 
-    private static func measurePreview(_ text: String, font: NSFont, width: CGFloat, density: ActivityFeedDensity) -> CGFloat {
-        guard !text.isEmpty else { return 0 }
-        let line = lineHeight(font)
-        return density == .detailed ? min(2 * line, measure(text, font: font, width: width)) : line
-    }
+    // MARK: Content
 
     /// Clears stale data whenever the table assigns the view to a different occurrence.
     package func show(
         _ row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, cleared: Bool,
-        selecting: Bool, focused: Bool, onAction: @escaping (ActivityFeedAction) -> Void
+        selecting: Bool, focused: Bool, hovered: Bool = false, onAction: @escaping (ActivityFeedAction) -> Void
     ) {
-        if self.row?.id != row.id { hovered = false }
         self.row = row
         self.density = density
         self.style = style
-        for button in [mark, clear, more] {
-            button.colours = style.icon
-        }
+        self.hovered = hovered
         isCleared = cleared
         isSelecting = selecting
         keyboardFocused = focused
@@ -142,111 +111,86 @@ package final class ActivityNotificationRowView: NSTableCellView {
         needsDisplay = true
     }
 
+    /// Shows or drops the hover fill; the feed decides which row has it.
+    package func showHover(_ on: Bool) {
+        guard on != hovered else { return }
+        hovered = on
+        needsDisplay = true
+    }
+
     private func applyText(_ row: ActivityFeedRow) {
+        let unread = row.unread > 0
+        let ink = unread ? style.unreadText : style.rowText
         sender.stringValue = row.sender
-        context.stringValue = row.context
-        preview.stringValue = row.preview
+        sender.font = style.font(15, emphasized: unread)
+        sender.textColor = ink
         timestamp.stringValue = row.time
         timestamp.toolTip = row.absoluteTime
-        let unread = row.unread > 0
-        let count = row.unread > 99 ? "99+" : String(row.unread)
-        let unreadMark = unread ? (row.unread == 1 ? "•" : count) : nil
-        stateLabel.stringValue = [unreadMark, row.status].compactMap { $0 }.joined(separator: " ")
-        sender.font = style.senderFont ?? style.font(15, emphasized: unread)
-        context.font = style.font(13)
-        preview.font = style.messageFont ?? style.font(15)
-        preview.maximumNumberOfLines = density == .detailed ? 2 : 1
-        preview.lineBreakMode = density == .detailed ? .byWordWrapping : .byTruncatingTail
-        timestamp.font = style.timeFont ?? style.font(12)
-        stateLabel.font = timestamp.font
-        sender.textColor = style.ink
-        context.textColor = style.metadata
-        preview.textColor = density == .dense && !unread ? style.metadata : style.ink
-        timestamp.textColor = style.metadata
-        stateLabel.textColor = unread ? style.accent : style.metadata
+        timestamp.font = style.font(13)
+        timestamp.textColor = style.rowMeta
+        context.stringValue = row.context
+        context.font = density == .detailed ? style.font(13, emphasized: true) : style.font(13)
+        context.textColor = style.rowMeta
+        stateLabel.stringValue = row.status ?? ""
+        stateLabel.font = context.font
+        stateLabel.textColor = style.rowMeta
+        heading.stringValue = row.heading ?? ""
+        heading.font = style.font(13, emphasized: true)
+        heading.textColor = style.rowText
         avatar.image = row.avatar
+        avatar.alphaValue = unread ? 1 : 0.8
         initials.stringValue = initialsOf(row.sender)
-        initials.font = style.font(14 / max(1, style.scale), emphasized: true)
+        initials.font = style.font(density == .detailed ? 12 : 9, emphasized: true)
         initials.textColor = style.ink
         initials.isHidden = row.avatar != nil
         reason.image = row.reason
-        reason.contentTintColor = style.metadata
+        reason.contentTintColor = style.rowMeta
         setAccessibilityLabel(row.spokenLabel)
         setAccessibilityIdentifier("activity-row-\(row.id)")
     }
 
     private func applyActions(_ row: ActivityFeedRow) {
         checkbox.state = row.checked ? .on : .off
+        checkbox.style = style
+        checkbox.isHidden = !(isSelecting || row.checked)
         let selectionAction = row.checked ? "Deselect notification" : "Select notification"
         checkbox.setAccessibilityIdentifier("activity-select-\(row.id)")
         checkbox.setAccessibilityLabel([selectionAction, row.sender, row.context].filter { !$0.isEmpty }.joined(separator: ", "))
         let markTitle = row.unread > 0 ? "Mark as Read" : "Mark as Unread"
         let clearTitle = isCleared ? "Restore" : "Clear"
-        Self.icon(mark, symbol: row.unread > 0 ? "checkmark" : "circle", label: markTitle)
-        Self.icon(clear, symbol: isCleared ? "arrow.uturn.backward" : "archivebox", label: clearTitle)
         setAccessibilityCustomActions([
             NSAccessibilityCustomAction(name: selectionAction) { [weak self] in self?.check(); return self != nil },
             NSAccessibilityCustomAction(name: markTitle) { [weak self] in self?.markRow(); return self != nil },
             NSAccessibilityCustomAction(name: clearTitle) { [weak self] in self?.clearRow(); return self != nil },
             NSAccessibilityCustomAction(name: "More actions") { [weak self] in self?.moreActions(); return self != nil },
         ])
-        updateActionVisibility()
-    }
-
-    private static func palette(_ style: ActivityFeedStyle, fill: NSColor? = nil) -> ActivityCard.Palette {
-        ActivityCard.Palette(
-            fill: fill ?? style.surface, border: style.border, hover: style.hover,
-            selection: style.selection, focus: .keyboardFocusIndicatorColor, unread: style.accent)
-    }
-
-    private static func icon(_ button: IconButtonView, symbol: String, label: String) {
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        button.toolTip = label
-        button.setAccessibilityLabel(label)
-        button.cell?.setAccessibilityLabel(label)
-    }
-
-    /// One of the row's actions; its glyph and name come with `icon(_:symbol:label:)`, its colours with the style.
-    private static func actionButton() -> IconButtonView {
-        IconButtonView(image: nil, label: "", shape: actionShape, colours: ActivityFeedStyle.system.icon)
     }
 
     private func initialsOf(_ name: String) -> String {
         name.split(whereSeparator: { $0.isWhitespace }).prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
     }
 
-    private func updateActionVisibility() {
-        let actions = hovered || keyboardFocused
-        checkbox.isHidden = !(actions || isSelecting || row?.checked == true)
-        mark.isHidden = !actions || isCleared
-        clear.isHidden = !actions
-        more.isHidden = !actions
+    package override func mouseEntered(with event: NSEvent) {
+        if let id = row?.id { onHover(id, true) }
     }
 
-    package override func mouseEntered(with event: NSEvent) { setHover(true) }
-    package override func mouseExited(with event: NSEvent) { setHover(false) }
-
-    private func setHover(_ inside: Bool) {
-        guard inside != hovered else { return }
-        hovered = inside
-        updateActionVisibility()
-        needsDisplay = true
+    package override func mouseExited(with event: NSEvent) {
+        if let id = row?.id { onHover(id, false) }
     }
 
-    /// The table supplies the current event target for mouse, keyboard and Accessibility.
     @objc private func check() {
         if let row { onAction?(.check(row.id, range: NSApp.currentEvent?.modifierFlags.contains(.shift) == true)) }
     }
 
-    @objc private func markRow() {
+    private func markRow() {
         if let row { onAction?(.mark(row.id, unread: row.unread == 0)) }
     }
 
-    @objc private func clearRow() {
+    private func clearRow() {
         if let row { onAction?(.clear(row.id)) }
     }
 
-    @objc private func moreActions() {
+    private func moreActions() {
         if let row { onAction?(.more(row.id)) }
     }
 
@@ -256,95 +200,92 @@ package final class ActivityNotificationRowView: NSTableCellView {
         return true
     }
 
+    // MARK: Layout
+
+    private var words: ActivityRowWords {
+        ActivityRowWords(row?.preview ?? "", style: style, unread: (row?.unread ?? 0) > 0, lines: density == .detailed ? 2 : 1)
+    }
+
+    /// Where the words draw.
+    private var wordsFrame: CGRect = .zero
+
     package override func layout() {
         super.layout()
-        let detailed = density == .detailed
-        let card = detailed ? cardBounds : bounds
-        let stacked = Self.isStacked(density, width: bounds.width, scale: style.scale)
-        let inset = card.minX + (detailed ? 10 : 8)
-        let edge = card.maxX - 10
-        let side: CGFloat = detailed ? 36 : 24
-        let picture = CGRect(x: inset + 20, y: stacked ? card.minY + (detailed ? 10 : 8) : card.midY - side / 2, width: side, height: side)
-        place(checkbox, x: inset, y: picture.midY - 8, w: 16, h: 16)
-        place(avatar, picture)
-        let height = Self.lineHeight(preview.font ?? style.font(15))
-        let initialsHeight = initials.font.map(Self.lineHeight) ?? height
-        place(initials, x: picture.minX, y: picture.midY - initialsHeight / 2, w: side, h: initialsHeight)
-        avatar.layer?.cornerRadius = side / 4
-        let start = picture.maxX + 11
-        if stacked {
-            layoutStacked(start: start, end: edge, y: picture.minY)
+        let content = contentFrame
+        let headingTop: CGFloat = density == .detailed ? 16 : 12
+        heading.isHidden = row?.heading == nil
+        place(heading, x: 16, lineTop: headingTop, line: 18, width: bounds.width - 36)
+        let shift = isSelecting || row?.checked == true ? Self.selectionShift : 0
+        if density == .detailed {
+            layoutDetailed(content, shift: shift)
         } else {
-            let y = card.midY - height / 2
-            let infoStart = edge - accessoryWidth
-            layoutAccessories(start: infoStart, end: edge, y: y, line: height, trailingTime: true)
-            layoutDense(start: start, trailing: infoStart - 10, y: y, height: height)
+            layoutDense(content, shift: shift)
         }
     }
 
-    private var cardBounds: CGRect {
-        bounds.insetBy(dx: WorkspaceCollectionMetrics.inset, dy: 3)
-    }
-
-    private var accessoryWidth: CGFloat {
-        timestamp.intrinsicContentSize.width + stateLabel.intrinsicContentSize.width + 24 + 3 * Self.actionWidth
-    }
-
-    private func layoutAccessories(start: CGFloat, end: CGFloat, y: CGFloat, line: CGFloat, trailingTime: Bool) {
-        let actionSpace = Self.actionWidth * 3
-        let actionEnd = trailingTime ? start + actionSpace : end
-        let timeStart = trailingTime ? actionEnd + 6 : start
-        let settledEnd = max(timeStart, trailingTime ? end : end - actionSpace)
-        let timeWidth = min(settledEnd - timeStart, timestamp.intrinsicContentSize.width + 4)
-        place(timestamp, x: timeStart, y: y, w: timeWidth, h: line)
-        let statusStart = timeStart + timeWidth + 6
-        place(stateLabel, x: statusStart, y: y, w: settledEnd - statusStart, h: line)
-        for (index, button) in [more, clear, mark].enumerated() {
-            place(button, x: actionEnd - CGFloat(index + 1) * Self.actionWidth, y: y - 2, w: Self.actionWidth, h: max(Self.actionWidth, line))
-        }
-    }
-
-    private func layoutStacked(start: CGFloat, end: CGFloat, y: CGFloat) {
-        let width = max(1, end - start)
-        let senderLine = Self.lineHeight(sender.font ?? style.font(15))
+    private func layoutDetailed(_ content: CGRect, shift: CGFloat) {
+        let top = content.minY
+        let side: CGFloat = 28
+        place(avatar, CGRect(x: 16 + shift, y: top + 18, width: side, height: side))
+        avatar.layer?.cornerRadius = side * 2 / 9
+        placeInitials(in: avatar.frame)
+        let x = 52 + shift
+        let end = bounds.width - 20
+        let nameWidth = min(ceil(sender.attributedStringValue.size().width), max(0, end - x - 80))
+        place(sender, x: x, lineTop: top + 14 - 0.25, line: 22.5 * style.scale, width: nameWidth)
+        let timeWidth = ceil(timestamp.attributedStringValue.size().width)
+        place(timestamp, x: x + nameWidth + 8, lineTop: top + 17.9, line: 16.25 * style.scale, width: min(timeWidth, max(0, end - x - nameWidth - 8)))
+        let textWidth = max(1, end - x)
+        let wordsHeight = words.height(width: textWidth)
+        wordsFrame = CGRect(x: x, y: top + 36, width: textWidth, height: wordsHeight)
+        let footer = top + 36 + wordsHeight + 8
         let hasReason = reason.image != nil && !context.stringValue.isEmpty
-        let contextStart = start + (hasReason ? Self.reasonWidth : 0)
-        let contextWidth = max(1, end - contextStart)
-        let contextLine = context.stringValue.isEmpty ? 0 : Self.measure(context.stringValue, font: context.font ?? style.font(13), width: contextWidth)
-        let previewHeight = Self.measurePreview(preview.stringValue, font: preview.font ?? style.font(15), width: width, density: density)
-        context.isHidden = false
-        context.preferredMaxLayoutWidth = contextWidth
-        let inline = Self.hasInlineTime(width: bounds.width, scale: style.scale)
-        let infoStart = max(start, end - accessoryWidth)
-        place(sender, x: start, y: y, w: inline ? infoStart - start - 8 : width, h: senderLine)
-        let iconSize: CGFloat = 12
-        place(reason, x: start + 2, y: y + senderLine + 2, w: hasReason ? iconSize : 0, h: iconSize)
-        place(context, x: contextStart, y: y + senderLine, w: contextWidth, h: contextLine)
-        place(preview, x: start, y: y + senderLine + contextLine, w: width, h: previewHeight)
-        let metaY = inline ? y : y + senderLine + contextLine + previewHeight + 3
-        layoutAccessories(start: inline ? infoStart : start, end: end, y: metaY,
-                          line: Self.lineHeight(timestamp.font ?? style.font(12)), trailingTime: inline)
+        place(reason, CGRect(x: x, y: footer + 0.125, width: hasReason ? 16 : 0, height: 16))
+        reason.isHidden = !hasReason
+        let contextX = x + (hasReason ? 20 : 0)
+        let contextWidth = min(ceil(context.attributedStringValue.size().width), max(0, end - contextX))
+        place(context, x: contextX, lineTop: footer, line: 16.25 * style.scale, width: contextWidth)
+        let stateX = contextX + contextWidth + 8
+        place(stateLabel, x: stateX, lineTop: footer, line: 16.25 * style.scale, width: max(0, end - stateX))
+        context.isHidden = context.stringValue.isEmpty
+        stateLabel.isHidden = stateLabel.stringValue.isEmpty
+        place(checkbox, CGRect(x: 22, y: top + 36 + 3.25, width: 16, height: 16))
     }
 
-    private func layoutDense(start: CGFloat, trailing: CGFloat, y: CGFloat, height: CGFloat) {
-        let space = max(0, trailing - start)
-        let nameWidth = min(sender.intrinsicContentSize.width + 4, space * 0.4)
-        let iconSlot = reason.image == nil ? 0 : Self.reasonWidth
-        let contextWidth = min(max(0, (space - nameWidth - iconSlot) / 2), context.intrinsicContentSize.width + 4)
-        let contextStart = start + nameWidth + 4
-        context.preferredMaxLayoutWidth = contextWidth
-        context.isHidden = false
-        place(sender, x: start, y: y, w: nameWidth, h: height)
-        place(reason, x: contextStart, y: y + (height - 12) / 2, w: iconSlot == 0 ? 0 : 12, h: 12)
-        place(context, x: contextStart + iconSlot, y: y, w: contextWidth, h: height)
-        let previewStart = contextStart + iconSlot + contextWidth + 8
-        place(preview, x: previewStart, y: y, w: trailing - previewStart, h: height)
+    private func layoutDense(_ content: CGRect, shift: CGFloat) {
+        let top = content.minY
+        let side: CGFloat = 20
+        place(avatar, CGRect(x: 16 + shift, y: top + 14.5, width: side, height: side))
+        avatar.layer?.cornerRadius = max(4, side * 2 / 9)
+        placeInitials(in: avatar.frame)
+        let line = 22.5 * style.scale
+        let small = 16.25 * style.scale
+        place(sender, x: 44 + shift, lineTop: top + 13.2, line: line, width: min(ceil(sender.attributedStringValue.size().width), 144))
+        place(reason, CGRect(x: 196 + shift, y: top + 14.5, width: 20, height: 20))
+        reason.isHidden = reason.image == nil
+        let width = bounds.width
+        let timeWords = min(66, ceil(timestamp.attributedStringValue.size().width))
+        place(timestamp, x: width - 19.5 - timeWords, lineTop: top + 17.2, line: small, width: timeWords)
+        let hasContext = !context.stringValue.isEmpty
+        context.isHidden = !hasContext
+        stateLabel.isHidden = true
+        place(context, x: width - 314, lineTop: top + 17.2, line: small, width: 224)
+        let x = 224 + shift
+        let end = hasContext ? width - 330 : width - 90
+        wordsFrame = CGRect(x: x, y: top + 13.2, width: max(1, end - x), height: line)
+        place(checkbox, CGRect(x: 22, y: top + 17, width: 16, height: 16))
     }
 
-    private static func lineHeight(_ font: NSFont) -> CGFloat { ceil(font.ascender - font.descender + font.leading) + 2 }
+    private func placeInitials(in picture: CGRect) {
+        let height = ceil(initials.intrinsicContentSize.height)
+        place(initials, CGRect(x: picture.minX, y: picture.midY - height / 2, width: picture.width, height: height))
+    }
 
-    private func place(_ view: NSView, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat) {
-        place(view, CGRect(x: x, y: y, width: max(0, w), height: h))
+    /// A label's frame with its words at `x` on a line of `line` points whose top is `lineTop`.
+    private func place(_ label: NSTextField, x: CGFloat, lineTop: CGFloat, line: CGFloat, width: CGFloat) {
+        let height = ceil(label.intrinsicContentSize.height)
+        let y = ((lineTop + (line - height) / 2) * 2).rounded() / 2
+        place(label, CGRect(x: x - 2, y: y, width: max(0, width) + 4, height: height))
     }
 
     private func place(_ view: NSView, _ frame: CGRect) {
@@ -355,44 +296,141 @@ package final class ActivityNotificationRowView: NSTableCellView {
         }
     }
 
+    // MARK: Drawing
+
     package override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard let row else { return }
-        if density == .detailed {
-            let card = cardBounds
-            let state = ActivityCard.state(hovered: hovered, selected: keyboardFocused, emphasized: keyboardFocused)
-            let palette = Self.palette(style, fill: row.checked ? style.selection : style.surface)
-            ActivityCard.draw(in: card, state: state, palette: palette)
-            if row.opened && !keyboardFocused {
-                style.accent.setStroke()
-                NSBezierPath(roundedRect: card.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8).stroke()
-            }
-        } else {
-            let fill = row.checked ? style.selection : (hovered ? style.hover : style.surface)
+        let content = contentFrame
+        let fill: NSColor? = hovered || row.opened || keyboardFocused ? style.hover : nil
+        if let fill {
             fill.setFill()
-            bounds.fill()
-            style.border.setFill()
-            CGRect(x: bounds.minX, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
-            if row.opened || keyboardFocused {
-                (keyboardFocused ? NSColor.keyboardFocusIndicatorColor : style.accent).setStroke()
-                NSBezierPath(rect: bounds.insetBy(dx: 1, dy: 1)).stroke()
+            content.fill(using: .sourceOver)
+        }
+        let shift = isSelecting || row.checked ? Self.selectionShift : 0
+        style.border.setFill()
+        CGRect(x: shift, y: bounds.maxY - 1, width: bounds.width - shift, height: 1).fill(using: .sourceOver)
+        if keyboardFocused {
+            NSColor.keyboardFocusIndicatorColor.setStroke()
+            let ring = NSBezierPath(rect: content.insetBy(dx: 1, dy: 1).offsetBy(dx: 0, dy: -0.5))
+            ring.lineWidth = 2
+            ring.stroke()
+        }
+        if row.avatar == nil, !avatar.frame.isEmpty {
+            style.toggleTrack.setFill()
+            NSBezierPath(roundedRect: avatar.frame, xRadius: avatar.layer?.cornerRadius ?? 4, yRadius: avatar.layer?.cornerRadius ?? 4).fill()
+        }
+        var frame = wordsFrame
+        if userInterfaceLayoutDirection == .rightToLeft { frame.origin.x = bounds.width - frame.maxX }
+        words.draw(in: frame)
+    }
+}
+
+/// A row's words as Slack sets them: 15 pt on 22.5 pt lines, a mention or room name on a rounded tint in the link colour.
+struct ActivityRowWords {
+    private let storage: NSTextStorage
+    private let lines: Int
+    private let line: CGFloat
+    private let pills: [NSRange]
+    private let pillFill: NSColor
+
+    init(_ text: String, style: ActivityFeedStyle, unread: Bool, lines: Int) {
+        self.lines = lines
+        line = 22.5 * style.scale
+        pillFill = style.pillFill
+        let body = style.font(15)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = line
+        paragraph.maximumLineHeight = line
+        paragraph.lineBreakMode = lines == 1 ? .byTruncatingTail : .byWordWrapping
+        let flat = lines == 1 ? text.split(whereSeparator: \.isNewline).joined(separator: " ") : text
+        let string = NSMutableAttributedString(string: flat, attributes: [
+            .font: body, .foregroundColor: unread ? style.unreadText : style.rowText, .paragraphStyle: paragraph,
+            .baselineOffset: (line - (body.ascender - body.descender)) / 2,
+        ])
+        var pills: [NSRange] = []
+        let ns = flat as NSString
+        if let pattern = try? NSRegularExpression(pattern: "(?<![\\w@#])[@#][\\w.\\-]+[\\w]") {
+            for match in pattern.matches(in: flat, range: NSRange(location: 0, length: ns.length)) {
+                let range = match.range
+                string.addAttribute(.foregroundColor, value: style.link, range: range)
+                if ns.character(at: range.location) == 35 {
+                    string.addAttribute(.font, value: style.font(15, emphasized: true), range: range)
+                }
+                string.addAttribute(.kern, value: 2, range: NSRange(location: range.location + range.length - 1, length: 1))
+                if range.location > 0 {
+                    string.addAttribute(.kern, value: 2, range: NSRange(location: range.location - 1, length: 1))
+                }
+                pills.append(range)
             }
         }
-        if row.avatar == nil {
-            style.hover.setFill()
-            NSBezierPath(roundedRect: avatar.frame, xRadius: 5, yRadius: 5).fill()
+        if pills.first?.location == 0 {
+            paragraph.firstLineHeadIndent = 2
+            string.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: string.length))
         }
-        guard row.unread > 0 else { return }
-        let left: CGFloat = density == .detailed ? WorkspaceCollectionMetrics.inset + 1 : 0
-        let leading = userInterfaceLayoutDirection == .rightToLeft ? bounds.width - left - 3 : left
-        style.accent.setFill()
-        NSBezierPath(roundedRect: CGRect(x: leading, y: 8, width: 3, height: bounds.height - 16), xRadius: 1.5, yRadius: 1.5).fill()
+        self.pills = pills
+        storage = NSTextStorage(attributedString: string)
+    }
+
+    /// The layout of the words `width` wide, at most `lines` lines.
+    private func layout(width: CGFloat) -> (NSLayoutManager, NSTextContainer, NSTextStorage) {
+        let manager = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        container.maximumNumberOfLines = lines
+        container.lineBreakMode = .byTruncatingTail
+        manager.addTextContainer(container)
+        let copy = NSTextStorage(attributedString: storage)
+        copy.addLayoutManager(manager)
+        manager.ensureLayout(for: container)
+        return (manager, container, copy)
+    }
+
+    /// The words' height `width` wide: whole lines.
+    func height(width: CGFloat) -> CGFloat {
+        guard storage.length > 0 else { return line }
+        let (manager, container, text) = layout(width: width)
+        let used = withExtendedLifetime(text) { manager.usedRect(for: container).height }
+        return max(line, (used / line).rounded() * line)
+    }
+
+    /// Draws the pills' tints, then the words, in `rect`.
+    func draw(in rect: CGRect) {
+        guard storage.length > 0, rect.width > 0 else { return }
+        let (manager, container, text) = layout(width: rect.width)
+        pillFill.setFill()
+        for pill in pills {
+            let glyphs = unsafe manager.glyphRange(forCharacterRange: pill, actualCharacterRange: nil)
+            unsafe manager.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) { box, _ in
+                let tint = CGRect(x: rect.minX + box.minX - 2, y: rect.minY + box.minY + (line - 20) / 2, width: box.width + 2, height: 20)
+                NSBezierPath(roundedRect: tint, xRadius: 2, yRadius: 2).fill()
+            }
+        }
+        let glyphs = manager.glyphRange(for: container)
+        manager.drawGlyphs(forGlyphRange: glyphs, at: rect.origin)
+        withExtendedLifetime(text) {}
     }
 }
 
 /// The checkbox can take keyboard focus independently of its enclosing notification row.
 private final class NotificationCheckbox: NSButton {
+    /// The colours Slack's checkbox takes.
+    var style = ActivityFeedStyle.system {
+        didSet { needsDisplay = true }
+    }
+
     override var acceptsFirstResponder: Bool { isEnabled && !isHidden }
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        ActivitySelectSplit.drawCheckbox(state, in: bounds.insetBy(dx: 0.25, dy: 0.25), style: style)
+    }
+
+    override var focusRingMaskBounds: NSRect { bounds }
+
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: 3.5, yRadius: 3.5).fill()
+    }
 
     override func keyDown(with event: NSEvent) {
         guard event.charactersIgnoringModifiers == " ",

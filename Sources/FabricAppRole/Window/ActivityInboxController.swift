@@ -14,7 +14,7 @@ internal import FabricWork
 final class ActivityInboxController: NSViewController {
     private weak var session: AccountSession?
     private let inbox: ActivityInbox
-    private let feed = ActivityFeedPane(labels: .localized) { $0.attachPointer() }
+    private let feed = ActivityFeedPane(labels: .localized, header: ActivityInboxController.pageHeader()) { $0.attachPointer() }
     private let timeSource: TimeSource
     private let tasks: ModelTasks
     private var selected = "all"
@@ -79,6 +79,15 @@ final class ActivityInboxController: NSViewController {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    /// The page header as Slack's Activity draws it: its title higher and further in, the tabs inside its band.
+    private static func pageHeader() -> PageHeaderView {
+        let header = PageHeaderView(title: L10n.activityInboxTitle())
+        header.titleLeading = 16
+        header.titleLineTop = 16
+        header.title.textColor = FabricColor.color(.activityRowUnread)
+        return header
+    }
 
     override func loadView() {
         view = feed
@@ -411,7 +420,9 @@ final class ActivityInboxController: NSViewController {
         case .selectTab(let tab):
             if tab != selected { select(tab) }
         case .addView: showViewChoices()
-        case .settings: showSettings()
+        case .settings: showSettingsMenu()
+        case .showAllActivity:
+            if selected != "all" { select("all") } else { select("all", keepingPage: true) }
         case .filters:
             if let popover, popover.content is ActivityFiltersController { popover.close() }
             else { showFilters() }
@@ -656,33 +667,33 @@ final class ActivityInboxController: NSViewController {
         let emptyMessage = if failureMessage != nil || query.cleared { "" }
             else if let historyNotice { historyNotice }
             else if !search.isEmpty { "" }
-            else if selected == "mentions" { L10n.mentionsEmptyLine() }
             else { L10n.activityInboxEmptyHint() }
+        let caughtUp = failureMessage == nil && search.isEmpty && !query.cleared && !historyUnknown
+        let narrowed = selected != "all" || filterCount > 0 || query.unreadOnly || !search.isEmpty
         feed.show(
             ActivityFeedState(
-                tabs: tabs(), selectedTab: selected, rows: rows.map(entry), density: density, unreadOnly: query.unreadOnly,
+                tabs: tabs(), selectedTab: selected, rows: entries(rows), density: density, unreadOnly: query.unreadOnly,
                 activeFilterCount: filterCount, cleared: query.cleared,
                 checkedCount: count, pageCheck: selection, canMarkRead: matchingUnread,
                 isLoading: page == nil && failureMessage == nil, canLoadMore: !readFailed && !loadingMore && page?.more != nil, query: search,
                 emptyTitle: failureMessage ?? (!search.isEmpty ? L10n.activityInboxNoMatches() : query.cleared ? L10n.activityInboxNoCleared()
-                    : (historyUnknown ? L10n.activityInboxNoVisible() : search.isEmpty && filterCount == 0
-                       ? L10n.activityInboxCaughtUp() : L10n.activityInboxNoMatches())),
+                    : (historyUnknown ? L10n.activityInboxNoVisible() : L10n.activityInboxCaughtUp())),
                 emptyMessage: emptyMessage,
                 filteredRowCount: page?.matchingGroups,
                 selectAllOffered: !selectionExpanded && count > 0 && (page?.matchingGroups ?? 0) > count,
                 canReset: refined,
                 notices: rows.isEmpty ? nil : failureMessage ?? historyNotice,
                 olderMentionsAction: mentionHistoryAction, retryTitle: failureMessage == nil ? nil : L10n.searchTryAgain(),
-                oldestFirst: query.oldestFirst))
+                oldestFirst: query.oldestFirst, emptyEmoji: caughtUp ? "✅" : nil, emptyLink: narrowed ? L10n.activityFeedShowAll() : nil))
     }
 
     private func tabs() -> [ActivityFeedTab] {
         let tabCounts = page?.tabs
         let defaults: [String: (String, NSImage?, ActivityBadge?)] = [
             "all": (L10n.activityInboxAll(), nil, page?.badge),
-            "direct": (L10n.railDirectMessages(), SlackGlyph.directMessages.image(label: L10n.railDirectMessages()), tabCounts?.directs),
-            "mentions": (L10n.railMentions(), FabricSymbol.image(SymbolUse(.atCircle, 14)), tabCounts?.mentions),
-            "threads": (L10n.menuThreads(), FabricSymbol.image(SymbolUse(.textBubble, 14)), tabCounts?.threads),
+            "direct": (L10n.railDirectMessages(), SlackComposerGlyph.directMessages.image(side: 16), tabCounts?.directs),
+            "mentions": (L10n.railMentions(), SlackComposerGlyph.mentions.image(side: 16), tabCounts?.mentions),
+            "threads": (L10n.menuThreads(), SlackComposerGlyph.threads.image(side: 16), tabCounts?.threads),
         ]
         return (ActivityInboxMetrics.builtInViews + savedOrder).compactMap { id in
             guard views[id]?.hidden != true else { return nil }
@@ -691,6 +702,44 @@ final class ActivityInboxController: NSViewController {
             let count: Int
             if case .count(let exact) = mark { count = exact } else { count = 0 }
             return ActivityFeedTab(id: id, title: title, image: image, unread: count, showsUnreadDot: mark == .dot)
+        }
+    }
+
+    /// The rows, each day's first under the day's name after the first row, as Slack's date headings.
+    private func entries(_ groups: [ActivityGroup]) -> [ActivityFeedRow] {
+        let now = TimeFormatter.date(of: timeSource.mac.now())
+        let today = Self.dayStamp(of: now).map(TranscriptToday.known) ?? .unknown
+        var previous: DayStamp?
+        return groups.enumerated().map { index, group in
+            var row = entry(group)
+            let time = Date(timeIntervalSince1970: Double(group.preview.time.milliseconds) / 1000)
+            let day = Self.dayStamp(of: time)
+            if index > 0, let day, day != previous {
+                row.heading = DayDividerLabel.text(of: DaySeparatorItem(day: day, text: time.formatted(date: .complete, time: .omitted)), today: today, locale: .current)
+            }
+            previous = day
+            return row
+        }
+    }
+
+    private static func dayStamp(of date: Date) -> DayStamp? {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
+        return try? DayStamp(year: year, month: month, day: day)
+    }
+
+    /// The row's time as Slack's: the time today, Yesterday, else the day, written out in the detailed layout.
+    private func timeText(_ time: Date, now: Date) -> String {
+        if Calendar.current.isDate(time, inSameDayAs: now) { return time.formatted(date: .omitted, time: .shortened) }
+        guard let day = Self.dayStamp(of: time), let today = Self.dayStamp(of: now) else { return time.formatted(date: .abbreviated, time: .omitted) }
+        switch DayDividerLabel.inSentence(day, today: .known(today), locale: .current) {
+        case .today: return time.formatted(date: .omitted, time: .shortened)
+        case .yesterday: return L10n.timelineYesterday()
+        case .on(let words):
+            guard density == .dense else { return words }
+            let parts = words.split(separator: " ", maxSplits: 1)
+            let month = time.formatted(.dateTime.month(.abbreviated))
+            return parts.count == 2 && Locale.current.language.languageCode == .english ? "\(month) \(parts[1])" : words
         }
     }
 
@@ -715,12 +764,10 @@ final class ActivityInboxController: NSViewController {
         case .joined: L10n.detailsGroupJoined()
         case .declined: L10n.designToastInvitationDeclined()
         }
-        let dayStyle = Date.FormatStyle.dateTime.month(.abbreviated).day()
         let now = TimeFormatter.date(of: timeSource.mac.now())
-        let day = Calendar.current.isDate(time, equalTo: now, toGranularity: .year) ? dayStyle : dayStyle.year()
         return ActivityFeedRow(
             id: group.id, sender: sender, context: context, preview: text,
-            time: Calendar.current.isDate(time, inSameDayAs: now) ? time.formatted(date: .omitted, time: .shortened) : time.formatted(day),
+            time: timeText(time, now: now),
             unread: group.unread, total: group.members.count, opened: opened == group.id,
             checked: checked[group.id] != nil,
             avatar: portrait(for: preview), reason: ActivityFeedCopy.glyph(reason, label: context),
@@ -889,6 +936,20 @@ extension ActivityInboxController {
         case .section(.lowPriority): return L10n.listSectionLowPriority()
         default: return L10n.activityInboxScopeUnavailable()
         }
+    }
+
+    /// Slack's settings menu under the header's ⋮: the sort order, then every notification setting.
+    private func showSettingsMenu() {
+        dismissRowMenu()
+        let menu = NSMenu()
+        let heading = NSMenuItem(title: L10n.activityFeedSortHeading(), action: nil, keyEquivalent: "")
+        heading.isEnabled = false
+        menu.addItem(heading)
+        add(L10n.activityInboxNewest(), to: menu, selected: !query.oldestFirst) { [weak self] in self?.sort(oldest: false) }
+        add(L10n.activityInboxOldest(), to: menu, selected: query.oldestFirst) { [weak self] in self?.sort(oldest: true) }
+        menu.addItem(.separator())
+        add(L10n.activityFeedAllNotificationSettings(), to: menu) { [weak self] in self?.showSettings() }
+        rowMenu = MenuCard.show(menu, from: feed.settingsAnchor) { [weak self] _ in self?.rowMenu = nil }
     }
 
     private func showSort() {

@@ -8841,6 +8841,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Activity feed controls, including the compact menu.
     case activityFeedDense
 
+    /// Activity toolbar's quick filter, as Slack's.
+    case activityFeedUnreads
+
+    /// Activity empty state's link back to every activity, as Slack's.
+    case activityFeedShowAll
+
+    /// Activity toolbar's chevron beside the page checkbox, as Slack's.
+    case activityFeedSelectOptions
+
+    /// Activity toolbar's select menu row that checks the page, as Slack's.
+    case activityFeedSelectAllRows
+
+    /// Activity bulk bar's buttons, as Slack's.
+    case activityFeedMarkSelectedRead
+
+    /// Activity bulk bar's buttons, as Slack's.
+    case activityFeedClearSelected
+
+    /// Activity header's density toggle, Slack's tooltip for the detailed layout.
+    case activityFeedMultiLine
+
+    /// Activity header's density toggle, Slack's tooltip for the dense layout.
+    case activityFeedSingleLine
+
+    /// Activity header's settings menu row that opens the notification settings, as Slack's.
+    case activityFeedAllNotificationSettings
+
+    /// Activity header's settings menu heading for the sort order.
+    case activityFeedSortHeading
+
     /// Activity feed controls, including the compact menu.
     case activityFeedNotifications
 
@@ -8858,6 +8888,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Activity feed controls, including the compact menu.
     case activityFeedSelected
+
+    /// Activity feed: the band over the list while rows are checked for bulk actions.
+    case activityFeedSelectedOnPage
 
     /// Activity feed controls, including the compact menu.
     case activityFeedSelectAll
@@ -21166,7 +21199,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .activityInboxEmptyHint:
             return L10nTemplate(segments: [
-                .literal("New mentions, direct messages and thread replies will appear here."),
+                .literal("Looks like things are quiet for now. When there’s new activity, it’ll be here."),
             ])
         case .activityInboxNoMatches:
             return L10nTemplate(segments: [
@@ -21719,6 +21752,46 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Dense"),
             ])
+        case .activityFeedUnreads:
+            return L10nTemplate(segments: [
+                .literal("Unreads"),
+            ])
+        case .activityFeedShowAll:
+            return L10nTemplate(segments: [
+                .literal("Show all activity"),
+            ])
+        case .activityFeedSelectOptions:
+            return L10nTemplate(segments: [
+                .literal("Select options"),
+            ])
+        case .activityFeedSelectAllRows:
+            return L10nTemplate(segments: [
+                .literal("Select all"),
+            ])
+        case .activityFeedMarkSelectedRead:
+            return L10nTemplate(segments: [
+                .literal("Mark selected as read"),
+            ])
+        case .activityFeedClearSelected:
+            return L10nTemplate(segments: [
+                .literal("Clear selected"),
+            ])
+        case .activityFeedMultiLine:
+            return L10nTemplate(segments: [
+                .literal("Multi-line view"),
+            ])
+        case .activityFeedSingleLine:
+            return L10nTemplate(segments: [
+                .literal("Single-line view"),
+            ])
+        case .activityFeedAllNotificationSettings:
+            return L10nTemplate(segments: [
+                .literal("See all notification settings"),
+            ])
+        case .activityFeedSortHeading:
+            return L10nTemplate(segments: [
+                .literal("Sort activity"),
+            ])
         case .activityFeedNotifications:
             return L10nTemplate(segments: [
                 .literal("Activity notifications"),
@@ -21746,6 +21819,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" selected"),
+            ])
+        case .activityFeedSelectedOnPage:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" items selected on page."),
             ])
         case .activityFeedSelectAll:
             return L10nTemplate(segments: [
@@ -22472,6 +22550,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" unread notification"),
+                    ]))
+        case .activityFeedSelectedOnPage:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" item selected on page."),
                     ]))
         case .healthNoticeSummary:
             L10nPluralForms(
@@ -46744,6 +46831,86 @@ package enum L10n {
         resolver.render(.activityFeedDense, arguments: [])
     }
 
+    /// Activity toolbar's quick filter, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedUnreads(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedUnreads, arguments: [])
+    }
+
+    /// Activity empty state's link back to every activity, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedShowAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedShowAll, arguments: [])
+    }
+
+    /// Activity toolbar's chevron beside the page checkbox, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedSelectOptions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedSelectOptions, arguments: [])
+    }
+
+    /// Activity toolbar's select menu row that checks the page, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedSelectAllRows(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedSelectAllRows, arguments: [])
+    }
+
+    /// Activity bulk bar's buttons, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedMarkSelectedRead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedMarkSelectedRead, arguments: [])
+    }
+
+    /// Activity bulk bar's buttons, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedClearSelected(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedClearSelected, arguments: [])
+    }
+
+    /// Activity header's density toggle, Slack's tooltip for the detailed layout.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedMultiLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedMultiLine, arguments: [])
+    }
+
+    /// Activity header's density toggle, Slack's tooltip for the dense layout.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedSingleLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedSingleLine, arguments: [])
+    }
+
+    /// Activity header's settings menu row that opens the notification settings, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedAllNotificationSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedAllNotificationSettings, arguments: [])
+    }
+
+    /// Activity header's settings menu heading for the sort order.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedSortHeading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedSortHeading, arguments: [])
+    }
+
     /// Activity feed controls, including the compact menu.
     ///
     /// - Parameters:
@@ -46793,6 +46960,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func activityFeedSelected(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.activityFeedSelected, arguments: [.integer(count)])
+    }
+
+    /// Activity feed: the band over the list while rows are checked for bulk actions.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedSelectedOnPage(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedSelectedOnPage, arguments: [.integer(count)])
     }
 
     /// Activity feed controls, including the compact menu.
