@@ -79,13 +79,12 @@ struct ComposerButtonStateTests {
         #expect(shapes.shown == [.pointingHand, .arrow])
     }
 
-    /// Available formatting buttons keep 3:1 contrast against the bars with the editor unfocused: in dark the box's
-    /// #212428 body, under a clear band.
+    /// With the editor unfocused, available formatting buttons stay enabled in the quiet ink: in dark Slack's #B9BABD
+    /// dimmed to 30% on the box's #212428 body (#4F5155), as Slack dims its bar; in light and under Increase Contrast
+    /// they keep 3:1 against the bars.
     @Test func unfocusedFormattingStillReadsAsAvailable() {
         // Arrange
-        let samples: [(DesignAppearance, UInt32)] = [
-            (.light, 0xF8F8F8), (.dark, 0x212428), (.highContrastLight, 0xF8F8F8), (.highContrastDark, 0x25282D),
-        ]
+        let samples: [(DesignAppearance, UInt32)] = [(.light, 0xF8F8F8), (.highContrastLight, 0xF8F8F8), (.highContrastDark, 0x25282D)]
         let row = ComposerFormattingRow(target: nil, action: #selector(NSResponder.selectAll(_:)))
 
         // Act
@@ -93,10 +92,12 @@ struct ComposerButtonStateTests {
         let ratios = samples.map { appearance, background in
             FabricColor.resolved(.composerFormatQuietGlyph, in: appearance).contrast(with: SRGBValue(hex: background))
         }
+        let dark = FabricColor.resolved(.composerFormatQuietGlyph, in: .dark)
 
         // Assert
         #expect(row.cells.allSatisfy { $0.isEnabled && $0.tint == .composerFormatQuietGlyph })
         #expect(ratios.allSatisfy { $0 >= 3 }, "\(ratios)")
+        #expect(dark == SRGBValue(hex: 0x4F5155), "\(dark)")
     }
 
     /// A disabled cell (Commands once the box holds text) shows no hover square and no pressed fill.

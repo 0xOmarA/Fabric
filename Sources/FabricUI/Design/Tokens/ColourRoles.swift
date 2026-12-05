@@ -264,8 +264,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// 2.6.10; used by C55: the formatting bar's glyphs while the field has the keyboard focus, in dark Slack's icon button
     /// ink
     case composerFormatGlyph
-    /// An available format while the editor has no focus. In dark, Slack's #B9BABD at 49% on the #212428 box: Slack dims
-    /// its bar to 30%, and 49% is the dimmest that keeps 3:1.
+    /// An available format while the editor has no focus. In dark, Slack's #B9BABD dimmed to 30% on the #212428 box
+    /// (#4F5155), as Slack dims its bar; under Increase Contrast a brighter grey that keeps 3:1.
     case composerFormatQuietGlyph
     /// 2.6.10; used by C55: Send with nothing to send, in dark Slack's #F8F8F8 at 30% on the box
     case composerGlyphIdle
@@ -574,7 +574,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .composerAddFill: ColourDefinition(.role(.glassFill), .hex(0xE8E8E8, alpha: 0.06), .role(.glassFill), .role(.glassFill))
         case .composerGlyph: ColourDefinition(.hex(0x454447), .hex(0xABABAD), .hex(0x2C2B2D), .hex(0xD1D2D3))
         case .composerFormatGlyph: ColourDefinition(.hex(0x5E5E5E), .hex(0xB9BABD), .hex(0x3F3F3F), .hex(0xC4C5C7))
-        case .composerFormatQuietGlyph: ColourDefinition(.hex(0x858487), .hex(0x6B6E71), .hex(0x68676A), .hex(0xA6A7AA))
+        case .composerFormatQuietGlyph: ColourDefinition(.hex(0x858487), .hex(0x4F5155), .hex(0x68676A), .hex(0xA6A7AA))
         case .composerGlyphIdle: ColourDefinition(.hex(0xC3C2C3), .hex(0x616366), .hex(0x8A898B), .hex(0x8A8B8E))
         case .iconButtonGlyph: ColourDefinition(.hex(0x454447), .hex(0xB9BABD), .hex(0x2C2B2D), .hex(0xD1D2D3))
         case .iconButtonGlyphHover: ColourDefinition(.role(.iconButtonGlyph), .hex(0xF8F8F8), .role(.iconButtonGlyph), .hex(0xF8F8F8))
