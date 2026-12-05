@@ -1071,8 +1071,8 @@ nonisolated package enum TimelineRowLines {
             directIntro(intro, title: title, presence: context.introPresence, textWidth: textWidth, into: &drawing)
             return drawing
         }
-        let leading = TimelineRowMetrics.leadingInset
-        let width = TimelineRowMetrics.textLeading - leading + textWidth
+        let leading = TimelineRowMetrics.introInset
+        let width = TimelineRowMetrics.introWidth(textWidth: textWidth)
         let top = TimelineRowMetrics.roomIntroInset
         drawing.lines.append(RowLine(
             text: "Start of conversation", frame: NSRect(x: leading, y: top, width: width, height: TimelineRowMetrics.roomIntroLine), style: .notice))
@@ -1086,14 +1086,14 @@ nonisolated package enum TimelineRowLines {
     /// name always beside their user ID ("Sam Taylor (@sam:example.org) invited you", hostile-input A6); then the
     /// encryption line 6 pt under it, absent while unknown.
     private static func invitationIntro(_ intro: TranscriptIntro, inviter: InviterName, title: String, textWidth: CGFloat, into drawing: inout RowDrawing) {
-        let leading = TimelineRowMetrics.leadingInset
+        let leading = TimelineRowMetrics.introInset
         let side = TimelineRowMetrics.invitationAvatarSide
         let layout = invitationLayout(intro)
         let face: AvatarContent? = intro.direct ? intro.person.map { .defaultAvatar(userID: $0) } : nil
         drawing.introAvatar = IntroAvatar(
             content: face ?? .roomMonogram(roomID: intro.room.rawValue, name: title), photo: face == nil ? nil : intro.personAvatar,
             frame: NSRect(x: leading, y: TimelineRowMetrics.invitationInsets.top, width: side, height: side), invitation: true)
-        let width = TimelineRowMetrics.textLeading - leading + textWidth
+        let width = TimelineRowMetrics.introWidth(textWidth: textWidth)
         drawing.lines.append(
             RowLine(text: title, frame: NSRect(x: leading, y: layout.title, width: width, height: layout.titleHeight), style: .introTitle))
         drawing.lines.append(
@@ -1139,13 +1139,13 @@ nonisolated package enum TimelineRowLines {
     /// colleague ○"): a 10 pt ring (away) or dot (online), 9 pt after the name, centred on its capitals; none while they
     /// are offline or their presence is not known (C29).
     private static func directIntro(_ intro: TranscriptIntro, title: String, presence: PresenceMark?, textWidth: CGFloat, into drawing: inout RowDrawing) {
-        let leading = TimelineRowMetrics.leadingInset
+        let leading = TimelineRowMetrics.introInset
         let side = TimelineRowMetrics.introAvatarSide
         let avatarTop = TimelineRowMetrics.introAvatarTop
         drawing.introAvatar = IntroAvatar(
             content: intro.person.map { .defaultAvatar(userID: $0) } ?? .personNotKnown, photo: intro.personAvatar,
             frame: NSRect(x: leading, y: avatarTop, width: side, height: side))
-        let width = TimelineRowMetrics.textLeading - leading + textWidth
+        let width = TimelineRowMetrics.introWidth(textWidth: textWidth)
         let titleX = leading + side + 12
         let titleFont = RowLineStyle.introPersonTitle.font
         let subtitleGap: CGFloat = 23.5
@@ -1290,8 +1290,8 @@ nonisolated package enum TimelineRowLines {
             return TimelineRowMetrics.roomIntroInset * 2 + (intro.encryption == .unknown ? 20 : 40)
         }
         var drawing = RowDrawing()
-        let width = TimelineRowMetrics.textLeading - TimelineRowMetrics.leadingInset + textWidth
-        let lines = introSentence(naming: introTitle(intro.title, locale: locale), x: TimelineRowMetrics.leadingInset, top: 0, width: width, into: &drawing)
+        let width = TimelineRowMetrics.introWidth(textWidth: textWidth)
+        let lines = introSentence(naming: introTitle(intro.title, locale: locale), x: TimelineRowMetrics.introInset, top: 0, width: width, into: &drawing)
         var height = TimelineRowMetrics.introAvatarTop + TimelineRowMetrics.introAvatarSide + TimelineRowMetrics.introSentenceGap + CGFloat(lines) * 22
         if intro.encryption != .unknown {
             height += 6 + 18

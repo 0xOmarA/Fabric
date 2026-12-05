@@ -33,7 +33,7 @@ struct CallRowLookTests {
         let underWay = TimelineRowLines.drawing(for: start, width: width, height: height, context: live, reveal: .resting)
         let over = TimelineRowLines.drawing(for: start, width: width, height: height, context: quiet, reveal: .resting)
         let answered = TimelineRowLines.drawing(for: answer, width: width, height: answerHeight, context: live, reveal: .resting)
-        let tile = NSRect(x: 20, y: 8, width: 36, height: 36)
+        let tile = NSRect(x: 16, y: 8, width: 36, height: 36)
 
         // Assert
         #expect(height == 48 && answerHeight == TimelineRowMetrics.compactHeight)

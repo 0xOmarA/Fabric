@@ -87,9 +87,9 @@ struct SlackTranscriptTests {
         #expect(TimelineRowMetrics.compactHeight == 36)
         #expect(height == TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide + TimelineRowMetrics.runBottom)
         let tile = try #require(drawing.marks.first)
-        #expect(tile.frame == NSRect(x: 20, y: 8, width: 36, height: 36))
+        #expect(tile.frame == NSRect(x: 16, y: 8, width: 36, height: 36))
         let sentence = try #require(drawing.lines.first)
-        #expect(sentence.style == .tombstone && sentence.frame.minX == 64)
+        #expect(sentence.style == .tombstone && sentence.frame.minX == 60)
         #expect(sentence.text == "This message was deleted.")
         #expect(drawing.lines.map(\.text) == ["This message was deleted."])
         let font = RowLineStyle.tombstone.font
@@ -163,7 +163,7 @@ struct SlackTranscriptTests {
         let glyph = try #require(drawing.marks.first)
         let baseline = sentence.frame.minY + sentence.font.ascender
         #expect(TranscriptRowTests.withoutIsolates(sentence.text) == words[2])
-        #expect(sentence.frame.minX == 64 && time.text == "4:42 PM" && abs(time.frame.minX - sentence.frame.maxX - 6) < 0.5)
+        #expect(sentence.frame.minX == 60 && time.text == "4:42 PM" && abs(time.frame.minX - sentence.frame.maxX - 6) < 0.5)
         #expect(abs(baseline - (time.frame.minY + time.font.ascender)) < 0.5)
         #expect(abs(glyph.frame.midY - (baseline - sentence.font.xHeight / 2)) < 0.5)
     }
@@ -353,10 +353,10 @@ struct SlackTranscriptTests {
         #expect(TimelineRowMetrics.height(of: join, textHeight: 22, textWidth: 600) == 52)
         #expect(TimelineRowMetrics.height(of: join, textHeight: 44, textWidth: 600) == 74)
         #expect(drawing.avatar?.user == TranscriptRowTests.alice.rawValue)
-        #expect(drawing.avatar?.frame == NSRect(x: 20, y: 8, width: 36, height: 36))
+        #expect(drawing.avatar?.frame == NSRect(x: 16, y: 8, width: 36, height: 36))
         #expect(drawing.lines.map(\.style) == [.sender, .secondary])
         #expect(drawing.lines.first?.text == "Alice")
-        #expect(drawing.lines.first?.frame.minX == 64)
+        #expect(drawing.lines.first?.frame.minX == 60)
         #expect(joinText?.document == RichContent.document(plainBody: L10n.eventMemberJoined()))
         #expect(topicText?.document == RichContent.document(plainBody: L10n.eventTopicSet(topic: UserText("Launch week"))))
         #expect(!row.textView.isHidden)
@@ -401,8 +401,8 @@ struct SlackTranscriptTests {
     }
 
     /// In a right-to-left language each row mirrors as a whole (DESIGN.md 3.0, C40, `rightToLeftMirrorsTheRow`): every
-    /// part takes the place the left-to-right row gives it measured from the right edge, so the 36 pt avatar ends 20 pt
-    /// from the right edge, the name ends at the 64 pt text column with the time to its left, the text column ends 64 pt
+    /// part takes the place the left-to-right row gives it measured from the right edge, so the 36 pt avatar ends 16 pt
+    /// from the right edge, the name ends at the 60 pt text column with the time to its left, the text column ends 60 pt
     /// from the right edge, and the reaction pills start at its right end, the first pill rightmost.
     @Test func rightToLeftMirrorsTheRow() throws {
         // Arrange
@@ -433,14 +433,14 @@ struct SlackTranscriptTests {
 
         // Assert
         let avatar = try #require(mirror.avatar)
-        #expect(avatar == NSRect(x: Self.width - 20 - 36, y: 8, width: 36, height: 36))
+        #expect(avatar == NSRect(x: Self.width - 16 - 36, y: 8, width: 36, height: 36))
         #expect(mirror.avatar == plain.avatar.map(mirrored))
-        #expect(mirror.text == mirrored(plain.text) && mirror.text.maxX == Self.width - 64, "\(mirror.text)")
+        #expect(mirror.text == mirrored(plain.text) && mirror.text.maxX == Self.width - 60, "\(mirror.text)")
         #expect(mirror.lines == plain.lines.map(mirrored), "\(mirror.lines)")
         let name = try #require(mirror.lines.first)
-        #expect(name.maxX == Self.width - 64 && mirror.lines.dropFirst().allSatisfy { $0.maxX < name.minX }, "\(mirror.lines)")
+        #expect(name.maxX == Self.width - 60 && mirror.lines.dropFirst().allSatisfy { $0.maxX < name.minX }, "\(mirror.lines)")
         #expect(mirror.pills.count >= 2 && mirror.pills == plain.pills.map(mirrored), "\(mirror.pills) against \(plain.pills)")
-        #expect(mirror.pills.map(\.maxX).max() == Self.width - 64, "\(mirror.pills)")
+        #expect(mirror.pills.map(\.maxX).max() == Self.width - 60, "\(mirror.pills)")
     }
 
     /// In a right-to-left language the New line mirrors with the row. Its rule runs from the label to the right edge.

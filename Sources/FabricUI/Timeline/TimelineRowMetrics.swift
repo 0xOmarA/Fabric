@@ -12,24 +12,25 @@ package import FabricComponents
 /// its place in its sender's run and, for text rows, the measured text height, so the table's `heightOfRow` is
 /// arithmetic over a cache lookup and the cell frames its subviews by hand with the same numbers.
 ///
-/// A row is Slack's message row, measured from Slack's own 2x captures (`messages/012`, `013`, `008`): a 20 pt margin,
-/// the 36 pt avatar column, an 8 pt gap, then the text column, which starts 64 pt from the card's leading edge and
-/// stops 20 pt before the trailing edge, as wide as the card allows. Every message has 4 pt above and below its text;
+/// A row is Slack's message row, measured from Slack's own 2x captures (`messages/012`, `013`, `008`) and its gutter
+/// (`c-message_kit__gutter--nested`, padded 8 pt by 16 pt): a 16 pt margin, the 36 pt avatar column, an 8 pt gap, then
+/// the text column, which starts 60 pt from the card's leading edge and stops 16 pt before the trailing edge, as wide
+/// as the card allows. Every message has 4 pt above and below its text;
 /// the first row of a run carries the 22 pt name row and the avatar 8 pt from its top, so a one-line message that starts
 /// a run is 52 pt tall and a one-line continuation 30 pt. A sent or read message has nothing under it, as in Slack (its
 /// delivery and readers are in its More actions menu), and typing lives outside the table, so receipts and typing never
 /// change a row's height (PERF-15); only a message that fails to send grows by its failure line, once.
 nonisolated package enum TimelineRowMetrics {
-    /// The card's leading edge to the avatar column.
-    package static let leadingInset: CGFloat = 20
+    /// The card's leading edge to the avatar column: Slack's 16 pt gutter.
+    package static let leadingInset = FabricMetric[.space16]
     /// The avatar's side.
     package static let avatarSide: CGFloat = 36
     /// The avatar column to the text column.
     package static let avatarGap: CGFloat = 8
     /// The card's leading edge to the text column.
     package static let textLeading: CGFloat = leadingInset + avatarSide + avatarGap
-    /// The text column's trailing margin.
-    package static let trailingInset: CGFloat = 20
+    /// The text column's trailing margin: Slack's 16 pt gutter.
+    package static let trailingInset = FabricMetric[.space16]
     /// Space above the text of a run's first row: the name row starts here.
     package static let runTop: CGFloat = 4
     /// The top of a run's first row to its avatar.
@@ -67,6 +68,8 @@ nonisolated package enum TimelineRowMetrics {
     /// The conversation intro at the top of history: Slack's (`owner/02`, `messages/052`), 24 pt above the 100 pt avatar,
     /// 20 pt on the sentence line, 6 pt on the encryption line and 20 pt below.
     package static let introHeight: CGFloat = 210
+    /// The intro's sides: Slack's foreword is padded 20 pt, 4 pt inside the messages' 16 pt gutter.
+    package static let introInset = FabricMetric[.space20]
     /// The short room introduction aligns with the conversation's message column.
     static let roomIntroInset = FabricMetric[.space12]
     static let roomIntroLine = FabricMetric[.space20]
@@ -94,10 +97,16 @@ nonisolated package enum TimelineRowMetrics {
     /// The narrowest text column, so a very narrow window still lays out.
     package static let narrowestText: CGFloat = 40
 
-    /// The width of a row's text column in a table of `width`: from the text column to 20 pt before the trailing edge,
+    /// The width of a row's text column in a table of `width`: from the text column to 16 pt before the trailing edge,
     /// as Slack's messages run, with no measure of their own.
     package static func textWidth(inTableOf width: CGFloat) -> CGFloat {
         max(width - textLeading - trailingInset, narrowestText)
+    }
+
+    /// The width of the intro's column in a card whose rows' text column is `textWidth` wide: the card less the intro's
+    /// 20 pt sides.
+    package static func introWidth(textWidth: CGFloat) -> CGFloat {
+        textLeading + textWidth + trailingInset - 2 * introInset
     }
 
     /// The kind of `item`'s row, which decides its cell and its height rule.

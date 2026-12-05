@@ -8,14 +8,15 @@ import Testing
 
 /// The owner's report of 2026-11-24 on the Threads tab: the active reply box stood 20 pt in from the card's sides, the
 /// idle "Reply…" field 8 pt, the avatars 12 pt, and the space under the box changed when it went live. In Slack's Threads
-/// view the field has one set of edges: the card's content inset (the avatar column's edge) on both sides, a top that
-/// does not move when the field grows into the full message box, and the same space above and below it in both states.
+/// view the field has one set of edges: 20 pt in on both sides (`p-threads_footer__input_container`), 4 pt inside the
+/// messages' 16 pt gutter, a top that does not move when the field grows into the full message box, and the same space
+/// above and below it in both states.
 /// A card is laid out idle and live in one window at two widths, and every frame is read in the turn the box goes live.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadsTabReplyFieldCompositionTests {
-    /// The field's edges, gaps and top are the same idle and live, its sides at the avatars' edge, and the card's rows
-    /// below it are in their new places in the same turn (no animated height).
+    /// The field's edges, gaps and top are the same idle and live, its sides 4 pt inside the avatars' edge, and the
+    /// card's rows below it are in their new places in the same turn (no animated height).
     @Test(arguments: [1200.0, 820.0])
     func theReplyFieldKeepsItsEdgesWhenItGoesLive(width: Double) async throws {
         // Arrange
@@ -35,7 +36,7 @@ struct ThreadsTabReplyFieldCompositionTests {
 
         // Assert
         for card in [idle, live] {
-            #expect(abs(card.field.minX - card.avatar.minX) <= 0.5, "field \(card.field), avatar \(card.avatar)")
+            #expect(abs(card.field.minX - card.avatar.minX - 4) <= 0.5, "field \(card.field), avatar \(card.avatar)")
             #expect(abs((card.width - card.field.maxX) - card.field.minX) <= 0.5, "field \(card.field) in \(card.width)")
             #expect(card.rowsInPlace, "a row view below the field is not where the table puts its row")
         }

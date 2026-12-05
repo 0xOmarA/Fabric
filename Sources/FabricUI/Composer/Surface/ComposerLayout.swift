@@ -69,8 +69,8 @@ nonisolated package enum ComposerLayout {
     package static let radius: CGFloat = ComposerFieldMetrics.radius
     /// The box's edge.
     package static let edgeWidth: CGFloat = ComposerFieldMetrics.edge
-    /// The box to the card's sides: in line with the messages' avatars, as Slack aligns its box.
-    package static let sideInset: CGFloat = TimelineRowMetrics.leadingInset
+    /// The box to the card's sides: Slack's message input sits 20 pt in, 4 pt inside the messages' 16 pt gutter.
+    package static let sideInset: CGFloat = FabricMetric[.space20]
     /// The box's bottom edge above the card's bottom edge.
     package static let bottomInset: CGFloat = ComposerFieldMetrics.bottomInset
     /// The list's end above the box's top edge at the newest message.

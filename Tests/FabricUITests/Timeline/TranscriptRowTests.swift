@@ -24,12 +24,12 @@ struct TranscriptRowTests {
     /// The locale the words are checked in.
     static let locale = Locale(identifier: "en_US")
 
-    /// A run's rows measure as Slack's (`messages/012`, `013`): the first puts the 36 pt avatar 20 pt from the leading
-    /// edge and 8 pt from the row's top, the name at the 64 pt text column with its baseline 20.8 pt down (the 22 pt name
+    /// A run's rows measure as Slack's (`messages/012`, `013`): the first puts the 36 pt avatar 16 pt from the leading
+    /// edge and 8 pt from the row's top, the name at the 60 pt text column with its baseline 20.8 pt down (the 22 pt name
     /// row 4 pt down) and the time 6 pt after the name on the same baseline; a one-line first row is 52 pt and a one-line
     /// continuation 30 pt. A continuation has no avatar and no name, and shows its short time ("4:43") in the gutter,
     /// right-aligned to the avatar column's trailing edge on its text's baseline, only when revealed. The text column
-    /// runs to 20 pt before the trailing edge, with no measure of its own.
+    /// runs to 16 pt before the trailing edge, with no measure of its own.
     @Test func messageRowMetricsMatchSpec() throws {
         // Arrange
         let rows = TranscriptRuns.placed([try Self.message("$1", from: Self.alice, at: 0), try Self.message("$2", from: Self.alice, at: 30)])
@@ -45,20 +45,20 @@ struct TranscriptRowTests {
         // Assert
         #expect(first == 52)
         #expect(continuation == 30)
-        #expect(head.avatar?.frame == NSRect(x: 20, y: 8, width: 36, height: 36))
+        #expect(head.avatar?.frame == NSRect(x: 16, y: 8, width: 36, height: 36))
         let name = try #require(head.lines.first { $0.style == .sender })
         let time = try #require(head.lines.first { $0.style == .secondary })
-        #expect(name.text == "Alice" && name.frame.minX == 64)
+        #expect(name.text == "Alice" && name.frame.minX == 60)
         #expect(abs(name.frame.minY + RowLineStyle.sender.font.ascender - 20.8) < 0.2)
         #expect(time.text == "9:00 AM" && time.frame.minX == name.frame.maxX + 6)
         #expect(abs((time.frame.minY + RowLineStyle.secondary.font.ascender) - (name.frame.minY + RowLineStyle.sender.font.ascender)) < 0.01)
         #expect(resting.avatar == nil && resting.lines.isEmpty)
         let gutter = try #require(revealed.lines.first)
-        #expect(gutter.style == .gutterTime && gutter.frame.maxX == 56 && gutter.alignment == .trailing)
+        #expect(gutter.style == .gutterTime && gutter.frame.maxX == 52 && gutter.alignment == .trailing)
         #expect(Self.withoutIsolates(gutter.text).wholeMatch(of: /\d{1,2}:\d{2}/) != nil, "the gutter time \(gutter.text) has no day period")
         #expect(abs(gutter.frame.minY + RowLineStyle.gutterTime.font.ascender - (4 + 16.8)) < 0.2)
-        #expect(TimelineRowMetrics.textWidth(inTableOf: 2000) == 1916)
-        #expect(TimelineRowMetrics.textWidth(inTableOf: 600) == CGFloat(516))
+        #expect(TimelineRowMetrics.textWidth(inTableOf: 2000) == 1924)
+        #expect(TimelineRowMetrics.textWidth(inTableOf: 600) == CGFloat(524))
     }
 
     /// The live row uses the selected sender and timestamp sizes and reserves room for both in a narrow column.
