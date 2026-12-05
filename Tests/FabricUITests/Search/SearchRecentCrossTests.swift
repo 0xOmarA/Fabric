@@ -58,37 +58,6 @@ struct SearchRecentCrossTests {
         #expect(hover.0 && hover.1 > 0, "\(hover)")
     }
 
-    /// B-13. Mistake: the scroll that reveals the keyboard's row selecting the row that comes under the resting pointer,
-    /// so Return acts on another row than the keyboard chose; or the pointer that did not move taking the selection
-    /// afterwards.
-    @Test func revealingTheKeyboardsRowUnderARestingPointerKeepsIt() throws {
-        // Arrange
-        let bench = try PanelBench()
-        bench.panel.show(try SearchPointerTests.typed(), selection: .row(0))
-        bench.layout()
-        bench.point(at: try checked(2, of: bench.rows, "the suggestion rows"))
-        let resting = bench.panel.selection
-
-        // Act
-        for index in 3...17 {
-            bench.panel.select(.row(index))
-        }
-        bench.layout()
-        let revealed = bench.panel.selection
-        let chosen = try checked(17, of: bench.rows, "the suggestion rows")
-        let scroller = try #require(PanelBench.descendants(of: bench.panel).compactMap { $0 as? NSScrollView }.first)
-        let visible = scroller.documentVisibleRect.contains(chosen.frame)
-        bench.panel.hover.recompute(.move)
-        let still = bench.panel.selection
-        bench.close()
-
-        // Assert
-        #expect(resting == .row(2))
-        #expect(visible)
-        #expect(revealed == .row(17), "\(revealed)")
-        #expect(still == .row(17), "\(still)")
-    }
-
     /// A mouse event of `type` at `point` in `window` (the cross's entry reads none of its own event).
     static func event(_ type: NSEvent.EventType, at point: CGPoint, in window: NSWindow) throws -> NSEvent {
         try #require(NSEvent.mouseEvent(

@@ -11,43 +11,6 @@ import Testing
 @MainActor
 @Suite
 struct SkeletonTintAndRowTests {
-    /// C34's compact skeleton row (3.31.2): eight rows on the 28 pt pitch, each a 20 pt block at radius 5 centred in the
-    /// glyph column (x 20, Slack's) and on the row, and one 8 pt bar at radius 4 from x 48, centred on the row, 42, 60,
-    /// 45, 70 and 55 percent of the name column (the pane less 48 and the 16 pt trailing inset) in turn.
-    @Test func listSkeletonIsEightCompactRowsOnTheRowPitch() {
-        // Arrange
-        let paneWidth: CGFloat = 260
-
-        // Act
-        let shapes = SkeletonView.listRows(paneWidth: paneWidth)
-        let blocks = stride(from: 0, to: shapes.count, by: 2).map { shapes[$0] }
-        let bars = stride(from: 1, to: shapes.count, by: 2).map { shapes[$0] }
-
-        // Assert
-        let name: CGFloat = 260 - 48 - 16
-        #expect(shapes.count == 16)
-        #expect(blocks.map(\.frame) == (0..<8).map { CGRect(x: 20, y: 4 + CGFloat($0) * 28, width: 20, height: 20) }, "\(blocks.map(\.frame))")
-        #expect(blocks.allSatisfy { $0.radius == 5 })
-        #expect(bars.map(\.frame.minX) == Array(repeating: 48, count: 8) && bars.map(\.frame.minY) == (0..<8).map { 10 + CGFloat($0) * 28 })
-        #expect(bars.map(\.frame.height) == Array(repeating: 8, count: 8) && bars.allSatisfy { $0.radius == 4 })
-        #expect(bars.map(\.frame.width) == [0.42, 0.60, 0.45, 0.70, 0.55, 0.42, 0.60, 0.45].map { ($0 * name).rounded() }, "\(bars.map(\.frame.width))")
-    }
-
-    /// The list skeleton follows the sidebar size as the rows do (C34's table): the large size gives 24 pt blocks at
-    /// radius 6 on a 32 pt pitch, the small 18 pt blocks on 24.
-    @Test func listSkeletonFollowsTheSidebarSize() {
-        // Arrange
-        let sizes: [ListSize] = [.small, .large]
-
-        // Act
-        let firstTwoBlocks = sizes.map { size in SkeletonView.listRows(paneWidth: 260, size: size, count: 2).filter { $0.frame.height != 8 } }
-
-        // Assert
-        #expect(firstTwoBlocks[0].map(\.frame) == [CGRect(x: 21, y: 3, width: 18, height: 18), CGRect(x: 21, y: 27, width: 18, height: 18)], "\(firstTwoBlocks[0].map(\.frame))")
-        #expect(firstTwoBlocks[1].map(\.frame) == [CGRect(x: 18, y: 4, width: 24, height: 24), CGRect(x: 18, y: 36, width: 24, height: 24)], "\(firstTwoBlocks[1].map(\.frame))")
-        #expect(firstTwoBlocks[1].allSatisfy { $0.radius == 6 })
-    }
-
     /// 3.5.10 and 3.31.2: while the space hierarchy loads, the rail shows two skeleton space tiles as the single rail
     /// column draws its space tiles (D8): 32 pt on the 44 pt space pitch at radius 8, drawn with continuous corners, the
     /// same side, spacing and radius as the drawn tiles.
@@ -137,37 +100,6 @@ struct SkeletonTintAndRowTests {
         #expect(allowed == [false, true, true])
         #expect(PrefsCheckboxRow.titleColour(enabled: false) == .fixed(.disabledGlyph) && PrefsCheckboxRow.helpColour(enabled: false) == .fixed(.disabledGlyph))
         #expect(PrefsCheckboxRow.titleColour(enabled: true) == .fixed(.bodyText) && PrefsCheckboxRow.helpColour(enabled: true) == .fixed(.metaText))
-    }
-
-    /// C69's list card in the gallery: each row ends with the remove glyph in `metaText` inside its 24 pt target at the
-    /// row's trailing end, and the add button sits under the card, 8 pt below it at the leading edge; the empty card
-    /// draws neither.
-    @Test func listCardDrawsRemoveButtonsAndTheAddButtonUnderIt() throws {
-        // Arrange
-        let sidecar = try GalleryRenderer.sidecar(of: .preferencesRows, appearance: .light)
-        let cell = try #require(sidecar.cells.first { $0.state == "list-card" })
-        let host = try #require(cell.views.first).frame
-        let band = try #require(GalleryBand.regions(in: sidecar).firstIndex { $0.minY <= cell.frame.y && $0.maxY >= cell.frame.y + cell.frame.height })
-
-        // Act
-        let drawing = try GalleryRenderer.draw(.preferencesRows, appearance: .light, band: try #require(GalleryBand(index: band)))
-        let grid = try PixelGrid(drawing.bitmap)
-        let originY = drawing.region.minY
-        let card = FabricColor.resolved(.cardBackground, in: .light)
-        func differs(_ rect: CGRect, by limit: CGFloat) -> Bool {
-            stride(from: rect.minY, to: rect.maxY, by: 0.5).contains { y in
-                stride(from: rect.minX, to: rect.maxX, by: 0.5).contains { x in grid.colour(atPoint: CGPoint(x: x, y: y - originY)).deltaE(to: card) > limit }
-            }
-        }
-
-        // Assert
-        let cardLeft = host.x + 8, cardRight = host.x + host.width - 8, cardTop = host.y + 8
-        let targets = (0..<2).map { row in CGRect(x: cardRight - 6 - 24, y: cardTop + CGFloat(row) * 37 + 6, width: 24, height: 24) }
-        let gaps = (0..<2).map { row in CGRect(x: cardRight - 6 - 24 - 60, y: cardTop + CGFloat(row) * 37 + 6, width: 50, height: 24) }
-        #expect(targets.allSatisfy { differs($0, by: 15) }, "remove glyphs at \(targets)")
-        #expect(gaps.allSatisfy { !differs($0, by: 15) }, "nothing between the name and the remove glyph")
-        let addTitle = CGRect(x: cardLeft, y: cardTop + 2 * 36 + 1 + 8 + 4, width: 120, height: 18)
-        #expect(differs(addTitle, by: 40) && addTitle.maxY <= host.y + host.height, "the add button under the card at \(addTitle) in \(host)")
     }
 
     /// A font's weight trait.

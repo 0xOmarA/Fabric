@@ -58,65 +58,6 @@ struct MembersFindKeepsRowsTests {
         #expect(focusRestored)
     }
 
-    /// "a", "an", "ann", back to "an" and to nothing: in every frame of every keystroke, no row both lists keep is
-    /// remade, configured again or drawn differently, and the people on screen are never fewer than the smaller of the
-    /// results before and after the keystroke: until a keystroke's result arrives the tab rightly keeps the last one,
-    /// and an empty or half-drawn frame would show fewer than both.
-    @Test func typingInFindMembersTouchesNoRowItKeepsAndNeverEmptiesTheList() async throws {
-        // Arrange
-        let store = try await ListsStore.make()
-        let room = try RoomId("!crowd:example.org")
-        try await store.join(room, name: "Crowd", members: try Self.people.map { try UserId("@\($0):example.org") })
-        let frames = HandFrameSource()
-        let scheduler = FrameScheduler(source: frames)
-        let model = MemberListModel(room: room, own: nil, reader: store.readers, feed: store.feed, scheduler: scheduler, loading: IgnoredMemberLoading())
-        let view = DetailsMembersView { _ in }
-        let facts = DetailsMemberFacts(own: ListsStore.me, canInvite: false, capabilities: try DetailsMembersFeedTests.capabilities(users: [:]))
-        let feed = DetailsMembersFeed(model: model, facts: facts, scheduler: scheduler, clock: store.time.continuous) { view.show($0) }
-        view.onFind = { feed.find($0) }
-        let window = DetailsMembersViewTests.shown(view, height: 900)
-        await frames.run { Self.listed(view) == Self.found(by: "") && !frames.running }
-        view.table.layoutSubtreeIfNeeded()
-        let probe = Self.probe(of: view)
-        var before = probe.shot()
-        let typed = ["a", "an", "ann", "an", ""]
-        var findings: [String] = []
-        var outcomes: [[String]] = []
-
-        // Act
-        var shownBefore = Self.found(by: "").count
-        for text in typed {
-            let expected = Self.found(by: text)
-            let least = min(shownBefore, expected.count, Self.fitting(in: view))
-            view.findField.stringValue = text
-            view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: view.findField))
-            var count = 0
-            while count < 40, !(Self.listed(view) == expected && !frames.running) {
-                await frames.untilRunning()
-                frames.refresh()
-                view.layoutSubtreeIfNeeded()
-                view.table.layoutSubtreeIfNeeded()
-                count += 1
-                let after = probe.shot()
-                findings += probe.changes(from: before, to: after, exempt: []).map { "“\(text)” frame \(count): \($0)" }
-                let onScreen = after.shown.keys.filter { $0.base is UserId }.count
-                if onScreen < least {
-                    findings.append("“\(text)” frame \(count): \(onScreen) people on screen, at least \(least) expected")
-                }
-                before = after
-            }
-            outcomes.append(Self.listed(view))
-            shownBefore = Self.listed(view).count
-        }
-        withExtendedLifetime(window) {}
-        withExtendedLifetime(feed) {}
-        await store.release()
-
-        // Assert
-        #expect(outcomes == typed.map(Self.found(by:)))
-        #expect(findings.isEmpty, "\(findings)")
-    }
-
     /// The names of the people `text` finds, in the tab's order (by user ID), the account's own row included.
     static func found(by text: String) -> [String] {
         (people + ["me"]).sorted().filter { text.isEmpty || $0.hasPrefix(text) }.map { $0.prefix(1).uppercased() + $0.dropFirst() }

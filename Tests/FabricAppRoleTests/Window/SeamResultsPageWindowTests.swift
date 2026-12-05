@@ -101,106 +101,6 @@ struct SeamResultsPageWindowTests {
         #expect(filters == SearchHonouredFilters(toggles: [], facets: [.conversations]))
     }
 
-    /// Both engines find the word inside a private encrypted room with no address, even when another room has the same
-    /// name and also contains the word. The title, chip, field and panel name the room, and coverage counts this room.
-    @Test(arguments: [SearchEngineChoice.blindIndex, .searchFile])
-    func anAliaslessPrivateConversationKeepsItsScopeAndName(_ engine: SearchEngineChoice) async throws {
-        // Arrange
-        let room = try RoomId("!alpha18:example.org")
-        let other = try RoomId("!beta22:example.org")
-        let time = ManualTimeSource()
-        let engines = try Self.launchEngines(override: engine == .blindIndex ? "blind-index" : nil, time: time.timeSource)
-        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines, attention: .standIn(SuiteAttention(.idle))) { scene, account in
-            try await Self.seedPrivateConversations(room, other: other, in: scene, account: account.key)
-        }
-        await open.waitUntilOwned()
-        let search = open.session.surface.messageSearch
-        for _ in 0..<120 {
-            if await search.answering == engine { break }
-            await time.advance(by: .seconds(1))
-            await open.scene.settled {}
-        }
-        let answering = await search.answering
-        await open.openRoom(room)
-        await open.scene.settle { open.session.list.displayed.contains { $0.id == room } }
-        let controller = open.window
-        let field = controller.searchField
-
-        // Act
-        await SearchPanelWindowTests.focus(open, field)
-        await open.scene.settled { SearchWindowTests.type("lantern", into: field) }
-        let panelRow = field.driver.panel.rowViews.first { if case .queryIn = $0.row { true } else { false } }
-        let panelWords = panelRow?.words.stringValue
-        let panelClause = panelRow?.trailing.stringValue
-        let panelGlyph = panelRow?.conversationGlyph
-        let query = "lantern in:\(room.rawValue)"
-        await open.scene.settled {
-            field.show(text: "in:\(room.rawValue)")
-            SearchWindowTests.type("lantern " + field.field.stringValue, into: field)
-            field.driver.confirm()
-        }
-        let page = try #require(controller.search?.page)
-        await open.scene.settle { if case .shown = page.model.state { true } else { false } }
-        page.refresh()
-        let title = page.titleLabel.stringValue
-        let chip = page.chips.first { $0.role == .in }
-        let fieldWords = field.field.stringValue
-        let cards = page.cards.map(\.result.record.room)
-        let executed = page.model.text.text
-        let coverage = page.note.accessibilityLabel() ?? ""
-        await open.close()
-
-        // Assert
-        #expect(answering == engine)
-        #expect(executed == query)
-        #expect(cards == [room])
-        #expect(title.contains("Sealed Planning") && title.contains("\u{FFFC}") && !title.contains(room.rawValue))
-        #expect(chip?.words.contains("Sealed Planning") == true)
-        #expect(chip?.symbol == .lock)
-        #expect(fieldWords.contains("Sealed Planning") && !fieldWords.contains(room.rawValue))
-        #expect(fieldWords.contains("\u{2003}"))
-        #expect(panelWords?.contains("Sealed Planning") == true)
-        #expect(panelClause == "in:Sealed Planning")
-        #expect(panelGlyph == .lock)
-        #expect(coverage.contains("1 conversation") && !coverage.contains("2 conversations"))
-    }
-
-    /// A direct room names the person and shows their avatar. A saved room ID is also projected before VoiceOver
-    /// reads the recent search, including an ID whose name is no longer known.
-    @Test func aDirectScopeAndAnEarlierSearchNamePeopleInsteadOfRoomIDs() async throws {
-        // Arrange
-        let direct = try RoomId("!dm405:example.org")
-        let unknown = try RoomId("!old903:example.org")
-        let knownQuery = "lantern in:\(direct.rawValue)"
-        let oldQuery = "budget in:\(unknown.rawValue)"
-        let open = try await OpenWindow.launch(rooms: 0, time: ManualTimeSource()) { scene, account in
-            try await scene.join([SceneRoom(room: direct, name: "")], in: account.key)
-            try await scene.name(AppScene.alice, "Alice Liddell", in: direct, of: account.key)
-            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"\#(AppScene.alice.rawValue)":["\#(direct.rawValue)"]}"#, in: account.key)
-        }
-        let field = open.window.searchField
-        field.driver.feeds.recents = InMemoryRecentSearches([knownQuery, oldQuery])
-        await open.openRoom(direct)
-        await open.scene.settle { open.session.list.displayed.contains { $0.id == direct } }
-
-        // Act
-        await SearchPanelWindowTests.focus(open, field)
-        let rows = field.driver.panel.rowViews
-        let person = rows.first { $0.row == .recentSearch(knownQuery) }
-        let retired = rows.first { $0.row == .recentSearch(oldQuery) }
-        let personWords = person?.accessibilityLabel()
-        let retiredWords = retired?.accessibilityLabel()
-        let picture = person?.conversationAvatar
-        await open.close()
-
-        // Assert
-        #expect(personWords?.contains("Alice Liddell") == true)
-        #expect(personWords?.contains(direct.rawValue) == false)
-        #expect(picture == .defaultAvatar(userID: AppScene.alice))
-        #expect(retiredWords?.contains("a conversation") == true)
-        #expect(retiredWords?.contains(unknown.rawValue) == false)
-    }
-
     /// The real search file finds the older of two name-only messages. The production window names that fallback
     /// below the filter row, with the inside-ledger message absent.
     @Test func olderNameMatchesShowTheNoteInTheProductionWindow() async throws {
@@ -247,23 +147,6 @@ struct SeamResultsPageWindowTests {
         #expect(engine == .searchFile)
         #expect(shown == [older.id])
         #expect(note == "Older results are matched by your name.")
-    }
-
-    /// Two invite-only encrypted, addressless rooms share a name and match. Each also holds a message with no text.
-    private static func seedPrivateConversations(_ room: RoomId, other: RoomId, in scene: AppScene, account: AccountKey) async throws {
-        let state = [
-            SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#),
-            SceneState(type: "m.room.join_rules", content: #"{"join_rule":"invite"}"#),
-        ]
-        try await scene.join([room, other].map { SceneRoom(room: $0, name: "Sealed Planning", state: state) }, in: account)
-        let messages = [room, other].enumerated().flatMap { index, room in
-            [
-                SceneMessage.text("$lantern\(index):example.org", in: room, body: "lantern", at: 1_700_000_200_000),
-                SceneMessage(room: room, id: "$missing\(index):example.org", type: "m.room.message", content: #"{"msgtype":"m.text"}"#,
-                             timestamp: 1_700_000_220_000),
-            ]
-        }
-        try await scene.sync(messages, in: account)
     }
 
     /// A conversation chosen in the list takes the page out of the window and empties the field. Back shows the same

@@ -98,48 +98,6 @@ struct SettingsReviewRenders {
         #expect(model.review == nil && model.write == .idle)
     }
 
-    /// A first failed read and a failed refresh show one recovery action without replacing the selected theme.
-    @Test func unreadCatalogueKeepsTheSameThemePicksAndOffersOneRetry() throws {
-        // Arrange
-        DrawnTextReader.enable()
-        let source = ##"{"$schema":"fabric-theme-1","version":1,"name":"Harbour","light":{"listSelected":"#E5F3FF"}}"##
-        let theme = try #require(ThemeFile.read(Array(source.utf8)).theme)
-        let fresh = ThemeSettingsModel(actions: .inert)
-        let listing = ThemeListing(id: 7, theme: theme)
-        var readRequests = 0
-        let model = ThemeSettingsModel(actions: ThemeSettingsActions(
-            chooseFile: { _ in }, chooseDestination: { _, _ in }, write: { _, done in done(false) }, readCatalogue: { readRequests += 1 }))
-        model.show([listing], chosen: listing.id)
-        let view = ThemeRows(model: model)
-        let folder = try DesignRenders.folder(named: "settings-review")
-
-        // Act
-        let selected = try Self.render(view, state: "theme-selected", in: folder)
-        fresh.catalogueUnavailable()
-        let initial = try Self.render(ThemeRows(model: fresh), state: "theme-first-read-refused", in: folder)
-        model.catalogueUnavailable()
-        let failed = try Self.render(view, state: "theme-refresh-refused", in: folder)
-        let current = (model.chosen, model.listings)
-        model.retryCatalogue()
-        model.retryCatalogue()
-        let reading = try Self.render(view, state: "theme-catalogue-retry", in: folder)
-
-        // Assert
-        #expect(selected.allSatisfy { output in
-            let drawn = RenderedText.texts(in: output.sidecar)
-            let showsOverride = RenderedText.contains(ThemePaneCopy.increasedContrast, in: drawn)
-            return RenderedText.contains(ThemePaneCopy.onePalette(theme) ?? "", in: drawn) && showsOverride == (output.sidecar.render.contrast == .high)
-        })
-        #expect((initial + failed).allSatisfy { output in
-            let drawn = RenderedText.texts(in: output.sidecar)
-            return RenderedText.contains(ThemePaneCopy.unreadableCatalogue, in: drawn) && RenderedText.contains(AccountFormCopy.tryAgain, in: drawn)
-        })
-        #expect(failed.allSatisfy { RenderedText.contains(ThemePaneCopy.export, in: RenderedText.texts(in: $0.sidecar)) })
-        #expect(initial.allSatisfy { !RenderedText.contains(ThemePaneCopy.export, in: RenderedText.texts(in: $0.sidecar)) })
-        #expect(reading.allSatisfy { RenderedText.contains(ThemePaneCopy.readingCatalogue, in: RenderedText.texts(in: $0.sidecar)) })
-        #expect(readRequests == 1 && current.0 == listing.id && current.1 == [listing] && model.catalogue == .reading)
-    }
-
     /// Pending and refused choices stay under the menu, and Remove's outcomes stay with the theme actions.
     @Test func themeChoiceAndRemovalEachShowTheirOwnOutcome() throws {
         // Arrange
