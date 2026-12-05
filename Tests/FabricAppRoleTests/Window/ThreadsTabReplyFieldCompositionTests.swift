@@ -2,21 +2,23 @@ import AppKit
 import FabricAppRole
 import FabricComponents
 import FabricCore
+import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
 import Testing
 
-/// The owner's report of 2026-11-24 on the Threads tab: the active reply box stood 20 pt in from the card's sides, the
-/// idle "Reply…" field 8 pt, the avatars 12 pt, and the space under the box changed when it went live. In Slack's Threads
-/// view the field has one set of edges: 20 pt in on both sides (`p-threads_footer__input_container`), 4 pt inside the
-/// messages' 16 pt gutter, a top that does not move when the field grows into the full message box, and the same space
-/// above and below it in both states.
+/// The owner's reports of 2026-11-24 and 2026-12-05 on the Threads cards: the reply box stood apart from the avatars'
+/// edge and closer to the last reply than Slack's. In Slack's Threads view (the reference Slack, 2026-12-05) the card
+/// pads its messages and its message input 20 px inside its 1 px edge, so the box's sides stand on the avatars' edge,
+/// 8 px under the last reply; every card shows the whole message box at rest, and clicking it only focuses it, so the
+/// box keeps its frame and the space above and below it.
 /// A card is laid out idle and live in one window at two widths, and every frame is read in the turn the box goes live.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadsTabReplyFieldCompositionTests {
-    /// The field's edges, gaps and top are the same idle and live, its sides 4 pt inside the avatars' edge, and the
-    /// card's rows below it are in their new places in the same turn (no animated height).
+    /// The field's frame and gaps are the same idle and live, its sides on the avatars' edge at the card's content inset
+    /// and 8 pt under the last reply, and the card's rows below it are in their places in the same turn (no animated
+    /// height).
     @Test(arguments: [1200.0, 820.0])
     func theReplyFieldKeepsItsEdgesWhenItGoesLive(width: Double) async throws {
         // Arrange
@@ -36,19 +38,118 @@ struct ThreadsTabReplyFieldCompositionTests {
 
         // Assert
         for card in [idle, live] {
-            #expect(abs(card.field.minX - card.avatar.minX - 4) <= 0.5, "field \(card.field), avatar \(card.avatar)")
+            #expect(abs(card.field.minX - card.avatar.minX) <= 0.5, "field \(card.field), avatar \(card.avatar)")
+            #expect(abs(card.field.minX - ActivityCardGeometry.threadContentInset) <= 0.5, "field \(card.field)")
+            #expect(abs(card.above - ThreadCardReplyMetrics.topGap) <= 0.5, "space above \(card.above)")
             #expect(abs((card.width - card.field.maxX) - card.field.minX) <= 0.5, "field \(card.field) in \(card.width)")
             #expect(card.rowsInPlace, "a row view below the field is not where the table puts its row")
         }
         #expect(abs(live.field.minY - idle.field.minY) <= 0.5, "idle \(idle.field), live \(live.field)")
         #expect(abs(live.above - idle.above) <= 0.5, "space above: idle \(idle.above), live \(live.above)")
         #expect(abs(live.below - idle.below) <= 0.5, "space below: idle \(idle.below), live \(live.below)")
-        #expect(live.field.height > idle.field.height - 0.5)
+        #expect(abs(live.field.height - idle.field.height) <= 0.5, "idle \(idle.field), live \(live.field)")
+    }
+
+    /// A card's insides stand where Slack's Threads view puts them (the reference Slack, 2026-12-05): the root's avatar
+    /// 21 pt from the card's top and from its edge (20 px of padding inside the 1 px edge), the root's words 65 pt in,
+    /// and the box at rest 25 pt above the card's bottom (the 24 px typing line and the edge).
+    @Test func aCardsRootAndBoxStandWhereSlacksDo() async throws {
+        // Arrange
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        _ = await open.scene.rest()
+        let root = ThreadsTabCardsCompositionTests.older
+        let table = list.table
+
+        // Act
+        let top = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .top })
+        let bottom = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .bottom })
+        let rootRow = try #require(table.rowView(atRow: top + 1, makeIfNecessary: true) as? TimelineRowView)
+        rootRow.layoutSubtreeIfNeeded()
+        let avatarView = try #require(Self.views(in: rootRow).first { String(describing: type(of: $0)) == "AvatarView" })
+        let avatar = avatarView.convert(avatarView.bounds, to: table)
+        let words = rootRow.textView.convert(rootRow.textView.bounds, to: table)
+        let field = try Self.card(of: root, in: list, live: false).field
+        let cardTop = table.rect(ofRow: top).minY
+        let cardBottom = table.rect(ofRow: bottom).maxY
+        await open.close()
+
+        // Assert
+        #expect(abs(avatar.minX - 21) <= 0.5 && abs(avatar.minY - cardTop - 21) <= 0.5, "avatar \(avatar), card top \(cardTop)")
+        #expect(abs(words.minX - 65) <= 0.5, "words \(words)")
+        #expect(abs(cardBottom - field.maxY - 25) <= 0.5, "box \(field), card bottom \(cardBottom)")
+    }
+
+    /// Every card shows the whole message box at rest, resting for a thread reply, under one target VoiceOver reads as
+    /// Reply in Thread (the box's own controls are not read); a click on the target makes that card's box the live
+    /// composer, focused, with the resting box gone from the card.
+    @Test func aClickOnTheBoxAtRestMakesItTheLiveComposer() async throws {
+        // Arrange
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        _ = await open.scene.rest()
+        let root = ThreadsTabCardsCompositionTests.older
+        let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
+        row.layoutSubtreeIfNeeded()
+        let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        let target = try #require(Self.views(in: row).compactMap { $0 as? ThreadReplyRestButton }.first { !$0.isHidden })
+        let resting = (purpose: box.surface.resting, read: box.accessibilityChildren()?.isEmpty, label: target.accessibilityLabel())
+
+        // Act
+        target.performClick(nil)
+        let live = list.replyingIn
+        let focused = list.replyComposer.map { open.window.window?.firstResponder === $0.textView } ?? false
+        let boxGone = box.isHidden && target.isHidden
+        await open.close()
+
+        // Assert
+        #expect(resting.purpose == .threadReply)
+        #expect(resting.read == true)
+        #expect(resting.label == L10n.actionReplyInThread())
+        #expect(live == root)
+        #expect(focused)
+        #expect(boxGone)
+    }
+
+    /// Hiding the formatting bar from the box being typed in takes the bar out of every card's box, the boxes at rest
+    /// too, as one choice of the app; the card being typed in stays where it stood in view while the card above it
+    /// grows shorter.
+    @Test func hidingTheBarShortensEveryBoxAndKeepsTheLiveCardInPlace() async throws {
+        // Arrange
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let window = try #require(open.window.window)
+        window.setContentSize(NSSize(width: 1000, height: 460))
+        window.layoutIfNeeded()
+        _ = await open.scene.rest()
+        let older = ThreadsTabCardsCompositionTests.older, newer = ThreadsTabCardsCompositionTests.newer
+        let head = try #require(list.rows.firstIndex { $0.id.root == older && $0.id.place == .head })
+        list.table.scroll(NSPoint(x: 0, y: list.table.rect(ofRow: head).minY))
+        list.reply(in: older)
+        let replyRow = { (root: EventId) in list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply } }
+        let place = { () -> CGFloat? in
+            replyRow(older).map { list.table.rect(ofRow: $0).minY - list.table.visibleRect.minY }
+        }
+        let before = (place: place(), newer: replyRow(newer).map { list.table.rect(ofRow: $0).height }, box: list.replySurface.restingGlassHeight)
+
+        // Act
+        list.replySurface.formatting.shown = false
+        list.table.layoutSubtreeIfNeeded()
+        let after = (place: place(), newer: replyRow(newer).map { list.table.rect(ofRow: $0).height }, box: list.replySurface.restingGlassHeight)
+        list.replySurface.formatting.shown = true
+        await open.close()
+
+        // Assert
+        let shrink = before.box - after.box
+        #expect(shrink > 0)
+        #expect(before.newer.map { $0 - shrink } == after.newer, "newer box: \(String(describing: before.newer)) then \(String(describing: after.newer))")
+        #expect(before.place != nil && before.place == after.place, "the live card's place: \(String(describing: before.place)) then \(String(describing: after.place))")
     }
 
     /// What a card's reply field reads, in the table's coordinates.
     struct CardReading {
-        /// The field: the resting box, or the live message box's glass.
+        /// The field: the glass of the message box at rest, or of the live one.
         let field: CGRect
         /// The last reply's avatar.
         let avatar: CGRect
@@ -75,8 +176,9 @@ struct ThreadsTabReplyFieldCompositionTests {
             list.replySurface.layoutSubtreeIfNeeded()
             field = list.replySurface.glass.convert(list.replySurface.glass.bounds, to: table)
         } else {
-            let rest = try #require(Self.views(in: replyView).first { $0 is ThreadReplyRestButton && !$0.isHidden })
-            field = rest.convert(rest.bounds, to: table)
+            let rest = try #require(Self.views(in: replyView).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+            rest.surface.layoutSubtreeIfNeeded()
+            field = rest.surface.glass.convert(rest.surface.glass.bounds, to: table)
         }
         let messageView = try #require(table.rowView(atRow: message, makeIfNecessary: true))
         let avatarView = try #require(Self.views(in: messageView).first { String(describing: type(of: $0)) == "AvatarView" })

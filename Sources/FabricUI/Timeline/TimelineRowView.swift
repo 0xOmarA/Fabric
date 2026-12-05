@@ -702,7 +702,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             addSubview(view)
             previewCards.append(view)
         }
-        let textWidth = TimelineRowMetrics.textWidth(inTableOf: bounds.width)
+        let textWidth = TimelineRowMetrics.textWidth(inTableOf: contentWidth)
         for (index, view) in previewCards.enumerated() {
             guard cards.indices.contains(index) else {
                 view.isHidden = true
@@ -796,6 +796,23 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// How far the New line's label reaches above and below its one-point row.
     static let newLineOverhang: CGFloat = 12
 
+    /// How far the row's content stands in from each side beyond the transcript's own gutter: none in a conversation,
+    /// more in a Threads card, whose rows Slack pads further inside the card's edge. The row's coordinates start at the
+    /// inset, so every part placed from the row metrics moves with it, and the content is laid out as wide as the row
+    /// less both insets; the hover fill still spans the whole row.
+    package var sideInset: CGFloat = 0 {
+        didSet {
+            if sideInset != oldValue {
+                needsLayout = true
+            }
+        }
+    }
+
+    /// The width the row's content is laid out in: the row's less its side insets.
+    var contentWidth: CGFloat {
+        max(bounds.width - 2 * sideInset, 0)
+    }
+
     /// Frames the subviews by hand from the row metrics, left to right; in a right-to-left language the row then mirrors
     /// as a whole (DESIGN.md 3.0, C40): the avatar column and the jump bar at the right edge, the name row, the text
     /// column, the media and the interaction lines measured from it. Each paragraph of the body keeps the direction its
@@ -803,12 +820,15 @@ package final class TimelineRowView: TranscriptRowChrome {
     package override func layout() {
         super.layout()
         layoutPasses += 1
+        if bounds.minX != -sideInset {
+            setBoundsOrigin(NSPoint(x: -sideInset, y: bounds.minY))
+        }
         guard let configuration else {
             return
         }
         mirrored.begin(parts)
         defer { mirrored.end(parts, LayoutMirror(self)) }
-        let width = bounds.width
+        let width = contentWidth
         let measurement = configuration.measurement
         let textWidth = measurement?.textWidth ?? configuration.columnWidth
             ?? configuration.prepared.map { CGFloat($0.size.width) }
@@ -822,8 +842,8 @@ package final class TimelineRowView: TranscriptRowChrome {
             lines.frame = overhang
             lines.bounds = overhang
         } else {
-            lines.frame = bounds
-            lines.bounds = NSRect(origin: .zero, size: bounds.size)
+            lines.frame = NSRect(x: 0, y: bounds.minY, width: width, height: bounds.height)
+            lines.bounds = NSRect(origin: .zero, size: lines.frame.size)
         }
         // Laid out revealed once; hover and selection only switch whether the revealed parts draw (`applyReveal`).
         let reveal = RowReveal.revealed

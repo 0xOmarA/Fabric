@@ -1,19 +1,16 @@
 public import AppKit
 
-/// The card's reply field: the same box at rest and live (Slack's Threads view, `threads/028`). Its sides are the card's
-/// content inset (the avatar column's edge, which the host gives the face), its top stands `topGap` under the last
-/// reply, and `bottomGap` lies between it and the card's bottom edge, in both states, so going live only grows the box
-/// downward.
+/// The card's reply field: the same box at rest and live (Slack's Threads view, the reference Slack, 2026-12-05). Its
+/// sides are the card's content inset, where the avatars stand too (the host gives the face that inset), its top stands
+/// `topGap` under the last reply, and `bottomGap` lies between it and the card's bottom row, in both states, so going
+/// live only focuses the box and a longer draft grows it downward.
 nonisolated package enum ThreadCardReplyMetrics {
-    /// The height of the field at rest: the message box's one-line height.
-    package static let height: CGFloat = 44
-    /// The space between the last reply's row and the field's top, in both states.
-    package static let topGap: CGFloat = 4
-    /// The space between the field's bottom and the card's bottom edge, in both states: the message box's own bottom
+    /// The space between the last reply's row and the field's top, in both states: the 8 px Slack's card footer pads
+    /// above its message input.
+    package static let topGap: CGFloat = 8
+    /// The space between the field's bottom and the card's bottom row, in both states: the message box's own bottom
     /// inset, which holds its typing line and new-line hint while it is live and is empty at rest.
     package static let bottomGap: CGFloat = ComposerFieldMetrics.bottomInset
-    /// The field's hairline uses the card's rule measure.
-    static let border = ActivityCardGeometry.borderWidth
 }
 
 /// A thread-card row's heading, More link or reply slot. Message rows use the transcript's renderer.
@@ -32,6 +29,21 @@ package final class ThreadCardRowFace: NSView {
     private let linkInk: NSColor
     /// The native reply target used until a live editor arrives.
     private let rest: ThreadReplyRestButton
+    /// The box's look at rest, which the host gives (the message box as it rests), under the resting target and in the
+    /// live editor's frame, shown while the row rests.
+    package var restingLook: NSView? {
+        didSet {
+            guard restingLook !== oldValue else {
+                return
+            }
+            oldValue?.removeFromSuperview()
+            if let restingLook {
+                restingLook.isHidden = rest.isHidden
+                addSubview(restingLook, positioned: .below, relativeTo: rest)
+            }
+            needsLayout = true
+        }
+    }
     /// The mounted composer, while this row owns it.
     private weak var editor: NSView?
     /// The message text's leading edge, shared by the More link.
@@ -122,6 +134,7 @@ package final class ThreadCardRowFace: NSView {
         if let live, !subviews.contains(where: { $0 === live }) { addSubview(live) }
         rest.isHidden = live != nil || press == nil
         rest.onPress = press ?? {}
+        restingLook?.isHidden = rest.isHidden
         needsLayout = true
     }
 
@@ -132,9 +145,11 @@ package final class ThreadCardRowFace: NSView {
         more.frame.origin = CGPoint(x: linkLeading, y: (bounds.height - more.frame.height) / 2)
         let field = Self.replyField(in: bounds, inset: fieldInset, flipped: isFlipped)
         rest.frame = field
-        editor?.frame = CGRect(
+        let box = CGRect(
             x: field.minX - editorInsets.left, y: field.minY - (isFlipped ? editorInsets.top : editorInsets.bottom),
             width: field.width + editorInsets.left + editorInsets.right, height: field.height + editorInsets.top + editorInsets.bottom)
+        editor?.frame = box
+        restingLook?.frame = box
         let heading = ActivityCardGeometry.threadHeading(in: bounds, flipped: isFlipped, glyph: !glyph.isHidden)
         title.frame = heading.title
         people.frame = heading.people
@@ -159,22 +174,14 @@ package final class ThreadCardRowFace: NSView {
     @objc private func openMore() { onMore() }
 }
 
-/// A native reply button that shows the composer outline and its placeholder at rest.
+/// The native target over the reply box at rest: it draws nothing over the host's resting look and takes the click or
+/// VoiceOver's press that mounts the live editor.
 package final class ThreadReplyRestButton: NSButton {
     /// The command that mounts and focuses the live editor.
     package var onPress: () -> Void = {}
-    /// The composer role applied to the placeholder.
-    private let words: NSAttributedString
-    /// The composer bezel radius.
-    private let radius: CGFloat
-    /// The composer hairline colour.
-    private let edge: NSColor
 
-    /// Supplies the same appearance and accessible label as the active composer.
-    package init(placeholder: String, font: NSFont, ink: NSColor, label: String, radius: CGFloat, edge: NSColor) {
-        words = NSAttributedString(string: placeholder, attributes: [.font: font, .foregroundColor: ink])
-        self.radius = radius
-        self.edge = edge
+    /// A target VoiceOver reads and its tooltip names as `label`.
+    package init(label: String) {
         super.init(frame: .zero)
         isBordered = false
         title = ""
@@ -188,17 +195,8 @@ package final class ThreadReplyRestButton: NSButton {
     /// The card builds the resting target from its localized copy.
     package required init?(coder: NSCoder) { nil }
 
-    /// Keeps the placeholder on the left and the hairline wholly inside the target.
-    override package func draw(_ dirtyRect: NSRect) {
-        let line = ThreadCardReplyMetrics.border
-        let box = bounds.insetBy(dx: line / 2, dy: line / 2)
-        let shape = NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius)
-        edge.setStroke()
-        shape.lineWidth = line
-        shape.stroke()
-        // "Reply…" stands where the live box puts its placeholder: the editor's inset plus AppKit's label inset.
-        words.draw(at: CGPoint(x: ComposerFieldMetrics.textInset + ComposerFieldMetrics.placeholderInset, y: (bounds.height - words.size().height) / 2))
-    }
+    /// The host's resting look shows through.
+    override package func draw(_ dirtyRect: NSRect) {}
 
     /// Makes the editor available without sending a reply.
     @objc private func pressed() { onPress() }

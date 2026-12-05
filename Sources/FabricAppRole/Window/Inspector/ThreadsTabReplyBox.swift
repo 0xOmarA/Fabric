@@ -1,31 +1,33 @@
-internal import AppKit
+package import AppKit
 internal import FabricComponents
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
-internal import FabricUI
+package import FabricUI
 
-/// A Threads tab card's reply box (DESIGN.md C54, Slack's Threads view, `threads/028`): the card ends in a box to reply
-/// in the thread. The box is the thread's own composer, the one the thread panel holds (`AccountSession.makeThread`),
-/// with the thread's one draft: what is typed survives the card's updates, its moving to the top and the panel opening
-/// it. Only the card being typed in holds a live composer; every other card draws the box at rest ("Reply…"), which
-/// becomes the composer on a click or a press. Nothing is sent by focus, selection or scrolling; the composer sends a
-/// typing notice only once a key is typed. Return sends once through the composer's own path, and the thread is then
-/// read up to the newest reply the card showed (replying is an explicit act). No "Also send to" box: Matrix has no
-/// thread broadcast.
+/// A Threads tab card's reply box (DESIGN.md C54, Slack's Threads view, the reference Slack, 2026-12-05): the card ends
+/// in a box to reply in the thread. The box is the thread's own composer, the one the thread panel holds
+/// (`AccountSession.makeThread`), with the thread's one draft: what is typed survives the card's updates, its moving to
+/// the top and the panel opening it. Only the card being typed in holds a live composer; every other card draws the
+/// whole message box at rest, as Slack shows every card's message input (its formatting bar greyed, "Reply to thread…",
+/// its tools and an untinted Send), and a click or a press anywhere on it makes it the live composer, focused, with no
+/// change of size. Nothing is sent by focus, selection or scrolling; the composer sends a typing notice only once a key
+/// is typed. Return sends once through the composer's own path, and the thread is then read up to the newest reply the
+/// card showed (replying is an explicit act). No "Also send to" box: Matrix has no thread broadcast.
 extension ThreadListViewController {
-    /// The reply field's sides in the card: the avatar column's edge, where the message box beside a conversation stands
-    /// too (`ComposerLayout.sideInset`).
-    static let replyFieldInset = ComposerLayout.sideInset
-    /// The live message box's own space around its box: its side insets and the strip under it.
-    static let replyEditorInsets = NSEdgeInsets(top: 0, left: ComposerLayout.sideInset, bottom: ComposerLayout.bottomInset, right: ComposerLayout.sideInset)
+    /// The reply field's sides in the card: the card's content inset, where the avatars stand too, as Slack's card
+    /// footer pads its message input.
+    static let replyFieldInset = ActivityCardGeometry.threadContentInset
+    /// The message box's own space around its box, live and at rest: its side insets and the strip under it.
+    static let replyEditorInsets = NSEdgeInsets(top: 0, left: replyFieldInset, bottom: ComposerLayout.bottomInset, right: replyFieldInset)
 
     /// The height of the reply row of the card of `root`: the field's gaps above and below (the same in both states)
-    /// around the live box's height while the card holds it, the resting field's otherwise.
+    /// around the live box's height while the card holds it, the box's height at rest otherwise, which an empty live
+    /// box has too.
     func replyHeight(of root: EventId) -> CGFloat {
         let gaps = ThreadCardReplyMetrics.topGap + ThreadCardReplyMetrics.bottomGap
         guard replyingIn == root else {
-            return ThreadCardReplyMetrics.height + gaps
+            return replySurface.restingGlassHeight + gaps
         }
         let insets = Self.replyEditorInsets
         replySurface.frame.size.width = max(table.bounds.width - 2 * Self.replyFieldInset + insets.left + insets.right, 1)
@@ -85,6 +87,25 @@ extension ThreadListViewController {
         replied(root, newest)
     }
 
+    /// The formatting bar was shown or hidden: every card's box takes its new height, the first row in view held at its
+    /// place, so the box being typed in does not move when a card above it changes.
+    func restingBoxesChanged() {
+        guard let width = layoutWidth else {
+            return
+        }
+        let replies = IndexSet(rows.indices.filter { rows[$0].id.place == .reply })
+        keepingReadingPlace(rows) {
+            for index in replies {
+                rowMeasurements[rows[index].id] = measure(of: rows[index], width: width)
+            }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                context.allowsImplicitAnimation = false
+                table.noteHeightOfRows(withIndexesChanged: replies)
+            }
+        }
+    }
+
     /// The reply row of the card of `root` takes its new height and draws again.
     func replyHeightChanged(_ root: EventId) {
         guard let index = rows.firstIndex(where: { $0.id.root == root && $0.id.place == .reply }), let width = layoutWidth else {
@@ -101,5 +122,42 @@ extension ThreadListViewController {
         if let view = table.rowView(atRow: index, makeIfNecessary: false) {
             configure(view, at: index)
         }
+    }
+}
+
+/// A card's reply box at rest: the thread's message box as it rests (an unbound surface resting for a thread reply),
+/// under the card's resting target, which takes the click; VoiceOver reads the target alone.
+package final class ThreadsTabRestingBox: NSView {
+    /// The message box at rest.
+    package let surface: ComposerSurfaceView
+
+    /// A box at rest following the app's formatting bar choice.
+    init(formatting: ComposerFormattingPreference) {
+        surface = ComposerSurfaceView(formatting: formatting)
+        super.init(frame: .zero)
+        surface.sideInset = ThreadListViewController.replyFieldInset
+        surface.resting = .threadReply
+        addSubview(surface)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The box fills the frame the card's reply slot gives it.
+    override package func layout() {
+        super.layout()
+        surface.frame = bounds
+    }
+
+    /// The resting target above the box takes every click.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// The box's controls act on nothing at rest, so VoiceOver reaches none of them.
+    override package func accessibilityChildren() -> [Any]? {
+        []
     }
 }

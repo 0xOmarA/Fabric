@@ -78,7 +78,8 @@ struct ThreadsTabRenders {
     }
 
     /// The owner's report of 2026-11-24: the card's reply field is rendered live, light and dark, after it was read at
-    /// rest. Its box keeps the resting field's top and sides, which stand at the avatars' edge.
+    /// rest. Its box keeps the resting box's top and sides, which stand on the card's content inset, where the avatars
+    /// stand (Slack's Threads view, the reference Slack, 2026-12-05).
     @Test func threadsTabRendersTheCardsReplyBoxLive() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "threads-tab")
@@ -109,12 +110,12 @@ struct ThreadsTabRenders {
         // Assert
         #expect(run.value.outputs.count == RenderSet.a.appearances.count)
         let rest = run.value.rest, live = run.value.live
-        #expect(abs(rest.minX - TimelineRowMetrics.leadingInset) <= 0.5, "resting field \(rest)")
+        #expect(abs(rest.minX - ActivityCardGeometry.threadContentInset) <= 0.5, "resting field \(rest)")
         #expect(abs(live.minX - rest.minX) <= 0.5 && abs(live.maxX - rest.maxX) <= 0.5, "resting \(rest), live \(live)")
         #expect(abs(live.minY - rest.minY) <= 0.5, "resting \(rest), live \(live)")
     }
 
-    /// The card's reply field in the table's coordinates: the resting box, or the live message box's glass.
+    /// The card's reply field in the table's coordinates: the glass of the message box at rest, or of the live one.
     static func replyField(in tab: ThreadListViewController, live: Bool) throws -> CGRect {
         tab.table.layoutSubtreeIfNeeded()
         if live {
@@ -125,8 +126,9 @@ struct ThreadsTabRenders {
         let row = try #require(tab.table.rowView(atRow: index, makeIfNecessary: true))
         row.layoutSubtreeIfNeeded()
         func views(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + views($0) } }
-        let rest = try #require(views(row).first { $0 is ThreadReplyRestButton && !$0.isHidden })
-        return rest.convert(rest.bounds, to: tab.table)
+        let rest = try #require(views(row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        rest.surface.layoutSubtreeIfNeeded()
+        return rest.surface.glass.convert(rest.surface.glass.bounds, to: tab.table)
     }
 
     /// Glass Experiments has no thread: each appearance of set A renders the tab's empty state as Slack's (C38's emoji

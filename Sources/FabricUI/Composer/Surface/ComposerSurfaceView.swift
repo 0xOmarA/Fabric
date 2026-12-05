@@ -514,10 +514,33 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     // MARK: State
 
-    /// The fill rows the composer's state shows, top to bottom.
+    /// What the surface stands for while no composer is bound, nil for nothing: a box at rest, drawn as a bound composer
+    /// draws it empty and unfocused (the placeholder of this purpose, the formatting bar greyed while Aa is on, the
+    /// tools and an untinted Send), as Slack's Threads view shows every card's reply box before one is clicked. Its
+    /// controls act on nothing; its host takes the click and binds a composer.
+    package var resting: ComposerPurpose? {
+        didSet {
+            guard resting != oldValue else {
+                return
+            }
+            fittedPlaceholder = nil
+            refresh()
+        }
+    }
+
+    /// The glass's height of a box at rest, as an unbound surface resting for any purpose measures it: the formatting bar
+    /// while Aa is on and one empty line, which an empty bound box measures too.
+    package var restingGlassHeight: CGFloat {
+        ComposerLayout.glassHeightWithoutText(fillRows: formatting.shown ? [.formatting] : [], chipRows: 0) + ComposerLayout.lineHeight
+    }
+
+    /// The fill rows the composer's state shows, top to bottom; at rest, the formatting bar while Aa is on.
     package var fillRows: [ComposerFillRow] {
-        guard let composer, replacement == nil else {
+        guard replacement == nil else {
             return []
+        }
+        guard let composer else {
+            return resting != nil && formattingShown ? [.formatting] : []
         }
         var rows: [ComposerFillRow] = []
         if trustCopy != nil {
@@ -624,7 +647,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// box replies in a thread, and Slack's "Reply to thread…" in the thread card.
     private var purpose: ComposerPurpose {
         guard let composer else {
-            return .message
+            return resting ?? .message
         }
         if composer.pollDraft != nil {
             return .pollQuestion
@@ -643,6 +666,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func refresh() {
         measured = nil
         guard let composer else {
+            if resting != nil {
+                showResting()
+            }
             needsLayout = true
             return
         }
@@ -730,6 +756,17 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return
         }
         formattingRow.show(active: view.formatsCoveringSelection(), focused: textFocused, paragraph: view.paragraphStyleCoveringSelection())
+    }
+
+    /// The box at rest as a bound composer shows it empty and unfocused: the formatting bar greyed with no format
+    /// pressed, Aa underlined while the bar shows, and Send untinted.
+    private func showResting() {
+        refreshFieldFocus()
+        if formattingShown {
+            formattingRow.show(active: [], focused: false)
+        }
+        formattingButton.isUnderlined = formattingShown
+        sendButton.isTinted = false
     }
 
     /// Commands start a message, so the action is available while the editor is empty.

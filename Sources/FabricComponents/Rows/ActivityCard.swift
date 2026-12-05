@@ -23,8 +23,16 @@ nonisolated package enum ActivityCardGeometry {
     /// Height of a thread heading above its transcript card: Slack's Threads view's heading band over a channel's thread,
     /// 68.5 px, to the whole point (the reference Slack, 2026-12-05).
     package static let threadHeadHeight: CGFloat = 68
-    /// Thread-card end cap height, including the rounded edge.
-    package static let threadEdgeHeight: CGFloat = 12
+    /// A thread card's top to its root's row: Slack's Threads view pads its root 20 px inside the card's 1 px edge, and
+    /// the row keeps 8 pt over its avatar (the reference Slack, 2026-12-05).
+    package static let threadTopHeight: CGFloat = 13
+    /// A thread card's reply row to its bottom: under its reply box Slack's card keeps the 24 px typing line and its
+    /// 1 px edge, and the reply row's own space under the box holds all but 5 pt of them (the reference Slack,
+    /// 2026-12-05).
+    package static let threadBottomHeight: CGFloat = 5
+    /// A thread card's content inset on each side: Slack pads its messages and its reply box 20 px inside the card's
+    /// 1 px edge, so the avatars and the box share one edge (the reference Slack, 2026-12-05).
+    package static let threadContentInset: CGFloat = 21
     /// Gap between thread cards: the 8 px Slack's Threads view leaves under each card (the reference Slack, 2026-12-05).
     package static let threadGapHeight: CGFloat = 8
     /// The corners of a thread card: Slack's Threads view's 12 px (the reference Slack, 2026-12-05).

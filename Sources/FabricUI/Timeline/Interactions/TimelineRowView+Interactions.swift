@@ -77,7 +77,7 @@ extension TimelineRowView {
             // Slack's thread pane starts the count under the avatar's edge and runs the rule almost to the pane's edge.
             cursor += RowInteractionsLayout.dividerAbove
             let start = TimelineRowMetrics.leadingInset - overhang
-            let end = bounds.width - RowInteractionsLayout.dividerTrailing
+            let end = contentWidth - RowInteractionsLayout.dividerTrailing
             repliesBar.frame = CGRect(x: start, y: cursor, width: max(end - start, 0), height: RowInteractionsLayout.dividerHeight)
         } else if !repliesBar.isHidden {
             cursor += RowInteractionsLayout.repliesAbove

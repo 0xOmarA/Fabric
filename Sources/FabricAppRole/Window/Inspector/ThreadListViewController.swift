@@ -32,8 +32,13 @@ package import FabricUI
 package final class ThreadListViewController: NSViewController, FrameClient, TabContentWait {
     /// How many of a thread's newest replies its card shows.
     package static let cardReplies = 1
-    /// The height of a card's top and bottom rows, which hold its rounded edges.
-    package static let edgeHeight = ActivityCardGeometry.threadEdgeHeight
+    /// The height of a card's top row, over its root.
+    package static let topHeight = ActivityCardGeometry.threadTopHeight
+    /// The height of a card's bottom row, under its reply box.
+    package static let bottomHeight = ActivityCardGeometry.threadBottomHeight
+    /// How far a card's message rows stand in beyond the transcript's gutter, so their avatars stand on the card's
+    /// content inset, Slack's (`ActivityCardGeometry.threadContentInset`).
+    package static let rowSideInset = ActivityCardGeometry.threadContentInset - TimelineRowMetrics.leadingInset
     /// The height of the field between two cards.
     package static let gapHeight = ActivityCardGeometry.threadGapHeight
     /// The height of a card's head on the field above it: the conversation's name and the thread's people (C54, Slack's
@@ -110,8 +115,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     package private(set) var statistics = ThreadsTabStatistics()
     /// How many times each message row was configured, by row (tests: a reply arriving configures no other card's row).
     private var configured: [ThreadsTabRowKey: Int] = [:]
-    /// The live reply box's surface, hosted by the reply row of the card being typed in (`ThreadsTabReplyBox.swift`).
-    package let replySurface = ComposerSurfaceView()
+    /// The live reply box's surface, hosted by the reply row of the card being typed in (`ThreadsTabReplyBox.swift`); it
+    /// follows the app's formatting bar choice, as every card's box at rest does.
+    package let replySurface: ComposerSurfaceView
     /// The card whose reply box holds the live composer, nil while every box is at rest.
     package internal(set) var replyingIn: EventId?
     /// The live composer and the thread model it came with.
@@ -145,16 +151,17 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     package var copyLink: (EventId) -> Void = { _ in }
 
     /// A thread list applying at `scheduler`'s frames, its rows drawn with `rows`, its loading state timed by `clock`,
-    /// opening threads through `open`.
+    /// its reply boxes following the app's `formatting` choice, opening threads through `open`.
     package init(
         scheduler: any FrameScheduling, locale: Locale, rows: ThreadsTabRowServices, clock: any Clock<Duration>,
-        open: @escaping (EventId) -> Void
+        formatting: ComposerFormattingPreference = ComposerFormattingPreference(), open: @escaping (EventId) -> Void
     ) {
         self.scheduler = scheduler
         self.locale = locale
         self.clock = clock
         services = rows
         self.open = open
+        replySurface = ComposerSurfaceView(formatting: formatting)
         let table = ThreadsTabTable()
         self.table = table
         scrollView = DetailsScrollView(rows: table)
@@ -203,10 +210,14 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         view = container
         installCardBar(in: container)
         replySurface.overlayHost = container
+        replySurface.sideInset = Self.replyFieldInset
         replySurface.heightChanged = { [weak self] in
             if let root = self?.replyingIn {
                 self?.replyHeightChanged(root)
             }
+        }
+        replySurface.formatting.observe(self) { [weak self] in
+            self?.restingBoxesChanged()
         }
         services.people?.onPhoto = { [weak self] _ in
             self?.photosArrived()
@@ -291,9 +302,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         return spans
     }
 
-    /// The text column's width the rows are laid out at, none before the table has a width.
+    /// The text column's width the rows are laid out at, none before the table has a width: the transcript's column in
+    /// a row as wide as the card less its rows' side insets.
     var layoutWidth: LayoutWidth? {
-        let available = max(scrollView.contentSize.width, 0)
+        let available = max(scrollView.contentSize.width - 2 * Self.rowSideInset, 0)
         guard available > 0 else {
             return nil
         }
@@ -420,7 +432,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     }
 
     /// Runs `change` with the first row in view held at its place: its distance from the visible top is the same after.
-    private func keepingReadingPlace(_ target: [ThreadsTabRow], _ change: () -> Void) {
+    func keepingReadingPlace(_ target: [ThreadsTabRow], _ change: () -> Void) {
         let visible = scrollView.contentView.bounds
         let first = table.rows(in: visible).location
         let anchor: (key: ThreadsTabRowKey, offset: CGFloat)? =
@@ -442,7 +454,8 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         let textWidth = CGFloat(width.points)
         let height: CGFloat
         switch row.part {
-        case .top, .bottom: height = Self.edgeHeight
+        case .top: height = Self.topHeight
+        case .bottom: height = Self.bottomHeight
         case .head: height = Self.headHeight
         case .reply: height = replyHeight(of: row.id.root)
         case .gap: height = Self.gapHeight
@@ -605,6 +618,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         if let rowView = view as? TimelineRowView, case .row(let item) = row.part, let proposed = layoutWidth, let key = layoutTimeline(of: row.id.root) {
             let measurement = rowMeasurements[row.id]
             let width = measurement.flatMap { try? LayoutWidth(points: Double($0.textWidth)) } ?? proposed
+            rowView.sideInset = Self.rowSideInset
             rowView.configure(
                 TimelineRowConfiguration(
                     item: item, prepared: services.textLayout.preparedText(of: item, in: key, width: width),
@@ -633,7 +647,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 head: head(of: row.part))
             if case .reply = row.part {
                 // The card being typed in hosts the live composer; every other card its box at rest.
-                chrome.showReply(replyingIn == root ? replySurface : nil) { [weak self] in
+                chrome.showReply(replyingIn == root ? replySurface : nil, resting: replySurface.formatting) { [weak self] in
                     self?.reply(in: root)
                 }
             } else {
@@ -1207,12 +1221,11 @@ final class ThreadsTabChromeRow: NSTableRowView {
 
     /// Supplies the localized copy and appearance roles of the Threads view.
     override init(frame frameRect: NSRect) {
-        let rest = ThreadReplyRestButton(
-            placeholder: L10n.composerPlaceholderReply(), font: FabricFont.font(.composerText), ink: FabricColor.color(.composerPlaceholder),
-            label: L10n.actionReplyInThread(), radius: ComposerLayout.radius, edge: FabricColor.color(.composerEdge))
+        let rest = ThreadReplyRestButton(label: L10n.actionReplyInThread())
         face = ThreadCardRowFace(
             titleFont: FabricFont.font(size: ActivityCardGeometry.threadTitleSize, weight: .bold, design: .standard), titleInk: FabricColor.color(.nameText),
-            peopleFont: FabricFont.font(.headerSubtitle), peopleInk: FabricColor.color(.metaText), linkLeading: TimelineRowMetrics.textLeading,
+            peopleFont: FabricFont.font(.headerSubtitle), peopleInk: FabricColor.color(.metaText),
+            linkLeading: TimelineRowMetrics.textLeading + ThreadListViewController.rowSideInset,
             linkInk: FabricColor.color(.link), reply: rest, fieldInset: ThreadListViewController.replyFieldInset,
             editorInsets: ThreadListViewController.replyEditorInsets)
         super.init(frame: frameRect)
@@ -1275,8 +1288,12 @@ final class ThreadsTabChromeRow: NSTableRowView {
         face.frame = bounds
     }
 
-    /// Updates the component's reply slot without rebuilding its native targets.
-    func showReply(_ live: NSView?, press: (() -> Void)? = nil) {
+    /// Updates the component's reply slot without rebuilding its native targets: the live editor, or, with `press`, the
+    /// box at rest, made following `formatting` the first time the row rests a box.
+    func showReply(_ live: NSView?, resting formatting: ComposerFormattingPreference? = nil, press: (() -> Void)? = nil) {
+        if live == nil, press != nil, face.restingLook == nil, let formatting {
+            face.restingLook = ThreadsTabRestingBox(formatting: formatting)
+        }
         face.showReply(live, press: press)
     }
 

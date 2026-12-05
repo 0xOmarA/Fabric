@@ -458,6 +458,36 @@ struct ComposerSurfaceTests {
         #expect(surface.formattingRow.isHidden)
     }
 
+    /// A surface resting for a thread reply, with no composer bound, draws the box as an empty, unfocused thread box
+    /// draws it, as Slack's Threads view shows every card's message input before one is clicked: the same glass, the
+    /// formatting bar greyed while Aa is on, "Reply to thread…" where typed text starts, Aa underlined, the tools and
+    /// an untinted Send, at the height the resting height names; with the bar hidden, the bar goes from both.
+    @Test(arguments: [true, false])
+    func aRestingBoxIsTheEmptyThreadBox(formatting: Bool) throws {
+        // Arrange
+        let bound = Self.surface(ComposerControllerFixture(timeline: .thread(root: try EventId("$root:example.org"))), formatting: formatting)
+        let resting = ComposerSurfaceView(formatting: ComposerFormattingPreference(shown: formatting))
+        resting.frame = CGRect(x: 0, y: 0, width: 900, height: 100)
+
+        // Act
+        resting.resting = .threadReply
+        Self.lay(resting)
+        let parts = { (surface: ComposerSurfaceView) in
+            [surface.glassContainer.frame, surface.formattingRow.frame, surface.placeholderField.frame, surface.plusButton.frame,
+             surface.formattingButton.frame, surface.moreToolsButton.frame, surface.sendButton.frame]
+        }
+
+        // Assert
+        #expect(parts(resting) == parts(bound))
+        #expect(resting.frame.height == bound.frame.height)
+        #expect(resting.glassContainer.frame.height == resting.restingGlassHeight)
+        #expect(resting.placeholder == ComposerPlaceholder(lead: "Reply to thread…", glyph: nil, name: nil, suffix: nil))
+        #expect(resting.placeholder == bound.placeholder)
+        #expect(resting.formattingRow.isHidden == !formatting && bound.formattingRow.isHidden == !formatting)
+        #expect(resting.formattingButton.isUnderlined == formatting)
+        #expect(!resting.sendButton.isTinted && !bound.sendButton.isTinted)
+    }
+
     /// A reply puts the reply row into the glass and the placeholder says "Reply…"; its ✕ removes the row and keeps
     /// the text.
     @Test func replyRowFollowsTheReply() throws {

@@ -184,7 +184,9 @@ extension MainWindowController {
         let services = ThreadsTabRowServices(
             account: session.surface.key, textLayout: textLayout, people: TimelinePeoplePhotos(source: peoplePhotos), room: { _ in room },
             title: { [weak self] in self?.header.content?.name ?? "" }, now: { [time = parts.time] in time.mac.now() })
-        let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale, rows: services, clock: parts.time.continuous) { [weak self] root in
+        let threads = ThreadListViewController(
+            scheduler: scheduler, locale: parts.locale, rows: services, clock: parts.time.continuous, formatting: parts.formatting
+        ) { [weak self] root in
             self?.openThread(root, in: conversation)
         }
         threads.copyLink = { [weak self] root in

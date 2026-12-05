@@ -36,7 +36,9 @@ extension MainWindowController {
             account: account, textLayout: textLayout, people: TimelinePeoplePhotos(source: peoplePhotos),
             room: { [weak self] root in self?.threadsPage?.threads.room(of: root) }, title: { "" },
             now: { [time = parts.time] in time.mac.now() })
-        let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale, rows: services, clock: parts.time.continuous) { [weak self] root in
+        let threads = ThreadListViewController(
+            scheduler: scheduler, locale: parts.locale, rows: services, clock: parts.time.continuous, formatting: parts.formatting
+        ) { [weak self] root in
             self?.openThreadFromPage(root, at: nil)
         }
         threads.copyLink = { [weak self, weak threads] root in

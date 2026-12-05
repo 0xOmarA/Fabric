@@ -37,6 +37,7 @@ InspectorController legacy
 RoomInfoController legacy
 ThreadListViewController legacy
 ThreadsTabChromeRow legacy
+ThreadsTabRestingBox part:ThreadsTabChromeRow
 ThreadsTabTable legacy
 
 # Sources/FabricComponents/Accessibility
