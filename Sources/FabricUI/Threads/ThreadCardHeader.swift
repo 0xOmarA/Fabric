@@ -4,8 +4,8 @@ internal import FabricStrings
 package import FabricPresentation
 
 /// The thread card's header (DESIGN.md C54) as Slack's thread pane heads it: a 51 pt title row with a hard edge and no
-/// rule under it, "Thread" alone in 15 pt Black at the header's leading inset, centred where the conversation's title
-/// is, and trailing, ⋮ and close as icon buttons, close centred 26 pt from the trailing edge and ⋮ 32 pt before it,
+/// rule under it, "Thread" alone in 15 pt Black 16 pt in, as Slack pads its thread pane's header, centred where the
+/// conversation's title is, and trailing, ⋮ and close as icon buttons, close centred 26 pt from the trailing edge and ⋮ 32 pt before it,
 /// whose plate while hovered is Slack's brighter one for this header.
 /// Slack names no conversation there while the thread's own shows beside it, and the card only ever shows a thread of
 /// the conversation beside it, so the room is VoiceOver's value alone; the root's time is the link back to the root in
@@ -41,7 +41,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         self.more = more
         self.close = close
         let metrics = ThreadPanelHeaderMetrics(
-            titleRow: Self.titleRow, leading: FabricMetric[.headerLeading], trailing: ThreadHeaderTokens.trailing, buttonSide: Self.buttonSide,
+            titleRow: Self.titleRow, leading: ThreadHeaderTokens.leading, trailing: ThreadHeaderTokens.trailing, buttonSide: Self.buttonSide,
             buttonGap: ThreadHeaderTokens.buttonGap)
         super.init(metrics: metrics, heading: title, more: more, close: close)
         title.setVoiceOverHeading()

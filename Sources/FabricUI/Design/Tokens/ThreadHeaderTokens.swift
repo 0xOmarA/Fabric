@@ -7,6 +7,9 @@ nonisolated enum ThreadHeaderTokens {
     static let closeGlyph: CGFloat = 16
     /// The thread header's xmark: 18 pt, whose ink is the 14 pt of Slack's 20 pt close icon.
     static let threadCloseGlyph: CGFloat = 18
+    /// The title's leading inset: Slack's thread pane header pads its start 16 pt (`p-flexpane_header`, the reference
+    /// Slack 2026-12-05), where the conversation's header pads it 18.
+    static let leading: CGFloat = 16
     /// Close's trailing inset: Slack's header pads its end 12 pt.
     static let trailing: CGFloat = 12
     /// The gap between ⋮ and close: Slack's 4 pt.

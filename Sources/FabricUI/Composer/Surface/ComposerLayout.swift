@@ -69,7 +69,9 @@ nonisolated package enum ComposerLayout {
     package static let radius: CGFloat = ComposerFieldMetrics.radius
     /// The box's edge.
     package static let edgeWidth: CGFloat = ComposerFieldMetrics.edge
-    /// The box to the card's sides: Slack's message input sits 20 pt in, 4 pt inside the messages' 16 pt gutter.
+    /// The box to the card's sides: Slack's message input sits 20 pt in, 4 pt inside the messages' 16 pt gutter. A
+    /// surface may set its own (`ComposerSurfaceView.sideInset`): the thread card's is on the gutter, as Slack's thread
+    /// pane's is.
     package static let sideInset: CGFloat = FabricMetric[.space20]
     /// The box's bottom edge above the card's bottom edge.
     package static let bottomInset: CGFloat = ComposerFieldMetrics.bottomInset
@@ -134,11 +136,11 @@ nonisolated package enum ComposerLayout {
     }
 
     /// The new-line hint label's frame in the strip, for a label `width` wide (its words plus the label's padding) under a
-    /// box `glassWidth` wide set in by `sideInset`: the words end `hintInsideSend` inside Send's trailing edge, and the
+    /// box `glassWidth` wide set in by `inset`: the words end `hintInsideSend` inside Send's trailing edge, and the
     /// label's first baseline, its font's `ascender` under its top, falls `hintBaseline` under the box; `lineHeight` is
     /// the font's ascender less its descender.
-    package static func hintFrame(width: CGFloat, glassWidth: CGFloat, ascender: CGFloat, lineHeight: CGFloat) -> CGRect {
-        let wordsEnd = sideInset + glassWidth - sendTrailing - hintInsideSend
+    package static func hintFrame(width: CGFloat, glassWidth: CGFloat, ascender: CGFloat, lineHeight: CGFloat, inset: CGFloat = sideInset) -> CGRect {
+        let wordsEnd = inset + glassWidth - sendTrailing - hintInsideSend
         let stripTop = bottomInset - stripBottom - stripHeight
         let top = (hintBaseline - stripTop - ascender).rounded()
         return CGRect(x: wordsEnd + labelPadding - width, y: top, width: width, height: lineHeight.rounded(.up))

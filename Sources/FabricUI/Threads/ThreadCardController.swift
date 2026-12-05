@@ -87,6 +87,7 @@ package final class ThreadCardController: NSViewController {
         let relay = ThreadActionRelay()
         self.relay = relay
         composerSurface = ComposerSurfaceView(formatting: formatting)
+        composerSurface.sideInset = ThreadCardTokens.composerInset
         timeline = makeTimeline(relay) { [weak relay] event in
             relay?.card?.forwardTyping(event) ?? .notHandled
         }

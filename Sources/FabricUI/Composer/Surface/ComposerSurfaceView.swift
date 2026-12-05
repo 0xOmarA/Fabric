@@ -216,6 +216,17 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The last measure, for the card's width and height it was taken at; any change of the composer's state or text
     /// drops it, so a keystroke measures the draft once.
     private var measured: (width: CGFloat, cardHeight: CGFloat, value: ComposerMeasure)?
+    /// The box to the card's sides: the conversation's 20 pt (`ComposerLayout.sideInset`), or the thread card's 16 pt on
+    /// the messages' gutter, as Slack's thread pane sets its message input.
+    package var sideInset: CGFloat = ComposerLayout.sideInset {
+        didSet {
+            guard sideInset != oldValue else {
+                return
+            }
+            measured = nil
+            needsLayout = true
+        }
+    }
     /// The glass height the host last sized the accessory for; the host lays out again only when it changes.
     private var reportedHeight: CGFloat?
     /// The attachments revision the chips show.
@@ -509,10 +520,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         var rows: [ComposerFillRow] = []
         if trustCopy != nil {
-            rows.append(.trust(lines: trustRow.lines(forWidth: max(bounds.width - 2 * ComposerLayout.sideInset, 1))))
+            rows.append(.trust(lines: trustRow.lines(forWidth: max(bounds.width - 2 * sideInset, 1))))
         }
         if composer.notice != nil || oversizedCount > 0 {
-            rows.append(.notice(lines: noticeRow.lines(forWidth: max(bounds.width - 2 * ComposerLayout.sideInset, 1))))
+            rows.append(.notice(lines: noticeRow.lines(forWidth: max(bounds.width - 2 * sideInset, 1))))
         }
         if replyTarget != nil {
             rows.append(.reply)
@@ -520,7 +531,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if let poll = composer.pollDraft {
             rows.append(.pollQuestion)
             let fields = poll.choices.count
-            let innerWidth = ComposerLayout.textWidth(glassWidth: max(bounds.width - 2 * ComposerLayout.sideInset, 0))
+            let innerWidth = ComposerLayout.textWidth(glassWidth: max(bounds.width - 2 * sideInset, 0))
             let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(innerWidth, 1))
             let collapsed = rows + [.poll(fields: fields, viewport: 0)]
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: collapsed, chipRows: chipRows) + ComposerLayout.lineHeight
@@ -797,7 +808,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// `measure(width:)` without the kept value.
     private func freshMeasure(width: CGFloat) -> ComposerMeasure {
-        let glassWidth = max(width - 2 * ComposerLayout.sideInset, 0)
+        let glassWidth = max(width - 2 * sideInset, 0)
         if let replacement {
             return ComposerMeasure(glassHeight: replacement.barHeight(forWidth: glassWidth), textHeight: ComposerLayout.lineHeight, documentHeight: ComposerLayout.lineHeight, chipRows: 0)
         }
@@ -826,9 +837,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         super.layout()
         let width = bounds.width
         let measured = measure(width: width)
-        let glassWidth = max(width - 2 * ComposerLayout.sideInset, 0)
+        let glassWidth = max(width - 2 * sideInset, 0)
         let glassHeight = measured.glassHeight
-        let glassFrame = CGRect(x: ComposerLayout.sideInset, y: bounds.height - ComposerLayout.bottomInset - glassHeight, width: glassWidth, height: glassHeight)
+        let glassFrame = CGRect(x: sideInset, y: bounds.height - ComposerLayout.bottomInset - glassHeight, width: glassWidth, height: glassHeight)
         fieldChrome.place(in: glassFrame, focus: fieldFocus)
         strip.frame = CGRect(
             x: 0, y: bounds.height - ComposerLayout.stripBottom - ComposerLayout.stripHeight, width: width, height: ComposerLayout.stripHeight)
@@ -1002,15 +1013,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// hidden when it would come within 16 pt of the typing line, placed as Slack places it: its ink ends 1.5 pt inside
     /// Send's trailing edge and sits on a baseline 16.5 pt under the box (`composer/022`, `composer/034`).
     private func layoutStrip(width: CGFloat) {
-        let inner = max(width - 2 * ComposerLayout.sideInset, 0)
+        let inner = max(width - 2 * sideInset, 0)
         let hintWidth = shownHint?.width ?? 0
         let font = FabricFont.font(.returnHint)
-        let hintFrame = ComposerLayout.hintFrame(width: hintWidth, glassWidth: inner, ascender: font.ascender, lineHeight: font.ascender - font.descender)
+        let hintFrame = ComposerLayout.hintFrame(
+            width: hintWidth, glassWidth: inner, ascender: font.ascender, lineHeight: font.ascender - font.descender, inset: sideInset)
         // The reason's line says what the server can read, so it never gives way to the typing line, which is cut instead.
         let reason = shownHint?.reason == true
-        let availableTypingWidth = reason ? max(hintFrame.minX - ComposerLayout.sideInset - 16, 0) : inner
+        let availableTypingWidth = reason ? max(hintFrame.minX - sideInset - 16, 0) : inner
         let typingWidth = min(typingWidth, availableTypingWidth)
-        typingLine.frame = CGRect(x: ComposerLayout.sideInset, y: 0, width: typingWidth, height: ComposerLayout.stripHeight)
+        typingLine.frame = CGRect(x: sideInset, y: 0, width: typingWidth, height: ComposerLayout.stripHeight)
         let sendability = sendability
         let showsHint = sendability.sends && sendability.hasText && (reason || typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
         returnHint.isHidden = !showsHint
