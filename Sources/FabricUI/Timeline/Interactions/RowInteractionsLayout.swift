@@ -1,7 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricPresentation
-internal import FabricCore
+package import FabricCore
 internal import FabricStrings
 package import FabricSync
 
@@ -29,18 +29,30 @@ nonisolated package enum RowInteractionsLayout {
     package static let repliesHeight = MetricToken.repliesBar.numbers[0]
     /// A replier's avatar side in the replies bar.
     package static let replierSide = MetricToken.repliesBar.numbers[1]
+    /// Above the "N replies" divider that stands for the replies bar under the root in its thread card (C54).
+    package static let dividerAbove = FabricMetric[.threadDividerAbove]
+    /// The height the divider adds; its count overhangs it.
+    package static let dividerHeight = FabricMetric[.threadDivider]
+    /// Where the divider's rule stops before the row's trailing edge.
+    package static let dividerTrailing = MetricToken.threadDivider.numbers[1]
     /// The reply quote's line height (a text quote).
     package static let quoteHeight: CGFloat = 18
     /// The space under the quote, before the body.
     package static let quoteBelow: CGFloat = 4
 
-    /// The height the lines under the body take: the measured reactions and the replies bar.
-    package static func footerHeight(of header: EventHeader, reactions: ReactionLayout?) -> CGFloat {
+    /// The height the lines under the body take in `thread`'s timeline: the measured reactions, then a root's replies
+    /// bar, or the "N replies" divider under the root in its own thread card.
+    package static func footerHeight(of header: EventHeader, reactions: ReactionLayout?, in thread: ThreadSelection = .main) -> CGFloat {
         var height = reactions.map { reactionsAbove + $0.height } ?? 0
         if case .root = header.thread {
-            height += repliesAbove + repliesHeight
+            height += dividesReplies(header, in: thread) ? dividerAbove + dividerHeight : repliesAbove + repliesHeight
         }
         return height
+    }
+
+    /// Whether `header`'s row is the root `thread` shows, whose replies bar is the "N replies" divider over its replies.
+    package static func dividesReplies(_ header: EventHeader, in thread: ThreadSelection) -> Bool {
+        thread == .thread(root: header.event)
     }
 
     /// The height the reply quote takes above the body: none for a row that is no rich reply, or whose original is the

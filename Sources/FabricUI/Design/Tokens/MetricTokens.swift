@@ -103,6 +103,9 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case blockAbove
     /// 2.3: above the replies bar
     case repliesAbove
+    /// 2.3: above the "N replies" divider under the root in its thread card; with `threadDivider` it centres the count
+    /// 22 pt under the root's last baseline, as Slack does
+    case threadDividerAbove
     /// 2.3: above the reaction row
     case reactionsAbove
     /// 2.3: between reaction pills, across and between wrapped rows
@@ -341,6 +344,10 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case reactionPill
     /// 2.5: the thread summary; its hover fill reaches the text column's end or 520
     case repliesBar
+    /// 2.5: the band the thread card's "N replies" divider adds to its root, its count centred in it and overhanging it
+    /// 2 pt each way, as Slack's separator (`p-threads_flexpane__separator`) runs 2 pt into the first reply's padding;
+    /// its rule stops 22 pt before the row's trailing edge
+    case threadDivider
     /// 2.5: the not-delivered glyph in the avatar gutter
     case failureGlyph
     /// 2.5: the inline pill on a centred hairline; the sticky pill is glass while scrolling
@@ -465,6 +472,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .mediaAbove: [4]
         case .blockAbove: [6]
         case .repliesAbove: [6]
+        case .threadDividerAbove: [10.5]
         case .reactionsAbove: [5]
         case .reactionGap: [4]
         case .reactionPadding: [8]
@@ -583,6 +591,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .codeCopyButton: [24]
         case .reactionPill: [24, 24, 34]
         case .repliesBar: [24, 24]
+        case .threadDivider: [12, 22]
         case .failureGlyph: [16]
         case .dateDivider: [41, 24, 24]
         case .newLine: [1]
@@ -627,7 +636,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     /// the numbers and are otherwise fixed.
     package var scaling: MetricScaling {
         switch self {
-        case .runTop, .runBottom, .continuationTop, .continuationBottom, .nameToTime, .timeToContext, .contextToBadge, .quoteBarGap, .fileNameAbove, .mediaAbove, .blockAbove, .repliesAbove, .reactionsAbove, .reactionGap, .reactionPadding, .repliersGap, .repliesGap, .codePadding, .cardPadding, .systemRowGap: .transcript
+        case .runTop, .runBottom, .continuationTop, .continuationBottom, .nameToTime, .timeToContext, .contextToBadge, .quoteBarGap, .fileNameAbove, .mediaAbove, .blockAbove, .repliesAbove, .threadDividerAbove, .reactionsAbove, .reactionGap, .reactionPadding, .repliersGap, .repliesGap, .codePadding, .cardPadding, .systemRowGap: .transcript
         case .listSectionGap: .list
         default: .fixed
         }

@@ -290,7 +290,8 @@ package final class RepliesBarView: NSView, PointerFollowing {
             bounds: bounds, variant: style == .bar ? .bar : .divider, faceCount: avatars.count,
             countSize: ink.count.size(), lastSize: ink.last.size(), cueSize: ink.cue.size(), chevronSize: ink.chevron?.size ?? .zero,
             unread: unread != .read, rightToLeft: mirror.rightToLeft, metrics: metrics)
-        let drawingFrame = geometry.hover.map { bounds.union($0) } ?? bounds
+        // The bar's hover outline, and the divider's count, overhang the bounds.
+        let drawingFrame = bounds.union(geometry.count).union(geometry.hover ?? bounds)
         drawing.frame = drawingFrame
         drawing.bounds = drawingFrame
         for (avatar, frame) in zip(avatars, geometry.faces) {
@@ -302,7 +303,7 @@ package final class RepliesBarView: NSView, PointerFollowing {
     /// The font and colours of the counts, marks and cue in the current appearance.
     private func drawingInk(rightToLeft: Bool) -> ReplySummaryInk {
         let countFont = FabricFont.font(style == .divider ? .threadDivider : .replyCount)
-        let countRole: ColourRole = style == .divider ? .metaText : (unread.count > 0 ? .bodyText : .link)
+        let countRole: ColourRole = style == .divider ? .threadDividerCount : (unread.count > 0 ? .bodyText : .link)
         let meta = FabricColor.color(.metaText)
         let chevron = FabricSymbol.image(SymbolUse(rightToLeft ? .chevronLeft : .chevronRight, ReplySummaryLayout.cueChevronSide))
         // Slack's bar names no action on hover: the › alone says the bar opens the thread.
@@ -310,7 +311,7 @@ package final class RepliesBarView: NSView, PointerFollowing {
             labels: (countText, lastReplyText, ""),
             type: (countFont, FabricFont.font(.lastReply), FabricFont.font(.viewThread)),
             countColour: FabricColor.color(countRole), secondary: meta, chevron: chevron.map { InteractionInk.tinted($0, meta) },
-            edge: FabricColor.color(.hairline), background: FabricColor.color(.cardBackground),
+            edge: FabricColor.color(style == .divider ? .threadDividerRule : .hairline), background: FabricColor.color(.cardBackground),
             dot: FabricColor.color(unread.mentions ? .newLine : .link), rightToLeft: rightToLeft, lastAtRest: false)
     }
 

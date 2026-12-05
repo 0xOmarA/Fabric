@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricMedia
 package import FabricPresentation
 internal import FabricProtocol
@@ -191,13 +192,14 @@ nonisolated package enum TimelineRowMetrics {
         }
     }
 
-    /// Measures the row and its reaction strip at the column width used by the text.
+    /// Measures the row and its reaction strip at the column width used by the text, in `thread`'s timeline.
     package static func measure(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
-        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil, scale: TranscriptScale = .standard, pollVoting: PollVoting = .denied
+        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil, scale: TranscriptScale = .standard, pollVoting: PollVoting = .denied,
+        thread: ThreadSelection = .main
     ) -> TimelineRowMeasurement {
         let reactions = reactionLayout(of: item, textWidth: textWidth)
-        let interactions = interactionsHeight(of: item, reactions: reactions)
+        let interactions = interactionsHeight(of: item, reactions: reactions, in: thread)
         let blocks = interactions + failureBlock(of: item, textWidth: textWidth)
         let measured = heightOfRow(
             of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, previews: previews, historyKeys: historyKeys,
@@ -304,17 +306,17 @@ nonisolated package enum TimelineRowMetrics {
         return RowInteractionsLayout.reactions(header.reactions, textWidth: textWidth)
     }
 
-    /// The items under the body using the already measured reaction strip.
-    static func interactionsHeight(of item: TimelineItem, reactions: ReactionLayout?) -> CGFloat {
+    /// The items under the body in `thread`'s timeline, using the already measured reaction strip.
+    static func interactionsHeight(of item: TimelineItem, reactions: ReactionLayout?, in thread: ThreadSelection = .main) -> CGFloat {
         guard drawsInteractions(item), let header = TimelineRowHeader.header(of: item.content) else {
             return 0
         }
-        return RowInteractionsLayout.footerHeight(of: header, reactions: reactions)
+        return RowInteractionsLayout.footerHeight(of: header, reactions: reactions, in: thread)
     }
 
-    /// The height of the blocks under a message's body, including its failure state.
-    static func blocksHeight(of item: TimelineItem, reactions: ReactionLayout?, textWidth: CGFloat) -> CGFloat {
-        interactionsHeight(of: item, reactions: reactions) + failureBlock(of: item, textWidth: textWidth)
+    /// The height of the blocks under a message's body in `thread`'s timeline, including its failure state.
+    static func blocksHeight(of item: TimelineItem, reactions: ReactionLayout?, textWidth: CGFloat, in thread: ThreadSelection = .main) -> CGFloat {
+        interactionsHeight(of: item, reactions: reactions, in: thread) + failureBlock(of: item, textWidth: textWidth)
     }
 
     /// Fits any visible failure actions into the row's footer measure.

@@ -43,7 +43,7 @@ struct ReplySummaryLayoutTests {
         #expect(divider.faces.isEmpty)
         #expect(divider.dot == nil && divider.hover == nil && divider.cue == nil)
         #expect(divider.count.maxX == 397)
-        #expect(divider.rule == CGRect(x: 0, y: 12, width: 322, height: 1))
+        #expect(divider.rule == CGRect(x: 0, y: 12, width: 320, height: 1))
     }
 }
 

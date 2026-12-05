@@ -282,6 +282,12 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// The thread card header's icon buttons' plate while hovered: Slack's thread pane header buttons
     /// (`c-icon_button--dark`) brighten to white at 18% in dark; light and increased contrast keep the icon button's.
     case threadHeaderIconHover
+    /// The count of the "N replies" divider under the root in its thread card: Slack's secondary ink
+    /// (`p-threads_flexpane__separator_count`, #B9BABD) in dark; light and increased contrast keep the meta text.
+    case threadDividerCount
+    /// The divider's rule: Slack's tertiary outline (`p-threads_flexpane__separator_line`, #797C81 at 30%) in dark; light
+    /// and increased contrast keep the hairline.
+    case threadDividerRule
     /// An icon button drawn in body text in light and with increased contrast, Slack's icon button glyph in dark: the
     /// profile card's Back and Close, the conversation header's star while it is off.
     case bodyIconGlyph
@@ -563,6 +569,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .iconButtonHover: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .hex(0xE8E8E8, alpha: 0.06), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
         case .headerIconGlyph: ColourDefinition(.role(.headerGlyph), .role(.iconButtonGlyph), .role(.headerGlyph), .role(.headerGlyph))
         case .threadHeaderIconHover: ColourDefinition(.role(.iconButtonHover), .white(0.18), .role(.iconButtonHover), .role(.iconButtonHover))
+        case .threadDividerCount: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
+        case .threadDividerRule: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .role(.hairline))
         case .bodyIconGlyph: ColourDefinition(.role(.bodyText), .role(.iconButtonGlyph), .role(.bodyText), .role(.bodyText))
         case .quietIconGlyph: ColourDefinition(.role(.metaText), .role(.iconButtonGlyph), .role(.metaText), .role(.metaText))
         case .messageActionGlyph: ColourDefinition(.system(.label), .hex(0xABABAD), .system(.label), .system(.label))

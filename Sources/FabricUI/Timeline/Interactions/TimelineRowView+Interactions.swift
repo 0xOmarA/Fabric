@@ -31,7 +31,7 @@ extension TimelineRowView {
         }
         if interactive, let header, case .root(let replies, _) = header.thread {
             repliesBar.isHidden = false
-            let inItsCard = configuration.context.thread == .thread(root: header.event)
+            let inItsCard = RowInteractionsLayout.dividesReplies(header, in: configuration.context.thread)
             repliesBar.show(
                 replies: replies, summary: header.replies, style: inItsCard ? .divider : .bar, today: configuration.context.today, photos: configuration.photos)
         } else {
@@ -72,9 +72,15 @@ extension TimelineRowView {
             pills.place(reactions)
             cursor += reactions.height
         }
-        if !repliesBar.isHidden {
+        let overhang = ReplySummaryLayout.leadingInset
+        if !repliesBar.isHidden, repliesBar.style == .divider {
+            // Slack's thread pane starts the count under the avatar's edge and runs the rule almost to the pane's edge.
+            cursor += RowInteractionsLayout.dividerAbove
+            let start = TimelineRowMetrics.leadingInset - overhang
+            let end = bounds.width - RowInteractionsLayout.dividerTrailing
+            repliesBar.frame = CGRect(x: start, y: cursor, width: max(end - start, 0), height: RowInteractionsLayout.dividerHeight)
+        } else if !repliesBar.isHidden {
             cursor += RowInteractionsLayout.repliesAbove
-            let overhang = ReplySummaryLayout.leadingInset
             repliesBar.frame = CGRect(
                 x: inset - overhang, y: cursor, width: min(textWidth + overhang, RepliesBarView.hoverLimit), height: RowInteractionsLayout.repliesHeight)
         }

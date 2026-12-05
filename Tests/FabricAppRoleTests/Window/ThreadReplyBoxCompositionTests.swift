@@ -11,12 +11,12 @@ import Testing
 
 /// The thread card's reply box through the production composition (DESIGN.md C54, C55): the same message box as the
 /// conversation's, with "Reply…", which follows the last reply as Slack's thread pane places it and rests at the card's
-/// foot once the replies fill the card.
+/// foot once the replies fill the card, under the clear band Slack leaves above the root.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadReplyBoxCompositionTests {
     /// A thread of one reply: the box sits 10 pt under the replies, well above the card's foot, and says "Reply…". A
-    /// thread of forty replies: the replies fill the card and the box rests at its foot.
+    /// thread of forty replies: the replies fill the card from under its top band and the box rests at its foot.
     @Test func threadBoxFollowsTheRepliesThenRestsAtTheFoot() async throws {
         // Arrange
         let short = try await ThreadCardCompositionTests.launch()
@@ -39,7 +39,7 @@ struct ThreadReplyBoxCompositionTests {
         #expect(shortFrames.list.minY == shortFrames.box.maxY + ComposerLayout.listGap)
         #expect(shortFrames.lead == "Reply…")
         #expect(longFrames.box.minY == 0)
-        #expect(longFrames.list.maxY == longFrames.bounds.maxY)
+        #expect(longFrames.list.maxY == longFrames.bounds.maxY - ThreadCardTokens.rowsTop)
         #expect(longFrames.list.minY == longFrames.box.maxY + ComposerLayout.listGap)
     }
 

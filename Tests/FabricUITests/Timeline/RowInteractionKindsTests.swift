@@ -129,7 +129,8 @@ struct RowInteractionKindsTests {
     }
 
     /// A removed message that roots a thread keeps its replies bar in the conversation (the way into its replies), under
-    /// its 36 pt tile as Slack's tombstone keeps it (`messages/020`), and its divider as the thread card's root.
+    /// its 36 pt tile as Slack's tombstone keeps it (`messages/020`), and its divider as the thread card's root, which runs
+    /// from under the avatar's edge to 22 pt before the row's end, in a band shorter than the bar's, as Slack's does.
     @Test func removedThreadRootKeepsItsRepliesBar() throws {
         // Arrange
         let handler = SilentRowHandler()
@@ -141,8 +142,10 @@ struct RowInteractionKindsTests {
 
         // Act
         let row = Self.row(removed, handler: handler)
-        let cardRow = TimelineRowView(frame: row.frame)
+        let cardHeight = TimelineRowMetrics.measure(of: removed, textHeight: 0, textWidth: textWidth, thread: .thread(root: Self.subject)).height
+        let cardRow = TimelineRowView(frame: NSRect(x: 0, y: 0, width: Self.width, height: cardHeight))
         cardRow.configure(TimelineRowConfiguration(item: removed, prepared: nil, textHeight: 0, image: nil, context: cardContext, handler: handler))
+        cardRow.layoutSubtreeIfNeeded()
 
         // Assert
         #expect(!row.repliesBar.isHidden)
@@ -154,6 +157,13 @@ struct RowInteractionKindsTests {
         #expect(row.repliesBar.frame.minY == TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide + RowInteractionsLayout.repliesAbove)
         #expect(!cardRow.repliesBar.isHidden)
         #expect(cardRow.repliesBar.style == .divider)
+        let tile = TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide
+        #expect(cardHeight == tile + RowInteractionsLayout.dividerAbove + RowInteractionsLayout.dividerHeight + TimelineRowMetrics.runBottom)
+        #expect(cardHeight < TimelineRowMetrics.height(of: removed, textHeight: 0, textWidth: textWidth))
+        let start = TimelineRowMetrics.leadingInset - ReplySummaryLayout.leadingInset
+        #expect(
+            cardRow.repliesBar.frame
+                == CGRect(x: start, y: tile + RowInteractionsLayout.dividerAbove, width: Self.width - 22 - start, height: RowInteractionsLayout.dividerHeight))
     }
 
     /// A reply whose original is the row directly above shows the context without the quote, and its row is a quote line

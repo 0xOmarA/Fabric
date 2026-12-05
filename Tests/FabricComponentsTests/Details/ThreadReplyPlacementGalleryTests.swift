@@ -62,4 +62,22 @@ struct ThreadReplyPlacementGalleryTests {
         #expect(editor.frame.maxY + 10 == transcript.frame.minY)
         #expect(transcript.frame.maxY == 500)
     }
+
+    /// A clear band over the rows, the thread card's room above its root, moves the rows and the editor down by its
+    /// height and takes it from what the first screen may hold.
+    @Test(arguments: [250.0, 420.0])
+    func aClearTopMovesTheRowsAndTheEditorDown(rows: Double) {
+        // Arrange
+        let size = CGSize(width: 320, height: 500)
+
+        // Act
+        let flush = ThreadReplyPlacement(size: size, editorHeight: 100, gap: 10, rowsHeight: rows, preparing: false)
+        let banded = ThreadReplyPlacement(size: size, editorHeight: 100, gap: 10, rowsHeight: rows, preparing: false, top: 12)
+
+        // Assert
+        #expect(banded.capacity == flush.capacity - 12)
+        #expect(banded.transcript.maxY == 488)
+        #expect(banded.editor.maxY + 10 == banded.transcript.minY)
+        #expect(banded.editor.minY == (rows == 250 ? 128 : 0))
+    }
 }

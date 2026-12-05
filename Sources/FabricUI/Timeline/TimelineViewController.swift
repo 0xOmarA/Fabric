@@ -1326,7 +1326,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return TimelineRowMetrics.measure(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
             previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil },
-            scale: previewScale, pollVoting: Self.pollVoting(of: item, context: rowContext))
+            scale: previewScale, pollVoting: Self.pollVoting(of: item, context: rowContext), thread: key.thread)
     }
 
     /// Whether the reader may vote in `item`'s poll, which its row is measured with: the choice marks a voter sees take

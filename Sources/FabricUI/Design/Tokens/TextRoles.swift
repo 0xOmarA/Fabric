@@ -70,7 +70,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case lastReply
     /// viewThread ("View thread"): 12 regular, one line ([C53]).
     case viewThread
-    /// threadDivider ("4 replies" in the right card): 12.5 regular, one line ([C54]).
+    /// threadDivider ("4 replies" in the right card): 13 regular, Slack's caption size, one line ([C54]).
     case threadDivider
     /// reactionEmoji: 15 regular ([C49]).
     case reactionEmoji
@@ -351,7 +351,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .replyCount: TextStyle(13, .bold, scaling: .transcript, lines: .atMost(1))
         case .lastReply: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1))
         case .viewThread: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
-        case .threadDivider: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
+        case .threadDivider: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1))
         case .reactionEmoji: TextStyle(15, .regular, scaling: .transcript)
         case .reactionCountLabel: TextStyle(12, .semibold, design: .monospacedDigits, scaling: .transcript)
         case .receiptLine: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(18))
@@ -509,7 +509,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .replyCount: .role(.fixed(.link))
         case .lastReply: .role(.fixed(.metaText))
         case .viewThread: .role(.fixed(.metaText))
-        case .threadDivider: .role(.fixed(.metaText))
+        case .threadDivider: .role(.fixed(.threadDividerCount))
         case .reactionEmoji: .inherent
         case .reactionCountLabel: .role(.fixed(.reactionCountOther))
         case .receiptLine: .role(.fixed(.metaText))
