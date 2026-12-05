@@ -203,8 +203,8 @@ struct SlackTranscriptTests {
         let nameless = drawing(state(person, .unknown, named: false))
         let narrow = drawing(state(person), width: 360)
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: Self.width)
-        let heights = [state(person), state(nil, .unknown)].map { TimelineRowLines.introHeight(of: $0, textWidth: textWidth, locale: TranscriptRowTests.locale) }
-        let narrowHeight = TimelineRowLines.introHeight(of: state(person), textWidth: TimelineRowMetrics.textWidth(inTableOf: 360), locale: TranscriptRowTests.locale)
+        let heights = [state(person), state(nil, .unknown)].map { TimelineRowLines.introHeight(of: $0, textWidth: textWidth, locale: TranscriptRowTests.locale, today: .unknown) }
+        let narrowHeight = TimelineRowLines.introHeight(of: state(person), textWidth: TimelineRowMetrics.textWidth(inTableOf: 360), locale: TranscriptRowTests.locale, today: .unknown)
         row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: context(state(person)), handler: handler))
         row.layoutSubtreeIfNeeded()
         let button = try #require(row.accessibilityChildren()?.compactMap { $0 as? NSButtonCell }.first { $0.accessibilityLabel() == L10n.timelineIntroViewProfile() })

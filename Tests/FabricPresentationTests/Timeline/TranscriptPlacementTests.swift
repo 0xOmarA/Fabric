@@ -139,6 +139,33 @@ struct TranscriptPlacementTests {
         await store.release()
     }
 
+    /// The intro reads who created the room and on which local day, from its create event's sender and time: a room
+    /// Alice created names her, as the room's members name her, and one the account created says so; both on 14 November
+    /// 2023, the day of the create events' 22:13 UTC in the formatter's UTC calendar.
+    @Test func introReadsWhoCreatedTheRoomAndWhen() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let hers = try RoomId("!hers:example.org")
+        let mine = try RoomId("!mine:example.org")
+        try await store.join(hers, name: "Hers", members: [PresentationStore.alice])
+        try await store.join(mine, name: "Mine", members: [PresentationStore.alice], creator: PresentationStore.me)
+        let frames = TestFrames()
+        let hersModel = TimelineModel(context: store.timelineContext(frames: frames), room: hers, thread: .main)
+        let mineModel = TimelineModel(context: store.timelineContext(frames: frames), room: mine, thread: .main)
+
+        // Act
+        hersModel.rowsShown()
+        mineModel.rowsShown()
+        let hersIntro = await Self.known(hersModel)
+        let mineIntro = await Self.known(mineModel)
+
+        // Assert
+        let day = try DayStamp(year: 2023, month: 11, day: 14)
+        #expect(hersIntro?.creation == IntroCreation(creator: PresentationStore.alice, isOwn: false, name: UserText("Alice"), day: day))
+        #expect(mineIntro?.creation == IntroCreation(creator: PresentationStore.me, isOwn: true, name: UserText("Me"), day: day))
+        await store.release()
+    }
+
     /// A room shown again draws its intro in its first frame (Lens's recording of 2026-12-04: "Start of conversation"
     /// appeared four frames after the rows): a model of a room whose intro was read before starts with that intro known,
     /// before its rows are shown and before any read, and a room never shown starts unknown, as before.

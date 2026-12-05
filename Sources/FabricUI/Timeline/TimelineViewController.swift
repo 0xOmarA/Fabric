@@ -1302,10 +1302,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
         measure(of: item, width: width, key: key, intro: intro, historyKeys: historyKeys).height
     }
 
-    /// Measures the row's height and reactions at the width the table will apply.
+    /// Measures the row's height and reactions at the width the table will apply; the intro's follows `intro` and `today`
+    /// (the shown context's unless given).
     func measure(
-        of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, historyKeys: HistoryKeysLine?? = .none,
-        preparedHeight: Double? = nil
+        of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, today: TranscriptToday? = nil,
+        historyKeys: HistoryKeysLine?? = .none, preparedHeight: Double? = nil
     ) -> TimelineRowMeasurement {
         if let edited = inlineEditHeight(of: item.id), var measured = rowMeasurements[item.id] {
             measured.height = edited
@@ -1325,7 +1326,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         // whole text in the first frame it is drawn.
         return TimelineRowMetrics.measure(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
-            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil },
+            today: today ?? rowContext.today, previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil },
             scale: previewScale, pollVoting: Self.pollVoting(of: item, context: rowContext), thread: key.thread)
     }
 

@@ -4225,6 +4225,28 @@
 /* @args room:user */
 "timelineIntroRoom" = "This is the very beginning of the %1$@ room.";
 
+/* The sentence a room's intro starts with, before "This is the very beginning of the … room.", when the account created the room today, as Slack's channel foreword writes it ("You created this channel today."). */
+"timelineIntroCreatedByYouToday" = "You created this room today.";
+
+/* The sentence a room's intro starts with when the account created the room the day before today, as Slack's channel foreword writes it. */
+"timelineIntroCreatedByYouYesterday" = "You created this room yesterday.";
+
+/* The sentence a room's intro starts with when the account created the room on an earlier day, as Slack's channel foreword writes it; the argument is the day ("December 4th", with its year when it is another year's). */
+/* @args day:text */
+"timelineIntroCreatedByYouOn" = "You created this room on %1$@.";
+
+/* The sentence a room's intro starts with when someone else created the room today, as Slack's channel foreword writes it; the argument is that person's name as a mention ("@Sam Taylor"). */
+/* @args person:user */
+"timelineIntroCreatedToday" = "%1$@ created this room today.";
+
+/* The sentence a room's intro starts with when someone else created the room the day before today, as Slack's channel foreword writes it; the argument is that person's name as a mention. */
+/* @args person:user */
+"timelineIntroCreatedYesterday" = "%1$@ created this room yesterday.";
+
+/* The sentence a room's intro starts with when someone else created the room on an earlier day, as Slack's channel foreword writes it; the arguments are that person's name as a mention and the day ("December 4th", with its year when it is another year's). */
+/* @args person:user, day:text */
+"timelineIntroCreatedOn" = "%1$@ created this room on %2$@.";
+
 /* The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1), above its View Profile button, as Slack writes it; the argument is the other person's name as a mention. */
 /* @args person:user */
 "timelineIntroDirect" = "This conversation is just between %1$@ and you. Check out their profile to learn more about them.";

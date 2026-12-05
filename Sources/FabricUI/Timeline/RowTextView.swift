@@ -91,6 +91,9 @@ nonisolated package enum RowLineStyle: Equatable {
     case roomIntroSentence
     /// The room's name in that sentence, in Bold.
     case roomIntroName
+    /// The person who created the room, named in that sentence as Slack's member mention: the sentence's size and
+    /// weight in the link colour, on the mention pill.
+    case roomIntroMention
     /// A file card's name.
     case fileTitle
     /// A removed message's sentence, in the body's size and `metaText` (Slack's tombstone, `messages/020`).
@@ -135,7 +138,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .introSentence: FabricFont.font(.messageBody)
         case .introButton: FabricFont.font(.introButton)
         case .roomIntroTitle: FabricFont.font(.roomIntroTitle)
-        case .roomIntroSentence: FabricFont.font(.roomIntroSentence)
+        case .roomIntroSentence, .roomIntroMention: FabricFont.font(.roomIntroSentence)
         case .roomIntroName: FabricFont.font(.roomIntroName)
         case .fileTitle: FabricFont.font(.fileCardTitle)
         case .tombstone: FabricFont.font(.messageBody)
@@ -162,7 +165,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .separator: FabricColor.color(.bodyText)
         case .secondary, .gutterTime, .summary, .placeholder, .status, .fileName, .tombstone: FabricColor.color(.metaText)
         case .marker: FabricColor.color(.newLine)
-        case .link, .mention: FabricColor.color(.link)
+        case .link, .mention, .roomIntroMention: FabricColor.color(.link)
         case .reaction: FabricColor.color(.reactionCountOther)
         case .ownReaction: FabricColor.color(.reactionCountOwn)
         case .failure: FabricColor.color(.failure)

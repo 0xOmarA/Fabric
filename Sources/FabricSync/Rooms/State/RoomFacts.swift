@@ -134,6 +134,22 @@ package struct RoomFacts: Sendable {
         }
     }
 
+    /// Who created `room` and when, as its intro says it ("You created this room yesterday."): the sender of its current
+    /// state's `m.room.create`, the room's creator in every room version, and that event's `origin_server_ts`; nil while
+    /// the store holds no readable create event for the room.
+    package func creation<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomCreationEvent? {
+        guard case .interned(let nid) = try txn.lookup(room), let row = try txn.query(StateContentQuery.byKey, Parameters(nid, StateTypes.create, "")).first,
+            try row.validContent() != nil
+        else {
+            return nil
+        }
+        let root = try StoredEventBytes(bytes: row.raw).root()
+        guard let creator = try? root.decode(UserId.self, at: "sender"), let milliseconds = try? root.decode(Int64.self, at: "origin_server_ts") else {
+            return nil
+        }
+        return RoomCreationEvent(creator: creator, at: WireNumber.pinnedInstant(milliseconds))
+    }
+
     /// What the stripped state of `room`'s invite or knock says of its `m.room.join_rules` (DESIGN.md C34's row glyph
     /// for an invitation, which has no current state yet): `.notKnown` when it leaves the rule out, or when the store
     /// holds no invite or knock row for the room.
@@ -249,6 +265,20 @@ package struct RoomFacts: Sendable {
             return .absent(.unknown(.partialData))
         }
         return .absent(meta.stateCoverage.absence(of: eventType))
+    }
+}
+
+/// Who created a room and when, from its `m.room.create` (`RoomFacts.creation(of:in:)`).
+package struct RoomCreationEvent: Sendable, Equatable {
+    /// The creator: the create event's sender.
+    package let creator: UserId
+    /// The create event's server time.
+    package let at: ServerInstant
+
+    /// A creation from its parts.
+    package init(creator: UserId, at: ServerInstant) {
+        self.creator = creator
+        self.at = at
     }
 }
 

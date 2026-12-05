@@ -95,6 +95,16 @@ package final class ClockTranscriptDay: TranscriptDayReading, Observable {
     }
 }
 
+/// A day as a sentence names it (`DayDividerLabel.inSentence`): today, yesterday, or on a day it writes out.
+nonisolated package enum SentenceDay: Sendable, Equatable {
+    /// The current day.
+    case today
+    /// The day before it.
+    case yesterday
+    /// Another day, written out ("December 4th").
+    case on(String)
+}
+
 /// The words of a day divider's pill (DESIGN C45, D18): "Today", "Yesterday", the weekday, month and day within the
 /// current year, and the month, day and year before it, in the locale's calendar (a Persian or Buddhist calendar names
 /// its own months and years), the day an ordinal in English with the Gregorian calendar as Slack writes it ("Monday,
@@ -134,6 +144,35 @@ nonisolated package enum DayDividerLabel {
             return day.formatted(style.weekday(.wide).month(.wide).day())
         }
         return day.formatted(style.month(.wide).day().year())
+    }
+
+    /// How a sentence names `day` when the current day is `today` (a room intro's "You created this room yesterday."):
+    /// today, yesterday, or on the day, its month and day within the current year and its year too before it, the day an
+    /// ordinal in English with the Gregorian calendar as Slack writes it ("December 4th", "December 4th, 2025"); with no
+    /// known current day, the day with its year.
+    package static func inSentence(_ day: DayStamp, today: TranscriptToday, locale: Locale) -> SentenceDay {
+        guard let when = date(of: day) else {
+            return .on("")
+        }
+        let calendar = shown(in: locale)
+        var thisYear = false
+        if case .known(let current) = today, let now = date(of: current) {
+            if day == current {
+                return .today
+            }
+            if let yesterday = gregorian.date(byAdding: .day, value: -1, to: now), gregorian.isDate(yesterday, inSameDayAs: when) {
+                return .yesterday
+            }
+            thisYear = calendar.component(.year, from: when) == calendar.component(.year, from: now)
+        }
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        if locale.language.languageCode == .english, calendar.identifier == .gregorian,
+            let ordinal = ordinal(calendar.component(.day, from: when), locale: locale)
+        {
+            let month = when.formatted(style.month(.wide))
+            return .on(thisYear ? "\(month) \(ordinal)" : "\(month) \(ordinal), \(when.formatted(style.year()))")
+        }
+        return .on(when.formatted(thisYear ? style.month(.wide).day() : style.month(.wide).day().year()))
     }
 
     /// `number` as an ordinal in `locale` ("23rd").

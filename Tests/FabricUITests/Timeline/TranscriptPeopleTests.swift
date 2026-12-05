@@ -183,8 +183,8 @@ struct TranscriptPeopleTests {
         // Act
         let drawing = TimelineRowLines.drawing(for: item, width: Self.width, height: 300, context: context(intro), reveal: .resting)
         let roomDrawing = TimelineRowLines.drawing(for: item, width: Self.width, height: 300, context: context(roomIntro), reveal: .resting)
-        let height = TimelineRowLines.introHeight(of: .known(intro), textWidth: textWidth, locale: locale)
-        let roomHeight = TimelineRowLines.introHeight(of: .known(roomIntro), textWidth: textWidth, locale: locale)
+        let height = TimelineRowLines.introHeight(of: .known(intro), textWidth: textWidth, locale: locale, today: .unknown)
+        let roomHeight = TimelineRowLines.introHeight(of: .known(roomIntro), textWidth: textWidth, locale: locale, today: .unknown)
 
         // Assert
         #expect(drawing.profileButton == nil)

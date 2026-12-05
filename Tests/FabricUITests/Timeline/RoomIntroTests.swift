@@ -11,9 +11,9 @@ import Testing
 @testable import FabricUI
 
 /// A room's intro as Slack draws its channel foreword (measured on 2x captures of the reference Slack, 2026-12-05): 88 pt
-/// down, the room's hash or padlock and its name in 28 pt Black on a 35 pt line; 8 pt under it "This is the very
-/// beginning of the # name room." on 26.4 pt lines, the glyph and the name, in Bold, one piece that never breaks; then the
-/// encryption line, and the foreword's 25 pt over the day divider.
+/// down, the room's hash or padlock and its name in 28 pt Black on a 35 pt line; 8 pt under it who created the room and
+/// when, then "This is the very beginning of the # name room." on 26.4 pt lines, the glyph and the name, in Bold, one
+/// piece that never breaks; then the encryption line, and the foreword's 25 pt over the day divider.
 @MainActor
 struct RoomIntroTests {
     /// The table's width.
@@ -26,13 +26,22 @@ struct RoomIntroTests {
         return intro
     }
 
-    /// The intro row of `intro` in a table `width` wide, and its height.
-    static func drawn(_ intro: TranscriptIntro, width: CGFloat = width) -> (drawing: RowDrawing, height: CGFloat) {
+    /// The intro row of `intro` in a table `width` wide on the day `today`, and its height.
+    static func drawn(_ intro: TranscriptIntro, today: TranscriptToday = .unknown, width: CGFloat = width) -> (drawing: RowDrawing, height: CGFloat) {
         let item = TimelineItem(id: .readMarker, content: .boundary(.roomStart))
         let locale = TranscriptRowTests.locale
-        let context = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: locale, intro: .known(intro))
-        let height = TimelineRowLines.introHeight(of: .known(intro), textWidth: TimelineRowMetrics.textWidth(inTableOf: width), locale: locale)
+        let context = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: locale, today: today, intro: .known(intro))
+        let height = TimelineRowLines.introHeight(
+            of: .known(intro), textWidth: TimelineRowMetrics.textWidth(inTableOf: width), locale: locale, today: today)
         return (TimelineRowLines.drawing(for: item, width: width, height: height, context: context, reveal: .resting), height)
+    }
+
+    /// The day the creation tests take as today.
+    static let today = try! DayStamp(year: 2026, month: 12, day: 5)
+
+    /// A creation by Sam Taylor, or by the account, on `day`.
+    static func creation(on day: DayStamp, own: Bool = false, named: Bool = true) throws -> IntroCreation {
+        IntroCreation(creator: try UserId("@sam:fabric.test"), isOwn: own, name: named ? UserText("Sam Taylor") : nil, day: day)
     }
 
     /// The glyph and its width that `mark` draws, when it draws one of Slack's glyphs.
@@ -134,5 +143,68 @@ struct RoomIntroTests {
         #expect(drawing.lines.first { $0.style == .roomIntroName }?.text == "is")
         #expect(!drawing.lines.contains { $0.text == L10n.timelineIntroNotEncrypted() || $0.text == L10n.timelineIntroEncrypted() })
         #expect(height == 183)
+    }
+
+    /// A room the account created says so first, as Slack's foreword does ("You created this channel yesterday."): the
+    /// words run on into the room's sentence after a space, on its line and baseline, and the row keeps its height while
+    /// they fit; "today" on the day itself, the day written out before it, and with its year in another year.
+    @Test func aRoomYouCreatedSaysSoBeforeWhereItBegins() throws {
+        // Arrange
+        let days = [Self.today, try DayStamp(year: 2026, month: 12, day: 4), try DayStamp(year: 2026, month: 11, day: 17), try DayStamp(year: 2025, month: 12, day: 4)]
+        var intro = try Self.intro("design-review", access: .open)
+
+        // Act
+        let drawn = try days.map { day in
+            intro.creation = try Self.creation(on: day, own: true)
+            return Self.drawn(intro, today: .known(Self.today), width: 1400)
+        }
+
+        // Assert
+        let openings = drawn.map { $0.drawing.lines.first { $0.style == .roomIntroSentence }.map { SideListsTests.withoutIsolation($0.text) } }
+        #expect(
+            openings == [
+                "You created this room today. This is the very beginning of the", "You created this room yesterday. This is the very beginning of the",
+                "You created this room on November 17th. This is the very beginning of the",
+                "You created this room on December 4th, 2025. This is the very beginning of the",
+            ])
+        for (drawing, height) in drawn {
+            let sentence = drawing.lines.filter { [.roomIntroSentence, .roomIntroName].contains($0.style) }
+            #expect(sentence.allSatisfy { $0.baseline == 151.5 } && sentence.first?.frame.minX == 20, "\(sentence.map(\.text))")
+            #expect(height == 207)
+        }
+    }
+
+    /// A room someone else created names them first as Slack's member mention ("@Sam Taylor created this room
+    /// yesterday."): the name in the link colour at the sentence's size on the mention pill, 2 pt of fill either side and
+    /// the font's ascender to its descender, the words after it on the same baseline; their user ID while they have no
+    /// name. A long sentence in a narrow column wraps, and the row grows a line.
+    @Test func aRoomSomeoneElseCreatedNamesThemAsAMention() throws {
+        // Arrange
+        var intro = try Self.intro("design-review", access: .open)
+        intro.creation = try Self.creation(on: try DayStamp(year: 2026, month: 12, day: 4))
+        var unnamed = intro
+        unnamed.creation = try Self.creation(on: try DayStamp(year: 2026, month: 12, day: 4), named: false)
+        let plain = try Self.intro("design-review", access: .open)
+
+        // Act
+        let (drawing, height) = Self.drawn(intro, today: .known(Self.today), width: 1400)
+        let anonymous = Self.drawn(unnamed, today: .known(Self.today), width: 1400).drawing
+        let narrow = Self.drawn(intro, today: .known(Self.today), width: 700)
+        let narrowPlain = Self.drawn(plain, today: .known(Self.today), width: 700)
+
+        // Assert
+        let mention = try #require(drawing.lines.first { $0.style == .roomIntroMention })
+        #expect(mention.text == "@Sam Taylor" && mention.frame.minX == 20 && mention.baseline == 151.5)
+        let pill = try #require(drawing.marks.first { $0.shape == .rounded(radius: 3, fill: .mentionOtherFill, edge: nil) })
+        let font = RowLineStyle.roomIntroMention.font
+        #expect(font == RowLineStyle.roomIntroSentence.font && RowLineStyle.roomIntroMention.color == RowLineStyle.mention.color)
+        #expect(pill.frame.minX == mention.frame.minX - 2 && abs(pill.frame.maxX - (mention.frame.maxX + 1)) < 0.01, "\(pill.frame) \(mention.frame)")
+        #expect(abs(pill.frame.minY - (151.5 - font.ascender)) < 0.01 && abs(pill.frame.maxY - (151.5 - font.descender)) < 0.01)
+        let words = try #require(drawing.lines.first { $0.style == .roomIntroSentence })
+        #expect(words.text == "created this room yesterday. This is the very beginning of the" && words.baseline == 151.5)
+        #expect(words.frame.minX > mention.frame.maxX)
+        #expect(height == 207)
+        #expect(anonymous.lines.first { $0.style == .roomIntroMention }?.text == "@sam:fabric.test")
+        #expect(narrowPlain.height == 207 && narrow.height == (206.4 + 26.4).rounded(.up), "\(narrow.height) \(narrowPlain.height)")
     }
 }

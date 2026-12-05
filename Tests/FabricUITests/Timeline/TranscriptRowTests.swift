@@ -409,7 +409,7 @@ struct TranscriptRowTests {
         var shown = TranscriptIntro(room: room, title: .plain(UserText("Paper exchange")), direct: false, encryption: .encrypted)
         shown.invitation = InviterName(user: sam, name: UserText("Sam Taylor"))
         let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Self.locale, intro: .known(shown))
-        let height = TimelineRowLines.introHeight(of: .known(shown), textWidth: 800, locale: Self.locale)
+        let height = TimelineRowLines.introHeight(of: .known(shown), textWidth: 800, locale: Self.locale, today: .unknown)
 
         // Act
         let drawing = TimelineRowLines.drawing(for: row, width: 900, height: height, context: context, reveal: .resting)

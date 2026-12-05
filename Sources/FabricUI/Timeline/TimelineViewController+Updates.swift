@@ -83,7 +83,8 @@ extension TimelineViewController {
             {
                 statistics.unmeasuredInserts += 1
             }
-            nextMeasurements[item.id] = measure(of: item, width: width, key: model.key, intro: context.intro, historyKeys: context.historyKeys)
+            nextMeasurements[item.id] = measure(
+                of: item, width: width, key: model.key, intro: context.intro, today: context.today, historyKeys: context.historyKeys)
         }
         let previousContext = rowContext
         let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
@@ -112,10 +113,12 @@ extension TimelineViewController {
             plan.apply(to: table)
             table.endUpdates()
         }
-        // History keys and the conversation intro can change the height of a row whose content stayed the same.
+        // History keys, the conversation intro and the day (which words say when the room was created) can change the
+        // height of a row whose content stayed the same.
         let introChanged = context.intro != previousContext.intro
+        let introMoved = introChanged || dayChanged
         let changed = IndexSet(displayed.indices.filter { index in
-            historyKeysMoved.contains(displayed[index].id) || (introChanged && Self.showsIntro(displayed[index]))
+            historyKeysMoved.contains(displayed[index].id) || (introMoved && Self.showsIntro(displayed[index]))
         }).union(IndexSet(plan.updates)).union(previewChanges)
         if !changed.isEmpty {
             table.noteHeightOfRows(withIndexesChanged: changed)
@@ -233,9 +236,12 @@ extension TimelineViewController {
         let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
         rowContext = context
         let previewChanges = reconcilePreviews(in: displayed, context: context)
-        let changed = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) }).union(previewChanges)
+        // A new day can change the words that say when the room was created, and so the intro's lines.
+        let changed = IndexSet(displayed.indices.filter { index in
+            historyKeysMoved.contains(displayed[index].id) || (dayChanged && Self.showsIntro(displayed[index]))
+        }).union(previewChanges)
         if !changed.isEmpty, let width = layoutWidth, let model {
-            // History or allowed previews changed. Install the new bands before restoring the reading place.
+            // History, allowed previews or the day changed. Install the new bands before restoring the reading place.
             let before = captureAnchor(model: model)
             for index in changed {
                 rowMeasurements[displayed[index].id] = measure(of: displayed[index], width: width, key: model.key)

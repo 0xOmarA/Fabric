@@ -94,10 +94,14 @@ struct PresentationStore: Sendable {
         return PresentationStore(store: store, writer: writer, feed: feed, readers: readers)
     }
 
-    /// Joins `room` named `name` with the account and `members` joined; with `lazyMembers` the snapshot carries
-    /// lazily loaded members, so the member list stays partial; `extra` adds state events (JSON) to the snapshot.
-    func join(_ room: RoomId, name: String, members: [UserId] = [], lazyMembers: MemberLoading = .complete, state extra: [String] = []) async throws {
-        let delta = try Self.joinDelta(room, name: name, members: members, lazyMembers: lazyMembers, state: extra)
+    /// Joins `room` named `name` with the account and `members` joined, created by `creator` (Alice unless given); with
+    /// `lazyMembers` the snapshot carries lazily loaded members, so the member list stays partial; `extra` adds state
+    /// events (JSON) to the snapshot.
+    func join(
+        _ room: RoomId, name: String, members: [UserId] = [], creator: UserId = PresentationStore.alice, lazyMembers: MemberLoading = .complete,
+        state extra: [String] = []
+    ) async throws {
+        let delta = try Self.joinDelta(room, name: name, members: members, creator: creator, lazyMembers: lazyMembers, state: extra)
         let ingest = RoomStateIngest(account: Self.me)
         _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
             try txn.isolated(.room(room)) { txn throws(StoreFailure) in
@@ -109,7 +113,9 @@ struct PresentationStore: Sendable {
     /// Joins every room of `rooms`, the one at index `n` named "Room n", with the account and `members` joined, in one
     /// commit: a test that needs many rooms pays one transaction, not one per room.
     func joinAll(_ rooms: [RoomId], members: [UserId] = []) async throws {
-        let deltas = try rooms.enumerated().map { try Self.joinDelta($0.element, name: "Room \($0.offset)", members: members, lazyMembers: .complete, state: []) }
+        let deltas = try rooms.enumerated().map {
+            try Self.joinDelta($0.element, name: "Room \($0.offset)", members: members, creator: Self.alice, lazyMembers: .complete, state: [])
+        }
         let ingest = RoomStateIngest(account: Self.me)
         _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
             for delta in deltas {
@@ -121,10 +127,14 @@ struct PresentationStore: Sendable {
     }
 
     /// The `join` section delta of `room` that `join` and `joinAll` apply.
-    private static func joinDelta(_ room: RoomId, name: String, members: [UserId], lazyMembers: MemberLoading, state extra: [String]) throws -> RoomDelta {
+    private static func joinDelta(
+        _ room: RoomId, name: String, members: [UserId], creator: UserId, lazyMembers: MemberLoading, state extra: [String]
+    ) throws -> RoomDelta {
         let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
         var state = [
-            try Self.event(#"{"event_id":"$\#(local)-create","type":"m.room.create","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"room_version":"11"}}"#, in: room),
+            try Self.event(
+                #"{"event_id":"$\#(local)-create","type":"m.room.create","state_key":"","sender":"\#(creator.rawValue)","origin_server_ts":1700000000000,"content":{"room_version":"11"}}"#,
+                in: room),
             try Self.event(#"{"event_id":"$\#(local)-name","type":"m.room.name","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"name":"\#(name)"}}"#, in: room),
         ]
         for json in extra {

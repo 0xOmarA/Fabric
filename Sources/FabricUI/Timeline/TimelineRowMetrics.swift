@@ -201,15 +201,15 @@ nonisolated package enum TimelineRowMetrics {
     /// Measures the row and its reaction strip at the column width used by the text, in `thread`'s timeline.
     package static func measure(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
-        previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil, scale: TranscriptScale = .standard, pollVoting: PollVoting = .denied,
-        thread: ThreadSelection = .main
+        today: TranscriptToday = .unknown, previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil, scale: TranscriptScale = .standard,
+        pollVoting: PollVoting = .denied, thread: ThreadSelection = .main
     ) -> TimelineRowMeasurement {
         let reactions = reactionLayout(of: item, textWidth: textWidth)
         let interactions = interactionsHeight(of: item, reactions: reactions, in: thread)
         let blocks = interactions + failureBlock(of: item, textWidth: textWidth)
         let measured = heightOfRow(
-            of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, previews: previews, historyKeys: historyKeys,
-            blocks: blocks, interactions: interactions, scale: scale, pollVoting: pollVoting)
+            of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, today: today, previews: previews,
+            historyKeys: historyKeys, blocks: blocks, interactions: interactions, scale: scale, pollVoting: pollVoting)
         return TimelineRowMeasurement(height: measured, textWidth: textWidth, blocksHeight: blocks, reactions: reactions)
     }
 
@@ -223,8 +223,8 @@ nonisolated package enum TimelineRowMetrics {
 
     /// The body and the measured footer together give the row's total height.
     private static func heightOfRow(
-        of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState, locale: Locale, previews: CGFloat,
-        historyKeys: HistoryKeysLine?, blocks: CGFloat, interactions: CGFloat, scale: TranscriptScale, pollVoting: PollVoting
+        of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState, locale: Locale, today: TranscriptToday,
+        previews: CGFloat, historyKeys: HistoryKeysLine?, blocks: CGFloat, interactions: CGFloat, scale: TranscriptScale, pollVoting: PollVoting
     ) -> CGFloat {
         switch kind(of: item) {
         case .message:
@@ -269,7 +269,7 @@ nonisolated package enum TimelineRowMetrics {
                 return compactHeight + extra + interactions
             }
             return max(compactBodyBottom(of: item) + interactions + runBottom, avatarTop + avatarSide + runBottom)
-        case .intro: return TimelineRowLines.introHeight(of: intro, textWidth: textWidth, locale: locale)
+        case .intro: return TimelineRowLines.introHeight(of: intro, textWidth: textWidth, locale: locale, today: today)
         case .gap: return gapHeight
         case .daySeparator: return daySeparatorHeight
         case .readMarker: return readMarkerHeight

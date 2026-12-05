@@ -33,6 +33,10 @@ nonisolated package enum RoomIntroTokens {
     /// How far a private room's title starts before the sentence (Slack's `margin-left: -6px`), so the padlock's ink
     /// stands 2 pt before the words under it.
     package static let privateTitleShift: CGFloat = 6
+    /// Slack's member mention pill in an intro's sentence (`c-member_slug--link`): its fill either side of the name.
+    package static let mentionInset: CGFloat = 2
+    /// The mention pill's corners.
+    package static let mentionCorner: CGFloat = 3
 
     /// The width of `glyph`'s ink in a box `box` wide: the hash's own 16 pt is its 20-unit icon at 20 pt, the
     /// padlock's 13 pt the header's icon at 18 pt.

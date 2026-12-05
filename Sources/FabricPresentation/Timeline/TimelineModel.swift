@@ -205,7 +205,7 @@ package final class TimelineModel: Observable {
         intro =
             thread == .main
             ? TranscriptIntroModel(
-                room: room, own: context.ownUser, locale: context.formatter.locale, reader: context.reader, feed: context.feed, start: .whenAsked,
+                room: room, own: context.ownUser, formatter: context.formatter, reader: context.reader, feed: context.feed, start: .whenAsked,
                 warm: (context.warm, TimelineKey(account: context.account, room: room, thread: thread)))
             : nil
         trust =

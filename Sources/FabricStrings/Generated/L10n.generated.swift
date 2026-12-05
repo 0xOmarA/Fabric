@@ -3983,6 +3983,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The sentence under a room's name at the top of its history, as Slack's channel foreword writes it (DESIGN 3.8.1); the argument is the room's name, drawn in bold after the room's hash or padlock.
     case timelineIntroRoom
 
+    /// The sentence a room's intro starts with, before "This is the very beginning of the … room.", when the account created the room today, as Slack's channel foreword writes it ("You created this channel today.").
+    case timelineIntroCreatedByYouToday
+
+    /// The sentence a room's intro starts with when the account created the room the day before today, as Slack's channel foreword writes it.
+    case timelineIntroCreatedByYouYesterday
+
+    /// The sentence a room's intro starts with when the account created the room on an earlier day, as Slack's channel foreword writes it; the argument is the day ("December 4th", with its year when it is another year's).
+    case timelineIntroCreatedByYouOn
+
+    /// The sentence a room's intro starts with when someone else created the room today, as Slack's channel foreword writes it; the argument is that person's name as a mention ("@Sam Taylor").
+    case timelineIntroCreatedToday
+
+    /// The sentence a room's intro starts with when someone else created the room the day before today, as Slack's channel foreword writes it; the argument is that person's name as a mention.
+    case timelineIntroCreatedYesterday
+
+    /// The sentence a room's intro starts with when someone else created the room on an earlier day, as Slack's channel foreword writes it; the arguments are that person's name as a mention and the day ("December 4th", with its year when it is another year's).
+    case timelineIntroCreatedOn
+
     /// The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1), above its View Profile button, as Slack writes it; the argument is the other person's name as a mention.
     case timelineIntroDirect
 
@@ -14588,6 +14606,37 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("This is the very beginning of the "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" room."),
+            ])
+        case .timelineIntroCreatedByYouToday:
+            return L10nTemplate(segments: [
+                .literal("You created this room today."),
+            ])
+        case .timelineIntroCreatedByYouYesterday:
+            return L10nTemplate(segments: [
+                .literal("You created this room yesterday."),
+            ])
+        case .timelineIntroCreatedByYouOn:
+            return L10nTemplate(segments: [
+                .literal("You created this room on "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .timelineIntroCreatedToday:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" created this room today."),
+            ])
+        case .timelineIntroCreatedYesterday:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" created this room yesterday."),
+            ])
+        case .timelineIntroCreatedOn:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" created this room on "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .timelineIntroDirect:
             return L10nTemplate(segments: [
@@ -33078,6 +33127,59 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineIntroRoom(room: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineIntroRoom, arguments: [.user(room)])
+    }
+
+    /// The sentence a room's intro starts with, before "This is the very beginning of the … room.", when the account created the room today, as Slack's channel foreword writes it ("You created this channel today.").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroCreatedByYouToday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroCreatedByYouToday, arguments: [])
+    }
+
+    /// The sentence a room's intro starts with when the account created the room the day before today, as Slack's channel foreword writes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroCreatedByYouYesterday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroCreatedByYouYesterday, arguments: [])
+    }
+
+    /// The sentence a room's intro starts with when the account created the room on an earlier day, as Slack's channel foreword writes it; the argument is the day ("December 4th", with its year when it is another year's).
+    ///
+    /// - Parameters:
+    ///   - day: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroCreatedByYouOn(day: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroCreatedByYouOn, arguments: [.plain(day)])
+    }
+
+    /// The sentence a room's intro starts with when someone else created the room today, as Slack's channel foreword writes it; the argument is that person's name as a mention ("@Sam Taylor").
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroCreatedToday(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroCreatedToday, arguments: [.user(person)])
+    }
+
+    /// The sentence a room's intro starts with when someone else created the room the day before today, as Slack's channel foreword writes it; the argument is that person's name as a mention.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroCreatedYesterday(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroCreatedYesterday, arguments: [.user(person)])
+    }
+
+    /// The sentence a room's intro starts with when someone else created the room on an earlier day, as Slack's channel foreword writes it; the arguments are that person's name as a mention and the day ("December 4th", with its year when it is another year's).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - day: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroCreatedOn(person: UserText, day: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroCreatedOn, arguments: [.user(person), .plain(day)])
     }
 
     /// The conversation intro at the top of a one-to-one conversation's history (DESIGN 3.8.1), above its View Profile button, as Slack writes it; the argument is the other person's name as a mention.

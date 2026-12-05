@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricStore
-internal import FabricSync
+package import FabricSync
 package import Foundation
 internal import Observation
 internal import os
@@ -35,6 +35,10 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
     /// then says "Sam Taylor (@sam:example.org) invited you" where a joined conversation says where it begins. Read
     /// through the lookup the sidebar's invitation rows use, so the two always name the same person.
     package var invitation: InviterName?
+    /// Who created the room and on which day, which a room's intro says before where the room begins, as Slack's channel
+    /// foreword does ("You created this channel yesterday."); nil while the store holds no create event, and for a
+    /// direct conversation, whose intro says no such thing.
+    package var creation: IntroCreation?
 
     /// Whether the intro is Slack's one-to-one DM intro: a direct conversation with at most one other person.
     package var isOneToOne: Bool {
@@ -53,6 +57,26 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
         self.person = person
         self.personAvatar = personAvatar
         self.personName = personName
+    }
+}
+
+/// Who created a room and on which local day, as its intro says it.
+nonisolated package struct IntroCreation: Sendable, Equatable {
+    /// The creator.
+    package let creator: UserId
+    /// Whether the account created the room: the intro says "You created this room".
+    package let isOwn: Bool
+    /// The creator's name in the room, as their rows name them; nil while they have none, and their user ID stands in.
+    package let name: UserText?
+    /// The local day the room was created on.
+    package let day: DayStamp
+
+    /// A creation from its parts.
+    package init(creator: UserId, isOwn: Bool, name: UserText?, day: DayStamp) {
+        self.creator = creator
+        self.isOwn = isOwn
+        self.name = name
+        self.day = day
     }
 }
 
@@ -87,7 +111,7 @@ nonisolated package enum TranscriptIntroState: Sendable, Equatable {
 /// the timeline's rows so the intro row redraws without laying the list out again.
 ///
 /// ```swift
-/// let intro = TranscriptIntroModel(room: room, own: me, locale: locale, reader: context.reader, feed: context.feed)
+/// let intro = TranscriptIntroModel(room: room, own: me, formatter: context.formatter, reader: context.reader, feed: context.feed)
 /// if case .known(let shown) = intro.state { introRow.show(shown) }
 /// ```
 package final class TranscriptIntroModel: Observable {
@@ -106,16 +130,17 @@ package final class TranscriptIntroModel: Observable {
     /// Where the last intro read is kept for the next time the room shows, and under which timeline; nil keeps nothing.
     private let warm: (cache: WarmTimelines, key: TimelineKey)?
 
-    /// The intro of `room` for the account `own`, its title in `locale`, read through `reader` and woken by `feed`, from
+    /// The intro of `room` for the account `own`, its title in `formatter`'s locale and the day the room was created in
+    /// its calendar, read through `reader` and woken by `feed`, from
     /// now or, with `start` `.whenAsked`, from the first `start()`. With `warm`, it starts from the intro last read for
     /// that timeline, so a room shown again draws its intro in its first frame, and keeps each intro it reads there.
     package init(
-        room: RoomId, own: UserId, locale: Locale, reader: any SnapshotReading, feed: ChangeFeed, start: ReadStart = .atOnce,
+        room: RoomId, own: UserId, formatter: TimeFormatter, reader: any SnapshotReading, feed: ChangeFeed, start: ReadStart = .atOnce,
         warm: (cache: WarmTimelines, key: TimelineKey)? = nil
     ) {
         tasks = ModelTasks(census: feed.census)
         subscription = feed.subscribe([.summary, .roomState])
-        reading = IntroRead(room: room, own: own, locale: locale, reader: reader)
+        reading = IntroRead(room: room, own: own, formatter: formatter, reader: reader)
         self.warm = warm
         if let warm, let kept = warm.cache.intro(for: warm.key) {
             stored = .known(kept)
@@ -177,8 +202,8 @@ nonisolated private struct IntroRead: Sendable {
     let room: RoomId
     /// The account, whose members are not the conversation's person.
     let own: UserId
-    /// The locale the title is formatted in.
-    let locale: Locale
+    /// The locale the title is formatted in and the calendar the room's creation day is read in.
+    let formatter: TimeFormatter
     /// The store's readers.
     let reader: any SnapshotReading
 
@@ -186,7 +211,8 @@ nonisolated private struct IntroRead: Sendable {
     @concurrent func current() async -> TranscriptIntroState {
         let room = room
         let own = own
-        let locale = locale
+        let formatter = formatter
+        let locale = formatter.locale
         do {
             return try await reader.read { snapshot throws(StoreFailure) -> TranscriptIntroState in
                 let facts = RoomFacts(account: own)
@@ -233,6 +259,14 @@ nonisolated private struct IntroRead: Sendable {
                 intro.group = group
                 intro.access = RoomAccessGlyph(joinRule: try facts.joinRule(of: room, in: snapshot))
                 intro.invitation = try facts.invitingPerson(of: room, in: snapshot).map(InviterName.init)
+                if !direct, let creation = try facts.creation(of: room, in: snapshot), let day = try? formatter.dayStamp(of: creation.at) {
+                    let name: UserText? =
+                        switch try RoomSummaryRead.memberName(of: creation.creator, in: room, snapshot: snapshot) {
+                        case .named(let name): name
+                        case .notNamed: nil
+                        }
+                    intro.creation = IntroCreation(creator: creation.creator, isOwn: creation.creator == own, name: name, day: day)
+                }
                 return .known(intro)
             }.value
         } catch {
