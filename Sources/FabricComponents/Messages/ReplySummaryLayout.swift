@@ -14,14 +14,18 @@ nonisolated package struct ReplySummaryMetrics {
     package let faceSide: CGFloat
     /// The gap between faces.
     package let faceGap: CGFloat
-    /// The gap between labels and between the last face and the count.
+    /// The gap between the count and the last reply.
     package let labelGap: CGFloat
+    /// The gap between the last face and the count.
+    package let countGap: CGFloat
 
-    /// Uses the measured C53 token values at the current text scale.
-    package init(faceSide: CGFloat, faceGap: CGFloat, labelGap: CGFloat) {
+    /// Uses the measured C53 token values at the current text scale; the count stands `countGap` after the last face,
+    /// `labelGap` unless given.
+    package init(faceSide: CGFloat, faceGap: CGFloat, labelGap: CGFloat, countGap: CGFloat? = nil) {
         self.faceSide = faceSide
         self.faceGap = faceGap
         self.labelGap = labelGap
+        self.countGap = countGap ?? labelGap
     }
 }
 
@@ -29,10 +33,8 @@ nonisolated package struct ReplySummaryMetrics {
 nonisolated package struct ReplySummaryLayout {
     /// The 520 pt cap on the hover outline and button.
     package static let hoverLimit: CGFloat = 520
-    /// The button starts this far before its first face or label.
-    package static let leadingInset: CGFloat = 3
-    /// The outsets of the hover outline from the button.
-    private static let hoverVerticalOutset: CGFloat = 3
+    /// The button starts this far before its first face or label: Slack's 1 pt edge and 4 pt padding.
+    package static let leadingInset: CGFloat = 5
     /// The trailing inset of the hover chevron and cue.
     private static let hoverTrailingInset: CGFloat = 6
     /// The size of the chevron after View Thread (DESIGN C53).
@@ -98,16 +100,17 @@ nonisolated package struct ReplySummaryLayout {
         let faceSize = CGSize(width: side, height: side)
         faces = (0..<faceCount).map { centre(leading + CGFloat($0) * (side + metrics.faceGap), faceSize) }
         let afterFaces = faceCount == 0
-            ? leading : leading + CGFloat(faceCount) * side + CGFloat(faceCount - 1) * metrics.faceGap + metrics.labelGap
+            ? leading : leading + CGFloat(faceCount) * side + CGFloat(faceCount - 1) * metrics.faceGap + metrics.countGap
         dot = unread ? centre(afterFaces, CGSize(width: Self.unreadDot, height: Self.unreadDot)) : nil
         let countX = unread ? afterFaces + Self.unreadDot + Self.unreadDotGap : afterFaces
         count = centre(countX, countSize)
         let lastX = countX + countSize.width + metrics.labelGap
         lastReply = centre(lastX, lastSize)
         rule = nil
-        let hoverWidth = min(width + Self.leadingInset, Self.hoverLimit)
-        hover = place(-Self.leadingInset, -Self.hoverVerticalOutset, CGSize(width: hoverWidth, height: height + 2 * Self.hoverVerticalOutset))
-        let end = hoverWidth - Self.leadingInset - Self.hoverTrailingInset
+        // The hover outline is the button's box, as Slack's bar draws its edge round its own 34 pt box.
+        let hoverWidth = min(width, Self.hoverLimit)
+        hover = place(0, 0, CGSize(width: hoverWidth, height: height))
+        let end = hoverWidth - Self.hoverTrailingInset
         let chevronStart = end - chevronSize.width
         chevron = chevronSize.width > 0 && chevronStart >= lastX ? centre(chevronStart, chevronSize) : nil
         let cueEnd = chevron == nil ? end : chevronStart - Self.cueToChevron

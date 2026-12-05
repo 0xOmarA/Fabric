@@ -101,13 +101,15 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case mediaAbove
     /// 2.3: above code blocks and link previews
     case blockAbove
-    /// 2.3: above the replies bar
+    /// 2.3: above the replies bar's box, which holds its faces 5 pt inside, so they stand 6 pt under the body as Slack's
     case repliesAbove
     /// 2.3: above the "N replies" divider under the root in its thread card; with `threadDivider` it centres the count
     /// 22 pt under the root's last baseline, as Slack does
     case threadDividerAbove
     /// 2.3: above the reaction row
     case reactionsAbove
+    /// 2.3: under the reaction row: the 4 pt margin Slack keeps under its pills
+    case reactionsBelow
     /// 2.3: between reaction pills, across and between wrapped rows
     case reactionGap
     /// 2.3: inside a reaction pill, each side; emoji to count 4
@@ -116,6 +118,8 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case repliersGap
     /// 2.3: between the replies bar's avatars; avatars to count and count to the last-reply text
     case repliesGap
+    /// 2.3: the replies bar's last face to its count: Slack's 4 pt after the avatar and 3 pt before the count
+    case repliesCountGap
     /// 2.3: inside a code block; its copy button 4 inside the top trailing corner
     case codePadding
     /// 2.3: inside polls; link previews and file cards inset their content 10
@@ -342,7 +346,8 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case codeCopyButton
     /// 2.5: emoji 14 (a pack image 16), count 12
     case reactionPill
-    /// 2.5: the thread summary; its hover fill reaches the text column's end or 520
+    /// 2.5: the thread summary: Slack's 34 pt box, its 24 pt faces 5 pt inside its edge; its hover fill fills the box,
+    /// which reaches the text column's end or 520
     case repliesBar
     /// 2.5: the band the thread card's "N replies" divider adds to its root, its count centred in it and overhanging it
     /// 2 pt each way, as Slack's separator (`p-threads_flexpane__separator`) runs 2 pt into the first reply's padding;
@@ -471,13 +476,15 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .fileNameAbove: [2]
         case .mediaAbove: [4]
         case .blockAbove: [6]
-        case .repliesAbove: [6]
+        case .repliesAbove: [1]
         case .threadDividerAbove: [10.5]
         case .reactionsAbove: [5]
+        case .reactionsBelow: [4]
         case .reactionGap: [4]
         case .reactionPadding: [8]
         case .repliersGap: [4]
         case .repliesGap: [8]
+        case .repliesCountGap: [7]
         case .codePadding: [8, 10]
         case .cardPadding: [12]
         case .systemRowGap: [4, 4, 24]
@@ -590,7 +597,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .rowTintBar: [3]
         case .codeCopyButton: [24]
         case .reactionPill: [24, 24, 34]
-        case .repliesBar: [24, 24]
+        case .repliesBar: [34, 24]
         case .threadDivider: [12, 22]
         case .failureGlyph: [16]
         case .dateDivider: [41, 24, 24]
@@ -636,7 +643,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     /// the numbers and are otherwise fixed.
     package var scaling: MetricScaling {
         switch self {
-        case .runTop, .runBottom, .continuationTop, .continuationBottom, .nameToTime, .timeToContext, .contextToBadge, .quoteBarGap, .fileNameAbove, .mediaAbove, .blockAbove, .repliesAbove, .threadDividerAbove, .reactionsAbove, .reactionGap, .reactionPadding, .repliersGap, .repliesGap, .codePadding, .cardPadding, .systemRowGap: .transcript
+        case .runTop, .runBottom, .continuationTop, .continuationBottom, .nameToTime, .timeToContext, .contextToBadge, .quoteBarGap, .fileNameAbove, .mediaAbove, .blockAbove, .repliesAbove, .threadDividerAbove, .reactionsAbove, .reactionsBelow, .reactionGap, .reactionPadding, .repliersGap, .repliesGap, .repliesCountGap, .codePadding, .cardPadding, .systemRowGap: .transcript
         case .listSectionGap: .list
         default: .fixed
         }

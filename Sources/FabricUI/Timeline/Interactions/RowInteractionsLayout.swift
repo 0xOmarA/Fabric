@@ -23,9 +23,11 @@ nonisolated package enum RowInteractionsLayout {
     private static var reactionCountFont: NSFont { FabricFont.font(.reactionCountLabel) }
     /// Above the reaction line.
     package static let reactionsAbove = FabricMetric[.reactionsAbove]
+    /// Under the reaction line: Slack's margin under its pills.
+    package static let reactionsBelow = FabricMetric[.reactionsBelow]
     /// Above the replies bar.
     package static let repliesAbove = FabricMetric[.repliesAbove]
-    /// The replies bar's height.
+    /// The replies bar's height: Slack's 34 pt box, its faces 5 pt inside.
     package static let repliesHeight = MetricToken.repliesBar.numbers[0]
     /// A replier's avatar side in the replies bar.
     package static let replierSide = MetricToken.repliesBar.numbers[1]
@@ -43,7 +45,7 @@ nonisolated package enum RowInteractionsLayout {
     /// The height the lines under the body take in `thread`'s timeline: the measured reactions, then a root's replies
     /// bar, or the "N replies" divider under the root in its own thread card.
     package static func footerHeight(of header: EventHeader, reactions: ReactionLayout?, in thread: ThreadSelection = .main) -> CGFloat {
-        var height = reactions.map { reactionsAbove + $0.height } ?? 0
+        var height = reactions.map { reactionsAbove + $0.height + reactionsBelow } ?? 0
         if case .root = header.thread {
             height += dividesReplies(header, in: thread) ? dividerAbove + dividerHeight : repliesAbove + repliesHeight
         }

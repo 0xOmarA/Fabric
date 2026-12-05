@@ -70,7 +70,7 @@ extension TimelineRowView {
             cursor += RowInteractionsLayout.reactionsAbove
             pills.frame = CGRect(x: inset, y: cursor, width: reactions.width, height: reactions.height)
             pills.place(reactions)
-            cursor += reactions.height
+            cursor += reactions.height + RowInteractionsLayout.reactionsBelow
         }
         let overhang = ReplySummaryLayout.leadingInset
         if !repliesBar.isHidden, repliesBar.style == .divider {

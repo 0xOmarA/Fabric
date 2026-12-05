@@ -9,18 +9,17 @@ import Testing
 
 @testable import FabricUI
 
-/// The replies bar's hover outline (DESIGN.md C53, the owner's change of 2026-11-19): hovered, the bar draws a
-/// `cardBackground` fill with a one-pixel `hairline` edge around its content, grown by 3 pt on the leading side, above
-/// and below, reaching the text column's end. Read from the drawn pixels (`cacheDisplay`, never the screen): the outline
-/// is the content's frame grown by that padding, it is not cut by the row or the table where it reaches past the bar's
-/// bounds, nothing of the unhovered bar moves, and the row keeps its height; in both layout directions.
+/// The replies bar's hover outline (DESIGN.md C53): hovered, the bar draws a `cardBackground` fill with a one-pixel
+/// `hairline` edge round its own 34 pt box, as Slack's bar does, reaching the text column's end. Read from the drawn
+/// pixels (`cacheDisplay`, never the screen): the outline is the bar's frame, nothing is drawn outside it, nothing of the
+/// unhovered bar moves, and the row keeps its height; in both layout directions.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RepliesBarHoverTests {
     /// The room.
     static let room = try! RoomId("!hover:example.org")
-    /// The padding the outline grows the content by on its leading side, above and below.
-    static let padding: CGFloat = 3
+    /// The strip outside the bar's box that must stay as it was when the bar is hovered.
+    static let margin: CGFloat = 3
 
     /// A drawing of `view`'s whole window content, with its scale.
     struct Picture {
@@ -72,11 +71,11 @@ struct RepliesBarHoverTests {
         changed(from: before, to: after, in: band) != nil
     }
 
-    /// The account's thread root with Alice's reply, a message after it: the root's bar, hovered and not. The outline
-    /// runs from the padding before the content to the text column's end, 520 pt at most, mirrored in right to left, where
-    /// it grows past the bar's right edge.
+    /// The account's thread root with Alice's reply, a message after it: the root's bar, hovered and not. The outline is
+    /// the bar's own box, as Slack's 34 pt bar draws its edge round itself, from 5 pt before the text column to the
+    /// column's end, 520 pt at most, in either direction; nothing outside the box changes.
     @Test(arguments: [NSUserInterfaceLayoutDirection.leftToRight, .rightToLeft])
-    func theHoverOutlineGrowsTheContentByItsPaddingUncutAndMovesNothing(_ direction: NSUserInterfaceLayoutDirection) async throws {
+    func theHoverOutlineIsTheBarsBoxAndMovesNothing(_ direction: NSUserInterfaceLayoutDirection) async throws {
         // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Hover", members: [ListsStore.alice])
@@ -115,25 +114,23 @@ struct RepliesBarHoverTests {
 
         // Assert
         let leading = direction == .rightToLeft
-            ? CGRect(x: barInRoot.maxX, y: barInRoot.minY, width: Self.padding, height: barInRoot.height)
-            : CGRect(x: barInRoot.minX - Self.padding, y: barInRoot.minY, width: Self.padding, height: barInRoot.height)
-        let above = CGRect(x: barInRoot.minX + 8, y: barInRoot.maxY, width: barInRoot.width - 16, height: Self.padding)
-        let below = CGRect(x: barInRoot.minX + 8, y: barInRoot.minY - Self.padding, width: barInRoot.width - 16, height: Self.padding)
+            ? CGRect(x: barInRoot.maxX, y: barInRoot.minY, width: Self.margin, height: barInRoot.height)
+            : CGRect(x: barInRoot.minX - Self.margin, y: barInRoot.minY, width: Self.margin, height: barInRoot.height)
+        let above = CGRect(x: barInRoot.minX + 8, y: barInRoot.maxY, width: barInRoot.width - 16, height: Self.margin)
+        let below = CGRect(x: barInRoot.minX + 8, y: barInRoot.minY - Self.margin, width: barInRoot.width - 16, height: Self.margin)
         let outline = Self.changed(from: unhovered, to: hovered, in: barInRoot.insetBy(dx: -12, dy: -12))
-        let width = min(barInRoot.width + Self.padding, RepliesBarView.hoverLimit)
-        let expected = CGRect(
-            x: direction == .rightToLeft ? barInRoot.maxX + Self.padding - width : barInRoot.minX - Self.padding, y: barInRoot.minY - Self.padding,
-            width: width, height: barInRoot.height + 2 * Self.padding)
+        let expected = barInRoot
         let tolerance = 1 / hovered.scale + 0.01
-        #expect(Self.changes(from: unhovered, to: hovered, in: leading), "the outline is drawn past the bar's leading edge")
-        #expect(Self.changes(from: unhovered, to: hovered, in: above), "the outline is drawn above the bar")
-        #expect(Self.changes(from: unhovered, to: hovered, in: below), "the outline is drawn below the bar")
+        #expect(!Self.changes(from: unhovered, to: hovered, in: leading), "nothing is drawn past the bar's leading edge")
+        #expect(!Self.changes(from: unhovered, to: hovered, in: above), "nothing is drawn above the bar")
+        #expect(!Self.changes(from: unhovered, to: hovered, in: below), "nothing is drawn below the bar")
+        #expect(barInRoot.width <= RepliesBarView.hoverLimit && barInRoot.height == 34, "the bar's box is \(barInRoot)")
         #expect(
             outline.map { abs($0.minX - expected.minX) <= tolerance && abs($0.maxX - expected.maxX) <= tolerance } == true,
-            "the outline spans \(String(describing: outline)), the content grown by its padding is \(expected)")
+            "the outline spans \(String(describing: outline)), the bar's box is \(expected)")
         #expect(
             outline.map { abs($0.minY - expected.minY) <= tolerance && abs($0.maxY - expected.maxY) <= tolerance } == true,
-            "the outline spans \(String(describing: outline)), the content grown by its padding is \(expected)")
+            "the outline spans \(String(describing: outline)), the bar's box is \(expected)")
         #expect(bar.frame == barFrame, "the bar's frame moved: \(barFrame) to \(bar.frame)")
         #expect(hoveredParts == parts, "the bar's parts moved: \(parts) to \(hoveredParts)")
         #expect(hoveredHeight == height, "the row was \(height) high, hovered \(hoveredHeight)")
@@ -147,23 +144,16 @@ struct RepliesBarHoverTests {
         let host = NSView(frame: CGRect(x: 0, y: 0, width: 440, height: 40))
         host.appearance = NSAppearance(named: .darkAqua)
         let bar = RepliesBarView()
-        bar.frame = CGRect(x: 10, y: 8, width: 400, height: 24)
+        bar.frame = CGRect(x: 10, y: 3, width: 400, height: 34)
         host.addSubview(bar)
         bar.show(replies: .exact(1), summary: RepliesSummary(repliers: [], day: "Oct 28", time: "9:46 AM"))
         bar.layoutSubtreeIfNeeded()
-        /// The x of every half point column across the bar's middle that differs from the colour at `empty`, in `grid`.
-        func inked(_ grid: PixelGrid, empty: CGPoint) -> [CGFloat] {
-            let fill = grid.colour(atPoint: empty)
-            return stride(from: bar.frame.minX, to: bar.frame.maxX - 1, by: 0.5).filter { x in
-                stride(from: bar.frame.minY + 6, to: bar.frame.maxY - 6, by: 0.5).contains { grid.colour(atPoint: CGPoint(x: x, y: $0)) != fill }
-            }
-        }
         let empty = CGPoint(x: bar.frame.minX + 320, y: bar.frame.midY)
 
         // Act
-        let rest = inked(try PixelGrid(GalleryRenderer.bitmap(of: host)), empty: empty)
+        let rest = Self.inked(try PixelGrid(GalleryRenderer.bitmap(of: host)), across: bar.frame, empty: empty)
         bar.setHovered(true)
-        let hovered = inked(try PixelGrid(GalleryRenderer.bitmap(of: host)), empty: empty)
+        let hovered = Self.inked(try PixelGrid(GalleryRenderer.bitmap(of: host)), across: bar.frame, empty: empty)
 
         // Assert
         let countEnd = try #require(rest.last)
@@ -172,6 +162,15 @@ struct RepliesBarHoverTests {
         #expect(countEnd < bar.frame.minX + 60, "at rest the bar draws to \(countEnd), past its count")
         #expect(!words.isEmpty && (words.last ?? 0) < bar.frame.minX + 310, "hovered, the last reply spans \(words.first ?? 0) to \(words.last ?? 0)")
         #expect(!arrow.isEmpty && (arrow.last ?? 0) - (arrow.first ?? 0) <= 8, "hovered, the trailing end draws \(arrow)")
+    }
+
+    /// The x of every half point column across the middle of `box`, inside the hover outline's edge round it, that
+    /// differs from the colour at `empty`, in `grid`.
+    static func inked(_ grid: PixelGrid, across box: CGRect, empty: CGPoint) -> [CGFloat] {
+        let fill = grid.colour(atPoint: empty)
+        return stride(from: box.minX + 1.5, to: box.maxX - 1.5, by: 0.5).filter { x in
+            stride(from: box.minY + 6, to: box.maxY - 6, by: 0.5).contains { grid.colour(atPoint: CGPoint(x: x, y: $0)) != fill }
+        }
     }
 
     /// A reply in the thread of `$root` from `sender`.

@@ -166,11 +166,11 @@ package final class ReplyQuoteView: NSView {
     }
 }
 
-/// The replies bar under a thread root (DESIGN.md C53, Slack's thread summary, `threads/017`): up to three 24 pt repliers
-/// 4 pt apart at the text column and 8 pt on the count in 13 pt Bold `link`, all one button that opens the thread card.
-/// Hovered, as Slack's bar, it shows "Last reply today at 9:46 AM" (or the reply's age) in 13 pt `metaText` 8 pt after the
-/// count and a › at its trailing end, in a fill that extends around the content with a `hairline` edge; at rest the count
-/// stands alone. VoiceOver reads the last reply either way.
+/// The replies bar under a thread root (DESIGN.md C53, Slack's thread summary, `c-message__reply_bar`): a 34 pt box that
+/// starts 5 pt before the text column, its up to three 24 pt repliers 4 pt apart 5 pt inside it, at the text column, and
+/// 7 pt on the count in 13 pt Bold `link`, all one button that opens the thread card. Hovered, as Slack's bar, it shows
+/// "Last reply today at 9:46 AM" (or the reply's age) in 13 pt `metaText` 8 pt after the count and a › at its trailing
+/// end, the box filled with a `hairline` edge; at rest the count stands alone. VoiceOver reads the last reply either way.
 package final class RepliesBarView: NSView, PointerFollowing {
     /// Where a click goes.
     package var onActivate: () -> Void = {}
@@ -285,7 +285,8 @@ package final class RepliesBarView: NSView, PointerFollowing {
         let mirror = LayoutMirror(self)
         let ink = drawingInk(rightToLeft: mirror.rightToLeft)
         let metrics = ReplySummaryMetrics(
-            faceSide: RowInteractionsLayout.replierSide, faceGap: FabricMetric[.repliersGap], labelGap: FabricMetric[.repliesGap])
+            faceSide: RowInteractionsLayout.replierSide, faceGap: FabricMetric[.repliersGap], labelGap: FabricMetric[.repliesGap],
+            countGap: FabricMetric[.repliesCountGap])
         let geometry = ReplySummaryLayout(
             bounds: bounds, variant: style == .bar ? .bar : .divider, faceCount: avatars.count,
             countSize: ink.count.size(), lastSize: ink.last.size(), cueSize: ink.cue.size(), chevronSize: ink.chevron?.size ?? .zero,

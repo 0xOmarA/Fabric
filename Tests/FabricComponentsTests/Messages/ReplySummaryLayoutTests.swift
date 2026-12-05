@@ -7,12 +7,13 @@ import Testing
 @MainActor
 struct ReplySummaryLayoutTests {
     /// The C53 face widths and gaps at the standard transcript scale.
-    static let metrics = ReplySummaryMetrics(faceSide: 24, faceGap: 4, labelGap: 8)
+    static let metrics = ReplySummaryMetrics(faceSide: 24, faceGap: 4, labelGap: 8, countGap: 7)
 
-    /// An unread dot moves the count while the faces and outline retain their bounds.
+    /// An unread dot moves the count while the faces and the outline keep their places: the faces 5 pt inside Slack's
+    /// 34 pt box, the count 7 pt after them, and the outline the box itself.
     @Test func anUnreadMarkOnlyMovesTheLabels() {
         // Arrange
-        let bounds = CGRect(x: 0, y: 0, width: 480, height: 24)
+        let bounds = CGRect(x: 0, y: 0, width: 480, height: 34)
         let label = CGSize(width: 65, height: 15)
         let left = ReplySummaryLayout(
             bounds: bounds, variant: .bar, faceCount: 2, countSize: label, lastSize: label, unread: false, metrics: Self.metrics)
@@ -22,11 +23,11 @@ struct ReplySummaryLayoutTests {
             bounds: bounds, variant: .bar, faceCount: 2, countSize: label, lastSize: label, unread: true, metrics: Self.metrics)
 
         // Assert
-        #expect(unread.faces.map(\.minX) == [3, 31])
+        #expect(unread.faces.map(\.minX) == [5, 33] && unread.faces.allSatisfy { $0.minY == 5 })
         #expect(unread.faces == left.faces && unread.hover == left.hover)
-        #expect(left.count.minX == 63 && unread.count.minX == 77)
-        #expect(unread.dot == CGRect(x: 63, y: 8, width: 8, height: 8))
-        #expect(unread.hover == CGRect(x: -3, y: -3, width: 483, height: 30))
+        #expect(left.count.minX == 64 && unread.count.minX == 78)
+        #expect(unread.dot == CGRect(x: 64, y: 13, width: 8, height: 8))
+        #expect(unread.hover == bounds)
     }
 
     /// The divider mirrors its count and line, with no avatar stack or action cue.
@@ -42,8 +43,8 @@ struct ReplySummaryLayoutTests {
         // Assert
         #expect(divider.faces.isEmpty)
         #expect(divider.dot == nil && divider.hover == nil && divider.cue == nil)
-        #expect(divider.count.maxX == 397)
-        #expect(divider.rule == CGRect(x: 0, y: 12, width: 320, height: 1))
+        #expect(divider.count.maxX == 395)
+        #expect(divider.rule == CGRect(x: 0, y: 12, width: 318, height: 1))
     }
 }
 
