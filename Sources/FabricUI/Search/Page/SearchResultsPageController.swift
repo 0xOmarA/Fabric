@@ -320,7 +320,7 @@ package final class SearchResultsPageController: NSViewController {
     /// Holds the visible portion of the chosen message through text measurement and changes to the result order.
     private func relayout(keeping previous: ReadingPosition? = nil) {
         let position = previous ?? readingPosition
-        document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height)
+        document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height, paneWidth: scroll.frame.width)
         if let position, let card = built[position.event] {
             let y = card.frame.minY - position.offset
             if abs(y - scrollOffset.y) > 0.5 { scrollOffset = CGPoint(x: scrollOffset.x, y: y) }
@@ -1761,15 +1761,16 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         }
     }
 
-    /// Lays the page out `width` wide and sizes the document to its content.
-    func layoutPage(width: CGFloat, visibleHeight: CGFloat) {
+    /// Lays the page out `width` wide and sizes the document to its content. The column centres in the whole pane,
+    /// `paneWidth` wide, as Slack's does, whether or not a scroller takes part of it.
+    func layoutPage(width: CGFloat, visibleHeight: CGFloat, paneWidth: CGFloat? = nil) {
         guard let page, width > 0 else {
             return
         }
         layoutPasses += 1
         SuiteRows.noteLayout("search-results")
         let column = min(SearchPageMetrics.widest, max(width - 2 * SearchPageMetrics.wideMargin, 1))
-        let left = (width - column) / 2
+        let left = max(min(((paneWidth ?? width) - column) / 2, width - column - SearchPageMetrics.wideMargin), (width - column) / 2)
         let inset: CGFloat = 0
         let lineWidth = column
         let pad = SearchPageMetrics.labelPadding
