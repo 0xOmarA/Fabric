@@ -608,8 +608,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
     }
 
-    /// What the placeholder says for the composer's state: "Reply…" wherever Return sends a reply, in a thread or to a
-    /// message.
+    /// What the placeholder says for the composer's state: "Reply…" while it replies to a message or the conversation's
+    /// box replies in a thread, and Slack's "Reply to thread…" in the thread card.
     private var purpose: ComposerPurpose {
         guard let composer else {
             return .message
@@ -617,16 +617,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if composer.pollDraft != nil {
             return .pollQuestion
         }
-        switch composer.model.mode {
-        case .reply, .thread:
-            return .reply
-        case .new, .edit:
-            break
+        switch (composer.model.mode, composer.model.timeline) {
+        case (.reply, _): return .reply
+        case (_, .thread): return .threadReply
+        case (.thread, .main): return .reply
+        case (.new, .main), (.edit, .main): return .message
         }
-        if case .thread = composer.model.timeline {
-            return .reply
-        }
-        return .message
     }
 
     /// The composer changed: redraws everything it shows. The work is what the change needs: chips are rebuilt (and

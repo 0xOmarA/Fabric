@@ -2773,8 +2773,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's placeholder before the conversation's glyph and name ("Message ⟨#⟩ design-review").
     case composerPlaceholderMessage
 
-    /// The composer's placeholder in a thread card and while a rich reply is being written.
+    /// The composer's placeholder while a rich reply is being written, or while the conversation's box replies in a thread.
     case composerPlaceholderReply
+
+    /// The thread card's composer placeholder, Slack's words for its thread pane.
+    case composerPlaceholderReplyToThread
 
     /// The composer's placeholder when exactly one attachment waits and its text is the attachment's caption.
     case composerPlaceholderCaption
@@ -12709,6 +12712,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerPlaceholderReply:
             return L10nTemplate(segments: [
                 .literal("Reply…"),
+            ])
+        case .composerPlaceholderReplyToThread:
+            return L10nTemplate(segments: [
+                .literal("Reply to thread…"),
             ])
         case .composerPlaceholderCaption:
             return L10nTemplate(segments: [
@@ -29485,12 +29492,20 @@ package enum L10n {
         resolver.render(.composerPlaceholderMessage, arguments: [])
     }
 
-    /// The composer's placeholder in a thread card and while a rich reply is being written.
+    /// The composer's placeholder while a rich reply is being written, or while the conversation's box replies in a thread.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerPlaceholderReply(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerPlaceholderReply, arguments: [])
+    }
+
+    /// The thread card's composer placeholder, Slack's words for its thread pane.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerPlaceholderReplyToThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerPlaceholderReplyToThread, arguments: [])
     }
 
     /// The composer's placeholder when exactly one attachment waits and its text is the attachment's caption.

@@ -33,23 +33,25 @@ nonisolated package enum ComposerRoomGlyph: Sendable, Equatable {
 nonisolated package enum ComposerPurpose: Sendable, Equatable {
     /// A new message in the conversation.
     case message
-    /// A reply in the thread card, or a rich reply.
+    /// A rich reply, or the conversation's box replying in a thread.
     case reply
+    /// A reply in the thread card.
+    case threadReply
     /// The caption of the one attachment waiting.
     case caption
     /// The question of the poll the poll editor writes (DESIGN C44).
     case pollQuestion
 }
 
-/// The composer's placeholder (DESIGN.md 3.11.5): "Message", the room's glyph and its name, or "Reply…", or "Add a
-/// caption", ending " (not encrypted)" in a conversation without encryption. Only the name is ever cut, at its end with
+/// The composer's placeholder (DESIGN.md 3.11.5): "Message", the room's glyph and its name, or "Reply…", "Reply to
+/// thread…" or "Add a caption", ending " (not encrypted)" in a conversation without encryption. Only the name is ever cut, at its end with
 /// "…"; when not one character of it fits, the glyph and the name go and "Message (not encrypted)" stays whole.
 ///
 /// ```swift
 /// let placeholder = ComposerPlaceholder(subject: subject, purpose: .message).fitted(to: 288) { width(of: $0) }
 /// ```
 nonisolated package struct ComposerPlaceholder: Sendable, Equatable {
-    /// The leading words: "Message", "Reply…" or "Add a caption".
+    /// The leading words: "Message", "Reply…", "Reply to thread…" or "Add a caption".
     package let lead: String
     /// The room's glyph after the lead, if shown.
     package let glyph: ComposerRoomGlyph?
@@ -77,6 +79,8 @@ nonisolated package struct ComposerPlaceholder: Sendable, Equatable {
                 lead: L10n.composerPlaceholderMessage(), glyph: named ? subject.glyph : nil, name: named ? subject.name : nil, suffix: suffix)
         case .reply:
             self.init(lead: L10n.composerPlaceholderReply(), glyph: nil, name: nil, suffix: suffix)
+        case .threadReply:
+            self.init(lead: L10n.composerPlaceholderReplyToThread(), glyph: nil, name: nil, suffix: suffix)
         case .caption:
             self.init(lead: L10n.composerPlaceholderCaption(), glyph: nil, name: nil, suffix: suffix)
         case .pollQuestion:

@@ -182,6 +182,7 @@ struct ComposerPlaceholderTests {
         let message = ComposerPlaceholder(subject: encrypted, purpose: .message)
         let openMessage = ComposerPlaceholder(subject: open, purpose: .message)
         let reply = ComposerPlaceholder(subject: open, purpose: .reply)
+        let threadReply = ComposerPlaceholder(subject: encrypted, purpose: .threadReply)
         let caption = ComposerPlaceholder(subject: open, purpose: .caption)
         let direct = ComposerPlaceholder(subject: person, purpose: .message)
 
@@ -189,6 +190,7 @@ struct ComposerPlaceholderTests {
         #expect(message == ComposerPlaceholder(lead: "Message", glyph: .privateRoom, name: "design-review", suffix: nil))
         #expect(openMessage == ComposerPlaceholder(lead: "Message", glyph: .number, name: "glass-experiments", suffix: "(not encrypted)"))
         #expect(reply == ComposerPlaceholder(lead: "Reply…", glyph: nil, name: nil, suffix: "(not encrypted)"))
+        #expect(threadReply == ComposerPlaceholder(lead: "Reply to thread…", glyph: nil, name: nil, suffix: nil))
         #expect(caption == ComposerPlaceholder(lead: "Add a caption", glyph: nil, name: nil, suffix: "(not encrypted)"))
         #expect(direct == ComposerPlaceholder(lead: "Message", glyph: nil, name: "Ava Chen", suffix: nil))
         #expect(Self.plain(openMessage.spoken) == "Message glass-experiments, not encrypted")

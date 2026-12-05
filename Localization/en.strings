@@ -2926,8 +2926,11 @@
 /* The composer's placeholder before the conversation's glyph and name ("Message ⟨#⟩ design-review"). */
 "composerPlaceholderMessage" = "Message";
 
-/* The composer's placeholder in a thread card and while a rich reply is being written. */
+/* The composer's placeholder while a rich reply is being written, or while the conversation's box replies in a thread. */
 "composerPlaceholderReply" = "Reply…";
+
+/* The thread card's composer placeholder, Slack's words for its thread pane. */
+"composerPlaceholderReplyToThread" = "Reply to thread…";
 
 /* The composer's placeholder when exactly one attachment waits and its text is the attachment's caption. */
 "composerPlaceholderCaption" = "Add a caption";
