@@ -813,7 +813,7 @@ package final class DirectoriesPeopleGrid {
 /// The page's view: the header, the tabs, the field and button, and the shown list or empty state.
 private final class DirectoriesPageView: NSView {
     /// The tab strip's band.
-    static let stripHeight: CGFloat = 32.25
+    static let stripHeight: CGFloat = 32.5
     /// The first tab from the leading edge.
     static let stripInset: CGFloat = 24
     /// The room above and below the field.
@@ -1146,7 +1146,7 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
         let suffixWidth = suffix.isEmpty ? 0 : ceil(NSAttributedString(string: suffix, attributes: [.font: small]).size().width) + 8
         let nameWidth = DirectoriesText.draw(row.name, font: bold, ink: FabricColor.color(.bodyText), x: x, baseline: nameBaseline, width: buttonEdge - x - suffixWidth)
         if !suffix.isEmpty {
-            DirectoriesText.draw(suffix, font: small, ink: detail, x: x + nameWidth + 8, baseline: nameBaseline, width: suffixWidth - 8)
+            DirectoriesText.draw(suffix, font: small, ink: FabricColor.color(.metaText), x: x + nameWidth + 8, baseline: nameBaseline, width: suffixWidth - 8)
         }
         var metaX = card.minX + Self.inset
         let end = card.maxX - Self.inset
@@ -1157,7 +1157,8 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
             metaX += 13 + 3.33
             metaX += DirectoriesText.draw(FormsCopy.joined, font: smallBold, ink: green, x: metaX, baseline: baseline, width: end - metaX)
             let rest = row.detail.isEmpty ? "" : DirectoriesRoomText.separator + row.detail
-            DirectoriesText.draw(rest, font: small, ink: detail, x: metaX, baseline: baseline, width: end - metaX)
+            // Slack sets the count and topic a little above Joined.
+            DirectoriesText.draw(rest, font: small, ink: detail, x: metaX, baseline: baseline - 1.5, width: end - metaX)
         } else {
             DirectoriesText.draw(row.detail, font: small, ink: detail, x: metaX, baseline: Self.metaTop + 13.156, width: end - metaX)
         }
@@ -1363,7 +1364,7 @@ private final class DirectoriesPersonCardView: NSView {
         let bold = FabricFont.font(size: 15, weight: .bold, design: .standard)
         let ink = FabricColor.color(.bodyText)
         let lineTop = card.minY + card.width + 10
-        let baseline = lineTop + 17.055
+        let baseline = lineTop + 16.555
         let you = own ? L10n.directoriesPageYou() : ""
         let youWidth = you.isEmpty ? 0 : ceil(NSAttributedString(string: you, attributes: [.font: bold]).size().width * 2) / 2 + 4
         let dot: CGFloat = presence == nil ? 0 : 20
