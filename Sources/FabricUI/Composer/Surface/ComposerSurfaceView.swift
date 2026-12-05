@@ -993,7 +993,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let font = typography.font(for: .plain, in: nil)
         let mark: ComposerAccessoryText.RoomMark = switch placeholder.glyph {
         case .number: .number
-        case .privateRoom: .icon(FabricSymbol.image(SymbolUse(.person2, ComposerAccessoryText.membershipSize)))
+        case .privateRoom: .icon(FabricSymbol.image(SymbolUse(.lock, ComposerAccessoryText.lockSize)))
         case .none: .none
         }
         let lineHeight = typography.lineHeight(of: nil)

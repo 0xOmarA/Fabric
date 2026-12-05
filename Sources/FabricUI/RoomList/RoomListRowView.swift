@@ -11,7 +11,7 @@ package import FabricSync
 /// One navigation row of the list pane ([C34 Sidebar row], DESIGN.md 3.4.4): reused, manually framed, one
 /// accessibility element reading "name, counts, state, preview".
 ///
-/// The compact row (the default) is the 28 pt line of Slack's sidebar: the join-rule glyph (`number` or `person.2`) or
+/// The compact row (the default) is the 28 pt line of Slack's sidebar: the join-rule glyph (`number` or `lock`) or
 /// a direct conversation's 16 pt avatar centred in the 16 pt column from x 32 inside the pane's rim, the name from x 56,
 /// Regular when read,
 /// Black when unread, and the trailing slot (degraded, not delivered, then the count) ending 16 pt from the trailing

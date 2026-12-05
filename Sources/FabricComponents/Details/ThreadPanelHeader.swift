@@ -18,10 +18,10 @@ package struct ThreadPanelHeaderMetrics {
     package static let roomClearance: CGFloat = 8
     /// Enough room to convey meaningful text in the room link.
     package static let minimumRoomWidth: CGFloat = 24
-    /// The private room's inline membership mark.
-    package static let markSize = CGSize(width: 14, height: 11)
-    /// From the mark to the room name.
-    package static let markGap: CGFloat = 4
+    /// The private room's inline lock.
+    package static let lockSize = CGSize(width: 9.5, height: 11)
+    /// From the lock to the room name.
+    package static let lockGap: CGFloat = 4
     /// AppKit's leading text inset in the non-editable title field.
     package static let titleCellInset: CGFloat = 2
 
@@ -43,7 +43,7 @@ open class ThreadPanelHeader: NSView {
     /// The room name link.
     private let roomLink: NSButton
     /// The private room's decoration.
-    private let roomMark: NSImageView
+    private let lockImage: NSImageView
     /// The thread menu button.
     private let moreControl: NSButton
     /// Close the thread panel.
@@ -51,17 +51,17 @@ open class ThreadPanelHeader: NSView {
 
     /// Installs the controls in reading order. The caller binds labels, available actions and native targets.
     package init(
-        metrics: ThreadPanelHeaderMetrics, heading: NSTextField, room: NSButton, mark: NSImageView, more: NSButton, close: NSButton
+        metrics: ThreadPanelHeaderMetrics, heading: NSTextField, room: NSButton, lock: NSImageView, more: NSButton, close: NSButton
     ) {
         self.metrics = metrics
         self.heading = heading
         roomLink = room
-        roomMark = mark
+        lockImage = lock
         moreControl = more
         closeControl = close
         super.init(frame: .zero)
         wantsLayer = true
-        for view in [heading, mark, room, more, close] as [NSView] {
+        for view in [heading, lock, room, more, close] as [NSView] {
             addSubview(view)
         }
     }
@@ -73,7 +73,7 @@ open class ThreadPanelHeader: NSView {
     override public var isFlipped: Bool { true }
 
     /// Places the room's ink on the title baseline before the menu and Close.
-    package func layoutHeader(titleInkEnd: CGFloat, roomInkStart: CGFloat, showsMark: Bool) {
+    package func layoutHeader(titleInkEnd: CGFloat, roomInkStart: CGFloat, showsLock: Bool) {
         let side = metrics.buttonSide
         let top = ((metrics.titleRow - side) / 2).rounded()
         closeControl.frame = CGRect(x: bounds.width - metrics.trailing - side, y: top, width: side, height: side)
@@ -88,7 +88,7 @@ open class ThreadPanelHeader: NSView {
             closeControl.frame.origin.y = controlsY
             moreControl.frame.origin.y = controlsY
             roomLink.isHidden = true
-            roomMark.isHidden = true
+            lockImage.isHidden = true
             return
         }
         heading.isHidden = false
@@ -98,16 +98,16 @@ open class ThreadPanelHeader: NSView {
 
         var roomX = heading.frame.minX + ThreadPanelHeaderMetrics.titleCellInset + titleInkEnd + ThreadPanelHeaderMetrics.titleGap
         let baseline = heading.frame.minY + heading.firstBaselineOffsetFromTop
-        if showsMark {
-            let size = ThreadPanelHeaderMetrics.markSize
-            roomMark.frame = CGRect(x: roomX, y: baseline - size.height, width: size.width, height: size.height)
-            roomX = roomMark.frame.maxX + ThreadPanelHeaderMetrics.markGap
+        if showsLock {
+            let size = ThreadPanelHeaderMetrics.lockSize
+            lockImage.frame = CGRect(x: roomX, y: baseline - size.height, width: size.width, height: size.height)
+            roomX = lockImage.frame.maxX + ThreadPanelHeaderMetrics.lockGap
         }
         let roomSize = roomLink.intrinsicContentSize
         let leading = roomX - roomInkStart
         let available = end - leading
         roomLink.isHidden = roomLink.title.isEmpty || available < ThreadPanelHeaderMetrics.minimumRoomWidth
-        roomMark.isHidden = !showsMark || roomLink.isHidden
+        lockImage.isHidden = !showsLock || roomLink.isHidden
         roomLink.frame = CGRect(x: leading, y: 0, width: max(min(roomSize.width, available), 0), height: roomSize.height)
         roomLink.frame.origin.y = (baseline - roomLink.firstBaselineOffsetFromTop).rounded()
     }

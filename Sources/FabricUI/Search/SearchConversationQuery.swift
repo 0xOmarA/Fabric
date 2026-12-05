@@ -134,7 +134,7 @@ struct SearchConversationBadge {
         let side = font.pointSize * 0.85
         switch conversation.mark {
         case .privateRoom:
-            return FabricSymbol.image(SymbolUse(.person2, side), hierarchicalColour: ink)
+            return FabricSymbol.image(SymbolUse(.lock, side), hierarchicalColour: ink)
         case .person(let user), .group(let user):
             return (photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user)).image(side: side)
         case .personNotKnown:

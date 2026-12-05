@@ -807,7 +807,7 @@ package final class ConversationHeaderView: NSView {
         case .publicRoom:
             kindGlyph.image = nil
         case .privateRoom:
-            kindGlyph.image = FabricSymbol.image(SymbolUse(.person2, 14))
+            kindGlyph.image = SlackGlyph.padlock.image(label: "")
         case .person(let avatar):
             kindAvatar.mark = content.kindPresence.map(AvatarMark.presence) ?? .none
             kindAvatar.show(avatar)
@@ -975,8 +975,8 @@ package final class ConversationHeaderView: NSView {
             nameGap = FabricMetric[.headerNameGap] - 4
         case .privateRoom:
             kindView = kindGlyph
-            let glyphSize = FabricMetric[.space16]
-            kindGlyph.frame = CGRect(x: x, y: centre - glyphSize / 2, width: glyphSize, height: glyphSize)
+            let padlock = SlackGlyph.padlock.size
+            kindGlyph.frame = CGRect(x: x, y: centre - padlock.height / 2, width: padlock.width, height: padlock.height)
             nameGap = Self.padlockToName - nameInk()
         case .person:
             kindView = kindAvatar

@@ -43,7 +43,7 @@ nonisolated package enum SearchWords {
     /// The symbol of a context line.
     package static func contextSymbol(_ context: SearchCardContext) -> SymbolName {
         switch context {
-        case .room(_, .privateRoom): .person2
+        case .room(_, .privateRoom): .lock
         case .room: .number
         case .thread: .textBubble
         case .direct: .bubbleLeft

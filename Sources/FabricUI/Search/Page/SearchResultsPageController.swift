@@ -494,7 +494,7 @@ package final class SearchResultsPageController: NSViewController {
                     conversationName(value).map { SearchWords.conversationName($0) }
                         ?? (value.hasPrefix("!") ? L10n.searchUnnamedConversation() : names[value] ?? value)
                 }
-                let mark: SymbolName = place?.mark == .privateRoom ? .person2 : places.contains(where: { $0.hasPrefix("!") }) && place == nil ? .bubbleLeft : .number
+                let mark: SymbolName = place?.mark == .privateRoom ? .lock : places.contains(where: { $0.hasPrefix("!") }) && place == nil ? .bubbleLeft : .number
                 wanted.append((.in, mark, SearchPageWords.in(names), !places.isEmpty, L10n.searchPageIn()))
             }
             for toggle in SearchQuickToggle.allCases where honoured.toggles.contains(toggle) {

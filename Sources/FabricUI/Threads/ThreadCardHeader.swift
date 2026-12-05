@@ -6,7 +6,7 @@ package import FabricPresentation
 /// The thread card's header (DESIGN.md C54) as Slack's thread pane heads it (threads/002, /006, /009): a 51 pt title
 /// row with a hard edge and no rule under it, "Thread" in 18 pt Black at the header's leading inset, centred where the
 /// conversation's title is, then the thread's room in 13 pt `headerSecondary` on the title's baseline, its ink 11 pt
-/// after the title's: "# name" for a channel, the membership mark and the name for a private room, the name alone for a
+/// after the title's: "# name" for a channel, Slack's padlock and the name for a private room, the name alone for a
 /// one-to-one conversation, truncated before the buttons. Trailing, ⋮ and close as plain glyphs, close centred 25 pt from the trailing edge and ⋮ 36 pt before it.
 ///
 /// The room's name is a link (C54): underlined while hovered, the pointing hand over it, and a click shows the thread's
@@ -32,8 +32,8 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     package let title: NSTextField
     /// The thread's room, linked to the root message.
     package let room: ContentLinkButton
-    /// A private room's membership mark.
-    package let roomMark: NSImageView
+    /// A private room's padlock.
+    package let padlock: NSImageView
     /// The thread actions menu.
     package let more: KeyStopButton
     /// Close the thread panel.
@@ -43,24 +43,24 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     package init() {
         let title = detailsLabel(L10n.threadCardTitle(), font: FabricFont.font(.headerTitle))
         let room = ContentLinkButton(title: "", font: FabricFont.font(.headerSubtitle), ink: .fixed(.headerSecondary))
-        let mark = DetailsGlyphs.decorativeView(FabricSymbol.image(SymbolUse(.person2, ThreadPanelHeaderMetrics.markSize.width)))
+        let padlock = DetailsGlyphs.decorativeView(SlackGlyph.padlock.image(label: ""))
         let more = KeyStopButton()
         let close = KeyStopButton()
         self.title = title
         self.room = room
-        roomMark = mark
+        self.padlock = padlock
         self.more = more
         self.close = close
         let metrics = ThreadPanelHeaderMetrics(
             titleRow: Self.titleRow, leading: FabricMetric[.headerLeading], trailing: FabricMetric[.headerTrailing], buttonSide: Self.buttonSide)
-        super.init(metrics: metrics, heading: title, room: room, mark: mark, more: more, close: close)
+        super.init(metrics: metrics, heading: title, room: room, lock: padlock, more: more, close: close)
         title.setVoiceOverHeading()
         room.cell?.lineBreakMode = .byTruncatingTail
         room.target = self
         room.action = #selector(roomPressed(_:))
-        roomMark.imageScaling = .scaleProportionallyUpOrDown
-        roomMark.hideFromVoiceOver()
-        roomMark.isHidden = true
+        padlock.imageScaling = .scaleProportionallyUpOrDown
+        padlock.hideFromVoiceOver()
+        padlock.isHidden = true
         for (button, label) in [(more, L10n.threadCardMore()), (close, L10n.threadCardClose())] {
             button.reach = .local
             button.isBordered = false
@@ -83,17 +83,14 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     }
 
     /// Shows the room of `content` after the title, and gives it to VoiceOver as the header's value: a channel's name
-    /// after "# ", a private room's after its mark, a one-to-one conversation's alone (Slack never puts a padlock on
+    /// after "# ", a private room's after the padlock, a one-to-one conversation's alone (Slack never puts a padlock on
     /// a DM); nothing, glyph included, while the room's name is not known.
     package func show(_ content: ThreadCardContent) {
         more.isHidden = false
         let named = !content.roomName.isEmpty
         isPrivateRoom = content.kind == .privateRoom && named
         room.title = content.kind == .channel && named ? "# " + content.roomName : content.roomName
-        let kind = isPrivateRoom ? L10n.headerPrivateRoom() : nil
-        let encryption = content.notEncrypted ? "Messages not encrypted" : nil
-        room.toolTip = [content.roomName, kind, encryption].compactMap { $0 }.joined(separator: " · ")
-        room.setVoiceOverHelp([kind, encryption].compactMap { $0 }.joined(separator: ". "))
+        room.toolTip = content.roomName
         setAccessibilityValue(content.roomName)
         needsLayout = true
     }
@@ -104,7 +101,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         room.title = ""
         room.toolTip = nil
         room.isHidden = true
-        roomMark.isHidden = true
+        padlock.isHidden = true
         more.isHidden = true
         setAccessibilityValue(nil)
         needsLayout = true
@@ -115,7 +112,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         super.layout()
         let titleInk = HeaderTabCell.ink(of: title.attributedStringValue)
         let roomInk = room.title.isEmpty ? 0 : max(HeaderTabCell.ink(of: room.attributedTitle).start, 0)
-        layoutHeader(titleInkEnd: titleInk.start + titleInk.width, roomInkStart: roomInk, showsMark: isPrivateRoom)
+        layoutHeader(titleInkEnd: titleInk.start + titleInk.width, roomInkStart: roomInk, showsLock: isPrivateRoom)
     }
 
     /// Colours follow the appearance.
@@ -128,7 +125,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             title.textColor = FabricColor.color(.nameText)
-            roomMark.contentTintColor = FabricColor.color(.headerSecondary)
+            padlock.contentTintColor = FabricColor.color(.headerSecondary)
             more.contentTintColor = FabricColor.color(.headerGlyph)
             close.contentTintColor = FabricColor.color(.headerGlyph)
         }

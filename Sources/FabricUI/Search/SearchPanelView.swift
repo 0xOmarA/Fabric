@@ -638,7 +638,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         switch conversation.mark {
         case .publicRoom, .privateRoom:
             tiled = true
-            let symbol: SymbolName = conversation.mark == .privateRoom ? .person2 : .number
+            let symbol: SymbolName = conversation.mark == .privateRoom ? .lock : .number
             conversationGlyph = symbol
             image = FabricSymbol.image(SymbolUse(symbol, 11, .semibold))
         case .person(let user), .group(let user):

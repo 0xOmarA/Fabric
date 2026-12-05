@@ -102,7 +102,7 @@ extension MainWindowController {
             return InviteTitle(name: name, glyph: nil)
         }
         let facts = shownFacts?.room == room ? shownFacts : nil
-        let glyph: SymbolName = facts?.header?.access == .anyone ? .number : .person2
+        let glyph: SymbolName = facts?.header?.access == .anyone ? .number : .lock
         if let facts {
             return InviteTitle(name: conversationName(of: room, facts: facts, in: session), glyph: glyph)
         }

@@ -12,8 +12,8 @@ package enum ComposerAccessoryText {
         case none
     }
 
-    /// The placeholder's membership symbol renders at this point size.
-    package static let membershipSize: CGFloat = 12
+    /// The placeholder's lock renders at this point size.
+    package static let lockSize: CGFloat = 12
     /// The glyph sits one point below the baseline.
     private static let glyphBaseline: CGFloat = -1
     /// Places one standard text gap after the glyph.

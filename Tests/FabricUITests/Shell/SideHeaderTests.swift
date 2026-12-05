@@ -53,16 +53,16 @@ struct SideHeaderTests {
         #expect(channel.room.title == "# design-review" && channel.room.titleFont.pointSize == 13)
         #expect(colour == 0x616061)
         #expect(abs(roomBaseline - titleBaseline) <= 0.5)
-        #expect(lock.room.title == "design-review" && !lock.roomMark.isHidden && channel.roomMark.isHidden)
-        #expect(lock.roomMark.frame.minX >= lock.title.frame.maxX && lock.room.frame.minX >= lock.roomMark.frame.maxX)
+        #expect(lock.room.title == "design-review" && !lock.padlock.isHidden && channel.padlock.isHidden)
+        #expect(lock.padlock.frame.minX >= lock.title.frame.maxX && lock.room.frame.minX >= lock.padlock.frame.maxX)
         #expect(Self.markedRowsUnderTheTitle(grid).isEmpty, "a rule under the title row")
     }
 
     /// A thread in a one-to-one conversation names the person alone, as Slack's thread pane never puts a padlock on a
     /// DM, and its reply box has no glyph either; before the room's facts are read (no name, its kind not known) the
-    /// header shows nothing after "Thread", membership mark included, and a private room whose name is not read yet shows no
-    /// lone membership mark.
-    @Test func threadHeaderPutsNoMembershipMarkOnADirectMessageOrAnUnnamedRoom() throws {
+    /// header shows nothing after "Thread", padlock included, and a private room whose name is not read yet shows no
+    /// lone padlock.
+    @Test func threadHeaderPutsNoPadlockOnADirectMessageOrAnUnnamedRoom() throws {
         // Arrange
         let leading = FabricMetric[.headerLeading]
 
@@ -79,11 +79,11 @@ struct SideHeaderTests {
             repliesWords: "4 replies")
 
         // Assert
-        #expect(direct.roomMark.isHidden && direct.room.title == "Ava Chen")
+        #expect(direct.padlock.isHidden && direct.room.title == "Ava Chen")
         #expect(directRuns.count >= 2 && directRuns[1].lowerBound >= direct.room.frame.minX - 0.5, "\(directRuns) \(direct.room.frame)")
-        #expect(unknown.roomMark.isHidden && unknown.room.title.isEmpty)
+        #expect(unknown.padlock.isHidden && unknown.room.title.isEmpty)
         #expect(unknownRuns.allSatisfy { $0.upperBound <= titleInkEnd + 0.5 }, "\(unknownRuns)")
-        #expect(unnamed.roomMark.isHidden)
+        #expect(unnamed.padlock.isHidden)
         #expect(unnamedChannel.room.title.isEmpty)
         #expect(subject.composerSubject.glyph == nil)
     }

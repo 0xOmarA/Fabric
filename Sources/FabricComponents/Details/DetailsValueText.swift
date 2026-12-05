@@ -7,14 +7,14 @@ package enum DetailsValueText {
     package enum Prefix {
         /// The channel's number sign.
         case number
-        /// The symbol indicating restricted membership.
+        /// The private room's filled lock.
         case lock
     }
 
     /// The added tracking before the thin space in a channel value.
     private static let numberClearance: CGFloat = 2
 
-    /// Styles the name with its optional prefix. The membership mark carries its clearance in the inline image box.
+    /// Styles the name with its optional prefix. A lock carries its clearance in the inline image box.
     package static func make(_ value: String, prefix: Prefix? = nil, font: NSFont, ink: NSColor) -> NSAttributedString {
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink]
         let line = NSMutableAttributedString()
@@ -26,7 +26,7 @@ package enum DetailsValueText {
             nameAttributes[.kern] = 0
             line.append(NSAttributedString(string: "\u{2009}" + value, attributes: nameAttributes))
         case .lock:
-            if let mark = membershipAttachment(ink: ink) { line.append(NSAttributedString(attachment: mark)) }
+            line.append(NSAttributedString(attachment: lockAttachment(ink: ink)))
             line.append(NSAttributedString(string: value, attributes: attributes))
         case nil:
             line.append(NSAttributedString(string: value, attributes: attributes))
@@ -35,13 +35,12 @@ package enum DetailsValueText {
     }
 
     /// Tints the template's ink and preserves the transparent gap inside its measured box.
-    private static func membershipAttachment(ink: NSColor) -> NSTextAttachment? {
-        let config = NSImage.SymbolConfiguration(pointSize: DetailsGlyphMetrics.valueLock, weight: .regular)
-        guard let mark = NSImage(systemSymbolName: "person.2", accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return nil }
-        let size = CGSize(width: mark.size.width + DetailsGlyphMetrics.valueLockClearance, height: mark.size.height)
+    private static func lockAttachment(ink: NSColor) -> NSTextAttachment {
+        let lock = DetailsGlyphs.filledLock(height: DetailsGlyphMetrics.valueLock)
+        let size = CGSize(width: lock.size.width + DetailsGlyphMetrics.valueLockClearance, height: lock.size.height)
         let tinted = NSImage(size: size, flipped: false) { @Sendable _ in
-            let rect = CGRect(origin: .zero, size: mark.size)
-            mark.draw(in: rect)
+            let rect = CGRect(origin: .zero, size: lock.size)
+            lock.draw(in: rect)
             ink.set()
             rect.fill(using: .sourceAtop)
             return true

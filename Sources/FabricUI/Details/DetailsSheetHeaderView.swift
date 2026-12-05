@@ -94,8 +94,8 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
             titleLabel.toolTip = content.title
             switch content.kind {
             case .room(let isPublic):
-                let symbol: SymbolName = isPublic ? .number : .person2
-                glyph.image = FabricSymbol.image(SymbolUse(symbol, DetailsHeaderTokens.numberGlyph, isPublic ? .bold : .regular))
+                // Slack's channel # is 18 pt wide and heavy; its private channel's padlock is a filled one, 15 x 18 pt.
+                glyph.image = isPublic ? FabricSymbol.image(SymbolUse(.number, DetailsHeaderTokens.numberGlyph, .bold)) : DetailsGlyphs.filledLock(height: DetailsHeaderTokens.lockSize)
             case .group(let face), .space(let face):
                 avatar.show(face)
             }

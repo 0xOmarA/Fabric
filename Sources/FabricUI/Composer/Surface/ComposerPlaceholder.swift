@@ -20,12 +20,12 @@ nonisolated package struct ComposerSubject: Sendable, Equatable {
     }
 }
 
-/// A room's leading glyph ([C34]): `number` for a room anyone or the space can join, `person.2` for one people must be
-/// invited to or ask to join.
+/// A room's leading glyph ([C34]): `number` for a room anyone or the space can join, Slack's `lock` for one people must
+/// be invited to or ask to join.
 nonisolated package enum ComposerRoomGlyph: Sendable, Equatable {
     /// `number`.
     case number
-    /// `person.2`.
+    /// `lock`.
     case privateRoom
 }
 
