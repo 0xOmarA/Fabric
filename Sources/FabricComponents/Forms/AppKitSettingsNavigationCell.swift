@@ -49,7 +49,7 @@ package final class AppKitSettingsNavigationCell: NSView {
     /// The leading text inset relative to the selection's leading edge.
     private static let textInset: CGFloat = 32
     /// The first line's baseline measured from the top.
-    private static let baseline: CGFloat = 21
+    private static let baseline: CGFloat = 21.75
     /// The gutter between the account name and ID and between the title and count badge.
     private static let detailGap: CGFloat = 6
     /// The minimum share of the line the ID keeps if the account name is long.
@@ -219,7 +219,16 @@ package final class AppKitSettingsNavigationCell: NSView {
         let ink = attributes(.symbol, selection, effectiveAppearance)[.foregroundColor] as? NSColor ?? .labelColor
         let tint = NSImage.SymbolConfiguration(paletteColors: [ink])
         let configuration = symbol?.symbolConfiguration.applying(tint) ?? tint
-        let coloured = symbol?.withSymbolConfiguration(configuration)
+        var coloured = symbol?.withSymbolConfiguration(configuration)
+        if coloured == nil, let symbol, symbol.isTemplate {
+            // A drawn template glyph, not a system symbol: fill its shape in the ink.
+            coloured = NSImage(size: symbol.size, flipped: false) { rect in
+                symbol.draw(in: rect)
+                ink.set()
+                rect.fill(using: .sourceAtop)
+                return true
+            }
+        }
         coloured?.isTemplate = false
         glyph.image = coloured
         glyph.frame = frame
@@ -237,7 +246,7 @@ package final class AppKitSettingsNavigationCell: NSView {
         let width = min(string.size().width.rounded(.up), max(trailing - x, 0))
         let padding = Self.fieldPadding
         field.frame = CGRect(x: x - padding, y: 0, width: width + padding * 2, height: field.intrinsicContentSize.height)
-        field.frame.origin.y = (Self.baseline - field.firstBaselineOffsetFromTop).rounded()
+        field.frame.origin.y = ((Self.baseline - field.firstBaselineOffsetFromTop) * 2).rounded() / 2
         return x + width
     }
 

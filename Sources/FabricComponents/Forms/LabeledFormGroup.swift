@@ -42,12 +42,15 @@ package struct FormGroupList<Content: View>: View {
         self.content = content()
     }
 
+    /// The widest the content runs.
+    @Environment(\.formMeasure) private var formMeasure
+
     /// Groups align to the same leading edge and keep the section's final inset.
     package var body: some View {
         VStack(alignment: .leading, spacing: LabeledFormGroupMetrics.groupGap) {
             content
         }
-        .frame(maxWidth: FormSectionMetrics.measure, alignment: .leading)
+        .frame(maxWidth: formMeasure, alignment: .leading)
         .padding(.bottom, LabeledFormGroupMetrics.bottomInset)
     }
 }

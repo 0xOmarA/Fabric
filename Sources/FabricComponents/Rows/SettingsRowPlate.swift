@@ -12,8 +12,8 @@ package enum SettingsRowPlate {
         /// The Security device list's rounded, full-width selection.
         case securityDevice
 
-        /// The navigation row's 32 pt content pitch.
-        package static let navigationHeight: CGFloat = 32
+        /// The navigation row's pitch: Slack's tab, its line, padding and edge, then the gap to the next.
+        package static let navigationHeight: CGFloat = 32.75
         /// Clearance enclosing the hairline under Add Account.
         package static let navigationDividerBand: CGFloat = 17
         /// The Security device row's 52 pt content pitch.

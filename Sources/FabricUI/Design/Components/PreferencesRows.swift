@@ -121,7 +121,7 @@ private struct PrefsChoiceTitle: View {
                     // One slot for every kind's symbol, as the card's plain rows keep it (V1N-5).
                     PrefsKindSymbol(symbol.name, colour: symbol.colour).frame(width: SettingsRowGlyphMetrics.slot)
                 }
-                PrefsText(title, role: .prefsLabel, colour: colour).lineLimit(nil)
+                PrefsText(title, role: .prefsBody, colour: colour).lineLimit(nil)
             }
         }
         .prefsPointer()

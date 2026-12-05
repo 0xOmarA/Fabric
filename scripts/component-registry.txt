@@ -801,6 +801,7 @@ SettingsColumnView legacy
 SettingsColumnsController legacy
 SettingsContrastRoot legacy
 SettingsListPage legacy
+SettingsDialogRoot part:SettingsModalController
 SettingsModalController legacy
 SettingsModalHeader legacy
 SettingsPaneListController legacy

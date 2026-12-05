@@ -241,8 +241,8 @@ struct SettingsModalHeader: View {
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// The close ×.
-    static var closeSymbol: SymbolUse { SymbolUse(.xmark, 16, .regular) }
+    /// Slack's close ×, its strokes spanning what Slack's close glyph spans.
+    static var closeGlyph: NSImage { SlackComposerGlyph.close.image(side: 22.5) }
 
     /// The header.
     var body: some View {
@@ -265,8 +265,8 @@ struct SettingsModalHeader: View {
                 PrefsText(title, role: .prefsPaneTitle, colour: .fixed(.bodyText)).lineLimit(1)
             }
         } close: {
-            FormTitleCloseButton(SettingsCopy.close, glyph: FabricSymbol.image(Self.closeSymbol) ?? NSImage(),
-                                 ink: colour(.bodyIconGlyph), style: PrefsPlainButtonStyle(), close: close)
+            FormTitleCloseButton(SettingsCopy.close, glyph: Self.closeGlyph,
+                                 ink: colour(.bodyIconGlyph), style: PrefsPlainButtonStyle(), side: FormTitleBarStyle.settingsCloseTarget, close: close)
             .disabled(!closeEnabled)
         }
     }
@@ -324,7 +324,7 @@ package final class SettingsModalController: NSViewController {
 
     /// The header on top and the columns filling the rest.
     override package func loadView() {
-        let root = NSView(frame: SettingsWindowLayout.initialFrame)
+        let root = SettingsDialogRoot(frame: SettingsWindowLayout.initialFrame)
         let header = NSHostingView(rootView: headerView())
         header.sizingOptions = []
         self.header = header
@@ -450,5 +450,35 @@ struct SettingsTabRow: NSViewRepresentable {
         return TabStripColours(rest: FabricColor.resolved(.metaText, in: appearance).color,
                                selected: FabricColor.resolved(.bodyText, in: appearance).color,
                                underline: FabricColor.resolved(.tabUnderline, in: appearance).color)
+    }
+}
+
+/// The Settings dialog's root, with Slack's ring around the dialog over its content.
+final class SettingsDialogRoot: NSView {
+    /// A layer to carry the ring.
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = AppKitConfirmationLayout.radius
+        layer?.borderWidth = 1
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Resolves the ring's ink in the current appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.borderColor = FabricColor.color(.draftCardEdge).cgColor
+        }
+    }
+
+    /// Sets the ring once the view is in its window.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        viewDidChangeEffectiveAppearance()
     }
 }

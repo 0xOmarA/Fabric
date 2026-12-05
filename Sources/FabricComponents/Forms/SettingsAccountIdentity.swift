@@ -13,7 +13,7 @@ package struct SettingsAccountIdentifier {
     /// Measures a user ID or the guest label in the header's detail font.
     package init(_ text: String, server: String?, font: NSFont) {
         complete = text
-        let limit = FormSectionMetrics.measure / 2
+        let limit = SettingsWindowMetrics.measure / 2
         let necessary = Self.width(of: text, font: font)
         if let server, necessary > limit {
             let suffix = ":\(server)"

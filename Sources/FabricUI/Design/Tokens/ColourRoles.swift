@@ -209,6 +209,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case prefsNavSelected
     /// 2.6.7; used by 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot, the IC inner edge (new roles, 2.6.15)
     case prefsNavSelectedText
+    /// The chosen tab's fill in Settings' pane list: Slack's Preferences tab blue.
+    case prefsNavChosen
     /// 2.6.7; used by 3.24 the keyboard's 1 pt focus line round Add Account…'s pill in Settings, Slack's focus line
     /// (`channel-management/032`, `042`) (new role, 2.6.15)
     case prefsNavFocusRing
@@ -570,6 +572,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case menuCardMeta
     /// 2.6.10; used by C65: a menu card's section headings ("Filter conversations by:")
     case menuCardHeading
+    /// 2.6.10; used by C65: the prompt and smile in the account menu's status field
+    case menuCardPlaceholder
     /// 2.6.10; used by C65's Create menu: the Message tile, Slack's `--dt_color-plt-aubergine-5` in light and `-20` in dark
     /// (the reference Slack, 2026-12-05), and the tile's glyph while the row is lit
     case createTileMessage
@@ -770,7 +774,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .favouriteStar: ColourDefinition(.hex(0x9A6A00), .hex(0xF2C94C), .hex(0x7A5400), .hex(0xFFD866))
         case .newLine: ColourDefinition(.hex(0xD3175A), .hex(0xEC5A4E), .hex(0xB01048), .hex(0xFF7A6E))
         case .prefsNavSelected: ColourDefinition(.hex(0x1264A3), .hex(0x004E76), .hex(0x0B4F84), .hex(0x0A5F8C))
-        case .prefsNavSelectedText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
+        case .prefsNavSelectedText: ColourDefinition(.hex(0xFFFFFF), .hex(0xF8F8F8), .hex(0xFFFFFF), .hex(0xFFFFFF))
+        case .prefsNavChosen: ColourDefinition(.role(.prefsNavSelected), .hex(0x0A77A7), .role(.prefsNavSelected), .role(.prefsNavSelected))
         case .prefsNavFocusRing: ColourDefinition(.hex(0x2E629E), .hex(0x2A9BC2), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .prefsNavFocusHalo: ColourDefinition(.hex(0xC2E0EF), .hex(0x1F4655), .hex(0xC2E0EF), .hex(0x1F4655))
         case .listFindRing: ColourDefinition(.hex(0x1264A3), .hex(0x2BA5CE), .hex(0x0B4F84), .hex(0x5CC0E6))
@@ -786,8 +791,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .filterChipChosenText: ColourDefinition(.hex(0xFFFFFF), .hex(0x0B0100), .hex(0xFFFFFF), .hex(0x0B0100))
         case .prefsNavHover: ColourDefinition(.hex(0xF4F4F4), .hex(0x2B2F32), .hex(0xEBEBEB), .hex(0x33373B))
         case .suggestionPressed, .rowPressed: ColourDefinition(.black(0.10), .white(0.10), .black(0.16), .white(0.16))
-        case .prefsNavGlyph: ColourDefinition(.hex(0x575757), .hex(0xB4B7BB), .hex(0x404040), .hex(0xCCCFD3))
-        case .prefsNavText: ColourDefinition(.hex(0x0F0F0F), .hex(0xFFFFFF), .hex(0x000000), .hex(0xFFFFFF))
+        case .prefsNavGlyph: ColourDefinition(.hex(0x575757), .hex(0xB9BABD), .hex(0x404040), .hex(0xCCCFD3))
+        case .prefsNavText: ColourDefinition(.hex(0x0F0F0F), .hex(0xF8F8F8), .hex(0x000000), .hex(0xFFFFFF))
         case .prefsChoiceFill: ColourDefinition(.hex(0x0076FF), .hex(0xA0C2F6), .hex(0x005FCC), .hex(0xB5D1FA))
         case .prefsChoiceEdge: ColourDefinition(.hex(0x767676), .hex(0x848589), .hex(0x4F4F4F), .hex(0xA9AAAE))
         case .prefsChoiceWell: ColourDefinition(.hex(0xFFFFFF), .hex(0x3B3B3D), .hex(0xFFFFFF), .hex(0x3B3B3D))
@@ -934,6 +939,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .menuCardText: ColourDefinition(.role(.bodyText), .hex(0xF8F8F8), .role(.bodyText), .hex(0xF8F8F8))
         case .menuCardMeta: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .role(.metaText))
         case .menuCardHeading: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
+        case .menuCardPlaceholder: ColourDefinition(.role(.menuCardMeta), .hex(0xE8E8E8, alpha: 0.7), .role(.menuCardMeta), .role(.menuCardMeta))
         case .createTileMessage: ColourDefinition(.hex(0xF6E4FF), .hex(0x5F2565), .hex(0xF6E4FF), .hex(0x5F2565))
         case .createTileMessageGlyph: ColourDefinition(.hex(0x611F69), .hex(0xE3CEEB), .hex(0x4A154B), .hex(0xEFE1F5))
         case .createTileRoom: ColourDefinition(.hex(0xEAEAEA), .hex(0x323538), .hex(0xEAEAEA), .hex(0x323538))

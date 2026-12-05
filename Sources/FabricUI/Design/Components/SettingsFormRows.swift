@@ -7,7 +7,7 @@ package import SwiftUI
 /// [C67] use them for settings-like forms. Settings text follows the system's text settings, not `TranscriptScale`.
 package enum PreferencesRows {
     /// The measure of a Settings pane (3.24).
-    package static var measure: CGFloat { FormSectionMetrics.measure }
+    package static var measure: CGFloat { SettingsWindowMetrics.measure }
 }
 
 /// A sheet control below its label. The sheet supplies navigation and the control keeps its native editing and actions.
@@ -75,9 +75,13 @@ package struct PrefsSection<Content: View>: View {
     package var body: some View {
         FormSection(
             hasRows: hasRows,
-            description: description.map { PrefsText($0, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)) }
+            description: description.map {
+                PrefsText($0, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    .padding(.vertical, ChoiceRowMetrics.lineInset)
+            }
         ) {
-            PrefsText(title, role: .prefsSectionTitle, colour: .fixed(.bodyText))
+            // Slack's legend centres its text in the line, as the choice rows do.
+            PrefsText(title, role: .prefsSectionTitle, colour: .fixed(.bodyText)).padding(.vertical, ChoiceRowMetrics.lineInset)
         } content: {
             content
         }

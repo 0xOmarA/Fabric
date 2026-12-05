@@ -23,8 +23,8 @@ nonisolated package enum LabeledFormRowStyle: Equatable, Sendable {
     fileprivate static let confirmationGap: CGFloat = 6
     /// Space above validation and help, measured from the previous visible slot.
     fileprivate static let noteGap: CGFloat = 4
-    /// Settings leaves room below the final line. A sheet spaces complete rows in its body.
-    fileprivate var bottomInset: CGFloat { self == .sheetField ? 0 : 10 }
+    /// Settings leaves room below the final line, except under a select, as Slack's; a sheet spaces rows in its body.
+    fileprivate var bottomInset: CGFloat { self == .sheetField || self == .select ? 0 : 10 }
 }
 
 /// A Settings row in reading order. The label is absent when the enclosing section names the control. The caller

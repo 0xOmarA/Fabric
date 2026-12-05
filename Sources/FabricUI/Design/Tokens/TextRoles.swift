@@ -288,7 +288,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     /// prefsPaneTitle (a Settings pane's name in its header): 22 Black, one line, line height 28, as Slack's Preferences
     /// title (`preferences/003`; [C69]; 3.24 pane layout).
     case prefsPaneTitle
-    /// prefsSectionTitle: 15 bold, one line, line height 20 ([C69]; 3.24 pane layout).
+    /// prefsSectionTitle: 15 bold, one line, line height 22, Slack's legend ([C69]; 3.24 pane layout).
     case prefsSectionTitle
     /// prefsDescription (section descriptions, status lines, empty list cards): 15 regular, line height 22, Slack's
     /// Preferences descriptions (`preferences/003`; [C69]; 3.24 pane layout).
@@ -474,7 +474,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .fullPageHeadline: TextStyle(22, .bold, lines: .atMost(2))
         case .fullPageBody: TextStyle(15, .regular, lines: .atMost(3), lineHeight: .exact(22))
         case .prefsPaneTitle: TextStyle(22, .black, lines: .atMost(1), lineHeight: .exact(28))
-        case .prefsSectionTitle: TextStyle(15, .bold, lines: .atMost(1), lineHeight: .exact(20))
+        case .prefsSectionTitle: TextStyle(15, .bold, lines: .atMost(1), lineHeight: .exact(22))
         case .prefsDescription: TextStyle(15, .regular, lineHeight: .exact(22))
         case .prefsBody: TextStyle(15, .regular, lineHeight: .exact(22))
         case .prefsHelp: TextStyle(15, .regular, lineHeight: .exact(22))

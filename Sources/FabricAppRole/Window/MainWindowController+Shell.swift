@@ -976,15 +976,15 @@ extension MainWindowController: MenuBarFacts {
         let lines = [name == nil ? nil : user, presence.line].compactMap(\.self)
         head.subtitle = lines.isEmpty ? nil : lines.joined(separator: "\n")
         head.isEnabled = false
-        // A row to read in the menu card, every line of it shown (A67: one line cut the presence line off).
-        head.identifier = MenuCard.information
-        head.show(person: session.surface.account.userId, photo: session.ownPhoto, from: session.avatars, side: FabricMetric[.accountMenuAvatar])
+        // Slack's account header, every line of it shown (A67: one line cut the presence line off).
+        head.identifier = MenuCard.person
+        head.show(person: session.surface.account.userId, photo: session.ownPhoto, from: session.avatars, side: MenuCard.personAvatar)
         menu.addItem(head)
-        menu.addItem(.separator())
         let guest = session.capabilities.current.tokenAccess == .guest
         if !guest, presence.offered {
             let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
             status.target = self
+            status.identifier = MenuCard.statusField
             Self.applyShortcut(NavigationShortcuts.status, to: status)
             menu.addItem(status)
         }

@@ -49,13 +49,16 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
             model: model, content: SettingsColumnContent(pane: { [weak panes] pane in panes?.content(for: pane) ?? .line(SettingsCopy.signInFirst) }),
             contrast: SettingsContrast(options: options), addAccount: { [weak panes] in panes?.addAccount() })
         let window = SheetWindow(contentRect: SettingsWindowLayout.initialFrame,
-            styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: true)
+            styleMask: [.borderless], backing: .buffered, defer: true)
         window.centeredSize = SettingsWindowLayout.initialFrame.size
+        window.centeredInsets = SettingsWindowMetrics.overlayInsets
+        window.dimsWindow = false
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
         window.isOpaque = false
         window.backgroundColor = .clear
+        window.hasShadow = true
         window.isReleasedWhenClosed = false
         let modal = SettingsModalController(columns: columns) { [weak window] in window?.performClose(nil) }
         window.contentViewController = modal

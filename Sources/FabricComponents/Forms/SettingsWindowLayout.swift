@@ -3,10 +3,12 @@ package import SwiftUI
 
 /// The Settings window's measured geometry (DESIGN.md 3.24).
 nonisolated package enum SettingsWindowMetrics {
-    /// Fixed window width.
-    package static let windowWidth: CGFloat = 780
-    /// Default window height.
-    package static let windowHeight: CGFloat = 640
+    /// Fixed window width: Slack's Preferences dialog.
+    package static let windowWidth: CGFloat = 800
+    /// Default window height, shrinking to the room Slack's overlay leaves in a shorter window.
+    package static let windowHeight: CGFloat = 700
+    /// The room Slack's dialog overlay keeps clear of the window's edges: its top bar above, its padding elsewhere.
+    package static let overlayInsets = NSEdgeInsets(top: 41, left: 28, bottom: 28, right: 28)
     /// Least window height.
     package static let minimumHeight: CGFloat = 480
     /// Modal header height before the separator.
@@ -23,12 +25,18 @@ nonisolated package enum SettingsWindowMetrics {
     package static let accountTitle: CGFloat = 40
     /// The account's tab row height.
     package static let tabRow: CGFloat = 34
-    /// The trailing inset and the space under the last section.
-    package static let inset: CGFloat = 32
+    /// The trailing inset, as Slack's panel padding.
+    package static let inset: CGFloat = 28
     /// The column's leading inset from the pane list.
-    package static let leadingInset: CGFloat = 28.5
-    /// The space above the first section or a pinned notice.
-    package static let top: CGFloat = 24
+    package static let leadingInset: CGFloat = 28
+    /// The space above the first section or a pinned notice, and under the last section.
+    package static let top: CGFloat = 20
+    /// The widest a pane's content runs: Slack's panel less its padding and scroller.
+    package static let measure: CGFloat = 508
+    /// From a legend to its first row, as Slack's.
+    package static let headingGap: CGFloat = 7
+    /// The space on each side of a section rule, as Slack's.
+    package static let breakGap: CGFloat = 20
     /// The gap between account tabs.
     package static let tabGap: CGFloat = 24
 }
@@ -152,7 +160,7 @@ package struct SettingsPaneLayout<Identity: Hashable, Header: View, Notice: View
             }
             ScrollView(.vertical) {
                 measure(content)
-                    .padding(.bottom, SettingsWindowMetrics.inset)
+                    .padding(.bottom, SettingsWindowMetrics.top)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .id(identity)
@@ -160,11 +168,14 @@ package struct SettingsPaneLayout<Identity: Hashable, Header: View, Notice: View
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(surface)
         .ignoresSafeArea()
+        .environment(\.formMeasure, SettingsWindowMetrics.measure)
+        .environment(\.formBreakGap, SettingsWindowMetrics.breakGap)
+        .environment(\.formHeadingGap, SettingsWindowMetrics.headingGap)
     }
 
     /// Notices and the form start at the same leading edge and use the same content width.
     private func measure(_ view: some View) -> some View {
-        view.frame(minWidth: 0, maxWidth: FormSectionMetrics.measure, alignment: .leading)
+        view.frame(minWidth: 0, maxWidth: SettingsWindowMetrics.measure, alignment: .leading)
             .padding(.leading, SettingsWindowMetrics.leadingInset).padding(.top, SettingsWindowMetrics.top)
             .padding(.trailing, SettingsWindowMetrics.inset)
     }

@@ -14,6 +14,8 @@ nonisolated package enum FormTitleBarStyle: Equatable, Sendable {
     package static let sheetCloseInset: CGFloat = 22
     /// The Settings title's leading inset.
     package static let settingsTitleInset: CGFloat = 28
+    /// The Settings close target's side: Slack's modal close button.
+    package static let settingsCloseTarget: CGFloat = 36
     /// The Settings close target's centre from its trailing edge.
     package static let settingsCloseCentre: CGFloat = 38
     /// The Settings header height before its separator.
@@ -69,7 +71,7 @@ package struct FormTitleBar<Heading: View, Close: View>: View {
             close.padding(.trailing, style == .sheet ? FormTitleBarStyle.sheetCloseInset - SheetShellMetrics.padding : 0)
         }
         .padding(.leading, style == .settings ? FormTitleBarStyle.settingsTitleInset : 0)
-        .padding(.trailing, style == .settings ? FormTitleBarStyle.settingsCloseCentre - FormTitleBarStyle.closeTarget / 2 : 0)
+        .padding(.trailing, style == .settings ? FormTitleBarStyle.settingsCloseCentre - FormTitleBarStyle.settingsCloseTarget / 2 : 0)
         .frame(height: style == .settings ? FormTitleBarStyle.settingsHeight : nil)
     }
 }
@@ -86,9 +88,12 @@ package struct FormTitleCloseButton<Style: ButtonStyle>: View {
     private let style: Style
     /// Dismisses this sheet or window.
     private let close: () -> Void
+    /// The square target's side.
+    private let side: CGFloat
 
     /// Uses the existing close glyph, button states and dismissal policy of the window.
-    package init(_ label: String, glyph: NSImage, ink: Color, style: Style, close: @escaping () -> Void) {
+    package init(_ label: String, glyph: NSImage, ink: Color, style: Style, side: CGFloat = FormTitleBarStyle.closeTarget, close: @escaping () -> Void) {
+        self.side = side
         self.label = label
         self.glyph = glyph
         self.ink = ink
@@ -101,7 +106,7 @@ package struct FormTitleCloseButton<Style: ButtonStyle>: View {
         Button(action: close) {
             Image(nsImage: glyph).renderingMode(.template)
                 .foregroundStyle(ink)
-                .frame(width: FormTitleBarStyle.closeTarget, height: FormTitleBarStyle.closeTarget)
+                .frame(width: side, height: side)
                 .contentShape(Rectangle())
         }
         .buttonStyle(style)

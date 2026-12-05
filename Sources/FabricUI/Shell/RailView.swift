@@ -1088,7 +1088,7 @@ package final class RailView: NSView {
 
     /// Opens the profile menu beside the own avatar, bottom edges aligned where it does not fit below its top.
     @objc private func profileClicked(_ sender: RailTileButton) {
-        Self.open(profileMenu(), from: sender, placement: .besideTrailing)
+        Self.open(profileMenu(), from: sender, placement: .besideAvatar)
     }
 
     /// Shows `menu` as Slack's opaque menu card from `tile`, the tile showing its open menu until the card closes (A67:

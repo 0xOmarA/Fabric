@@ -313,12 +313,26 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
             let symbol = FabricSymbol.image(SymbolUse(.plus, AppKitSettingsNavigationCell.commandSymbolSize, .regular))
             return SettingsRowCell(.command(SettingsCopy.addAccount, symbol: symbol))
         case .pane(let kind):
-            let symbol = FabricSymbol.image(SymbolUse(SettingsCopy.symbol(kind), AppKitSettingsNavigationCell.symbolSize, .regular))
+            let symbol = Self.slackGlyph(kind)
+                ?? FabricSymbol.image(SymbolUse(SettingsCopy.symbol(kind), AppKitSettingsNavigationCell.symbolSize, .regular))
             let badge = badges.badge(of: kind)
             let badgeView = badge.map { _ in SettingsCountBadgeView() }
             return SettingsRowCell(.pane(SettingsCopy.title(kind), symbol: symbol, badge: badgeView)) { selection in
                 if let badge { badgeView?.show(badge, onSelectedRow: selection == .key) }
             }
+        }
+    }
+
+    /// Slack's own tab glyph for a pane Slack's Preferences shares, sized so its outline spans what Slack's does.
+    static func slackGlyph(_ kind: SettingsPaneKind) -> NSImage? {
+        switch kind {
+        case .notifications: SlackComposerGlyph.prefsNotifications.image(side: 14.2)
+        case .messagesAndMedia: SlackComposerGlyph.threads.image(side: 15)
+        case .accessibility: SlackComposerGlyph.prefsAccessibility.image(side: 15)
+        case .calls: SlackComposerGlyph.prefsCalls.image(side: 15)
+        case .privacyAndSecurity: SlackComposerGlyph.prefsPrivacy.image(side: 14)
+        case .advanced: SlackComposerGlyph.prefsAdvanced.image(side: 15)
+        case .appearance, .shortcuts, .agents, .storage, .sync, .softwareUpdates: nil
         }
     }
 
@@ -690,7 +704,7 @@ final class SettingsPaneRowView: NSTableRowView, SettingsNavigationReadingDelega
         let hover = FabricColor.resolved(.prefsNavHover, in: appearance)
         let pressed = FabricColor.resolved(.rowHover, in: appearance).over(hover)
         return SettingsRowPlate.Palette(
-            hover: hover.color, selected: FabricColor.color(.prefsNavSelected),
+            hover: hover.color, selected: FabricColor.color(.prefsNavChosen),
             inactive: .unemphasizedSelectedContentBackgroundColor, selectedFocus: FabricColor.color(.prefsNavSelectedText),
             commandHalo: FabricColor.color(.prefsNavFocusHalo), commandLine: FabricColor.color(.prefsNavFocusRing), pressed: pressed.color)
     }

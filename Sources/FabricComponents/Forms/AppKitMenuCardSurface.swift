@@ -37,6 +37,40 @@ package enum AppKitMenuCardSurface {
     /// starts, as Slack's 15 px submenu indicator.
     package static let submenuArrowSlot: CGFloat = 15
 
+    /// The side of the photo in Slack's account header.
+    package static let personAvatar: CGFloat = 36
+    /// The account header's space above the photo.
+    private static let personTop: CGFloat = 8
+    /// The account header's space under its last line or photo.
+    private static let personBottom: CGFloat = 12
+    /// The name's line in Slack's account header.
+    private static let personNameLine: CGFloat = 22.5
+    /// Each line under the name.
+    private static let personLine: CGFloat = 18
+    /// From the name's line top to the middle of the first line under it, as Slack's presence line.
+    private static let personFirstLine: CGFloat = 33
+    /// From the middle of the last line to the header's foot.
+    private static let personFoot: CGFloat = 22.25
+    /// From the card's edge to the name, past the photo.
+    private static let personTextInset: CGFloat = 72
+    /// The status field's inset from the card's sides.
+    private static let fieldInset: CGFloat = 20
+    /// The status field's height.
+    private static let fieldHeight: CGFloat = 40.5
+    /// The space under the status field.
+    private static let fieldGap: CGFloat = 8
+    /// The square the status field's glyph is centred in, after its border.
+    private static let fieldGlyphSlot: CGFloat = 40
+
+    /// The height of Slack's account header with `lines` lines under the name.
+    package static func personHeight(lines: Int) -> CGFloat {
+        let text = lines == 0 ? personNameLine + personBottom : personFirstLine + CGFloat(lines - 1) * personLine + personFoot
+        return max(personTop + personAvatar + personBottom, personTop - 1 + text)
+    }
+
+    /// The height of Slack's status field row, its gap under it included.
+    package static var fieldRowHeight: CGFloat { fieldHeight + fieldGap }
+
     /// The type and semantic ink for the current appearance.
     package struct Look {
         /// The primary title font.
@@ -68,13 +102,29 @@ package enum AppKitMenuCardSurface {
         /// The template arrow a row with a submenu shows at its trailing side, drawn at its own size in `heading` ink;
         /// without one the row shows `chevronFont`'s › in the hint's ink.
         package let submenuArrow: NSImage?
+        /// The account header's name font; the title font without one.
+        package let nameFont: NSFont?
+        /// The account header's name ink; `body` without one.
+        package let name: NSColor?
+        /// The status field's fill; the card's without one.
+        package let fieldFill: NSColor?
+        /// The status field's words; `subtle` without one.
+        package let placeholder: NSColor?
+        /// The template glyph at the status field's start.
+        package let fieldGlyph: NSImage?
 
         /// Supplies the current type and colour roles when the card is drawn.
         package init(
             font: NSFont, hintFont: NSFont, chevronFont: NSFont, fill: NSColor, edge: NSColor,
             highlight: NSColor, selected: NSColor, body: NSColor, subtle: NSColor, destructive: NSColor,
-            heading: NSColor, chosen: NSColor, check: NSImage?, submenuArrow: NSImage? = nil
+            heading: NSColor, chosen: NSColor, check: NSImage?, submenuArrow: NSImage? = nil, nameFont: NSFont? = nil,
+            name: NSColor? = nil, fieldFill: NSColor? = nil, placeholder: NSColor? = nil, fieldGlyph: NSImage? = nil
         ) {
+            self.nameFont = nameFont
+            self.name = name
+            self.fieldFill = fieldFill
+            self.placeholder = placeholder
+            self.fieldGlyph = fieldGlyph
             self.font = font
             self.hintFont = hintFont
             self.chevronFont = chevronFont
@@ -120,13 +170,20 @@ package enum AppKitMenuCardSurface {
         /// In a card of tiles (`AppKitMenuCardTiles`), the colours of the round tile its image shows in; nil for a plain
         /// glyph in the titles' ink.
         package let tile: AppKitMenuCardTiles.Tile?
+        /// Whether the row is Slack's account header: the photo, the name in the name font, the subtitle's lines under it.
+        package let isPerson: Bool
+        /// Whether the row is Slack's status field: a bordered box with the field glyph before the title.
+        package let isField: Bool
 
         /// Creates the visible part of a native menu item.
         package init(
             title: String, subtitle: String?, trailing: String?, image: NSImage?,
             isEnabled: Bool, isHighlighted: Bool, isDestructive: Bool, hasSubmenu: Bool, isInformation: Bool = false,
-            isHeading: Bool = false, isChosen: Bool = false, tile: AppKitMenuCardTiles.Tile? = nil
+            isHeading: Bool = false, isChosen: Bool = false, tile: AppKitMenuCardTiles.Tile? = nil, isPerson: Bool = false,
+            isField: Bool = false
         ) {
+            self.isPerson = isPerson
+            self.isField = isField
             self.tile = tile
             self.isInformation = isInformation
             self.isHeading = isHeading
@@ -297,8 +354,71 @@ package enum AppKitMenuCardSurface {
                    options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 
+    /// Draws Slack's account header: the photo at the plain inset, the name beside it and each subtitle line under that.
+    private static func drawPerson(_ item: Item, in rect: NSRect, look: Look) {
+        if let image = item.image {
+            Self.draw(image, in: NSRect(x: plainTitleInset, y: rect.minY + personTop, width: personAvatar, height: personAvatar), tint: nil)
+        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let width = max(rect.maxX - trailingInset - personTextInset, 1)
+        let nameFont = look.nameFont ?? look.font
+        let top = rect.minY + personTop - 1
+        let name = NSAttributedString(string: item.title, attributes: [.font: nameFont, .foregroundColor: look.name ?? look.body, .paragraphStyle: paragraph])
+        let nameText = ceil(nameFont.ascender - nameFont.descender)
+        name.draw(with: NSRect(x: personTextInset, y: top + (personNameLine - nameText) / 2, width: width, height: nameText + 1),
+                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        let lineText = ceil(look.hintFont.ascender - look.hintFont.descender)
+        for (index, line) in (item.subtitle ?? "").split(separator: "\n").enumerated() {
+            let middle = top + personFirstLine + CGFloat(index) * personLine
+            NSAttributedString(string: String(line), attributes: [.font: look.hintFont, .foregroundColor: look.heading, .paragraphStyle: paragraph])
+                .draw(with: NSRect(x: personTextInset, y: middle - lineText / 2, width: width, height: lineText + 1),
+                      options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        }
+    }
+
+    /// Draws Slack's status field: a bordered box, its glyph, the title as its prompt and any key hint; lit, the box fills.
+    private static func drawField(_ item: Item, in rect: NSRect, look: Look) {
+        let box = NSRect(x: fieldInset, y: rect.minY, width: rect.width - 2 * fieldInset, height: fieldHeight)
+        let lit = item.isHighlighted && item.isEnabled
+        let shape = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: cornerRadius, yRadius: cornerRadius)
+        (lit ? look.highlight : look.fieldFill ?? look.fill).setFill()
+        shape.fill()
+        look.edge.setStroke()
+        shape.lineWidth = 1
+        shape.stroke()
+        let ink = lit ? look.selected : item.isEnabled ? look.placeholder ?? look.subtle : look.subtle
+        if let glyph = look.fieldGlyph {
+            let size = glyph.size
+            let slot = NSRect(x: box.minX + 1, y: box.minY, width: fieldGlyphSlot, height: box.height)
+            Self.draw(glyph, in: NSRect(x: slot.midX - size.width / 2, y: slot.midY - size.height / 2, width: size.width, height: size.height), tint: ink)
+        }
+        let leading = box.minX + 1 + fieldGlyphSlot
+        var right = box.maxX - 12
+        if let trailing = item.trailing {
+            let hint = NSAttributedString(string: trailing, attributes: [.font: look.hintFont, .foregroundColor: lit ? look.selected : look.subtle])
+            let size = hint.size()
+            hint.draw(at: NSPoint(x: right - size.width, y: box.minY + (box.height - size.height) / 2))
+            right -= size.width + 12
+        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let text = ceil(look.font.ascender - look.font.descender)
+        NSAttributedString(string: item.title, attributes: [.font: look.font, .foregroundColor: ink, .paragraphStyle: paragraph])
+            .draw(with: NSRect(x: leading, y: box.minY + (box.height - text) / 2, width: max(right - leading, 0), height: text + 1),
+                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
     /// Draws one item's row.
     private static func draw(_ item: Item, in rect: NSRect, symbols: Bool, look: Look) {
+        if item.isPerson {
+            drawPerson(item, in: rect, look: look)
+            return
+        }
+        if item.isField {
+            drawField(item, in: rect, look: look)
+            return
+        }
         if item.isInformation {
             drawInformation(item, in: rect, symbols: symbols, look: look)
             return

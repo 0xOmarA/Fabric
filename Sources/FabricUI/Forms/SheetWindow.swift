@@ -28,6 +28,10 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     package var centeredSize: CGSize?
     /// Whether a centered dialog sits as Slack's modals do: centred in the window less the overlay's room, a ring outside it.
     package var usesSlackOverlay = false
+    /// The room a centered dialog keeps clear of the window's edges; nil keeps the usual margin all round.
+    package var centeredInsets: NSEdgeInsets?
+    /// Whether the main window dims under the sheet shown at once; when not, its scrim only takes the clicks.
+    package var dimsWindow = true
     /// The size of a form that takes the place of the previous dialog.
     private var replacementSize: CGSize?
     /// The preceding dialog, kept open for its operation while its replacement is visible.
@@ -96,6 +100,11 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     override package func performClose(_ sender: Any?) {
         guard attachedSheet == nil, canClose() else { return }
         if presentedOver != nil { close() } else { super.performClose(sender) }
+    }
+
+    /// A sheet without a title bar, drawn as Slack's dialog with its own corners, still takes the keyboard.
+    override package var canBecomeKey: Bool {
+        styleMask.contains(.titled) ? super.canBecomeKey : true
     }
 
     /// Dismiss a custom attachment through its parent so its dim and input block are removed.
@@ -233,7 +242,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
             coveredDialog = dialog
             dialog.alphaValue = 0
         } else if let host = (shell as? ShellWindow)?.frameView ?? shell.contentView {
-            let scrim = ModalScrimView()
+            let scrim = ModalScrimView(clear: !dimsWindow)
             scrim.frame = host.bounds
             scrim.autoresizingMask = [.width, .height]
             host.addSubview(scrim, positioned: .above, relativeTo: nil)
@@ -279,7 +288,10 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     /// Centres the sheet across `shell`, its top at the toolbar's foot (a sheet's own top where it has none).
     private func placeOver(_ shell: NSWindow) {
         if let preferred = centeredSize ?? replacementSize {
-            let available = usesSlackOverlay ? slackOverlayRoom(in: root(of: shell).frame) : root(of: shell).frame.insetBy(dx: 16, dy: 16)
+            let edges = centeredInsets ?? NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+            let whole = root(of: shell).frame
+            let available = usesSlackOverlay ? slackOverlayRoom(in: whole) : NSRect(x: whole.minX + edges.left, y: whole.minY + edges.bottom,
+                                   width: whole.width - edges.left - edges.right, height: whole.height - edges.top - edges.bottom)
             let size = CGSize(width: min(preferred.width, available.width), height: min(preferred.height, available.height))
             (contentViewController as? FormSheetController)?.fitWidth(to: size.width)
             let fitted = NSRect(x: (available.midX - size.width / 2).rounded(), y: (available.midY - size.height / 2).rounded(),

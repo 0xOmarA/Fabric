@@ -52,6 +52,9 @@ nonisolated package enum SettingsListCardMetrics {
         self.remove = remove
     }
 
+    /// The widest the content runs.
+    @Environment(\.formMeasure) private var formMeasure
+
     /// Empty and populated states share the same maximum width.
     public var body: some View {
         VStack(spacing: 0) {
@@ -75,7 +78,7 @@ nonisolated package enum SettingsListCardMetrics {
             }
         }
         .padding(rows.isEmpty ? 0 : FormSectionMetrics.ruleHeight)
-        .frame(maxWidth: FormSectionMetrics.measure)
+        .frame(maxWidth: formMeasure)
         .background(rows.isEmpty ? Color.clear : colours.fill)
         .clipShape(RoundedRectangle(cornerRadius: rows.isEmpty ? SettingsListCardMetrics.emptyRadius : radius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)

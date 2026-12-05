@@ -422,7 +422,7 @@ struct WindowHeaderTests {
         #expect(rows.allSatisfy { $0.image != nil } && create.identifier == MenuCard.tiles)
     }
 
-    /// The own avatar's menu: the user's header line, Status… (a member's only: a guest has no Status field), Show When
+    /// The own avatar's menu: the user's header, with no separator under it as Slack's, Status… (a member's only: a guest has no Status field), Show When
     /// I'm Online, View Profile, Settings…, and Sign Out… for a member or Remove Guest Account… for a guest; View Profile
     /// shows the user's own profile.
     @Test(arguments: [TokenAccess.member, .guest])
@@ -443,7 +443,7 @@ struct WindowHeaderTests {
         // Assert
         let leave = access == .guest ? "Remove Guest Account…" : "Sign Out…"
         let status = access == .guest ? [] : ["Status…"]
-        #expect(titles == [AppScene.me.rawValue, "-"] + status + ["Show When I'm Online", "View Profile", "Settings…", "-", leave])
+        #expect(titles == [AppScene.me.rawValue] + status + ["Show When I'm Online", "View Profile", "Settings…", "-", leave])
         #expect(menu.items.first?.isEnabled == false)
         #expect(shown == .profile(AppScene.me))
     }

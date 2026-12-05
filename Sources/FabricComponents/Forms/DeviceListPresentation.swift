@@ -61,13 +61,16 @@ package struct DeviceListFrame<Content: View>: View {
         self.content = content()
     }
 
+    /// The widest the content runs.
+    @Environment(\.formMeasure) private var formMeasure
+
     /// Keeps the entire content stack and its border at the same width.
     package var body: some View {
         let corners = RoundedRectangle(cornerRadius: DeviceListMetrics.cardRadius, style: .continuous)
         VStack(spacing: 0) {
             content
         }
-        .frame(maxWidth: FormSectionMetrics.measure)
+        .frame(maxWidth: formMeasure)
         .background(fill)
         .clipShape(corners)
         .overlay(corners.strokeBorder(border, lineWidth: DeviceListMetrics.edgeWidth).allowsHitTesting(false))

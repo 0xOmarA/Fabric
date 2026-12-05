@@ -11,11 +11,20 @@ nonisolated package enum FormSectionMetrics {
     /// Space between a switch title and its explanation.
     package static let switchHelpGap: CGFloat = 3
     /// From the heading or description to the first row.
-    fileprivate static let rowGap: CGFloat = 12
+    package static let rowGap: CGFloat = 12
     /// Space before and after a divider, or between undivided groups.
     package static let breakGap: CGFloat = 24
     /// The divider's stroke height.
     static let ruleHeight: CGFloat = 1
+}
+
+extension EnvironmentValues {
+    /// The widest a form's sections run; Settings raises it to its own measure.
+    @Entry package var formMeasure: CGFloat = FormSectionMetrics.measure
+    /// From a section's heading or description to its first row; Settings uses Slack's legend margin.
+    @Entry package var formHeadingGap: CGFloat = FormSectionMetrics.rowGap
+    /// The space on each side of a section rule; Settings uses Slack's.
+    @Entry package var formBreakGap: CGFloat = FormSectionMetrics.breakGap
 }
 
 /// A form section places its description and rows below its heading. A section without rows takes no space and
@@ -29,6 +38,10 @@ package struct FormSection<Heading: View, Description: View, Content: View>: Vie
     private let description: Description?
     /// The available rows, in reading order.
     private let content: Content
+    /// The widest the section runs.
+    @Environment(\.formMeasure) private var measure
+    /// The space above the first row.
+    @Environment(\.formHeadingGap) private var headingGap
 
     /// Creates a section, including its rows only when there are choices or information to show.
     package init(
@@ -51,9 +64,9 @@ package struct FormSection<Heading: View, Description: View, Content: View>: Vie
                 VStack(alignment: .leading, spacing: 0) {
                     content
                 }
-                .padding(.top, FormSectionMetrics.rowGap)
+                .padding(.top, headingGap)
             }
-            .frame(maxWidth: FormSectionMetrics.measure, alignment: .leading)
+            .frame(maxWidth: measure, alignment: .leading)
             .accessibilityElement(children: .contain)
         }
     }
@@ -63,6 +76,10 @@ package struct FormSection<Heading: View, Description: View, Content: View>: Vie
 package struct FormSectionBreak: View {
     /// A hairline in its current appearance, or no stroke between groups.
     private let ink: Color?
+    /// The widest the rule runs.
+    @Environment(\.formMeasure) private var measure
+    /// The space on each side of the rule.
+    @Environment(\.formBreakGap) private var gap
 
     /// Creates a divider when `ink` is supplied and a group gap otherwise.
     package init(ink: Color? = nil) {
@@ -73,9 +90,9 @@ package struct FormSectionBreak: View {
     @ViewBuilder package var body: some View {
         if let ink {
             Rectangle().fill(ink).frame(height: FormSectionMetrics.ruleHeight)
-                .padding(.vertical, FormSectionMetrics.breakGap).frame(maxWidth: FormSectionMetrics.measure)
+                .padding(.vertical, gap).frame(maxWidth: measure)
         } else {
-            Color.clear.frame(width: 0, height: FormSectionMetrics.breakGap).accessibilityHidden(true)
+            Color.clear.frame(width: 0, height: gap).accessibilityHidden(true)
         }
     }
 }
