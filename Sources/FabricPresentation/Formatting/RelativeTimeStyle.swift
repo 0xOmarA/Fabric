@@ -85,15 +85,31 @@ nonisolated package struct RelativeTimeStyle: Sendable, KeyedEquatable {
         switch day(of: date, now: now) {
         case .today: return relativeDayName(daysAgo: 0)
         case .yesterday: return relativeDayName(daysAgo: 1)
-        case .thisWeek, .thisYear, .earlier: break
+        case .thisWeek, .thisYear, .earlier: return wordDate(of: date, now: now, month: .abbreviated)
         }
+    }
+
+    /// A DMs row's date, as Slack's DMs page writes it: the time today, the locale's "Yesterday", the weekday within the
+    /// week, then the month in full with Slack's ordinal day ("March 5th", "March 5th, 2025").
+    package func directMessageTime(of date: Date, now: Date) -> String {
+        switch day(of: date, now: now) {
+        case .today: time(of: date)
+        case .yesterday: relativeDayName(daysAgo: 1)
+        case .thisWeek: weekday(of: date)
+        case .thisYear, .earlier: wordDate(of: date, now: now, month: .wide)
+        }
+    }
+
+    /// The date in words with `month` ("Oct 28th", "October 28th, 2025"): English with the Gregorian calendar takes
+    /// Slack's ordinal day; another language or calendar its own month and day.
+    private func wordDate(of date: Date, now: Date, month width: Date.FormatStyle.Symbol.Month) -> String {
         let calendar = formatter.calendar
         let thisYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
         if formatter.locale.language.languageCode == .english, calendar.identifier == .gregorian, let ordinal = ordinal(calendar.component(.day, from: date)) {
-            let month = date.formatted(dateStyle.month(.abbreviated))
+            let month = date.formatted(dateStyle.month(width))
             return thisYear ? "\(month) \(ordinal)" : "\(month) \(ordinal), \(date.formatted(dateStyle.year()))"
         }
-        return thisYear ? date.formatted(dateStyle.month(.abbreviated).day()) : date.formatted(dateStyle.month(.abbreviated).day().year())
+        return thisYear ? date.formatted(dateStyle.month(width).day()) : date.formatted(dateStyle.month(width).day().year())
     }
 
     /// `number` as an ordinal in the style's locale ("28th").

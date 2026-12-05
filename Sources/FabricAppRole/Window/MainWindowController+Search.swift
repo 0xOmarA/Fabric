@@ -670,13 +670,24 @@ extension MainWindowController {
         if let search, search.isOpen {
             header.showsClose = search.presenter.arrangement == .beside
         } else {
-            header.showsClose = activitySourceShown
+            header.showsClose = activitySourceShown || showsDirectMessagesPage
         }
     }
 
-    /// Returns to the feed that opened this conversation.
+    /// Whether a conversation shows on the DMs page, whose header Slack ends with a close button.
+    var showsDirectMessagesPage: Bool {
+        session?.listView.tab == .directMessages && session?.shownRoom != nil
+    }
+
+    /// Returns to the feed that opened this conversation, or closes the DMs page's conversation.
     func closeBesideCard() {
         guard let search, search.isOpen else {
+            if !activitySourceShown, showsDirectMessagesPage {
+                session?.showNoRoom()
+                session?.list.select(nil)
+                followBesideClose()
+                return
+            }
             _ = returnFromActivityDetail()
             return
         }

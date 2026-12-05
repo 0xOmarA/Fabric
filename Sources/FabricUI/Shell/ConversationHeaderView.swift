@@ -208,7 +208,7 @@ nonisolated package enum TabGlyph: Sendable, Hashable {
 /// The conversation header (DESIGN.md C35) as Slack's channel header draws it: the card's 88 pt header, a 50 pt title
 /// row and a 37 pt tab row whose last point is the 1 pt `hairline`.
 ///
-/// The title row holds, from the leading edge, the star (rooms only) as a bare 28 pt button, the kind (a room's "#" in
+/// The title row holds, from the leading edge, the star as a bare 28 pt button, the kind (a room's "#" in
 /// the title's face or Slack's filled 13 x 15 pt padlock 5 pt before the name's ink, a person's 24 pt avatar with
 /// presence 6 pt before it, as owner/01), the name in 18 pt Black, Slack's 6.5 x 4 pt chevron 6 pt after the name's ink, the
 /// badge slot, and a room's topic on one line in 13 pt `headerSecondary` 12 pt after them on the
@@ -278,8 +278,8 @@ package final class ConversationHeaderView: NSView {
     package static let tabCentreAboveHairline: CGFloat = 18
     /// The selected tab's underline: 2 pt, drawn over the hairline so their bottom edges meet, as Slack's.
     package static let underlineHeight = FabricMetric[.tabUnderline]
-    /// A person's avatar to the name's ink (owner/01 5.8 pt, channel-header/008 7 pt).
-    package static let avatarToName: CGFloat = 6
+    /// A person's avatar to the name's ink, as Slack's DM header.
+    package static let avatarToName: CGFloat = 8.5
     /// The name's ink to the chevron's (owner/01).
     package static let nameToChevron: CGFloat = 6
     /// The narrowest topic worth showing; a narrower room leaves it out.
@@ -340,7 +340,7 @@ package final class ConversationHeaderView: NSView {
         }
     }
     /// Space for the close control beyond the conversation actions.
-    package var trailingReserve: CGFloat { showsClose ? Self.buttonSide + FabricMetric[.space8] : 0 }
+    package var trailingReserve: CGFloat { showsClose ? Self.buttonSide + FabricMetric[.space4] : 0 }
     /// The tabs beyond Messages the window can show content for: a tab whose content is not connected is not shown, so
     /// no tab only changes its highlight (the window gives the set; every tab by default).
     package var servedTabs = Set(HeaderTab.allCases) {
@@ -386,6 +386,9 @@ package final class ConversationHeaderView: NSView {
             readSelection()
         }
     }
+    /// The gap from the star's button to a person's picture, as Slack's DM header.
+    private static let starToAvatar: CGFloat = 7
+
     /// The star button: a bare glyph, as Slack's.
     package let star = IconButton(image: nil, label: "")
     /// A room's kind glyph: `lock` for a room people must be invited to.
@@ -967,11 +970,12 @@ package final class ConversationHeaderView: NSView {
         var x = FabricMetric[.headerLeading]
         let isPerson: Bool
         if case .person = content.kind { isPerson = true } else { isPerson = false }
-        star.isHidden = content.star == .absent || isPerson
-        // A held place lays the star out without drawing it, so the kind and the name stand where they will.
-        if !isPerson, !star.isHidden || content.held.star {
+        star.isHidden = content.star == .absent
+        // A held place lays the star out without drawing it, so the kind and the name stand where they will. Slack's DM
+        // header leads with the star too, before the person's picture.
+        if !star.isHidden || content.held.star {
             star.frame = CGRect(x: x, y: centre - side / 2, width: side, height: side)
-            x = star.frame.maxX + FabricMetric[.headerKindGap]
+            x = star.frame.maxX + (isPerson ? Self.starToAvatar : FabricMetric[.headerKindGap])
         } else if isPerson {
             x += 2
         }
@@ -1005,8 +1009,10 @@ package final class ConversationHeaderView: NSView {
         let titleStart = kindView.frame.minX
         x = kindView.frame.maxX + nameGap
         let offersDetails = content.details == .offered
+        // Slack's DM header names its person with no chevron; the name still opens the details.
+        let showsChevron = offersDetails && !isPerson
         name.sizeToFit()
-        let chevronRoom = offersDetails ? Self.nameToChevron + chevronInk.width : 0
+        let chevronRoom = showsChevron ? Self.nameToChevron + chevronInk.width : 0
         // The name keeps its whole width or the floor before the trailing controls do (A148): each level drops one
         // more control that has another place, the first level that leaves the name its room is the one drawn.
         let wanted = min(name.frame.width, ConversationHeaderChrome.nameFloor)
@@ -1030,7 +1036,7 @@ package final class ConversationHeaderView: NSView {
         let nameWidth = min(name.frame.width, max(nameRoom, 0))
         name.frame = CGRect(x: x, y: (centre - name.frame.height / 2).rounded(), width: nameWidth, height: name.frame.height)
         let nameInkEnd = nameInkEnd()
-        chevron.isHidden = !offersDetails
+        chevron.isHidden = !showsChevron
         if let image = chevron.image {
             // The ink's left edge `nameToChevron` after the name's ink (on a pixel), its middle 1 pt under the title row's.
             let inkTop = image.size.height - chevronInk.maxY
@@ -1038,7 +1044,7 @@ package final class ConversationHeaderView: NSView {
                 x: ((nameInkEnd + Self.nameToChevron - chevronInk.minX) * 2).rounded() / 2, y: (centre + 0.75 - chevronInk.height / 2 - inkTop).rounded(),
                 width: image.size.width, height: image.size.height)
         }
-        x = offersDetails ? chevron.frame.minX + chevronInk.maxX : nameInkEnd
+        x = showsChevron ? chevron.frame.minX + chevronInk.maxX : nameInkEnd
         titleButton.isHidden = !offersDetails
         readTitle(asHeading: !offersDetails)
         titleButton.frame = CGRect(x: titleStart - 4, y: centre - 15, width: x - titleStart + 8, height: 30)

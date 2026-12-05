@@ -11,6 +11,7 @@ package import FabricStore
 ///   no picture of its own whose members other than the account are exactly one person, joined, invited or left. It is
 ///   drawn as that person, by their user ID, also after they left.
 /// - A conversation marked direct with two or more other current members is a group: its first member by user ID leads.
+/// - A conversation marked direct that only ever held the account is the account's own, drawn as the account.
 /// - A conversation marked direct whose other person is not known yet (no member read, no server summary naming one)
 ///   is drawn as a person not known yet, never as a colour from the room's ID that changes a moment later.
 /// - Anything else is drawn as a room.
@@ -61,8 +62,9 @@ package enum ConversationFaces {
         switch (direct, people) {
         case (_, .one(let user)): return .person(user)
         case (true, .several(let lead, let count)): return .group(lead: lead, others: count)
+        case (true, .alone): return .person(own)
         case (true, .none): return .personNotKnown
-        case (false, .several), (false, .none): return .room
+        case (false, .several), (false, .none), (false, .alone): return .room
         }
     }
 
@@ -70,6 +72,8 @@ package enum ConversationFaces {
     private enum OtherPeople: Equatable {
         /// Nobody known.
         case none
+        /// Nobody besides the account, ever: the account's own conversation.
+        case alone
         /// Exactly one person.
         case one(UserId)
         /// Two or more current members, the first by user ID leading.
@@ -87,6 +91,9 @@ package enum ConversationFaces {
         let current = Set(others.filter { $0.membership == .join || $0.membership == .invite }.map(\.user))
         let former = Set(others.filter { $0.membership == .leave || $0.membership == .ban }.map(\.user))
         guard case .partial = set.completeness, let hint = try summary(of: room, in: store), let joined = hint.joined else {
+            if case .complete = set.completeness, others.isEmpty, set.members.contains(where: { $0.user == own && $0.membership == .join }) {
+                return .alone
+            }
             return people(current: current, former: former)
         }
         // The server's counts include the account while it is joined or invited; never fewer than the index shows.
@@ -94,6 +101,9 @@ package enum ConversationFaces {
         let heroes = hint.heroes.subtracting([own])
         switch counted {
         case 0:
+            if former.isEmpty, heroes.isEmpty, joined == 1, (hint.invited ?? 0) == 0 {
+                return .alone
+            }
             return people(current: [], former: former.isEmpty ? heroes : former)
         case 1:
             return people(current: current.isEmpty ? heroes : current, former: [])

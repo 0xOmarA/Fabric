@@ -18,9 +18,10 @@ nonisolated package enum SidebarFindFieldMetrics {
     package static let sideInset: CGFloat = 8
     /// The gap between the box and the list.
     package static let below: CGFloat = 4
-    /// The room Home's list keeps above its first row (Slack's 6 pt before its first sidebar item); the DMs view's list
-    /// starts at the gap's foot.
+    /// The room Home's list keeps above its first row (Slack's 6 pt before its first sidebar item).
     package static let listLead: CGFloat = 6
+    /// The room the DMs page's list keeps above its first row, Slack's top anchor.
+    package static let directMessagesLead: CGFloat = 1
     /// The find glyph's square.
     package static let glyphSide: CGFloat = 16
     /// The clear button's square.
@@ -34,7 +35,7 @@ nonisolated package enum SidebarFindFieldMetrics {
 
     /// The band the field takes under the list header: the box, the gap under it, and in Home the list's own lead.
     package static func band(_ variant: SidebarFindField.Variant) -> CGFloat {
-        height + below + (variant == .conversations ? listLead : 0)
+        height + below + (variant == .conversations ? listLead : directMessagesLead)
     }
 
     /// The visible box inside a view that reaches `outset` past it on every side.

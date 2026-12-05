@@ -806,6 +806,10 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         suffix.isHidden = suffix.stringValue.isEmpty
         suffix.font = FabricFont.font(.listRowSuffix, list: listSize)
         suffix.textColor = meta
+        if density == .standard, item.ownConversation {
+            suffix.font = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
+            suffix.textColor = name.textColor
+        }
         time.stringValue = density == .standard ? timeText : ""
         time.isHidden = time.stringValue.isEmpty
         // Slack's list bolds an unread conversation's time with its name; its dark list keeps the time's own ink.
@@ -833,13 +837,17 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         avatar.surface = GroupGlyphView.surface(on: ink)
         countTile?.sidebarPalette = sidebarPalette
         countTile?.row = ink
-        // The open conversation shows its draft in its composer; its row draws no pencil (C-241).
-        trailing = TrailingMark.marks(of: item, invitationDecline: invitationDeclineStatus, draft: hasDraft && row == .unselected)
+        // The open Home conversation shows its draft in its composer; its row draws no pencil (C-241).
+        // Slack's DMs page keeps the open conversation's pencil after its time.
+        trailing = TrailingMark.marks(of: item, invitationDecline: invitationDeclineStatus, draft: hasDraft && (row == .unselected || density == .standard))
         trailingViews.forEach { $0.removeFromSuperview() }
         trailingViews = trailing.map { mark in
             let view = DecorativeImageView()
             let side = FabricMetric.listValue(.listTrailingGlyph, listSize)
-            view.image = mark == .draft ? Self.draftMark(side: side) : FabricSymbol.image(SymbolUse(mark.symbol, side))
+            // Slack's DMs page draws its pencil on its own square, larger than the sidebar's.
+            view.image = mark == .draft
+                ? (density == .standard ? SlackComposerGlyph.draftPencil.image(side: StandardRowGeometry.draftSide) : Self.draftMark(side: side))
+                : FabricSymbol.image(SymbolUse(mark.symbol, side))
             view.contentTintColor = sidebarPalette.color(Self.markRole(mark, row: ink), in: appearance)
             addSubview(view)
             return view
@@ -1013,6 +1021,12 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// No separators between rows.
     package override func drawSeparator(in dirtyRect: NSRect) {}
 
+    /// The width of a space in `font`, which parts the name from the own conversation's "(you)" as in Slack's text.
+    static func spaceWidth(of font: NSFont?) -> CGFloat {
+        guard let font else { return 0 }
+        return (" " as NSString).size(withAttributes: [.font: font]).width
+    }
+
     /// The pills' radius: 2.4's `listPillRadius` (6) on compact rows; square on standard rows, whose fills span the row
     /// as Slack's list with previews (C34).
     static func pillRadius(_ density: RoomListDensity) -> CGFloat {
@@ -1144,14 +1158,13 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         name.sizeToFit()
         suffix.sizeToFit()
         time.sizeToFit()
-        let font = preview.font ?? FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
-        let firstWidth = StandardRowGeometry.previewWidth(rowWidth: bounds.width, trailingInset: trailingInset)
-        var lines = PreviewLines.split(previewText, font: font, firstWidth: firstWidth)
+        let flat = previewText.split(whereSeparator: \.isNewline).joined(separator: " ")
+        let lines: (first: String, second: String?) = (flat, nil)
         let lineHeight = name.frame.height
         let nameCentre = lines.first.isEmpty ? StandardRowGeometry.avatarTop + side / 2 : StandardRowGeometry.nameCentre
         let nameTop = (nameCentre - lineHeight / 2).rounded()
         let slotStart = layoutTrailing(centreY: nameCentre, nameStart: labelX)
-        let timeEnd = slotStart < edge ? slotStart - FabricMetric[.space2] : edge + SidebarRowMetrics.labelPadding
+        let timeEnd = slotStart < edge ? slotStart + SidebarRowMetrics.labelPadding : edge + SidebarRowMetrics.labelPadding
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
         // The count and the glyphs keep their place, as Slack's; the time keeps its place while the name keeps its whole
         // text or `standardNameFloor`. Below that a room's time steps aside, and a direct message's date moves to the
@@ -1164,41 +1177,36 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let dateEnd = dateOnPreview ? edge + SidebarRowMetrics.labelPadding : timeEnd
         let dateWidth = min(time.frame.width, max(dateEnd - labelX, 0))
         let previewCentre = StandardRowGeometry.previewTop + StandardRowGeometry.previewLineHeight / 2
-        let dateY = ((dateOnPreview ? previewCentre : nameCentre) - time.frame.height / 2).rounded()
+        let dateY = dateOnPreview ? (previewCentre - time.frame.height / 2).rounded() : nameTop
         place(time, NSRect(x: dateEnd - dateWidth, y: dateY, width: dateWidth, height: time.frame.height))
-        // The first preview line ends before the moved date; the second keeps the whole width. A narrower break that
-        // would need another line than the row was measured for keeps the measured break and ends in an ellipsis.
+        // Slack's preview is one line ending in an ellipsis, short of a date that moved onto it.
         var firstLineEnd = edge + SidebarRowMetrics.labelPadding
-        preview.lineBreakMode = .byClipping
         if dateOnPreview {
             firstLineEnd = time.frame.minX - FabricMetric[.space6] + 2 * SidebarRowMetrics.labelPadding
-            let narrowed = PreviewLines.split(previewText, font: font, firstWidth: min(firstWidth, firstLineEnd - labelX - SidebarRowMetrics.labelHorizontalInsets))
-            if (narrowed.second == nil) == (lines.second == nil) {
-                lines = narrowed
-            } else {
-                preview.lineBreakMode = .byTruncatingTail
-            }
         }
+        preview.lineBreakMode = .byTruncatingTail
         let nameEnd = time.isHidden || dateOnPreview ? timeEnd : time.frame.minX - FabricMetric[.space6]
         let nameWidth = min(name.frame.width, max(nameEnd - labelX - suffixWidth, 0))
         toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: nameWidth < name.frame.width ? roomTitle : nil)
         place(name, NSRect(x: labelX, y: nameTop, width: nameWidth, height: lineHeight))
-        let suffixY = name.frame.maxY - suffix.frame.height - SidebarRowMetrics.suffixBaselineAdjustment
-        place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: suffixY), size: suffix.frame.size))
+        let ownSuffix = item?.ownConversation == true
+        let suffixY = ownSuffix ? name.frame.minY : name.frame.maxY - suffix.frame.height - SidebarRowMetrics.suffixBaselineAdjustment
+        let suffixGap = ownSuffix ? Self.spaceWidth(of: name.font) - 2 * SidebarRowMetrics.labelPadding : FabricMetric[.listSuffixGap]
+        place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + suffixGap, y: suffixY), size: suffix.frame.size))
         preview.stringValue = lines.first
         previewTail.stringValue = lines.second ?? ""
         preview.isHidden = lines.first.isEmpty
         previewTail.isHidden = lines.second == nil
         let width = max(edge + SidebarRowMetrics.labelPadding - labelX, 0)
         let pitch = StandardRowGeometry.previewLineHeight
-        place(preview, NSRect(x: labelX, y: StandardRowGeometry.previewTop, width: max(min(width, firstLineEnd - labelX), 0), height: pitch))
+        // The field draws its text from its top, so it sits centred on the preview's line as Slack's text does.
+        let previewY = StandardRowGeometry.previewTop + ((pitch - lineHeight) / 2)
+        place(preview, NSRect(x: labelX, y: previewY, width: max(min(width, firstLineEnd - labelX), 0), height: lineHeight))
         place(previewTail, NSRect(x: labelX, y: StandardRowGeometry.previewTop + pitch, width: width, height: pitch))
-        // Slack's actions bar lies over the trailing end of the hovered row and takes its time away; the name keeps the
-        // width it had beside the time, so nothing moves under the pointer.
+        // Slack's actions bar lies over the trailing end of the hovered row, over its time, so nothing moves under the pointer.
         if let actionsBar, !actionsBar.isHidden {
             let box = RowActionsBarMetrics.box(buttons: actionsBar.buttons.count, inRow: bounds)
             place(actionsBar, RowActionsBarMetrics.frame(around: box))
-            time.isHidden = true
         }
     }
 

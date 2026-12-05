@@ -8,13 +8,13 @@ import FabricUI
 import Testing
 
 /// Slack's actions bar over a hovered row of its DMs list (C34), as the reference Slack shows it (2026-12-05): More
-/// actions in a box 8 pt under the row's top and 12 pt in from its trailing edge, over the time, which goes while the
+/// actions in a box 8 pt under the row's top and 12 pt in from its trailing edge, over the time, which stays under it while the
 /// bar shows; the button opens the row's menu under the bar, and the bar stays while the menu shows.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RowActionsTests {
     /// A row of the list with previews that offers the bar shows it only under the pointer: More actions in Slack's
-    /// box, named for VoiceOver and its tooltip, the time gone and the name where it was. A click on the button reaches
+    /// box, named for VoiceOver and its tooltip, with the time still under it. A click on the button reaches
     /// the button, which the list lets take it, and the host hears it; one on the box beside it reaches the bar, which
     /// keeps it from the row. While its menu holds the bar it stays when the pointer leaves, and goes with the menu. A
     /// compact row never shows it.
@@ -65,7 +65,7 @@ struct RowActionsTests {
         #expect(hovered?.box == NSRect(x: 265, y: 8, width: 40, height: 40))
         #expect(hovered?.buttons.count == 1 && button == NSRect(x: 269, y: 12, width: 32, height: 32), "\(button)")
         #expect(more.toolTip == L10n.sidebarRowMoreActions() && more.accessibilityLabel() == L10n.sidebarRowMoreActions())
-        #expect(!parts.contains("time") && row.partFrames.name == restingName)
+        #expect(parts.contains("time") && row.partFrames.name == restingName)
         #expect(hit === more)
         #expect(onPadding !== row && onPadding?.identifier == RoomListRowView.actionsIdentifier)
         #expect(RoomListTableView(identifier: "test").validateProposedFirstResponder(more, for: press))

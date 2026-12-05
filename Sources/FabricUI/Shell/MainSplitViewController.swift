@@ -58,6 +58,12 @@ package final class MainSplitViewController: NSSplitViewController {
     private var activityDetail: Bool?
     private var previousListCollapse: ListPaneCollapse?
     private var previousListWidth: CGFloat = 0
+    /// Whether the list pane holds the DMs page, which opens wider than Home's sidebar (`directMessagesShare`).
+    package private(set) var directMessagesLayout = false
+    /// Whether the DMs page's pane keeps its share of the window: until the person drags its divider there.
+    private var directMessagesFollowsWindow = true
+    /// The Home sidebar's width and whether it followed the window, kept while the DMs page shows.
+    private var homeListWidth: (width: CGFloat, follows: Bool)?
     /// Whether the list pane keeps Slack's share of the window (`listWidth(forWindowWidth:)`) as the window resizes, as
     /// Slack's sidebar does: until the person sets its width, by dragging its divider or moving it from the keyboard.
     package private(set) var listFollowsWindow = true
@@ -203,6 +209,12 @@ package final class MainSplitViewController: NSSplitViewController {
             if activityDetail == true {
                 return min(max(proposedPosition, listItem.minimumThickness), listItem.maximumThickness)
             }
+            if directMessagesLayout {
+                if (splitView as? RightCardPlacement.ClearSplitView)?.isTrackingDivider == true {
+                    directMessagesFollowsWindow = false
+                }
+                return min(max(proposedPosition, Self.listMinimum), listItem.maximumThickness)
+            }
             if (splitView as? RightCardPlacement.ClearSplitView)?.isTrackingDivider == true {
                 listFollowsWindow = false
             }
@@ -298,12 +310,42 @@ package final class MainSplitViewController: NSSplitViewController {
         return constrainedListWidth(FabricMetric[.listPaneRim] + (beside * listShare).rounded())
     }
 
+    /// The share of the width beside the rail and the gutter that the DMs page's pane opens at, wider than Home's.
+    package static let directMessagesShare: CGFloat = 0.38
+
+    /// The DMs page's pane width in a window `windowWidth` wide: its rim and `directMessagesShare` of the width beside the
+    /// tab rail and the trailing gutter, leaving the conversation its minimum.
+    package static func directMessagesWidth(forWindowWidth windowWidth: CGFloat) -> CGFloat {
+        let beside = windowWidth - FabricMetric[.railWidth] - FabricMetric[.cardGutter]
+        let width = FabricMetric[.listPaneRim] + (beside * directMessagesShare).rounded()
+        return max(min(width, beside - contentMinimum), listMinimum)
+    }
+
+    /// Shows the DMs page's wider pane, or gives the list pane back to Home's sidebar at the width it had.
+    package func showDirectMessagesLayout(_ shown: Bool) {
+        guard shown != directMessagesLayout else { return }
+        directMessagesLayout = shown
+        if shown {
+            homeListWidth = (listItem.viewController.view.frame.width, listFollowsWindow)
+            listItem.maximumThickness = max(Self.listMaximum, windowWidth - FabricMetric[.railWidth] - Self.contentMinimum)
+            directMessagesFollowsWindow = true
+            fitListToWindow()
+            return
+        }
+        listItem.maximumThickness = Self.listMaximum
+        if let home = homeListWidth, !listItem.isCollapsed, !home.follows, home.width >= Self.listMinimum {
+            splitView.setPosition(Self.constrainedListWidth(home.width), ofDividerAt: 0)
+        }
+        homeListWidth = nil
+        fitListToWindow()
+    }
+
     /// The sidebar's width from a keyboard step, clamped to the split view's usable divider range.
     private func keyboardListWidth(by direction: Int) -> CGFloat? {
         guard !listItem.isCollapsed else { return nil }
         let width = listItem.viewController.view.frame.width
         let minimum = max(Self.listMinimum, splitView.minPossiblePositionOfDivider(at: 0))
-        let maximum = min(Self.listMaximum, splitView.maxPossiblePositionOfDivider(at: 0))
+        let maximum = min(listItem.maximumThickness, splitView.maxPossiblePositionOfDivider(at: 0))
         guard width > 0, maximum >= minimum else { return nil }
         return min(max(width + CGFloat(direction * 12), minimum), maximum)
     }
@@ -317,7 +359,7 @@ package final class MainSplitViewController: NSSplitViewController {
     /// Moves the same split divider a pointer drag uses.
     package func resizeList(by direction: Int) {
         guard let width = keyboardListWidth(by: direction), canResizeList(by: direction) else { return }
-        listFollowsWindow = false
+        if directMessagesLayout { directMessagesFollowsWindow = false } else { listFollowsWindow = false }
         splitView.setPosition(width, ofDividerAt: 0)
         layoutChanged()
     }
@@ -325,10 +367,14 @@ package final class MainSplitViewController: NSSplitViewController {
     /// Gives the shown list pane Slack's share of the window (`listWidth(forWindowWidth:)`) while it follows the window:
     /// the shell calls it after the split view's width changes, and the pane calls it as it comes back.
     package func fitListToWindow() {
-        guard listFollowsWindow, !exchangingRightCard, activityDetail == nil, !listItem.isCollapsed, windowWidth > 0 else {
+        let follows = directMessagesLayout ? directMessagesFollowsWindow : listFollowsWindow
+        guard follows, !exchangingRightCard, activityDetail == nil, !listItem.isCollapsed, windowWidth > 0 else {
             return
         }
-        let width = Self.listWidth(forWindowWidth: windowWidth)
+        if directMessagesLayout {
+            listItem.maximumThickness = max(Self.listMaximum, windowWidth - FabricMetric[.railWidth] - Self.contentMinimum)
+        }
+        let width = directMessagesLayout ? Self.directMessagesWidth(forWindowWidth: windowWidth) : Self.listWidth(forWindowWidth: windowWidth)
         splitView.layoutSubtreeIfNeeded()
         guard abs(listItem.viewController.view.frame.width - width) >= 0.5 else {
             return

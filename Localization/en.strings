@@ -2693,6 +2693,9 @@
 /* The words after the person's own name on their People card, as Slack's. */
 "directoriesPageYou" = "(you)";
 
+/* The words after the person's own name on their own conversation in the DMs list, as Slack's. */
+"listRowYou" = "(you)";
+
 /* The words after a room's name while the pointer is on its row, Slack's "View channel". */
 "directoriesPageViewRoom" = "View room";
 

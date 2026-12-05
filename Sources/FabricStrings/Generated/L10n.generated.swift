@@ -2560,6 +2560,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The words after the person's own name on their People card, as Slack's.
     case directoriesPageYou
 
+    /// The words after the person's own name on their own conversation in the DMs list, as Slack's.
+    case listRowYou
+
     /// The words after a room's name while the pointer is on its row, Slack's "View channel".
     case directoriesPageViewRoom
 
@@ -12642,6 +12645,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Create Room"),
             ])
         case .directoriesPageYou:
+            return L10nTemplate(segments: [
+                .literal("(you)"),
+            ])
+        case .listRowYou:
             return L10nTemplate(segments: [
                 .literal("(you)"),
             ])
@@ -29542,6 +29549,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func directoriesPageYou(resolver: L10nResolver = .main) -> String {
         resolver.render(.directoriesPageYou, arguments: [])
+    }
+
+    /// The words after the person's own name on their own conversation in the DMs list, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listRowYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listRowYou, arguments: [])
     }
 
     /// The words after a room's name while the pointer is on its row, Slack's "View channel".

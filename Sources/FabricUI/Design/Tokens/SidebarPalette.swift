@@ -48,6 +48,9 @@ nonisolated package enum SidebarPalette: Sendable, Equatable {
 
     /// Resolves the same sidebar role for the pane, headers, rows and marks in the chosen destination.
     package func color(_ role: ThemeColourRole, in appearance: DesignAppearance) -> NSColor {
+        if case .directMessages = self, appearance.isDark, !appearance.isHighContrast, let ink = Self.darkDirectMessagesInk(role) {
+            return ink
+        }
         guard case .directMessages = painting(in: appearance), let ink = Self.directMessagesInk(role) else {
             return FabricColor.resolved(role, in: appearance).color
         }
@@ -66,6 +69,16 @@ nonisolated package enum SidebarPalette: Sendable, Equatable {
         let name = "directMessages." + role.rawValue + (own == .increased ? "@increasedContrast" : "")
         return NSColor(name: NSColor.Name(name)) { native in
             palette.color(role, in: palette.appearance(native, contrast: contrast))
+        }
+    }
+
+    /// Slack's dark DMs page draws its secondary words, its off switch and its row rules in translucent inks over the
+    /// sidebar's wash; nil for a role that keeps the workspace's colour.
+    private static func darkDirectMessagesInk(_ role: ThemeColourRole) -> NSColor? {
+        switch role {
+        case .listMeta, .listText: NSColor(srgbRed: 227 / 255, green: 206 / 255, blue: 235 / 255, alpha: 0.8)
+        case .listRule: NSColor(srgbRed: 239 / 255, green: 225 / 255, blue: 245 / 255, alpha: 0.22)
+        default: nil
         }
     }
 

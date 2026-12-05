@@ -1014,8 +1014,11 @@ package final class AccountSession {
             }
         } else if listView.tab == .directMessages {
             if list.displayed.contains(where: { $0.id == shownRoom }) { return }
+            // Slack's DMs page opens the last DM read there, else the most recent one.
             if let room = lastDirectRoom, list.displayed.contains(where: { $0.id == room }) {
                 open(room, origin: .selection)
+            } else if let recent = list.displayed.first?.id {
+                open(recent, origin: .selection)
             } else if shownRoom != nil {
                 showNoRoom()
             }

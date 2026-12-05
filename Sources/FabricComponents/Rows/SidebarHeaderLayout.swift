@@ -3,15 +3,15 @@ package import AppKit
 /// C32's compact title, optional space topic and native list header controls.
 package enum SidebarHeaderLayout {
     /// The measured Unread switch on the DM title line.
-    nonisolated package static let switchSize = CGSize(width: 27, height: 17)
+    nonisolated package static let switchSize = CGSize(width: 28, height: 18)
     /// The switch's single circular mark.
-    nonisolated package static let switchKnob: CGFloat = 11
+    nonisolated package static let switchKnob: CGFloat = 12
     /// Between glyph controls, as Slack's sidebar header buttons.
     private nonisolated static let buttonGap: CGFloat = 6
     /// Between the DMs switch and the closest glyph control.
-    private nonisolated static let switchToButton: CGFloat = 12
+    private nonisolated static let switchToButton: CGFloat = 10
     /// Between Unread and its switch.
-    private nonisolated static let captionGap: CGFloat = 7
+    private nonisolated static let captionGap: CGFloat = 8
     /// The native label's leading padding.
     private nonisolated static let labelPadding: CGFloat = 2
     /// Between the end of the name's cell and the chevron, as Slack's caret follows its workspace name.
@@ -204,6 +204,12 @@ package enum SidebarHeaderLayout {
         if isOn {
             track.setFill()
             fillFocusMask(in: bounds, radius: bounds.height / 2)
+            // Slack rings the on track in the knob's colour.
+            onKnob.setStroke()
+            let inside = bounds.insetBy(dx: 0.5, dy: 0.5)
+            let ring = NSBezierPath(roundedRect: inside, xRadius: inside.height / 2, yRadius: inside.height / 2)
+            ring.lineWidth = 1
+            ring.stroke()
             onKnob.setFill()
         } else {
             off.setStroke()

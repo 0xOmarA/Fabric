@@ -140,9 +140,13 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 people = try Self.people(of: face, in: row.room, own: own.user, facts: facts, snapshot: snapshot)
                 // A person from another server named like someone the account shares a conversation with: their server,
                 // dimmed after the name (`PersonAsides.lookAlike`).
-                if let peer = people.peer {
+                if let peer = people.peer, peer != own.user {
                     peerAside = try PersonAsides.lookAlike(of: peer, in: row.room, own: own.user, snapshot: snapshot)?.server
                 }
+            }
+            var ownName: UserText?
+            if face == .person(own.user) {
+                ownName = try OwnConversation.name(of: own.user, in: row.room, snapshot: snapshot)
             }
             var outgoingWait: OutgoingListWait?
             if case .summarised(let record) = summary, case .outgoing(let transaction) = record.latest {
@@ -154,7 +158,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
                     personAvatar: people.avatar, directOthers: people.others, peerAside: peerAside, face: face,
                     directMessageDate: dates[row.room],
-                    outgoingWait: outgoingWait, stack: people.stack))
+                    outgoingWait: outgoingWait, stack: people.stack, ownName: ownName))
         }
         return RoomListPage(entries: entries, continuation: page.continuation,
                             scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot), accountTags: tags)
@@ -328,7 +332,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         switch entry.summary {
         case .summarised(let summary):
             return RoomListItem(
-                id: row.room, section: row.section, title: RoomTitle(summary.displayName, locale: locale),
+                id: row.room, section: row.section,
+                title: entry.ownName.map(RoomTitle.plain) ?? DirectGroupTitle.title(summary.displayName, locale: locale, direct: entry.directMessageDate != nil),
                 avatar: summary.avatar.map(RoomAvatar.media) ?? .none,
                 preview: entry.standing == .knocked ? .requestSent : preview(of: summary, latest: entry.latest, inviter: entry.inviter, wait: entry.outgoingWait),
                 badge: RoomBadge(row.unread),
@@ -338,7 +343,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 otherMembers: otherMembers(named: summary.displayName) ?? (entry.groupLead != nil ? entry.directOthers : nil), directPeer: entry.directPeer,
                 groupLead: entry.groupLead, personAvatar: entry.personAvatar, face: entry.face,
                 favourite: summary.tags.contains(.favourite), lowPriority: summary.tags.contains(.lowPriority), stack: entry.stack,
-                peerAside: entry.peerAside)
+                peerAside: entry.peerAside, ownConversation: entry.ownName != nil)
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil
@@ -576,6 +581,8 @@ nonisolated package struct RoomListEntry: Sendable {
     package var outgoingWait: OutgoingListWait? = nil
     /// A group direct conversation's two stacked members (C-142).
     package var stack: [StackMember] = []
+    /// The account's name when the row is the account's own conversation, which it is named by; nil for any other room.
+    package var ownName: UserText? = nil
 }
 
 /// The people a direct conversation's row draws: its one other person, or a group's first other member, with that

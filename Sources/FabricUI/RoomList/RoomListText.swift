@@ -158,7 +158,7 @@ nonisolated package enum RoomListText {
     /// row.
     package static func suffix(of item: RoomListItem) -> String? {
         switch item.standing {
-        case .member: item.peerAside?.rawValue
+        case .member: item.ownConversation ? L10n.listRowYou() : item.peerAside?.rawValue
         case .knocked: L10n.listRowRequestSent()
         case .held(.removed): L10n.listRowRemoved()
         case .held(.banned): L10n.listRowBanned()
@@ -175,9 +175,8 @@ nonisolated package enum RoomListText {
         return inviter.user.rawValue
     }
 
-    /// A standard row's time, as Slack's list with previews writes it (sidebar/009): the time today ("5:41 PM"),
-    /// "Yesterday", the weekday within six days ("Tuesday"), then the month and day ("Apr 24"), with the year before this
-    /// one ("Apr 24, 2025"), in the locale's own order; empty for a room never bumped. Never a numeric date.
+    /// A row's time: a DMs row's as Slack's DMs page writes it (`directMessageTime`), another's the time today, "Yesterday",
+    /// the weekday within six days, then the month and day ("Apr 24", "Apr 24, 2025"); empty for a room never bumped.
     package static func time(of item: RoomListItem, style: RelativeTimeStyle, now: Date) -> String {
         let timestamp: Int64
         if let direct = item.directMessageDate {
@@ -188,10 +187,12 @@ nonisolated package enum RoomListText {
             timestamp = item.activity
         }
         let date = TimeFormatter.date(of: WireNumber.pinnedInstant(timestamp))
+        if item.directMessageDate != nil {
+            return style.directMessageTime(of: date, now: now)
+        }
         let formatter = style.formatter
         let format = Date.FormatStyle(locale: formatter.locale, calendar: formatter.calendar, timeZone: formatter.calendar.timeZone)
         switch style.day(of: date, now: now) {
-        case .yesterday where item.directMessageDate != nil: return date.formatted(format.weekday(.wide))
         case .today, .yesterday, .thisWeek: return style.listTime(of: date, now: now)
         case .thisYear: return date.formatted(format.month(.abbreviated).day())
         case .earlier: return date.formatted(format.month(.abbreviated).day().year())

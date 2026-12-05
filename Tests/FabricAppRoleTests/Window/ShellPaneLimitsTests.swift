@@ -183,6 +183,36 @@ struct ShellPaneLimitsTests {
         #expect(minimum <= 756)
     }
 
+    /// The DMs page widens the list pane to its share of the window and follows the window; leaving it gives Home back the
+    /// width it was resized to.
+    @Test func directMessagesPageWidensTheListAndGivesHomeItsWidthBack() throws {
+        // Arrange
+        let (scene, controller, window) = try Self.window(width: 1440)
+        defer { withExtendedLifetime(scene) {} }
+        let split = controller.split
+        let list = { split.listItem.viewController.view.frame.width }
+        split.resizeList(by: -1)
+        window.layoutIfNeeded()
+        let home = list()
+
+        // Act
+        split.showDirectMessagesLayout(true)
+        window.layoutIfNeeded()
+        let wide = (list(), MainSplitViewController.directMessagesWidth(forWindowWidth: split.windowWidth))
+        window.setContentSize(NSSize(width: 1300, height: 900))
+        window.layoutIfNeeded()
+        let followed = (list(), MainSplitViewController.directMessagesWidth(forWindowWidth: split.windowWidth))
+        split.showDirectMessagesLayout(false)
+        window.layoutIfNeeded()
+
+        // Assert
+        #expect(wide.0 == wide.1)
+        #expect(wide.0 > home)
+        #expect(followed.0 == followed.1)
+        #expect(followed.0 < wide.0)
+        #expect(list() == home)
+    }
+
     /// A divider drag as AppKit makes one: the split view's delegate constrains the proposed position, then the split
     /// view sets it, which applies the items' own limits, and the window lays out.
     static func drag(divider: Int, to proposed: CGFloat, in split: MainSplitViewController, window: NSWindow) {

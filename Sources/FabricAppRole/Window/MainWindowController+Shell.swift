@@ -339,6 +339,7 @@ extension MainWindowController: MenuBarFacts {
             name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: drawnCallItem, peer: presence,
             images: headerImages.images, peerTrust: direct.map { trust(of: $0.user) } ?? .unverified)
         header.show(content)
+        followBesideClose()
         // The direct intro marks the person's presence after their name, as the header marks it on their avatar (C29).
         timeline.introPresence = direct == nil ? nil : content.kindPresence
         retitleThreadCard(from: content, of: room)
@@ -515,11 +516,11 @@ extension MainWindowController: MenuBarFacts {
         return others.count >= 3 ? Array(others.prefix(3)) : Array(stored.joinedMembers.prefix(3))
     }
 
-    /// The person of a one-to-one conversation: the summary lists it as a direct chat and its other person is the
+    /// The person of a one-to-one conversation, the account itself in its own: the summary lists it as a direct chat and its other person is the
     /// store's sole other joined member, by the rule the details open by (the server's joined count while the member
     /// list is partly loaded), so the header and the details agree on a one-to-one conversation and a group.
     static func directPeer(of facts: ShownConversationFacts, me: UserId) -> StoredHeaderMember? {
-        guard let peer = facts.face.person, peer != me else {
+        guard let peer = facts.face.person else {
             return nil
         }
         return facts.faceProfile ?? facts.header?.profile(of: peer) ?? StoredHeaderMember(user: peer, name: nil, avatar: nil)
@@ -538,6 +539,10 @@ extension MainWindowController: MenuBarFacts {
 
     /// The name of `room`: its summary's display name as the list formats it, else the list's row, else its ID.
     func conversationName(of room: RoomId, facts: ShownConversationFacts, in session: AccountSession) -> String {
+        // The account's own conversation is named by the account, as its row is.
+        if facts.face.person == session.surface.account.userId, let item = session.list.displayed.first(where: { $0.id == room }) {
+            return RoomListText.title(item.title, locale: parts.locale)
+        }
         if let name = facts.name {
             return RoomListText.title(RoomTitle(name, locale: parts.locale), locale: parts.locale)
         }
@@ -1217,6 +1222,8 @@ extension MainWindowController: MenuBarFacts {
         shell.listPane.wash.sidebarPalette = palette
         session?.list.sidebarPalette = palette
         windowHealth.refreshSidebarPalette()
+        split.showDirectMessagesLayout(session?.listView.tab == .directMessages)
+        followBesideClose()
     }
 
     /// The window's account is locked or active again ([S20], CR-W14-25): the locked stand-ins, and the shell's actions

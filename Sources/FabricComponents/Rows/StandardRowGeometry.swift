@@ -3,8 +3,8 @@ package import Foundation
 /// The standard row's geometry, the reference's DM list measured at 1.5 px/pt (sidebar/011, sidebar/009): the 36 pt
 /// avatar 16 pt from the leading edge and the row's top; the name's text at x 60 on a line centred 23 pt from the top
 /// (its baseline at 28.7, as measured), the time in 13 pt on it at the trailing end; the preview in 15 pt on 21 pt lines
-/// from 35 pt down, at most two, with 17 pt under the final line. One line takes 73 pt, the measured 110 px, and
-/// two lines take 94 pt. With no preview the row is 68 pt and its name is centred on the avatar.
+/// from 35 pt down on one line ending in an ellipsis, as Slack's DMs page, with its hairline under it. With no preview
+/// the row is 68 pt and its name is centred on the avatar.
 nonisolated package enum StandardRowGeometry {
     /// The avatar's side.
     package static let avatarSide: CGFloat = 36
@@ -24,12 +24,14 @@ nonisolated package enum StandardRowGeometry {
     package static let previewSize: CGFloat = 15
     /// The time's size (the reference time's 13 pt).
     package static let timeSize: CGFloat = 13
-    /// The space under the last preview line.
-    package static let bottom: CGFloat = 17
+    /// The draft pencil's square after the time.
+    package static let draftSide: CGFloat = 16
+    /// The space under the preview line, the hairline included.
+    package static let bottom: CGFloat = 18
 
-    /// The height of a row whose preview lays out on `previewLines` lines (0, 1 or 2).
+    /// The height of a row whose preview lays out on `previewLines` lines: Slack's one line for any preview.
     package static func height(previewLines: Int) -> CGFloat {
-        let lines = min(max(previewLines, 0), 2)
+        let lines = min(max(previewLines, 0), 1)
         guard lines > 0 else {
             return avatarTop * 2 + avatarSide
         }

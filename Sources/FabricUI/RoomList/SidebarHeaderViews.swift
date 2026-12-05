@@ -662,7 +662,7 @@ package final class ListHeaderView: NSView {
         let titleStyle = FabricFont.attributes(.listScopeName).merging([.foregroundColor: titleInk]) { _, ink in ink }
         let style = SidebarHeaderLayout.Style(
             title: titleStyle, topic: (FabricFont.font(.listScopeTopic), sidebarPalette.color(.listMeta, in: appearance)),
-            unread: (FabricFont.font(.listSwitchLabel), sidebarPalette.color(.listText, in: appearance)),
+            unread: (FabricFont.font(.listSwitchLabel), sidebarPalette.color(content.unread ? .listTextUnread : .listText, in: appearance)),
             chevron: (FabricSymbol.image(SymbolUse(.chevronDown, 10, .medium)), titleInk))
         let full = style.formattedTitle(content.title)
         let compact = content.kind == .directMessages ? style.formattedTitle(L10n.railDirectMessages()) : nil
@@ -880,6 +880,10 @@ package final class ListSwitch: NSControl {
     package static let size = SidebarHeaderLayout.switchSize
     /// The knob's diameter.
     package static let knob = SidebarHeaderLayout.switchKnob
+    /// The on track in dark mode.
+    private static let darkTrack = NSColor(srgbRed: 207 / 255, green: 161 / 255, blue: 222 / 255, alpha: 1)
+    /// The on knob and ring in dark mode.
+    private static let darkKnob = NSColor(srgbRed: 32 / 255, green: 2 / 255, blue: 33 / 255, alpha: 1)
 
     /// Whether the switch is on.
     package var state = NSControl.StateValue.off {
@@ -919,10 +923,12 @@ package final class ListSwitch: NSControl {
     /// The capsule and the knob.
     package override func draw(_ dirtyRect: NSRect) {
         let appearance = sidebarPalette.appearance(effectiveAppearance)
+        // Slack's dark switch turns lilac with a dark knob and ring when on.
+        let slackDark = appearance.isDark && !appearance.isHighContrast
         SidebarHeaderLayout.drawSwitch(
             in: bounds, knob: knobFrame, isOn: state == .on, off: sidebarPalette.color(.listText, in: appearance),
-            track: sidebarPalette.color(.listSelected, in: appearance),
-            onKnob: sidebarPalette.color(.listSelectedText, in: appearance), pressed: press.isPressed)
+            track: slackDark ? Self.darkTrack : sidebarPalette.color(.listSelected, in: appearance),
+            onKnob: slackDark ? Self.darkKnob : sidebarPalette.color(.listSelectedText, in: appearance), pressed: press.isPressed)
     }
 
     /// The pointer's press: the knob stretches on pointer-down, the switch flips on release inside, and a drag out

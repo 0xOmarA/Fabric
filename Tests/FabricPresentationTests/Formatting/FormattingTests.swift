@@ -95,6 +95,51 @@ struct FormattingTests {
         #expect(![today, yesterday, thisWeek, thisYear, earlier].contains { $0.contains("/") })
     }
 
+    /// A DM row's time: the time today, then Yesterday, the weekday within the week, then the month by name with an
+    /// ordinal, and the year once it is not this year's.
+    @Test func directMessageTimesNameTheDay() throws {
+        // Arrange
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let style = RelativeTimeStyle(formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US")))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 10, day: 28, hour: 15)))
+        func day(_ year: Int, _ month: Int, _ day: Int) throws -> Date {
+            try #require(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 10, minute: 2)))
+        }
+
+        // Act
+        let today = style.directMessageTime(of: try day(2026, 10, 28), now: now)
+        let yesterday = style.directMessageTime(of: try day(2026, 10, 27), now: now)
+        let thisWeek = style.directMessageTime(of: try day(2026, 10, 23), now: now)
+        let thisYear = style.directMessageTime(of: try day(2026, 3, 5), now: now)
+        let earlier = style.directMessageTime(of: try day(2025, 3, 5), now: now)
+
+        // Assert
+        #expect(today == "10:02\u{202F}AM")
+        #expect(yesterday == "Yesterday")
+        #expect(thisWeek == "Friday")
+        #expect(thisYear == "March 5th")
+        #expect(earlier == "March 5th, 2025")
+    }
+
+    /// On the DMs page a direct group with no name lists its people sorted and comma separated; elsewhere, and for a
+    /// group with more people than it names, the title stays `RoomTitle`'s.
+    @Test func directGroupTitlesListThePeopleOnTheDirectMessagesPage() {
+        // Arrange
+        let locale = Locale(identifier: "en_US")
+        let names = RoomDisplayName.heroes([UserText("Shambu"), UserText("adam"), UserText("Bea")], others: 0)
+
+        // Act
+        let direct = DirectGroupTitle.title(names, locale: locale, direct: true)
+        let home = DirectGroupTitle.title(names, locale: locale, direct: false)
+        let crowd = DirectGroupTitle.title(.heroes([UserText("Bea"), UserText("adam")], others: 2), locale: locale, direct: true)
+
+        // Assert
+        #expect(direct == .plain(UserText("adam, Bea, Shambu")))
+        #expect(home == RoomTitle(names, locale: locale))
+        #expect(crowd == RoomTitle(.heroes([UserText("Bea"), UserText("adam")], others: 2), locale: locale))
+    }
+
     /// A style dates every result with one ordinal formatter, however many dates it words, rather than one per date.
     @Test func resultDatesShareOneOrdinalFormatter() throws {
         // Arrange

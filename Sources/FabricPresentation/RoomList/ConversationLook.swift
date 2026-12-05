@@ -29,6 +29,7 @@ nonisolated package struct ConversationLook: Sendable, Equatable {
             case .personNotKnown, .room: nil
             }
         let memberPhoto = try person.flatMap { user throws(StoreFailure) in try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot) }
-        return ConversationLook(title: RoomTitle(summary.displayName, locale: locale), face: face, photo: memberPhoto ?? summary.avatar)
+        let title = face == .person(own) ? .plain(try OwnConversation.name(of: own, in: room, snapshot: snapshot)) : RoomTitle(summary.displayName, locale: locale)
+        return ConversationLook(title: title, face: face, photo: memberPhoto ?? summary.avatar)
     }
 }
