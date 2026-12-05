@@ -548,7 +548,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .bandArrowsFloor: [84]
         case .bandHelpTrailing: [21]
         case .backForward: [28, 32, 25]
-        case .searchFieldWidth: [200, 680]
+        case .searchFieldWidth: [200, 1000]
         case .railWidth: [70]
         case .railTile: [36]
         case .railSpaceTile: [32]

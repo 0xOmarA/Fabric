@@ -45,9 +45,9 @@ nonisolated package struct ToolbarBandMetrics: Sendable {
         max(contentLeading, arrowsFloor + forwardBeforeSearch + arrowPitch + controlHeight / 2)
     }
 
-    /// The search field takes half the width beyond its leading edge within the measured limits.
+    /// The search field takes two thirds of the width beyond its leading edge and Slack's trailing group, within the limits.
     package func searchWidth(leading: CGFloat, windowWidth: CGFloat) -> CGFloat {
-        min(max((windowWidth - leading) / 2, searchWidths.lowerBound), searchWidths.upperBound).rounded()
+        min(max((windowWidth - leading - 77.5) * 2 / 3, searchWidths.lowerBound), searchWidths.upperBound).rounded()
     }
 }
 

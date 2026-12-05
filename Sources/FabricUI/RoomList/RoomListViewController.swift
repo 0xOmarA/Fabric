@@ -486,7 +486,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             noticeHeight: noticeHeight > 0 ? noticeHeight + FabricMetric[.space4] : 0, footerShown: followsFooter)
         failedScope?.notice.frame = CGRect(x: content.minX + inset, y: layout.notice.maxY - noticeHeight, width: width, height: noticeHeight)
         header.frame = layout.header
-        findField.frame = SidebarFindFieldMetrics.frame(top: layout.find.maxY, minX: content.minX, maxX: content.maxX)
+        findField.frame = SidebarFindFieldMetrics.frame(top: layout.find.maxY - SidebarFindFieldMetrics.above(findField.variant), minX: content.minX, maxX: content.maxX)
         heldStrip.frame = layout.held
         var frame = layout.listFrame
         listFoot = frame.minY
