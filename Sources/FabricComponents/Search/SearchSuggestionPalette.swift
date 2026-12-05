@@ -18,9 +18,24 @@ package struct SearchSuggestionPalette {
     package let selection: NSColor
     /// Foreground on the selection.
     package let selectedInk: NSColor
+    /// The key hints' words.
+    package let hint: NSColor
+    /// Matched words in a message's line.
+    package let match: NSColor
+    /// A section heading.
+    package let heading: NSColor
+    /// A key hint's keycap.
+    package let keycap: NSColor
 
     /// Supplies the host theme's search roles.
-    package init(body: NSColor, name: NSColor, meta: NSColor, link: NSColor, edge: NSColor, tile: NSColor, selection: NSColor, selectedInk: NSColor) {
+    package init(
+        body: NSColor, name: NSColor, meta: NSColor, link: NSColor, edge: NSColor, tile: NSColor, selection: NSColor, selectedInk: NSColor,
+        hint: NSColor? = nil, match: NSColor? = nil, heading: NSColor? = nil, keycap: NSColor? = nil
+    ) {
+        self.keycap = keycap ?? tile
+        self.heading = heading ?? meta
+        self.hint = hint ?? meta
+        self.match = match ?? body
         self.body = body
         self.name = name
         self.meta = meta

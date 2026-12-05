@@ -69,8 +69,24 @@ nonisolated package struct StoreSearchMessageItems: SearchMessageItemReading {
                         mentioned = try MentionedPeople.names(in: [event], room: record.room, names: &roomNames, snapshot: snapshot).named
                         names[record.room] = roomNames
                     }
-                    items[record.event] = SearchMessageItem(
-                        row: TimelineItem(id: .item(.event(record.event)), content: content), mentionedNames: mentioned)
+                    // The card's count pills read the replies and reactions the conversation shows.
+                    let reactions = try RelationsRead.reactions(on: record.event, in: snapshot).map { group in
+                        let own: OwnReactionMark = switch group.own {
+                        case .none: .none
+                        case .confirmed(let annotation): .reacted(annotation)
+                        case .outgoing(let transaction): .sending(transaction)
+                        }
+                        return ReactionItem(key: group.key, count: group.count, own: own)
+                    }
+                    let thread: ThreadMark = switch try RelationsRead.threadSummary(of: record.event, in: snapshot) {
+                    case .noReplies: .none
+                    case .summary(let summary): .root(replies: summary.replies, participation: .no)
+                    }
+                    let row = TimelineItem(id: .item(.event(record.event)), content: content).withHeader { header in
+                        header.reactions = reactions
+                        header.thread = thread
+                    }
+                    items[record.event] = SearchMessageItem(row: row, mentionedNames: mentioned)
                 }
             }
             return items

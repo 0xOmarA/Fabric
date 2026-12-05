@@ -34,6 +34,12 @@ package final class SearchResultsPageController: NSViewController {
     package var committed: (SearchMessageResult) -> Void = { _ in }
     /// Escape on the page.
     package var escaped: () -> Void = {}
+    /// Forwards a result's message (its hover action).
+    package var forwarded: (SearchMessageResult) -> Void = { _ in }
+    /// Copies a link to a result's message (its hover menu).
+    package var copiedLink: (SearchMessageResult) -> Void = { _ in }
+    /// The result whose hover menu is open.
+    private var menuResult: SearchMessageResult?
     /// The submitted query and the clauses the resolver could not identify.
     package var unresolvedChanged: (String, [SearchUnresolvedFilter]) -> Void = { _, _ in }
     /// Opens a conversation chosen in the menu of Show Conversations.
@@ -101,8 +107,10 @@ package final class SearchResultsPageController: NSViewController {
     package let clearFilters = SearchPageLink()
     /// The sort's name and chevron, a pop-up button over the sorts.
     package let sortButton = SearchPageLink()
+    /// "Sorted by" before the sort's name.
+    package let sortPrefix = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
     /// The count line.
-    package let countLine = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard))
+    package let countLine = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
     /// The spinner before "Searching…".
     let spinner = SearchArcSpinner()
     /// The coverage note's shield.
@@ -231,12 +239,15 @@ package final class SearchResultsPageController: NSViewController {
         clearFilters.show(L10n.searchPageClearFilters(), size: 13, chevron: false)
         clearFilters.target = self
         clearFilters.action = #selector(clearPressed(_:))
-        countLine.textColor = FabricColor.color(.metaText)
+        countLine.textColor = FabricColor.color(.searchSecondaryText)
+        sortPrefix.textColor = FabricColor.color(.searchQuietText)
+        sortPrefix.stringValue = L10n.searchPageSortedBy()
+        sortPrefix.setAccessibilityElement(false)
         olderMentionNote.textColor = FabricColor.color(.metaText)
         olderMentionNote.stringValue = L10n.searchPageOlderMention()
         olderMentionNote.isHidden = true
         noteGlyph.image = FabricSymbol.image(SymbolUse(.checkmarkShield, 13))
-        noteGlyph.contentTintColor = FabricColor.color(.metaText)
+        noteGlyph.contentTintColor = FabricColor.color(.searchSecondaryText)
         note.followed = { [weak self] link in self?.followNote(link) }
         correction.setVoiceOverElement(true)
         correction.setAccessibilityRole(.staticText)
@@ -251,21 +262,21 @@ package final class SearchResultsPageController: NSViewController {
         candidates.followed = { [weak self] link in self?.followCandidate(link) }
         rankedLine.textColor = FabricColor.color(.metaText)
         for view in [
-            rankedLine, titleLabel, categoryPicker, divider, clearFilters, sortButton, spinner, countLine,
+            rankedLine, titleLabel, categoryPicker, divider, clearFilters, sortPrefix, sortButton, spinner, countLine,
             olderMentionNote, noteGlyph, noteSpinner, note, correction, correctionAction, emptyTitle, emptyHint, emptyButton,
             emptyGlyph, candidates,
         ] as [NSView] {
             document.addSubview(view)
         }
         categoryPicker.chipLook = SearchCategoryChipLook(
-            face: SearchFilterChip.face, height: SearchPageMetrics.chipHeight,
+            face: SearchFilterChip.kindFace, height: SearchPageMetrics.chipHeight,
             colours: { native in
                 let appearance = DesignAppearance(native)
                 return SearchCategoryChipColours(
-                    ink: FabricColor.resolved(.bodyText, in: appearance).color, fill: FabricColor.resolved(.cardBackground, in: appearance).color,
-                    edge: FabricColor.resolved(.controlEdge, in: appearance).color)
+                    ink: FabricColor.resolved(.searchControlText, in: appearance).color, fill: FabricColor.resolved(.cardBackground, in: appearance).color,
+                    edge: FabricColor.resolved(.searchCardEdge, in: appearance).color)
             },
-            chevron: { ink in FabricSymbol.image(SymbolUse(.chevronDown, SearchPageMetrics.chipTrailingSide, .semibold), hierarchicalColour: ink) })
+            chevron: { ink in SlackGlyphTint.image(.caretDownChip, side: SearchPageMetrics.chipTrailingSide, ink: ink) })
         categoryPicker.chosen = { [weak self] index in
             guard let self, SearchResultKind.allCases.indices.contains(index) else { return }
             closePopover()
@@ -394,11 +405,12 @@ package final class SearchResultsPageController: NSViewController {
         buildChips(text: text, kind: kind, names: model.names)
         // A menu only while the engine answering honours more than one order (the owner's report of 2026-11-18).
         let offered = model.sorts
-        sortButton.show(SearchPageWords.sort(model.sort), size: 12.5, chevron: offered.count > 1)
+        sortButton.show(SearchPageWords.sort(model.sort), size: 13, chevron: offered.count > 1)
         sortButton.isEnabled = offered.count > 1
         sortButton.setVoiceOverValue(SearchPageWords.sort(model.sort))
         let showsSort = kind == .messages || kind == .files
         sortButton.isHidden = !showsSort
+        sortPrefix.isHidden = !showsSort
         switch state {
         case .loading, .idle:
             unresolvedChanged(text.text, [])
@@ -472,7 +484,7 @@ package final class SearchResultsPageController: NSViewController {
             SearchCategoryChoice(
                 name: SearchPageWords.kind(kind), menuTitle: SearchPageWords.category(kind, count: counts[kind], locale: locale))
         }
-        let symbol = FabricSymbol.image(SymbolUse(Self.symbol(of: selected), SearchPageMetrics.chipSymbolSide))
+        let symbol = FabricSymbol.image(SymbolUse(Self.symbol(of: selected), SearchPageMetrics.kindChip.symbol))
         categoryPicker.show(choices, selected: index, symbol: symbol)
     }
 
@@ -502,7 +514,7 @@ package final class SearchResultsPageController: NSViewController {
                 wanted.append((.toggle(toggle), Self.symbol(of: toggle), words, model.isOn(toggle), words))
             }
             if !honoured.toggles.isEmpty {
-                wanted.append((.more, .line3HorizontalDecrease, "Filters", false, "Filters"))
+                wanted.append((.more, .line3HorizontalDecrease, L10n.searchPageMore(), false, L10n.searchPageMore()))
             }
             for (modifier, words) in chosenThroughMore(text) {
                 wanted.append((.chosen(modifier), Self.symbol(of: modifier), words, true, words))
@@ -570,8 +582,8 @@ package final class SearchResultsPageController: NSViewController {
         let size = SearchPageMetrics.coverageFont
         let content = SearchResultLinkContent(
             segments,
-            plain: [.font: FabricFont.font(size: size, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText)],
-            linked: [.font: FabricFont.font(size: size, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.link)])
+            plain: [.font: FabricFont.font(size: size, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.searchSecondaryText)],
+            linked: [.font: FabricFont.font(size: size, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.link)])
         note.show(content.text, links: content.links)
         note.setAccessibilityElement(true)
         note.setAccessibilityRole(.staticText)
@@ -736,6 +748,10 @@ package final class SearchResultsPageController: NSViewController {
                     if previous?.whole == true { card.showWhole() }
                 }
                 card.grew = { [weak self] in self?.relayout() }
+                card.acted = { [weak self, weak card] action, button in
+                    guard let self, let card else { return }
+                    self.act(action, on: card.result, from: button)
+                }
                 card.clicked = { [weak self, weak card] clicks in
                     guard let self, let card else {
                         return
@@ -859,12 +875,17 @@ package final class SearchResultsPageController: NSViewController {
         }
     }
 
-    /// The message a card draws, its time the card's date: the event as its conversation classifies it, or for a hit
+    /// The message a card draws, without its time, replies and reactions: the event as its conversation classifies it, or for a hit
     /// this Mac does not hold (found on the server, or let go of), the row the record makes. Every card is drawn from
     /// one of these by the same row (the owner's report of 2026-11-24).
     func rowItem(of card: SearchPageCardView) -> TimelineItem {
         let item = model.items[card.result.record.event] ?? card.result.recordRow(time: card.date, formatter: TimeFormatter(calendar: model.calendar, locale: locale))
-        return item.withHeader { $0.time = card.date }
+        // The card draws the date, the replies and the reactions itself, where Slack's result card puts them.
+        return item.withHeader {
+            $0.time = ""
+            $0.thread = .none
+            $0.reactions = []
+        }
     }
 
     /// Measures a result's message and gives its card the row before the card is placed.
@@ -913,6 +934,7 @@ package final class SearchResultsPageController: NSViewController {
             item: item, prepared: shown, textHeight: textHeight, image: messageRows.media.image(for: item.id), context: messageRows.context, handler: handler,
             photos: messageRows.people?.images ?? [:])
         card.showRow(configuration, height: rowHeight, cut: cut, marks: words)
+        card.showPills(for: model.items[event].flatMap { TimelineRowHeader.header(of: $0.content) })
         return card.height
     }
 
@@ -1162,6 +1184,37 @@ package final class SearchResultsPageController: NSViewController {
     }
 
     // MARK: Choosing
+
+    /// An action over a hovered card: Show beside, Forward, Go to message or its menu.
+    private func act(_ action: SearchPageCardAction, on result: SearchMessageResult, from button: NSView) {
+        switch action {
+        case .showBeside:
+            choose(result.record.event)
+        case .forward:
+            forwarded(result)
+        case .goToMessage:
+            committed(result)
+        case .more:
+            menuResult = result
+            let menu = NSMenu()
+            let copy = NSMenuItem(title: L10n.messageMenuCopyLink(), action: #selector(copyLinkChosen), keyEquivalent: "")
+            copy.target = self
+            let forward = NSMenuItem(title: L10n.messageMenuForward(), action: #selector(forwardChosen), keyEquivalent: "")
+            forward.target = self
+            menu.items = [copy, forward]
+            MenuCard.show(menu, from: button)
+        }
+    }
+
+    /// Copy link in a card's menu.
+    @objc private func copyLinkChosen() {
+        if let menuResult { copiedLink(menuResult) }
+    }
+
+    /// Forward message… in a card's menu.
+    @objc private func forwardChosen() {
+        if let menuResult { forwarded(menuResult) }
+    }
 
     /// Chooses the card of `event` and shows it beside the results (S18).
     package func choose(_ event: EventId) {
@@ -1715,12 +1768,12 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         }
         layoutPasses += 1
         SuiteRows.noteLayout("search-results")
-        let margin = WorkspaceCollectionMetrics.inset
-        let column = max(width - 2 * margin, 1)
-        let left = userInterfaceLayoutDirection == .rightToLeft ? width - column - margin : margin
+        let column = min(SearchPageMetrics.widest, max(width - 2 * SearchPageMetrics.wideMargin, 1))
+        let left = (width - column) / 2
         let inset: CGFloat = 0
         let lineWidth = column
-        page.titleLabel.frame = CGRect(x: left + inset, y: (SearchPageMetrics.titleRow - 24) / 2, width: lineWidth, height: 24)
+        let pad = SearchPageMetrics.labelPadding
+        page.titleLabel.frame = CGRect(x: left + inset - pad, y: SearchPageMetrics.titleTop, width: lineWidth + pad, height: 24)
         // Wrap in reading order and mirror the physical frame of each control together.
         let mirrorsFilters = userInterfaceLayoutDirection == .rightToLeft
         let lineStart = left + inset
@@ -1772,39 +1825,39 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         y += SearchPageMetrics.chipHeight
         if !page.olderMentionNote.isHidden {
             y += SearchPageMetrics.noteTop
-            page.olderMentionNote.frame = CGRect(x: left + inset, y: y, width: lineWidth, height: SearchPageMetrics.metaLine)
+            page.olderMentionNote.frame = CGRect(x: left + inset - pad, y: y, width: lineWidth + pad, height: SearchPageMetrics.metaLine)
             y += SearchPageMetrics.metaLine
         }
         y += SearchPageMetrics.sortTop
-        let countX = left + inset + (page.spinner.isHidden ? 0 : SearchPageMetrics.countSpinnerSide + SearchPageMetrics.countSpinnerGap)
-        let countEnd = left + inset + lineWidth
-        var countLimit = countEnd
         if !page.sortButton.isHidden {
-            let sortWidth = min(page.sortButton.intrinsicContentSize.width, lineWidth / 2)
-            let sortX = countEnd - sortWidth
-            page.sortButton.frame = CGRect(x: sortX, y: y, width: sortWidth, height: SearchPageMetrics.metaLine)
-            countLimit = sortX - SearchPageMetrics.sortLabelGap
+            let prefixFont = page.sortPrefix.font ?? FabricFont.font(size: 13, weight: .regular, design: .standard)
+            let prefixWidth = (page.sortPrefix.stringValue as NSString).size(withAttributes: [.font: prefixFont]).width
+            page.sortPrefix.frame = CGRect(x: left + inset - pad, y: y + (SearchPageMetrics.sortLine - 17) / 2, width: ceil(prefixWidth) + 2 * pad, height: 17)
+            let sortX = left + inset + prefixWidth + SearchPageMetrics.sortLabelGap
+            let sortWidth = min(page.sortButton.intrinsicContentSize.width, max(lineWidth - (sortX - left), 0))
+            page.sortButton.frame = CGRect(x: sortX, y: y, width: sortWidth, height: SearchPageMetrics.sortLine)
+            y += SearchPageMetrics.sortLine
         }
+        let countX = left + inset + (page.spinner.isHidden ? 0 : SearchPageMetrics.countSpinnerSide + SearchPageMetrics.countSpinnerGap)
         if !page.spinner.isHidden {
             let side = SearchPageMetrics.countSpinnerSide
-            page.spinner.frame = CGRect(x: left + inset, y: y + (SearchPageMetrics.metaLine - side) / 2, width: side, height: side)
+            page.spinner.frame = CGRect(x: left + inset, y: y + (SearchPageMetrics.countLine - side) / 2, width: side, height: side)
         }
-        page.countLine.frame = CGRect(x: countX, y: y, width: max(countLimit - countX, 0), height: SearchPageMetrics.metaLine)
-        y += SearchPageMetrics.metaLine
+        page.countLine.frame = CGRect(x: countX - pad, y: y + 1, width: max(left + inset + lineWidth - countX + pad, 0), height: 17)
+        y += SearchPageMetrics.countLine
         if !page.note.isHidden {
-            y += SearchPageMetrics.noteTop
             let glyph: NSView = page.noteGlyph.isHidden ? page.noteSpinner : page.noteGlyph
-            glyph.frame = CGRect(x: left + inset, y: y + 1, width: 13, height: 14)
+            glyph.frame = CGRect(x: left + inset, y: y + 2, width: 13, height: 14)
             let noteWidth = lineWidth - 19
             let height = min(page.note.height(forWidth: noteWidth), 3 * 16)
-            page.note.frame = CGRect(x: left + inset + 19, y: y, width: noteWidth, height: max(height, 16))
-            y = page.note.frame.maxY
+            page.note.frame = CGRect(x: left + inset + 19, y: y + 1, width: noteWidth, height: max(height, 16))
+            y = page.note.frame.maxY + 2.5
         }
         // The lines under the filters read from the layout's leading edge: right to left, the shield and the spinner
         // stand at the right beside the words they lead, as the filters do (V3N-7: the shield stood 1,200 pt from its
         // sentence).
         if mirrorsFilters {
-            for view in [page.olderMentionNote, page.sortButton, page.spinner, page.countLine, page.noteGlyph, page.noteSpinner, page.note]
+            for view in [page.olderMentionNote, page.sortPrefix, page.sortButton, page.spinner, page.countLine, page.noteGlyph, page.noteSpinner, page.note]
             where !view.isHidden {
                 view.frame.origin.x = lineStart + lineEnd - view.frame.maxX
             }
@@ -1846,7 +1899,7 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         }
         if !page.rankedLine.isHidden {
             y += 4
-            page.rankedLine.frame = CGRect(x: left, y: y, width: column, height: 34)
+            page.rankedLine.frame = CGRect(x: left - pad, y: y, width: column + pad, height: 34)
             y += 34
         }
         if !page.emptyTitle.isHidden {

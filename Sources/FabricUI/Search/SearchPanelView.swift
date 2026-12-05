@@ -57,7 +57,9 @@ package final class SearchPanelView: NSView {
 
     /// The opaque surface around the live editor, scroll and hints.
     private lazy var surface = SearchSuggestionsSurface(document: rowsView, footer: footer) {
-        SearchSuggestionsMaterial(fill: FabricColor.color(.floatingPillOpaque), edge: FabricColor.color(.hairline), shadow: FabricColor.color(.mediaDim))
+        SearchSuggestionsMaterial(
+            fill: FabricColor.color(.cardBackground), edge: FabricColor.color(.actionsBarRing), shadow: NSColor.black.withAlphaComponent(0.12),
+            rule: FabricColor.color(.searchCardEdge))
     }
     /// The scroller with the suggestion rows.
     private var scroller: NSScrollView { surface.scroller }
@@ -75,7 +77,10 @@ package final class SearchPanelView: NSView {
     package private(set) var noticeViews: [SearchPanelNoticeView] = []
     /// The footer.
     package let footer = SearchSuggestionFooter(
-        hints: [(["↑", "↓"], L10n.searchHintSelect()), (["↩"], L10n.searchHintOpen()), (["⇥"], L10n.searchHintComplete())],
+        hints: [
+            ([.glyph(SlackComposerGlyph.caretUpFilled.image(side: 13), "↑"), .glyph(SlackComposerGlyph.caretDownFilled.image(side: 13), "↓")],
+                L10n.searchHintSelect())
+        ],
         keyFont: FabricFont.SearchPopover.key, labelFont: FabricFont.SearchPopover.time, palette: SearchSuggestionStyle.palette)
     /// The native editor uses the first row while the panel is attached beneath it.
     package var hasQueryRow: Bool {
@@ -127,7 +132,7 @@ package final class SearchPanelView: NSView {
 
     /// The scrolled parts' top inset: none under the chips, which carry their own, else 6 pt.
     private var partsInset: CGFloat {
-        chipRow == nil ? 6 : 0
+        chipRow == nil ? 8 : 0
     }
 
     /// The scrolled parts' height with their insets at the panel's `width`: the quick filters wrap onto more lines in a
@@ -135,7 +140,7 @@ package final class SearchPanelView: NSView {
     private func partsHeight(width: CGFloat) -> CGFloat {
         parts.reduce(partsInset) { total, part in
             total + ((part as? SearchPanelChipRow)?.height(forWidth: width) ?? part.frame.height)
-        } + 6
+        } + 10
     }
 
     /// A typed search opens a compact viewport while the query actions and grouped matches remain scrollable.
@@ -190,6 +195,7 @@ package final class SearchPanelView: NSView {
             if let header = section.header {
                 let view = keptHeaders.removeValue(forKey: header) ?? SearchPanelHeaderView(header)
                 view.clear = { [weak self] in self?.clearRecents() }
+                view.ruled = !next.isEmpty
                 headerViews.append(view)
                 next.append(view)
             }
@@ -343,9 +349,11 @@ private enum SearchSuggestionStyle {
     /// Resolves the app roles in the current drawing appearance.
     static func palette() -> SearchSuggestionPalette {
         SearchSuggestionPalette(
-            body: FabricColor.color(.bodyText), name: FabricColor.color(.nameText), meta: FabricColor.color(.metaText),
-            link: FabricColor.color(.link), edge: FabricColor.color(.hairline), tile: FabricColor.color(.tileFill),
-            selection: FabricColor.color(.prefsNavSelected), selectedInk: FabricColor.color(.prefsNavSelectedText))
+            body: FabricColor.color(.bodyText), name: FabricColor.color(.searchControlText), meta: FabricColor.color(.metaText),
+            link: FabricColor.color(.link), edge: FabricColor.color(.searchCardEdge), tile: FabricColor.color(.tileFill),
+            selection: FabricColor.color(.searchSuggestionSelected), selectedInk: FabricColor.color(.prefsNavSelectedText),
+            hint: FabricColor.color(.searchQuietText), match: FabricColor.color(.searchMatchText), heading: FabricColor.color(.searchSecondaryText),
+            keycap: FabricColor.color(.searchCardFill))
     }
 
     /// Attaches the localized quick-filter names and symbols to the catalogue chip row.
@@ -573,15 +581,14 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             image = FabricSymbol.image(SymbolUse(.bubbleLeft, 14))
             text = plain(L10n.searchMessagePerson(user: user.rawValue))
         case .query(let query):
-            image = FabricSymbol.image(SymbolUse(.magnifyingglass, 14, .semibold))
+            image = SlackComposerGlyph.entityShowResults.image(side: SearchSuggestionRow.glyphSide)
             if let room = queryConversation(query) { conversationLead(room) }
             let shown = displayQuery(query)
             text = Self.emphasised(L10n.searchForQuery(query: UserText(shown)), part: shown, regular: regular, bold: semibold)
-        case .queryIn(_, let open):
-            conversationLead(open.conversation.conversation)
-            let name = SearchWords.conversationName(open.conversation.conversation)
-            text = Self.emphasised(L10n.searchInConversation(conversation: UserText(name)), part: name, regular: regular, bold: semibold)
-            subtitle = "in:\(name)"
+        case .queryIn(let query, let open):
+            image = SlackComposerGlyph.entityInChannel.image(side: SearchSuggestionRow.glyphSide)
+            let shown = displayQuery(query)
+            text = Self.emphasised(Self.inThis(open.conversation.conversation, query: shown), part: shown, regular: regular, bold: semibold)
         case .filter(let offer):
             switch offer {
             case .from(let person):
@@ -650,6 +657,14 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         case .space:
             showsAvatar = true
             avatar.show(.roomMonogram(roomID: conversation.room.rawValue, name: conversation.name))
+        }
+    }
+
+    /// "Show results in this channel for: …", or "conversation" for a person or a group.
+    static func inThis(_ conversation: SearchConversation, query: String) -> String {
+        switch conversation.mark {
+        case .publicRoom, .privateRoom, .space: L10n.searchInThisChannel(query: UserText(query))
+        case .person, .group, .personNotKnown: L10n.searchInThisConversation(query: UserText(query))
         }
     }
 
@@ -852,8 +867,7 @@ package enum SearchPanelWords {
         case .address(.openRoom(let alias)): L10n.searchOpenAddress(address: alias.rawValue)
         case .address(.message(let user)): L10n.searchMessagePerson(user: user.rawValue)
         case .query(let query): L10n.searchForQuery(query: UserText(displayQuery(query)))
-        case .queryIn(_, let open):
-            L10n.searchInConversation(conversation: UserText(SearchWords.conversationName(open.conversation.conversation)))
+        case .queryIn(let query, let open): SearchPanelRowView.inThis(open.conversation.conversation, query: displayQuery(query))
         case .filter(.from(let person)): L10n.searchFilterFromPerson(person: UserText(person.name))
         case .filter(.inConversation(let conversation)):
             L10n.searchFilterInConversation(conversation: UserText(SearchWords.conversationName(conversation.conversation)))

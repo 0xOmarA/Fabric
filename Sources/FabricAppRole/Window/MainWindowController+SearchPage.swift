@@ -68,6 +68,12 @@ extension MainWindowController {
         page.committed = { [weak self] result in
             self?.commitSearchResult(Self.destination(of: result, account: account))
         }
+        page.forwarded = { [weak self] result in
+            self?.forwardEvent(result.record.event, in: TimelineKey(account: account, room: result.record.room, thread: .main))
+        }
+        page.copiedLink = { [weak self] result in
+            self?.pane.copyLink(to: result.record.event, in: result.record.room)
+        }
         page.openedConversation = { [weak self] room in
             self?.commitSearchResult(.room(account, .room(room), via: []))
         }

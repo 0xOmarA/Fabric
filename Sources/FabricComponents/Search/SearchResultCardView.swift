@@ -1,33 +1,28 @@
 public import AppKit
 
-/// The one card every message result of the search results page is drawn with (C64; the owner's report of 2026-11-24:
-/// two cards on one screen were drawn two ways, and three of them had a time and no day).
+/// The one card every message result of the search results page is drawn with (C64).
 ///
-/// Top to bottom: the plate; the conversation line (its mark, the conversation's name or "Thread in …", and its
-/// badges); the message as its conversation draws it, which the host supplies as one view of a given height (the
-/// sender's picture, name and date, the text, files and replies, always in the same places because one row draws
-/// them); and "Show More" under it while the message is folded. The host supplies the parts in its type and colours;
-/// the card places them, takes the clicks and draws the hover and the chosen state, so no result differs from another
-/// in padding, size or place. It is open only so the results page can keep its result and row on it; a subclass
-/// fills it and draws nothing of its own.
+/// The host supplies the message as one view (the conversation's row: picture, name, text, files); the card puts the
+/// conversation after the sender's name, the date at the trailing edge of the name line, the count pills under the
+/// text and "Show more" under a folded message, as Slack's result card does. It takes the clicks and draws the hover and
+/// the chosen state, so no result differs from another in padding, size or place.
 ///
 /// ```swift
 /// let card = SearchResultCardView(metrics: metrics, parts: parts)
-/// card.showContext(glyph: lock, text: "Thread in #design", badges: [])
+/// card.showContext(glyph: hash, text: "design", badges: [])
 /// card.showMessage(row, height: 64, foldX: 56, folded: true)
-/// card.unfold = { card.showMessage(row, height: 120, foldX: 56, folded: false) }
 /// ```
 @MainActor
 open class SearchResultCardView: NSView {
     /// The card's measures, from the host's tokens.
     package struct Metrics {
-        /// The space above the conversation line.
-        let top: CGFloat
-        /// The conversation line's leading inset.
-        let side: CGFloat
-        /// The conversation line's height.
-        let contextLine: CGFloat
-        /// The space between the conversation line and the message.
+        /// The message view's top inset.
+        let messageTop: CGFloat
+        /// The message view's leading inset.
+        let messageLeading: CGFloat
+        /// The message view's trailing inset.
+        let messageTrailing: CGFloat
+        /// The space between the sender's name and the conversation.
         let contextGap: CGFloat
         /// The conversation mark's side.
         let glyphSide: CGFloat
@@ -39,24 +34,43 @@ open class SearchResultCardView: NSView {
         let badgeInset: CGFloat
         /// The height of the line's words and badges.
         let labelHeight: CGFloat
-        /// The space under the message, or under Show More.
+        /// The date's trailing inset.
+        let dateTrailing: CGFloat
+        /// The space between the end of the message's text and the pills.
+        let pillsTop: CGFloat
+        /// The pills' height.
+        let pillsHeight: CGFloat
+        /// The space under the message's text, the pills or Show more.
         let bottom: CGFloat
+        /// The space the message view keeps under its text.
+        let messageBottom: CGFloat
+        /// The padding a label keeps round its words, which its frame reaches past the ink by.
+        let labelPadding: CGFloat
+        /// The hover actions' inset from the card's top and trailing edges.
+        let actionsInset: CGFloat
 
         /// Measures from the host's tokens.
         package init(
-            top: CGFloat, side: CGFloat, contextLine: CGFloat, contextGap: CGFloat, glyphSide: CGFloat, glyphGap: CGFloat, badgeGap: CGFloat,
-            badgeInset: CGFloat, labelHeight: CGFloat, bottom: CGFloat
+            messageTop: CGFloat, messageLeading: CGFloat, messageTrailing: CGFloat, contextGap: CGFloat, glyphSide: CGFloat, glyphGap: CGFloat,
+            badgeGap: CGFloat, badgeInset: CGFloat, labelHeight: CGFloat, dateTrailing: CGFloat, pillsTop: CGFloat, pillsHeight: CGFloat,
+            bottom: CGFloat, messageBottom: CGFloat, labelPadding: CGFloat, actionsInset: CGFloat = 0
         ) {
-            self.top = top
-            self.side = side
-            self.contextLine = contextLine
+            self.messageTop = messageTop
+            self.messageLeading = messageLeading
+            self.messageTrailing = messageTrailing
             self.contextGap = contextGap
             self.glyphSide = glyphSide
             self.glyphGap = glyphGap
             self.badgeGap = badgeGap
             self.badgeInset = badgeInset
             self.labelHeight = labelHeight
+            self.dateTrailing = dateTrailing
+            self.pillsTop = pillsTop
+            self.pillsHeight = pillsHeight
             self.bottom = bottom
+            self.messageBottom = messageBottom
+            self.labelPadding = labelPadding
+            self.actionsInset = actionsInset
         }
     }
 
@@ -66,20 +80,32 @@ open class SearchResultCardView: NSView {
         let plate: SearchResultPlateView
         /// The conversation's mark.
         let glyph: NSImageView
-        /// The conversation's name or "Thread in …".
+        /// The conversation's name, "Direct Message with …" or "Thread in …".
         let context: NSTextField
         /// The badges after it ("On Server", "Left"), shown when they have words.
         let badges: [NSTextField]
-        /// "Show More" while the message is folded.
+        /// The date at the trailing edge of the name line.
+        let date: NSTextField
+        /// The count pills under the text.
+        let pills: SearchResultPillsView
+        /// "Show more" while the message is folded.
         let fold: SearchResultLinkButton
+        /// The actions over the hovered card, if the host offers any.
+        let actions: RowActionsBar?
 
         /// Parts made by the host.
-        package init(plate: SearchResultPlateView, glyph: NSImageView, context: NSTextField, badges: [NSTextField], fold: SearchResultLinkButton) {
+        package init(
+            plate: SearchResultPlateView, glyph: NSImageView, context: NSTextField, badges: [NSTextField], date: NSTextField,
+            pills: SearchResultPillsView, fold: SearchResultLinkButton, actions: RowActionsBar? = nil
+        ) {
             self.plate = plate
             self.glyph = glyph
             self.context = context
             self.badges = badges
+            self.date = date
+            self.pills = pills
             self.fold = fold
+            self.actions = actions
         }
     }
 
@@ -91,11 +117,14 @@ open class SearchResultCardView: NSView {
     package private(set) var message: NSView?
     /// The message's height.
     private var messageHeight: CGFloat = 0
-    /// Where Show More starts: the message text's leading edge.
+    /// Where Show more starts: the message text's leading edge.
     private var foldX: CGFloat = 0
-    /// Whether the message is folded, so Show More shows.
+    /// Whether the message is folded, so Show more shows.
     package private(set) var folded = false
-    /// Told when Show More is pressed.
+    /// Where the sender's name ends and its baseline, in the message view, once it is laid out; nil puts the
+    /// conversation at the message's leading edge.
+    package var nameLine: () -> (end: CGFloat, baseline: CGFloat)? = { nil }
+    /// Told when Show more is pressed.
     package var unfold: () -> Void = {}
     /// Told a click on the card and its count (a double click opens it).
     package var clicked: (Int) -> Void = { _ in }
@@ -122,13 +151,17 @@ open class SearchResultCardView: NSView {
         self.parts = parts
         super.init(frame: .zero)
         addSubview(parts.plate)
-        for part in [parts.glyph, parts.context] + parts.badges as [NSView] {
+        for part in [parts.glyph, parts.context, parts.date, parts.pills] + parts.badges as [NSView] {
             addSubview(part)
         }
         parts.fold.isHidden = true
         parts.fold.target = self
         parts.fold.action = #selector(foldPressed(_:))
         addSubview(parts.fold)
+        if let actions = parts.actions {
+            actions.isHidden = true
+            addSubview(actions)
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.cell)
     }
@@ -150,7 +183,20 @@ open class SearchResultCardView: NSView {
         needsLayout = true
     }
 
-    /// Shows `view` as the message, `height` tall, with Show More under it at `foldX` while `folded`.
+    /// Shows the date at the trailing edge of the name line.
+    package func showDate(_ date: String) {
+        parts.date.stringValue = date
+        needsLayout = true
+    }
+
+    /// Shows the count pills under the text; none hides the row.
+    package func showPills(_ pills: [SearchResultPill]) {
+        parts.pills.pills = pills
+        parts.pills.isHidden = pills.isEmpty
+        needsLayout = true
+    }
+
+    /// Shows `view` as the message, `height` tall, with Show more under it at `foldX` while `folded`.
     package func showMessage(_ view: NSView?, height: CGFloat, foldX: CGFloat, folded: Bool) {
         if message !== view {
             message?.removeFromSuperview()
@@ -166,47 +212,80 @@ open class SearchResultCardView: NSView {
         needsLayout = true
     }
 
-    /// The top of the message in the card.
-    private var messageTop: CGFloat {
-        metrics.top + metrics.contextLine + metrics.contextGap
+    /// The bottom of the message's text in the card.
+    private var textBottom: CGFloat {
+        metrics.messageTop + messageHeight - metrics.messageBottom
     }
 
-    /// The card's height: the line, the message, Show More while folded and the space under them.
+    /// The card's height: the message, Show more while folded, the pills and the space under them.
     package var height: CGFloat {
-        messageTop + messageHeight + (folded ? parts.fold.intrinsicContentSize.height : 0) + metrics.bottom
+        var bottom = textBottom + (folded ? parts.fold.intrinsicContentSize.height : 0)
+        if !parts.pills.isHidden {
+            bottom += metrics.pillsTop + metrics.pillsHeight
+        }
+        return bottom + metrics.bottom
     }
 
     /// The message's frame in the card.
     package var messageFrame: CGRect {
-        CGRect(x: 0, y: messageTop, width: bounds.width, height: messageHeight)
+        CGRect(
+            x: metrics.messageLeading, y: metrics.messageTop, width: max(bounds.width - metrics.messageLeading - metrics.messageTrailing, 0),
+            height: messageHeight)
     }
 
-    /// Show More's frame while folded, nil while whole.
+    /// Show more's frame while folded, nil while whole.
     package var foldFrame: CGRect? {
         folded ? parts.fold.frame : nil
     }
 
-    /// Places the line, the message and Show More.
+    /// Places the message, the conversation after the name, the date, Show more and the pills.
     override public func layout() {
         super.layout()
         parts.plate.frame = bounds
-        let top = metrics.top
-        parts.glyph.frame = CGRect(x: metrics.side, y: top + 1, width: metrics.glyphSide, height: metrics.glyphSide)
-        let x = metrics.side + metrics.glyphSide + metrics.glyphGap
-        let end = bounds.width - metrics.side
-        let contextWidth = min(ceil(parts.context.fittingSize.width), max(end - x, 0))
-        parts.context.frame = CGRect(x: x, y: top, width: contextWidth, height: metrics.labelHeight)
+        let frame = messageFrame
+        message?.frame = frame
+        message?.layoutSubtreeIfNeeded()
+        let line = nameLine()
+        let font = parts.context.font ?? NSFont.systemFont(ofSize: 13)
+        let baseline = frame.minY + (line?.baseline ?? 0)
+        let top = (baseline - font.ascender).rounded(.down)
+        var x = frame.minX + (line?.end ?? foldX) + metrics.contextGap
+        let end = bounds.width - metrics.dateTrailing
+        let dateWidth = ceil(parts.date.fittingSize.width)
+        let dateFont = parts.date.font ?? font
+        parts.date.frame = CGRect(
+            x: end - dateWidth + metrics.labelPadding, y: (baseline - dateFont.ascender).rounded(.down), width: dateWidth, height: metrics.labelHeight)
+        if parts.glyph.image != nil {
+            parts.glyph.isHidden = false
+            parts.glyph.frame = CGRect(x: x, y: (baseline - font.capHeight / 2 - metrics.glyphSide / 2).rounded(), width: metrics.glyphSide, height: metrics.glyphSide)
+            x = parts.glyph.frame.maxX + metrics.glyphGap
+        } else {
+            parts.glyph.isHidden = true
+        }
+        let limit = parts.date.frame.minX - metrics.contextGap
+        let contextWidth = min(ceil(parts.context.fittingSize.width), max(limit - x, 0))
+        parts.context.frame = CGRect(x: x - metrics.labelPadding, y: top, width: contextWidth, height: metrics.labelHeight)
         var badgeX = parts.context.frame.maxX + metrics.badgeGap
         for badge in parts.badges where !badge.isHidden {
             let width = ceil(badge.fittingSize.width) + metrics.badgeInset
             badge.frame = CGRect(x: badgeX, y: top, width: width, height: metrics.labelHeight)
             badgeX = badge.frame.maxX + metrics.badgeGap
         }
-        message?.frame = messageFrame
-        message?.layoutSubtreeIfNeeded()
+        var below = textBottom
         if folded {
             let size = parts.fold.intrinsicContentSize
-            parts.fold.frame = CGRect(x: foldX, y: messageFrame.maxY, width: min(size.width, max(bounds.width - foldX, 0)), height: size.height)
+            parts.fold.frame = CGRect(x: frame.minX + foldX, y: below, width: min(size.width, max(bounds.width - foldX, 0)), height: size.height)
+            below = parts.fold.frame.maxY
+        }
+        if !parts.pills.isHidden {
+            let width = min(parts.pills.intrinsicContentSize.width, max(end - frame.minX - foldX, 0))
+            parts.pills.frame = CGRect(x: frame.minX + foldX, y: below + metrics.pillsTop, width: width, height: metrics.pillsHeight)
+        }
+        if let actions = parts.actions {
+            let box = RowActionsBarMetrics.box(buttons: actions.buttons.count, inRow: .zero)
+            let placed = CGRect(
+                x: bounds.width - metrics.actionsInset - box.width, y: metrics.actionsInset, width: box.width, height: box.height)
+            actions.frame = RowActionsBarMetrics.frame(around: placed)
         }
     }
 
@@ -222,6 +301,9 @@ open class SearchResultCardView: NSView {
             return nil
         }
         let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
+        if let actions = parts.actions, !actions.isHidden, let hit = actions.hitTest(local) {
+            return hit
+        }
         if let message, message.frame.contains(local), let view = messagePress(CGPoint(x: local.x - message.frame.minX, y: local.y - message.frame.minY)) {
             return view
         }
@@ -237,6 +319,7 @@ open class SearchResultCardView: NSView {
     /// The plate shows a held press over the chosen outline, and the chosen outline over the hover.
     private func updatePlate() {
         parts.plate.state = press.pressed ? .pressed : chosen ? .selected : hovered ? .hovered : .resting
+        parts.actions?.isHidden = !hovered
     }
 
     /// What VoiceOver reads.

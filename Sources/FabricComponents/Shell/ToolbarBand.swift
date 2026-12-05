@@ -91,6 +91,10 @@ open class ToolbarBand: NSView {
     package var expandedSearchWidth: CGFloat? {
         didSet { if expandedSearchWidth != oldValue { needsLayout = true } }
     }
+    /// Where the expanded field starts, from the window's leading edge, and how far it drops; nil keeps its resting place.
+    package var expandedSearchPlace: (leading: CGFloat, drop: CGFloat)? {
+        didSet { if expandedSearchPlace?.leading != oldValue?.leading || expandedSearchPlace?.drop != oldValue?.drop { needsLayout = true } }
+    }
     /// Lets the host attach its window-specific search routing when AppKit mounts the toolbar item.
     package var onMove: () -> Void = {}
 
@@ -176,7 +180,13 @@ open class ToolbarBand: NSView {
         let forwardCentre = start - metrics.forwardBeforeSearch
         place(history.forward, at: forwardCentre - height / 2, width: height)
         place(history.back, at: forwardCentre - metrics.arrowPitch - height / 2, width: height)
-        place(searchControl, at: start, width: width)
+        if let expanded = expandedSearchPlace {
+            let leading = local(expanded.leading)
+            place(searchControl, at: leading, width: min(wanted, end - leading))
+            searchControl.frame.origin.y += isFlipped ? expanded.drop : -expanded.drop
+        } else {
+            place(searchControl, at: start, width: width)
+        }
     }
 
     /// Points Back toward the leading edge and Forward toward the trailing edge.

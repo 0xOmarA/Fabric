@@ -4,8 +4,12 @@ package import AppKit
 package struct SearchFilterChipFace {
     /// The filter controls resolve the measured layout from the search page's tokens.
     package struct Metrics {
-        /// Side padding around the glyph, words and optional ending mark.
+        /// Padding before the glyph.
         let inset: CGFloat
+        /// Padding after the words when no mark ends the chip.
+        let trailingInset: CGFloat
+        /// Padding after the ending mark.
+        let markInset: CGFloat
         /// The leading symbol's side and its gap to the text.
         let symbol: CGFloat
         /// Space between the leading glyph and the words.
@@ -22,8 +26,13 @@ package struct SearchFilterChipFace {
         let stroke: CGFloat
 
         /// The filter's measured slots and outline.
-        package init(inset: CGFloat, symbol: CGFloat, symbolGap: CGFloat, mark: CGFloat, disclosureGap: CGFloat, removalGap: CGFloat, radius: CGFloat, stroke: CGFloat) {
+        package init(
+            inset: CGFloat, trailingInset: CGFloat? = nil, markInset: CGFloat? = nil, symbol: CGFloat, symbolGap: CGFloat, mark: CGFloat,
+            disclosureGap: CGFloat, removalGap: CGFloat, radius: CGFloat, stroke: CGFloat
+        ) {
             self.inset = inset
+            self.trailingInset = trailingInset ?? inset
+            self.markInset = markInset ?? inset
             self.symbol = symbol
             self.symbolGap = symbolGap
             self.mark = mark
@@ -66,14 +75,14 @@ package struct SearchFilterChipFace {
     /// The width when the label fits in full.
     package func width(words: String, end: End?) -> CGFloat {
         let textWidth = (words as NSString).size(withAttributes: [.font: font]).width
-        return 2 * metrics.inset + metrics.symbol + metrics.symbolGap + textWidth + endSpace(end)
+        return metrics.inset + metrics.symbol + metrics.symbolGap + textWidth + endSpace(end) + closingInset(end)
     }
 
     /// Fits the label after reserving the trailing mark and its padding, in either direction.
     package func slots(words: String, end: End?, in bounds: CGRect, rightToLeft: Bool) -> Slots {
         let natural = (words as NSString).size(withAttributes: [.font: font])
         let start = metrics.inset + metrics.symbol + metrics.symbolGap
-        let available = max(bounds.width - metrics.inset - start - endSpace(end), 0)
+        let available = max(bounds.width - closingInset(end) - start - endSpace(end), 0)
         let width = min(available, natural.width)
         let leading = CGRect(x: metrics.inset, y: (bounds.height - metrics.symbol) / 2, width: metrics.symbol, height: metrics.symbol)
         let label = CGRect(x: start, y: (bounds.height - natural.height) / 2, width: width, height: natural.height)
@@ -122,6 +131,11 @@ package struct SearchFilterChipFace {
         guard let image else { return }
         let size = image.size
         image.draw(in: CGRect(x: slot.midX - size.width / 2, y: slot.midY - size.height / 2, width: size.width, height: size.height))
+    }
+
+    /// The padding that closes the chip, after its mark or its words.
+    private func closingInset(_ end: End?) -> CGFloat {
+        end == nil ? metrics.trailingInset : metrics.markInset
     }
 
     /// The gap and full ending mark are reserved before the text is measured.

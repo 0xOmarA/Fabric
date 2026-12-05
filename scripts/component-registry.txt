@@ -439,6 +439,7 @@ SearchLinkTextView legacy
 SearchResultBadge legacy
 SearchResultCardView legacy
 SearchResultLinkButton legacy
+SearchResultPillsView part:SearchResultCardView
 SearchResultPlateView legacy
 SearchResultsDocumentView legacy
 SearchSuggestionChip legacy
@@ -446,6 +447,7 @@ SearchSuggestionChipRow legacy
 SearchSuggestionFooter legacy
 SearchSuggestionGlyph legacy
 SearchSuggestionHeader legacy
+SearchSuggestionKeycap part:SearchSuggestionFooter
 SearchSuggestionLink legacy
 SearchSuggestionNotice legacy
 SearchSuggestionRemoveButton legacy

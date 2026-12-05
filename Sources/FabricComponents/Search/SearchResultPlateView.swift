@@ -71,7 +71,7 @@ package final class SearchResultPlateView: NSView {
     override package func draw(_ dirtyRect: NSRect) {
         onDraw()
         let width = state == .selected ? selectedStroke : stroke
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: width / 2, dy: width / 2), xRadius: radius, yRadius: radius)
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: width / 2, dy: width / 2), xRadius: radius - width / 2, yRadius: radius - width / 2)
         let look = looks(effectiveAppearance, state)
         look.fill.setFill()
         path.fill()

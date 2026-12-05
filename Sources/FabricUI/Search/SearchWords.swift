@@ -1,4 +1,5 @@
 internal import FabricCore
+package import FabricComponents
 package import FabricPresentation
 internal import FabricSearch
 internal import FabricStrings
@@ -36,17 +37,17 @@ nonisolated package enum SearchWords {
         switch context {
         case .room(let name, _): name
         case .thread(let room, let mark): L10n.searchThreadIn(conversation: UserText(conversationName(room, mark: mark)))
-        case .direct(let person): person
+        case .direct(let person): L10n.searchDirectMessageWith(person: UserText(person))
         }
     }
 
-    /// The symbol of a context line.
-    package static func contextSymbol(_ context: SearchCardContext) -> SymbolName {
+    /// Slack's glyph before a card's conversation: a channel's number sign or a private room's lock; none for a thread
+    /// or a direct message, whose words say what they are.
+    package static func contextGlyph(_ context: SearchCardContext) -> SlackComposerGlyph? {
         switch context {
-        case .room(_, .privateRoom): .lock
-        case .room: .number
-        case .thread: .textBubble
-        case .direct: .bubbleLeft
+        case .room(_, .privateRoom): .inlineLock
+        case .room: .channelFilled
+        case .thread, .direct: nil
         }
     }
 }

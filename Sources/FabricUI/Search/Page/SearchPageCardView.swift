@@ -6,6 +6,7 @@ package import FabricPresentation
 package import Foundation
 internal import FabricStrings
 internal import FabricRichText
+internal import FabricSync
 
 /// A message result of the results page: the component library's one result card (`SearchResultCardView`), filled
 /// with the result's conversation line and its message drawn by the conversation's own row (`TimelineRowView`), the
@@ -30,6 +31,8 @@ package final class SearchPageCardView: SearchResultCardView {
     package var grew: () -> Void = {}
     /// The message facts used for speech, available as soon as the store read returns.
     private var descriptionItem: (TimelineItem, TimelineRowContext)?
+    /// Told when an action over the hovered card is pressed, with its button.
+    package var acted: (SearchPageCardAction, NSView) -> Void = { _, _ in }
 
     /// A card of `result`, dated against `now` in `style`.
     package init(result: SearchMessageResult, now: Date, style: RelativeTimeStyle, formatter: TimeFormatter, locale: Locale) {
@@ -37,31 +40,45 @@ package final class SearchPageCardView: SearchResultCardView {
         date = SearchPageWords.cardTime(result.record.sent, now: now, style: style, formatter: formatter)
         fullDate = TimelineRowLines.fullTime(of: SearchPageCardView.instant(of: result.record.sent), locale: locale)
         let glyph = DecorativeImageView()
-        glyph.contentTintColor = FabricColor.color(.metaText)
-        let context = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
-        context.textColor = FabricColor.color(.metaText)
+        glyph.contentTintColor = FabricColor.color(.searchSecondaryText)
+        let context = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
+        context.textColor = FabricColor.color(.searchSecondaryText)
+        let dateLabel = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
+        dateLabel.textColor = FabricColor.color(.metaText)
+        dateLabel.alignment = .right
         let serverChip = searchResultBadge()
         leftChip = searchResultBadge()
         leftChip.alignment = .center
-        let fold = SearchPageLink()
-        fold.show(L10n.searchPageShowMore(), size: 12.5, chevron: false)
+        let fold = SearchPageLink(style: .quiet)
+        fold.show(L10n.searchPageShowMore(), size: 13, chevron: false)
+        let card = SearchPageMetrics.card
         let metrics = SearchResultCardView.Metrics(
-            top: SearchPageMetrics.cardPadding, side: SearchPageMetrics.cardSide, contextLine: SearchPageMetrics.contextLine,
-            contextGap: SearchPageMetrics.contextGap, glyphSide: SearchPageMetrics.contextGlyph, glyphGap: SearchPageMetrics.contextGlyphGap,
-            badgeGap: SearchPageMetrics.badgeGap, badgeInset: SearchPageMetrics.badgeInset, labelHeight: SearchPageMetrics.contextLabel,
-            bottom: SearchPageMetrics.resultBottom)
+            messageTop: card.messageTop, messageLeading: card.messageLeading, messageTrailing: card.messageTrailing,
+            contextGap: card.contextGap, glyphSide: card.glyph, glyphGap: card.glyphGap, badgeGap: SearchPageMetrics.badgeGap,
+            badgeInset: SearchPageMetrics.badgeInset, labelHeight: SearchPageMetrics.contextLabel, dateTrailing: card.dateTrailing,
+            pillsTop: card.pillsTop, pillsHeight: card.pillHeight, bottom: card.bottom, messageBottom: TimelineRowMetrics.runBottom,
+            labelPadding: SearchPageMetrics.labelPadding, actionsInset: card.actionsInset)
+        let buttons = SearchPageCardAction.allCases.map(Self.actionButton)
+        let actions = RowActionsBar(buttons: buttons, fill: FabricColor.color(.cardBackground), ring: FabricColor.color(.actionsBarRing))
         let parts = SearchResultCardView.Parts(
             plate: searchResultPlate(onDraw: { SuiteRows.noteDraw("search-result-card") }), glyph: glyph, context: context,
-            badges: [serverChip, leftChip], fold: fold)
+            badges: [serverChip, leftChip], date: dateLabel, pills: searchResultPills(), fold: fold, actions: actions)
         super.init(metrics: metrics, parts: parts)
+        for button in buttons {
+            button.target = self
+            button.action = #selector(actionPressed(_:))
+        }
         let left = switch result.standing.conversation {
         case .joined: ""
         case .left: L10n.searchPageLeftChip()
         case .notJoined: L10n.searchPageNotJoinedChip()
         }
         showContext(
-            glyph: FabricSymbol.image(SymbolUse(SearchWords.contextSymbol(result.context), 11)), text: SearchWords.context(result.context),
+            glyph: SearchWords.contextGlyph(result.context).map { $0.image(side: card.glyph) }, text: SearchWords.context(result.context),
             badges: [result.found == .serverOnly ? L10n.searchOnServerChip() : "", left])
+        showDate(date)
+        showPills(Self.pills(replies: result.replies?.count ?? 0, reactions: []))
+        nameLine = { [weak self] in self?.senderLine }
         row.isHidden = true
         unfold = { [weak self] in self?.showWhole() }
         speech = { [weak self] in self?.spoken ?? "" }
@@ -71,6 +88,64 @@ package final class SearchPageCardView: SearchResultCardView {
     /// Cards are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// One of the hover actions: Slack's glyph on a message action, tagged with its case's index.
+    private static func actionButton(_ action: SearchPageCardAction) -> IconButton {
+        let side = RowActionsBarMetrics.glyphSide
+        let (image, label): (NSImage, String) = switch action {
+        case .showBeside: (SlackComposerGlyph.openInWindow.image(side: side), L10n.searchResultShowBeside())
+        case .forward: (SlackComposerGlyph.shareMessage.image(side: side), L10n.messageMenuForward())
+        case .goToMessage: (SlackComposerGlyph.home.image(side: side), L10n.searchResultGoToMessage())
+        case .more: (RowActionsBar.moreGlyph(), L10n.searchResultMoreActions())
+        }
+        let button = IconButton(image: image, tint: .messageActionGlyph, label: label, shape: .messageAction)
+        button.colours = IconButtonColours(
+            ink: FabricColor.color(.messageActionGlyph), hoverInk: FabricColor.color(.messageActionGlyphHover),
+            hover: FabricColor.color(.messageActionHover), pressed: FabricColor.color(.messageActionHover))
+        button.tag = SearchPageCardAction.allCases.firstIndex(of: action) ?? 0
+        button.setAccessibilityIdentifier("search-result-action-\(button.tag)")
+        return button
+    }
+
+    /// A hover action was pressed.
+    @objc private func actionPressed(_ sender: NSButton) {
+        let all = SearchPageCardAction.allCases
+        guard all.indices.contains(sender.tag) else { return }
+        acted(all[sender.tag], sender)
+    }
+
+    /// The count pills Slack draws under a result's text: the replies, then the reactions' emoji, the account's first.
+    package static func pills(replies: Int, reactions: [ReactionItem]) -> [SearchResultPill] {
+        var pills: [SearchResultPill] = []
+        if replies > 0 {
+            pills.append(SearchResultPill(glyph: SlackComposerGlyph.comment.image(side: SearchPageMetrics.card.pillGlyph), words: "\(replies)"))
+        }
+        let ordered = reactions.filter { $0.own != .none } + reactions.filter { $0.own == .none }
+        if let first = ordered.first, !first.key.isEmpty {
+            pills.append(SearchResultPill(glyph: nil, words: first.key, emoji: true))
+        }
+        return pills
+    }
+
+    /// Shows the pills of the message's `header` as its conversation holds it; nil keeps the record's reply count.
+    func showPills(for header: EventHeader?) {
+        let replies: Int = switch header?.thread {
+        case .root(.exact(let count), _), .root(.approximate(atLeast: let count), _): Int(count)
+        case .some(.none), nil: result.replies?.count ?? 0
+        }
+        showPills(Self.pills(replies: replies, reactions: header?.reactions ?? []))
+    }
+
+    /// Where the row's sender name ends and its baseline, in the row, once the row is laid out.
+    private var senderLine: (end: CGFloat, baseline: CGFloat)? {
+        let target = row.senderNameTarget.frame
+        guard drawsRow, !row.senderNameTarget.isHidden, target.width > 0 else { return nil }
+        // The target is a little wider than the name's ink; the conversation follows the ink.
+        let header = row.configuration.flatMap { TimelineRowHeader.header(of: $0.item.content) }
+        let name = header.map { TimelineText.sender($0.senderLabel).revealForDisplay() } ?? result.senderName
+        let width = (name as NSString).size(withAttributes: [.font: FabricFont.font(.senderName)]).width
+        return (target.minX + min(width, target.width), TimelineRowLines.nameBaseline)
     }
 
     /// The server's instant of a date.
@@ -161,7 +236,8 @@ package final class SearchPageCardView: SearchResultCardView {
 
     /// The width of the timeline row's text in a card `width` wide.
     package static func rowTextWidth(_ width: CGFloat) -> CGFloat {
-        TimelineRowMetrics.textWidth(inTableOf: width)
+        let card = SearchPageMetrics.card
+        return TimelineRowMetrics.textWidth(inTableOf: width - card.messageLeading - card.messageTrailing)
     }
 }
 
@@ -231,4 +307,16 @@ package final class SearchPageFileCard: NSView {
     override package var isFlipped: Bool {
         true
     }
+}
+
+/// The actions over a hovered result card, as Slack's result offers them.
+package enum SearchPageCardAction: CaseIterable {
+    /// Shows the message beside the results.
+    case showBeside
+    /// Forwards the message.
+    case forward
+    /// Opens the message in its conversation.
+    case goToMessage
+    /// Opens the card's menu.
+    case more
 }

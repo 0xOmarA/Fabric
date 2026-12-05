@@ -30,6 +30,14 @@ nonisolated package enum ToolbarSearchMetrics {
     package static let font: CGFloat = 13
     /// The query's font size in the panel's editor row (C63).
     package static let expandedFont: CGFloat = 15
+    /// The magnifier's inset in the panel's editor row.
+    package static let expandedGlyphInset: CGFloat = 8
+    /// The text's inset in the panel's editor row.
+    package static let expandedTextInset: CGFloat = 42
+    /// The space after Clear in the panel's editor row.
+    package static let expandedClearTrailing: CGFloat = 49
+    /// How far the text sits below the field's middle in the panel's editor row.
+    package static let expandedTextDrop: CGFloat = 2
     /// A resolved token's corner radius.
     package static let tokenRadius: CGFloat = 3
     /// The resolved token's reach past the text at each end.

@@ -121,7 +121,7 @@ struct SearchPanelWindowTests {
         #expect(Array(rows.prefix(2)) == [.recentSearch("budget"), .recentSearch("from:me has:link")])
         #expect(rows.dropFirst(2).allSatisfy { if case .recentConversation = $0 { true } else { false } })
         #expect(clear == "Clear")
-        #expect(hints == ["↑ ↓ Select", "↩ Open", "⇥ Complete"])
+        #expect(hints == ["↑ ↓ Select"])
     }
 
     /// The production panel completes Mentions Me only when its account's answering engine supports it.
@@ -161,8 +161,8 @@ struct SearchPanelWindowTests {
         await open.close()
 
         // Assert
-        #expect(words.first == "Search for \u{2068}Room\u{2069}")
-        #expect(words.dropFirst().first.map { $0.hasPrefix("Search in \u{2068}") && $0.contains("Room 0") } == true, "\(words)")
+        #expect(words.first == "Show results for: \u{2068}Room\u{2069}")
+        #expect(words.dropFirst().first == "Show results in this channel for: \u{2068}Room\u{2069}", "\(words)")
         #expect(headers == [.conversations])
         #expect(chips == nil)
         #expect(words.dropFirst(2).sorted() == ["Room 0", "Room 1", "Room 2"], "\(words)")
@@ -586,7 +586,7 @@ extension SearchPanelWindowTests {
         let first = try #require(frames.first.flatMap { $0 }, "the first typed frame lost the matching room")
         #expect(frames.allSatisfy { $0 == first }, "the room disappeared or moved in the window: \(frames)")
         #expect(hasRecents.allSatisfy { !$0 })
-        #expect(query == ["R", "Ro", "Roo", "Room"].map { "Search for \u{2068}\($0)\u{2069}" })
+        #expect(query == ["R", "Ro", "Roo", "Room"].map { "Show results for: \u{2068}\($0)\u{2069}" })
     }
 
     /// Lens's recording of 2026-12-04 (one frame of an empty panel after the typed text was cleared): clearing the field

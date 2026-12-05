@@ -5118,6 +5118,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Context line of a message result posted in a thread.
     case searchThreadIn
 
+    /// A search result card's conversation for a direct message, after the sender's name.
+    case searchDirectMessageWith
+
+    /// Tooltip and VoiceOver name of the action over a hovered search result that shows its message beside the results.
+    case searchResultShowBeside
+
+    /// Tooltip and VoiceOver name of the action over a hovered search result that opens its message in its conversation.
+    case searchResultGoToMessage
+
+    /// Tooltip and VoiceOver name of the action over a hovered search result that opens its menu.
+    case searchResultMoreActions
+
     /// Chip of a message result only the server found.
     case searchOnServerChip
 
@@ -5589,6 +5601,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Link trailing the Recent Searches header that removes every recent search.
     case searchClearRecentSearches
 
+    /// The button in the search field, while its suggestions show, that empties the field.
+    case searchFieldClear
+
     /// Accessibility label of the cross on a recent search that removes it.
     case searchRemoveRecentSearch
 
@@ -5606,6 +5621,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Row of the search suggestions that runs the query in the open conversation.
     case searchInConversation
+
+    /// Row of the search suggestions that runs the query in the open room; the query follows in bold.
+    case searchInThisChannel
+
+    /// Row of the search suggestions that runs the query in the open direct conversation; the query follows in bold.
+    case searchInThisConversation
 
     /// Filter row of the search suggestions turning a typed name into a from: filter.
     case searchFilterFromPerson
@@ -16462,6 +16483,23 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Thread in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
+        case .searchDirectMessageWith:
+            return L10nTemplate(segments: [
+                .literal("Direct Message with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchResultShowBeside:
+            return L10nTemplate(segments: [
+                .literal("Show beside results"),
+            ])
+        case .searchResultGoToMessage:
+            return L10nTemplate(segments: [
+                .literal("Go to message"),
+            ])
+        case .searchResultMoreActions:
+            return L10nTemplate(segments: [
+                .literal("More actions"),
+            ])
         case .searchOnServerChip:
             return L10nTemplate(segments: [
                 .literal("On Server"),
@@ -16532,19 +16570,19 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageMentionsMe:
             return L10nTemplate(segments: [
-                .literal("Mentions Me"),
+                .literal("Mentions me"),
             ])
         case .searchPageHasLink:
             return L10nTemplate(segments: [
-                .literal("Has a Link"),
+                .literal("Has a link"),
             ])
         case .searchPageInThread:
             return L10nTemplate(segments: [
-                .literal("In a Thread"),
+                .literal("Threads only"),
             ])
         case .searchPageLastSevenDays:
             return L10nTemplate(segments: [
-                .literal("Last 7 Days"),
+                .literal("Last 7 days"),
             ])
         case .searchPageMore:
             return L10nTemplate(segments: [
@@ -16708,7 +16746,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageSortRelevant:
             return L10nTemplate(segments: [
-                .literal("Most relevant"),
+                .literal("Most relevant (default)"),
             ])
         case .searchPageDefaultSort:
             return L10nTemplate(segments: [
@@ -17009,7 +17047,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageShowMore:
             return L10nTemplate(segments: [
-                .literal("Show full message"),
+                .literal("... Show more"),
             ])
         case .searchPageRepliesOne:
             return L10nTemplate(segments: [
@@ -17161,6 +17199,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Clear"),
             ])
+        case .searchFieldClear:
+            return L10nTemplate(segments: [
+                .literal("Clear"),
+            ])
         case .searchRemoveRecentSearch:
             return L10nTemplate(segments: [
                 .literal("Remove"),
@@ -17179,12 +17221,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchForQuery:
             return L10nTemplate(segments: [
-                .literal("Search for "),
+                .literal("Show results for: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchInConversation:
             return L10nTemplate(segments: [
                 .literal("Search in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchInThisChannel:
+            return L10nTemplate(segments: [
+                .literal("Show results in this channel for: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchInThisConversation:
+            return L10nTemplate(segments: [
+                .literal("Show results in this conversation for: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchFilterFromPerson:
@@ -36685,6 +36737,39 @@ package enum L10n {
         resolver.render(.searchThreadIn, arguments: [.user(conversation)])
     }
 
+    /// A search result card's conversation for a direct message, after the sender's name.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchDirectMessageWith(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchDirectMessageWith, arguments: [.user(person)])
+    }
+
+    /// Tooltip and VoiceOver name of the action over a hovered search result that shows its message beside the results.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchResultShowBeside(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchResultShowBeside, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver name of the action over a hovered search result that opens its message in its conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchResultGoToMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchResultGoToMessage, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver name of the action over a hovered search result that opens its menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchResultMoreActions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchResultMoreActions, arguments: [])
+    }
+
     /// Chip of a message result only the server found.
     ///
     /// - Parameters:
@@ -37989,6 +38074,14 @@ package enum L10n {
         resolver.render(.searchClearRecentSearches, arguments: [])
     }
 
+    /// The button in the search field, while its suggestions show, that empties the field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFieldClear(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFieldClear, arguments: [])
+    }
+
     /// Accessibility label of the cross on a recent search that removes it.
     ///
     /// - Parameters:
@@ -38037,6 +38130,24 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchInConversation(conversation: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.searchInConversation, arguments: [.user(conversation)])
+    }
+
+    /// Row of the search suggestions that runs the query in the open room; the query follows in bold.
+    ///
+    /// - Parameters:
+    ///   - query: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchInThisChannel(query: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchInThisChannel, arguments: [.user(query)])
+    }
+
+    /// Row of the search suggestions that runs the query in the open direct conversation; the query follows in bold.
+    ///
+    /// - Parameters:
+    ///   - query: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchInThisConversation(query: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchInThisConversation, arguments: [.user(query)])
     }
 
     /// Filter row of the search suggestions turning a typed name into a from: filter.

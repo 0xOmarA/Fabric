@@ -426,7 +426,7 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// Whether an edit replaced the content.
     package let edit: EditMark
     /// Reaction groups in first-seen order.
-    package let reactions: [ReactionItem]
+    package var reactions: [ReactionItem]
     /// The thread the event roots.
     package var thread: ThreadMark
     /// How far the shown content can be trusted: decrypted events carry EI's `MessageAuthenticity`, re-read at every

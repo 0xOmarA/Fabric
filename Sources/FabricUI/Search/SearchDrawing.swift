@@ -63,14 +63,29 @@ func searchResultPlate(attachment: Bool = false, onDraw: @escaping () -> Void = 
         let look = DesignAppearance(appearance)
         let tint: ColourRole? = switch state {
         case .resting: nil
-        case .hovered: .rowHover
+        case .hovered: .searchCardHover
         case .selected: .selectedCardTint
         case .pressed: .rowPressed
         }
         return SearchResultPlateView.Look(
-            fill: FabricColor.resolved(attachment ? .tileFill : .resultCard, in: look).color,
+            fill: FabricColor.resolved(attachment ? .tileFill : .searchCardFill, in: look).color,
             tint: tint.map { FabricColor.resolved($0, in: look).color },
-            edge: FabricColor.resolved(state == .selected ? .accent : .resultCardEdge, in: look).color)
+            edge: FabricColor.resolved(state == .selected ? .accent : .searchCardEdge, in: look).color)
+    }
+}
+
+/// The count pills under a result's text, in the page's palette.
+@MainActor
+func searchResultPills() -> SearchResultPillsView {
+    let pill = SearchPageMetrics.pill
+    return SearchResultPillsView(
+        padding: pill.padding, glyphSide: SearchPageMetrics.card.pillGlyph, glyphGap: pill.glyphGap, pillGap: pill.gap, emojiWidth: pill.emoji
+    ) { appearance in
+        let look = DesignAppearance(appearance)
+        return SearchResultPillsView.Look(
+            fill: FabricColor.resolved(.cardBackground, in: look).color, edge: FabricColor.resolved(.searchCardEdge, in: look).color,
+            ink: FabricColor.resolved(.searchSecondaryText, in: look).color, font: FabricFont.font(size: 12, weight: .regular, design: .standard),
+            emojiFont: NSFont(name: "AppleColorEmoji", size: 13) ?? FabricFont.font(size: 13, weight: .regular, design: .standard))
     }
 }
 

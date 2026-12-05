@@ -135,6 +135,21 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// An Activity row and outlined toolbar button under the pointer, Slack's secondary base hover in dark; the row hover
     /// in light
     case activityRowHover
+    /// A search result card's fill, Slack's in dark; the result card in light
+    case searchCardFill
+    /// A search result card under the pointer, Slack's lilac wash in dark; the row hover in light
+    case searchCardHover
+    /// The edges of the search page's cards, chips and pills, Slack's in dark; the hairline in light
+    case searchCardEdge
+    /// The search page's chips, their glyphs and the popover's names, Slack's primary content in dark; the name text in light
+    case searchControlText
+    /// The search page's count, a card's conversation and its pills, Slack's tertiary content in dark; the meta text in light
+    case searchSecondaryText
+    /// The search page's "Sorted by" and the popover's Clear and key hints, Slack's secondary content in dark; the meta
+    /// text in light
+    case searchQuietText
+    /// The selected suggestion of the search popover.
+    case searchSuggestionSelected
     /// The fill behind a mention or room name in an Activity row's words, Slack's highlight surface in dark; the other
     /// mention fill in light
     case activityPillFill
@@ -654,6 +669,13 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .activityRowMeta: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .hex(0x9A9B9E))
         case .activityRowUnread: ColourDefinition(.role(.nameText), .hex(0xF8F8F8), .role(.nameText), .hex(0xF8F8F8))
         case .activityRowHover: ColourDefinition(.role(.rowHover), .hex(0xF8F8F8, alpha: 0.08), .role(.rowHover), .hex(0xF8F8F8, alpha: 0.08))
+        case .searchCardFill: ColourDefinition(.role(.resultCard), .hex(0x212428), .role(.resultCard), .hex(0x212428))
+        case .searchCardHover: ColourDefinition(.role(.rowHover), .hex(0xEFE1F5, alpha: 0.08), .role(.rowHover), .hex(0xEFE1F5, alpha: 0.08))
+        case .searchCardEdge: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .hex(0x797C81, alpha: 0.3))
+        case .searchControlText: ColourDefinition(.role(.nameText), .hex(0xF8F8F8), .role(.nameText), .hex(0xF8F8F8))
+        case .searchSecondaryText: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .hex(0x9A9B9E))
+        case .searchQuietText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xB9BABD))
+        case .searchSuggestionSelected: ColourDefinition(.role(.prefsNavSelected), .hex(0x1264A3), .role(.prefsNavSelected), .hex(0x1264A3))
         case .activityPillFill: ColourDefinition(.role(.mentionOtherFill), .hex(0x036696, alpha: 0.25), .role(.mentionOtherFill), .hex(0x036696, alpha: 0.25))
         case .activityToggleEdge: ColourDefinition(.role(.controlEdge), .hex(0x797C81, alpha: 0.5), .role(.controlEdge), .hex(0x797C81, alpha: 0.5))
         case .activityActionRing: ColourDefinition(.role(.hairline), .hex(0xE8E8E8, alpha: 0.13), .role(.hairline), .hex(0xE8E8E8, alpha: 0.13))
@@ -710,8 +732,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .mentionSelfText: ColourDefinition(.hex(0x5A4300), .hex(0xF2C94C), .hex(0x3D2D00), .hex(0xFFE6A6))
         case .mentionOtherFill: ColourDefinition(.hex(0xE8F5FA), .hex(0x14303E), .hex(0xD2E5F6), .hex(0x1D9BD1, alpha: 0.2))
         case .mentionOtherText: ColourDefinition(.hex(0x0F5C99), .hex(0x39AACA), .hex(0x0A4778), .hex(0x9AD6F2))
-        case .searchMatchFill: ColourDefinition(.hex(0xFBE3A0), .hex(0xE7AC30, alpha: 0.2), .hex(0xF5D46B), .hex(0xE7AC30, alpha: 0.24))
-        case .searchMatchText: ColourDefinition(.hex(0x3B2A00), .hex(0xF0B93E), .hex(0x3B2A00), .hex(0xFFDA85))
+        case .searchMatchFill: ColourDefinition(.hex(0xFBE3A0), .hex(0xA07300, alpha: 0.18), .hex(0xF5D46B), .hex(0xA07300, alpha: 0.18))
+        case .searchMatchText: ColourDefinition(.hex(0x3B2A00), .hex(0xDEA700), .hex(0x3B2A00), .hex(0xDEA700))
         case .searchTokenFill: ColourDefinition(.hex(0xEBF7FC), .hex(0x0B364B), .hex(0xEBF7FC), .hex(0x082C3E))
         case .searchTokenText: ColourDefinition(.hex(0x2E639E), .hex(0x59A8C5), .hex(0x1F4E80), .hex(0x8CCDEB))
         case .reactionFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.05), .white(0.07), .hex(0x1D1C1D, alpha: 0.05), .white(0.07))

@@ -488,48 +488,50 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         let panel = driver.panel
         guard !panel.isHidden, let host else {
             band?.expandedSearchWidth = nil
+            band?.expandedSearchPlace = nil
             if field.drawsAsPanelRow {
                 field.drawsAsPanelRow = false
             }
             return
         }
+        // The panel hangs centred from the field's resting place, as Slack's does from its title-bar field.
+        if band?.expandedSearchPlace != nil || band?.expandedSearchWidth != nil {
+            band?.expandedSearchPlace = nil
+            band?.expandedSearchWidth = nil
+            band?.layoutSubtreeIfNeeded()
+        }
         let resting = field.convert(field.bounds, to: host)
         let inset = SearchPanelMetrics.fieldInset
         let boundary = host.bounds.insetBy(dx: SearchPanelMetrics.windowInset, dy: 0)
-        let rtl = field.userInterfaceLayoutDirection == .rightToLeft
-        let anchor = rtl ? min(resting.maxX + inset, boundary.maxX) : max(resting.minX - inset, boundary.minX)
-        let fieldInsets = SearchPanelMetrics.fieldInsets
-        let available = rtl ? anchor - boundary.minX : boundary.maxX - anchor
-        let wanted = max(min(panel.neededWidth, available), resting.width + fieldInsets)
-        let fieldWidth = wanted - fieldInsets
-        if band?.expandedSearchWidth != fieldWidth {
-            band?.expandedSearchWidth = fieldWidth
-            band?.layoutSubtreeIfNeeded()
-        }
-        if !field.drawsAsPanelRow {
-            field.drawsAsPanelRow = true
-        }
-        let grown = field.convert(field.bounds, to: host)
-        // The band stops the grown field before Help, which the toolbar draws over the content: the panel ends 12 pt
-        // after the field, so Help never sits on the panel's first row in a narrow window.
-        var width = min(grown.width + fieldInsets, available)
-        if !Self.standsFrontmost(panel, in: host) {
-            host.addSubview(panel, positioned: .above, relativeTo: nil)
-        }
-        var x = rtl ? min(grown.maxX + inset, boundary.maxX) - width : max(grown.minX - inset, boundary.minX)
+        var width = min(panel.neededWidth, boundary.width)
+        var x = min(max(resting.midX - width / 2, boundary.minX), boundary.maxX - width)
         if let band {
-            // Never over back, forward or Help: the panel keeps a gap to the band's controls on either side, even where
-            // the band leaves the field less room than the panel's 12 pt margin (the owner's report of 2026-11-23).
+            // Never over back, forward or Help: the panel keeps a gap to the band's controls on either side (the owner's
+            // report of 2026-11-23).
             let span = band.clearSpan
             let lower = band.convert(CGPoint(x: span.lowerBound, y: 0), to: host).x + SearchPanelMetrics.controlGap
             let upper = band.convert(CGPoint(x: span.upperBound, y: 0), to: host).x - SearchPanelMetrics.controlGap
             let (low, high) = lower <= upper ? (lower, upper) : (upper, lower)
-            let right = min(x + width, high)
-            x = max(x, low)
-            width = max(right - x, 0)
+            // It slides along before it narrows, so it keeps Slack's width wherever the window has room.
+            x = max(min(x, high - width), low)
+            width = max(min(width, high - x), 0)
         }
-        let editorPadding = max((SearchSuggestionsSurface.queryHeight - grown.height) / 2, 0)
-        let top = host.isFlipped ? max(grown.minY - editorPadding, host.bounds.minY) : min(grown.maxY + editorPadding, host.bounds.maxY)
+        let fieldWidth = max(width - 2 * inset, 0)
+        let fieldLeft = host.convert(CGPoint(x: x + inset, y: 0), to: nil).x
+        let windowWidth = FormKit.window(of: host)?.frame.width ?? host.bounds.width
+        let rtl = field.userInterfaceLayoutDirection == .rightToLeft
+        let leading = rtl ? windowWidth - fieldLeft - fieldWidth : fieldLeft
+        band?.expandedSearchWidth = fieldWidth
+        band?.expandedSearchPlace = (leading, SearchPanelMetrics.fieldDrop)
+        band?.layoutSubtreeIfNeeded()
+        if !field.drawsAsPanelRow {
+            field.drawsAsPanelRow = true
+        }
+        if !Self.standsFrontmost(panel, in: host) {
+            host.addSubview(panel, positioned: .above, relativeTo: nil)
+        }
+        let above = SearchPanelMetrics.aboveField
+        let top = host.isFlipped ? max(resting.minY - above, host.bounds.minY) : min(resting.maxY + above, host.bounds.maxY)
         let roomBelow = host.isFlipped ? host.bounds.maxY - top : top - host.bounds.minY
         panel.hasQueryRow = true
         let height = min(panel.contentHeight(width: width), roomBelow)

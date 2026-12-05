@@ -8,31 +8,36 @@ package struct SearchSuggestionsMaterial {
     package let edge: NSColor
     /// The soft shadow cast over the conversation.
     package let shadow: NSColor
+    /// The rule under the editor.
+    package let rule: NSColor
 
-    /// Resolves the sheet's three roles for the current appearance.
-    package init(fill: NSColor, edge: NSColor, shadow: NSColor) {
+    /// Resolves the sheet's roles for the current appearance.
+    package init(fill: NSColor, edge: NSColor, shadow: NSColor, rule: NSColor? = nil) {
         self.fill = fill
         self.edge = edge
         self.shadow = shadow
+        self.rule = rule ?? edge
     }
 }
 
 /// A single opaque sheet around the live editor, scrollable suggestions and pinned key hints (DESIGN C63).
 package final class SearchSuggestionsSurface: NSView {
     /// The reserved row for the native editor.
-    package static let queryHeight: CGFloat = 44
+    package static let queryHeight: CGFloat = 48.5
     /// The fixed keyboard hints beneath the scroller.
-    package static let footerHeight: CGFloat = 28
+    package static let footerHeight: CGFloat = 45
     /// The longest regular catalogue or history region.
     package static let browsingHeight: CGFloat = 480
     /// The compact first screen of matched suggestions while typing, with further rows scrollable.
     package static let typingHeight: CGFloat = 320
     /// The radius of the card and its shadow outline.
-    private static let radius: CGFloat = 12
+    private static let radius: CGFloat = 8
     /// The outline and editor-divider thickness.
     private static let line: CGFloat = 1
     /// The opacity of the card's shadow.
-    private static let shadowOpacity: Float = 0.5
+    private static let shadowOpacity: Float = 1
+    /// The shadow's blur.
+    private static let shadowBlur: CGFloat = 6
     /// The feather and lift of the cast shadow.
     private static let shadowOffset = CGSize(width: 0, height: -4)
     /// The body scrolls independently of the native editor and footer.
@@ -70,7 +75,7 @@ package final class SearchSuggestionsSurface: NSView {
         wantsLayer = true
         layer?.masksToBounds = false
         layer?.shadowOpacity = Self.shadowOpacity
-        layer?.shadowRadius = Self.radius
+        layer?.shadowRadius = Self.shadowBlur
         layer?.shadowOffset = Self.shadowOffset
         plate.wantsLayer = true
         plate.layer?.cornerRadius = Self.radius
@@ -139,7 +144,7 @@ package final class SearchSuggestionsSurface: NSView {
             let colors = material()
             plate.layer?.backgroundColor = colors.fill.cgColor
             plate.layer?.borderColor = colors.edge.cgColor
-            queryRule.layer?.backgroundColor = colors.edge.cgColor
+            queryRule.layer?.backgroundColor = colors.rule.cgColor
             layer?.shadowColor = colors.shadow.cgColor
         }
     }

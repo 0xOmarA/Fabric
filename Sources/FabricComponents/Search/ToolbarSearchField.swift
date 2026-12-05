@@ -42,15 +42,20 @@ package struct ToolbarSearchStyle {
     let glyph: NSImage?
     /// Native cancel button image.
     let clearGlyph: NSImage?
+    /// The magnifier and the clear button's image in the panel's editor row; nil keeps the band's.
+    let expandedGlyph: NSImage?
+    let expandedClear: NSImage?
     /// Resolves colors in the view's appearance.
     let palette: @MainActor (NSAppearance) -> ToolbarSearchPalette
     /// Locates the host's window to match its native field editor.
     let window: @MainActor (NSView) -> NSWindow?
     /// Connects the field to the host's appearance and edit path.
     package init(
-        font: NSFont, expandedFont: NSFont, glyph: NSImage?, clearGlyph: NSImage?,
+        font: NSFont, expandedFont: NSFont, glyph: NSImage?, clearGlyph: NSImage?, expandedGlyph: NSImage? = nil, expandedClear: NSImage? = nil,
         palette: @escaping @MainActor (NSAppearance) -> ToolbarSearchPalette, window: @escaping @MainActor (NSView) -> NSWindow? = { _ in nil }
     ) {
+        self.expandedGlyph = expandedGlyph
+        self.expandedClear = expandedClear
         self.font = font
         self.expandedFont = expandedFont
         self.glyph = glyph
@@ -70,12 +75,25 @@ package final class SearchTokenFieldCell: AccessibleSearchCell {
         HorizontalLayoutMirror(minX: rect.minX, maxX: rect.maxX, direction: userInterfaceLayoutDirection)
     }
 
+    /// Whether the field draws as the panel's editor row.
+    private var inPanel: Bool {
+        (editedField as? ToolbarSearchField)?.drawsAsPanelRow ?? false
+    }
+
+    /// The panel row's clear image, when the field has one.
+    private var panelClear: NSImage? {
+        inPanel ? (editedField as? ToolbarSearchField)?.style.expandedClear : nil
+    }
+
     /// The text between the glyph and the cancel button, one line high and centred.
     override package func searchTextRect(forBounds rect: NSRect) -> NSRect {
         let font = font ?? (editedField as? ToolbarSearchField)?.style.font ?? NSFont.systemFont(ofSize: ToolbarSearchMetrics.font)
         let line = (font.ascender - font.descender + font.leading).rounded(.up)
-        let width = max(rect.width - ToolbarSearchField.textInset - ToolbarSearchMetrics.clearReach - ToolbarSearchMetrics.clearGap, 0)
-        return mirror(in: rect)(NSRect(x: rect.minX + ToolbarSearchField.textInset, y: rect.minY + ((rect.height - line) / 2).rounded(), width: width, height: line))
+        let inset = inPanel ? ToolbarSearchMetrics.expandedTextInset : ToolbarSearchField.textInset
+        let reach = panelClear.map { $0.size.width + ToolbarSearchMetrics.expandedClearTrailing } ?? ToolbarSearchMetrics.clearReach
+        let width = max(rect.width - inset - reach - ToolbarSearchMetrics.clearGap, 0)
+        let drop = inPanel ? ToolbarSearchMetrics.expandedTextDrop : 0
+        return mirror(in: rect)(NSRect(x: rect.minX + inset, y: rect.minY + ((rect.height - line) / 2).rounded() + drop, width: width, height: line))
     }
 
     /// The text rect of the field's bounds, whatever frame AppKit proposed (the field's bounds, or the text rect
@@ -91,6 +109,12 @@ package final class SearchTokenFieldCell: AccessibleSearchCell {
 
     /// The cancel button, 16 pt, 6 pt from the trailing edge.
     override package func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
+        if let clear = panelClear {
+            let size = clear.size
+            return mirror(in: rect)(NSRect(
+                x: rect.maxX - ToolbarSearchMetrics.expandedClearTrailing - size.width, y: rect.minY + ((rect.height - size.height) / 2).rounded(),
+                width: size.width, height: size.height))
+        }
         let side = ToolbarSearchMetrics.clearSide
         return mirror(in: rect)(NSRect(x: rect.maxX - ToolbarSearchMetrics.clearReach, y: rect.minY + ((rect.height - side) / 2).rounded(), width: side, height: side))
     }
@@ -208,6 +232,7 @@ open class ToolbarSearchField: NSSearchField {
     package var drawsAsPanelRow = false {
         didSet {
             applyColours()
+            if drawsAsPanelRow != oldValue { fitEditor() }
         }
     }
 
@@ -267,7 +292,12 @@ open class ToolbarSearchField: NSSearchField {
     override public func setFrameSize(_ newSize: NSSize) {
         let changed = newSize.width != frame.width
         super.setFrameSize(newSize)
-        guard changed, currentEditor() === editor, let cell = cell as? SearchTokenFieldCell else {
+        if changed { fitEditor() }
+    }
+
+    /// Keeps the editor and its clip to the text area of the field's width and row.
+    private func fitEditor() {
+        guard currentEditor() === editor, let cell = cell as? SearchTokenFieldCell else {
             return
         }
         let area = cell.searchTextRect(forBounds: bounds)
@@ -319,7 +349,7 @@ open class ToolbarSearchField: NSSearchField {
             placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: queryFont, .foregroundColor: hint, .paragraphStyle: paragraph])
         }
         clearInk = row ? style.palette(effectiveAppearance).meta : style.palette(effectiveAppearance).clearInk
-        if let clear = (cell as? NSSearchFieldCell)?.cancelButtonCell, let symbol = style.clearGlyph {
+        if let clear = (cell as? NSSearchFieldCell)?.cancelButtonCell, let symbol = row ? style.expandedClear ?? style.clearGlyph : style.clearGlyph {
             clear.image = Self.translucentTinted(symbol, clearInk)
             clear.alternateImage = Self.translucentTinted(symbol, clearInk.withAlphaComponent(ToolbarSearchMetrics.pressedClearOpacity))
             clear.imageScaling = .scaleNone
@@ -337,7 +367,7 @@ open class ToolbarSearchField: NSSearchField {
                 palette.band.setFill()
                 shape.fill()
             }
-            if let symbol = style.glyph {
+            if let symbol = drawsAsPanelRow ? style.expandedGlyph ?? style.glyph : style.glyph {
                 let ink = drawsAsPanelRow ? palette.meta : palette.hint
                 let glyph = Self.tinted(symbol, ink)
                 glyph.draw(in: glyphRect(of: glyph.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
@@ -348,7 +378,8 @@ open class ToolbarSearchField: NSSearchField {
 
     /// Where the magnifier's image of `size` is drawn: `glyphInset` from the field's leading edge, centred on its height.
     package func glyphRect(of size: CGSize) -> CGRect {
-        HorizontalLayoutMirror(self)(CGRect(x: Self.glyphInset, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height))
+        let inset = drawsAsPanelRow && style.expandedGlyph != nil ? ToolbarSearchMetrics.expandedGlyphInset : Self.glyphInset
+        return HorizontalLayoutMirror(self)(CGRect(x: inset, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height))
     }
 
     /// The focus ring hugs the rounded field.

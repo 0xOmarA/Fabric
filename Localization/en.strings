@@ -5497,6 +5497,19 @@
 /* @args conversation:user */
 "searchThreadIn" = "Thread in %1$@";
 
+/* A search result card's conversation for a direct message, after the sender's name. */
+/* @args person:user */
+"searchDirectMessageWith" = "Direct Message with %1$@";
+
+/* Tooltip and VoiceOver name of the action over a hovered search result that shows its message beside the results. */
+"searchResultShowBeside" = "Show beside results";
+
+/* Tooltip and VoiceOver name of the action over a hovered search result that opens its message in its conversation. */
+"searchResultGoToMessage" = "Go to message";
+
+/* Tooltip and VoiceOver name of the action over a hovered search result that opens its menu. */
+"searchResultMoreActions" = "More actions";
+
 /* Chip of a message result only the server found. */
 "searchOnServerChip" = "On Server";
 
@@ -5548,16 +5561,16 @@
 "searchPageInMany" = "In %1$d Conversations";
 
 /* Quick toggle of the results page: messages that mention the person searching (mentions:me). */
-"searchPageMentionsMe" = "Mentions Me";
+"searchPageMentionsMe" = "Mentions me";
 
 /* Quick toggle of the results page: messages holding a link (has:link). */
-"searchPageHasLink" = "Has a Link";
+"searchPageHasLink" = "Has a link";
 
 /* Quick toggle of the results page: messages in a thread (is:thread). */
-"searchPageInThread" = "In a Thread";
+"searchPageInThread" = "Threads only";
 
 /* Quick toggle of the results page: messages of today and the six days before it. */
-"searchPageLastSevenDays" = "Last 7 Days";
+"searchPageLastSevenDays" = "Last 7 days";
 
 /* Menu chip of the results page holding the other filters. */
 "searchPageMore" = "More";
@@ -5680,7 +5693,7 @@
 "searchPageSortedBy" = "Sorted by";
 
 /* Sort of the results page: most relevant first, the default. */
-"searchPageSortRelevant" = "Most relevant";
+"searchPageSortRelevant" = "Most relevant (default)";
 
 /* The default order identified in the open menu. */
 /* @args order:text */
@@ -5891,7 +5904,7 @@
 "searchPageCardTime" = "%1$@ at %2$@";
 
 /* Link at the end of a cut result card that shows the whole message. */
-"searchPageShowMore" = "Show full message";
+"searchPageShowMore" = "... Show more";
 
 /* The replies line under a result card: one reply. */
 "searchPageRepliesOne" = "1 reply";
@@ -6007,6 +6020,9 @@
 /* Link trailing the Recent Searches header that removes every recent search. */
 "searchClearRecentSearches" = "Clear";
 
+/* The button in the search field, while its suggestions show, that empties the field. */
+"searchFieldClear" = "Clear";
+
 /* Accessibility label of the cross on a recent search that removes it. */
 "searchRemoveRecentSearch" = "Remove";
 
@@ -6021,11 +6037,19 @@
 
 /* Query row of the search suggestions; the query follows in bold. */
 /* @args query:user */
-"searchForQuery" = "Search for %1$@";
+"searchForQuery" = "Show results for: %1$@";
 
 /* Row of the search suggestions that runs the query in the open conversation. */
 /* @args conversation:user */
 "searchInConversation" = "Search in %1$@";
+
+/* Row of the search suggestions that runs the query in the open room; the query follows in bold. */
+/* @args query:user */
+"searchInThisChannel" = "Show results in this channel for: %1$@";
+
+/* Row of the search suggestions that runs the query in the open direct conversation; the query follows in bold. */
+/* @args query:user */
+"searchInThisConversation" = "Show results in this conversation for: %1$@";
 
 /* Filter row of the search suggestions turning a typed name into a from: filter. */
 /* @args person:user */

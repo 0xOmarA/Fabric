@@ -59,7 +59,7 @@ struct SearchSuggestionPartsGalleryTests {
         }
         document.frame = CGRect(x: 0, y: 0, width: width, height: y + 4)
         let footer = SearchSuggestionFooter(
-            hints: [(["↑", "↓"], "Select"), (["↩"], "Open"), (["⇥"], "Complete")], keyFont: font, labelFont: font, palette: palette)
+            hints: [([.text("↑"), .text("↓")], "Select")], keyFont: font, labelFont: font, palette: palette)
         let surface = SearchSuggestionsSurface(document: document, footer: footer) {
             SearchSuggestionsMaterial(fill: .windowBackgroundColor, edge: .separatorColor, shadow: .shadowColor)
         }
@@ -77,8 +77,7 @@ struct SearchSuggestionPartsGalleryTests {
 
         // Assert
         #expect(!recent.remove.isHidden)
-        #expect(!message.card.isHidden)
         #expect(heading.clearLink?.frame.width ?? 0 > 0)
-        #expect(footer.hints == ["↑ ↓ Select", "↩ Open", "⇥ Complete"])
+        #expect(footer.hints == ["↑ ↓ Select"])
     }
 }

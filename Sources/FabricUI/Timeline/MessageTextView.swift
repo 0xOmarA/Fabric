@@ -563,7 +563,13 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             let fill = FabricColor.color(.searchMatchFill)
             for range in marked {
                 for rect in prepared.selectionRects(for: range) {
-                    MessageBodyInk.Decoration.inlinePlate.draw(in: rect.cgRect, fill: fill)
+                    // Slack's match box is the font's height on the line, square-cornered.
+                    var box = rect.cgRect
+                    if let line = prepared.lines.first(where: { $0.top <= box.midY && box.midY < $0.bottom }) {
+                        box.origin.y = line.glyphTop
+                        box.size.height = line.metrics.ascent + line.metrics.descent
+                    }
+                    MessageBodyInk.Decoration.plain.draw(in: box, fill: fill)
                 }
             }
         }

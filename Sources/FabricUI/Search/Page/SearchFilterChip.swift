@@ -17,9 +17,9 @@ nonisolated package enum SearchChipRole: Sendable, Hashable {
     case chosen(SearchModifier)
 }
 
-/// A chip of the filter row (DESIGN.md 3.6.3): 28 pt, radius 6, 10 pt side padding, a 13 pt symbol, 6 pt, the words in
-/// 13 pt Semibold, and for a menu chip 5 pt and a 9 pt `chevron.down`. Unchosen on `cardBackground` with a 1 pt
-/// `controlEdge` and `bodyText` ink; chosen filled `filterChipChosen` with `filterChipChosenText` ink.
+/// A chip of the filter row, as Slack's: Slack's glyph, the words in Bold and for a menu chip Slack's caret. Unchosen on
+/// `cardBackground` with a 1 pt `searchCardEdge` and `searchControlText` ink; chosen filled `filterChipChosen` with
+/// `filterChipChosenText` ink.
 ///
 /// It reads as a pop-up button naming its value ("From, Ava Chen") when it opens a menu or popover, and as a toggle
 /// button with its state otherwise. Like every control of the results page, it does nothing on the click that only
@@ -124,7 +124,7 @@ package final class SearchFilterChip: NSButton {
     /// Places the avatar in the glyph's slot.
     override package func layout() {
         super.layout()
-        avatar?.frame = Self.face.slots(words: words, end: end, in: bounds, rightToLeft: drawsRightToLeft).leading
+        avatar?.frame = face.slots(words: words, end: end, in: bounds, rightToLeft: drawsRightToLeft).leading
     }
 
     /// Whether the chip opens a menu or popover: it draws the chevron.
@@ -137,22 +137,53 @@ package final class SearchFilterChip: NSButton {
 
     /// The chip's width: padding, symbol, words, chevron or `xmark`, padding.
     override package var intrinsicContentSize: NSSize {
-        NSSize(width: ceil(Self.width(words: words, trailing: trailing)), height: SearchPageMetrics.chipHeight)
+        NSSize(width: ceil(face.width(words: words, end: end)), height: SearchPageMetrics.chipHeight)
     }
 
-    /// The width of a chip of `words` with `trailing`.
-    static func width(words: String, trailing: SymbolName?) -> CGFloat {
-        face.width(words: words, end: trailing.map { $0 == .xmark ? .removal : .disclosure })
+    /// This chip's face: More sets its words closer to its glyph.
+    private var face: SearchFilterChipFace {
+        role == .more ? Self.face(symbolGap: SearchPageMetrics.moreSymbolGap) : Self.face
     }
 
-    /// The shared rendering and geometry of the chip's face, which the results kind chooser draws too (A123).
+    /// The shared rendering and geometry of the chip's face.
     static var face: SearchFilterChipFace {
+        face(symbolGap: SearchPageMetrics.chipSymbolGap)
+    }
+
+    /// The results kind chooser's face, which leads with a wider inset and a smaller glyph (A123).
+    static var kindFace: SearchFilterChipFace {
         let metrics = SearchPageMetrics.self
         return SearchFilterChipFace(
             metrics: .init(
-                inset: metrics.chipPadding, symbol: metrics.chipSymbolSide, symbolGap: metrics.chipSymbolGap, mark: metrics.chipTrailingSide,
-                disclosureGap: metrics.chipMenuGap, removalGap: metrics.chipRemoveGap, radius: metrics.chipRadius, stroke: metrics.chipStroke),
+                inset: metrics.kindChip.padding, trailingInset: metrics.chipTrailing, markInset: metrics.chipMarkTrailing, symbol: metrics.kindChip.symbol,
+                symbolGap: metrics.kindChip.gap, mark: metrics.chipTrailingSide, disclosureGap: metrics.chipMenuGap, removalGap: metrics.chipRemoveGap,
+                radius: metrics.chipRadius, stroke: metrics.chipStroke),
             font: font)
+    }
+
+    /// A face whose words stand `symbolGap` after the glyph.
+    private static func face(symbolGap: CGFloat) -> SearchFilterChipFace {
+        let metrics = SearchPageMetrics.self
+        return SearchFilterChipFace(
+            metrics: .init(
+                inset: metrics.chipPadding, trailingInset: metrics.chipTrailing, markInset: metrics.chipMarkTrailing, symbol: metrics.chipSymbolSide,
+                symbolGap: symbolGap, mark: metrics.chipTrailingSide, disclosureGap: metrics.chipMenuGap, removalGap: metrics.chipRemoveGap,
+                radius: metrics.chipRadius, stroke: metrics.chipStroke),
+            font: font)
+    }
+
+    /// Slack's glyph for a chip's symbol, where Slack draws one.
+    static func slackGlyph(for symbol: SymbolName) -> SlackComposerGlyph? {
+        switch symbol {
+        case .personFill, .at: .user
+        case .number: .channelChip
+        case .lock: .inlineLock
+        case .link: .linkChip
+        case .textBubble: .threadsChip
+        case .calendar: .calendar
+        case .line3HorizontalDecrease: .refine
+        default: nil
+        }
     }
 
     /// The ending action slot, if present.
@@ -173,20 +204,29 @@ package final class SearchFilterChip: NSButton {
 
     /// The words' font.
     static var font: NSFont {
-        FabricFont.font(size: SearchPageMetrics.chipFontSize, weight: .semibold, design: .standard)
+        FabricFont.font(size: SearchPageMetrics.chipFontSize, weight: .bold, design: .standard)
     }
 
     /// Draws the capsule, the symbol, the words and the chevron.
     override package func draw(_ dirtyRect: NSRect) {
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        let ink = FabricColor.resolved(chosen ? .filterChipChosenText : .bodyText, in: appearance).color
+        let ink = FabricColor.resolved(chosen ? .filterChipChosenText : .searchControlText, in: appearance).color
         let fill = FabricColor.resolved(chosen ? .filterChipChosen : isHighlighted ? .rowHover : .cardBackground, in: appearance).color
-        let edge = chosen ? nil : FabricColor.resolved(.controlEdge, in: appearance).color
-        let glyph = avatar == nil ? FabricSymbol.image(SymbolUse(symbol, SearchPageMetrics.chipSymbolSide), hierarchicalColour: ink) : nil
-        let mark = trailing.flatMap {
-            FabricSymbol.image(SymbolUse($0, SearchPageMetrics.chipTrailingSide, .semibold), hierarchicalColour: ink)
+        let edge = chosen ? nil : FabricColor.resolved(.searchCardEdge, in: appearance).color
+        let side = SearchPageMetrics.chipSymbolSide
+        let glyph: NSImage? = if avatar != nil {
+            nil
+        } else if let slack = Self.slackGlyph(for: symbol) {
+            SlackGlyphTint.image(slack, side: side, ink: ink)
+        } else {
+            FabricSymbol.image(SymbolUse(symbol, 13), hierarchicalColour: ink)
         }
-        Self.face.draw(
+        let mark: NSImage? = trailing.flatMap {
+            $0 == .chevronDown
+                ? SlackGlyphTint.image(.caretDownChip, side: SearchPageMetrics.chipTrailingSide, ink: ink)
+                : FabricSymbol.image(SymbolUse($0, 9, .semibold), hierarchicalColour: ink)
+        }
+        face.draw(
             in: bounds, words: words, end: end, images: (glyph, mark), rightToLeft: drawsRightToLeft, ink: ink, fill: fill, edge: edge)
     }
 
@@ -223,12 +263,12 @@ package final class SearchFilterChip: NSButton {
     }
 }
 
-/// The 1 pt `hairline` between In and the toggles, 20 pt tall, 8 pt each side (`search/022`).
+/// The 1 pt line between In and the toggles, as Slack's.
 package final class SearchFilterDivider: SearchFilterDividerView {
     /// Uses the kit's measured line and the search page's current palette.
     package init() {
         super.init(stroke: SearchPageMetrics.filterDividerStroke) { appearance in
-            FabricColor.resolved(.hairline, in: DesignAppearance(appearance)).color
+            FabricColor.resolved(.searchCardEdge, in: DesignAppearance(appearance)).color
         }
     }
 
