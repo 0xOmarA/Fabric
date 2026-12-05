@@ -487,12 +487,12 @@ extension SidebarSectionID {
 /// The list header ([C32 List header], DESIGN.md 3.4.2, 3.5.5): the scope's name in 18 pt Black `listTextUnread` 16 pt
 /// inside the pane's rim, as Slack's workspace name: in the whole account the account's server (Slack's workspace) and
 /// in a space the space's name, each with Slack's thin chevron 5.5 pt after its cell, the name and chevron one
-/// button that opens the account menu or the space menu. A space's topic and the Unread switch follow the title. In DMs
-/// the Unread switch sits on the title line. It uses the rail's short title when the full
-/// name won't fit. Filter and New Message are trailing, Slack's 28 x 28 pt plain symbols in `listText`, 6 pt
-/// apart, 8 pt from the trailing edge, centred on the name row, with `listHover` fills on hover.
-/// While a filter is on, Filter shows `line.3.horizontal.decrease.circle.fill` in `listTextUnread` and its tooltip and
-/// label name the filter, so the state is a shape as well as a fill.
+/// button that opens the account menu or the space menu; a space's topic under it; in the DMs view the view's name with
+/// no chevron and the Unread switch with its label on its line, trailing. It uses the rail's short title when the full
+/// name won't fit. Filter and New Message are trailing, Slack's 28 x 28 pt plain glyph buttons in `listText`, 6 pt
+/// apart, 8 pt from the trailing edge, centred on the name row, with `listHover` fills on hover: Filter is Slack's gear,
+/// which opens the Filter and sort card where Slack finds unread conversations, and New Message its compose glyph.
+/// While a filter is on, the gear draws in `listTextUnread` and its tooltip and label name the filter.
 package final class ListHeaderView: NSView {
     /// Text, compose and the Unread switch follow the pane's scoped colors.
     package var sidebarPalette = SidebarPalette.workspace {
@@ -513,16 +513,14 @@ package final class ListHeaderView: NSView {
     private var styledTitles: (full: NSAttributedString, compact: NSAttributedString?)?
     /// A space's topic.
     private let topic = RowLabel()
-    /// The Filter button (C32): a plain symbol in `listText`, `listTextUnread` while a filter is on, on a `listHover`
-    /// plate while hovered.
+    /// The Filter button (C32): Slack's gear in `listText`, `listTextUnread` while a filter is on, on a `listHover` plate
+    /// while hovered.
     package let filter = IconButton(image: nil, label: "")
     /// The New Message button, as Filter.
     package let newMessage = IconButton(image: nil, label: "")
-    /// Filter's symbol: the filled circle while a filter is on.
-    package private(set) var filterSymbol = SymbolName.line3HorizontalDecrease
     /// Whether a filter is on.
     package private(set) var filterOn = false
-    /// The switch bound to the window's Unread filter.
+    /// The DMs view's Unread switch (3.5.5), bound to the window's Unread filter: Slack's own switch.
     package let unreadSwitch = ListSwitch()
     /// The switch's label.
     private let switchLabel = RowLabel()
@@ -559,9 +557,10 @@ package final class ListHeaderView: NSView {
         chevron.isHidden = true
         name.passesClicks = true
         chevron.hideFromVoiceOver()
-        unreadSwitch.setVoiceOverLabel(L10n.a11yUnreadOnly())
+        // The switch's name is its caption, so VoiceOver and Voice Control use the word the header shows.
+        unreadSwitch.setVoiceOverLabel(L10n.listFilterUnreads())
         unreadSwitch.toolTip = L10n.a11yUnreadOnly()
-        switchLabel.stringValue = L10n.a11yUnreadOnly()
+        switchLabel.stringValue = L10n.listFilterUnreads()
         // The caption is part of the switch, as a titled macOS switch's title is: a click on it, acting on release,
         // flips the switch (B-117).
         switchLabel.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(captionClicked(_:))))
@@ -583,18 +582,11 @@ package final class ListHeaderView: NSView {
         true
     }
 
-    /// The original header height before adding the dedicated Unread row.
-    private var titleAndTopicHeight: CGFloat {
+    /// The header's height: 66 pt with a space's topic on a second line, 50 pt without (the DMs view's Unread switch
+    /// sits on the title's line).
+    package var height: CGFloat {
         let heights = MetricToken.listHeader.numbers
         return content.topic == nil ? heights[1] : heights[0]
-    }
-
-    /// The height of the labeled Unread row.
-    private var unreadRowHeight: CGFloat { MetricToken.listHeader.numbers[2] }
-
-    /// DMs has room for the Unread switch on the title line. Workspace and space titles get their full width.
-    package var height: CGFloat {
-        titleAndTopicHeight + (content.kind == .directMessages ? 0 : unreadRowHeight)
     }
 
     /// Whether the title was cut short to leave room for the controls (tests read it back).
@@ -652,8 +644,9 @@ package final class ListHeaderView: NSView {
         topic.stringValue = content.topic ?? ""
         topic.isHidden = content.topic == nil
         filter.isHidden = content.kind == .directMessages
+        unreadSwitch.isHidden = content.kind != .directMessages
+        switchLabel.isHidden = unreadSwitch.isHidden
         unreadSwitch.state = content.unread ? .on : .off
-        filterSymbol = content.filter == nil ? .line3HorizontalDecrease : .line3HorizontalDecreaseCircleFill
         filterOn = content.filter != nil
         let label = content.filter.map { L10n.listFilterOn(filter: $0) } ?? L10n.listFilter()
         filter.toolTip = label
@@ -719,8 +712,7 @@ package final class ListHeaderView: NSView {
             name: fullTitle, compactName: compactTitle,
             topic: .init(size: topic.frame.size, ascent: FabricFont.font(.listScopeTopic).ascender), buttons: shown.count,
             chevron: chevron.isHidden ? nil : chevron.image?.size,
-            unread: (switchLabel.frame.size, ListSwitch.size),
-            unreadRowCentre: content.kind == .directMessages ? nil : titleAndTopicHeight + unreadRowHeight / 2)
+            unread: unreadSwitch.isHidden ? nil : (switchLabel.frame.size, ListSwitch.size))
         for (view, frame) in zip(shown, frames.buttons) { view.frame = frame }
         if compactTitle != nil && !frames.usesCompactName {
             name.attributedStringValue = styledTitles.full
@@ -1015,29 +1007,30 @@ package final class ListSwitch: NSControl {
 
 /// The list header's icon buttons and what tests read of them.
 extension ListHeaderView {
-    /// The symbol of `button`, Filter's or New Message's, at its point size: Slack's compose glyph is 18 pt across
-    /// (owner-02, sidebar/046), which `square.and.pencil` draws at 18.5 pt; Filter keeps 15 pt, Slack's 14 x 10 pt
-    /// filter glyph.
-    private func symbol(of button: IconButton) -> SymbolUse {
-        let name = button === newMessage ? SymbolName.squareAndPencil : filterSymbol
-        return SymbolUse(name, SidebarHeaderLayout.glyphSize(compose: name == .squareAndPencil), .regular)
+    /// New Message's symbol at its point size: Slack's compose glyph is 18 pt across (owner-02, sidebar/046), which
+    /// `square.and.pencil` draws at 18.5 pt.
+    private var composeSymbol: SymbolUse {
+        SymbolUse(.squareAndPencil, SidebarHeaderLayout.composeGlyphSize, .regular)
     }
 
-    /// Gives Filter and New Message their symbols and the sidebar's colours.
+    /// Gives Filter Slack's gear, at the full size Slack draws its 20-unit icon in the header's 28 px button, and New
+    /// Message its compose symbol, both in the sidebar's colours.
     fileprivate func styleButtons() {
         let palette = sidebarPalette
+        filter.image = SlackGlyph.gear.image(label: "")
+        newMessage.image = FabricSymbol.image(composeSymbol)
         for button in [filter, newMessage] {
             let emphasised = button === filter && filterOn
-            button.image = FabricSymbol.image(symbol(of: button))
             button.colours = IconButton.colours(
                 ink: { palette.color(emphasised ? .listTextUnread : .listText, in: palette.appearance($0)) },
                 hover: { palette.color(.listHover, in: palette.appearance($0)) })
         }
     }
 
-    /// The drawn ink of `button`'s symbol, in points (tests read it back).
+    /// The drawn ink of `button`'s glyph, in points (tests read it back).
     package func symbolInk(of button: IconButton) -> CGRect? {
-        button.image.map { GlyphInk.bounds(of: $0, key: symbol(of: button)) }
+        guard let image = button.image else { return nil }
+        return button === filter ? SymbolInk.bounds(of: image) : GlyphInk.bounds(of: image, key: composeSymbol)
     }
 }
 

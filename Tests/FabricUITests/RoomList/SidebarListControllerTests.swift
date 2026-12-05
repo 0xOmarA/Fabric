@@ -528,7 +528,7 @@ struct SidebarListControllerTests {
         let staleBefore = list.displayed.contains { $0.id == stale }
         let archiveRow = Self.index(of: archive, in: .userTag("archive"), list)
         let directMessages = list.rows.drop { $0.id != .header(.directMessages) }.dropFirst().first?.item?.id
-        let tags = list.filterMenu().items.last?.submenu?.items.map(\.title)
+        let tags = list.filterMenu().items.first?.submenu?.items.drop { $0.title != L10n.listFilterByTag() }.dropFirst().map(\.title)
         let section = { list.rows.drop { $0.id != .header(.lowPriority) }.dropFirst().compactMap { $0.item?.id } }
         let collapsed = section()
 
@@ -976,10 +976,9 @@ struct SidebarListControllerTests {
         #expect(shown)
     }
 
-    /// The Unread switch takes keyboard focus only while Keyboard Navigation is on, as the system switch
+    /// The DMs view's Unread switch takes keyboard focus only while Keyboard Navigation is on, as the system switch
     /// does; with it on, the switch draws the focus ring on its capsule and Space flips it, turning the Unread filter on.
-    @Test(arguments: [false, true])
-    func unreadSwitchTakesKeyboardFocusAndSpaceFlipsIt(directMessages: Bool) async throws {
+    @Test func unreadSwitchTakesKeyboardFocusAndSpaceFlipsIt() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let ava = Self.id("ava")
@@ -988,11 +987,8 @@ struct SidebarListControllerTests {
         let window = RoomListWindow(store: store)
         let list = window.list
         await window.run { list.displayed.count == 1 && window.scheduler.state == .paused }
-        if directMessages {
-            window.model.setFilter(.people)
-        }
-        let scope: ListScopeTitle = directMessages ? .directMessages : .account
-        await window.run { list.scope == scope && list.header.unreadSwitchShown && window.scheduler.state == .paused }
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && list.header.unreadSwitchShown && window.scheduler.state == .paused }
         let toggle = list.header.unreadSwitch
         let space = NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ",

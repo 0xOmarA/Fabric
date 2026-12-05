@@ -203,8 +203,8 @@ struct AnnouncementsCompositionTests {
         #expect(problems.contains { $0.hasPrefix("unexpected") }, "\(problems)")
     }
 
-    /// Choosing a space announces its name; choosing it again (the whole account) "All conversations"; the Unread filter
-    /// "Unread only", a tag beside it "Unread only, Tagged Work", the Unread filter off "Tagged Work", the tag off "All
+    /// Choosing a space announces its name; choosing it again (the whole account) "All conversations"; Filter and sort's
+    /// Unreads "Unread only", a tag beside it "Unread only, Tagged Work", All "Tagged Work", the tag off "All
     /// conversations"; the DMs view its name. Each is said once at medium priority, and choosing what is already chosen
     /// says nothing.
     @Test func scopeAndFilterChangesAreAnnounced() async throws {
@@ -215,15 +215,15 @@ struct AnnouncementsCompositionTests {
         }
         let session = open.session
         let spaceId = try RoomId("!space:fabric.test")
-        await open.scene.settle { session.list.filterMenu().items.count == 2 }
+        await open.scene.settle { session.list.offersTagFilterShortcut }
 
         // Act
         await open.scene.settled { session.chooseScope(.space(spaceId)) }
         await open.scene.settled { session.chooseScope(.all) }
         await open.scene.settled { session.chooseScope(.all) }
-        Self.choose(L10n.menuUnreadFilter(), in: session.list.filterMenu())
+        Self.choose(L10n.listFilterUnreads(), in: session.list.filterMenu())
         Self.choose("Work", in: session.list.filterMenu())
-        Self.choose(L10n.menuUnreadFilter(), in: session.list.filterMenu())
+        Self.choose(L10n.listFilterAll(), in: session.list.filterMenu())
         Self.choose("Work", in: session.list.filterMenu())
         await open.scene.settled { session.chooseView(.directMessages) }
         let requests = open.scene.announcements.requests

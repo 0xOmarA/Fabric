@@ -1156,12 +1156,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         !filterTags.isEmpty
     }
 
-    /// Opens the existing Tags submenu next to the Filter button.
+    /// Opens the Filter and sort choices, the tags among them, under the gear.
     package func openTagFilter() {
-        guard let menu = filterMenu().items.compactMap(\.submenu).first else { return }
-        let button = header.filter
-        // Inside the sidebar column, as the Filter menu itself opens (A115).
-        menu.popUp(positioning: nil, at: Self.filterMenuOrigin(button: button.bounds, menuWidth: menu.size.width, flipped: button.isFlipped), in: button)
+        MenuCard.show(filterChoices(tags: filterTags), from: header.filter, placement: .belowGlyph)
     }
 
     /// Opens a contextual sidebar menu at the current keyboard cursor.
@@ -1200,36 +1197,60 @@ package final class RoomListViewController: NSViewController, FrameClient {
         onFilterChange(filter)
     }
 
-    /// The Filter menu (DESIGN.md 3.5.7): Unread, and Tags › listing the user tags of the listed rooms by display name
-    /// with a checkmark on the chosen one, only when there is one.
+    /// The gear's card (DESIGN.md 3.5.7), where Slack finds unread conversations: one row, Filter and sort, naming the
+    /// filter in force and opening its choices (`filterChoices(tags:)`).
     package func filterMenu() -> NSMenu {
         filterMenu(tags: filterTags)
     }
 
-    /// The Filter menu over `tags`, the account's user tags by display name.
+    /// The gear's card over `tags`, the account's user tags by display name.
     package func filterMenu(tags: [String]) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let row = NSMenuItem(title: L10n.listFilterAndSort() + "\t" + filterWords, action: nil, keyEquivalent: "")
+        row.setAccessibilityLabel([L10n.listFilterAndSort(), filterWords].joined(separator: ", "))
+        row.submenu = filterChoices(tags: tags)
+        menu.addItem(row)
+        return menu
+    }
+
+    /// Filter and sort's choices, a card as wide as Slack's: under "Filter conversations by:", Unreads and All, the one
+    /// in force chosen; then, when there are user tags, under "Filter by tag:", each tag by name, the chosen one chosen.
+    package func filterChoices(tags: [String]) -> NSMenu {
         var choices = Set(tags)
         if let selectedTag = filter.tag { choices.insert(selectedTag) }
         let tags = choices.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let menu = NSMenu()
-        let unread = NSMenuItem(title: L10n.menuUnreadFilter(), action: #selector(toggleUnreadFilter(_:)), keyEquivalent: "")
-        unread.target = self
-        unread.state = filter.unread ? .on : .off
-        menu.addItem(unread)
+        menu.autoenablesItems = false
+        menu.minimumWidth = MenuCard.width
+        menu.addItem(MenuCard.headingItem(L10n.listFilterConversationsBy()))
+        menu.addItem(filterOption(L10n.listFilterUnreads(), chosen: filter.unread, action: #selector(chooseUnreadsFilter(_:))))
+        menu.addItem(filterOption(L10n.listFilterAll(), chosen: !filter.unread, action: #selector(chooseAllFilter(_:))))
         if !tags.isEmpty {
-            let item = NSMenuItem(title: L10n.listFilterTags(), action: nil, keyEquivalent: "")
-            let submenu = NSMenu()
+            menu.addItem(.separator())
+            menu.addItem(MenuCard.headingItem(L10n.listFilterByTag()))
             for tag in tags {
-                let tagItem = NSMenuItem(title: tag, action: #selector(chooseTagFilter(_:)), keyEquivalent: "")
-                tagItem.target = self
-                tagItem.representedObject = tag
-                tagItem.state = filter.tag == tag ? .on : .off
-                submenu.addItem(tagItem)
+                let item = filterOption(tag, chosen: filter.tag == tag, action: #selector(chooseTagFilter(_:)))
+                item.representedObject = tag
+                menu.addItem(item)
             }
-            item.submenu = submenu
-            menu.addItem(item)
         }
         return menu
+    }
+
+    /// One of Filter and sort's choices, sent to this list.
+    private func filterOption(_ title: String, chosen: Bool, action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.identifier = MenuCard.option
+        item.state = chosen ? .on : .off
+        return item
+    }
+
+    /// The filter in force as the gear's card names it after Filter and sort: Unreads, the chosen tag, both, or All.
+    private var filterWords: String {
+        let words = [filter.unread ? L10n.listFilterUnreads() : nil, filter.tag].compactMap { $0 }
+        return words.isEmpty ? L10n.listFilterAll() : ListFormatter.localizedString(byJoining: words)
     }
 
     /// Keyboard or accessibility focus moved: frozen moves may apply, and the header or row holding the keyboard cursor
@@ -1732,9 +1753,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         scope == .directMessages ? .standard : density
     }
 
-    /// What the header shows: the scope's name and topic, and the filter that is on.
+    /// What the header shows: the scope's name and topic, and the filter that is on in the gear card's words.
     private var headerContent: ListHeaderContent {
-        let filterName = filter.tag ?? (filter.unread ? L10n.menuUnreadFilter() : nil)
+        let filterName = filter.unread || filter.tag != nil ? filterWords : nil
         switch scope {
         case .account:
             return ListHeaderContent(title: workspaceName ?? L10n.railHome(), topic: nil, filter: filterName, unread: filter.unread)
@@ -1836,17 +1857,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
-    /// Opens the Filter menu under the Filter button.
+    /// Opens the gear's card under the gear, as Slack opens its sidebar header's gear menu.
     @objc private func showFilterMenu(_ sender: NSButton) {
-        let menu = filterMenu()
-        menu.popUp(positioning: nil, at: Self.filterMenuOrigin(button: sender.bounds, menuWidth: menu.size.width, flipped: sender.isFlipped), in: sender)
-    }
-
-    /// Where the Filter menu opens in its button's coordinates: 4 pt below the button with its trailing edge on the
-    /// button's trailing edge, so it grows into the sidebar and never across the column edge onto the conversation
-    /// (A115).
-    package static func filterMenuOrigin(button: NSRect, menuWidth: CGFloat, flipped: Bool) -> NSPoint {
-        NSPoint(x: button.maxX - menuWidth, y: flipped ? button.maxY + 4 : button.minY - 4)
+        MenuCard.show(filterMenu(), from: sender, placement: .belowGlyph)
     }
 
     /// New Message does what ⌘N does. Its name is not the menu's `newMessage(_:)`: with focus in the list this controller
@@ -1855,9 +1868,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
         NSApplication.shared.sendAction(FabricMenuAction.newMessage.selector, to: nil, from: sender)
     }
 
-    /// Turns the Unread filter on or off.
+    /// The DMs view's Unread switch turns the Unread filter on or off.
     @objc private func toggleUnreadFilter(_ sender: Any?) {
         setFilter(SidebarFilter(unread: !filter.unread, tag: filter.tag))
+    }
+
+    /// Filter and sort's Unreads: the list shows only conversations with unread messages, under any chosen tag.
+    @objc private func chooseUnreadsFilter(_ sender: Any?) {
+        setFilter(SidebarFilter(unread: true, tag: filter.tag))
+    }
+
+    /// Filter and sort's All: the list shows every conversation, under any chosen tag.
+    @objc private func chooseAllFilter(_ sender: Any?) {
+        setFilter(SidebarFilter(unread: false, tag: filter.tag))
     }
 
     /// Chooses a tag filter, or turns it off when it is the chosen one.

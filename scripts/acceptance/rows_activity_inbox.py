@@ -1918,7 +1918,7 @@ def named_activity_controls(t):
     capture(app, "checked-activity-names")
 
 
-@kit.row("UX16", "Unread only names the active filter in Home, DMs and Activity", unlocked=True)
+@kit.row("UX16", "The unread filter names itself in Home's gear, the DMs switch and Activity", unlocked=True)
 def unread_destinations(t):
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -1928,12 +1928,25 @@ def unread_destinations(t):
     app = launch(t)
     steps.sign_in(t, app, server, alice)
     bob.send_text(dm, "Unread garden note")
+    # Home finds unread conversations as Slack does, through the gear's Filter and sort card, whose row names the filter
+    # in force after a tab; the gear then names it, the filter's name in isolation marks. DMs shows Slack's Unreads
+    # switch; Activity keeps its own switch.
+    def gear(*names):
+        return next((n for n in app.tree() if n["role"] == "AXButton" and any(kit.named(n, name) for name in names)), None)
+
     for destination in ("Home", "DMs", "Activity", "Home"):
         app.press("role=AXRadioButton;label=" + destination)
-        switch = app.wait_for("the identically named filter in " + destination, 12, role="AXCheckBox", exact="Unread only")
-        if str(switch["value"]) != "1":
-            app.press("path=" + switch["path"])
-        t.wait("the filter is selected", lambda: str((app.find(role="AXCheckBox", exact="Unread only") or {}).get("value")) == "1", 6)
+        if destination == "Home":
+            shown = t.wait("the list header's gear", lambda: gear("Filter", "Filter: Unreads"), 12)
+            if not kit.named(shown, "Filter: Unreads"):
+                app.in_app_built_menu("role=AXButton;exact=Filter", "Filter and sort\tAll/Unreads", "the list header's gear")
+            t.wait("the gear naming the filter", lambda: gear("Filter: Unreads"), 12)
+        else:
+            name = "Unreads" if destination == "DMs" else "Unread only"
+            switch = app.wait_for("the named filter in " + destination, 12, role="AXCheckBox", exact=name)
+            if str(switch["value"]) != "1":
+                app.press("path=" + switch["path"])
+            t.wait("the filter is selected", lambda: str((app.find(role="AXCheckBox", exact=name) or {}).get("value")) == "1", 6)
         if destination == "Activity":
             t.wait("the unread direct message is shown", lambda: includes(app, ["Unread garden note"]), 15)
         capture(app, "unread-only-" + destination.lower())

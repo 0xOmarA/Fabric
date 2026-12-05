@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
 import Testing
@@ -29,9 +30,10 @@ struct ScopedSidebarFilterTests {
             if case .space(let shown, _, _) = list.scope { return shown == space && list.shownRooms.isEmpty }
             return false
         }
-        let nativeTags = try #require(list.filterMenu().items.compactMap(\.submenu).first)
-        let checked = nativeTags.items.filter { $0.state == .on }.map(\.title)
-        let choices = nativeTags.items.map(\.title)
+        let choices = try #require(list.filterMenu().items.first?.submenu)
+        let tags = choices.items.drop { $0.title != L10n.listFilterByTag() }.dropFirst()
+        let checked = tags.filter { $0.state == .on }.map(\.title)
+        let titles = tags.map(\.title)
         let empty = try #require(list.view.subviews.compactMap { $0 as? SidebarEmptyFilterView }.first)
         try #require(empty.button).performClick(nil)
         await open.scene.settle { list.shownRooms.contains(open.rooms[0]) }
@@ -39,7 +41,7 @@ struct ScopedSidebarFilterTests {
         await open.close()
 
         // Assert
-        #expect(choices == ["Reference", "Research"] && checked == ["Research"])
+        #expect(titles == ["Reference", "Research"] && checked == ["Research"])
         #expect(!isOn)
     }
 }

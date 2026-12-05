@@ -466,7 +466,7 @@ struct SidebarListTests {
         #expect(SidebarSectionHeaderView.height(first: true) == 28 && SidebarSectionHeaderView.height(first: false) == 38)
         #expect(abs(section.chevronFrame.midX - 24) <= 0.5)
         #expect(abs(section.titleFrame.minX + 2 - 40) <= 0.5)
-        #expect(header.height == 74)
+        #expect(header.height == 50)
         #expect(abs(header.titleFrame.minX + 2 - 16) <= 0.5)
         #expect(header.newMessage.frame == NSRect(x: 224, y: header.newMessage.frame.minY, width: 28, height: 28))
         #expect(header.filter.frame.maxX == header.newMessage.frame.minX - 6)
@@ -945,7 +945,7 @@ struct SidebarListTests {
     }
 
     /// The list header's New Message glyph is Slack's compose glyph, 18 pt across (owner-02 at 1:1, sidebar/046), and
-    /// Filter keeps Slack's 14 x 10 pt filter glyph's size; both stay in their 26 x 24 pt buttons.
+    /// Filter is Slack's gear, 18 pt across; both stay in Slack's 28 x 28 pt buttons.
     @Test func newMessageGlyphIsSlacksComposeSize() throws {
         // Arrange
         let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 50))
@@ -958,7 +958,7 @@ struct SidebarListTests {
 
         // Assert
         #expect(abs(compose.width - 18) <= 0.75 && abs(compose.height - 18) <= 1, "\(compose)")
-        #expect(abs(filter.width - 14) <= 1.5 && filter.height <= 11, "\(filter)")
+        #expect(abs(filter.width - 18) <= 0.75 && abs(filter.height - 18) <= 0.75, "\(filter)")
         #expect(header.newMessage.frame.size == NSSize(width: 28, height: 28))
     }
 
@@ -1309,6 +1309,7 @@ struct SidebarListTests {
         // Act
         header.show(ListHeaderContent(title: "example.org", topic: nil, filter: nil))
         let home = read()
+        let homeSwitch = header.unreadSwitchShown
         let homePressed = header.scopeButton.accessibilityPerformPress()
         header.show(ListHeaderContent(title: "Climbing Club", topic: "Weekend trips", filter: nil, kind: .space))
         let space = read()
@@ -1331,11 +1332,11 @@ struct SidebarListTests {
         let wide = (header.titleTruncated, header.switchLabelShown)
 
         // Assert
-        #expect(home.title == "example.org" && home.topic == nil && home.height == 74 && home.chevron)
-        #expect(space.title == "Climbing Club" && space.topic == "Weekend trips" && space.height == 90 && space.chevron)
+        #expect(home.title == "example.org" && home.topic == nil && home.height == 50 && home.chevron && !homeSwitch)
+        #expect(space.title == "Climbing Club" && space.topic == "Weekend trips" && space.height == 66 && space.chevron)
         #expect(chevronGap == 5.5)
         #expect(!homePressed && !pressed && opened == 2 && hit)
-        #expect(bare.title == "Book Club" && bare.topic == nil && bare.height == 74 && bare.chevron)
+        #expect(bare.title == "Book Club" && bare.topic == nil && bare.height == 50 && bare.chevron)
         #expect(dms.title == "DMs" && dms.height == 50 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)
         #expect(spoken == "Direct messages" && expanded.title == "Direct messages")
         #expect(switchFrame.size == ListSwitch.size && newMessage.minX - switchFrame.maxX == 12 && abs(switchFrame.midY - newMessage.midY) <= 1)
@@ -1344,21 +1345,21 @@ struct SidebarListTests {
         #expect(labelFont?.fontName == "Lato-Bold" && labelFont?.pointSize == 12, "\(String(describing: labelFont))")
     }
 
-    /// With no filter, Filter is `line.3.horizontal.decrease` labelled "Filter"; with Unread on it is
-    /// `line.3.horizontal.decrease.circle.fill`, emphasised, labelled "Filter: Unread", so the state is a shape.
-    @Test func filterButtonShowsAFilterIsOnByShape() {
+    /// Filter is Slack's 18 pt gear whether or not a filter is on: with none it is labelled "Filter"; with Unreads on it
+    /// is emphasised and labelled "Filter: Unreads".
+    @Test func filterButtonIsSlacksGearEmphasisedWhileAFilterIsOn() {
         // Arrange
-        let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 46))
+        let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 50))
 
         // Act
         header.show(ListHeaderContent(title: "Home", topic: nil, filter: nil))
-        let off = (header.filterSymbol, header.filterOn, header.filter.toolTip)
-        header.show(ListHeaderContent(title: "Home", topic: nil, filter: L10n.menuUnreadFilter()))
-        let on = (header.filterSymbol, header.filterOn, header.filter.toolTip)
+        let off = (header.filter.image?.size, header.filterOn, header.filter.toolTip)
+        header.show(ListHeaderContent(title: "Home", topic: nil, filter: L10n.listFilterUnreads()))
+        let on = (header.filter.image?.size, header.filterOn, header.filter.toolTip)
 
         // Assert
-        #expect(off.0 == .line3HorizontalDecrease && !off.1 && off.2 == L10n.listFilter())
-        #expect(on.0 == .line3HorizontalDecreaseCircleFill && on.1 && on.2 == L10n.listFilterOn(filter: L10n.menuUnreadFilter()))
+        #expect(off.0 == CGSize(width: 18, height: 18) && !off.1 && off.2 == L10n.listFilter())
+        #expect(on.0 == CGSize(width: 18, height: 18) && on.1 && on.2 == L10n.listFilterOn(filter: L10n.listFilterUnreads()))
     }
 
     /// The DMs view lists every direct conversation and nothing else, with no section headers: invitations to direct
@@ -1400,9 +1401,9 @@ struct SidebarListTests {
         #expect(Self.outline(rows) == ["Quiet", "Alice", "Bob", "Cleo", "Group"])
     }
 
-    /// The DMs view's Unread switch and the Filter menu's Unread are one state: the switch turns the list's filter on,
-    /// the menu item then reads on, choosing it turns the filter off and the switch follows. The switch is Slack's, not
-    /// the system's: its 11 pt knob 3 pt in from the leading end while off and from the trailing end while on.
+    /// The DMs view's Unread switch and Filter and sort's Unreads and All are one state: the switch turns the list's
+    /// filter on and Unreads then reads chosen; choosing All turns it off and the switch follows. The switch is Slack's,
+    /// not the system's: its 11 pt knob 3 pt in from the leading end while off and from the trailing end while on.
     @Test func unreadSwitchIsTheUnreadFilter() {
         // Arrange
         let list = RoomListViewController(
@@ -1412,24 +1413,28 @@ struct SidebarListTests {
         _ = list.view
 
         // Act
+        list.header.show(ListHeaderContent(title: "Direct messages", topic: nil, filter: nil, kind: .directMessages))
+        let shown = list.header.unreadSwitchShown
         let offKnob = list.header.unreadSwitch.knobFrame
-        #expect(list.header.unreadSwitchShown)
         list.header.unreadSwitch.performClick(nil)
-        let afterSwitch = (list.filter.unread, list.filterMenu(tags: []).items.first?.state)
+        let choices = list.filterChoices(tags: [])
+        let afterSwitch = (list.filter.unread, choices.items.map(\.state))
         let onKnob = list.header.unreadSwitch.knobFrame
-        let menu = list.filterMenu(tags: [])
-        menu.performActionForItem(at: 0)
-        let afterMenu = (list.filter.unread, list.header.unreadSwitch.state)
+        choices.performActionForItem(at: 2)
+        let afterAll = (list.filter.unread, list.header.unreadSwitch.state)
 
         // Assert
-        #expect(afterSwitch.0 && afterSwitch.1 == .on)
-        #expect(!afterMenu.0 && afterMenu.1 == .off)
+        #expect(shown)
+        #expect(afterSwitch.0 && afterSwitch.1 == [.off, .on, .off])
+        #expect(!afterAll.0 && afterAll.1 == .off)
         #expect(offKnob == NSRect(x: 3, y: 3, width: 11, height: 11) && onKnob == NSRect(x: 13, y: 3, width: 11, height: 11))
     }
 
-    /// The Filter menu holds Unread, checked while on, and Tags › with the user tags only when there are some, the
-    /// chosen tag checked.
-    @Test func filterMenuHoldsUnreadAndTags() {
+    /// The gear's card holds one row, Filter and sort, naming the filter in force (and reading it after a comma) and
+    /// opening its choices: "Filter conversations by:" over Unreads and All, the one in force chosen, then, only when
+    /// there are user tags, a separator and "Filter by tag:" over the tags, the chosen one chosen, on Slack's 300 pt card.
+    /// The gear's label names the filter in the card's words.
+    @Test func gearCardHoldsFilterAndSortAndItsChoices() {
         // Arrange
         let list = RoomListViewController(
             environment: RoomListEnvironment(
@@ -1440,15 +1445,19 @@ struct SidebarListTests {
         let without = list.filterMenu(tags: [])
         list.setFilter(SidebarFilter(unread: true, tag: "work"))
         let with = list.filterMenu(tags: ["Climbing", "work"])
-        let submenu = with.items.last?.submenu
+        let choices = with.items.first?.submenu
 
         // Assert
-        #expect(without.items.map(\.title) == ["Unread"])
-        #expect(without.items.first?.state == .off)
-        #expect(with.items.map(\.title) == ["Unread", "Tags"])
-        #expect(with.items.first?.state == .on)
-        #expect(submenu?.items.map(\.title) == ["Climbing", "work"])
-        #expect(submenu?.items.map(\.state) == [.off, .on])
+        #expect(without.items.map(\.title) == ["Filter and sort\tAll"])
+        #expect(without.items.first?.accessibilityLabel() == "Filter and sort, All")
+        #expect(without.items.first?.submenu?.items.map(\.title) == ["Filter conversations by:", "Unreads", "All"])
+        #expect(without.items.first?.submenu?.items.map(\.state) == [.off, .off, .on])
+        #expect(with.items.map(\.title) == ["Filter and sort\t" + ListFormatter.localizedString(byJoining: ["Unreads", "work"])])
+        #expect(list.header.filter.toolTip == L10n.listFilterOn(filter: ListFormatter.localizedString(byJoining: ["Unreads", "work"])))
+        #expect(choices?.items.map(\.title) == ["Filter conversations by:", "Unreads", "All", "", "Filter by tag:", "Climbing", "work"])
+        #expect(choices?.items.map(\.state) == [.off, .on, .off, .off, .off, .off, .on])
+        #expect(choices?.items.map(\.identifier) == [MenuCard.heading, MenuCard.option, MenuCard.option, nil, MenuCard.heading, MenuCard.option, MenuCard.option])
+        #expect(choices?.minimumWidth == 300)
     }
 
     /// The height of a row is a lookup: a thousand lookups over every kind compute each kind's height once.

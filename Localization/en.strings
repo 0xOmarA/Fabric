@@ -5007,8 +5007,23 @@
 /* @args filter:text */
 "listFilterOn" = "Filter: %1$@";
 
-/* Filter menu submenu listing the account's user tags. */
+/* Name of the keyboard command that opens the list's filter choices for a tag. */
 "listFilterTags" = "Tags";
+
+/* The list header gear card's row, as Slack's: its submenu chooses which conversations the list shows, and the filter that is on follows it ("Unreads"). */
+"listFilterAndSort" = "Filter and sort";
+
+/* Heading over the Filter and sort submenu's Unreads and All. */
+"listFilterConversationsBy" = "Filter conversations by:";
+
+/* Filter and sort option that lists only the conversations with unread messages, the gear card's words while it is on, and the caption and VoiceOver label of the DMs view's Unread switch, as Slack's. */
+"listFilterUnreads" = "Unreads";
+
+/* Filter and sort option that lists every conversation, and the gear card's words while it is on. */
+"listFilterAll" = "All";
+
+/* Heading over the Filter and sort submenu's user tags, each an option that lists only the conversations with that tag. */
+"listFilterByTag" = "Filter by tag:";
 
 /* VoiceOver label of an expanded section header of the room list ("Favourites, 2 conversations, expanded"). */
 /* @args section:text, count:int */
@@ -5018,7 +5033,7 @@
 /* @args section:text, count:int */
 "a11yListSectionCollapsed" = "%1$@, %2$d conversations, collapsed";
 
-/* VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on. */
+/* Tooltip of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on. */
 "a11yUnreadOnly" = "Unread only";
 
 /* Words VoiceOver announces when the list's tag filter turns on (DESIGN.md 3.32.6), naming the tag. */

@@ -4665,8 +4665,23 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Tooltip and label of the list header's Filter button while a filter is on, naming it ("Filter: Unread").
     case listFilterOn
 
-    /// Filter menu submenu listing the account's user tags.
+    /// Name of the keyboard command that opens the list's filter choices for a tag.
     case listFilterTags
+
+    /// The list header gear card's row, as Slack's: its submenu chooses which conversations the list shows, and the filter that is on follows it ("Unreads").
+    case listFilterAndSort
+
+    /// Heading over the Filter and sort submenu's Unreads and All.
+    case listFilterConversationsBy
+
+    /// Filter and sort option that lists only the conversations with unread messages, the gear card's words while it is on, and the caption and VoiceOver label of the DMs view's Unread switch, as Slack's.
+    case listFilterUnreads
+
+    /// Filter and sort option that lists every conversation, and the gear card's words while it is on.
+    case listFilterAll
+
+    /// Heading over the Filter and sort submenu's user tags, each an option that lists only the conversations with that tag.
+    case listFilterByTag
 
     /// VoiceOver label of an expanded section header of the room list ("Favourites, 2 conversations, expanded").
     case a11yListSectionExpanded
@@ -4674,7 +4689,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver label of a collapsed section header of the room list.
     case a11yListSectionCollapsed
 
-    /// VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on.
+    /// Tooltip of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on.
     case a11yUnreadOnly
 
     /// Words VoiceOver announces when the list's tag filter turns on (DESIGN.md 3.32.6), naming the tag.
@@ -15536,6 +15551,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .listFilterTags:
             return L10nTemplate(segments: [
                 .literal("Tags"),
+            ])
+        case .listFilterAndSort:
+            return L10nTemplate(segments: [
+                .literal("Filter and sort"),
+            ])
+        case .listFilterConversationsBy:
+            return L10nTemplate(segments: [
+                .literal("Filter conversations by:"),
+            ])
+        case .listFilterUnreads:
+            return L10nTemplate(segments: [
+                .literal("Unreads"),
+            ])
+        case .listFilterAll:
+            return L10nTemplate(segments: [
+                .literal("All"),
+            ])
+        case .listFilterByTag:
+            return L10nTemplate(segments: [
+                .literal("Filter by tag:"),
             ])
         case .a11yListSectionExpanded:
             return L10nTemplate(segments: [
@@ -34740,12 +34775,52 @@ package enum L10n {
         resolver.render(.listFilterOn, arguments: [.plain(filter)])
     }
 
-    /// Filter menu submenu listing the account's user tags.
+    /// Name of the keyboard command that opens the list's filter choices for a tag.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func listFilterTags(resolver: L10nResolver = .main) -> String {
         resolver.render(.listFilterTags, arguments: [])
+    }
+
+    /// The list header gear card's row, as Slack's: its submenu chooses which conversations the list shows, and the filter that is on follows it ("Unreads").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listFilterAndSort(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listFilterAndSort, arguments: [])
+    }
+
+    /// Heading over the Filter and sort submenu's Unreads and All.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listFilterConversationsBy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listFilterConversationsBy, arguments: [])
+    }
+
+    /// Filter and sort option that lists only the conversations with unread messages, the gear card's words while it is on, and the caption and VoiceOver label of the DMs view's Unread switch, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listFilterUnreads(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listFilterUnreads, arguments: [])
+    }
+
+    /// Filter and sort option that lists every conversation, and the gear card's words while it is on.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listFilterAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listFilterAll, arguments: [])
+    }
+
+    /// Heading over the Filter and sort submenu's user tags, each an option that lists only the conversations with that tag.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listFilterByTag(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listFilterByTag, arguments: [])
     }
 
     /// VoiceOver label of an expanded section header of the room list ("Favourites, 2 conversations, expanded").
@@ -34768,7 +34843,7 @@ package enum L10n {
         resolver.render(.a11yListSectionCollapsed, arguments: [.plain(section), .integer(count)])
     }
 
-    /// VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on.
+    /// Tooltip of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.

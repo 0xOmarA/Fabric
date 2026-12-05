@@ -260,7 +260,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     /// 2.5: the sidebar opens at Slack's width for the window (`MainSplitViewController.listWidth(forWindowWidth:)`), 260 pt
     /// before a window is known, and shares Slack's 181 to 451 pt resize range across views, its rims included.
     case listWidth
-    /// 2.5: the header's title and topic with a space's topic, and without one; the Unread row under them
+    /// 2.5: the header's title and topic with a space's topic, and without one
     case listHeader
     /// 2.5: Filter and New Message, as Slack's 28 px header icon buttons
     case listHeaderButton
@@ -543,7 +543,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .railDot: [10]
         case .railRing: [2]
         case .listWidth: [260, 181, 451]
-        case .listHeader: [66, 50, 24]
+        case .listHeader: [66, 50]
         case .listHeaderButton: [28, 28]
         case .listRowPitch: [28, 24, 32]
         case .listPill: [28, 28, 16]
