@@ -1,3 +1,5 @@
+import AppKit
+import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricTestHarness
@@ -34,7 +36,7 @@ struct OlderSenderNamesCapabilityTests {
             try await app.open(room)
 
             // Act
-            try await MentionsFromHistoryCapabilityTests.scrollBack(in: app, until: "Bob's message paged in") {
+            try await Self.scrollBack(in: app, until: "Bob's message paged in") {
                 (try? app.shownHeader(of: old)) != nil
             }
             let header = try app.shownHeader(of: old)
@@ -43,5 +45,18 @@ struct OlderSenderNamesCapabilityTests {
             #expect(header?.senderLabel == .named(UserText("Robert Ross")))
             #expect(header?.senderAvatar?.rawValue == photo)
         }
+    }
+
+    /// Scrolls the open conversation to its top as the person does, again after each page comes in, until `done`, at most
+    /// 20 times.
+    static func scrollBack(in app: CapabilityApp, until what: String, _ done: () -> Bool) async throws {
+        let timeline = try app.window.timeline
+        for _ in 0..<20 where !done() {
+            timeline.view.layoutSubtreeIfNeeded()
+            timeline.scrollView.contentView.scroll(to: .zero)
+            timeline.scrollView.reflectScrolledClipView(timeline.scrollView.contentView)
+            try await app.settle("a page of older messages asked for") { true }
+        }
+        try await app.settle(what, until: done)
     }
 }

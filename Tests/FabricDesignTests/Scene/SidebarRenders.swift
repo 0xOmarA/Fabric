@@ -41,8 +41,9 @@ struct SidebarRenders {
     /// outside a host (`GlassAudit`: the capsule sits in the pane's `list-capsule-host`).
     /// The rail's active tile in the assembled window, light and dark (C31, 3.5.1; the owner's report of 2026-11-16):
     /// Home, DMs, Mentions and the Fabric Design space chosen in turn from the View menu, Home last after the space and
-    /// DMs. In each render exactly one tile draws the chosen look, the one whose content shows: the tab's
-    /// `railTileSelected` square behind its filled glyph, or the space's plate; no space plate in DMs or Mentions.
+    /// DMs. In each render the tile whose content shows draws the chosen look: the tab's `railTileSelected` square behind
+    /// its filled glyph, or the space's plate, with Home's square kept under it, as Slack keeps Home lit in every
+    /// workspace; no space plate in DMs or Mentions.
     @Test func railLightsOnlyTheShownTileInLightAndDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "sidebar")
@@ -89,7 +90,7 @@ struct SidebarRenders {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
         let expected = [
-            "rail-home": ["home"], "rail-dms": ["dms"], "rail-mentions": ["mentions"], "rail-space": ["space"], "rail-dms-after-space": ["dms"],
+            "rail-home": ["home"], "rail-dms": ["dms"], "rail-mentions": ["mentions"], "rail-space": ["home", "space"], "rail-dms-after-space": ["dms"],
             "rail-home-after-space": ["home"],
         ]
         for (key, tiles) in run.value.1 {

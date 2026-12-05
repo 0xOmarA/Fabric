@@ -23,7 +23,8 @@ struct VoiceOverSweepTests {
     /// The main window with a conversation and its thread open passes the audit: the toolbar, the rail, the list pane,
     /// the header, the transcript, both message boxes and the thread card. Controls read their actions: Back and
     /// Forward (not the arrows' "Left" and "Right"), Call Options (not "go down"), Find in Conversation without its
-    /// key, the conversation's name on the header's title, and the message box's symbol buttons by name.
+    /// key, the conversation's name with its kind and encryption on the header's title, and the message box's symbol
+    /// buttons by name.
     @Test func everyControlHasALabelAndTooltip() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2)
@@ -40,7 +41,7 @@ struct VoiceOverSweepTests {
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         for label in [
             L10n.toolbarBack(), L10n.toolbarForward(), L10n.headerCallOptions(), L10n.menuFindInConversation(), L10n.headerMore(), L10n.headerAlerts(),
-            "Room 0", L10n.composerSend(), L10n.threadCardMore(),
+            "Room 0, \(L10n.headerPrivateRoom()), \(L10n.detailsNotEncrypted())", L10n.composerSend(), L10n.threadCardMore(),
         ] {
             #expect(labels.contains(label), "no control reads \"\(label)\": \(labels)")
         }
