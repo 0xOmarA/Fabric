@@ -270,7 +270,8 @@ struct PopoverFormsGalleryTests {
             let look = AppKitMenuCardSurface.Look(
                 font: .systemFont(ofSize: 15), hintFont: .systemFont(ofSize: 13), chevronFont: .systemFont(ofSize: 17),
                 fill: .windowBackgroundColor, edge: .separatorColor, highlight: .selectedControlColor, selected: .selectedControlTextColor,
-                body: .labelColor, subtle: .secondaryLabelColor, destructive: .systemRed)
+                body: .labelColor, subtle: .secondaryLabelColor, destructive: .systemRed, heading: .secondaryLabelColor, chosen: .linkColor,
+                check: nil)
             AppKitMenuCardSurface.draw(frames: frames, in: viewport, offset: 0, symbols: false, look: look) { number in
                 AppKitMenuCardSurface.Item(
                     title: number == 0 ? "Edit message" : "Device \(number)", subtitle: nil, trailing: number == 0 ? "E" : nil,

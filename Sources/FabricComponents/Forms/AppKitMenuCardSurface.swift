@@ -27,6 +27,12 @@ package enum AppKitMenuCardSurface {
     package static let trailingInset: CGFloat = 24
     /// The card's corner radius.
     package static let cornerRadius: CGFloat = 6
+    /// A section heading's row, as Slack heads "Filter conversations by:".
+    package static let headingHeight: CGFloat = 24
+    /// How far a heading's words sit below the middle of its row, as Slack's do.
+    private static let headingDrop: CGFloat = 1
+    /// The square a chosen option's check is centred in, before the option's title.
+    package static let checkSlot = CGRect(x: 4, y: 0, width: 16, height: 16)
 
     /// The type and semantic ink for the current appearance.
     package struct Look {
@@ -50,11 +56,18 @@ package enum AppKitMenuCardSurface {
         package let subtle: NSColor
         /// Destructive item text and symbols.
         package let destructive: NSColor
+        /// A section heading's words.
+        package let heading: NSColor
+        /// A chosen option's title, subtitle and check.
+        package let chosen: NSColor
+        /// The template check a chosen option shows before its title, drawn at its own size.
+        package let check: NSImage?
 
         /// Supplies the current type and colour roles when the card is drawn.
         package init(
             font: NSFont, hintFont: NSFont, chevronFont: NSFont, fill: NSColor, edge: NSColor,
-            highlight: NSColor, selected: NSColor, body: NSColor, subtle: NSColor, destructive: NSColor
+            highlight: NSColor, selected: NSColor, body: NSColor, subtle: NSColor, destructive: NSColor,
+            heading: NSColor, chosen: NSColor, check: NSImage?
         ) {
             self.font = font
             self.hintFont = hintFont
@@ -66,6 +79,9 @@ package enum AppKitMenuCardSurface {
             self.body = body
             self.subtle = subtle
             self.destructive = destructive
+            self.heading = heading
+            self.chosen = chosen
+            self.check = check
         }
     }
 
@@ -90,13 +106,20 @@ package enum AppKitMenuCardSurface {
         /// Whether the row is there to be read, not chosen (why some people may not read a message): drawn in body ink,
         /// its title and subtitle wrapped over the lines they need (`informationHeight`), never dimmed as disabled.
         package let isInformation: Bool
+        /// Whether the row heads the options under it: its words in `heading` ink and the hint font, never lit.
+        package let isHeading: Bool
+        /// Whether the row is the chosen one of its options: its words in `chosen` ink after Slack's check.
+        package let isChosen: Bool
 
         /// Creates the visible part of a native menu item.
         package init(
             title: String, subtitle: String?, trailing: String?, image: NSImage?,
-            isEnabled: Bool, isHighlighted: Bool, isDestructive: Bool, hasSubmenu: Bool, isInformation: Bool = false
+            isEnabled: Bool, isHighlighted: Bool, isDestructive: Bool, hasSubmenu: Bool, isInformation: Bool = false,
+            isHeading: Bool = false, isChosen: Bool = false
         ) {
             self.isInformation = isInformation
+            self.isHeading = isHeading
+            self.isChosen = isChosen
             self.title = title
             self.subtitle = subtitle
             self.trailing = trailing
@@ -240,10 +263,27 @@ package enum AppKitMenuCardSurface {
         }
     }
 
+    /// Draws a section heading: its words in the hint font and `heading` ink where the titles start, a point below the
+    /// middle of its row.
+    private static func drawHeading(_ item: Item, in rect: NSRect, symbols: Bool, look: Look) {
+        let leading = symbols ? titleInset : plainTitleInset
+        let lineHeight = ceil(look.hintFont.ascender - look.hintFont.descender)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let words = NSAttributedString(string: item.title, attributes: [.font: look.hintFont, .foregroundColor: look.heading, .paragraphStyle: paragraph])
+        let top = rect.minY + (rect.height - lineHeight) / 2 + headingDrop
+        words.draw(with: NSRect(x: leading, y: top, width: max(rect.maxX - trailingInset - leading, 0), height: lineHeight + 1),
+                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
     /// Draws one item's row.
     private static func draw(_ item: Item, in rect: NSRect, symbols: Bool, look: Look) {
         if item.isInformation {
             drawInformation(item, in: rect, symbols: symbols, look: look)
+            return
+        }
+        if item.isHeading {
+            drawHeading(item, in: rect, symbols: symbols, look: look)
             return
         }
         let lit = item.isHighlighted && item.isEnabled
@@ -252,15 +292,20 @@ package enum AppKitMenuCardSurface {
             rect.fill()
         }
         let ink: NSColor =
-            if lit { look.selected } else if !item.isEnabled { look.subtle } else if item.isDestructive {
+            if lit { look.selected } else if !item.isEnabled { look.subtle } else if item.isChosen { look.chosen } else if item.isDestructive {
                 look.destructive
             } else { look.body }
-        let quiet = lit ? look.selected : look.subtle
+        let quiet = lit ? look.selected : item.isChosen ? look.chosen : look.subtle
         let lineTop = rect.minY + (rowHeight - ceil(look.font.ascender - look.font.descender)) / 2
         if let image = item.image {
             let side = symbolSide
             let slot = NSRect(x: symbolInset, y: rect.minY + (rowHeight - side) / 2, width: side, height: side)
             Self.draw(image, in: slot, tint: image.isTemplate ? ink : nil)
+        }
+        if item.isChosen, let check = look.check {
+            let size = check.size
+            let frame = NSRect(x: checkSlot.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
+            Self.draw(check, in: frame, tint: ink)
         }
         let leading = symbols ? titleInset : plainTitleInset
         var titleRight = rect.maxX - trailingInset

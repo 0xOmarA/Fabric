@@ -2,7 +2,7 @@ package import AppKit
 
 /// The frame's glyphs that SF Symbols has no match for, drawn as vectors to Slack's measurements (DESIGN.md 2.8): the
 /// header's padlock and headphones, the tab row's Messages bubble and push-pin, the
-/// rail's Home and DMs, and the sidebar's section icons and section buttons. Each is a template
+/// rail's Home and DMs, the sidebar's section icons and section buttons, and the menu card's check. Each is a template
 /// image exactly its ink's size, with no padding, so a view that centres it centres the ink, and it takes its
 /// colour from the view's tint as a symbol does.
 ///
@@ -51,6 +51,9 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
     case plus
     /// A section heading's More actions: three dots in a column.
     case verticalEllipsis
+    /// A menu card's check before its chosen option: a short arm down to a corner and a long one up to the trailing
+    /// side, with round ends.
+    case menuCheck
 
     /// The ink's size.
     package var size: CGSize {
@@ -66,6 +69,7 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .starSection: Self.starSectionSize
         case .plus: Self.plusSize
         case .verticalEllipsis: Self.verticalEllipsisSize
+        case .menuCheck: Self.menuCheckSize
         }
     }
 
@@ -142,6 +146,7 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         case .starSection: Self.drawStarSection(context)
         case .plus: Self.drawPlus(context)
         case .verticalEllipsis: Self.drawVerticalEllipsis(context)
+        case .menuCheck: Self.drawMenuCheck(context)
         }
     }
 

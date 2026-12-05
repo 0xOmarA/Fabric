@@ -333,6 +333,12 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case menuCardFill
     /// 2.6.10; used by C65: the highlighted row of Slack's menu card, full width, white text on it (`message-actions/018`, `026`)
     case menuCardHighlight
+    /// 2.6.10; used by C65: a menu card's titles and symbols, Slack's bright menu ink in dark
+    case menuCardText
+    /// 2.6.10; used by C65: a menu card's key hints, subtitles, trailing words and dimmed rows
+    case menuCardMeta
+    /// 2.6.10; used by C65: a menu card's section headings ("Filter conversations by:")
+    case menuCardHeading
     /// 2.6.10; used by C50, C68: the dimmed window behind Slack's modal and the red Delete button's fill (`message-actions/036`)
     case modalScrim
     /// 2.6.10; used by C68: Slack's red Delete button in a delete confirmation (`message-actions/036`, `038`)
@@ -567,6 +573,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .fileTileAudio: ColourDefinition(.hex(0x1264A3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x0B4F84))
         case .menuCardFill: ColourDefinition(.hex(0xFFFFFF), .hex(0x212327), .hex(0xFFFFFF), .hex(0x212327))
         case .menuCardHighlight: ColourDefinition(.hex(0x1264A3), .hex(0x1164A3), .hex(0x0B4F84), .hex(0x0B4F84))
+        case .menuCardText: ColourDefinition(.role(.bodyText), .hex(0xF8F8F8), .role(.bodyText), .hex(0xF8F8F8))
+        case .menuCardMeta: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .role(.metaText))
+        case .menuCardHeading: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
         case .modalScrim: ColourDefinition(.hex(0x000000, alpha: 0.5), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.7))
         case .destructiveButton: ColourDefinition(.hex(0xE01E5A), .hex(0xE01E5A), .hex(0xB5123F), .hex(0xB5123F))
         case .hoverCardFill: ColourDefinition(.hex(0x1D1C1D), .hex(0x222529), .hex(0x000000), .hex(0x1A1D21))

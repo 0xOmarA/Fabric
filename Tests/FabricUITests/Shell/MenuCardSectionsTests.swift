@@ -1,0 +1,136 @@
+import AppKit
+import Testing
+
+@testable import FabricUI
+
+/// A menu card's sections as Slack draws its Filter and sort card: a heading over its options, the chosen option in
+/// `link` ink after Slack's check rather than a trailing check mark, a submenu as wide as its menu asks, and the card a
+/// glyph button opens 10 pt under the button with its first title where the glyph's ink starts.
+@MainActor
+@Suite(.serialized)
+struct MenuCardSectionsTests {
+    /// A borderless window whose content holds a plain view at `anchor` to open cards from.
+    static func window(anchor: CGRect) -> (window: NSWindow, anchor: NSView) {
+        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 900, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = NSView(frame: CGRect(x: 0, y: 0, width: 900, height: 600))
+        window.contentView = content
+        let view = NSView(frame: anchor)
+        content.addSubview(view)
+        return (window, view)
+    }
+
+    /// An action of no standard command, so macOS gives its items no symbol of their own (it gives Select All one).
+    static let choose = Selector(("chooseSampleOption:"))
+
+    /// An option titled `title`, enabled, chosen when `chosen`.
+    static func option(_ title: String, chosen: Bool) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: Self.choose, keyEquivalent: "")
+        item.identifier = MenuCard.option
+        item.state = chosen ? .on : .off
+        return item
+    }
+
+    /// Slack's "Filter conversations by:" section: its heading, then Unreads, chosen, and All.
+    static func section() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        [MenuCard.headingItem("Filter conversations by:"), option("Unreads", chosen: true), option("All", chosen: false)].forEach(menu.addItem)
+        return menu
+    }
+
+    /// The heading is a 24 pt row under the card's 12 pt top, the options Slack's 28 pt rows under it; ↓ lands on the
+    /// first option, never the heading, and pressing the heading neither chooses it nor closes the card.
+    @Test func aHeadingIsAShortRowThatIsNeverHighlightedOrChosen() throws {
+        // Arrange
+        let (window, anchor) = Self.window(anchor: CGRect(x: 200, y: 520, width: 28, height: 28))
+        let menu = Self.section()
+
+        // Act
+        let rows = MenuCardLayout.rows(of: menu).map(\.frame)
+        let card = try #require(MenuCard.show(menu, from: anchor, placement: .belowGlyph))
+        let down = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+            characters: "\u{F701}", charactersIgnoringModifiers: "\u{F701}", isARepeat: false, keyCode: 125))
+        let handled = card.view.key(down)
+        let highlighted = card.view.highlighted
+        card.view.choose(0)
+        let stillShown = card.isShown
+        card.close(.cancelled)
+        window.close()
+
+        // Assert
+        #expect(rows.map(\.minY) == [12, 36, 64] && rows.map(\.height) == [24, 28, 28], "\(rows)")
+        #expect(handled && highlighted == 1 && stillShown)
+    }
+
+    /// The chosen option has no trailing check mark, where any other chosen item keeps it; in dark it draws Slack's check
+    /// in `link` ink in the 16 pt box 4 pt in, and the unchosen option leaves that box empty.
+    @Test func theChosenOptionDrawsSlacksCheckBeforeItsTitle() throws {
+        // Arrange
+        let menu = Self.section()
+        let account = NSMenuItem(title: "Alice", action: Self.choose, keyEquivalent: "")
+        account.state = .on
+        let view = MenuCardView(menu: menu)
+        view.frame = CGRect(origin: .zero, size: view.fittingSize)
+        view.appearance = NSAppearance(named: .darkAqua)
+        let link = FabricColor.resolved(.link, in: .dark).color.usingColorSpace(.sRGB)
+
+        // Act
+        let trailing = (MenuCardLayout.trailing(of: menu.items[1]), MenuCardLayout.trailing(of: account))
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: view))
+        let rows = view.rows.map(\.frame)
+        let inBox = { (row: CGRect) -> [SRGBValue] in
+            stride(from: 4.0, to: 20, by: 0.5).flatMap { x in
+                stride(from: row.midY - 8, to: row.midY + 8, by: 0.5).map { y in grid.colour(atPoint: CGPoint(x: x, y: y)) }
+            }
+        }
+        let isLink = { (pixel: SRGBValue) -> Bool in
+            guard let link else { return false }
+            return abs(pixel.red - link.redComponent) < 0.06 && abs(pixel.green - link.greenComponent) < 0.06 && abs(pixel.blue - link.blueComponent) < 0.06
+        }
+        let fill = grid.colour(atPoint: CGPoint(x: 12, y: rows[2].midY - 10))
+
+        // Assert
+        #expect(trailing.0 == nil && trailing.1 == "✓", "\(trailing)")
+        #expect(inBox(rows[1]).contains(where: isLink), "no link ink in the chosen option's check box")
+        #expect(inBox(rows[2]).allSatisfy { $0 == fill }, "the unchosen option drew in its check box")
+    }
+
+    /// A submenu's card is its least 220 pt unless its menu asks for more, as Slack's Filter and sort submenu keeps
+    /// Slack's 300.
+    @Test func aSubmenuIsAsWideAsItsMenuAsks() {
+        // Arrange
+        let plain = Self.section()
+        let wide = Self.section()
+        wide.minimumWidth = 300
+
+        // Act
+        let widths = (MenuCardLayout.width(of: plain, least: 220), MenuCardLayout.width(of: wide, least: 220))
+
+        // Assert
+        #expect(widths == (220, 300), "\(widths)")
+    }
+
+    /// A glyph button opens its card 10 pt under itself, the first title 4 pt inside the button's leading edge: the
+    /// card 20 pt before the button for plain titles, 48 pt before it where titles follow symbols.
+    @Test func aGlyphButtonOpensItsCardUnderItWithTheTitlesAtItsInk() throws {
+        // Arrange
+        let (window, anchor) = Self.window(anchor: CGRect(x: 200, y: 520, width: 28, height: 28))
+        let symbols = Self.section()
+        symbols.items[1].image = NSImage(size: NSSize(width: 20, height: 20))
+
+        // Act
+        let plainCard = try #require(MenuCard.show(Self.section(), from: anchor, placement: .belowGlyph))
+        let plain = plainCard.view.frame
+        plainCard.close(.cancelled)
+        let symbolCard = try #require(MenuCard.show(symbols, from: anchor, placement: .belowGlyph))
+        let withSymbols = symbolCard.view.frame
+        symbolCard.close(.cancelled)
+        window.close()
+
+        // Assert
+        #expect(plain.minX == 180 && plain.maxY == 510, "\(plain)")
+        #expect(withSymbols.minX == 152 && withSymbols.maxY == 510, "\(withSymbols)")
+    }
+}
