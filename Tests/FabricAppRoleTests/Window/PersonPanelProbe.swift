@@ -48,6 +48,6 @@ enum PersonPanelProbe {
 
     /// Presses the page's Message button.
     static func pressMessage(in window: MainWindowController) {
-        window.details.panel?.body.buttons.first { $0.label == L10n.detailsMessage() }?.performClick(nil)
+        window.details.panel?.body.buttons.first { $0.accessibilityLabel() == L10n.detailsMessage() }?.performClick(nil)
     }
 }

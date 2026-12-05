@@ -304,6 +304,10 @@ extension MainWindowController {
             verify(user, name: details.panelPerson.map { $0.user == user ? $0.name : user.rawValue } ?? user.rawValue, in: session)
         case .sharedConversations:
             pushSharedConversations(with: user, in: session)
+        case .setStatus:
+            openStatusSettings(nil)
+        case .editOwnProfile:
+            openSettings(.account(session.surface.key, tab: .accountInformation))
         default:
             if let room = details.room {
                 handleDetails(command, room: room, person: user)
@@ -322,7 +326,7 @@ extension MainWindowController {
             of: user, name: name, own: session.surface.account.userId, account: account, photo: photo,
             offersMessage: offersProfileMessage(to: user, in: session), presence: presence.line, status: presence.status,
             localTime: localTime(of: user), trust: trust(of: user), serverUnavailable: details.panelPerson?.serverUnavailable ?? false,
-            lookAlike: details.panelPerson.flatMap { $0.user == user ? $0.lookAlike : nil })
+            lookAlike: details.panelPerson.flatMap { $0.user == user ? $0.lookAlike : nil }, statusOffered: session.showOnline != .notKeptByServer)
             .with(sharedConversationsCount: sharedConversationsCount(for: user))
     }
 

@@ -6430,6 +6430,18 @@
 /* The trailing link of a details row that changes it. */
 "detailsEdit" = "Edit";
 
+/* The own profile's button over its photo, which opens Account Information to choose a new photo. */
+"detailsUploadPhoto" = "Upload Photo";
+
+/* The own profile's button that opens Account Information at the Status field. */
+"detailsSetStatus" = "Set a status";
+
+/* The heading of the profile's section that shows the person's Matrix ID. */
+"detailsContactInformation" = "Contact information";
+
+/* The label over the Matrix ID in the profile's Contact information section. */
+"detailsMatrixID" = "Matrix ID";
+
 /* The Address row's trailing link, which copies the conversation's link. */
 "detailsCopyLink" = "Copy link";
 

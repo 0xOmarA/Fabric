@@ -168,7 +168,7 @@ package final class DetailsCardView: DetailsSection {
         let appearance = DesignAppearance(effectiveAppearance)
         layoutSection(fill: FabricColor.resolved(.cardBackground, in: appearance).color,
                       rule: FabricColor.resolved(.hairline, in: appearance).color,
-                      captionInk: FabricColor.resolved(.metaText, in: appearance).color)
+                      captionInk: FabricColor.resolved(framed ? .metaText : .bodyText, in: appearance).color)
         hover.recompute(.layout)
     }
 

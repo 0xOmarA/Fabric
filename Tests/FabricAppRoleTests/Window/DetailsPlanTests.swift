@@ -92,6 +92,31 @@ struct DetailsPlanTests {
         #expect(!body.cardViews.flatMap(\.rowViews).contains { $0.rowCommand == .verify })
     }
 
+    /// The user's own page offers Set a status where a status can be kept and edits only the fields the server lets
+    /// them change; another person's page offers Message and neither.
+    @Test func ownPageOffersStatusAndTheEditsTheServerAllows() {
+        // Arrange
+        let advertised = Knowledge<SupportedVersions>.known(SupportedVersions(versions: ["v1.1", "v1.16"]))
+        let managed = ServerCapabilities(profileFields: ProfileFieldsCapability(enabled: true, allowed: ["avatar_url"]))
+        let nameManaged = AccountCapabilities(
+            access: .member, versions: advertised,
+            policy: AccountManagementPolicy(versions: advertised, capabilities: .known(managed), authMetadata: .confirmedAbsent))
+
+        // Act
+        let own = DetailsPlan.personPage(of: Self.me, name: "Me", own: Self.me, account: Self.account())
+        let noStatus = DetailsPlan.personPage(of: Self.me, name: "Me", own: Self.me, account: Self.account(), statusOffered: false)
+        let guest = DetailsPlan.personPage(of: Self.me, name: "Me", own: Self.me, account: Self.account(.guest))
+        let photoOnly = DetailsPlan.personPage(of: Self.me, name: "Me", own: Self.me, account: nameManaged)
+        let other = DetailsPlan.personPage(of: Self.alice, name: "Alice", own: Self.me, account: Self.account())
+
+        // Assert
+        #expect(own.buttons == [.setStatus, .overflow] && own.edits == [.name, .photo])
+        #expect(noStatus.buttons == [.overflow])
+        #expect(!guest.buttons.contains(.setStatus))
+        #expect(photoOnly.edits == [.photo])
+        #expect(other.buttons == [.message, .overflow] && other.edits.isEmpty)
+    }
+
     /// A member account, or a guest one, on a server advertising `version`.
     static func account(_ access: AccountAccess = .member, version: String = "v1.11") -> AccountCapabilities {
         AccountCapabilities(access: access, versions: .known(SupportedVersions(versions: [version])))

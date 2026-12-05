@@ -95,9 +95,8 @@ package final class ProfileCardController: NSViewController {
     override package func loadView() {
         var buttons: [ProfileCardButton] = []
         if content.offersMessage {
-            // Message is the card's primary action, filled, and View Profile the plain one beside it, both words alone, so
-            // neither carries a glyph the other lacks (C-431).
-            let message = ProfileCardButton(title: L10n.detailsMessage(), glyph: nil, command: .message, primary: true)
+            // Message and View Profile are Slack's two outlined card buttons, words alone.
+            let message = ProfileCardButton(title: L10n.detailsMessage(), glyph: nil, command: .message)
             // Its label stays its title, so Voice Control's "Click Message" finds it (DESIGN.md 3.32.3); whom it
             // messages is its help.
             message.setVoiceOverHelp(L10n.detailsMessagePerson(name: UserText(content.name)))
@@ -164,22 +163,23 @@ package final class ProfileCardButton: PillAction, PointerHoverable {
     /// The cursor while the native control can be reached.
     package let pointerHand = PointerHand()
 
-    /// Whether this is the card's filled primary action (Message), drawn in the primary fill with its ink.
-    package let isPrimary: Bool
+    /// Whether this is a filled primary action; the card's are all outlined, as Slack's.
+    package let isPrimary = false
 
-    /// Centres the title and optional glyph in the measured footer slot; a `primary` action is filled, the others outlined.
-    init(title: String, glyph image: NSImage?, command: ProfileCardCommand, primary: Bool = false) {
+    /// Centres the title and optional glyph in the measured footer slot, on Slack's small outlined face.
+    init(title: String, glyph image: NSImage?, command: ProfileCardCommand) {
         self.command = command
-        isPrimary = primary
         let edge = InsideEdgeLayer()
         super.init(
             placement: .profilePopover, words: detailsLabel(title, font: DetailsType.link),
-            // The face is shaped as an outlined one even when filled (as `DetailsPillButton` does), so Message is rounded as
-            // View Profile is; the palette alone decides fill and outline.
             height: ProfilePopoverMetrics.actionHeight, radius: PillActionMetrics.compactRadius, outlined: true, edge: edge,
             placeEdge: { rect, radius, width, colour in edge.place(in: rect, radius: radius, width: width, colour: colour) },
-            palette: { native, state, enabled in
-                DetailsPillButton.colours(in: native, state: state, enabled: enabled, symbol: .bodyText, outlined: !primary, primary: primary)
+            palette: { native, state, _ in
+                let appearance = DesignAppearance(native)
+                let ink = FabricColor.resolved(.listButtonText, in: appearance).color
+                return PillAction.Palette(
+                    fill: FabricColor.resolved(state == .rest ? .cardBackground : .listButtonHover, in: appearance).color, text: ink, glyph: ink,
+                    outline: FabricColor.resolved(.listButtonEdge, in: appearance).color)
             })
         showPill(title: title, image: image, width: image?.size.width ?? 0, menuImage: nil)
         setVoiceOverLabel(title)
@@ -216,10 +216,8 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
     private let localTime: NSTextField?
     /// The clock before the Local Time line.
     private let clock: NSImageView
-    /// The role line, if the person has a role in the conversation.
+    /// The role banner's words, if the person has a role in the conversation.
     package let roleLine: NSTextField?
-    /// The shield before the role line.
-    private let shield: NSImageView
 
     /// The name's type: 15 pt Black, as Slack's card names the person.
     static var nameFont: NSFont {
@@ -245,12 +243,10 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
         let status = content.status.flatMap { $0.isEmpty ? nil : detailsLabel($0, font: Self.lineFont, selectable: true) }
         let localTime = content.localTime.map { detailsLabel(L10n.detailsLocalTime(time: $0), font: Self.lineFont, selectable: true) }
         let statusEmoji = detailsLabel("\u{1F4AC}", font: FabricFont.emoji(size: ProfilePopoverType.statusEmoji))
-        let clock = DetailsGlyphs.clockView(side: ProfilePopoverMetrics.glyphSide)
-        let role = content.role.map { detailsLabel($0, font: Self.lineFont, selectable: true) }
-        let shield = DetailsGlyphs.decorativeView(FabricSymbol.image(SymbolUse(.personBadgeShieldCheckmark, ProfilePopoverMetrics.glyphSide)))
+        let clock = DetailsGlyphs.decorativeView(SlackComposerGlyph.clock.image(side: ProfilePopoverMetrics.glyphSide))
+        let role = content.role.map { detailsLabel($0, font: DetailsType.link, selectable: true) }
         self.photo = photo
         roleLine = role
-        self.shield = shield
         self.name = name
         self.userID = userID
         self.status = status
@@ -259,9 +255,8 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
         let details: [ProfilePopover.Detail] = [
             status.map { ProfilePopover.Detail(label: $0, glyph: statusEmoji, fitGlyph: true) },
             localTime.map { ProfilePopover.Detail(label: $0, glyph: clock) },
-            role.map { ProfilePopover.Detail(label: $0, glyph: shield) },
         ].compactMap { $0 }
-        super.init(portrait: photo, name: name, user: userID, details: details, actions: buttons)
+        super.init(portrait: photo, name: name, user: userID, banner: role, details: details, actions: buttons)
         userID.lineBreakMode = .byTruncatingMiddle
         name.delegate = self
         userID.delegate = self
@@ -303,13 +298,13 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
         let appearance = DesignAppearance(effectiveAppearance)
         name.attributedStringValue = nameString(in: appearance)
         layoutPopover(background: FabricColor.resolved(.cardBackground, in: appearance).color,
-                      divider: FabricColor.resolved(.hairline, in: appearance).color)
+                      divider: FabricColor.resolved(.threadDividerRule, in: appearance).color,
+                      bannerFill: FabricColor.resolved(.profileCardBanner, in: appearance).color)
         userID.textColor = FabricColor.resolved(.metaText, in: appearance).color
         status?.textColor = FabricColor.resolved(.bodyText, in: appearance).color
         localTime?.textColor = FabricColor.resolved(.bodyText, in: appearance).color
         clock.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
-        roleLine?.textColor = FabricColor.resolved(.bodyText, in: appearance).color
-        shield.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
+        roleLine?.textColor = FabricColor.resolved(.listButtonText, in: appearance).color
     }
 
     /// The name in `nameText` with " (you)" after the user's own in the same type, as Slack's own card writes it, the seal
@@ -328,7 +323,7 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
         }
         return ProfileIdentityName.text(
             content.name, suffix: content.isYou ? L10n.detailsYou() : nil, font: Self.nameFont,
-            ink: FabricColor.resolved(.nameText, in: appearance).color, marks: marks)
+            ink: FabricColor.resolved(.bodyText, in: appearance).color, marks: marks)
     }
 
     /// Colours follow the appearance.

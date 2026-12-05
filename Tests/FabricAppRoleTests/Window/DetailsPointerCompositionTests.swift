@@ -71,7 +71,7 @@ struct DetailsPointerCompositionTests {
         for button in body.buttons where button.isEnabled {
             let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
             try Self.enter(button, at: point, in: main)
-            panelResults.append((button.accessibilityLabel() ?? "", button.receivesClick(at: point), button.lookState == .hovered))
+            panelResults.append((button.accessibilityLabel() ?? "", button.receivesClick(at: point), Self.lit(button)))
         }
         let close = header.close
         let closePoint = close.convert(CGPoint(x: close.bounds.midX, y: close.bounds.midY), to: nil)
@@ -112,5 +112,13 @@ struct DetailsPointerCompositionTests {
     /// Every view under `view`.
     static func descendants(of view: NSView) -> [NSView] {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+
+    /// Whether a profile button shows its hovered face, whichever kit button it is.
+    private static func lit(_ button: NSButton) -> Bool {
+        if let content = button as? ContentButtonView {
+            return content.isHovering
+        }
+        return (button as? DetailsPillButton)?.lookState == .hovered
     }
 }

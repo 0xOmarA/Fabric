@@ -134,6 +134,14 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case directoryPresence
     /// The Directories search field's edge at rest, Slack's in dark; the control edge in light
     case directoryFieldEdge
+    /// The rule between the profile pane's sections, Slack's in dark; the hairline in light
+    case profileRule
+    /// The tile behind a profile contact row's glyph, Slack's in dark; the threads field in light
+    case profileContactTile
+    /// A profile contact row's label, Slack's in dark; metadata in light
+    case profileFieldLabel
+    /// The profile card's role banner, Slack's in dark; the threads field in light
+    case profileCardBanner
     /// The Directories search field's placeholder, Slack's in dark; the placeholder in light
     case directoryPlaceholder
     /// An Activity row's name and words once read, Slack's secondary content in dark; the body text in light
@@ -712,6 +720,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .directoryPhotoFill: ColourDefinition(.role(.threadsField), .hex(0x212428), .role(.threadsField), .role(.threadsField))
         case .directoryPresence: ColourDefinition(.role(.presenceOnline), .hex(0x3DAA7C), .role(.presenceOnline), .role(.presenceOnline))
         case .directoryFieldEdge: ColourDefinition(.role(.controlEdge), .hex(0x797C81, alpha: 0.3), .role(.controlEdge), .role(.controlEdge))
+        case .profileRule: ColourDefinition(.role(.hairline), .hex(0x35373B), .role(.hairline), .role(.hairline))
+        case .profileContactTile: ColourDefinition(.role(.threadsField), .hex(0x212428), .role(.threadsField), .role(.threadsField))
+        case .profileFieldLabel: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
+        case .profileCardBanner: ColourDefinition(.role(.threadsField), .hex(0x212428), .role(.threadsField), .role(.threadsField))
         case .directoryPlaceholder: ColourDefinition(.role(.placeholder), .hex(0x9A9B9E), .role(.placeholder), .role(.placeholder))
         case .activityRowText: ColourDefinition(.role(.bodyText), .hex(0xB9BABD), .role(.bodyText), .hex(0xB9BABD))
         case .activityRowMeta: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .hex(0x9A9B9E))

@@ -66,6 +66,7 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
     case emojiObjects
     case emojiSymbols
     case emojiFlag
+    case clock
 
     /// One outline step in canvas points from the top left.
     enum Step {
@@ -103,7 +104,7 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
     /// Whether the outline fills by the even-odd rule.
     private var usesEvenOdd: Bool {
         switch self {
-        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled, .edit, .table, .menu, .ellipsisVertical, .directMessages, .mentions, .threads, .plusFilled, .markAsUnread, .refine, .markSelectedRead, .entityInChannel, .caretDownFilled, .user, .channelChip, .linkChip, .threadsChip, .calendar, .home, .openInWindow, .emojiSmileys, .emojiFood, .emojiActivities, .emojiObjects, .emojiSymbols: true
+        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled, .edit, .table, .menu, .ellipsisVertical, .directMessages, .mentions, .threads, .plusFilled, .markAsUnread, .refine, .markSelectedRead, .entityInChannel, .caretDownFilled, .user, .channelChip, .linkChip, .threadsChip, .calendar, .home, .openInWindow, .emojiSmileys, .emojiFood, .emojiActivities, .emojiObjects, .emojiSymbols, .clock: true
         default: false
         }
     }
@@ -797,6 +798,13 @@ package enum SlackComposerGlyph: CaseIterable, Sendable {
             .curve(4.326, 3.536, 4.142, 3.621, 4, 3.692), .line(4, 12.055), .line(4.015, 12.049), .curve(4.968, 11.686, 5.98, 11.5, 7, 11.5),
             .curve(8.316, 11.5, 9.59, 12.082, 10.655, 12.568), .curve(11.804, 13.093, 12.7, 13.5, 13.5, 13.5), .curve(14.213, 13.501, 14.918, 13.353, 15.57, 13.065), .curve(15.744, 12.987, 15.887, 12.909, 16, 12.844),
             .line(16, 4.51), .curve(15.206, 4.834, 14.357, 5.001, 13.5, 5), .curve(12.3, 5, 11.071, 4.407, 10.032, 3.932), .curve(8.91, 3.418, 7.934, 3, 7, 3),
+        ]
+        case .clock: [
+            .move(10, 2.5), .curve(14.142, 2.5, 17.5, 5.858, 17.5, 10), .curve(17.5, 14.142, 14.142, 17.5, 10, 17.5), .curve(5.858, 17.5, 2.5, 14.142, 2.5, 10),
+            .curve(2.5, 5.858, 5.858, 2.5, 10, 2.5), .move(10, 19), .curve(14.971, 19, 19, 14.971, 19, 10), .curve(19, 5.029, 14.971, 1, 10, 1),
+            .curve(5.029, 1, 1, 5.029, 1, 10), .curve(1, 14.971, 5.029, 19, 10, 19), .move(10, 5), .curve(9.586, 5, 9.25, 5.336, 9.25, 5.75),
+            .line(9.25, 10.5), .curve(9.25, 10.914, 9.586, 11.25, 10, 11.25), .line(13.75, 11.25), .curve(14.164, 11.25, 14.5, 10.914, 14.5, 10.5),
+            .curve(14.5, 10.086, 14.164, 9.75, 13.75, 9.75), .line(10.75, 9.75), .line(10.75, 5.75), .curve(10.75, 5.336, 10.414, 5, 10, 5),
         ]
         }
     }

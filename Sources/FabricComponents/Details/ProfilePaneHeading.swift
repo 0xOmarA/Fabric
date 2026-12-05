@@ -1,14 +1,14 @@
 public import AppKit
 
-/// The 44 pt profile title row (DESIGN §3.13.3 and people/027).
+/// The profile title row, as Slack's flexpane header heads its profile pane.
 nonisolated package enum ProfilePaneHeadingMetrics {
     /// Height of the title row, with or without conversation context.
-    package static let titleHeight: CGFloat = 44
+    package static let titleHeight: CGFloat = 49
     /// Second row for the conversation name and its kind.
     package static let contextHeight: CGFloat = 34
     /// The title inset for the first page.
     package static let inset: CGFloat = 16
-    /// The trailing inset of the glass Close control.
+    /// The trailing inset of Close.
     package static let trailing: CGFloat = 12
     /// The Back control's inset on pushed pages.
     package static let backInset: CGFloat = 12
@@ -34,8 +34,6 @@ open class ProfilePaneHeading: NSView {
     private let back: NSButton
     /// The Close target.
     private let close: NSButton
-    /// The platform's glass circle around Close.
-    private let glass = NSGlassEffectView()
     /// The link when the active conversation has a composer to focus.
     private let contextLink: NSButton
     /// The room name when the composer is unavailable.
@@ -55,13 +53,9 @@ open class ProfilePaneHeading: NSView {
         self.contextKind = contextKind
         super.init(frame: .zero)
         wantsLayer = true
-        let glassContent = NSView()
-        glassContent.addSubview(close)
-        glass.contentView = glassContent
-        glass.cornerRadius = ProfilePaneHeadingMetrics.controlSide / 2
         addSubview(back)
         addSubview(heading)
-        addSubview(glass)
+        addSubview(close)
         addSubview(contextKind)
         contextLink.cell?.lineBreakMode = .byTruncatingTail
         contextLabel.lineBreakMode = .byTruncatingTail
@@ -109,7 +103,7 @@ open class ProfilePaneHeading: NSView {
         ProfilePaneHeadingMetrics.titleHeight + (contextKind.isHidden ? 0 : ProfilePaneHeadingMetrics.contextHeight)
     }
 
-    /// Gives the title all the clear space before the trailing Glass control.
+    /// Gives the title all the clear space before Close.
     override open func layout() {
         super.layout()
         let side = ProfilePaneHeadingMetrics.controlSide
@@ -120,9 +114,8 @@ open class ProfilePaneHeading: NSView {
         heading.sizeToFit()
         let titleHeight = heading.frame.height
         let width = max(bounds.width - leading - ProfilePaneHeadingMetrics.titleClearance, 0)
-        heading.frame = CGRect(x: leading, y: centre - titleHeight / 2, width: width, height: titleHeight)
-        glass.frame = CGRect(x: bounds.width - ProfilePaneHeadingMetrics.trailing - side, y: y, width: side, height: side)
-        close.frame = CGRect(x: 0, y: 0, width: side, height: side)
+        heading.frame = CGRect(x: leading - ProfileDocumentMetrics.fieldInset, y: centre - titleHeight / 2, width: min(width, heading.frame.width), height: titleHeight)
+        close.frame = CGRect(x: bounds.width - ProfilePaneHeadingMetrics.trailing - side, y: y, width: side, height: side)
         guard !contextKind.isHidden else {
             return
         }

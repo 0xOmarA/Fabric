@@ -331,6 +331,8 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
     package let buttons: [ProfileButton]
     /// The cards under the buttons, top to bottom.
     package let cards: [DetailsCard]
+    /// What of the user's own profile the page offers to change; empty for anyone else.
+    package var edits: ProfileEdits = []
 
     /// A profile of these parts.
     package init(
@@ -353,12 +355,19 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
 }
 
 extension ProfileContent {
+    /// `next` with this profile's edits.
+    private func keepingEdits(_ next: ProfileContent) -> ProfileContent {
+        var next = next
+        next.edits = edits
+        return next
+    }
+
     /// Gives a person page the Message action once it can open an existing chat.
     package func withMessageAction() -> ProfileContent {
         guard !buttons.contains(.message) else { return self }
-        return ProfileContent(
+        return keepingEdits(ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: [.message] + buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike)
+            buttons: [.message] + buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike))
     }
 
     /// Updates the Shared Conversations disclosure without changing the identity or other commands.
@@ -369,9 +378,9 @@ extension ProfileContent {
                 return .disclosure(DetailsDisclosureRow(symbol: item.symbol, title: item.title, value: count, subtitle: item.subtitle, command: item.command))
             })
         }
-        return ProfileContent(
+        return keepingEdits(ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: buttons, cards: updated, serverUnavailable: serverUnavailable, lookAlike: lookAlike)
+            buttons: buttons, cards: updated, serverUnavailable: serverUnavailable, lookAlike: lookAlike))
     }
 
     /// The call split button's state, `.hidden` where the profile has none.
@@ -393,30 +402,30 @@ extension ProfileContent {
             }
             return call == .hidden ? nil : .call(call)
         }
-        return ProfileContent(
+        return keepingEdits(ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: shown, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike)
+            buttons: shown, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike))
     }
 
     /// This profile with `name` in place of its name.
     package func with(name: String) -> ProfileContent {
-        ProfileContent(
+        keepingEdits(ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike)
+            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike))
     }
 
     /// This profile with `photo` in place of its photo.
     package func with(photo: AvatarContent) -> ProfileContent {
-        ProfileContent(
+        keepingEdits(ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike)
+            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike))
     }
 
     /// This profile with the presence line, status message and Local Time line given in place of its own.
     package func with(presence: DetailsPresence?, status: String?, localTime: ProfileLocalTime?) -> ProfileContent {
-        ProfileContent(
+        keepingEdits(ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike)
+            buttons: buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike))
     }
 }
 
@@ -476,10 +485,22 @@ nonisolated package enum ProfileContext: Sendable, Hashable {
     case room(name: String, isPublic: Bool)
 }
 
+/// What of the user's own profile a profile page offers to change.
+nonisolated package struct ProfileEdits: OptionSet, Sendable, Hashable {
+    package let rawValue: Int
+    package init(rawValue: Int) { self.rawValue = rawValue }
+    /// Edit after the name.
+    package static let name = ProfileEdits(rawValue: 1)
+    /// Upload Photo over the photo.
+    package static let photo = ProfileEdits(rawValue: 2)
+}
+
 /// A button of the profile's buttons row.
 nonisolated package enum ProfileButton: Sendable, Hashable {
     /// Message (the person page).
     case message
+    /// Set a status (the user's own page).
+    case setStatus
     /// The call split button (the Person kind), in the state the header's call split button has.
     case call(CallToolbarItem)
     /// The overflow, Slack's vertical ⋮.

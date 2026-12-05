@@ -492,6 +492,10 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case serverAdministration
     /// The person page's Message button: a one-to-one conversation with the page's person.
     case message
+    /// The user's own page's Set a status: Account Information at its Status field.
+    case setStatus
+    /// The user's own page's Edit and Upload Photo: Account Information.
+    case editOwnProfile
     /// The profile's call button.
     case call
     /// A member row: the person page.

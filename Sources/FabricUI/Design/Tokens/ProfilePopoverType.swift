@@ -14,9 +14,9 @@ enum ProfilePopoverType {
     /// The seal's offset from the baseline.
     static let sealBaseline: CGFloat = -2
     /// The presence mark after the name.
-    static let presenceSide: CGFloat = 9
+    static let presenceSide: CGFloat = 10
     /// The gap before the mark.
-    static let presenceGap: CGFloat = 6
+    static let presenceGap: CGFloat = 5.5
     /// The presence mark's offset from the text baseline.
-    static let presenceBaseline: CGFloat = 3.25
+    static let presenceBaseline: CGFloat = 0
 }

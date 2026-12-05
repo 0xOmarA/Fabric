@@ -1652,16 +1652,23 @@ package enum DetailsPlan {
     package static func personPage(
         of user: UserId, name: String, own: UserId, account: AccountCapabilities, photo: CGImage? = nil, offersMessage: Bool = true,
         presence: DetailsPresence? = nil, status: String? = nil, localTime: ProfileLocalTime? = nil, trust: PersonTrust = .unverified,
-        serverUnavailable: Bool = false, lookAlike: LookAlike? = nil
+        serverUnavailable: Bool = false, lookAlike: LookAlike? = nil, statusOffered: Bool = true
     ) -> ProfileContent {
         let isOwn = user == own
-        return ProfileContent(
+        // The user's own page offers what the profile menu and Account Information already change.
+        let ownButtons: [ProfileButton] = (statusOffered && account.tokenAccess != .guest ? [.setStatus] : []) + [.overflow]
+        var page = ProfileContent(
             context: nil, photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user), name: name, userID: user.rawValue,
             isVerified: !isOwn && trust.isVerified, presence: presence, status: status, localTime: localTime,
-            buttons: isOwn ? [] : (offersMessage ? [.message] : []) + [.overflow],
+            buttons: isOwn ? ownButtons : (offersMessage ? [.message] : []) + [.overflow],
             cards: isOwn ? [] : personCards(name: name, account: account, trust: trust, serverUnavailable: serverUnavailable),
             serverUnavailable: !isOwn && serverUnavailable,
             lookAlike: isOwn ? nil : lookAlike.map { L10n.detailsProfileLookAlike(server: $0.server.rawValue, name: $0.name) })
+        if isOwn {
+            if account.availability(of: .setDisplayName) == .offered { page.edits.insert(.name) }
+            if account.availability(of: .setProfilePhoto) == .offered { page.edits.insert(.photo) }
+        }
+        return page
     }
 
     /// The Encryption page (3.13.15) of an encrypted conversation: the row again with what it means, then, while the

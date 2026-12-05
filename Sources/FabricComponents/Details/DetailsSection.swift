@@ -36,6 +36,10 @@ open class DetailsSection: NSView {
     private var rules: [CALayer] = []
     /// The host's inside edge component.
     private let placeEdge: (CGRect, CGFloat, CGFloat, CGColor?) -> Void
+    /// Whether the rows sit in the bordered card; unframed rows lie on the host's surface, as a profile section's do.
+    package var framed = true {
+        didSet { needsLayout = true }
+    }
 
     /// Installs the card once with the native row views and optional caption.
     package init(
@@ -117,7 +121,10 @@ open class DetailsSection: NSView {
         let width = bounds.width
         if let caption {
             caption.sizeToFit()
-            caption.frame = CGRect(x: 0, y: 0, width: width, height: caption.frame.height)
+            // An unframed section's caption lines up with its rows' words, centred on its line.
+            let x = framed ? 0 : DetailsRowMetrics.rowInset
+            let y = framed ? 0 : max((DetailsSectionMetrics.captionLine - caption.frame.height) / 2, 0)
+            caption.frame = CGRect(x: x, y: y, width: width - x, height: caption.frame.height)
             caption.textColor = captionInk
         }
         surface.frame = CGRect(x: 0, y: captionHeight, width: width, height: max(bounds.height - captionHeight, 0))
@@ -136,9 +143,10 @@ open class DetailsSection: NSView {
         }
         for line in rules {
             line.backgroundColor = rule.cgColor
+            line.isHidden = !framed
         }
-        surface.layer?.backgroundColor = fill.cgColor
-        placeEdge(surface.bounds, DetailsSectionMetrics.radius, DetailsSectionMetrics.rule, rule.cgColor)
+        surface.layer?.backgroundColor = framed ? fill.cgColor : nil
+        placeEdge(surface.bounds, DetailsSectionMetrics.radius, framed ? DetailsSectionMetrics.rule : 0, framed ? rule.cgColor : nil)
         CATransaction.commit()
     }
 }

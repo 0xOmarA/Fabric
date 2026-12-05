@@ -504,39 +504,6 @@ struct DetailsSheetTests {
         #expect(ready.symbol == .headphones)
         #expect(ready.glyph == headphones)
     }
-    /// The profile's buttons are Slack's profile pane buttons (`people/027`, the gallery's profile): 30 pt tall with an
-    /// 8 pt radius and their words in 15 pt Bold, side by side, each half the row less the square 30 pt overflow (the
-    /// panel's Call split button and the person page's Message alike), never stretched across the pane.
-    @Test func profileButtonsAreSlacksSize() throws {
-        // Arrange
-        let make = { (buttons: [ProfileButton]) in
-            ProfileContent(
-                context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
-                userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: buttons, cards: [])
-        }
-        let panel = ProfileBodyView(content: make([.call(.menu(.enabled)), .overflow]), inset: 14) { _ in }
-        let page = ProfileBodyView(content: make([.message, .overflow]), inset: 28) { _ in }
-        panel.frame = CGRect(x: 0, y: 0, width: 432, height: 800)
-        page.frame = CGRect(x: 0, y: 0, width: 580, height: 800)
-
-        // Act
-        panel.layoutSubtreeIfNeeded()
-        page.layoutSubtreeIfNeeded()
-        let split = try #require(panel.callSplit)
-        let message = try #require(page.buttons.first)
-        let overflow = try #require(page.buttons.last)
-
-        // Assert
-        let panelRow = 432 - 2 * 14.0
-        let pageRow = 580 - 2 * 28.0
-        #expect(abs(split.frame.width - ((panelRow - 30 - 16) / 2).rounded(.down)) < 0.5, "\(split.frame)")
-        #expect(split.frame.width < panelRow * 0.5, "\(split.frame)")
-        #expect(abs(message.frame.width - ((pageRow - 30 - 16) / 2).rounded(.down)) < 0.5, "\(message.frame)")
-        #expect(split.frame.height == 30 && message.frame.height == 30 && overflow.frame.size == CGSize(width: 30, height: 30))
-        #expect(split.layer?.cornerRadius == 8 && message.layer?.cornerRadius == 8 && overflow.layer?.cornerRadius == 8)
-        #expect(message.words.font?.pointSize == 15 && split.call.words.font?.pointSize == 15)
-        #expect(overflow.frame.minX - message.frame.maxX == 8)
-    }
     /// The details panes speak Slack's sentence case and Slack's words (`channel-header/039`, `041`, `043`): "All new
     /// posts" for the level that notifies for everything, "Leave conversation" (Slack's "Leave channel"), "Add people",
     /// and every other row, pill, page and choice in sentence case, a name, "ID" or the Settings window's name aside.

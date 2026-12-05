@@ -5991,6 +5991,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The trailing link of a details row that changes it.
     case detailsEdit
 
+    /// The own profile's button over its photo, which opens Account Information to choose a new photo.
+    case detailsUploadPhoto
+
+    /// The own profile's button that opens Account Information at the Status field.
+    case detailsSetStatus
+
+    /// The heading of the profile's section that shows the person's Matrix ID.
+    case detailsContactInformation
+
+    /// The label over the Matrix ID in the profile's Contact information section.
+    case detailsMatrixID
+
     /// The Address row's trailing link, which copies the conversation's link.
     case detailsCopyLink
 
@@ -17756,6 +17768,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsEdit:
             return L10nTemplate(segments: [
                 .literal("Edit"),
+            ])
+        case .detailsUploadPhoto:
+            return L10nTemplate(segments: [
+                .literal("Upload Photo"),
+            ])
+        case .detailsSetStatus:
+            return L10nTemplate(segments: [
+                .literal("Set a status"),
+            ])
+        case .detailsContactInformation:
+            return L10nTemplate(segments: [
+                .literal("Contact information"),
+            ])
+        case .detailsMatrixID:
+            return L10nTemplate(segments: [
+                .literal("Matrix ID"),
             ])
         case .detailsCopyLink:
             return L10nTemplate(segments: [
@@ -39144,6 +39172,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsEdit(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsEdit, arguments: [])
+    }
+
+    /// The own profile's button over its photo, which opens Account Information to choose a new photo.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUploadPhoto(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUploadPhoto, arguments: [])
+    }
+
+    /// The own profile's button that opens Account Information at the Status field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsSetStatus(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsSetStatus, arguments: [])
+    }
+
+    /// The heading of the profile's section that shows the person's Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsContactInformation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsContactInformation, arguments: [])
+    }
+
+    /// The label over the Matrix ID in the profile's Contact information section.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMatrixID(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMatrixID, arguments: [])
     }
 
     /// The Address row's trailing link, which copies the conversation's link.

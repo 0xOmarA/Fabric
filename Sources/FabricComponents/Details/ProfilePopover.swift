@@ -1,11 +1,13 @@
 public import AppKit
 
-/// The profile popover measured in DESIGN §3.13.3 and reference captures people/022 and people/024.
+/// The profile card, as Slack's member hover card (`p-member_profile_hover_card`) lays it out.
 nonisolated package enum ProfilePopoverMetrics {
     /// The card's width.
     package static let width: CGFloat = 340
     /// The frame around the portrait and under the actions.
     package static let padding: CGFloat = 16
+    /// The role banner's height.
+    package static let bannerHeight: CGFloat = 35.5
     /// The portrait's side, with the standard C28 radius.
     package static let photoSide: CGFloat = 72
     /// Space between the portrait and the text beside it.
@@ -13,33 +15,33 @@ nonisolated package enum ProfilePopoverMetrics {
     /// The minimum measure retained for a name.
     package static let nameMeasure: CGFloat = 40
     /// Space between name and user ID.
-    package static let nameGap: CGFloat = 2
-    /// The distance from the portrait to the separator.
-    package static let separatorGap: CGFloat = 21
+    package static let nameGap: CGFloat = 0
+    /// The identity block's height under the banner, down to the separator.
+    package static let identityHeight: CGFloat = 109.5
+    /// The name block's centre under the identity's top, where Slack centres it on the portrait's button.
+    package static let identityCentre: CGFloat = 54.75
     /// The separator below the portrait.
     package static let separatorHeight: CGFloat = 1
-    /// The first detail's baseline under the separator.
-    package static let firstBaseline: CGFloat = 33
-    /// Distance between the detail baselines.
-    package static let baselinePitch: CGFloat = 26
-    /// The action row's top after the last detail baseline.
-    package static let actionTop: CGFloat = 17.5
+    /// The first detail line's top under the separator's top.
+    package static let firstLine: CGFloat = 17
+    /// A detail line's height.
+    package static let lineHeight: CGFloat = 22.5
+    /// Space between detail lines.
+    package static let lineGap: CGFloat = 4
+    /// The action row's top after the last detail line.
+    package static let actionTop: CGFloat = 12
     /// Side insets of the actions.
     package static let actionInset: CGFloat = 18
     /// Gap between the two available actions.
     package static let actionGap = PillActionMetrics.gap
     /// Height of the actions.
     package static let actionHeight = PillActionMetrics.compactHeight
-    /// The origin offset between the detail label and its visible ink.
-    package static let textInkInset: CGFloat = 2
-    /// Where the detail's ink starts.
-    package static let detailInk: CGFloat = 45
+    /// Where the detail's words start.
+    package static let detailText: CGFloat = 44
     /// The decorative glyph's leading edge.
-    package static let glyphX: CGFloat = 17
+    package static let glyphX: CGFloat = 16
     /// The decorative glyph's size.
-    package static let glyphSide = DetailsGlyphMetrics.cardClock
-    /// Raises the glyph centre from the text baseline.
-    package static let glyphLift: CGFloat = 5.5
+    package static let glyphSide: CGFloat = 20
 }
 
 /// A profile preview with a portrait, selectable identity, optional details and gated actions.
@@ -69,24 +71,31 @@ open class ProfilePopover: NSView {
     private let nameLabel: NSTextField
     /// The selectable user ID.
     private let userLabel: NSTextField
+    /// The role banner's words, if the person has a role here.
+    private let bannerLabel: NSTextField?
     /// The optional detail rows in reading order.
     private let details: [Detail]
     /// The actions, already checked against account capability.
     private let actions: [NSButton]
+    /// The banner's fill.
+    private let banner = CALayer()
     /// The line separating the details and actions from the identity.
     private let separator = CALayer()
 
     /// Installs the picture, text and available native controls as one accessibility group.
-    package init(portrait: NSView, name: NSTextField, user: NSTextField, details: [Detail], actions: [NSButton]) {
+    package init(portrait: NSView, name: NSTextField, user: NSTextField, banner: NSTextField? = nil, details: [Detail], actions: [NSButton]) {
         self.portrait = portrait
         self.nameLabel = name
         self.userLabel = user
+        self.bannerLabel = banner
         self.details = details
         self.actions = actions
         super.init(frame: .zero)
         wantsLayer = true
+        layer?.addSublayer(self.banner)
         layer?.addSublayer(separator)
         [portrait, name, user].forEach(addSubview)
+        if let banner { addSubview(banner) }
         for detail in details {
             detail.glyph.setAccessibilityElement(false)
             (detail.glyph as? NSControl)?.cell?.setAccessibilityElement(false)
@@ -104,33 +113,44 @@ open class ProfilePopover: NSView {
     /// The card reads downward.
     override public var isFlipped: Bool { true }
 
-    /// The line spans the card at this distance from the top.
-    private var separatorY: CGFloat { Metrics.padding + Metrics.photoSide + Metrics.separatorGap }
+    /// The identity's top, under the banner when there is one.
+    private var identityTop: CGFloat { bannerLabel == nil ? 0 : Metrics.bannerHeight }
 
-    /// The action row starts under the identity or follows the last detail baseline.
+    /// The line spans the card at this distance from the top.
+    private var separatorY: CGFloat { identityTop + Metrics.identityHeight }
+
+    /// The top of detail line `index`.
+    private func lineTop(at index: Int) -> CGFloat {
+        separatorY + Metrics.firstLine + CGFloat(index) * (Metrics.lineHeight + Metrics.lineGap)
+    }
+
+    /// The action row starts under the last detail line, or under the separator without one.
     private var actionsY: CGFloat {
-        details.isEmpty ? separatorY + Metrics.padding : baseline(at: details.count - 1) + Metrics.actionTop
+        details.isEmpty ? separatorY + Metrics.separatorHeight + Metrics.actionTop : lineTop(at: details.count - 1) + Metrics.lineHeight + Metrics.actionTop
     }
 
     /// The popover fits its available details and actions.
-    package var height: CGFloat { (actionsY + Metrics.actionHeight + Metrics.padding).rounded(.up) }
-
-    /// The measured baseline of this optional detail.
-    private func baseline(at index: Int) -> CGFloat {
-        separatorY + Metrics.firstBaseline + CGFloat(index) * Metrics.baselinePitch
-    }
+    package var height: CGFloat { (actionsY + (actions.isEmpty ? 0 : Metrics.actionHeight) + Metrics.padding).rounded(.up) }
 
     /// Fits the visible controls with their native typography.
-    package func layoutPopover(background: NSColor, divider: NSColor) {
+    package func layoutPopover(background: NSColor, divider: NSColor, bannerFill: NSColor? = nil) {
         let width = bounds.width
-        portrait.frame = CGRect(x: Metrics.padding, y: Metrics.padding, width: Metrics.photoSide, height: Metrics.photoSide)
-        let x = portrait.frame.maxX + Metrics.photoToIdentity
+        if let bannerLabel {
+            bannerLabel.sizeToFit()
+            let height = bannerLabel.frame.height
+            bannerLabel.frame = CGRect(x: Metrics.padding - ProfileDocumentMetrics.fieldInset, y: (Metrics.bannerHeight - height) / 2,
+                                       width: min(bannerLabel.frame.width, width - 2 * Metrics.padding), height: height)
+        }
+        portrait.frame = CGRect(x: Metrics.padding, y: identityTop + Metrics.padding, width: Metrics.photoSide, height: Metrics.photoSide)
+        let x = portrait.frame.maxX + Metrics.photoToIdentity - ProfileDocumentMetrics.fieldInset
         let available = max(width - Metrics.padding - x, Metrics.nameMeasure)
         nameLabel.sizeToFit()
         userLabel.sizeToFit()
-        let block = nameLabel.frame.height + Metrics.nameGap + userLabel.frame.height
-        let top = (portrait.frame.midY - block / 2).rounded()
+        let showsUser = !userLabel.stringValue.isEmpty
+        let block = nameLabel.frame.height + (showsUser ? Metrics.nameGap + userLabel.frame.height : 0)
+        let top = identityTop + Metrics.identityCentre - block / 2
         nameLabel.frame = CGRect(x: x, y: top, width: min(nameLabel.frame.width, available), height: nameLabel.frame.height)
+        userLabel.isHidden = !showsUser
         userLabel.frame = CGRect(x: x, y: nameLabel.frame.maxY + Metrics.nameGap,
                                  width: min(userLabel.frame.width, available), height: userLabel.frame.height)
         placeDetails(width: width)
@@ -138,22 +158,24 @@ open class ProfilePopover: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer?.backgroundColor = background.cgColor
+        banner.isHidden = bannerLabel == nil
+        banner.frame = CGRect(x: 0, y: 0, width: width, height: Metrics.bannerHeight)
+        banner.backgroundColor = bannerFill?.cgColor
         separator.frame = CGRect(x: 0, y: separatorY, width: width, height: Metrics.separatorHeight)
         separator.backgroundColor = divider.cgColor
         CATransaction.commit()
     }
 
-    /// Each available detail contributes one baseline and one glyph slot.
+    /// Each available detail takes one line, its glyph before its words.
     private func placeDetails(width: CGFloat) {
         for (index, detail) in details.enumerated() {
-            let baseline = baseline(at: index)
+            let top = lineTop(at: index)
             let label = detail.label
             label.sizeToFit()
-            let leading = Metrics.detailInk - Metrics.textInkInset
-            label.frame = CGRect(x: leading, y: (baseline - (label.font?.ascender ?? 0)).rounded(),
-                                 width: min(label.frame.width, max(width - Metrics.padding - leading, 0)), height: label.frame.height)
+            label.frame = CGRect(x: Metrics.detailText - ProfileDocumentMetrics.fieldInset, y: top + (Metrics.lineHeight - label.frame.height) / 2,
+                                 width: min(label.frame.width, max(width - Metrics.padding - Metrics.detailText, 0)), height: label.frame.height)
             let side = Metrics.glyphSide
-            let slot = CGRect(x: Metrics.glyphX, y: (baseline - Metrics.glyphLift - side / 2).rounded(), width: side, height: side)
+            let slot = CGRect(x: Metrics.glyphX, y: top + (Metrics.lineHeight - side) / 2, width: side, height: side)
             if detail.fitGlyph {
                 let size = detail.glyph.fittingSize
                 detail.glyph.frame = CGRect(x: slot.midX - size.width / 2, y: slot.midY - size.height / 2, width: size.width, height: size.height)
@@ -163,13 +185,13 @@ open class ProfilePopover: NSView {
         }
     }
 
-    /// The default and secondary action share the row, or a single action takes the row.
+    /// Two actions share the row as equal halves; a single action takes the row.
     private func placeActions(width: CGFloat) {
         guard !actions.isEmpty else {
             return
         }
         let available = max(width - 2 * Metrics.actionInset - CGFloat(actions.count - 1) * Metrics.actionGap, 0)
-        let side = actions.count == 1 ? available : (available / CGFloat(actions.count)).rounded(.down)
+        let side = (available / CGFloat(actions.count)).rounded(.down)
         for (index, action) in actions.enumerated() {
             action.frame = CGRect(x: Metrics.actionInset + CGFloat(index) * (side + Metrics.actionGap), y: actionsY,
                                   width: side, height: Metrics.actionHeight)

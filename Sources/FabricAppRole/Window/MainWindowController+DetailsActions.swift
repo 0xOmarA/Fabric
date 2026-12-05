@@ -77,6 +77,12 @@ extension MainWindowController {
             if session.shownRoom == room {
                 pressCall()
             }
+        case .setStatus:
+            closeDetails()
+            openStatusSettings(nil)
+        case .editOwnProfile:
+            closeDetails()
+            openSettings(.account(session.surface.key, tab: .accountInformation))
         case .member(let user):
             pushPersonPage(of: user, in: session)
         case .approveRequest(let user):

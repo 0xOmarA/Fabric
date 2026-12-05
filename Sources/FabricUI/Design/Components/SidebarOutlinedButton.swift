@@ -68,6 +68,22 @@ package final class SidebarOutlinedButton: ContentButtonView, PointerHoverable {
         pointerHand.install(on: self)
     }
 
+    /// A square button showing `icon` alone, named `label`, at `size`.
+    package init(icon: NSImage?, label: String, size: Size = .medium) {
+        let edge = InsideEdgeLayer()
+        super.init(
+            .icon(icon, label),
+            metrics: ContentButtonMetrics(height: size.height, radius: size.radius, padding: 0, outlineWidth: Self.edge, fixedWidth: size.height),
+            edgeLayer: edge,
+            placeEdge: { bounds, metrics, colour in
+                edge.place(in: bounds, radius: metrics.radius, width: metrics.outlineWidth, colour: colour)
+            },
+            palette: ContentButtonPalette(Self.palette))
+        setVoiceOverLabel(label)
+        pointerHover.install(on: self)
+        pointerHand.install(on: self)
+    }
+
     /// The list builds the button in code.
     package required init?(coder: NSCoder) { nil }
 

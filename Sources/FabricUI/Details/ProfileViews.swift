@@ -5,19 +5,33 @@ internal import FabricCore
 internal import FabricStrings
 
 /// A profile's scrolling body (DESIGN.md 3.13.3), shared by the profile panel and the person page pushed inside the
-/// details sheet, as Slack's profile pane: the square photo, the identity block (the name in 22 pt Black with the seal,
-/// then the user ID, presence and status in 15 pt and Local Time in 13 pt, on 22 pt lines 4 pt apart),
-/// the row of outlined 30 pt buttons (radius 8, 15 pt Bold words), each half the row less the square overflow, then the
-/// bordered cards.
+/// details sheet, as Slack's profile pane: the square photo with Upload Photo on the user's own, the name with Edit, the
+/// presence, status and Local Time lines, the row of outlined buttons, then the Contact information section with the
+/// Matrix ID and the person's other sections, each under a rule.
 package final class ProfileBodyView: ProfileDocument {
     /// What it shows.
     package private(set) var content: ProfileContent
     /// The buttons, in the content's order; the call split button's entry is its call segment.
-    package private(set) var buttons: [DetailsPillButton] = []
+    package private(set) var buttons: [NSButton] = []
     /// The call split button, where the content has one.
     package private(set) var callSplit: DetailsCallSplitButton?
     /// The cards.
     package private(set) var cardViews: [DetailsCardView] = []
+    /// Upload Photo over the user's own photo.
+    private lazy var uploadPhoto: SidebarOutlinedButton = {
+        let button = SidebarOutlinedButton(title: L10n.detailsUploadPhoto(), size: .small)
+        button.target = self
+        button.action = #selector(editProfileClicked(_:))
+        return button
+    }()
+    /// Edit after the user's own name.
+    private lazy var editName: ContentLinkButton = {
+        let link = ContentLinkButton(title: L10n.detailsEdit(), font: DetailsType.label, ink: .fixed(.link))
+        link.font = DetailsType.label
+        link.target = self
+        link.action = #selector(editProfileClicked(_:))
+        return link
+    }()
     /// What the controls ask.
     private let command: @MainActor (DetailsCommand) -> Void
     /// The overflow button's menu (Copy User ID, Block or Unblock, Report…), made when the button is clicked.
@@ -33,12 +47,16 @@ package final class ProfileBodyView: ProfileDocument {
         super.init(
             inset: inset, photo: PersonPictureView(size: .profile(availableWidth: 0)),
             name: detailsLabel("", font: DetailsType.profileName, lines: 2),
-            userID: detailsLabel("", font: DetailsType.identity), presence: detailsLabel("", font: DetailsType.identity),
+            userID: detailsLabel("", font: DetailsType.identity, selectable: true), presence: detailsLabel("", font: DetailsType.identity),
             status: detailsLabel("", font: DetailsType.identity, lines: 2),
-            localTime: detailsLabel("", font: DetailsType.meta),
-            serverStatus: detailsLabel(L10n.detailsProfileServerUnavailable(), font: DetailsType.meta, lines: 2))
-        userID.isSelectable = true
+            localTime: detailsLabel("", font: DetailsType.identity),
+            serverStatus: detailsLabel(L10n.detailsProfileServerUnavailable(), font: DetailsType.meta, lines: 2),
+            contactCaption: detailsLabel(L10n.detailsContactInformation(), font: DetailsType.caption),
+            contactLabel: detailsLabel(L10n.detailsMatrixID(), font: DetailsType.link))
         userID.lineBreakMode = .byTruncatingMiddle
+        clock.image = SlackComposerGlyph.clock.image(side: ProfileDocumentMetrics.glyphSide)
+        contactGlyph.image = SlackComposerGlyph.mention.image(side: ProfileDocumentMetrics.glyphSide)
+        contactCaption.setVoiceOverHeading()
         show(content)
     }
 
@@ -52,8 +70,9 @@ package final class ProfileBodyView: ProfileDocument {
         // One quiet line under the identity: the look-alike sentence (`PersonAsides.lookAlike`), else a silent server.
         serverStatus.stringValue = content.lookAlike ?? L10n.detailsProfileServerUnavailable()
         serverStatus.isHidden = content.lookAlike == nil && !content.serverUnavailable
-        if case .photo = content.photo { compactPortrait = false } else { compactPortrait = true }
         updatePicture(content.photo)
+        photoAction = content.edits.contains(.photo) ? uploadPhoto : nil
+        nameAction = content.edits.contains(.name) ? editName : nil
         userID.stringValue = content.userID
         presence.stringValue = content.presence.map(Self.longText) ?? ""
         DetailsType.setLined(status, content.status ?? "")
@@ -86,16 +105,16 @@ package final class ProfileBodyView: ProfileDocument {
         callSplit?.removeFromSuperview()
         callSplit = nil
         buttons = content.buttons.map { button in
-            let pill: DetailsPillButton
+            let action: NSButton
             switch button {
             case .message:
-                // Slack's profile leads with its round speech bubble, its tail at the bottom trailing corner.
-                pill = DetailsPillButton(symbol: .message, title: L10n.detailsMessage(), size: .profile)
-                pill.drawnGlyph = DetailsGlyphs.roundBubble()
                 // Its label is its title, "Message", so Voice Control's "Click Message" finds it (DESIGN.md 3.32.3);
                 // whom it messages is its help.
-                pill.setVoiceOverLabel(L10n.detailsMessage())
-                pill.action = #selector(messageClicked(_:))
+                action = SidebarOutlinedButton(title: L10n.detailsMessage(), size: .medium)
+                action.action = #selector(messageClicked(_:))
+            case .setStatus:
+                action = SidebarOutlinedButton(title: L10n.detailsSetStatus(), size: .medium)
+                action.action = #selector(setStatusClicked(_:))
             case .call(let item):
                 let split = DetailsCallSplitButton(item: item)
                 split.onMenu = { [weak self] chevron in
@@ -110,16 +129,14 @@ package final class ProfileBodyView: ProfileDocument {
                 split.call.action = #selector(callClicked(_:))
                 return split.call
             case .overflow:
-                // Slack's profile overflow is the vertical ⋮.
-                pill = DetailsPillButton(symbol: .ellipsis, title: nil, size: .profile)
-                pill.drawnGlyph = DetailsGlyphs.verticalEllipsis()
-                pill.setVoiceOverLabel(L10n.detailsMoreActions())
-                pill.toolTip = L10n.detailsMoreActions()
-                pill.action = #selector(overflowClicked(_:))
+                // Slack's profile overflow is its vertical ⋮.
+                action = SidebarOutlinedButton(
+                    icon: SlackComposerGlyph.ellipsisVertical.image(side: ProfileDocumentMetrics.glyphSide), label: L10n.detailsMoreActions())
+                action.action = #selector(overflowClicked(_:))
             }
-            pill.target = self
-            addSubview(pill)
-            return pill
+            action.target = self
+            addSubview(action)
+            return action
         }
         actionSlots = zip(content.buttons, buttons).map { role, button in
             if case .call = role, let callSplit {
@@ -137,6 +154,7 @@ package final class ProfileBodyView: ProfileDocument {
                 return replaced.remove(at: index)
             }
             let view = DetailsCardView(card: card, command: command)
+            view.framed = false
             addSubview(view)
             return view
         }
@@ -171,8 +189,9 @@ package final class ProfileBodyView: ProfileDocument {
     /// Resolves the identity before measuring it through either host.
     private func prepareIdentity() {
         let appearance = DesignAppearance(effectiveAppearance)
+        name.textColor = FabricColor.resolved(.bodyText, in: appearance).color
         name.attributedStringValue = ProfileIdentityName.text(content.name, font: DetailsType.profileName,
-            ink: FabricColor.resolved(.nameText, in: appearance).color, marks: [])
+            ink: FabricColor.resolved(.bodyText, in: appearance).color, marks: [])
         nameMark.image = content.isVerified ? FabricSymbol.image(SymbolUse(.checkmarkSealFill, DetailsHeaderTokens.profileSealGlyph)) : nil
         nameMark.contentTintColor = FabricColor.resolved(.accent, in: appearance).color
         nameMark.toolTip = content.isVerified ? L10n.trustPersonVerified(name: UserText(content.name)) : nil
@@ -188,19 +207,23 @@ package final class ProfileBodyView: ProfileDocument {
         if case .personNotKnown = content.photo {
             photo.unknownFill = ink(.skeleton)
         }
-        userID.textColor = ink(.metaText)
+        userID.textColor = ink(.link)
         presence.textColor = ink(.bodyText)
         status.textColor = ink(.bodyText)
-        localTime.textColor = ink(.metaText)
+        localTime.textColor = ink(.bodyText)
         serverStatus.textColor = ink(.metaText)
-        clock.contentTintColor = ink(.metaText)
+        clock.contentTintColor = ink(.bodyText)
+        contactCaption.textColor = ink(.bodyText)
+        contactLabel.textColor = ink(.profileFieldLabel)
+        contactGlyph.contentTintColor = ink(.bodyText)
+        showSurfaces(rule: ink(.profileRule), tile: ink(.profileContactTile))
         let look: ProfileDocument.PresenceLook =
             switch content.presence {
             case .online: .online
             case .away: .away
             case .lastActive, .offline, nil: .none
             }
-        showPresence(look, online: ink(.presenceOnline), away: ink(.metaText))
+        showPresence(look, online: ink(.directoryPresence), away: ink(.metaText))
     }
 
     /// Routes the panel portrait through the shared picture tile.
@@ -226,6 +249,16 @@ package final class ProfileBodyView: ProfileDocument {
     /// Message.
     @objc private func messageClicked(_ sender: Any?) {
         command(.message)
+    }
+
+    /// Set a status.
+    @objc private func setStatusClicked(_ sender: Any?) {
+        command(.setStatus)
+    }
+
+    /// Upload Photo and Edit: the account's own profile in Settings.
+    @objc private func editProfileClicked(_ sender: Any?) {
+        command(.editOwnProfile)
     }
 
     /// The call split button's call segment: what the header's call segment does in this state.
@@ -265,13 +298,13 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
 
     /// Installs the native actions in the measured pane heading.
     init() {
-        let title = detailsLabel(L10n.detailsProfile(), font: DetailsType.panelTitle)
+        let title = detailsLabel(L10n.detailsProfile(), font: FabricFont.font(.threadTitle))
         let back = IconButton(
             symbol: SymbolUse(.chevronLeft, DetailsHeaderTokens.backGlyph, .semibold), tint: .bodyIconGlyph, label: L10n.detailsBack(),
             shape: .header, hover: .pointer(.activeInActiveApp))
         let close = IconButton(
-            symbol: SymbolUse(.xmark, DetailsHeaderTokens.profileCloseGlyph, .semibold), tint: .bodyIconGlyph, label: L10n.detailsClose(),
-            shape: .circle(side: DetailsMetrics.closeSide), hover: .pointer(.activeInActiveApp))
+            image: FabricSymbol.image(SymbolUse(.xmark, ThreadHeaderTokens.threadCloseGlyph)), tint: .headerIconGlyph, label: L10n.detailsClose())
+        close.hoverFill = .threadHeaderIconHover
         let link = ContentLinkButton(title: "", font: DetailsType.panelContext, ink: .fixed(.metaText))
         let label = detailsLabel("", font: DetailsType.panelContext)
         let kind = DetailsGlyphs.decorativeView(nil)
@@ -327,7 +360,7 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
     override package func layout() {
         super.layout()
         let appearance = DesignAppearance(effectiveAppearance)
-        titleLabel.textColor = FabricColor.resolved(.nameText, in: appearance).color
+        titleLabel.textColor = FabricColor.resolved(.bodyText, in: appearance).color
         conversationLabel.textColor = FabricColor.resolved(.metaText, in: appearance).color
         conversationKind.contentTintColor = conversationLabel.textColor
         setRuleColour(FabricColor.resolved(.hairline, in: appearance).color)
@@ -406,6 +439,8 @@ package final class ProfilePanelController: NSViewController {
         self.origin = origin
         body = ProfileBodyView(content: content, inset: DetailsMetrics.panelInset, command: command)
         scrollView = DetailsScrollView(document: body, fittedHeight: body.height(forWidth:))
+        // Slack's pane hides its scroll bar until scrolling, so the sections reach the pane's edge.
+        scrollView.scrollerStyle = .overlay
         super.init(nibName: nil, bundle: nil)
         header.onClose = { command(.close) }
         header.onBack = { [weak self] in self?.pop() }
