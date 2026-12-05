@@ -128,7 +128,7 @@ nonisolated package enum ThemeRoleCatalog {
         switch role {
         case .destructive, .destructiveFill, .destructiveButton, .failure, .inputError, .inputErrorEdge: return .red
         case .presenceOnline, .presenceAway: return .presence
-        case .focusRing, .composerFocusRing, .composerFocusHalo, .prefsNavFocusRing, .prefsNavFocusHalo: return .focus
+        case .focusRing, .composerFocusRing, .composerFocusHalo, .prefsNavFocusRing, .prefsNavFocusHalo, .listFindRing, .listFindHalo: return .focus
         case .securityMark, .notEncryptedBadge, .notEncryptedBadgeEdge: return .trust
         case .warningGlyph, .bannerWarningFill, .bannerWarningGlyph: return .warning
         case .monogramText: return .generatedPicture

@@ -43,6 +43,9 @@ open class ContentStateView: NSView {
         case emojiCard
         /// A list-pane state with vertically stacked actions.
         case sidebar
+        /// Slack's empty sidebar find (`sidebar-text-filter-no-results`): its words and button in a column 32 pt inside
+        /// the rows' 8 pt sides and under the list's top, the button 16 pt under the words' 22.5 pt line.
+        case sidebarFind
         /// An account lock or an unavailable store.
         case blockingPage
 
@@ -51,6 +54,7 @@ open class ContentStateView: NSView {
             switch self {
             case .card, .upperCard, .emojiCard: 16
             case .sidebar, .blockingPage: ContentStateView.sidebarInset
+            case .sidebarFind: ContentStateView.sidebarFindSide
             }
         }
 
@@ -58,7 +62,7 @@ open class ContentStateView: NSView {
         fileprivate var maximumWidth: CGFloat {
             switch self {
             case .card, .upperCard, .emojiCard: ContentStateView.cardMeasure
-            case .sidebar: .greatestFiniteMagnitude
+            case .sidebar, .sidebarFind: .greatestFiniteMagnitude
             case .blockingPage: ContentStateView.blockingMeasure
             }
         }
@@ -67,7 +71,7 @@ open class ContentStateView: NSView {
         fileprivate var titleGap: CGFloat {
             switch self {
             case .emojiCard: ContentStateView.emojiGap
-            case .sidebar: 10
+            case .sidebar, .sidebarFind: 10
             case .blockingPage: 16
             case .card, .upperCard: 0
             }
@@ -75,13 +79,14 @@ open class ContentStateView: NSView {
 
         /// Space between the title, explanation and optional subsequent lines.
         fileprivate var detailGap: CGFloat {
-            self == .sidebar ? 6 : 8
+            self == .sidebar || self == .sidebarFind ? 6 : 8
         }
 
         /// The gap from the final description to the offered actions.
         fileprivate var actionGap: CGFloat {
             switch self {
             case .sidebar: 12
+            case .sidebarFind: ContentStateView.sidebarFindGap + ContentStateView.sidebarFindHalfLeading
             case .blockingPage: 20
             case .card, .upperCard, .emojiCard: 16
             }
@@ -91,6 +96,7 @@ open class ContentStateView: NSView {
         fileprivate func top(height: CGFloat, contentHeight: CGFloat) -> CGFloat {
             switch self {
             case .sidebar: inset
+            case .sidebarFind: ContentStateView.sidebarFindPadding + ContentStateView.sidebarFindHalfLeading
             case .upperCard: max((height * ContentStateView.upperAnchor - contentHeight / 2).rounded(), inset)
             case .card, .emojiCard, .blockingPage: ((height - contentHeight) / 2).rounded()
             }
@@ -100,7 +106,7 @@ open class ContentStateView: NSView {
         fileprivate func initialSize(hasIllustration: Bool) -> CGSize {
             switch self {
             case .card, .upperCard, .emojiCard: CGSize(width: 480, height: 200)
-            case .sidebar: CGSize(width: 260, height: hasIllustration ? 260 : 120)
+            case .sidebar, .sidebarFind: CGSize(width: 260, height: hasIllustration ? 260 : 120)
             case .blockingPage: CGSize(width: 800, height: 600)
             }
         }
@@ -114,6 +120,16 @@ open class ContentStateView: NSView {
     nonisolated package static let emojiGap: CGFloat = 12
     /// A sidebar status starts this far from the header and edges.
     nonisolated package static let sidebarInset: CGFloat = 24
+    /// Slack's empty find's padding above its words (`container__QSsd8`'s 32 pt).
+    nonisolated package static let sidebarFindPadding: CGFloat = 32
+    /// Slack's empty find's words and button keep this far from the pane's sides: its 32 pt padding inside the rows'
+    /// 8 pt sides.
+    nonisolated package static let sidebarFindSide: CGFloat = 40
+    /// The gap Slack's empty find keeps between its words' line and its button.
+    nonisolated package static let sidebarFindGap: CGFloat = 16
+    /// The room Slack's 22.5 pt line keeps above and below its 15 pt words, to whole points: the words' own line is
+    /// placed instead of Slack's taller one.
+    nonisolated package static let sidebarFindHalfLeading: CGFloat = 2
     /// Fraction of height to the midpoint of a Pins card's stack.
     private nonisolated static let upperAnchor: CGFloat = 0.26
     /// Between controls in either an action row or a vertical list.
@@ -242,7 +258,7 @@ open class ContentStateView: NSView {
         for detail in details {
             parts.append(part(detail, width: width, gap: parts.isEmpty ? 0 : placement.detailGap))
         }
-        let verticalActions = placement == .sidebar
+        let verticalActions = placement == .sidebar || placement == .sidebarFind
         if verticalActions {
             for (index, control) in controls.enumerated() {
                 parts.append(Part(view: control, size: control.fittingSize, gap: index == 0 ? placement.actionGap : Self.controlSpacing))
@@ -275,7 +291,7 @@ open class ContentStateView: NSView {
             measured = CGSize(width: width, height: size.height)
         case .emojiCard:
             measured = CGSize(width: width, height: size.height.rounded(.up))
-        case .blockingPage, .sidebar:
+        case .blockingPage, .sidebar, .sidebarFind:
             measured = CGSize(width: min(width, size.width.rounded(.up)), height: size.height.rounded(.up))
         }
         return Part(view: view, size: measured, gap: gap)

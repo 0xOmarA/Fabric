@@ -4,10 +4,10 @@ package import AppKit
 nonisolated package struct SidebarViewportLayout {
     /// Space inside the scroll document after its final conversation.
     package static let endInset: CGFloat = 10
-    /// The title and its optional bottom rule.
+    /// The title.
     package let header: CGRect
-    /// The separator under Home and a space, with no pitch in DMs.
-    package let headerRule: CGRect
+    /// The band under the header that holds the find field and the room under it.
+    package let find: CGRect
     /// The notice for a failed scoped read, above the still usable rows.
     package let notice: CGRect
     /// The scrollable recovery rows above the current conversations.
@@ -24,18 +24,18 @@ nonisolated package struct SidebarViewportLayout {
     /// placed below `bounds` (it covers nothing then, yet the list still ends at its rule), and is `footerHeight > 0`
     /// when not given.
     package init(
-        in bounds: CGRect, headerHeight: CGFloat, ruleHeight: CGFloat, heldHeight: CGFloat, footerHeight: CGFloat, liveListHeight: CGFloat,
+        in bounds: CGRect, headerHeight: CGFloat, findHeight: CGFloat, heldHeight: CGFloat, footerHeight: CGFloat, liveListHeight: CGFloat,
         noticeHeight: CGFloat = 0, footerShown: Bool? = nil
     ) {
         let shown = footerShown ?? (footerHeight > 0)
         let titleY = bounds.maxY - headerHeight
-        let ruleY = titleY - ruleHeight
-        let stripTop = ruleY - noticeHeight
+        let findY = titleY - findHeight
+        let stripTop = findY - noticeHeight
         let reserve = shown ? SidebarFooterEdge.reserve : 0
         let available = stripTop - bounds.minY - footerHeight - reserve
         let visibleHeld = SidebarHeldRows.visibleHeight(requested: heldHeight, available: available, liveList: liveListHeight)
         header = CGRect(x: bounds.minX, y: titleY, width: bounds.width, height: headerHeight)
-        headerRule = CGRect(x: bounds.minX, y: ruleY, width: bounds.width, height: ruleHeight)
+        find = CGRect(x: bounds.minX, y: findY, width: bounds.width, height: findHeight)
         notice = CGRect(x: bounds.minX, y: stripTop, width: bounds.width, height: noticeHeight)
         held = CGRect(x: bounds.minX, y: stripTop - visibleHeld, width: bounds.width, height: visibleHeld)
         availableListHeight = max(available - visibleHeld, 0)

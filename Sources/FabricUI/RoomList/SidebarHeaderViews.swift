@@ -1034,12 +1034,31 @@ extension ListHeaderView {
     }
 }
 
-/// The sidebar's header rule with the app's inset and ink.
-extension ListHeaderRule {
-    /// Uses the shared divider with the sidebar's measured inset and current ink.
-    package convenience init() {
-        self.init(inset: FabricMetric[.listRowInset]) { native in
-            FabricColor.resolved(.listRule, in: DesignAppearance(native, contrast: .standard)).color
+/// The sidebar's find field in Fabric's type, glyphs and sidebar colours.
+extension SidebarFindField {
+    /// The field with the 13 pt find text, Slack's lines-and-magnifier glyph and the clear button's filled circle.
+    package static func sidebar() -> SidebarFindField {
+        let field = SidebarFindField(
+            font: FabricFont.font(.listFind), findGlyph: SlackGlyph.findField.image(label: ""),
+            clearGlyph: FabricSymbol.image(SymbolUse(.xmarkCircleFill, SidebarFindFieldMetrics.clearGlyph, .bold)),
+            clearLabel: L10n.listFindClear()
+        ) { native in
+            palette(.workspace, in: native)
         }
+        field.screenFrame = { view, rect in
+            FormKit.window(of: view).map { $0.convertToScreen(view.convert(rect, to: nil)) }
+        }
+        return field
+    }
+
+    /// The field's colours on a pane `palette` paints: Slack's themed field, its text in `listTextUnread`, its
+    /// placeholder in `listText`, its fill and edge in `listField` and `listFieldEdge`, and its focus ring and halo in
+    /// Slack's highlight blue whatever the theme.
+    package static func palette(_ palette: SidebarPalette, in native: NSAppearance) -> Palette {
+        let appearance = palette.appearance(native)
+        return Palette(
+            text: palette.color(.listTextUnread, in: appearance), placeholder: palette.color(.listText, in: appearance),
+            fill: palette.color(.listField, in: appearance), edge: palette.color(.listFieldEdge, in: appearance),
+            ring: FabricColor.resolved(.listFindRing, in: appearance).color, halo: FabricColor.resolved(.listFindHalo, in: appearance).color)
     }
 }

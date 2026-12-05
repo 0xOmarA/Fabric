@@ -26,6 +26,8 @@ nonisolated package enum DirectMessagesInk: Sendable, CaseIterable {
     case separator
     /// A backing for a room glyph and other passive marks.
     case tile
+    /// The find field's fill, a step lighter than the pane.
+    case field
     /// The presence dot on a read or inactive row.
     case presence
     /// The presence dot over the selected fill.
@@ -67,6 +69,7 @@ nonisolated package enum DirectMessagesPalette {
         case .focus: (0x235e91, 0x9ccfff, 0x123f68, 0xc6e5ff)
         case .separator: (0xd2dae2, 0x414a56, 0x9daab8, 0x778698)
         case .tile: (0xe4e9ef, 0x343f4b, 0xd6dee7, 0x3a4655)
+        case .field: (0xffffff, 0x15181c, 0xffffff, 0x101214)
         case .presence: (0x21784f, 0x71dfa6, 0x0c5c38, 0xa9f7ca)
         case .selectedPresence: (0xacffd7, 0xacffd7, 0xc5ffdf, 0xc5ffdf)
         case .failure: (0xa52c35, 0xf5adb0, 0x851721, 0xffc4c6)

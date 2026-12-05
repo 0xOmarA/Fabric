@@ -87,6 +87,20 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// 2.6.7; used by 3.24 the 3 pt halo round the keyboard's focus line on Add Account…, Slack's pale focus halo
     /// (`channel-management/032`, `042`) (new role, 2.6.15)
     case prefsNavFocusHalo
+    /// 2.6.7; used by C32 the 1 pt ring outside the sidebar's find field while it has the keyboard: Slack's focus line
+    /// for themed fields (`--dt_color-otl-hgl-1`), never the system accent
+    case listFindRing
+    /// 2.6.7; used by C32 the halo out to 5 pt outside the sidebar's find field while it has the keyboard: Slack's focus
+    /// line at 30 percent
+    case listFindHalo
+    /// 2.6.6; used by C32 the title of the outlined button under the sidebar's empty find ("Search …"): Slack's primary
+    /// content (`--dt_color-content-pry`)
+    case listButtonText
+    /// 2.6.6; used by C32 the 1 pt edge of that button: Slack's secondary outline (`--dt_color-otl-sec`)
+    case listButtonEdge
+    /// 2.6.6; used by C32 that button's fill while hovered or pressed: Slack's secondary base (`--dt_color-base-sec`),
+    /// which in dark is its resting fill
+    case listButtonHover
     /// 2.6.7; used by 3.14.13 the devices list's verified seal and 3.24 the pane list's unverified-Mac dot: Slack's own
     /// blue, never the system accent (new role, 2.6.15)
     case securityMark
@@ -490,6 +504,12 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .prefsNavSelectedText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
         case .prefsNavFocusRing: ColourDefinition(.hex(0x2E629E), .hex(0x2A9BC2), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .prefsNavFocusHalo: ColourDefinition(.hex(0xC2E0EF), .hex(0x1F4655), .hex(0xC2E0EF), .hex(0x1F4655))
+        case .listFindRing: ColourDefinition(.hex(0x1264A3), .hex(0x2BA5CE), .hex(0x0B4F84), .hex(0x5CC0E6))
+        case .listFindHalo:
+            ColourDefinition(.hex(0x1264A3, alpha: 0.3), .hex(0x2BA5CE, alpha: 0.3), .hex(0x0B4F84, alpha: 0.45), .hex(0x5CC0E6, alpha: 0.45))
+        case .listButtonText: ColourDefinition(.hex(0x1D1C1D), .hex(0xF8F8F8), .hex(0x000000), .hex(0xFFFFFF))
+        case .listButtonEdge: ColourDefinition(.hex(0x5E5D60, alpha: 0.45), .hex(0x797C81, alpha: 0.5), .hex(0x6E6874), .white(0.55))
+        case .listButtonHover: ColourDefinition(.hex(0xF8F8F8), .hex(0x1A1D21), .hex(0xF8F8F8), .hex(0x1A1D21))
         case .securityMark: ColourDefinition(.hex(0x1264A3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .spinnerArc: ColourDefinition(.hex(0x1D9BD1), .hex(0x1D9BD1), .hex(0x1264A3), .hex(0x5CC0E6))
         case .filterChipChosen: ColourDefinition(.hex(0x1264A3), .hex(0x499FCD), .hex(0x0B4F84), .hex(0x5CC0E6))

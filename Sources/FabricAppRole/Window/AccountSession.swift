@@ -386,6 +386,11 @@ package final class AccountSession {
             guard let self, let item = self.rail.displayed.first(where: { $0.id == space }) else { return nil }
             return RoomListText.title(item.title, locale: self.services.locale)
         }
+        // The sidebar's empty find offers Slack's "Search <workspace>": the window's search for the words typed.
+        list.searchAccount = { [weak self] text in
+            guard let self, self.drawsInWindow, let owner = self.services.pane.hostWindow?.windowController as? MainWindowController else { return }
+            owner.openSearch(text)
+        }
         list.show(listModel)
         followPresence()
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in

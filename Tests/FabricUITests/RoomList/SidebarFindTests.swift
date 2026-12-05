@@ -1,0 +1,194 @@
+import AppKit
+import FabricComponents
+import FabricCore
+import FabricPresentation
+import FabricStrings
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The sidebar's find field (C32), as Slack's sidebar find behaves on the reference Slack (2026-12-05): the words match
+/// a conversation's name at a word's start, whatever their case, accents or width; the list narrows to the matches
+/// with every section open; no match shows "No conversations to show…" and Slack's button that searches the account;
+/// Escape clears the words and keeps the field, Down takes the keyboard into the list, and another view forgets them.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct SidebarFindTests {
+    /// The room `!name:example.org`.
+    static func id(_ name: String) -> RoomId {
+        try! RoomId("!\(name):example.org")
+    }
+
+    /// The rooms of the list's rows, top to bottom.
+    static func drawn(_ list: RoomListViewController) -> [RoomId] {
+        list.rows.compactMap { $0.item?.id }
+    }
+
+    /// Types `words` into the list's find field, as the field reports each change.
+    static func find(_ words: String, in list: RoomListViewController) {
+        list.findField.stringValue = words
+        _ = list.findField.sendAction(list.findField.action, to: list.findField.target)
+    }
+
+    /// The empty find's state, while it shows.
+    static func nothingFound(_ list: RoomListViewController) -> ContentStateView? {
+        list.view.subviews.compactMap { $0 as? ContentStateView }.first { $0.accessibilityLabel() == L10n.listFindNothing() }
+    }
+
+    /// A name holds the words when they start one of its words: after its start or a character that is no letter of
+    /// a cased script and no digit, so in a script written without spaces they may start anywhere.
+    @Test(arguments: [
+        ("design-reference", "ref", true), ("all-hands", "HANDS", true), ("design-reference", "sign", false), ("all-hands", "ands", false),
+        ("Café Crème", "creme", true), ("Ｗｉｄｅ", "wide", true), ("東京タワー", "タワー", true), ("Room 12", "2", false), ("Room 12", "12", true),
+        ("anything", "", true),
+    ])
+    func wordsMatchAtTheStartOfAWord(name: String, words: String, matches: Bool) {
+        // Arrange
+        let locale = Locale(identifier: "en_US")
+
+        // Act
+        let found = SidebarFind.matches(name, query: words, locale: locale)
+
+        // Assert
+        #expect(found == matches)
+    }
+
+    /// The words are what was typed without the spaces and new lines around it.
+    @Test func wordsLoseTheSpaceAroundThem() {
+        // Arrange
+        let typed = "  des \n"
+
+        // Act
+        let words = SidebarFind.query(typed)
+
+        // Assert
+        #expect(words == "des")
+    }
+
+    /// Typing narrows the list to the matching conversations, even in a collapsed section, which opens while the field
+    /// has words; clearing it brings every conversation back and the section closes again. Narrowing opens nothing.
+    @Test func findNarrowsTheListAndClearingBringsItBack() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let design = Self.id("design"), hands = Self.id("hands"), random = Self.id("random")
+        try await store.joinAll([
+            ListsRoom(room: design, name: "design-reference"), ListsRoom(room: hands, name: "all-hands"), ListsRoom(room: random, name: "random"),
+        ])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 3 && window.scheduler.state == .paused }
+        list.toggleAllSidebarSections()
+        await window.run { Self.drawn(list).count < 3 && window.scheduler.state == .paused }
+        let collapsed = Self.drawn(list)
+        let opened = window.opened
+
+        // Act
+        Self.find("ref", in: list)
+        await window.run { window.scheduler.state == .paused }
+        let narrowed = Self.drawn(list)
+        Self.find("HANDS", in: list)
+        await window.run { window.scheduler.state == .paused }
+        let other = Self.drawn(list)
+        Self.find("", in: list)
+        await window.run { window.scheduler.state == .paused }
+        let cleared = (rooms: Self.drawn(list), words: list.findText)
+        list.toggleAllSidebarSections()
+        await window.run { window.scheduler.state == .paused }
+        let reopened = Set(Self.drawn(list))
+        let openedSince = window.opened
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(narrowed == [design])
+        #expect(other == [hands])
+        #expect(collapsed.count < 3)
+        #expect(cleared.rooms == collapsed && cleared.words.isEmpty)
+        #expect(reopened == [design, hands, random])
+        #expect(openedSince == opened)
+    }
+
+    /// No match shows Slack's empty find, whose button searches the account's messages for the words; a window that
+    /// cannot search offers no button.
+    @Test func noMatchOffersToSearchTheAccount() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.joinAll([ListsRoom(room: Self.id("design"), name: "design-reference")])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        var searched: [String] = []
+        list.searchAccount = { searched.append($0) }
+        await window.run { list.displayed.count == 1 && window.scheduler.state == .paused }
+
+        // Act
+        Self.find("zzqx", in: list)
+        await window.run { Self.nothingFound(list) != nil }
+        let button = Self.nothingFound(list)?.subviews.compactMap { $0 as? SidebarOutlinedButton }.first
+        button?.performClick(nil)
+        list.searchAccount = nil
+        Self.find("zzqy", in: list)
+        await window.run { Self.nothingFound(list)?.subviews.contains { $0 is NSButton } == false }
+        let unsearchable = Self.nothingFound(list)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(button?.title == L10n.listFindSearch(scope: list.workspaceName ?? L10n.railHome()))
+        #expect(searched == ["zzqx"])
+        #expect(unsearchable != nil)
+    }
+
+    /// Escape in the field clears its words and brings the list back with the keyboard still in the field; Down takes
+    /// the keyboard into the list, its cursor on the first section's header.
+    @Test func escapeClearsTheFieldAndDownEntersTheList() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let design = Self.id("design"), random = Self.id("random")
+        try await store.joinAll([ListsRoom(room: design, name: "design-reference"), ListsRoom(room: random, name: "random")])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        let field = list.findField
+        await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
+        _ = window.window.makeFirstResponder(field)
+        let editor = try #require(field.currentEditor() as? NSTextView)
+
+        // Act
+        editor.insertText("ref", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await window.run { Self.drawn(list) == [design] && window.scheduler.state == .paused }
+        editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        await window.run { Self.drawn(list).count == 2 && window.scheduler.state == .paused }
+        let escaped = (words: field.stringValue, editing: field.currentEditor() != nil, ring: field.keyboardFocused)
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        await window.run { window.scheduler.state == .paused }
+        let entered = (list: list.table.hasKeyboardFocus, header: list.focusedHeader, first: list.rows.first?.id)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(escaped.words.isEmpty && escaped.editing && escaped.ring)
+        #expect(entered.list && entered.header.map { SidebarRowID.header($0) } == entered.first)
+    }
+
+    /// Another view's rows forget the words: the DMs view opens with an empty "Find a DM…".
+    @Test func anotherViewForgetsTheWords() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.joinAll([ListsRoom(room: Self.id("design"), name: "design-reference")])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 1 && window.scheduler.state == .paused }
+        Self.find("ref", in: list)
+        await window.run { window.scheduler.state == .paused }
+
+        // Act
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && window.scheduler.state == .paused }
+        let shown = (typed: list.findField.stringValue, words: list.findText, placeholder: list.findField.placeholderString)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(shown.typed.isEmpty && shown.words.isEmpty && shown.placeholder == L10n.listFindDirectMessage())
+    }
+}

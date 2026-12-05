@@ -34,6 +34,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         didSet {
             guard sidebarPalette != oldValue else { return }
             header.sidebarPalette = sidebarPalette
+            findField.applyColours()
             if isViewLoaded { footerEdge.needsDisplay = true }
             table.enumerateAvailableRowViews { view, _ in
                 (view as? RoomListRowView)?.sidebarPalette = sidebarPalette
@@ -49,8 +50,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var density: RoomListDensity
     /// The list header.
     package let header = ListHeaderView()
-    /// The rule under the Home list's header (C32), Slack's line under its workspace name.
-    package let headerRule = ListHeaderRule()
+    /// The find field under the header (C32): Slack's "Find a conversation…" in Home and a space, "Find a DM…" in the
+    /// DMs view, which narrows the list to the conversations whose names match as the person types (`SidebarFind`).
+    package let findField = SidebarFindField.sidebar()
+    /// The words to find, as `SidebarFind.query` trims the field's text; empty while the list shows everything.
+    package private(set) var findText = ""
+    /// Searches the account's messages for the words typed when the find matched no conversation's name, as Slack's
+    /// "Search <workspace>" under its empty find; nil leaves the button out.
+    package var searchAccount: ((String) -> Void)?
     /// The scroll view.
     private let scrollView = ListScrollView()
     /// The boundary just above the health footer.
@@ -366,6 +373,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
         header.unreadSwitch.target = self
         header.unreadSwitch.action = #selector(toggleUnreadFilter(_:))
         header.show(headerContent)
+        findField.palette = { [weak self] native in
+            SidebarFindField.palette(self?.sidebarPalette ?? .workspace, in: native)
+        }
+        findField.changed = { [weak self] typed in self?.findChanged(typed) }
+        findField.leaveDown = { [weak self] in self?.enterListFromFind() ?? false }
+        showFindScope()
         header.scopeButton.scopeMenu = { [weak self] in
             guard let self else {
                 return nil
@@ -381,12 +394,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
             self?.observeKeyState(of: window)
         }
         container.addSubview(header)
-        container.addSubview(headerRule)
         container.addSubview(scrollView)
         container.addSubview(footerEdge)
         container.addSubview(topEdge)
         container.addSubview(footEdge)
         container.addSubview(heldStrip)
+        // Over the header's foot and the list's head, which its focus halo reaches past the box.
+        container.addSubview(findField)
         mentionsCapsule.isHidden = true
         mentionsCapsuleHost.autoresizingMask = [.minXMargin, .maxXMargin, .maxYMargin]
         mentionsCapsuleHost.addSubview(mentionsCapsule)
@@ -426,10 +440,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
         loadMoreIfNeeded()
     }
 
-    /// The height of the rule under the header: Slack's rule under the Home list's header (C32), none under the DMs
-    /// view's, as Slack's DMs list.
-    private var headerRuleHeight: CGFloat {
-        header.content.kind == .directMessages ? 0 : ListHeaderRule.band
+    /// The band the find field takes under the header: Slack's 28 pt field and the 4 pt under it, and in Home and a space
+    /// the 6 pt Slack's list keeps above its first row. Slack draws no rule under its header while the field shows.
+    private var findBand: CGFloat {
+        SidebarFindFieldMetrics.band(findField.variant)
     }
 
     /// The pane's bounds inside its rims (`listPaneRim`), where its header and rows lie: every inset of the pane counts
@@ -440,8 +454,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return CGRect(x: bounds.minX + rim, y: bounds.minY, width: max(bounds.width - 2 * rim, 0), height: bounds.height)
     }
 
-    /// Frames the list from the footer lines' top edge (`footerHeight`, the pane's foot while none show) up to the
-    /// header's rule: the footer has no backdrop, so a list that ran on under it would draw its rows under the lines.
+    /// Frames the list from the footer lines' top edge (`footerHeight`, the pane's foot while none show) up to the find
+    /// field's band: the footer has no backdrop, so a list that ran on under it would draw its rows under the lines.
     private func frameList() {
         let clip = scrollView.contentView
         let wasAtEnd = listIsAtEnd
@@ -450,12 +464,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let width = max(content.width - inset * 2, 0)
         let noticeHeight = failedScope?.notice.height(forWidth: width) ?? 0
         let layout = SidebarViewportLayout(
-            in: content, headerHeight: header.height, ruleHeight: headerRuleHeight, heldHeight: heldStrip.height,
+            in: content, headerHeight: header.height, findHeight: findBand, heldHeight: heldStrip.height,
             footerHeight: footerHeight, liveListHeight: 2 * rowDensity.rowHeight(environment.listSize),
             noticeHeight: noticeHeight > 0 ? noticeHeight + FabricMetric[.space4] : 0, footerShown: followsFooter)
         failedScope?.notice.frame = CGRect(x: content.minX + inset, y: layout.notice.maxY - noticeHeight, width: width, height: noticeHeight)
         header.frame = layout.header
-        headerRule.frame = layout.headerRule
+        findField.frame = SidebarFindFieldMetrics.frame(top: layout.find.maxY, minX: content.minX, maxX: content.maxX)
         heldStrip.frame = layout.held
         var frame = layout.listFrame
         listFoot = frame.minY
@@ -534,6 +548,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let nextSpace = SidebarSpace(sections, locale: environment.locale)
         if !Self.sameView(scope, self.scope) {
             presentScope(scope) {
+                self.clearFind()
                 self.takeScope(scope, of: model)
                 self.space = nextSpace
                 self.rows = []
@@ -605,7 +620,47 @@ package final class RoomListViewController: NSViewController, FrameClient {
         restoreDisclosure()
         model.setUnreadRows(needsUnreadRows)
         header.show(headerContent)
+        showFindScope()
         view.needsLayout = true
+    }
+
+    /// The find field as the scope lays it out: Slack's "Find a DM…" in the DMs view, "Find a conversation…" elsewhere.
+    private func showFindScope() {
+        let direct = scope == .directMessages
+        findField.variant = direct ? .directMessages : .conversations
+        findField.placeholderString = direct ? L10n.listFindDirectMessage() : L10n.listFindConversation()
+    }
+
+    /// The field's text changed: the list shows the conversations whose names match, from its top.
+    private func findChanged(_ typed: String) {
+        let query = SidebarFind.query(typed)
+        guard query != findText else { return }
+        findText = query
+        reloadRows()
+        let clip = scrollView.contentView
+        clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: .zero, size: clip.bounds.size)).origin)
+        scrollView.reflectScrolledClipView(clip)
+        updateEmptyList()
+    }
+
+    /// Another view's rows are coming: the field and the list forget the words typed for this one.
+    private func clearFind() {
+        findField.stringValue = ""
+        findText = ""
+    }
+
+    /// Down in the find field: the list takes the keyboard, its cursor on the first section's header as Slack's sidebar
+    /// puts it on its first item; in the DMs view, on the conversation shown.
+    private func enterListFromFind() -> Bool {
+        guard !rows.isEmpty, let window = FormKit.window(of: table), table.takeKeyboardFocus(in: window) else {
+            return false
+        }
+        if case .header(let first) = rows[0] {
+            focus(first.section)
+            table.scrollRowToVisible(0)
+            announceHeaderFocus(at: 0)
+        }
+        return true
     }
 
     /// AppKit can restore its arrow during selection while the same room is still hovered.
@@ -912,7 +967,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case .loaded(let loaded):
             model.freshness == .neverLoaded
                 || (rows.isEmpty && model.freshness != .live && loaded.output.more == .complete && scope == .account && !filter.isOn
-                    && model.filter == .all)
+                    && findText.isEmpty && model.filter == .all)
         case .failedKeeping, .failed: false
         }
         guard isViewLoaded, loading else {
@@ -983,6 +1038,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         case filtered(ListScopeTitle, line: String, actionTitle: String?)
         /// The first read of the list failed; Try Again reads it again.
         case failed
+        /// No conversation's name matched the find field's words, with the search button's title.
+        case find(actionTitle: String?)
     }
 
     /// Follows an exhausted read of the actual scope, after table filtering has applied, and a failed first read.
@@ -1007,6 +1064,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         let appearance = sidebarPalette.appearance(view.effectiveAppearance)
+        if !findText.isEmpty {
+            showFindNothing(appearance: appearance)
+            return
+        }
         if scope == .account, !filter.isOn, model.filter == .all {
             guard model.freshness == .live else {
                 showEmptyView(nil, as: nil)
@@ -1041,6 +1102,41 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let status = SidebarEmptyFilterView(
             heading: heading, command: command, buttonAppearance: tone.controlAppearance(contrast: appearance), wrapsHeading: filter.tag != nil)
         showEmptyView(status, as: kind)
+    }
+
+    /// Slack's empty find: "No conversations to show…" and, when the window can search, Slack's outlined button that
+    /// searches the account's messages for the words typed.
+    private func showFindNothing(appearance: DesignAppearance) {
+        let title = searchAccount == nil ? nil : L10n.listFindSearch(scope: workspaceName ?? L10n.railHome())
+        let kind = EmptyListState.find(actionTitle: title)
+        guard emptyState != kind else { return }
+        let words = L10n.listFindNothing()
+        let text = stateText(words, role: .listFindNothing, colour: .theme(.listText), appearance: appearance, alignment: .center)
+        let heading = NSMutableAttributedString(attributedString: text)
+        let whole = NSRange(location: 0, length: heading.length)
+        heading.addAttribute(.foregroundColor, value: sidebarPalette.color(.listText, in: appearance), range: whole)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byTruncatingTail
+        heading.addAttribute(.paragraphStyle, value: paragraph, range: whole)
+        let label = NSTextField(labelWithAttributedString: heading)
+        label.maximumNumberOfLines = 1
+        label.isSelectable = false
+        let search = title.map { title in
+            let button = SidebarOutlinedButton(title: title)
+            button.target = self
+            button.action = #selector(searchForFind(_:))
+            button.appearance = sidebarPalette.paneTone(in: appearance).controlAppearance(contrast: appearance)
+            return button
+        }
+        let state = ContentStateView(placement: .sidebarFind, spokenText: words, heading: label, actions: [search].compactMap { $0 })
+        showEmptyView(state, as: kind)
+    }
+
+    /// The empty find's button: searches the account's messages for the words in the find field.
+    @objc private func searchForFind(_ sender: Any?) {
+        guard !findText.isEmpty else { return }
+        searchAccount?(findText)
     }
 
     /// The short message naming what was filtered out.
@@ -1428,12 +1524,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The rows for the current rooms, filter and selection. The selected room's row is the copy in
     /// `selectedSection`; when that copy is gone (or was never placed), the room's first row becomes the selection.
     private func layoutRows() -> [SidebarRow] {
-        let collapsed = collapsed
+        // While the find field holds words, the list shows only the conversations whose names match, every section open,
+        // the open conversation too only when it matches, as Slack's sidebar find.
+        let collapsed = findText.isEmpty ? collapsed : []
+        let items = SidebarFind.matching(displayed, query: findText, locale: environment.locale)
         let layout = { (section: SidebarSectionID?) -> [SidebarRow] in
             self.scope == .directMessages
-                ? SidebarLayout.directMessageRows(of: self.displayed, selected: self.selectedRoom, filter: self.filter)
+                ? SidebarLayout.directMessageRows(of: items, selected: self.selectedRoom, filter: self.filter)
                 : SidebarLayout.rows(
-                    of: self.displayed, collapsed: collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space,
+                    of: items, collapsed: collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space,
                     locale: self.environment.locale)
         }
         var next = layout(selectedSection)
@@ -1457,14 +1556,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
     }
 
     /// Asks the model for the next page when the rows end within a screen of the viewport (the table too short to
-    /// scroll included: a filter, collapsed sections or a short scope) or a filter is on, which needs every row; at
-    /// most once per page that arrives.
+    /// scroll included: a filter, collapsed sections or a short scope) or a filter or the find field is on, which needs
+    /// every row; at most once per page that arrives.
     private func loadMoreIfNeeded() {
         guard !moreRequested, isViewLoaded, let model else {
             return
         }
         let visible = scrollView.contentView.documentVisibleRect
-        guard filter.isOn || table.bounds.height - visible.maxY < visible.height else {
+        guard filter.isOn || !findText.isEmpty || table.bounds.height - visible.maxY < visible.height else {
             return
         }
         moreRequested = true
@@ -1579,8 +1678,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         footEdge.fill = ink
         footEdge.frame = NSRect(x: viewport.minX, y: viewport.minY, width: viewport.width, height: height)
         let scrolled = visible.minY > 0.5
-        headerRule.isHidden = headerRule.frame.isEmpty
-        topEdge.isHidden = !headerRule.isHidden || !scrolled
+        topEdge.isHidden = !scrolled
         topEdge.fill = ink
         topEdge.frame = NSRect(x: viewport.minX, y: viewport.maxY - height, width: viewport.width, height: height)
     }

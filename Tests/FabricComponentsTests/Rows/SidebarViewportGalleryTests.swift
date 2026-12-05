@@ -43,7 +43,7 @@ struct SidebarViewportGalleryTests {
         // Arrange
         let size = CGSize(width: 200, height: 280)
         let (field, ink) = Self.field(appearance)
-        let layout = SidebarViewportLayout(in: CGRect(origin: .zero, size: size), headerHeight: 66, ruleHeight: 20,
+        let layout = SidebarViewportLayout(in: CGRect(origin: .zero, size: size), headerHeight: 66, findHeight: 20,
                                           heldHeight: 0, footerHeight: 37, liveListHeight: 56)
         let table = SidebarListTable(identifier: "conversations")
         let scroll = ListScrollView()
@@ -80,7 +80,7 @@ struct SidebarViewportGalleryTests {
         let notice = InlineNoticeView(sentence: sentence, tint: ink, placement: .retry, actions: [retry]) { retries += 1 }
         let measure = size.width - 16
         let noticeHeight = notice.height(forWidth: measure)
-        let failureLayout = SidebarViewportLayout(in: CGRect(origin: .zero, size: size), headerHeight: layout.header.height, ruleHeight: 20,
+        let failureLayout = SidebarViewportLayout(in: CGRect(origin: .zero, size: size), headerHeight: layout.header.height, findHeight: 20,
             heldHeight: 0, footerHeight: 37, liveListHeight: 56, noticeHeight: noticeHeight + 4)
         notice.frame = CGRect(x: 8, y: failureLayout.notice.maxY - noticeHeight, width: measure, height: noticeHeight)
         field.addSubview(notice)

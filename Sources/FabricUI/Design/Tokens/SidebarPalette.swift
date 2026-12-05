@@ -80,7 +80,8 @@ nonisolated package enum SidebarPalette: Sendable, Equatable {
         case .listSelectedText: .selectedInk
         case .listSelectedInactive: .inactiveSelection
         case .listSelectedInactiveText: .inactiveSelectionInk
-        case .listSelectedEdge, .listRule, .listTileEdge: .separator
+        case .listSelectedEdge, .listRule, .listTileEdge, .listFieldEdge: .separator
+        case .listField: .field
         case .listFocusRing, .listDropTarget: .focus
         case .listTile, .listSkeleton: .tile
         case .listWashOpaque: .surface

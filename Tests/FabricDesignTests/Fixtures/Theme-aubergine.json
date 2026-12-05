@@ -310,6 +310,18 @@
       "lightIC": "#FFFFFF 30%",
       "darkIC": "#80648C 50%"
     },
+    "listField": {
+      "light": "#F9EDFF 11%",
+      "dark": "#101214 60%",
+      "lightIC": "#F9EDFF 16%",
+      "darkIC": "#101214 80%"
+    },
+    "listFieldEdge": {
+      "light": "#F9EDFF 22%",
+      "dark": "#EFE1F5 22%",
+      "lightIC": "#FFFFFF 50%",
+      "darkIC": "#EFE1F5 50%"
+    },
     "listRule": {
       "light": "#FFFFFF 13%",
       "dark": "#FFFFFF 18%",

@@ -21,6 +21,8 @@ struct ContentStateGalleryTests {
         case sidebarLine
         /// An empty sidebar with the supported creation actions.
         case sidebarWithActions
+        /// Slack's empty sidebar find with its search button.
+        case sidebarFind
         /// A locked account where no support is offered.
         case blockedWithoutRemedy
         /// A blocked store with two supported remedies.
@@ -33,6 +35,7 @@ struct ContentStateGalleryTests {
             case .upperCard: .upperCard
             case .emoji: .emojiCard
             case .sidebarLine, .sidebarWithActions: .sidebar
+            case .sidebarFind: .sidebarFind
             case .blockedWithoutRemedy, .blockedWithRemedies: .blockingPage
             }
         }
@@ -46,6 +49,7 @@ struct ContentStateGalleryTests {
             case .emoji: "No threads yet"
             case .sidebarLine: "No unread conversations"
             case .sidebarWithActions: "No conversations"
+            case .sidebarFind: "No conversations to show…"
             case .blockedWithoutRemedy: "Your account is locked"
             case .blockedWithRemedies: "Can’t read this account"
             }
@@ -54,7 +58,7 @@ struct ContentStateGalleryTests {
         /// Describes the next useful action or what happened where an explanation is available.
         var explanation: String? {
             switch self {
-            case .emoji, .sidebarLine: nil
+            case .emoji, .sidebarLine, .sidebarFind: nil
             case .empty: "Check the spelling or try a different search."
             case .failedWithRetry: "You can try loading the files again."
             case .failedWithoutRetry: "Your server refused this request."
@@ -79,6 +83,7 @@ struct ContentStateGalleryTests {
             switch self {
             case .failedWithRetry: ["Try Again"]
             case .sidebarWithActions: ["New Message", "Browse Public Rooms"]
+            case .sidebarFind: ["Search Workspace"]
             case .blockedWithRemedies: ["Quit", "Try Again"]
             default: []
             }
@@ -107,7 +112,7 @@ struct ContentStateGalleryTests {
         let spoken = ([example.heading] + [example.explanation].compactMap { $0 }).joined(separator: ", ")
         let state = ContentStateView(
             placement: example.placement, spokenText: spoken, illustration: art, heading: title, details: [description].compactMap { $0 }, actions: buttons)
-        let widths: [CGFloat] = example.placement == .sidebar ? [220, 300] : [420, 840]
+        let widths: [CGFloat] = example.placement == .sidebar || example.placement == .sidebarFind ? [220, 300] : [420, 840]
 
         // Act
         let passes = try widths.map { width in
@@ -143,6 +148,9 @@ struct ContentStateGalleryTests {
                 if let firstAction = pass.controls.first, let lastAction = pass.controls.last, pass.controls.count == 2 {
                     #expect(firstAction.maxY + 8 == lastAction.minY)
                 }
+            case .sidebarFind:
+                #expect(first.minY == 34)
+                #expect(pass.controls.first.map { $0.minY == lastText.maxY + 18 } ?? true)
             case .upperCard:
                 #expect(abs((first.minY + bottom) / 2 - pass.bounds.height * 0.26) <= 2)
                 #expect(pass.title.width == min(pass.bounds.width - 32, 360))

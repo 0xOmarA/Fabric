@@ -11,7 +11,7 @@
 # component, a part, or a surface, never legacy. The cleanup classifies the legacy types, merges the duplicates into
 # kit types, and lowers the cap below as it goes. The cap never goes up.
 #
-# legacy-cap: 814
+# legacy-cap: 813
 
 # Sources/FabricAppRole/Window
 ActivityFiltersController legacy
@@ -388,7 +388,6 @@ Document legacy
 GroupCountGlyph legacy
 ListContentHost legacy
 ListEndClipView legacy
-ListHeaderRule legacy
 ListPaneView legacy
 ListScrollView legacy
 MemberListPane legacy
@@ -403,6 +402,8 @@ SettingsRowPlateView legacy
 SidebarActionRow legacy
 SidebarDropLayerView legacy
 SidebarEmptyFilterView legacy
+SidebarFindCell part:SidebarFindField
+SidebarFindField kit:sidebar-find-field
 SidebarFooterEdge legacy
 SidebarHeldRows legacy
 SidebarListTable legacy
@@ -592,6 +593,7 @@ PrefsValueRow legacy
 SettingsCountBadgeView legacy
 SheetHeaderView legacy
 SheetTabsView legacy
+SidebarOutlinedButton kit:sidebar-outlined-button
 SkeletonView legacy
 SlackModalButton legacy
 SlackSpinnerView legacy

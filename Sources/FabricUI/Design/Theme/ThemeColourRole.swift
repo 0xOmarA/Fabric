@@ -68,6 +68,10 @@ nonisolated package enum ThemeColourRole: String, CaseIterable, Sendable, Codabl
     case listTile
     /// 2.6.5: the count tile's 1 pt edge.
     case listTileEdge
+    /// 2.6.5: the find field's fill under the list header (Slack's `--dt_color-theme-surf-inv-sec`).
+    case listField
+    /// 2.6.5: the find field's 1 pt edge at rest (Slack's `--dt_color-theme-otl-inv-pry`).
+    case listFieldEdge
     /// 2.6.5: the rule under the Home list's header.
     case listRule
     /// 2.6.5: the section that accepts a drop.
@@ -165,6 +169,10 @@ nonisolated package struct ThemeColours: Codable, Equatable, Sendable {
     package let listTile: AppearanceValues<ThemeColour?>
     /// 2.6.5: the count tile's 1 pt edge.
     package let listTileEdge: AppearanceValues<ThemeColour?>
+    /// 2.6.5: the find field's fill under the list header (Slack's `--dt_color-theme-surf-inv-sec`).
+    package let listField: AppearanceValues<ThemeColour?>
+    /// 2.6.5: the find field's 1 pt edge at rest (Slack's `--dt_color-theme-otl-inv-pry`).
+    package let listFieldEdge: AppearanceValues<ThemeColour?>
     /// 2.6.5: the rule under the Home list's header.
     package let listRule: AppearanceValues<ThemeColour?>
     /// 2.6.5: the section that accepts a drop.
@@ -229,6 +237,8 @@ nonisolated package struct ThemeColours: Codable, Equatable, Sendable {
         case .listCountText: listCountText
         case .listTile: listTile
         case .listTileEdge: listTileEdge
+        case .listField: listField
+        case .listFieldEdge: listFieldEdge
         case .listRule: listRule
         case .listDropTarget: listDropTarget
         case .listSkeleton: listSkeleton

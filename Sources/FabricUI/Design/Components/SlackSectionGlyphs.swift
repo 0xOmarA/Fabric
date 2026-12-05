@@ -24,6 +24,9 @@ nonisolated extension SlackGlyph {
     static let plusSize = CGSize(width: 15, height: 15)
     /// The More actions dots' ink.
     static let verticalEllipsisSize = CGSize(width: 3.5, height: 16)
+    /// The find field glyph's square, in points: the glyph is drawn into the whole square, so its image lands on whole
+    /// points and draws pixel for pixel.
+    static let findFieldSize = CGSize(width: 16, height: 16)
 
     /// The Channels icon in Slack's 20-unit space, its ink from 1.75: a 15-unit square on its stroke's centre from 2.5
     /// with corners of 3, round a hash whose bars run level at 8.03 and 12.28 and whose posts lean 0.17 forward for
@@ -95,6 +98,26 @@ nonisolated extension SlackGlyph {
         let half = stroke / 2
         context.addLines(between: [CGPoint(x: 7.5, y: half), CGPoint(x: 7.5, y: 15 - half)])
         context.addLines(between: [CGPoint(x: half, y: 7.5), CGPoint(x: 15 - half, y: 7.5)])
+        context.strokePath()
+    }
+
+    /// The find field's glyph, measured in points on the reference Slack's 2x capture (2026-12-05) in the 16 pt square
+    /// its field keeps for it: four lines 3 pt apart, their centres from 3.375 down and their ink from 1.25 across to
+    /// 12.375, 6.625, 5.5 and 6.625; and a magnifier, a ring of 2.75 round (10.75, 9.625) with a handle to (14.5, 13.5);
+    /// every stroke 1.25 pt with round ends.
+    static func drawFindField(_ context: CGContext) {
+        let stroke: CGFloat = 1.25
+        let cap = stroke / 2
+        context.setLineWidth(stroke)
+        for (y, end) in [(3.375, 12.375), (6.375, 6.625), (9.375, 5.5), (12.375, 6.625)] as [(CGFloat, CGFloat)] {
+            context.addLines(between: [CGPoint(x: 1.25 + cap, y: y), CGPoint(x: end - cap, y: y)])
+        }
+        context.strokePath()
+        let centre = CGPoint(x: 10.75, y: 9.625)
+        let radius: CGFloat = 2.75
+        context.addEllipse(in: CGRect(x: centre.x - radius, y: centre.y - radius, width: 2 * radius, height: 2 * radius))
+        let reach = radius / 2.squareRoot()
+        context.addLines(between: [CGPoint(x: centre.x + reach, y: centre.y + reach), CGPoint(x: 14.5, y: 13.5)])
         context.strokePath()
     }
 

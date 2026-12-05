@@ -74,6 +74,8 @@ nonisolated extension FabricTheme {
             listCountText: Four(ThemeColour(0x3B0D48), ThemeColour(0x2E0E38), ThemeColour(0x3B0D48), ThemeColour(0x2E0E38)),
             listTile: Four(.white(0.14), .white(0.08), .white(0.14), .white(0.08)),
             listTileEdge: Four(.white(0.18), ThemeColour(0x80648C, alpha: 0.25), .white(0.3), ThemeColour(0x80648C, alpha: 0.5)),
+            listField: Four(ThemeColour(0xF9EDFF, alpha: 0.11), ThemeColour(0x101214, alpha: 0.6), ThemeColour(0xF9EDFF, alpha: 0.16), ThemeColour(0x101214, alpha: 0.8)),
+            listFieldEdge: Four(ThemeColour(0xF9EDFF, alpha: 0.22), ThemeColour(0xEFE1F5, alpha: 0.22), .white(0.5), ThemeColour(0xEFE1F5, alpha: 0.5)),
             listRule: Four(.white(0.13), .white(0.18), .white(0.3), .white(0.36)),
             listDropTarget: Four(.white(0.08), .white(0.08), .white(0.12), .white(0.12)),
             listSkeleton: Four(.white(0.08), .white(0.08), .white(0.12), .white(0.12)),

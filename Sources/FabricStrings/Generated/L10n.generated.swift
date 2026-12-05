@@ -4692,6 +4692,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Heading over the Filter and sort submenu's user tags, each an option that lists only the conversations with that tag.
     case listFilterByTag
 
+    /// Placeholder of the find field under the Home list's header, as Slack's: typing narrows the list to the conversations whose names match.
+    case listFindConversation
+
+    /// Placeholder of the find field under the DMs view's header, as Slack's: typing narrows the list to the direct conversations whose names match.
+    case listFindDirectMessage
+
+    /// VoiceOver label of the button at the end of the list's find field that clears the words typed, as Slack's.
+    case listFindClear
+
+    /// The list's line when no conversation's name matches the words typed in its find field, as Slack's.
+    case listFindNothing
+
+    /// Button under the list's empty find result that searches the account's messages for the words typed, as Slack's ("Search matrix.org").
+    case listFindSearch
+
     /// VoiceOver label of an expanded section header of the room list ("Favourites, 2 conversations, expanded").
     case a11yListSectionExpanded
 
@@ -15594,6 +15609,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .listFilterByTag:
             return L10nTemplate(segments: [
                 .literal("Filter by tag:"),
+            ])
+        case .listFindConversation:
+            return L10nTemplate(segments: [
+                .literal("Find a conversation…"),
+            ])
+        case .listFindDirectMessage:
+            return L10nTemplate(segments: [
+                .literal("Find a DM…"),
+            ])
+        case .listFindClear:
+            return L10nTemplate(segments: [
+                .literal("Clear text"),
+            ])
+        case .listFindNothing:
+            return L10nTemplate(segments: [
+                .literal("No conversations to show…"),
+            ])
+        case .listFindSearch:
+            return L10nTemplate(segments: [
+                .literal("Search "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .a11yListSectionExpanded:
             return L10nTemplate(segments: [
@@ -34900,6 +34936,47 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func listFilterByTag(resolver: L10nResolver = .main) -> String {
         resolver.render(.listFilterByTag, arguments: [])
+    }
+
+    /// Placeholder of the find field under the Home list's header, as Slack's: typing narrows the list to the conversations whose names match.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listFindConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listFindConversation, arguments: [])
+    }
+
+    /// Placeholder of the find field under the DMs view's header, as Slack's: typing narrows the list to the direct conversations whose names match.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listFindDirectMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listFindDirectMessage, arguments: [])
+    }
+
+    /// VoiceOver label of the button at the end of the list's find field that clears the words typed, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listFindClear(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listFindClear, arguments: [])
+    }
+
+    /// The list's line when no conversation's name matches the words typed in its find field, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listFindNothing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.listFindNothing, arguments: [])
+    }
+
+    /// Button under the list's empty find result that searches the account's messages for the words typed, as Slack's ("Search matrix.org").
+    ///
+    /// - Parameters:
+    ///   - scope: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func listFindSearch(scope: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.listFindSearch, arguments: [.plain(scope)])
     }
 
     /// VoiceOver label of an expanded section header of the room list ("Favourites, 2 conversations, expanded").
