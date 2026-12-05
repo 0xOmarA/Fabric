@@ -894,5 +894,53 @@
 			<string>%1$d conversations have unread messages.</string>
 		</dict>
 	</dict>
+	<key>activityInboxCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d unread notification</string>
+			<key>other</key>
+			<string>%1$d unread notifications</string>
+		</dict>
+	</dict>
+	<key>healthNoticeSummary</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$@ · %2$d account notice</string>
+			<key>other</key>
+			<string>%1$@ · %2$d account notices</string>
+		</dict>
+	</dict>
+	<key>pollEditorChoiceCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Poll · %1$d choice</string>
+			<key>other</key>
+			<string>Poll · %1$d choices</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

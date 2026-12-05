@@ -46,6 +46,12 @@ struct L10nPluralFormsTests {
         .detailsTabMembersRequests,  // "Members, 2, 1 asked to join"
         .locationConfirmDetail,  // "within 35 m": the unit's symbol
         .locationAccuracy,  // "within 1 m": the unit's symbol, the same for every count
+        .activityFeedFilterCount,  // "Filters (2)": the count in brackets reads the same for every count
+        .activityFeedSelectPage,  // "Select 3"
+        .activityFeedSelected,  // "2 selected"
+        .activityFeedSelectAll,  // "2 selected. Select all 40"
+        .healthAccountNotices,  // "Account notices (2)": the count in brackets
+        .healthMoreNotices,  // "2 more…": "more" reads the same for every count
         .menuGoToPinned,  // "Favourite 2"
         .menuSpace,  // "Space 2"
         .recoveryEntryTooLong,  // "That paste was 5000000 characters…": a refused paste's length, always above the 512 a field takes, never one

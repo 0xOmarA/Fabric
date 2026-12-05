@@ -461,7 +461,7 @@ def activity_grouped_badges(t):
         return send(bob, room, content)
 
     def count(exact):
-        return kit.name_of(activity_tile(app)) == f"Activity, {exact} unread notifications"
+        return kit.name_of(activity_tile(app)) == f"Activity, {exact} unread notification{'' if exact == 1 else 's'}"
 
     def tab_mark(name, mark):
         node = tab(app, name)
@@ -615,7 +615,7 @@ def activity_restore_cleared_member(t):
     late = "A new reply after clear"
     reply(late)
     t.wait("the newly arrived reply stays unread", lambda: includes(app, [late]) and
-           kit.name_of(activity_tile(app)) == "Activity, 1 unread notifications", 20)
+           kit.name_of(activity_tile(app)) == "Activity, 1 unread notification", 20)
 
     show_cleared()
     archived = t.wait("two archived members in the same group", lambda: only_row(2), 20)
@@ -673,7 +673,7 @@ def activity_direct_and_group_sources(t):
     app.press(f"path={source['path']}")
     rows_d7.close_settings(t, app)
     t.wait("the independent mention to retain the only unread count", lambda: not feed_rows(app) and
-           kit.name_of(activity_tile(app)) == "Activity, 1 unread notifications", 20)
+           kit.name_of(activity_tile(app)) == "Activity, 1 unread notification", 20)
     press_tab(t, app, "Mentions")
     t.wait("the group DM mention remains eligible", lambda: len(feed_rows(app)) == 1 and includes(app, [mention]), 15)
     capture(app, "activity-mention-with-dms-off")
@@ -865,7 +865,7 @@ def activity_reaction_identity(t):
     t.wait("the independent mention and two quiet reactions", lambda: len(feed_rows(app)) == 3 and includes(app, [message, party, "👍"]), 25)
     original = reactions(party)[0]["identifier"]
     t.check(len(reactions(party)) == 1 and not reactions("🔍") and not reactions("👎"), "collapse duplicates and exclude self or another person's message")
-    t.check(kit.name_of(activity_tile(app)) == "Activity, 1 unread notifications", "the reactions do not raise the numbered badge")
+    t.check(kit.name_of(activity_tile(app)) == "Activity, 1 unread notification", "the reactions do not raise the numbered badge")
     capture(app, "activity-canonical-reactions")
     if duplicate:
         redact(bob, duplicate)
@@ -875,7 +875,7 @@ def activity_reaction_identity(t):
     react(bob, own, party)
     t.wait("a genuinely new party reaction with a new identity", lambda: len(reactions(party)) == 1 and
            reactions(party)[0]["identifier"] != original, 20)
-    t.check(kit.name_of(activity_tile(app)) == "Activity, 1 unread notifications", "a re-added reaction remains quiet")
+    t.check(kit.name_of(activity_tile(app)) == "Activity, 1 unread notification", "a re-added reaction remains quiet")
     capture(app, "activity-readded-reaction")
 
 
@@ -895,7 +895,7 @@ def activity_invitation_history(t):
 
     bob.invite(room, alice.user_id)
     original = t.wait("one unread invitation", lambda: invitation() and kit.name_of(activity_tile(app)) ==
-                      "Activity, 1 unread notifications" and invitation(), 20)
+                      "Activity, 1 unread notification" and invitation(), 20)
     capture(app, "activity-pending-invitation")
     bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/kick", {"user_id": alice.user_id})
     t.wait("the withdrawn invite and its badge to disappear", lambda: not feed_rows(app) and kit.name_of(activity_tile(app)) == "Activity", 20)
