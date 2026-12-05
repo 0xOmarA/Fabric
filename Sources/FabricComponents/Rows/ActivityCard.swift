@@ -20,12 +20,15 @@ nonisolated package enum ActivityCardGeometry {
     static let focusWidth: CGFloat = 2
     /// The measured bold room name in a thread heading.
     package static let threadTitleSize: CGFloat = 15
-    /// Height of a thread heading above its transcript card.
-    package static let threadHeadHeight: CGFloat = 52
+    /// Height of a thread heading above its transcript card: Slack's Threads view's heading band over a channel's thread,
+    /// 68.5 px, to the whole point (the reference Slack, 2026-12-05).
+    package static let threadHeadHeight: CGFloat = 68
     /// Thread-card end cap height, including the rounded edge.
     package static let threadEdgeHeight: CGFloat = 12
-    /// Gap between thread cards, measured in the collapsed transcript.
-    package static let threadGapHeight: CGFloat = 16
+    /// Gap between thread cards: the 8 px Slack's Threads view leaves under each card (the reference Slack, 2026-12-05).
+    package static let threadGapHeight: CGFloat = 8
+    /// The corners of a thread card: Slack's Threads view's 12 px (the reference Slack, 2026-12-05).
+    package static let threadRadius: CGFloat = 12
     /// The thread card's neutral field margin.
     package static let threadFieldMargin: CGFloat = 16
     /// The height of the thread's show-more action.
@@ -81,18 +84,34 @@ nonisolated package enum ActivityCardGeometry {
         return MentionFrames(card: card, context: context, portrait: portrait, sender: sender, preview: preview)
     }
 
-    /// The upper and lower labels of a thread header, above its card and outside the clipped transcript.
-    package static func threadHeading(in bounds: CGRect, flipped: Bool) -> (title: CGRect, people: CGRect) {
-        let inset: CGFloat = 8
-        let bottom: CGFloat = 8
-        let titleHeight: CGFloat = 22
+    /// The side of the conversation's glyph before a thread heading's name, Slack's 12 pt hash or padlock.
+    package static let threadHeadingGlyphSide: CGFloat = 12
+
+    /// The upper and lower labels of a thread header, above its card and outside the clipped transcript, and the
+    /// conversation's glyph before the name when it has one (`glyph`), as Slack's Threads view sets its head (the
+    /// reference Slack, 2026-12-05, measured from the card's leading edge and its top edge under the head): the people's
+    /// baseline 16.5 pt over the card's top and the name's 19 pt over that, the people's words 11 pt in; the glyph's
+    /// 12 pt box 11.5 pt in, its foot on the name's baseline, and the name's words 27 pt in after it, 11 pt in without
+    /// one. A label draws its words 2 pt inside its frame, so each frame stands 2 pt before its words.
+    package static func threadHeading(in bounds: CGRect, flipped: Bool, glyph: Bool = false)
+        -> (title: CGRect, people: CGRect, glyph: CGRect)
+    {
+        let inset: CGFloat = 9
+        let titleInset: CGFloat = glyph ? 25 : inset
+        let bottom: CGFloat = 11.5
+        let titleHeight: CGFloat = 21
         let peopleHeight: CGFloat = 18
-        let width = max(bounds.width - 2 * inset, 0)
+        // The name's baseline, 15 pt under its label's top, which the glyph's foot stands on.
+        let glyphFoot: CGFloat = bottom + peopleHeight + titleHeight - 15
+        let side = threadHeadingGlyphSide
+        let glyphX: CGFloat = 11.5
         let titleY = flipped ? bounds.maxY - bottom - peopleHeight - titleHeight : bounds.minY + bottom + peopleHeight
         let peopleY = flipped ? bounds.maxY - bottom - peopleHeight : bounds.minY + bottom
+        let glyphY = flipped ? bounds.maxY - glyphFoot - side : bounds.minY + glyphFoot
         return (
-            CGRect(x: bounds.minX + inset, y: titleY, width: width, height: titleHeight),
-            CGRect(x: bounds.minX + inset, y: peopleY, width: width, height: peopleHeight)
+            CGRect(x: bounds.minX + titleInset, y: titleY, width: max(bounds.width - titleInset - inset, 0), height: titleHeight),
+            CGRect(x: bounds.minX + inset, y: peopleY, width: max(bounds.width - 2 * inset, 0), height: peopleHeight),
+            CGRect(x: bounds.minX + glyphX, y: glyphY, width: side, height: side)
         )
     }
 }
@@ -145,14 +164,16 @@ package enum ActivityCard {
         return hovered ? .hovered : .rest
     }
 
-    /// Draws one edge and fill. Callers with virtualized transcript rows supply unread bands in their own coordinates.
-    package static func draw(in bounds: CGRect, state: State, palette: Palette, unreadBands: [CGRect] = []) {
+    /// Draws one edge and fill, its corners `radius` round. Callers with virtualized transcript rows supply unread bands
+    /// in their own coordinates.
+    package static func draw(
+        in bounds: CGRect, state: State, palette: Palette, unreadBands: [CGRect] = [], radius: CGFloat = ActivityCardGeometry.radius
+    ) {
         let borderWidth = ActivityCardGeometry.borderWidth
         let frame = bounds.insetBy(dx: borderWidth / 2, dy: borderWidth / 2)
         guard frame.width > 0, frame.height > 0 else {
             return
         }
-        let radius = ActivityCardGeometry.radius
         let path = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
         palette.fill.setFill()
         path.fill()
@@ -205,10 +226,12 @@ package final class ActivityCardField: NSView {
     /// The field fills all dirty pixels.
     package override var isOpaque: Bool { true }
 
-    /// Keeps the existing scroll view and card content above an opaque neutral background.
+    /// Keeps the existing scroll view and card content above an opaque neutral background. The dirty rectangle can reach
+    /// past the bounds of a view that does not clip to them (macOS 14 on), so the fill keeps to the field, never over a
+    /// header above it.
     package override func draw(_ dirtyRect: NSRect) {
         fill.setFill()
-        dirtyRect.fill()
+        dirtyRect.intersection(bounds).fill()
     }
 }
 

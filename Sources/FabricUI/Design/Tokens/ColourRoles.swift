@@ -60,6 +60,13 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case tabField
     /// 2.6.6; used by C54: behind a Threads card's replies under its New line, Slack's pale blue (`threads/031`)
     case threadsUnreadTint
+    /// 2.6.6; used by C54 and 3.4.3: the field of the Threads tab and the Threads page under their cards, Slack's Threads
+    /// view's (33, 36, 40 in dark, the reference Slack, 2026-12-05), a step lighter than the cards on it; Slack's grey in
+    /// light
+    case threadsField
+    /// 2.6.6; used by C54 and 3.4.3: a Threads card's 1 pt edge, Slack's rgba(121, 124, 129, 0.3) in dark (the reference
+    /// Slack, 2026-12-05), the hairline in light
+    case threadsCardEdge
     /// 2.6.6; used by C47
     case localNoticeFill
     /// 2.6.6; used by The 1 pt edge a local notice band gains under Increase Contrast (2.6.6).
@@ -527,6 +534,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .notEncryptedBadgeEdge: ColourDefinition(nil, nil, .role(.hairline), .role(.hairline))
         case .resultCard: ColourDefinition(.hex(0xFFFFFF), .hex(0x2A2D31), .hex(0xFFFFFF), .hex(0x2A2D31))
         case .tabField: ColourDefinition(.hex(0xF8F8F8), .hex(0x1A1D21), .hex(0xF8F8F8), .hex(0x1A1D21))
+        case .threadsField: ColourDefinition(.hex(0xF8F8F8), .hex(0x212428), .hex(0xF8F8F8), .hex(0x212428))
+        case .threadsCardEdge: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .hex(0x6E6874), .white(0.42))
         case .threadsUnreadTint: ColourDefinition(.hex(0xEDF5FA), .hex(0x1D9BD1, alpha: 0.12), .hex(0xDCEBF6), .hex(0x1D9BD1, alpha: 0.18))
         case .resultCardEdge: ColourDefinition(.role(.hairline), .white(0.14), .hex(0x6E6874), .white(0.42))
         case .selectedCardTint: ColourDefinition(.accent(alpha: 0.07), .accent(alpha: 0.09), .accent(alpha: 0.12), .accent(alpha: 0.14))

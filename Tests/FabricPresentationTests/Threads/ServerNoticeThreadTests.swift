@@ -7,7 +7,7 @@ import FabricTestTime
 import Testing
 
 /// Server notices on the thread surfaces (DC 9.9, 11.4; spec `server_notices.md`): the thread list and a thread's
-/// timeline read the room's tag in their own snapshot (`ThreadListPage.serverNotices`, the thread page's
+/// timeline read the room's tag in their own snapshot (each listed root's `ThreadRoot.serverNotices`, the thread page's
 /// `TimelinePage.serverNotices`), so an `m.server_notice` message has the server-notice style only in the room tagged
 /// `m.server_notice` and is hidden in any other room, as the main timeline does.
 @MainActor

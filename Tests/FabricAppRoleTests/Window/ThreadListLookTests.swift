@@ -67,7 +67,8 @@ struct ThreadListLookTests {
     }
 
     /// A card's people line names everyone up to three, "you" last when the account took part, the user ID of a member
-    /// with no name; past three, the first two names and how many more (Slack's "derek, Mary Clare, and 11 others").
+    /// with no name; past three, the first two names and how many more (Slack's "derek, Mary Clare, and 11 others"); and
+    /// "Just you" when the account took part alone, as Slack's Threads view says it.
     @Test func aCardsPeopleLineNamesUpToThreeThenCountsTheRest() throws {
         // Arrange
         let locale = Locale(identifier: "en_US")
@@ -85,6 +86,7 @@ struct ThreadListLookTests {
         let five = ThreadsTabWords.people([ava, ben, cy, dee], withYou: true, locale: locale)
         let four = ThreadsTabWords.people([ava, ben, cy, dee], withYou: false, locale: locale)
         let unnamed = ThreadsTabWords.people([eve], withYou: false, locale: locale)
+        let alone = ThreadsTabWords.people([], withYou: true, locale: locale)
 
         // Assert
         #expect(one == "Ava Chen and you")
@@ -93,6 +95,45 @@ struct ThreadListLookTests {
         #expect(five == "Ava Chen, Ben Ortiz, and 3 others")
         #expect(four == "Ava Chen, Ben Ortiz, and 2 others")
         #expect(unnamed == "@eve:fabric.test")
+        #expect(alone == L10n.threadsTabPeopleJustYou() && alone == "Just you")
+    }
+
+    /// A card's head draws Slack's glyph before a room's name in its 12 pt box: the hash of a room anyone may join, the
+    /// padlock of one people must be invited to, as template images in the name's ink; a direct conversation has none.
+    @Test func aCardsHeadMarksARoomWithItsHashOrPadlock() throws {
+        // Arrange
+        let side = ActivityCardGeometry.threadHeadingGlyphSide
+
+        // Act
+        let open = try #require(ThreadListViewController.headGlyph(of: .room(.open)))
+        let closed = try #require(ThreadListViewController.headGlyph(of: .room(.closed)))
+        let person = ThreadListViewController.headGlyph(of: .person)
+
+        // Assert
+        #expect(side == 12)
+        #expect(open.size == CGSize(width: side, height: side) && open.isTemplate)
+        #expect(closed.size.height == side && closed.size.width < side && closed.isTemplate)
+        #expect(person == nil)
+    }
+
+    /// The head's words and glyph stand where Slack's Threads view sets them over the card under them (the reference
+    /// Slack, 2026-12-05): the people's baseline 16.5 pt over the card and the name's 35.5 pt, the people's words 11 pt
+    /// in, the glyph's 12 pt box 11.5 pt in with its foot on the name's baseline, and the name's words 27 pt in after it,
+    /// 11 pt without it. A label draws its words 2 pt inside its frame.
+    @Test func aCardsHeadSetsItsLinesWhereSlacksDo() {
+        // Arrange
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: ActivityCardGeometry.threadHeadHeight)
+
+        // Act
+        let marked = ActivityCardGeometry.threadHeading(in: bounds, flipped: true, glyph: true)
+        let plain = ActivityCardGeometry.threadHeading(in: bounds, flipped: true, glyph: false)
+
+        // Assert
+        #expect(marked.people.minX + 2 == 11 && bounds.maxY - marked.people.maxY == 11.5)
+        #expect(marked.glyph == CGRect(x: 11.5, y: bounds.maxY - 47.5, width: 12, height: 12))
+        #expect(marked.title.minX + 2 == 27 && plain.title.minX + 2 == 11)
+        #expect(bounds.maxY - (marked.title.minY + 15) == 35.5 && marked.glyph.maxY == marked.title.minY + 15)
+        #expect(marked.title.maxX == plain.title.maxX)
     }
 
     /// A card's time as Slack's Threads view says it: "now" within the minute, then minutes, hours, days, months of 30

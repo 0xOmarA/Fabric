@@ -28,6 +28,8 @@ SessionSidebarController legacy
 SidebarController legacy
 SignInContainer legacy
 SourceDocumentView legacy
+ThreadsPageController surface
+ThreadsPageView part:ThreadsPageController
 UnreadsListViewController legacy
 
 # Sources/FabricAppRole/Window/Inspector
@@ -896,6 +898,7 @@ KeyStopButton legacy
 ListPaneController legacy
 MainSplitViewController legacy
 MediaTileButton legacy
+PageHeaderView kit:page-header
 RailTabReach legacy
 RailTileButton legacy
 RailView legacy

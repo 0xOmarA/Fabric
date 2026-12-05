@@ -93,7 +93,7 @@ struct ThreadsTabCardsCompositionTests {
         await open.close()
 
         // Assert
-        guard case .head(let people, let withYou) = part else {
+        guard case .head(let people, let withYou, _) = part else {
             Issue.record("the row above the older card's top is \(part), not its head")
             return
         }

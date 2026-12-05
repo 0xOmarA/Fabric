@@ -2479,6 +2479,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
     case threadsTabPeopleYou
 
+    /// A Threads card's people line when the account alone took part in the thread, as Slack's Threads view says it.
+    case threadsTabPeopleJustYou
+
+    /// The title of the Threads page the Home list's Threads link opens: the threads the person took part in, in every room; as Slack's Threads view's header.
+    case threadsPageTitle
+
+    /// The Threads page's inline weather line when its stored threads cannot be read.
+    case threadsPageReadFailed
+
     /// The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others").
     case threadsTabPeopleOthers
 
@@ -12399,6 +12408,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .threadsTabPeopleYou:
             return L10nTemplate(segments: [
                 .literal("you"),
+            ])
+        case .threadsTabPeopleJustYou:
+            return L10nTemplate(segments: [
+                .literal("Just you"),
+            ])
+        case .threadsPageTitle:
+            return L10nTemplate(segments: [
+                .literal("Threads"),
+            ])
+        case .threadsPageReadFailed:
+            return L10nTemplate(segments: [
+                .literal("Fabric couldn’t read your threads."),
             ])
         case .threadsTabPeopleOthers:
             return L10nTemplate(segments: [
@@ -28997,6 +29018,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func threadsTabPeopleYou(resolver: L10nResolver = .main) -> String {
         resolver.render(.threadsTabPeopleYou, arguments: [])
+    }
+
+    /// A Threads card's people line when the account alone took part in the thread, as Slack's Threads view says it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabPeopleJustYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabPeopleJustYou, arguments: [])
+    }
+
+    /// The title of the Threads page the Home list's Threads link opens: the threads the person took part in, in every room; as Slack's Threads view's header.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsPageTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsPageTitle, arguments: [])
+    }
+
+    /// The Threads page's inline weather line when its stored threads cannot be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsPageReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsPageReadFailed, arguments: [])
     }
 
     /// The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others").

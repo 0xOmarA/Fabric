@@ -617,7 +617,11 @@ package final class MainWindowController: NSWindowController {
             if self.answerUndoSend(event) == .handled { return .handled }
             return self.answerHiddenKey(event)
         }
-        window.paneEscape = { [weak self] in self?.leaveRoomBrowserPage() ?? false }
+        // Escape leaves a directory or a preview; the Threads page is a destination, as Slack's Threads view is, and stays.
+        window.paneEscape = { [weak self] in
+            guard let self, threadsPage == nil else { return false }
+            return leaveRoomBrowserPage()
+        }
         installNavigationShortcuts(on: window)
         window.keyViewRegions = { [weak self] in
             self?.keyViewRegions() ?? []

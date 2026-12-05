@@ -72,8 +72,8 @@ struct ListViewSwitchFramesCompositionTests {
         }
         let counts = Set(frames.compactMap { frame in frame.split(separator: " ").dropFirst(2).first.flatMap { Int($0.trimmingCharacters(in: .punctuationCharacters)) } })
         #expect(
-            counts == [11, 2],
-            "Home's eleven rows (the Directories link, its rule, the empty Favourites with its hint, and Rooms with its Add row) or the DMs' two, never another count: \(frames)")
+            counts == [12, 2],
+            "Home's twelve rows (the Threads and Directories links, their rule, the empty Favourites with its hint, and Rooms with its Add row) or the DMs' two, never another count: \(frames)")
         #expect(sidebarWidths.allSatisfy { abs($0 - sidebarWidth) < 1 }, "The same divider position holds through every frame: \(sidebarWidths)")
     }
 }

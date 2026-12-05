@@ -221,8 +221,8 @@ nonisolated package struct MentionRowsDefinition: LiveQueryDefinition {
         return MentionRowsPage(rows: rows, more: page.more, history: try NotificationHistory.encryptedHistory(parameters.mentions.rooms, in: snapshot))
     }
 
-    /// Reads the same directness and join-rule glyph as the Home list.
-    private static func conversation(_ room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    /// Reads the same directness and join-rule glyph as the Home list (a thread card's head reads its conversation so too).
+    static func conversation(_ room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> (RoomDisplayName?, MentionConversationMark)
     {
         let access = RoomAccessGlyph(joinRule: try facts.joinRule(of: room, in: snapshot))

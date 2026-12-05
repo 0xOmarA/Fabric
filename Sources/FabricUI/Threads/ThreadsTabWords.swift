@@ -12,9 +12,13 @@ package import Foundation
 /// ```
 nonisolated package enum ThreadsTabWords {
     /// A card's people: their names (the user ID while a member has none), "you" last when the account took part, and
-    /// past three, the first two names and how many more ("Ava Chen, Ben Ortiz, and 4 others").
+    /// past three, the first two names and how many more ("Ava Chen, Ben Ortiz, and 4 others"); "Just you" when the
+    /// account took part alone, as Slack's Threads view says it.
     package static func people(_ people: [ThreadReplier], withYou: Bool, locale: Locale) -> String {
         let names = people.map { $0.name?.revealForDisplay() ?? $0.user.rawValue }
+        if names.isEmpty, withYou {
+            return L10n.threadsTabPeopleJustYou()
+        }
         let total = names.count + (withYou ? 1 : 0)
         let shown: [String] =
             if total > 3 {

@@ -29,7 +29,7 @@ open class ThreadCardsTable: NSTableView {
                 guard span.contains(band.lowerBound), span.contains(band.upperBound) else { return nil }
                 return rect(ofRow: band.lowerBound).union(rect(ofRow: band.upperBound))
             }
-            ActivityCard.draw(in: frame, state: .rest, palette: colours, unreadBands: bands)
+            ActivityCard.draw(in: frame, state: .rest, palette: colours, unreadBands: bands, radius: ActivityCardGeometry.threadRadius)
         }
     }
 }

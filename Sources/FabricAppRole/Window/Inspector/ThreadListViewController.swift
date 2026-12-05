@@ -55,8 +55,6 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     private let locale: Locale
     /// What the card rows are drawn with.
     private let services: ThreadsTabRowServices
-    /// The name of the conversation shown by these cards.
-    var conversationTitle: String { services.title() }
     /// Opens a thread by its root.
     private let open: (EventId) -> Void
     /// The scroll view.
@@ -200,7 +198,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         table.cardMenu = { [weak self] row in
             self?.cardMenu(atRow: row)
         }
-        let container = ActivityCardField(fill: FabricColor.color(.tabField))
+        let container = ActivityCardField(fill: FabricColor.color(.threadsField))
         container.addSubview(scrollView)
         view = container
         installCardBar(in: container)
@@ -451,7 +449,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         case .more: height = Self.moreHeight
         case .row(let item):
             let layout = services.textLayout
-            let key = layoutTimeline(of: row.id.root)
+            guard let key = layoutTimeline(of: row.id.root) else {
+                return TimelineRowMetrics.measure(of: item, textHeight: 0, textWidth: textWidth, locale: locale)
+            }
             let text = layout.textHeight(of: item, in: key, width: width) ?? layout.textRow(for: item, width: width).map { layout.measureNow($0, in: key) } ?? 0
             // Whole points keep the restored top of the reader's row exact.
             var measurement = TimelineRowMetrics.measure(of: item, textHeight: text, textWidth: textWidth, locale: locale)
@@ -492,9 +492,11 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// shown conversation's lines and its own first cards' in every pass, and drew those cards without their text
     /// (`.build/reviews/text-cache-writers-1122.md`). A row's layout key names its event, so one bucket keeps them apart.
     /// The thread card typesets the thread it opens in its own timeline, as before.
-    private func layoutTimeline(of root: EventId) -> TimelineKey {
-        let room = model?.room ?? services.room(root)
-        return TimelineKey(account: services.account, room: Self.bucketRoom ?? room, thread: .main)
+    private func layoutTimeline(of root: EventId) -> TimelineKey? {
+        guard let room = Self.bucketRoom ?? model?.room ?? room(of: root) ?? services.room(root) else {
+            return nil
+        }
+        return TimelineKey(account: services.account, room: room, thread: .main)
     }
 
     /// Prepares the text of the rows not yet prepared, then configures their views again.
@@ -505,10 +507,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         let layout = services.textLayout
         var wanted: [TimelineKey: [TextRow]] = [:]
         for row in rows {
-            guard let item = row.item else {
+            guard let item = row.item, let key = layoutTimeline(of: row.id.root) else {
                 continue
             }
-            let key = layoutTimeline(of: row.id.root)
             wanted[key, default: []] += layout.unprepared([item], in: key, width: width)
         }
         guard !wanted.isEmpty, wanted.values.contains(where: { !$0.isEmpty }) else {
@@ -601,10 +602,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             return
         }
         let row = rows[index]
-        if let rowView = view as? TimelineRowView, case .row(let item) = row.part, let proposed = layoutWidth {
+        if let rowView = view as? TimelineRowView, case .row(let item) = row.part, let proposed = layoutWidth, let key = layoutTimeline(of: row.id.root) {
             let measurement = rowMeasurements[row.id]
             let width = measurement.flatMap { try? LayoutWidth(points: Double($0.textWidth)) } ?? proposed
-            let key = layoutTimeline(of: row.id.root)
             rowView.configure(
                 TimelineRowConfiguration(
                     item: item, prepared: services.textLayout.preparedText(of: item, in: key, width: width),
@@ -642,12 +642,45 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         }
     }
 
-    /// The words of a card's head for `part`: the conversation's name over the thread's people; nil for any other part.
+    /// The words of a card's head for `part`: the conversation's name, with its mark, over the thread's people; nil for
+    /// any other part. A conversation the store has not summarised takes the name `services` gives.
     private func head(of part: ThreadsTabPart) -> ThreadsTabHead? {
-        guard case .head(let people, let withYou) = part else {
+        guard case .head(let people, let withYou, let conversation) = part else {
             return nil
         }
-        return ThreadsTabHead(title: services.title(), people: ThreadsTabWords.people(people, withYou: withYou, locale: locale))
+        let title = conversation.name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? services.title()
+        return ThreadsTabHead(title: title, people: ThreadsTabWords.people(people, withYou: withYou, locale: locale), mark: conversation.mark)
+    }
+
+    /// The glyph a card's head draws before a room's name, as Slack's Threads view does, in its 12 pt box: the hash of a
+    /// room anyone may join, the padlock of one people must be invited to; none for a direct conversation.
+    package static func headGlyph(of mark: MentionConversationMark) -> NSImage? {
+        let side = ActivityCardGeometry.threadHeadingGlyphSide
+        switch mark {
+        case .person: return nil
+        case .room(.open): return SlackGlyph.hash.image(scale: side / SlackGlyph.hash.size.height, label: "")
+        case .room(.closed): return SlackGlyph.padlock.image(scale: side / SlackGlyph.padlock.size.height, label: "")
+        }
+    }
+
+    /// The room of the thread of `root`, while the list shows it.
+    package func room(of root: EventId) -> RoomId? {
+        displayed.first { $0.id == root }?.room
+    }
+
+    /// The name of the conversation of the thread of `root` as its card's head shows it; the name `services` gives while
+    /// the list does not show the thread or the store has not summarised its conversation.
+    package func conversationTitle(of root: EventId) -> String {
+        guard let name = displayed.first(where: { $0.id == root })?.conversation.name else {
+            return services.title()
+        }
+        return RoomListText.title(RoomTitle(name, locale: locale), locale: locale)
+    }
+
+    /// The room of the thread whose card shows `event`, its root or one of its replies; nil while no card shows it.
+    package func room(ofCardShowing event: EventId) -> RoomId? {
+        let root = rows.first { $0.id.root == event || $0.item?.shownEvent == event }?.id.root
+        return root.flatMap(room(of:))
     }
 
     /// A card's message time as Slack's Threads view says it (`threads/028`: "8 minutes ago", `032`: "7 days ago"): "now"
@@ -769,7 +802,8 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             return
         }
         let retry = canRetry ? StateAction(title: L10n.pinsTabTryAgain()) { [weak self] in self?.model?.retryRead() } : nil
-        let line = makeInlineRetryNotice(sentence: L10n.threadsTabReadFailed(), retry: retry, appearance: DesignAppearance(view.effectiveAppearance))
+        let sentence = model?.scope == .participated ? L10n.threadsPageReadFailed() : L10n.threadsTabReadFailed()
+        let line = makeInlineRetryNotice(sentence: sentence, retry: retry, appearance: DesignAppearance(view.effectiveAppearance))
         view.addSubview(line)
         readFailure = line
         layoutReadFailure()
@@ -919,7 +953,7 @@ package struct ThreadsTabRowServices {
     /// People's pictures, when the window shows them.
     package let people: TimelinePeoplePhotos?
     /// The room a thread belongs to when no model is shown (never in use: the rows come from a model).
-    package let room: (EventId) -> RoomId
+    package let room: (EventId) -> RoomId?
     /// The conversation's name as its header shows it, which each card's head shows over its people.
     package let title: () -> String
     /// The Mac's time now, which the cards' relative times count from (`TimeSource.mac`).
@@ -927,7 +961,7 @@ package struct ThreadsTabRowServices {
 
     /// Services from their parts.
     package init(
-        account: AccountKey, textLayout: TimelineTextLayout, people: TimelinePeoplePhotos?, room: @escaping (EventId) -> RoomId,
+        account: AccountKey, textLayout: TimelineTextLayout, people: TimelinePeoplePhotos?, room: @escaping (EventId) -> RoomId?,
         title: @escaping () -> String, now: @escaping () -> ServerInstant
     ) {
         self.account = account
@@ -957,7 +991,7 @@ package struct ThreadsTabStatistics: Equatable {
 package enum ThreadsTabPart: Equatable {
     /// The card's head on the field above it: the conversation's name over the thread's people (others by name, and
     /// whether the account took part).
-    case head(people: [ThreadReplier], withYou: Bool)
+    case head(people: [ThreadReplier], withYou: Bool, conversation: ThreadConversation)
     /// The card's top, its rounded upper edge.
     case top
     /// A timeline row of the card: the root, a reply or the New line.
@@ -1025,7 +1059,7 @@ package struct ThreadsTabRow: Identifiable, Equatable {
         var rows: [ThreadsTabRow] = []
         for card in cards {
             let root = card.id
-            rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .head), part: .head(people: card.people, withYou: card.withYou)))
+            rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .head), part: .head(people: card.people, withYou: card.withYou, conversation: card.thread.conversation)))
             rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .top), part: .top))
             if let item = card.root.map(shown) {
                 rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .row(item.id)), part: .row(item)))
@@ -1054,7 +1088,7 @@ package struct ThreadsTabRow: Identifiable, Equatable {
 package final class ThreadsTabTable: ThreadCardsTable {
     /// Uses the same palette as the adjoining conversation.
     package init() {
-        super.init(palette: { ActivityCard.Palette.fabric() })
+        super.init(palette: { ActivityCard.Palette.threads() })
     }
 
     /// The Threads controller supplies the table's navigation behavior in code.
@@ -1147,6 +1181,8 @@ struct ThreadsTabHead: Equatable {
     let title: String
     /// Who took part ("Greg Taylor and you").
     let people: String
+    /// The conversation's mark, which Slack's head draws before its name: a room's hash or padlock.
+    var mark: MentionConversationMark? = nil
 }
 
 /// A card's head, top, bottom, "more" line or the field between cards.
@@ -1225,8 +1261,9 @@ final class ThreadsTabChromeRow: NSTableRowView {
         } else {
             caption = nil
         }
-        face.showHeading(head.map { ($0.title, $0.people) }, more: caption)
+        face.showHeading(head.map { ($0.title, $0.people) }, glyph: head?.mark.flatMap(ThreadListViewController.headGlyph(of:)), more: caption)
     }
+
 
     /// The table paints the card behind this row.
     override func drawBackground(in dirtyRect: NSRect) {}

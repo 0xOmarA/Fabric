@@ -48,7 +48,7 @@ extension ThreadListViewController {
         liveReply = made
         replyingIn = root
         replySurface.bind(made.composer)
-        replySurface.show(subject: ComposerSubject(name: conversationTitle, glyph: nil, notEncrypted: false))
+        replySurface.show(subject: ComposerSubject(name: conversationTitle(of: root), glyph: nil, notEncrypted: false))
         made.composer.onSent = { [weak self] in
             self?.sentReply(in: root)
         }

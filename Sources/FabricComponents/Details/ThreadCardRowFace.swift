@@ -22,6 +22,8 @@ package final class ThreadCardRowFace: NSView {
     private let title = NSTextField(labelWithString: "")
     /// The heading's participants.
     private let people = NSTextField(labelWithString: "")
+    /// The conversation's glyph before the heading's name, in the name's ink.
+    private let glyph = NSImageView()
     /// The action that opens the hidden replies.
     private let more = NSButton(title: "", target: nil, action: nil)
     /// The text roles for More share the context line's measured height.
@@ -70,6 +72,11 @@ package final class ThreadCardRowFace: NSView {
             label.cell?.setAccessibilityElement(false)
             addSubview(label)
         }
+        glyph.imageScaling = .scaleNone
+        glyph.contentTintColor = titleInk
+        glyph.isHidden = true
+        glyph.setAccessibilityElement(false)
+        addSubview(glyph)
         more.isBordered = false
         more.target = self
         more.action = #selector(openMore)
@@ -85,12 +92,15 @@ package final class ThreadCardRowFace: NSView {
     /// The host and its inner layout measure from the same edge.
     override package var isFlipped: Bool { usesFlippedCoordinates }
 
-    /// Shows the card heading or its More link where those parts are present.
-    package func showHeading(_ heading: (title: String, people: String)?, more caption: String?) {
+    /// Shows the card heading, with the conversation's `glyph` before its name when it has one, or its More link where
+    /// those parts are present.
+    package func showHeading(_ heading: (title: String, people: String)?, glyph image: NSImage? = nil, more caption: String?) {
         title.stringValue = heading?.title ?? ""
         people.stringValue = heading?.people ?? ""
         title.isHidden = heading == nil
         people.isHidden = heading == nil
+        glyph.image = heading == nil ? nil : image
+        glyph.isHidden = glyph.image == nil
         if let caption {
             more.attributedTitle = NSAttributedString(string: caption, attributes: [.font: linkFont, .foregroundColor: linkInk])
             more.setAccessibilityLabel(caption)
@@ -125,9 +135,10 @@ package final class ThreadCardRowFace: NSView {
         editor?.frame = CGRect(
             x: field.minX - editorInsets.left, y: field.minY - (isFlipped ? editorInsets.top : editorInsets.bottom),
             width: field.width + editorInsets.left + editorInsets.right, height: field.height + editorInsets.top + editorInsets.bottom)
-        let heading = ActivityCardGeometry.threadHeading(in: bounds, flipped: isFlipped)
+        let heading = ActivityCardGeometry.threadHeading(in: bounds, flipped: isFlipped, glyph: !glyph.isHidden)
         title.frame = heading.title
         people.frame = heading.people
+        glyph.frame = heading.glyph
     }
 
     /// The reply field's frame in a reply row of `bounds`: `inset` from each side, `topGap` under the row's top and

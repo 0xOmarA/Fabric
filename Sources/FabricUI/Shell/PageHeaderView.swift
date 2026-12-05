@@ -1,0 +1,75 @@
+package import AppKit
+
+/// The header of a page shown in the conversation card's place, as Slack's view header draws one with a title alone (its
+/// Threads view, the reference Slack, 2026-12-05): 49 pt on the card's background, the title in the conversation header's
+/// 18 pt Black and Slack's body ink (`bodyText`), its words 18 pt in and its baseline 31.5 pt down, over the 1 pt
+/// `paneDivider` line along the bottom, which Slack draws as an inset shadow inside the 49 pt. VoiceOver reads the title
+/// as the page's heading.
+package final class PageHeaderView: NSView {
+    /// The header's height, its bottom line included.
+    package static let height = PageHeaderMetrics.height
+    /// The title's words from the leading edge: the conversation header's.
+    package static let titleInset = FabricMetric[.headerLeading]
+    /// The space a label leaves before its words, which its frame stands back by.
+    private static let labelPadding = FabricMetric[.space2]
+
+    /// The page's title.
+    package let title: NSTextField
+
+    /// A header titled `title`.
+    package init(title: String) {
+        self.title = NSTextField(labelWithString: title)
+        super.init(frame: .zero)
+        self.title.font = FabricFont.font(.headerTitle)
+        self.title.textColor = FabricColor.color(.bodyText)
+        self.title.lineBreakMode = .byTruncatingTail
+        self.title.setAccessibilityRole(.staticText)
+        self.title.setAccessibilityLabel(title)
+        addSubview(self.title)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(title)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates, as Slack states its places.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// The fill and the bottom line, in the current appearance.
+    override package func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.cardBackground).setFill()
+        bounds.fill()
+        FabricColor.color(.paneDivider).setFill()
+        bottomLine.fill(using: .sourceOver)
+    }
+
+    /// The 1 pt line along the bottom, inside the header (tests read it back).
+    package var bottomLine: NSRect {
+        let thickness = PageHeaderMetrics.lineThickness
+        return NSRect(x: 0, y: bounds.height - thickness, width: bounds.width, height: thickness)
+    }
+
+    /// The title, one line tall at its font, its words at the inset, on the band's middle at the whole point above it
+    /// (Slack's 22.5 pt line stands 13.3 pt down), mirrored in a right-to-left language.
+    override package func layout() {
+        super.layout()
+        let height = ceil(title.intrinsicContentSize.height)
+        let start = Self.titleInset - Self.labelPadding
+        let width = max(bounds.width - 2 * start, 0)
+        let x = userInterfaceLayoutDirection == .rightToLeft ? bounds.width - start - width : start
+        title.alignment = userInterfaceLayoutDirection == .rightToLeft ? .right : .natural
+        title.frame = NSRect(x: x, y: ((bounds.height - height) / 2).rounded(.down), width: width, height: height)
+    }
+
+    /// Redraws the fill and the line in the new appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}

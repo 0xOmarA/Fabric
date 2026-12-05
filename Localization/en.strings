@@ -2611,6 +2611,15 @@
 /* The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you"). */
 "threadsTabPeopleYou" = "you";
 
+/* A Threads card's people line when the account alone took part in the thread, as Slack's Threads view says it. */
+"threadsTabPeopleJustYou" = "Just you";
+
+/* The title of the Threads page the Home list's Threads link opens: the threads the person took part in, in every room; as Slack's Threads view's header. */
+"threadsPageTitle" = "Threads";
+
+/* The Threads page's inline weather line when its stored threads cannot be read. */
+"threadsPageReadFailed" = "Fabric couldn’t read your threads.";
+
 /* The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others"). */
 /* @args count:int */
 "threadsTabPeopleOthers" = "%1$d others";
