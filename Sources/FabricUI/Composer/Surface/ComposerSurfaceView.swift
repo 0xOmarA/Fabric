@@ -179,7 +179,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The poll editor's band (C44), while the composer is the poll editor.
     package let pollRow = ComposerPollEditorRow()
     /// The formatting row.
-    package private(set) lazy var formattingRow = ComposerFormattingRow(target: self, action: #selector(formatCell(_:)))
+    package private(set) lazy var formattingRow = ComposerFormattingRow(
+        target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)))
     /// The chip band.
     private let chipScroll = ComposerAttachmentBand()
     /// The chips' document view.
@@ -728,7 +729,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         guard formattingShown, let view = composer?.textView else {
             return
         }
-        formattingRow.show(active: view.formatsCoveringSelection(), focused: textFocused)
+        formattingRow.show(active: view.formatsCoveringSelection(), focused: textFocused, paragraph: view.paragraphStyleCoveringSelection())
     }
 
     /// Commands start a message, so the action is available while the editor is empty.
@@ -1348,6 +1349,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         composer?.window?.makeFirstResponder(view)
         view.applyFormat(formattingRow.formats[sender.tag], sender: sender)
+        refreshFormatting()
+    }
+
+    /// A Paragraph menu item gives the selected paragraphs its style.
+    @objc private func paragraphStyleChosen(_ sender: NSMenuItem) {
+        guard let view = composer?.textView, let style = ComposerParagraphStyle(rawValue: sender.tag) else {
+            return
+        }
+        composer?.window?.makeFirstResponder(view)
+        view.setParagraphStyle(style)
         refreshFormatting()
     }
 

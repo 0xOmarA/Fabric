@@ -107,6 +107,12 @@ nonisolated package enum ComposerLayout {
     package static let rule = ComposerToolbarMetrics.rule
     /// The space either side of a rule in the formatting bar.
     package static let formattingRuleGap: CGFloat = ComposerToolbarMetrics.formattingRuleGap
+    /// The Paragraph menu's cell's width: Slack's 44 pt button.
+    package static let paragraphCell: CGFloat = ComposerToolbarMetrics.paragraphCell
+    /// The Paragraph menu's card width, Slack's 248 pt.
+    package static let paragraphMenuWidth: CGFloat = ComposerToolbarMetrics.paragraphMenuWidth
+    /// How far the Paragraph menu's card starts before its cell's leading edge.
+    package static let paragraphMenuLead: CGFloat = ComposerToolbarMetrics.paragraphMenuLead
     /// Send: Slack's send half of its split button.
     package static let sendSize = ComposerToolbarMetrics.sendSize
     /// Send's trailing edge from the box's trailing edge.

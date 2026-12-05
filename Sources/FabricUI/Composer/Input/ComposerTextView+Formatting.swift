@@ -110,6 +110,37 @@ extension ComposerTextView {
         return formats
     }
 
+    /// The Paragraph menu's style of the selection: a heading's size where every selected paragraph is a heading of that
+    /// level, else Paragraph.
+    package func paragraphStyleCoveringSelection() -> ComposerParagraphStyle {
+        let levels = paragraphs(in: selectedRange()).map { paragraph -> HeadingLevel? in
+            if case .heading(let level) = paragraphBlock(at: paragraph.location) { level } else { nil }
+        }
+        guard let first = levels.first, let level = first, levels.allSatisfy({ $0 == level }) else {
+            return .paragraph
+        }
+        return ComposerParagraphStyle(heading: level)
+    }
+
+    /// Gives the selected paragraphs `style` as one undoable edit: a heading of its size in place of each paragraph's
+    /// block, or, for Paragraph, plain text in place of a heading, a list item, quote or code line staying as it is.
+    package func setParagraphStyle(_ style: ComposerParagraphStyle) {
+        guard isEditable, !hasMarkedText() else { return }
+        let range = selectedRange()
+        let selected = paragraphs(in: range)
+        asUserEdit {
+            for paragraph in selected {
+                if let level = style.heading {
+                    setBlock(ComposerParagraph(.heading(level)), ofParagraphAt: paragraph.location)
+                } else if case .heading = paragraphBlock(at: paragraph.location) {
+                    setBlock(nil, ofParagraphAt: paragraph.location)
+                }
+            }
+            setSelectedRange(range)
+            syncTrailingTypingAttributes()
+        }
+    }
+
     /// Puts a link to `url` showing `text` (the address when `text` is empty) in place of `range`, as one undoable edit,
     /// and leaves the caret after it, typing on unlinked. When `text` is what `range` already shows, its formatting is
     /// kept and the link added to it; other words replace it in the range's formatting.

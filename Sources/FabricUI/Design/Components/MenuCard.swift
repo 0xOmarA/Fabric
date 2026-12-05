@@ -81,6 +81,9 @@ package final class MenuCard {
         /// Beside `anchor`'s trailing edge, its top at the anchor's top, or its bottom at the anchor's bottom where it
         /// does not fit below (the rail's + and its own avatar, whose menus Slack opens beside the rail).
         case besideTrailing
+        /// Over `anchor`, its bottom 4 pt above the anchor's top and its leading edge this far before the anchor's, or
+        /// under it where it does not fit above, as Slack opens its message box's Paragraph menu.
+        case aboveLeading(CGFloat)
         /// With its top-leading corner at this point of the window (a secondary click).
         case at(NSPoint)
         /// Clear of the hover bar whose frame in the window is this rectangle, as Slack opens a message's menu from its
@@ -106,9 +109,9 @@ package final class MenuCard {
     /// The window's closing, which closes the card: nothing it was opened on is shown any more.
     private var windowClosing: NotificationObservation?
 
-    /// A card of `menu` in `window`.
-    private init(menu: NSMenu, window: NSWindow, onClose: @escaping (CloseReason) -> Void) {
-        view = MenuCardView(menu: menu)
+    /// A card of `menu` in `window`, at least `least` wide.
+    private init(menu: NSMenu, window: NSWindow, least: CGFloat, onClose: @escaping (CloseReason) -> Void) {
+        view = MenuCardView(menu: menu, least: least)
         self.window = window
         self.onClose = onClose
     }
@@ -118,11 +121,13 @@ package final class MenuCard {
         window.flatMap { shown[ObjectIdentifier($0)] }
     }
 
-    /// Shows `menu` as a card from `anchor` (DESIGN C65); `onClose` hears it close. Nil when the anchor has no window or
-    /// the menu has no item to show.
+    /// Shows `menu` as a card from `anchor` (DESIGN C65), at least `least` wide (Slack's 300 pt, or a narrower card of
+    /// its own, as its Paragraph menu's 248); `onClose` hears it close. Nil when the anchor has no window or the menu has
+    /// no item to show.
     @discardableResult
     package static func show(
-        _ menu: NSMenu, from anchor: NSView, placement: Placement = .belowTrailing, onClose: @escaping (CloseReason) -> Void = { _ in }
+        _ menu: NSMenu, from anchor: NSView, placement: Placement = .belowTrailing, least: CGFloat = MenuCard.width,
+        onClose: @escaping (CloseReason) -> Void = { _ in }
     ) -> MenuCard? {
         guard let window = FormKit.window(of: anchor), let content = window.contentView, !MenuCardLayout.rows(of: menu).isEmpty else {
             return nil
@@ -132,7 +137,7 @@ package final class MenuCard {
             return nil
         }
         showing(in: window)?.close(.cancelled)
-        let card = MenuCard(menu: menu, window: window, onClose: onClose)
+        let card = MenuCard(menu: menu, window: window, least: least, onClose: onClose)
         card.view.owner = card
         content.addSubview(card.view, positioned: .above, relativeTo: nil)
         card.content = content
@@ -241,6 +246,10 @@ package final class MenuCard {
         case .besideTrailing:
             let y = MenuCardViewport.openingY(downFrom: anchorTop, upTo: anchorBottom, height: size.height, in: bounds, flipped: flipped)
             origin = NSPoint(x: anchorFrame.maxX + 4, y: y)
+        case .aboveLeading(let lead):
+            let y = MenuCardViewport.openingY(
+                upTo: lower(anchorTop, -4), downFrom: lower(anchorBottom, 4), height: size.height, in: bounds, flipped: flipped)
+            origin = NSPoint(x: anchorFrame.minX - lead, y: y)
         case .belowBar(let barInWindow):
             let bar = content.convert(barInWindow, from: nil)
             let barTop = flipped ? bar.minY : bar.maxY

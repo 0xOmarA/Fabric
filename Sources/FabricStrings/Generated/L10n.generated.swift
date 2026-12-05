@@ -3037,6 +3037,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The formatting row's Code Block cell.
     case composerFormatCodeBlock
 
+    /// Tooltip and accessibility label of the formatting row's pilcrow cell, which opens the paragraph style menu (Paragraph and the three headings), as Slack names its button.
+    case composerParagraphMenu
+
+    /// The paragraph style menu's first item: the paragraph becomes plain text, not a heading.
+    case composerParagraphStyleParagraph
+
+    /// The paragraph style menu's item that makes the paragraph the largest heading (h1), Slack's wording.
+    case composerParagraphStyleBigHeading
+
+    /// The paragraph style menu's item that makes the paragraph the middle heading (h2), Slack's wording.
+    case composerParagraphStyleMediumHeading
+
+    /// The paragraph style menu's item that makes the paragraph the smallest heading (h3), Slack's wording.
+    case composerParagraphStyleSmallHeading
+
     /// Title of the prompt shown when the user sends an unknown slash command; the argument is the command name.
     case composerUnknownCommandTitle
 
@@ -13128,6 +13143,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerFormatCodeBlock:
             return L10nTemplate(segments: [
                 .literal("Code Block"),
+            ])
+        case .composerParagraphMenu:
+            return L10nTemplate(segments: [
+                .literal("Paragraph"),
+            ])
+        case .composerParagraphStyleParagraph:
+            return L10nTemplate(segments: [
+                .literal("Paragraph"),
+            ])
+        case .composerParagraphStyleBigHeading:
+            return L10nTemplate(segments: [
+                .literal("Big heading"),
+            ])
+        case .composerParagraphStyleMediumHeading:
+            return L10nTemplate(segments: [
+                .literal("Medium heading"),
+            ])
+        case .composerParagraphStyleSmallHeading:
+            return L10nTemplate(segments: [
+                .literal("Small heading"),
             ])
         case .composerUnknownCommandTitle:
             return L10nTemplate(segments: [
@@ -30348,6 +30383,46 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerFormatCodeBlock(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerFormatCodeBlock, arguments: [])
+    }
+
+    /// Tooltip and accessibility label of the formatting row's pilcrow cell, which opens the paragraph style menu (Paragraph and the three headings), as Slack names its button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerParagraphMenu(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerParagraphMenu, arguments: [])
+    }
+
+    /// The paragraph style menu's first item: the paragraph becomes plain text, not a heading.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerParagraphStyleParagraph(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerParagraphStyleParagraph, arguments: [])
+    }
+
+    /// The paragraph style menu's item that makes the paragraph the largest heading (h1), Slack's wording.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerParagraphStyleBigHeading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerParagraphStyleBigHeading, arguments: [])
+    }
+
+    /// The paragraph style menu's item that makes the paragraph the middle heading (h2), Slack's wording.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerParagraphStyleMediumHeading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerParagraphStyleMediumHeading, arguments: [])
+    }
+
+    /// The paragraph style menu's item that makes the paragraph the smallest heading (h3), Slack's wording.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerParagraphStyleSmallHeading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerParagraphStyleSmallHeading, arguments: [])
     }
 
     /// Title of the prompt shown when the user sends an unknown slash command; the argument is the command name.

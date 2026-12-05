@@ -188,14 +188,16 @@ struct ComposerSlackLookTests {
         [16, 8, 0].allSatisfy { abs(((lhs >> $0) & 0xFF) - ((rhs >> $0) & 0xFF)) <= 3 }
     }
 
-    /// In the thread card's box (316 pt) the bar shows Bold to Bulleted List, then a rule and a More cell, as Slack's thread
-    /// box reads `B I U S | link ol ul | ⋯` (`composer/017`, the 2026 gallery's thread); the More menu holds Quote, Inline
-    /// Code and Code Block with the glyphs their cells draw, and its items do what their cells do. A wide box shows every
-    /// cell and neither the More cell nor its rule.
+    /// In the thread card's box (368 pt) the bar shows Bold to Bulleted List with Paragraph, then a rule and a More cell, as
+    /// Slack's thread box reads `B I U S ¶ | link ol ul | ⋯` (the reference Slack, 2026-12-05); the More menu holds Quote,
+    /// Inline Code and Code Block with the glyphs their cells draw, and its items do what their cells do. A wide box shows
+    /// every cell and neither the More cell nor its rule.
     @Test func formattingBarGivesWayToMoreInANarrowBox() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
-        let narrow = ComposerSurfaceTests.surface(fixture, width: 356)
+        let narrow = ComposerSurfaceTests.surface(fixture, width: 400)
+        narrow.sideInset = ThreadCardTokens.composerInset
+        ComposerSurfaceTests.lay(narrow)
         let wide = ComposerSurfaceTests.surface(ComposerControllerFixture())
         fixture.type("word")
         fixture.controller.textView.setSelectedRange(NSRange(location: 0, length: 4))
@@ -208,10 +210,10 @@ struct ComposerSlackLookTests {
         menu.performActionForItem(at: 0)
 
         // Assert
-        #expect(bar.shownCount == 7)
+        #expect(bar.bounds.width == 368 && bar.shownCount == 7 && bar.paragraphShown && bar.paragraph?.isHidden == false)
         #expect(bar.cells.map(\.isHidden) == Array(repeating: false, count: 7) + Array(repeating: true, count: 3))
-        #expect(!bar.moreRule.isHidden && bar.moreRule.frame.minX == 234 + 6 && bar.moreRule.frame.size == CGSize(width: 1, height: 20))
-        #expect(!bar.more.isHidden && bar.more.frame.minX == 247 && bar.more.frame.maxX <= 316 - 8)
+        #expect(!bar.moreRule.isHidden && bar.moreRule.frame.minX == 282 + 6 && bar.moreRule.frame.size == CGSize(width: 1, height: 20))
+        #expect(!bar.more.isHidden && bar.more.frame.minX == 295 && bar.more.frame.maxX <= 368 - 8)
         #expect(menu.items.map(\.title) == [ComposerFormat.quote, .inlineCode, .codeBlock].map(\.label))
         let side = CGSize(width: 16, height: 16)
         #expect(images[0] == side && images[2] == side && images[1] != side, "\(images)")

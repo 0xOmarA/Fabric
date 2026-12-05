@@ -68,7 +68,8 @@ package final class InlineEditorView: ComposerFlippedView {
     private let heading = FormKit.label("Editing message", font: FabricFont.font(.senderName), ink: .nameText)
     private static let headingHeight = FabricMetric[.space24]
     /// The formatting bar along the box's top: the message box's own bar, its band and its cells.
-    package private(set) lazy var formattingRow = ComposerFormattingRow(target: self, action: #selector(formatCell(_:)))
+    package private(set) lazy var formattingRow = ComposerFormattingRow(
+        target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)))
     /// Aa: shows or hides the formatting bar, as the conversation's Aa does; underlined while the bar shows.
     package let formattingButton = IconButton(
         symbol: SymbolUse(.textformat, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerFormatting(),
@@ -270,7 +271,8 @@ package final class InlineEditorView: ComposerFlippedView {
         formattingButton.toolTip = formatting.shown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
         formattingButton.setVoiceOverLabel(formattingButton.toolTip)
         if formatting.shown {
-            formattingRow.show(active: composer.textView.formatsCoveringSelection(), focused: textFocused)
+            formattingRow.show(
+                active: composer.textView.formatsCoveringSelection(), focused: textFocused, paragraph: composer.textView.paragraphStyleCoveringSelection())
         }
         saveButton.isEnabled = !composer.textView.string.isEmpty
         saveButton.needsDisplay = true
@@ -302,6 +304,16 @@ package final class InlineEditorView: ComposerFlippedView {
         }
         composer.window?.makeFirstResponder(composer.textView)
         composer.textView.applyFormat(formattingRow.formats[sender.tag], sender: sender)
+        refresh()
+    }
+
+    /// A Paragraph menu item gives the selected paragraphs its style.
+    @objc private func paragraphStyleChosen(_ sender: NSMenuItem) {
+        guard let style = ComposerParagraphStyle(rawValue: sender.tag) else {
+            return
+        }
+        composer.window?.makeFirstResponder(composer.textView)
+        composer.textView.setParagraphStyle(style)
         refresh()
     }
 

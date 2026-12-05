@@ -120,6 +120,30 @@ struct MenuCardViewportGalleryTests {
         #expect(tall == MenuCardViewport.margin)
     }
 
+    /// A card that opens up first, as the message box's Paragraph menu does, ends at its control's top where it fits
+    /// above and opens down from the control's bottom where it does not, in flipped and unflipped hosts alike: a 136 pt
+    /// card over a control 380 pt below the host's top starts at 244, and one over a control 40 pt below it starts under
+    /// the control, at 68.
+    @Test(arguments: [true, false])
+    func anUpFirstCardOpensUpOrFallsBelow(flipped: Bool) {
+        // Arrange
+        let host = CGRect(x: 0, y: 0, width: 620, height: 432)
+        let edges = { (fromTop: CGFloat) -> (top: CGFloat, bottom: CGFloat) in
+            flipped ? (fromTop, fromTop + 28) : (host.maxY - fromTop, host.maxY - fromTop - 28)
+        }
+        let topOf = { (y: CGFloat, height: CGFloat) -> CGFloat in flipped ? y - host.minY : host.maxY - y - height }
+
+        // Act
+        let low = edges(380)
+        let high = edges(40)
+        let up = topOf(MenuCardViewport.openingY(upTo: low.top, downFrom: low.bottom, height: 136, in: host, flipped: flipped), 136)
+        let down = topOf(MenuCardViewport.openingY(upTo: high.top, downFrom: high.bottom, height: 136, in: host, flipped: flipped), 136)
+
+        // Assert
+        #expect(up == 244)
+        #expect(down == 68)
+    }
+
     /// A card that cannot show all its rows ends its visible list between two rows, and its knob runs from the top of
     /// the list to the bottom as it scrolls; a card that fits keeps its own height and has no knob; scrolled to its end,
     /// a list whose overflow falls inside a row stops at that row's top, so the top edge falls between rows too. With a

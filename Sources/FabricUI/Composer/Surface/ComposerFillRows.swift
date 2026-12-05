@@ -71,11 +71,13 @@ package final class ComposerReplyRow: ComposerBandView {
 
 /// The formatting bar (DESIGN.md 3.11.8, Slack's toolbar: `composer/016`, `composer/018`, the owner's
 /// `02-dm-composer-dark`): Slack's band across the top of the box with the Format menu's items as 28 pt cells 4 pt apart,
-/// grouped as Slack groups them by `composerRule` rules 1 x 20 pt: Bold, Italic, Underline, Strikethrough | Add Link,
-/// Numbered List, Bulleted List | Quote, Inline Code, Code Block. While the field has the keyboard focus the glyphs are
-/// `composerFormatGlyph` and a format covering the selection shows its cell pressed in `composerText`; without the
-/// focus every glyph greys to `composerFormatQuietGlyph`, as Slack dims its bar, and the rules stay as they are. Cells that don't fit the box's width go into
-/// a "More Formatting" menu at the bar's end. The edit box (C61, `message-actions/033`) shows the same bar along its top.
+/// grouped as Slack groups them by `composerRule` rules 1 x 20 pt: Bold, Italic, Underline, Strikethrough, Paragraph |
+/// Add Link, Numbered List, Bulleted List | Quote, Inline Code, Code Block. Paragraph is Slack's 44 pt pilcrow and
+/// chevron, whose menu (`paragraphMenu()`) gives the selected paragraphs a heading or makes them plain. While the field
+/// has the keyboard focus the glyphs are `composerFormatGlyph` and a format covering the selection shows its cell pressed
+/// in `composerText`; without the focus every glyph greys to `composerFormatQuietGlyph`, as Slack dims its bar, and the
+/// rules stay as they are. Cells that don't fit the box's width go into a "More Formatting" menu at the bar's end,
+/// Paragraph as a submenu. The edit box (C61, `message-actions/033`) shows the same bar along its top.
 package final class ComposerFormattingRow: ComposerBandView {
     /// How a row draws and orders its cells.
     package struct Style: Sendable {
@@ -97,13 +99,18 @@ package final class ComposerFormattingRow: ComposerBandView {
         package let pressed: ColourRole
         /// The glyphs' size as a share of the message box's bar's.
         package let glyphScale: CGFloat
+        /// Where the Paragraph cell stands: before the format at this index of `formats`; nil for a row without it.
+        package let paragraphAt: Int?
 
         /// The message box's bar.
         package static let bar = Style(
             formats: ComposerFormattingRow.items, groupStarts: ComposerFormattingRow.groupStarts, leading: ComposerLayout.formattingLeading,
             cell: CGSize(width: ComposerLayout.cell, height: ComposerLayout.cell), gap: ComposerLayout.cellGap, ruleGap: ComposerLayout.formattingRuleGap,
-            band: .composerBand, pressed: .glassFill, glyphScale: 1)
+            band: .composerBand, pressed: .glassFill, glyphScale: 1, paragraphAt: ComposerFormattingRow.paragraphAt)
     }
+
+    /// Where the message box's bar's Paragraph cell stands among its formats: after Strikethrough, before the rule.
+    package static let paragraphAt = 4
 
     /// The row's style.
     package let style: Style
@@ -120,10 +127,18 @@ package final class ComposerFormattingRow: ComposerBandView {
     package let moreRule = ComposerFillView(fill: .composerRule, radius: 0)
     /// The cell holding the items that don't fit.
     package let more: IconButton
+    /// The Paragraph cell, which opens `paragraphMenu()`; nil where the style has none.
+    package let paragraph: IconButton?
+    /// The paragraph style of the selection, which the Paragraph menu shows chosen.
+    package private(set) var paragraphStyle = ComposerParagraphStyle.paragraph
+    /// Whether the Paragraph cell shows in the row, not in the "More Formatting" menu.
+    package private(set) var paragraphShown = false
     /// The cells' action and target, which the overflow menu's items share.
     private weak var target: AnyObject?
     /// The cells' action.
     private let action: Selector
+    /// The Paragraph menu items' action, sent to `target` with the chosen style's raw value as the item's tag.
+    private let paragraphAction: Selector?
     /// Where each group starts in the message box's bar.
     package static let groupStarts: Set<Int> = [4, 7]
 
@@ -136,16 +151,30 @@ package final class ComposerFormattingRow: ComposerBandView {
     }
 
 
-    /// A row in `style` whose cells send their actions to `target`.
-    package init(target: AnyObject?, action: Selector, style: Style = .bar) {
+    /// A row in `style` whose cells send their actions to `target`, and whose Paragraph menu's items send
+    /// `paragraphAction`.
+    package init(target: AnyObject?, action: Selector, paragraphAction: Selector? = nil, style: Style = .bar) {
         self.target = target
         self.action = action
+        self.paragraphAction = paragraphAction
         self.style = style
         shownCount = style.formats.count
         more = IconButton(symbol: SymbolUse(.ellipsis, (15 * style.glyphScale).rounded()), tint: .composerFormatGlyph, label: L10n.composerMoreFormatting(), shape: .composer)
+        paragraph = style.paragraphAt.map { _ in
+            IconButton(image: ComposerParagraphSymbols.image(.cell), tint: .composerFormatGlyph, label: L10n.composerParagraphMenu(), shape: .composer)
+        }
         super.init(ruled: false)
         fill = style.band
+        if let paragraph {
+            paragraph.pressedFill = style.pressed
+            paragraph.target = self
+            paragraph.action = #selector(openParagraphMenu(_:))
+        }
         for (index, item) in style.formats.enumerated() {
+            // The Paragraph cell joins the views where it stands, so VoiceOver reaches it after Strikethrough.
+            if index == style.paragraphAt, let paragraph {
+                addSubview(paragraph)
+            }
             if style.groupStarts.contains(index) {
                 let line = ComposerFillView(fill: .composerRule, radius: 0)
                 separators.append(line)
@@ -167,6 +196,9 @@ package final class ComposerFormattingRow: ComposerBandView {
             cell.action = action
             cells.append(cell)
             addSubview(cell)
+        }
+        if let paragraph, let at = style.paragraphAt, at >= style.formats.count {
+            addSubview(paragraph)
         }
         more.target = self
         more.action = #selector(openMore(_:))
@@ -190,10 +222,12 @@ package final class ComposerFormattingRow: ComposerBandView {
         nil
     }
 
-    /// Shows `active` pressed, and quieter ink while the text field is unfocused.
-    package func show(active: Set<ComposerFormat>, focused: Bool) {
+    /// Shows `active` pressed, `paragraph` chosen in the Paragraph menu, and quieter ink while the text field is
+    /// unfocused.
+    package func show(active: Set<ComposerFormat>, focused: Bool, paragraph: ComposerParagraphStyle = .paragraph) {
         self.active = active
         self.focused = focused
+        paragraphStyle = paragraph
         for (index, cell) in cells.enumerated() {
             let on = active.contains(style.formats[index])
             cell.isOn = on
@@ -201,23 +235,66 @@ package final class ComposerFormattingRow: ComposerBandView {
             cell.setVoiceOverValue(on ? "on" : "off")
         }
         more.tint = focused ? .composerFormatGlyph : .composerFormatQuietGlyph
+        self.paragraph?.tint = focused ? .composerFormatGlyph : .composerFormatQuietGlyph
+        self.paragraph?.setVoiceOverValue(paragraph.title)
     }
 
-    /// The cells shown in the row; the rest wait in the "More Formatting" menu.
+    /// The format cells shown in the row; the rest wait in the "More Formatting" menu.
     package private(set) var shownCount: Int
 
-    /// The shared strip lays out native formatting actions, separators and the overflow menu.
+    /// The shared strip lays out native formatting actions, the Paragraph cell among them, separators and the overflow
+    /// menu.
     override package func layout() {
         super.layout()
-        shownCount = ComposerActionStrip.placeFormatting(
-            in: bounds, buttons: cells, separators: separators, more: more, moreRule: moreRule, groups: style.groupStarts,
+        var strip: [NSButton] = cells
+        var groups = style.groupStarts
+        var widths: [ObjectIdentifier: CGFloat] = [:]
+        let at = paragraph == nil ? nil : style.paragraphAt.map { min($0, cells.count) }
+        if let paragraph, let at {
+            strip.insert(paragraph, at: at)
+            groups = Set(style.groupStarts.map { $0 >= at ? $0 + 1 : $0 })
+            widths[ObjectIdentifier(paragraph)] = (ComposerLayout.paragraphCell * style.glyphScale).rounded()
+        }
+        let shown = ComposerActionStrip.placeFormatting(
+            in: bounds, buttons: strip, separators: separators, more: more, moreRule: moreRule, groups: groups,
             leading: style.leading, cell: style.cell, gap: style.gap, ruleGap: style.ruleGap, band: style.band != nil,
-            direction: userInterfaceLayoutDirection)
+            direction: userInterfaceLayoutDirection, widths: widths)
+        paragraphShown = at.map { shown > $0 } ?? false
+        shownCount = shown - (paragraphShown ? 1 : 0)
     }
 
-    /// The menu of the items that don't fit, each doing what its cell does and showing the glyph its cell draws.
+    /// The Paragraph menu, as Slack's: Paragraph, Big heading, Medium heading and Small heading, each with its glyph,
+    /// the selection's style chosen; each item sends the row's paragraph action with its style's raw value as its tag.
+    package func paragraphMenu() -> NSMenu {
+        let menu = NSMenu()
+        for style in ComposerParagraphStyle.allCases {
+            let item = NSMenuItem(title: style.title, action: paragraphAction, keyEquivalent: "")
+            item.target = target
+            item.tag = style.rawValue
+            item.image = style.glyph
+            item.identifier = MenuCard.option
+            item.state = style == paragraphStyle ? .on : .off
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    /// Opens the Paragraph menu over its cell, as Slack opens it over its button.
+    @objc func openParagraphMenu(_ sender: Any?) {
+        guard let paragraph else { return }
+        MenuCard.show(paragraphMenu(), from: paragraph, placement: .aboveLeading(ComposerLayout.paragraphMenuLead), least: ComposerLayout.paragraphMenuWidth)
+    }
+
+    /// The menu of the items that don't fit, each doing what its cell does and showing the glyph its cell draws; a
+    /// Paragraph cell that doesn't fit comes first, its menu a submenu.
     package func moreMenu() -> NSMenu {
         let menu = NSMenu()
+        if paragraph != nil, !paragraphShown {
+            let item = NSMenuItem(title: L10n.composerParagraphMenu(), action: nil, keyEquivalent: "")
+            item.image = ComposerParagraphSymbols.image(.paragraph)
+            item.submenu = paragraphMenu()
+            menu.addItem(item)
+        }
         for index in shownCount..<cells.count {
             let format = style.formats[index]
             let item = NSMenuItem(title: format.label, action: action, keyEquivalent: "")

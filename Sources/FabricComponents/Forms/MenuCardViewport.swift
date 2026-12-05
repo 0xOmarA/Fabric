@@ -101,6 +101,16 @@ nonisolated package struct MenuCardViewport {
         return flipped ? host.minY + kept : host.maxY - kept - height
     }
 
+    /// The y of a card `height` tall in `host` that opens up first: its bottom edge at `bottom` when it fits above, else
+    /// as `openingY(downFrom:upTo:height:in:flipped:)` places it, down from `top` when it fits below.
+    package static func openingY(upTo bottom: CGFloat, downFrom top: CGFloat, height: CGFloat, in host: CGRect, flipped: Bool) -> CGFloat {
+        let above = (flipped ? bottom - host.minY : host.maxY - bottom) - height
+        if above >= margin, above + height <= host.height - margin {
+            return flipped ? host.minY + above : host.maxY - above - height
+        }
+        return openingY(downFrom: top, upTo: bottom, height: height, in: host, flipped: flipped)
+    }
+
     /// The height a card whose rows do not all fit in `limit` takes: the list's visible part ends between two rows
     /// where that keeps at least half of it, so no row shows only in part at the scrolling edge. `rowBottoms` are the
     /// list rows' bottoms in the unscrolled card, `pinnedHeight` the room a pinned last action keeps at the foot.

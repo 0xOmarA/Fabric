@@ -20,6 +20,12 @@ nonisolated package enum ComposerToolbarMetrics {
     package static let addGap: CGFloat = 2
     /// A rule between groups in the formatting bar.
     package static let rule = CGSize(width: 1, height: 20)
+    /// The Paragraph menu's cell's width: Slack's 44 pt button, its pilcrow and chevron (the reference Slack, 2026-12-05).
+    package static let paragraphCell: CGFloat = 44
+    /// The Paragraph menu's card width, Slack's 248 pt.
+    package static let paragraphMenuWidth: CGFloat = 248
+    /// How far the Paragraph menu's card starts before its cell's leading edge, as Slack's does.
+    package static let paragraphMenuLead: CGFloat = 12
     /// The composer uses a 32 pt wide Send action.
     package static let sendSize = CGSize(width: 32, height: 28)
     /// The visible Send plate's corner radius.

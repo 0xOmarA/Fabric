@@ -3203,6 +3203,21 @@
 /* The formatting row's Code Block cell. */
 "composerFormatCodeBlock" = "Code Block";
 
+/* Tooltip and accessibility label of the formatting row's pilcrow cell, which opens the paragraph style menu (Paragraph and the three headings), as Slack names its button. */
+"composerParagraphMenu" = "Paragraph";
+
+/* The paragraph style menu's first item: the paragraph becomes plain text, not a heading. */
+"composerParagraphStyleParagraph" = "Paragraph";
+
+/* The paragraph style menu's item that makes the paragraph the largest heading (h1), Slack's wording. */
+"composerParagraphStyleBigHeading" = "Big heading";
+
+/* The paragraph style menu's item that makes the paragraph the middle heading (h2), Slack's wording. */
+"composerParagraphStyleMediumHeading" = "Medium heading";
+
+/* The paragraph style menu's item that makes the paragraph the smallest heading (h3), Slack's wording. */
+"composerParagraphStyleSmallHeading" = "Small heading";
+
 /* Title of the prompt shown when the user sends an unknown slash command; the argument is the command name. */
 /* @args command:text */
 "composerUnknownCommandTitle" = "“/%1$@” isn't a command. Send it as text?";
