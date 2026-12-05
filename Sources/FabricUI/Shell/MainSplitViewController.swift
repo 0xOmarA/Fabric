@@ -90,8 +90,9 @@ package final class MainSplitViewController: NSSplitViewController {
     package private(set) var rightCardStacked = false
     /// AppKit can synchronously report intermediate item placements while exchanging the two cards.
     private var exchangingRightCard = false
-    /// The card width last chosen by the person, before any limit imposed by today's window width.
-    package var preferredRightCardWidth = MainSplitViewController.rightCardWidth
+    /// The card width last chosen by the person, before any limit imposed by today's window width; nil keeps Slack's
+    /// share of the window (`rightCardWidth(forWindowWidth:)`).
+    package var preferredRightCardWidth: CGFloat?
     /// Saves a newly chosen card width in the window's preferences.
     package var rightCardWidthChanged: (CGFloat) -> Void = { _ in }
     /// The card's width when AppKit began dragging its divider, excluding the trailing gutter.
@@ -268,7 +269,7 @@ package final class MainSplitViewController: NSSplitViewController {
         guard rightCardFitsBesideConversation(in: splitView.bounds.width, ignoringList: hideList) else {
             return max(Self.contentMinimum, openWidth)
         }
-        return max(Self.rightCardMinimum, min(openWidth - Self.contentMinimum, preferredRightCardWidth))
+        return max(Self.rightCardMinimum, min(openWidth - Self.contentMinimum, wantedRightCardWidth))
     }
 
     /// Gives the card its preferred width, or as much of it as fits beside the conversation after a resize.
@@ -278,7 +279,7 @@ package final class MainSplitViewController: NSSplitViewController {
         }
         splitView.layoutSubtreeIfNeeded()
         let available = splitView.bounds.width - leadingWidth() - Self.contentMinimum - trailingGutter
-        let width = max(Self.rightCardMinimum, min(preferredRightCardWidth, available))
+        let width = max(Self.rightCardMinimum, min(wantedRightCardWidth, available))
         let current = rightCardItem.viewController.view.frame.width - trailingGutter
         guard abs(current - width) >= 0.5 else {
             return
@@ -297,6 +298,21 @@ package final class MainSplitViewController: NSSplitViewController {
     /// rims included.
     package static func constrainedListWidth(_ proposed: CGFloat) -> CGFloat {
         min(max(proposed, listMinimum), listMaximum)
+    }
+
+    /// The share of the width beside the rail and the gutter that Slack's thread pane takes.
+    package static let rightCardShare: CGFloat = 0.3037
+
+    /// The right card's width in a window `windowWidth` wide while the person has not dragged it: `rightCardShare` of
+    /// the width beside the tab rail and the trailing gutter, as Slack's thread pane keeps its share as the window resizes.
+    package static func rightCardWidth(forWindowWidth windowWidth: CGFloat) -> CGFloat {
+        let beside = windowWidth - FabricMetric[.railWidth] - FabricMetric[.cardGutter]
+        return max((beside * rightCardShare).rounded(), rightCardMinimum)
+    }
+
+    /// The width the card asks for: the person's, else Slack's share of the window.
+    private var wantedRightCardWidth: CGFloat {
+        preferredRightCardWidth ?? Self.rightCardWidth(forWindowWidth: windowWidth)
     }
 
     /// The share of the window beside the rail and the trailing gutter that the list pane opens at.

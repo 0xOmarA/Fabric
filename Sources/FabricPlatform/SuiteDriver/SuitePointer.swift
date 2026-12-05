@@ -38,7 +38,10 @@ package enum SuitePointer {
         pointerPoint = point
         var now: [ObjectIdentifier: (area: NSTrackingArea, view: NSView)] = [:]
         var moved: [NSTrackingArea] = []
-        for view in views(of: window) {
+        let shown = views(of: window)
+        // A background window gets no mouse events, which is when AppKit asks views for their areas.
+        for view in shown { view.updateTrackingAreas() }
+        for view in shown {
             for area in view.trackingAreas {
                 let rect = area.options.contains(.inVisibleRect) ? view.visibleRect : area.rect
                 guard view.convert(rect, to: nil).contains(point) else { continue }

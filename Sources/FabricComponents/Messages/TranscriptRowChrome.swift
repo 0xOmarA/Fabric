@@ -4,6 +4,18 @@ public import AppKit
 open class TranscriptRowChrome: NSTableRowView {
     /// The active search result's background.
     private let jumpTint = NSView()
+    /// The hover and selection fill where it is not the row's bounds (`highlightFrame`).
+    private let highlightFill = NSView()
+    /// The hover and selection fill's frame when it is not the row's bounds: a thread's root in its card reaches up
+    /// over the card's top band and stops above its replies divider, as Slack's root row does.
+    package var highlightFrame: CGRect? {
+        didSet {
+            guard highlightFrame != oldValue else { return }
+            highlightFill.frame = highlightFrame ?? .zero
+            if highlightFrame != nil { clipsToBounds = false }
+            needsDisplay = true
+        }
+    }
     /// The active search result's leading stripe.
     private let jumpBar = MessageRowMark(.navigation)
     /// The open thread's leading stripe.
@@ -21,6 +33,9 @@ open class TranscriptRowChrome: NSTableRowView {
         jumpTint.wantsLayer = true
         jumpTint.isHidden = true
         addSubview(jumpTint, positioned: .below, relativeTo: ink)
+        highlightFill.wantsLayer = true
+        highlightFill.isHidden = true
+        addSubview(highlightFill, positioned: .below, relativeTo: jumpTint)
         addSubview(threadBar)
         addSubview(jumpBar)
         addSubview(selectionBar)
@@ -51,7 +66,7 @@ open class TranscriptRowChrome: NSTableRowView {
 
     /// Whether the row presently has a hover or selection treatment.
     package var showsSelectionChrome: Bool {
-        (layer?.backgroundColor?.alpha ?? 0) > 0 || !focusRing.isHidden || !selectionBar.isHidden
+        (layer?.backgroundColor?.alpha ?? 0) > 0 || !highlightFill.isHidden || !focusRing.isHidden || !selectionBar.isHidden
     }
 
     /// Positions the adornments within the row's current bounds.
@@ -84,7 +99,10 @@ open class TranscriptRowChrome: NSTableRowView {
     /// Uses a readable row tint and two geometry cues for keyboard selection.
     package func showSelectionChrome(focused: Bool, highlighted: Bool, fill: NSColor, accent: NSColor, focus: NSColor) {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = highlighted ? fill.cgColor : NSColor.clear.cgColor
+            let own = highlightFrame == nil
+            layer?.backgroundColor = highlighted && own ? fill.cgColor : NSColor.clear.cgColor
+            highlightFill.layer?.backgroundColor = fill.cgColor
+            highlightFill.isHidden = !highlighted || own
             selectionBar.paint(accent)
             focusRing.paint(focus)
         }

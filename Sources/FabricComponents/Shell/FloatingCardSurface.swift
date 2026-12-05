@@ -40,14 +40,18 @@ package struct FloatingCardPaint {
     package let highlight: CGColor?
     /// The resolved width of the seam and highlight.
     package let lineWidth: CGFloat
+    /// How far below the card's top the seam starts: the height of a header that reaches over the card.
+    package let seamTop: CGFloat
     /// The shadows the card casts where it floats.
     package let shadows: [FloatingCardShadow]
 
     /// A complete card appearance from the active window's theme and placement.
     package init(
         fill: CGColor, radii: CornerRadii, edge: CGColor?, edgeWidth: CGFloat,
-        openLeadingEdge: Bool, openTrailingEdge: Bool = false, seam: CGColor?, highlight: CGColor?, lineWidth: CGFloat, shadows: [FloatingCardShadow]
+        openLeadingEdge: Bool, openTrailingEdge: Bool = false, seam: CGColor?, highlight: CGColor?, lineWidth: CGFloat, shadows: [FloatingCardShadow],
+        seamTop: CGFloat = 0
     ) {
+        self.seamTop = seamTop
         self.fill = fill
         self.radii = radii
         self.edge = edge
@@ -193,7 +197,8 @@ open class FloatingCardSurface: NSView {
         let line = paint.lineWidth
         seam.isHidden = paint.seam == nil
         seam.backgroundColor = paint.seam
-        seam.frame = CGRect(x: leftToRight ? 0 : bounds.width - line, y: 0, width: line, height: bounds.height)
+        let seamHeight = max(bounds.height - paint.seamTop, 0)
+        seam.frame = CGRect(x: leftToRight ? 0 : bounds.width - line, y: isFlipped ? paint.seamTop : 0, width: line, height: seamHeight)
         highlight.isHidden = paint.highlight == nil
         highlight.backgroundColor = paint.highlight
         highlight.frame = CGRect(x: 0, y: bounds.height - line, width: bounds.width, height: line)

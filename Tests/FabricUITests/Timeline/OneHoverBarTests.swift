@@ -152,7 +152,7 @@ struct OneHoverBarTests {
         for (name, cells) in main {
             #expect(cells == full, "\(name): \(cells)")
         }
-        #expect(thread == full.filter { $0 != .replyInThread })
+        #expect(thread == [.addReaction, .forward, .reply, .more])
         #expect(picture == full.filter { $0 != .forward })
         #expect(sentEcho.disabled == allButMore, "an echo's row names no event: \(sentEcho.disabled)")
     }

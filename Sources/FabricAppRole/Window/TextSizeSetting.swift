@@ -63,7 +63,7 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     /// Collapsed sidebar sections by account and scope, kept across launch.
     var sidebarCollapsedSections: [String: [String: [String]]] { get set }
     /// The last width chosen for the right card, in points and excluding the gutter.
-    var rightCardWidth: CGFloat { get set }
+    var rightCardWidth: CGFloat? { get set }
     /// The quit sheet's reasons the user chose not to be asked about again (PN 1.10.4): UI state only, it decides
     /// whether a sheet is shown, never whether anything is delivered.
     var quitSuppression: any QuitPromptSuppression { get }
@@ -339,13 +339,17 @@ package final class DefaultsWindowPreferences: WindowPreferences {
     }
 
     /// The stored card width, or the default when the preference is missing or invalid.
-    package var rightCardWidth: CGFloat {
+    package var rightCardWidth: CGFloat? {
         get {
             let width = CGFloat(defaults.double(forKey: Self.rightCardWidthKey))
-            return width.isFinite && width >= MainSplitViewController.rightCardMinimum ? width : MainSplitViewController.rightCardWidth
+            return width.isFinite && width >= MainSplitViewController.rightCardMinimum ? width : nil
         }
         set {
-            defaults.set(Double(newValue), forKey: Self.rightCardWidthKey)
+            if let newValue {
+                defaults.set(Double(newValue), forKey: Self.rightCardWidthKey)
+            } else {
+                defaults.removeObject(forKey: Self.rightCardWidthKey)
+            }
         }
     }
 }
@@ -361,7 +365,7 @@ package final class MemoryWindowPreferences: WindowPreferences {
     /// The size.
     package var textSize: TextSize
     /// The right card's preferred width.
-    package var rightCardWidth = MainSplitViewController.rightCardWidth
+    package var rightCardWidth: CGFloat?
     /// The quit sheet's silenced reasons (a test may put a store in its place).
     package var quitSuppression: any QuitPromptSuppression = MemoryQuitSuppression()
     /// The closed encryption reminders, kept as long as these preferences.

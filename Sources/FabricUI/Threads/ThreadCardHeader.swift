@@ -3,20 +3,19 @@ package import FabricComponents
 internal import FabricStrings
 package import FabricPresentation
 
-/// The thread card's header (DESIGN.md C54) as Slack's thread pane heads it: a 51 pt title row with a hard edge and no
-/// rule under it, "Thread" alone in 15 pt Black 16 pt in, as Slack pads its thread pane's header, centred where the
-/// conversation's title is, and trailing, ⋮ and close as icon buttons, close centred 26 pt from the trailing edge and ⋮ 32 pt before it,
-/// whose plate while hovered is Slack's brighter one for this header.
+/// The thread card's header (DESIGN.md C54) as Slack's thread pane heads it: a title row with no rule under it, under
+/// the conversation's header that reaches over the pane, "Thread" alone in 15 pt Black at Slack's inset, and trailing,
+/// ⋮ and close as icon buttons, whose plate while hovered is Slack's brighter one for this header.
 /// Slack names no conversation there while the thread's own shows beside it, and the card only ever shows a thread of
 /// the conversation beside it, so the room is VoiceOver's value alone; the root's time is the link back to the root in
 /// the conversation, as Slack's "Open in channel" time is.
 ///
 /// ⋮ and close act on the first click from another app, as the conversation header's buttons do.
 package final class ThreadCardHeader: ThreadPanelHeader {
-    /// The header's height: the title row, and the point under it the conversation's header gives its hairline.
-    package static let height = ConversationHeaderView.titleOnlyHeight
+    /// The header's height: the title row alone, as Slack's pane header has no rule under it.
+    package static let height = ThreadHeaderTokens.height
     /// The title row's height.
-    package static let titleRow = ConversationHeaderView.titleRow
+    package static let titleRow = ThreadHeaderTokens.height
     /// A button's side.
     package static let buttonSide = IconButtonShape.header.side
 

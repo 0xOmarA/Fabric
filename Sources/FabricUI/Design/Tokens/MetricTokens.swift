@@ -349,9 +349,9 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     /// 2.5: the thread summary: Slack's 34 pt box, its 24 pt faces 5 pt inside its edge; its hover fill fills the box,
     /// which reaches the text column's end or 600
     case repliesBar
-    /// 2.5: the band the thread card's "N replies" divider adds to its root, its count centred in it and overhanging it
-    /// 2 pt each way, as Slack's separator (`p-threads_flexpane__separator`) runs 2 pt into the first reply's padding;
-    /// its rule stops 22 pt before the row's trailing edge
+    /// 2.5: the band the thread card's "N replies" divider adds to its root, its count centred in it and overhanging it,
+    /// as Slack's separator (`p-threads_flexpane__separator`) runs into the first reply's padding; its rule stops short
+    /// of the row's trailing edge
     case threadDivider
     /// 2.5: the not-delivered glyph in the avatar gutter
     case failureGlyph
@@ -598,7 +598,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .codeCopyButton: [24]
         case .reactionPill: [24, 24, 34]
         case .repliesBar: [34, 24]
-        case .threadDivider: [12, 22]
+        case .threadDivider: [13, 22]
         case .failureGlyph: [16]
         case .dateDivider: [41, 24, 24]
         case .newLine: [1]

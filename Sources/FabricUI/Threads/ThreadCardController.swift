@@ -123,6 +123,7 @@ package final class ThreadCardController: NSViewController {
             self?.view.needsLayout = true
             self?.inlineEditRowsChanged()
         }
+        timeline.topInset = ThreadCardTokens.rowsTop
         timeline.rowHeightsChanged = { [weak self] in
             self?.view.needsLayout = true
         }
@@ -155,8 +156,8 @@ package final class ThreadCardController: NSViewController {
         onClose()
     }
 
-    /// Frames the timeline at the top, under a clear band that gives the root Slack's 20 pt above its avatar, and the
-    /// message box under it. As in Slack's thread pane, the box follows the last reply while the thread is shorter than
+    /// Frames the timeline at the top, its rows under the scroll view's top inset that gives the root Slack's padding
+    /// above its avatar, and the message box under it. As in Slack's thread pane, the box follows the last reply while the thread is shorter than
     /// the card, and rests at the card's foot once the replies fill it. The timeline is told the height its first screen
     /// may take. The root can show while this screen is prepared, so the editor first appears beneath measured replies
     /// and the placeholder occupies their part of the viewport (ES-B20).
@@ -175,7 +176,7 @@ package final class ThreadCardController: NSViewController {
         }
         guard composer != nil else {
             setReplyInteraction(false)
-            let rows = CGRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height - ThreadCardTokens.rowsTop, 0))
+            let rows = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height)
             timeline.firstScreenHeight = rows.height
             timeline.view.frame = rows
             return
@@ -183,8 +184,7 @@ package final class ThreadCardController: NSViewController {
         composerSurface.frame.size.width = bounds.width
         let height = composerSurface.accessoryHeight(cardHeight: bounds.height)
         let placement = ThreadReplyPlacement(
-            size: bounds.size, editorHeight: height, gap: ComposerLayout.listGap, rowsHeight: Self.rowsHeight(of: timeline), preparing: preparingReplies > 0,
-            top: ThreadCardTokens.rowsTop)
+            size: bounds.size, editorHeight: height, gap: ThreadCardTokens.composerGap, rowsHeight: Self.rowsHeight(of: timeline), preparing: preparingReplies > 0)
         let timelineChanged = timeline.view.frame != placement.transcript
         timeline.firstScreenHeight = placement.capacity
         setReplyInteraction(placement.showsEditor)

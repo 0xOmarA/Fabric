@@ -61,7 +61,8 @@ nonisolated package enum ComposerActionStrip {
         more.isHidden = !cut
         moreRule.isHidden = !cut || groups.isEmpty || visible == 0
         moreRule.frame = frame(x: lastEnd + ruleGap, midY: centre, size: rule, width: bounds.width, rtl: mirror)
-        more.frame = frame(x: cut ? lastEnd + overflowGap : 0, midY: centre, size: cell, width: bounds.width, rtl: mirror)
+        let moreMid = band ? ComposerToolbarMetrics.formattingCellTop + cell.height / 2 : centre
+        more.frame = frame(x: cut ? lastEnd + overflowGap : 0, midY: moreMid, size: cell, width: bounds.width, rtl: mirror)
         return visible
     }
 

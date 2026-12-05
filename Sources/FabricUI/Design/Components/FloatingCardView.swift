@@ -154,6 +154,12 @@ package final class FloatingCardView: FloatingCardSurface {
             needsLayout = true
         }
     }
+    /// How far below the card's top its leading seam starts, while a header reaches over the card.
+    package var seamTop: CGFloat = 0 {
+        didSet {
+            if seamTop != oldValue { needsLayout = true }
+        }
+    }
     /// The display-options registration.
     private var registration: DisplayOptionsRegistration?
     /// The last separation from the window's placement and appearance.
@@ -252,6 +258,6 @@ package final class FloatingCardView: FloatingCardSurface {
             edge: role.map { FabricColor.resolved($0, in: appearance).color.cgColor },
             edgeWidth: role.flatMap { $0.strokeWidth(in: appearance) } ?? 0,
             openLeadingEdge: separation == .rimAfterNeighbour || separation == .rimAfterCard, openTrailingEdge: placement.opensTrailingEdge(in: appearance),
-            seam: seam, highlight: highlight, lineWidth: ShellCardMetrics.overlayLineWidth, shadows: shadows))
+            seam: seam, highlight: highlight, lineWidth: ShellCardMetrics.overlayLineWidth, shadows: shadows, seamTop: seamTop))
     }
 }

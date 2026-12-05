@@ -35,6 +35,8 @@ nonisolated package enum RowInteractionsLayout {
     package static let dividerAbove = FabricMetric[.threadDividerAbove]
     /// The height the divider adds; its count overhangs it.
     package static let dividerHeight = FabricMetric[.threadDivider]
+    /// Between the root's hover fill and the divider band: Slack's root row ends above its separator's padding.
+    package static let rootFillGap: CGFloat = 5.5
     /// Where the divider's rule stops before the row's trailing edge.
     package static let dividerTrailing = MetricToken.threadDivider.numbers[1]
     /// The reply quote's line height (a text quote).

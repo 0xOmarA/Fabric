@@ -181,6 +181,14 @@ package final class ShellRootController: NSViewController {
         split.layoutChanged = { [weak self] in
             self?.placeCards()
         }
+        (conversation as? ConversationCardSlotsController)?.headerShownChanged = { [weak self] in
+            self?.viewIfLoaded?.needsLayout = true
+        }
+        for host in [conversationCard, rightCard] {
+            host.cardPlaced = { [weak self] in
+                self?.frameLentHeader()
+            }
+        }
     }
 
     /// Controllers are built in code only.
@@ -259,7 +267,51 @@ package final class ShellRootController: NSViewController {
         let stacked = split.rightCardStacked
         rightCard.card.placement = CardPlacement(
             layout: layout, isLeadingPane: stacked && !listShown, isTrailingPane: true, follows: stacked ? (listShown ? .listPane : .field) : .card)
+        placeConversationHeader(besideRightCard: rightShown && !stacked)
         placeSidebarDivider(shown: listShown)
+    }
+
+    /// How far Slack's thread pane runs on under the container's trailing rim.
+    private static let paneUnderRim: CGFloat = 2
+
+    /// Beside the right card, the conversation's header reaches over it as Slack's channel header and tabs reach over
+    /// its thread pane: the header is lent to the field above both cards, and the right card's content and divider start
+    /// under it. The content also starts after the divider column a card after another draws.
+    private func placeConversationHeader(besideRightCard beside: Bool) {
+        let card = rightCard.card
+        let separation = card.placement.separation(in: card.designAppearance)
+        let seam = separation == .rimAfterCard || separation == .leadingHairline ? ShellCardMetrics.overlayLineWidth : 0
+        // Slack's pane box runs on under the container's trailing rim, so what it aligns to its end sits that much nearer.
+        let under = beside ? Self.paneUnderRim : 0
+        guard let slots = conversationCard.content as? ConversationCardSlotsController, beside, slots.drawsHeader, let header = slots.headerView else {
+            (conversationCard.content as? ConversationCardSlotsController)?.lendHeader(to: nil)
+            rightCard.contentInset = CardContentInset(leading: seam, underTrailingRim: under)
+            card.seamTop = 0
+            return
+        }
+        let height = ConversationHeaderView.height
+        let rim = card.bounds.height - card.contentView.frame.maxY
+        rightCard.contentInset = CardContentInset(leading: seam, top: height, underTrailingRim: under)
+        card.seamTop = rim + height
+        slots.lendHeader(to: field, below: sidebarDivider)
+        frameLentHeader(header)
+    }
+
+    /// Frames the lent header from the conversation card's leading edge to the right card's trailing edge, inside their
+    /// rims, wherever the cards are now.
+    private func frameLentHeader(_ given: NSView? = nil) {
+        guard let slots = conversationCard.content as? ConversationCardSlotsController, slots.headerLent, let header = given ?? slots.headerView else {
+            return
+        }
+        let height = ConversationHeaderView.height
+        let conversation = conversationCard.card.contentView.convert(conversationCard.card.contentView.bounds, to: field)
+        let right = rightCard.card.contentView.convert(rightCard.card.contentView.bounds, to: field)
+        let minX = min(conversation.minX, right.minX)
+        let top = field.isFlipped ? conversation.minY : conversation.maxY - height
+        let frame = CGRect(x: minX, y: top, width: max(conversation.maxX, right.maxX) - minX, height: height)
+        if header.frame != frame {
+            header.frame = frame
+        }
     }
 
     /// Places the focus stop over the existing drag gutter, without changing its hit testing.
@@ -315,6 +367,20 @@ package final class CardHostController: NSViewController {
         }
     }
 
+    /// Room the content leaves at the card's leading edge and top: the divider column of a card after another, and the
+    /// band a header over the card covers.
+    package var contentInset = CardContentInset() {
+        didSet {
+            guard contentInset != oldValue, isViewLoaded else {
+                return
+            }
+            placeCard()
+        }
+    }
+
+    /// Called after the card was framed, so what lies over it follows.
+    package var cardPlaced: () -> Void = {}
+
     /// A card holding `content`, following `options`, whose surface names itself with `identifier`.
     package init(content: NSViewController, options: DisplayOptionsSource, identifier: NSUserInterfaceItemIdentifier) {
         self.content = content
@@ -348,10 +414,35 @@ package final class CardHostController: NSViewController {
     /// Frames the card by the insets at once, so a change of what is open never waits for another layout pass. The
     /// leading inset is on the right in a right-to-left language, where the split view lays its items out mirrored.
     private func placeCard() {
-        card.frame = SideCardFrame.cardBounds(
-            in: view.bounds, leading: insets.leading, trailing: insets.trailing,
-            rightToLeft: view.userInterfaceLayoutDirection == .rightToLeft)
-        content.view.frame = card.contentView.bounds
+        let rightToLeft = view.userInterfaceLayoutDirection == .rightToLeft
+        card.frame = SideCardFrame.cardBounds(in: view.bounds, leading: insets.leading, trailing: insets.trailing, rightToLeft: rightToLeft)
+        content.view.frame = contentInset.frame(in: card.contentView.bounds, rightToLeft: rightToLeft, flipped: card.contentView.isFlipped)
+        cardPlaced()
+    }
+}
+
+/// Where a card's content starts inside the card.
+nonisolated package struct CardContentInset: Sendable, Hashable {
+    /// From the leading edge.
+    package var leading: CGFloat = 0
+    /// From the top.
+    package var top: CGFloat = 0
+    /// How far the content runs on under the card's trailing rim, where the card clips it.
+    package var underTrailingRim: CGFloat = 0
+
+    /// No inset.
+    package init(leading: CGFloat = 0, top: CGFloat = 0, underTrailingRim: CGFloat = 0) {
+        self.leading = leading
+        self.top = top
+        self.underTrailingRim = underTrailingRim
+    }
+
+    /// The content's frame in a card's `bounds`, top-down when `flipped`.
+    package func frame(in bounds: CGRect, rightToLeft: Bool, flipped: Bool) -> CGRect {
+        let width = max(bounds.width - leading + underTrailingRim, 0)
+        let height = max(bounds.height - top, 0)
+        let x = rightToLeft ? bounds.minX - underTrailingRim : bounds.minX + leading
+        return CGRect(x: x, y: flipped ? bounds.minY + top : bounds.minY, width: width, height: height)
     }
 }
 

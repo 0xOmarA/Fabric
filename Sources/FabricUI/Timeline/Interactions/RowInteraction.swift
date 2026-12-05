@@ -92,7 +92,9 @@ nonisolated package enum HoverBarCells {
             let leftOut = Set(reactions.filter { reaction in
                 if case .reacted = reaction.own, gating.takingBack != .allowed { true } else { false }
             }.map { ReactionKey.grouping($0.key) })
-            for key in recents.filter({ !leftOut.contains(ReactionKey.grouping($0)) }).prefix(3) {
+            // Slack's thread pane offers no quick reactions, only Add Reaction.
+            let quick = context.thread == .main ? 3 : 0
+            for key in recents.filter({ !leftOut.contains(ReactionKey.grouping($0)) }).prefix(quick) {
                 cells.append(.emoji(key))
                 if gating.adding == .unknown || !sent {
                     disabled.insert(.emoji(key))

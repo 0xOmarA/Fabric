@@ -14,4 +14,6 @@ nonisolated enum ThreadHeaderTokens {
     static let trailing: CGFloat = 12
     /// The gap between ⋮ and close: Slack's 4 pt.
     static let buttonGap: CGFloat = 4
+    /// The title row's height, Slack's `p-flexpane_header`, with no rule under it.
+    static let height: CGFloat = 49
 }

@@ -73,12 +73,16 @@ extension TimelineRowView {
             cursor += reactions.height + RowInteractionsLayout.reactionsBelow
         }
         let overhang = ReplySummaryLayout.leadingInset
+        highlightFrame = nil
         if !repliesBar.isHidden, repliesBar.style == .divider {
             // Slack's thread pane starts the count under the avatar's edge and runs the rule almost to the pane's edge.
             cursor += RowInteractionsLayout.dividerAbove
             let start = TimelineRowMetrics.leadingInset - overhang
             let end = contentWidth - RowInteractionsLayout.dividerTrailing
             repliesBar.frame = CGRect(x: start, y: cursor, width: max(end - start, 0), height: RowInteractionsLayout.dividerHeight)
+            // The root is the card's first row: its fill takes in the band above it and stops above the divider.
+            let top = -ThreadCardTokens.rowsTop
+            highlightFrame = CGRect(x: 0, y: top, width: bounds.width, height: max(cursor - RowInteractionsLayout.rootFillGap - top, 0))
         } else if !repliesBar.isHidden {
             cursor += RowInteractionsLayout.repliesAbove
             repliesBar.frame = CGRect(

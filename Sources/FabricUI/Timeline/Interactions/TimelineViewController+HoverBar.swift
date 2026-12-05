@@ -410,8 +410,10 @@ extension TimelineViewController {
         let visible = view.convert(clip.bounds, from: clip).intersection(view.bounds)
         let flipped = view.isFlipped
         let rowTopOffset = flipped ? rowRect.minY - visible.minY : visible.maxY - rowRect.maxY
-        let top = Self.hoverBarTopOffset(
-            rowTopOffset: rowTopOffset, rise: FabricMetric[.hoverBarRise], maximumOffset: visible.height - height)
+        // Under a top inset (the thread card's) the bar keeps Slack's margin under the viewport's top.
+        let floor = topInset > 0 ? ThreadCardTokens.hoverBarTop : 0
+        let top = max(
+            Self.hoverBarTopOffset(rowTopOffset: rowTopOffset, rise: FabricMetric[.hoverBarRise], maximumOffset: visible.height - height), floor)
         let y = flipped ? visible.minY + top : visible.maxY - top - height
         let mirror = LayoutMirror(view)
         let x = mirror.x(view.bounds.maxX - inset - width, width: width)

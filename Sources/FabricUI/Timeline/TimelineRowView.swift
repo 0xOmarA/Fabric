@@ -835,7 +835,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             ?? TimelineRowMetrics.textWidth(inTableOf: width)
         let item = configuration.item
         let isNewLine = TimelineRowMetrics.kind(of: item) == .readMarker
-        clipsToBounds = !isNewLine
+        clipsToBounds = !isNewLine && highlightFrame == nil
         if isNewLine {
             // The New line's row is its rule's one point; the label overhangs it above and below, in the row's coordinates.
             let overhang = NSRect(x: 0, y: -Self.newLineOverhang, width: width, height: bounds.height + 2 * Self.newLineOverhang)

@@ -163,9 +163,9 @@ struct ShellPaneLimitsTests {
         first.rightCardWidth = 200
 
         // Assert
-        #expect(initial == 400)
+        #expect(initial == nil)
         #expect(read == 760)
-        #expect(another.rightCardWidth == 400)
+        #expect(another.rightCardWidth == nil)
     }
 
     /// The window's minimum content width is the rail, which holds the spaces, and the conversation card at its 400 pt, which

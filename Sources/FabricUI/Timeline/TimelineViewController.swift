@@ -240,6 +240,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var threadRoot: TimelineItem? {
         didSet { requestFrame() }
     }
+    /// Room above the first row inside the scroll view: the thread card's top band, which its rows scroll under as
+    /// Slack's thread pane does.
+    package var topInset: CGFloat = 0 {
+        didSet {
+            guard topInset != oldValue else { return }
+            scrollView.automaticallyAdjustsContentInsets = false
+            scrollView.contentInsets = NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
+        }
+    }
     /// The viewport height the rows will have once they show, when the container sizes this timeline to its rows (the
     /// thread card, whose list is as tall as the opening root alone until the replies come): a first screen is laid out
     /// at the larger of this and the viewport now, so the replies the grown card shows are typeset before they show.
