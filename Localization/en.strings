@@ -2643,6 +2643,12 @@
 /* Conversation header title description for a room that requires an invitation. */
 "headerPrivateRoom" = "Private room";
 
+/* The conversation header title's tooltip after the room's kind, for a conversation without encryption ("Private room · Messages not encrypted"). */
+"headerMessagesNotEncrypted" = "Messages not encrypted";
+
+/* The conversation header title's tooltip after the room's kind, for an encrypted conversation ("Private room · Messages encrypted"). */
+"headerMessagesEncrypted" = "Messages encrypted";
+
 /* Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu. */
 "headerAlerts" = "Notifications";
 
@@ -4180,6 +4186,9 @@
 
 /* The conversation intro's line in an encrypted conversation (DESIGN 3.8.1, owner decision 24). */
 "timelineIntroEncrypted" = "Messages here are end-to-end encrypted.";
+
+/* The first line of a room's intro at the top of its history, above its encryption line (DESIGN 3.8.1). */
+"timelineIntroStart" = "Start of conversation";
 
 /* The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24). */
 "timelineIntroNotEncrypted" = "Messages here are not encrypted.";

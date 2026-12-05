@@ -1087,7 +1087,7 @@ nonisolated package enum TimelineRowLines {
         let width = TimelineRowMetrics.introWidth(textWidth: textWidth)
         let top = TimelineRowMetrics.roomIntroInset
         drawing.lines.append(RowLine(
-            text: "Start of conversation", frame: NSRect(x: leading, y: top, width: width, height: TimelineRowMetrics.roomIntroLine), style: .notice))
+            text: L10n.timelineIntroStart(), frame: NSRect(x: leading, y: top, width: width, height: TimelineRowMetrics.roomIntroLine), style: .notice))
         encryptionLine(intro.encryption, x: leading, top: top + 22, width: width, into: &drawing)
         return drawing
     }

@@ -809,7 +809,7 @@ package final class ConversationHeaderView: NSView {
         } else if content.encrypted {
             spoken.append(L10n.detailsEncrypted())
         }
-        let encryption = content.notEncrypted ? "Messages not encrypted" : (content.encrypted ? "Messages encrypted" : nil)
+        let encryption = content.notEncrypted ? L10n.headerMessagesNotEncrypted() : (content.encrypted ? L10n.headerMessagesEncrypted() : nil)
         let privacy = [kind, encryption].compactMap { $0 }.joined(separator: " · ")
         titleButton.toolTip = privacy
         kindGlyph.toolTip = privacy

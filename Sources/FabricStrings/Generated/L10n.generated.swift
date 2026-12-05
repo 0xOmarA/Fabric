@@ -2509,6 +2509,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Conversation header title description for a room that requires an invitation.
     case headerPrivateRoom
 
+    /// The conversation header title's tooltip after the room's kind, for a conversation without encryption ("Private room · Messages not encrypted").
+    case headerMessagesNotEncrypted
+
+    /// The conversation header title's tooltip after the room's kind, for an encrypted conversation ("Private room · Messages encrypted").
+    case headerMessagesEncrypted
+
     /// Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu.
     case headerAlerts
 
@@ -3937,6 +3943,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The conversation intro's line in an encrypted conversation (DESIGN 3.8.1, owner decision 24).
     case timelineIntroEncrypted
+
+    /// The first line of a room's intro at the top of its history, above its encryption line (DESIGN 3.8.1).
+    case timelineIntroStart
 
     /// The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24).
     case timelineIntroNotEncrypted
@@ -12359,6 +12368,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Private room"),
             ])
+        case .headerMessagesNotEncrypted:
+            return L10nTemplate(segments: [
+                .literal("Messages not encrypted"),
+            ])
+        case .headerMessagesEncrypted:
+            return L10nTemplate(segments: [
+                .literal("Messages encrypted"),
+            ])
         case .headerAlerts:
             return L10nTemplate(segments: [
                 .literal("Notifications"),
@@ -14476,6 +14493,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineIntroEncrypted:
             return L10nTemplate(segments: [
                 .literal("Messages here are end-to-end encrypted."),
+            ])
+        case .timelineIntroStart:
+            return L10nTemplate(segments: [
+                .literal("Start of conversation"),
             ])
         case .timelineIntroNotEncrypted:
             return L10nTemplate(segments: [
@@ -28879,6 +28900,22 @@ package enum L10n {
         resolver.render(.headerPrivateRoom, arguments: [])
     }
 
+    /// The conversation header title's tooltip after the room's kind, for a conversation without encryption ("Private room · Messages not encrypted").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerMessagesNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerMessagesNotEncrypted, arguments: [])
+    }
+
+    /// The conversation header title's tooltip after the room's kind, for an encrypted conversation ("Private room · Messages encrypted").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerMessagesEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerMessagesEncrypted, arguments: [])
+    }
+
     /// Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu.
     ///
     /// - Parameters:
@@ -32833,6 +32870,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineIntroEncrypted(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineIntroEncrypted, arguments: [])
+    }
+
+    /// The first line of a room's intro at the top of its history, above its encryption line (DESIGN 3.8.1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineIntroStart(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineIntroStart, arguments: [])
     }
 
     /// The conversation intro's line in a conversation without encryption (DESIGN 3.8.1, owner decision 24).
