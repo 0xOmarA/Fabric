@@ -72,10 +72,16 @@ package enum ReactionPillFace {
         }
     }
 
-    /// Draws the same capsule around the Add Reaction control's native symbol.
-    package static func drawAddBackground(in bounds: CGRect, fill: NSColor) {
+    /// Draws the same capsule around the Add Reaction control's native symbol, with an inside ring when given one.
+    package static func drawAddBackground(in bounds: CGRect, fill: NSColor, edge: NSColor? = nil) {
+        let shape = capsule(in: bounds)
         fill.setFill()
-        capsule(in: bounds).fill()
+        shape.fill()
+        if let edge {
+            edge.setStroke()
+            shape.lineWidth = Self.edge
+            shape.stroke()
+        }
     }
 
     /// The boundary inset by half the standard stroke.

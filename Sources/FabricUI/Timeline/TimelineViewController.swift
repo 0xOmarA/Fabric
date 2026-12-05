@@ -1811,7 +1811,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         stickyDate.show(.hidden)
     }
 
-    /// A floating date accompanies deliberate travel through history. Inline day separators remain available at rest.
+    /// The topmost visible day's pill stays pinned under the top once its divider scrolled away, as Slack's.
     func placeStickyDate() {
         guard isViewLoaded else {
             return
@@ -1835,12 +1835,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             unreadBar.isHidden
         {
             let label = DayDividerLabel.text(of: separator, today: rowContext.today, locale: rowContext.locale)
-            let pill = stickyDate.measure(label: label, top: placed.top)
-            if showsScrollDate {
-                showStickyDate(pill)
-            } else {
-                stickyDate.show(.hidden)
-            }
+            // Slack keeps the day's pill pinned at the top at rest too, not only while scrolling.
+            showStickyDate(stickyDate.measure(label: label, top: placed.top))
         } else {
             stickyDate.show(.hidden)
         }
@@ -1969,15 +1965,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Shows the measured date at once, whole (DECISIONS "Motion": no fade).
     private func showStickyDate(_ layout: DatePillLayout) {
-        let display = environment.options.options
-        let material: DatePillView.Material = if model.map(Self.offersDatePresets(in:)) != true {
-            .content
-        } else if display.transparency == .reduced {
-            .opaque
-        } else {
-            .glass
-        }
-        stickyDate.showFloating(layout, material: material, fadeSeconds: 0)
+        // Slack's pinned pill is the inline one, solid with its ring, not glass.
+        stickyDate.showFloating(layout, material: .content, fadeSeconds: 0)
     }
 
     /// The day dividers whose own pill the list's top edge cuts: the pill begins above the visible top and ends below it.

@@ -344,7 +344,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case rowTintBar
     /// 2.5: a code block's copy cell
     case codeCopyButton
-    /// 2.5: emoji 14 (a pack image 16), count 12
+    /// 2.5: the pill's height, the Add Reaction pill's height and width, and the box a single emoji centres in
     case reactionPill
     /// 2.5: the thread summary: Slack's 34 pt box, its 24 pt faces 5 pt inside its edge; its hover fill fills the box,
     /// which reaches the text column's end or 600
@@ -476,7 +476,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .fileNameAbove: [2]
         case .mediaAbove: [4]
         case .blockAbove: [6]
-        case .repliesAbove: [1]
+        case .repliesAbove: [0.5]
         case .threadDividerAbove: [10.5]
         case .reactionsAbove: [5]
         case .reactionsBelow: [4]
@@ -499,7 +499,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .headerCapsuleGap: [6]
         case .tabGap: [20]
         case .tabSymbolGap: [6]
-        case .hoverBarRise: [18]
+        case .hoverBarRise: [16]
         case .hoverBarInset: [18]
         case .jumpPillTop: [8]
         case .composerSideInset: [20]
@@ -596,11 +596,11 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .quoteThumbnail: [40]
         case .rowTintBar: [3]
         case .codeCopyButton: [24]
-        case .reactionPill: [24, 24, 34]
+        case .reactionPill: [24, 24, 34, 16]
         case .repliesBar: [34, 24]
         case .threadDivider: [13, 22]
         case .failureGlyph: [16]
-        case .dateDivider: [41, 24, 24]
+        case .dateDivider: [40, 30, 24]
         case .newLine: [1]
         case .hoverBar: [40, 32, 1, 16]
         case .jumpPill: [TranscriptOverlayMetrics.unreadHeight]

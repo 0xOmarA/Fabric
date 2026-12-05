@@ -131,7 +131,8 @@ nonisolated package enum RowLineStyle: Equatable {
         case .link: FabricFont.font(.replyCount)
         case .status: FabricFont.font(.receiptLine)
         case .fileName: FabricFont.font(.fileName)
-        case .reaction, .ownReaction: FabricFont.font(.reactionCountLabel)
+        case .reaction: FabricFont.font(.reactionCountLabel)
+        case .ownReaction: FabricFont.font(.ownReactionCountLabel)
         case .failure: FabricFont.font(.failureLine)
         case .introTitle: FabricFont.font(.introTitle)
         case .introPersonTitle: FabricFont.font(.introPersonTitle)
@@ -181,7 +182,7 @@ nonisolated package enum RowLineStyle: Equatable {
 /// One mark a row draws under its texts: a filled or edged shape in a colour role, or a symbol.
 nonisolated package struct RowMark: TranscriptInkMark {
     /// The shape of the hover fill drawn over a row's tint while the row is hovered or selected.
-    package static let hoverFill = Shape.rounded(radius: 0, fill: .rowHover, edge: nil)
+    package static let hoverFill = Shape.rounded(radius: 0, fill: .messageRowHover, edge: nil)
     /// What the mark is.
     package enum Shape: Equatable {
         /// A rounded rectangle filled with `fill` and edged with `edge` (1 pt), either of which may be absent.
@@ -192,6 +193,8 @@ nonisolated package struct RowMark: TranscriptInkMark {
         case slackGlyph(SlackGlyph, width: CGFloat, colour: ColourRole)
         /// A ring inside the frame, its stroke `width` wide in `colour` (an away presence mark, C29).
         case ring(width: CGFloat, colour: ColourRole)
+        /// Slack's filled collapse caret on a `side` point canvas in `colour`, centred in the frame.
+        case collapseCaret(side: CGFloat, colour: ColourRole)
     }
 
     /// The mark's frame in the row.
@@ -225,6 +228,8 @@ nonisolated package struct RowMark: TranscriptInkMark {
             .ring(width: width, ink: FabricColor.color(colour))
         case .symbol(let name, let size, let weight, let colour):
             .symbol(FabricSymbol.image(SymbolUse(name, size, weight)), ink: FabricColor.color(colour))
+        case .collapseCaret(let side, let colour):
+            .symbol(SlackComposerGlyph.caretDownFilled.image(side: side), ink: FabricColor.color(colour))
         }
     }
 }

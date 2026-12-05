@@ -52,11 +52,11 @@ extension TimelineHoverBar {
             return CellContent(title, hint: L10n.actionsTooltipWithKeys(action: title, keys: "⌘R"), image: FabricSymbol.image(SymbolUse(.arrowshapeTurnUpLeft, size)))
         case .replyInThread:
             let title = L10n.actionReplyInThread()
-            return CellContent(title, hint: L10n.actionsTooltipWithKeys(action: title, keys: "⇧⌘R"), image: FabricSymbol.image(SymbolUse(.textBubble, size)))
+            return CellContent(title, hint: L10n.actionsTooltipWithKeys(action: title, keys: "⇧⌘R"), image: SlackComposerGlyph.threads.image(side: HoverBarMetrics.slackGlyph))
         case .forward:
-            return CellContent(L10n.actionsMenuForward(), image: FabricSymbol.image(SymbolUse(.arrowshapeTurnUpRight, size)))
+            return CellContent(L10n.actionsMenuForward(), image: SlackComposerGlyph.shareMessage.image(side: HoverBarMetrics.slackGlyph))
         case .more:
-            return CellContent(L10n.actionsMoreActions(), image: FabricSymbol.image(SymbolUse(.ellipsis, size)).map(CallControlCircle.upright))
+            return CellContent(L10n.actionsMoreActions(), image: SlackComposerGlyph.ellipsisVertical.image(side: HoverBarMetrics.slackGlyph))
         }
     }
 }

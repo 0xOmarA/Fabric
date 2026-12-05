@@ -564,8 +564,8 @@ nonisolated package enum TimelineRowLines {
             drawing.opens = nameFrame
             drawing.marks.append(
                 RowMark(
-                    frame: NSRect(x: leading + nameWidth + 3, y: lineTop + 1, width: 12, height: 14),
-                    shape: .symbol(.chevronDown, size: 9, weight: .semibold, colour: .metaText)))
+                    frame: NSRect(x: leading + nameWidth + 3, y: lineTop - 2, width: 20, height: 20),
+                    shape: .collapseCaret(side: 20, colour: .fileCaret)))
         default:
             break
         }

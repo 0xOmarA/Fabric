@@ -21,6 +21,8 @@ nonisolated package enum RowInteractionsLayout {
     private static var reactionEmojiFont: NSFont { FabricFont.font(.reactionEmoji) }
     /// The count font at the current transcript scale.
     private static var reactionCountFont: NSFont { FabricFont.font(.reactionCountLabel) }
+    /// The count font of a pill holding the account's own reaction.
+    private static var ownReactionCountFont: NSFont { FabricFont.font(.ownReactionCountLabel) }
     /// Above the reaction line.
     package static let reactionsAbove = FabricMetric[.reactionsAbove]
     /// Under the reaction line: Slack's margin under its pills.
@@ -75,9 +77,11 @@ nonisolated package enum RowInteractionsLayout {
         }
         let metrics = ReactionLayoutMetrics(
             height: MetricToken.reactionPill.numbers[0], addWidth: MetricToken.reactionPill.numbers[2],
-            gap: FabricMetric[.reactionGap], padding: FabricMetric[.reactionPadding])
-        let labels = reactions.map { ReactionLabel(emoji: $0.key, count: countText($0.count)) }
-        return ReactionLayout(labels: labels, width: textWidth, metrics: metrics, emojiFont: reactionEmojiFont, countFont: reactionCountFont)
+            gap: FabricMetric[.reactionGap], padding: FabricMetric[.reactionPadding], emojiSlot: MetricToken.reactionPill.numbers[3])
+        let labels = reactions.map { ReactionLabel(emoji: $0.key, count: countText($0.count), own: $0.own != .none) }
+        return ReactionLayout(
+            labels: labels, width: textWidth, metrics: metrics, emojiFont: reactionEmojiFont, countFont: reactionCountFont,
+            ownCountFont: ownReactionCountFont)
     }
 
     /// A pill's count as shown.

@@ -20,9 +20,9 @@ nonisolated package enum MessageHoverCardContent: Sendable, Equatable {
     }
 }
 
-/// The card's drawing: Slack's near-black rounded panel (`hoverCardFill`, 8 pt corners, a 1 pt `hoverCardEdge` in dark),
-/// for a reaction a 64 pt white tile (radius 10) with the emoji at 40 pt, then the sentence centred under it, at most
-/// 200 pt wide, 13 pt with the names semibold, and the note in 12 pt; for a tip its words in 13 pt semibold on one line.
+/// The card's drawing: Slack's near-black rounded panel (`hoverCardFill`, a hairline `hoverCardEdge` in dark) with an arrow
+/// towards its part; for a reaction a white tile with the emoji filling it, then the sentence centred under it with the
+/// names bold and the note after it; for a tip its words in bold on one line.
 package final class MessageHoverCardView: NSView {
     /// What it shows.
     package private(set) var content: MessageHoverCardContent
@@ -41,7 +41,7 @@ package final class MessageHoverCardView: NSView {
         /// The authored point size passed to the typography adapter.
         package var pointSize: CGFloat {
             switch self {
-            case .emoji: 40
+            case .emoji: 56
             case .body, .emphasis: 13
             case .note: 12
             }
@@ -79,18 +79,44 @@ package final class MessageHoverCardView: NSView {
     /// The layout and paint read the same style.
     private let style: Style
 
-    /// The padding round a reaction card's content.
+    /// The padding either side of a reaction card's content.
     static let padding: CGFloat = 12
+    /// The padding above and below a reaction card's content.
+    static let paddingDown: CGFloat = 8
     /// The emoji tile's side.
     static let tileSide: CGFloat = 64
-    /// The gap between the tile and the sentence, and between the sentence and the note.
-    static let gap: CGFloat = 8
-    /// The widest the sentence wraps at.
-    static let textWidth: CGFloat = 200
+    /// The emoji tile's corners.
+    static let tileRadius: CGFloat = 4
+    /// The gap between the tile and the sentence.
+    static let gap: CGFloat = 4
+    /// The widest the sentence wraps at, inside Slack's tip.
+    static let textWidth: CGFloat = 176
+    /// The sentence's and the note's line height.
+    static let lineHeight: CGFloat = 16.25
     /// A tip's padding, across and down.
     static let tipPadding = CGSize(width: 8, height: 5)
     /// The card's corners.
     static let radius: CGFloat = 8
+    /// How far Slack's arrow reaches out of the card towards its part.
+    package static let arrowHeight: CGFloat = 4.5
+
+    /// Which edge the arrow points out of, towards the part the card is for.
+    package enum Arrow: Sendable {
+        /// Out of the bottom edge: the card is above its part.
+        case down
+        /// Out of the top edge: the card is under its part.
+        case up
+    }
+
+    /// The arrow, if the card shows one; set before `show(_:)`.
+    package var arrow: Arrow? {
+        didSet {
+            if arrow != oldValue {
+                setFrameSize(Self.size(of: content, style: style, arrow: arrow))
+                needsDisplay = true
+            }
+        }
+    }
 
     /// A card showing `content`, at its own size.
     package init(content: MessageHoverCardContent, style: Style) {
@@ -113,21 +139,29 @@ package final class MessageHoverCardView: NSView {
     /// Shows `content`, resized to it.
     package func show(_ content: MessageHoverCardContent) {
         self.content = content
-        setFrameSize(Self.size(of: content, style: style))
+        setFrameSize(Self.size(of: content, style: style, arrow: arrow))
         needsDisplay = true
     }
 
-    /// The card's size for `content`.
+    /// The card's size for `content`, with the room its arrow takes.
+    private static func size(of content: MessageHoverCardContent, style: Style, arrow: Arrow?) -> CGSize {
+        let body = size(of: content, style: style)
+        return CGSize(width: body.width, height: body.height + (arrow == nil ? 0 : arrowHeight))
+    }
+
+    /// The card's body size for `content`.
     private static func size(of content: MessageHoverCardContent, style: Style) -> CGSize {
         switch content {
         case .reaction(_, let words, let lead, let second):
             let text = measured(sentence(words, names: lead, style: style))
-            var width = max(tileSide, ceil(text.width))
-            var height = padding + tileSide + gap + ceil(text.height) + padding
+            // A sentence that wraps fills the tip's whole width, as Slack's inline-block tip does at its maximum.
+            let wraps = ceil(text.height) > lineHeight + 1
+            var width = max(tileSide, wraps ? textWidth : ceil(text.width))
+            var height = paddingDown + tileSide + gap + ceil(text.height) + paddingDown
             if let second {
                 let line = measured(note(second, style: style))
                 width = max(width, ceil(line.width))
-                height += gap / 2 + ceil(line.height)
+                height += ceil(line.height)
             }
             return CGSize(width: width + 2 * padding, height: height)
         case .tip(let words):
@@ -143,17 +177,15 @@ package final class MessageHoverCardView: NSView {
 
     /// The card, the tile, the emoji and the words.
     override package func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius, yRadius: Self.radius)
-        style.colour(.fill).setFill()
-        shape.fill()
-        style.colour(.edge).setStroke()
-        shape.lineWidth = 1
-        shape.stroke()
+        let inset = arrow == nil ? 0 : Self.arrowHeight
+        let body = CGRect(x: 0, y: arrow == .up ? inset : 0, width: bounds.width, height: bounds.height - inset)
+        drawShell(body)
+        NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: body.minY)
         switch content {
         case .reaction(let emoji, let words, let lead, let second):
-            let tile = CGRect(x: (bounds.width - Self.tileSide) / 2, y: Self.padding, width: Self.tileSide, height: Self.tileSide)
+            let tile = CGRect(x: (bounds.width - Self.tileSide) / 2, y: Self.paddingDown, width: Self.tileSide, height: Self.tileSide)
             style.colour(.tile).setFill()
-            NSBezierPath(roundedRect: tile, xRadius: 10, yRadius: 10).fill()
+            NSBezierPath(roundedRect: tile, xRadius: Self.tileRadius, yRadius: Self.tileRadius).fill()
             let glyph = NSAttributedString(string: emoji, attributes: [.font: style.font(.emoji)])
             let glyphSize = glyph.size()
             glyph.draw(at: CGPoint(x: tile.midX - glyphSize.width / 2, y: tile.midY - glyphSize.height / 2))
@@ -163,12 +195,36 @@ package final class MessageHoverCardView: NSView {
             let textRect = CGRect(x: Self.padding, y: textTop, width: bounds.width - 2 * Self.padding, height: textHeight)
             text.draw(with: textRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
             if let second {
-                let noteRect = CGRect(x: Self.padding, y: textRect.maxY + Self.gap / 2, width: textRect.width, height: bounds.height - textRect.maxY)
+                let noteRect = CGRect(x: Self.padding, y: textRect.maxY, width: textRect.width, height: bounds.height - textRect.maxY)
                 Self.note(second, style: style).draw(with: noteRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
             }
         case .tip(let words):
             Self.tip(words, style: style).draw(at: CGPoint(x: Self.tipPadding.width, y: Self.tipPadding.height))
         }
+    }
+
+    /// The panel, its edge and, where there is one, the arrow joined to it with no edge across its base.
+    private func drawShell(_ body: CGRect) {
+        let shape = NSBezierPath(roundedRect: body.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius, yRadius: Self.radius)
+        style.colour(.fill).setFill()
+        shape.fill()
+        style.colour(.edge).setStroke()
+        shape.lineWidth = 1
+        shape.stroke()
+        guard let arrow else { return }
+        let half = Self.arrowHeight
+        let base = arrow == .down ? body.maxY - 0.5 : body.minY + 0.5
+        let tip = arrow == .down ? body.maxY + half : body.minY - half
+        let sides = NSBezierPath()
+        sides.move(to: CGPoint(x: body.midX - half - 1, y: base))
+        sides.line(to: CGPoint(x: body.midX, y: tip))
+        sides.line(to: CGPoint(x: body.midX + half + 1, y: base))
+        style.colour(.fill).setFill()
+        sides.fill()
+        sides.lineWidth = 1
+        sides.stroke()
+        // Covers the edge where the arrow meets the panel.
+        CGRect(x: body.midX - half, y: arrow == .down ? base - 1 : base, width: half * 2, height: 1).fill()
     }
 
     /// Redraws in the new appearance.
@@ -181,6 +237,8 @@ package final class MessageHoverCardView: NSView {
     private static func sentence(_ sentence: String, names: String?, style: Style) -> NSAttributedString {
         let centred = NSMutableParagraphStyle()
         centred.alignment = .center
+        centred.minimumLineHeight = lineHeight
+        centred.maximumLineHeight = lineHeight
         let text = NSMutableAttributedString(
             string: sentence,
             attributes: [
@@ -199,6 +257,8 @@ package final class MessageHoverCardView: NSView {
     private static func note(_ note: String, style: Style) -> NSAttributedString {
         let centred = NSMutableParagraphStyle()
         centred.alignment = .center
+        centred.minimumLineHeight = lineHeight
+        centred.maximumLineHeight = lineHeight
         return NSAttributedString(
             string: note,
             attributes: [

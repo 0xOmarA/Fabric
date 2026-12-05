@@ -17,13 +17,13 @@ enum TimelineDatePill {
         DatePillView(
             metrics: metrics,
             font: FabricFont.font(.datePill),
-            chevron: FabricSymbol.image(SymbolUse(.chevronDown, DatePillMetrics.chevronSide, .semibold))
+            chevron: SlackComposerGlyph.caretDown.image(side: DatePillMetrics.chevronSide)
         ) { appearance in
             let shadow = CardShadow.shadows(in: DesignAppearance(appearance)).first.map {
                 DatePillShadow(offset: CGSize(width: 0, height: -$0.offsetY), blur: $0.blur, colour: $0.colour.color)
             }
             return DatePillPalette(
-                ink: FabricColor.color(.bodyText), fill: FabricColor.color(.cardBackground),
+                ink: FabricColor.color(.datePillText), fill: FabricColor.color(.cardBackground),
                 edge: FabricColor.color(.hairline), shadow: shadow,
                 floatingFill: FabricColor.color(.floatingPillOpaque))
         }

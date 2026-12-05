@@ -10,13 +10,16 @@ nonisolated package struct ReactionLayoutMetrics {
     package let gap: CGFloat
     /// The inset on either side of the emoji and count.
     package let padding: CGFloat
+    /// The fixed box a single emoji is centred in, as Slack's emoji image; nil measures the key.
+    package let emojiSlot: CGFloat?
 
     /// Supplies the measured values for the host's text scale.
-    package init(height: CGFloat, addWidth: CGFloat, gap: CGFloat, padding: CGFloat) {
+    package init(height: CGFloat, addWidth: CGFloat, gap: CGFloat, padding: CGFloat, emojiSlot: CGFloat? = nil) {
         self.height = height
         self.addWidth = addWidth
         self.gap = gap
         self.padding = padding
+        self.emojiSlot = emojiSlot
     }
 }
 
@@ -26,11 +29,14 @@ nonisolated package struct ReactionLabel: Sendable, Equatable {
     package let emoji: String
     /// The visible count.
     package let count: String
+    /// Whether the account's own reaction is among them, which draws the count in the own face.
+    package let own: Bool
 
     /// The labels used by measurement and drawing.
-    package init(emoji: String, count: String) {
+    package init(emoji: String, count: String, own: Bool = false) {
         self.emoji = emoji
         self.count = count
+        self.own = own
     }
 }
 
@@ -54,7 +60,7 @@ nonisolated package struct ReactionLayout: Equatable {
         /// The exact font used to measure and draw the emoji.
         let emojiFont: NSFont
         /// The exact font used to measure and draw the count.
-        let countFont: NSFont
+        package let countFont: NSFont
     }
 
     /// The measured column used to wrap and mirror the strip.
@@ -67,7 +73,9 @@ nonisolated package struct ReactionLayout: Equatable {
     package var height: CGFloat { addSlot?.maxY ?? 0 }
 
     /// Measures labels and reserves all capsule positions.
-    package init(labels: [ReactionLabel], width: CGFloat, metrics: ReactionLayoutMetrics, emojiFont: NSFont, countFont: NSFont) {
+    package init(
+        labels: [ReactionLabel], width: CGFloat, metrics: ReactionLayoutMetrics, emojiFont: NSFont, countFont: NSFont, ownCountFont: NSFont? = nil
+    ) {
         self.width = width
         guard !labels.isEmpty else {
             pills = []
@@ -78,21 +86,34 @@ nonisolated package struct ReactionLayout: Equatable {
         var measured: [Pill] = []
         measured.reserveCapacity(labels.count)
         for label in labels {
+            let labelCountFont = label.own ? ownCountFont ?? countFont : countFont
             let emoji = NSAttributedString(string: label.emoji, attributes: [.font: emojiFont]).size()
-            let count = NSAttributedString(string: label.count, attributes: [.font: countFont]).size()
+            let count = NSAttributedString(string: label.count, attributes: [.font: labelCountFont]).size()
+            // A single emoji takes the slot whatever its glyph's advance; a text key keeps its measured width.
+            var slot: CGFloat?
+            if let box = metrics.emojiSlot, emoji.width <= box + 4 {
+                slot = box
+            }
+            let keyWidth = slot ?? emoji.width
+            let centring = slot.map(Self.half(of: emoji.width)) ?? 0
             let availableForEmoji = max(width - metrics.padding * 2 - Self.countGap - count.width, 0)
-            let emojiWidth = min(emoji.width, availableForEmoji)
+            let emojiWidth = min(keyWidth, availableForEmoji)
             let countX = metrics.padding + emojiWidth + Self.countGap
             let advance = min(ceil(countX + count.width + metrics.padding), width)
             let frame = Self.place(advance, within: width, metrics: metrics, origin: &origin)
-            let emojiOrigin = CGPoint(x: metrics.padding, y: (metrics.height - emoji.height) / 2)
-            let clip = emoji.width > emojiWidth ? CGRect(origin: emojiOrigin, size: CGSize(width: emojiWidth, height: ceil(emoji.height) + 1)) : nil
+            let emojiOrigin = CGPoint(x: metrics.padding + centring, y: (metrics.height - emoji.height) / 2)
+            let clip = keyWidth > emojiWidth ? CGRect(origin: emojiOrigin, size: CGSize(width: emojiWidth, height: ceil(emoji.height) + 1)) : nil
             measured.append(Pill(
                 frame: frame, emojiOrigin: emojiOrigin, emojiClip: clip, countOrigin: CGPoint(x: countX, y: (metrics.height - count.height) / 2),
-                label: label, emojiFont: emojiFont, countFont: countFont))
+                label: label, emojiFont: emojiFont, countFont: labelCountFont))
         }
         pills = measured
         addSlot = Self.place(min(metrics.addWidth, width), within: width, metrics: metrics, origin: &origin)
+    }
+
+    /// Half the room a slot leaves round a glyph of `width`.
+    private static func half(of width: CGFloat) -> (CGFloat) -> CGFloat {
+        { slot in (slot - width) / 2 }
     }
 
     /// Places a capsule, starting a line when it would exceed the available column.

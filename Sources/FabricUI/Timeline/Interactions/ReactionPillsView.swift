@@ -241,8 +241,10 @@ final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress {
     private static func palette(selected: Bool) -> (Bool) -> ReactionPillPalette {
         { hovered in
             let edge: ColourRole = selected ? .ownReactionEdge : (hovered ? .reactionHoverEdge : .reactionEdge)
+            // Slack's pill of others empties while hovered, leaving its ring.
+            let fill = selected ? FabricColor.color(.ownReactionFill) : (hovered ? .clear : FabricColor.color(.reactionFill))
             return ReactionPillPalette(
-                fill: FabricColor.color(selected ? .ownReactionFill : .reactionFill), edge: FabricColor.color(edge),
+                fill: fill, edge: FabricColor.color(edge),
                 count: FabricColor.color(selected ? .reactionCountOwn : .reactionCountOther))
         }
     }
@@ -392,8 +394,8 @@ final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress {
     }
 }
 
-/// The pill that opens the reaction picker. While the pointer rests on it, it shows Slack's hover look (the
-/// `addReactionHoverFill` fill, the symbol in `bodyText`) and Slack's dark tip "Add reaction…" (`HoverCard`); AppKit's own
+/// The pill that opens the reaction picker. While the pointer rests on it, it shows Slack's hover look (no fill, a
+/// `reactionHoverEdge` ring, the symbol brightened) and Slack's dark tip "Add reaction…" (`HoverCard`); AppKit's own
 /// tooltip is not set, so two never show.
 final class AddReactionPill: KeyStopButton, PointerFollowing {
     /// Whether the pointer is on it now.
@@ -511,10 +513,14 @@ final class AddReactionPill: KeyStopButton, PointerFollowing {
         }
     }
 
-    /// The capsule behind the symbol, darker while the pointer is on it.
+    /// The capsule behind the symbol, swapped for a ring while the pointer is on it.
     override func draw(_ dirtyRect: NSRect) {
-        ReactionPillFace.drawAddBackground(in: bounds, fill: FabricColor.color(isHovered ? .addReactionHoverFill : .reactionFill))
-        contentTintColor = FabricColor.color(.bodyText)
+        if isHovered {
+            ReactionPillFace.drawAddBackground(in: bounds, fill: .clear, edge: FabricColor.color(.reactionHoverEdge))
+        } else {
+            ReactionPillFace.drawAddBackground(in: bounds, fill: FabricColor.color(.reactionFill))
+        }
+        contentTintColor = FabricColor.color(isHovered ? .iconButtonGlyphHover : .addReactionGlyph)
         super.draw(dirtyRect)
     }
 }

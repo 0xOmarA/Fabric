@@ -1174,12 +1174,14 @@ package final class ConversationHeaderView: NSView {
         if !find.isHidden {
             buttons.append((find, side, side))
         }
-        let total = buttons.reduce(0) { $0 + $1.1 } + gap * CGFloat(max(buttons.count - 1, 0))
+        // Slack's bell is an outline button with a point of margin after it.
+        let bellMargin: CGFloat = buttons.contains { $0.0 === bell } && buttons.last?.0 !== bell ? 1 : 0
+        let total = buttons.reduce(0) { $0 + $1.1 } + gap * CGFloat(max(buttons.count - 1, 0)) + bellMargin
         var x = (buttons.isEmpty ? more.frame.minX : more.frame.minX - gap) - total
         let start = x
         for (button, buttonWidth, buttonHeight) in buttons {
             button.frame = CGRect(x: x, y: top + ((side - buttonHeight) / 2).rounded(), width: buttonWidth, height: buttonHeight)
-            x += buttonWidth + gap
+            x += buttonWidth + gap + (button === bell ? bellMargin : 0)
         }
         return buttons.isEmpty ? more.frame.minX : start
     }

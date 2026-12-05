@@ -108,6 +108,27 @@ struct ReactionLayoutTests {
         try MessageGalleryPictures.save(image, as: "long-reaction-key-\(appearance)")
     }
 
+    /// A lone emoji is centred in the slot, and the account's own count takes its own font.
+    @Test func aLoneEmojiCentresInItsSlotAndTheOwnCountTakesItsFont() throws {
+        // Arrange
+        let slotted = ReactionLayoutMetrics(height: 24, addWidth: 34, gap: 4, padding: 8, emojiSlot: 18)
+        let bold = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .bold)
+        let emojiWidth = ("🎉" as NSString).size(withAttributes: [.font: Self.emojiFont]).width
+        let plain = Self.layout(count: "8", width: 360)
+
+        // Act
+        let own = ReactionLayout(
+            labels: [ReactionLabel(emoji: "🎉", count: "8", own: true)], width: 360, metrics: slotted,
+            emojiFont: Self.emojiFont, countFont: Self.countFont, ownCountFont: bold)
+        let pill = try #require(own.pills.first)
+        let plainPill = try #require(plain.pills.first)
+
+        // Assert
+        #expect(abs(pill.emojiOrigin.x - (8 + (18 - emojiWidth) / 2)) < 0.01)
+        #expect(abs(pill.countOrigin.x - (8 + 18 + 4)) < 0.01)
+        #expect(pill.countFont == bold && plainPill.countFont == Self.countFont)
+    }
+
     /// The production face with the fixture's current appearance and state.
     static func face(pill: ReactionLayout.Pill, state: ReactionFaceState) -> ReactionPillView {
         let selected = state == .selected || state == .selectedHovered || state == .pending

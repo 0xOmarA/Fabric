@@ -7,15 +7,15 @@ nonisolated package struct DatePillMetrics {
     /// The pill's height, including its edge.
     package let pillHeight: CGFloat
     /// The size and slot width of the chevron.
-    package static let chevronSide: CGFloat = 7
+    package static let chevronSide: CGFloat = 13
     /// The width of the divider rule and pill edge.
     static let ruleHeight: CGFloat = 1
     /// The distance from the leading edge to the label.
-    static let labelInset: CGFloat = 15
+    static let labelInset: CGFloat = 17
     /// The space between the label and chevron.
-    static let labelToChevron: CGFloat = 7
+    static let labelToChevron: CGFloat = 3
     /// The distance from the chevron to the trailing edge.
-    static let endInset: CGFloat = 10
+    static let endInset: CGFloat = 9
     /// The allowance beyond the measured label width.
     static let labelWidthAllowance: CGFloat = 1
     /// The allowance beyond the font's typographic height.
@@ -27,12 +27,15 @@ nonisolated package struct DatePillMetrics {
         self.pillHeight = pillHeight
     }
 
-    /// The pill is centred on the date divider's rule.
-    package var inlineTop: CGFloat { (dividerHeight - pillHeight) / 2 }
+    /// The pill sits on the date divider's rule, its middle on the rule's top edge as Slack's.
+    package var inlineTop: CGFloat { (ruleTop + Self.ruleHeight / 2 - pillHeight / 2).rounded(.down) }
+
+    /// The rule's top, on a whole point.
+    private var ruleTop: CGFloat { ((dividerHeight - Self.ruleHeight) / 2).rounded(.down) }
 
     /// The divider's rule in a column of the proposed width.
     package func rule(width: CGFloat) -> CGRect {
-        CGRect(x: 0, y: (dividerHeight - Self.ruleHeight) / 2, width: width, height: Self.ruleHeight)
+        CGRect(x: 0, y: ruleTop, width: width, height: Self.ruleHeight)
     }
 
     /// Whether the inline pill clears the top strip taken by transcript controls.

@@ -46,11 +46,13 @@ nonisolated package enum TimelineRowMetrics {
     /// A one-line body drawn by the row itself (a decryption state, a location, a poll's question).
     package static let noticeHeight = TranscriptNoticeLayout.bodyLineHeight
     /// Space above the file name line over media.
-    package static let fileNameAbove: CGFloat = 2
+    package static let fileNameAbove: CGFloat = 0
     /// The file name line over media.
-    package static let fileNameHeight: CGFloat = 18
+    package static let fileNameHeight: CGFloat = 19
     /// Space above media.
     package static let mediaAbove: CGFloat = 4
+    /// Space under a picture or video, which Slack's gallery leaves over the row's own padding.
+    package static let mediaBelow: CGFloat = 4
     /// Space above a failed message's line.
     package static let failureAbove: CGFloat = 4
     /// A failed message's line.
@@ -244,7 +246,8 @@ nonisolated package enum TimelineRowMetrics {
         case .roomChange:
             return eventHeight(of: item, body: CGFloat(textHeight), blocks: blocks, scale: scale)
         case .media(let box):
-            return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box, textWidth: textWidth).height, blocks: blocks, scale: scale)
+            let media = fileNameLine(of: item) + mediaAbove + fitted(box, textWidth: textWidth).height + mediaBelow
+            return eventHeight(of: item, body: media, blocks: blocks, scale: scale)
         case .file:
             let height: CGFloat
             if case .location(let item) = item.content, let location = LocationCard(item) {

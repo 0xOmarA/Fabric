@@ -10,6 +10,8 @@ nonisolated package enum HoverBarMetrics {
     package static let emoji: CGFloat = 16
     /// The size of other action glyphs.
     package static let symbol: CGFloat = 15
+    /// The canvas of an action drawn from Slack's own glyph paths.
+    package static let slackGlyph: CGFloat = 18
     /// The height of the recent-reactions separator.
     static let separatorHeight: CGFloat = 16
     /// Gap on each side of the separator.

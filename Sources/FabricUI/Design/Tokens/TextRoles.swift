@@ -16,7 +16,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case messageTime
     /// gutterTime: 12 regular, monospaced digits, one line ([C40]; Slack's gutter time, `messages/013`).
     case gutterTime
-    /// editedMark ("(edited)"): 12 regular, one line ([C61]).
+    /// editedMark ("(edited)"): 13 regular, one line ([C61]).
     case editedMark
     /// replyContext ("replied to Ava Chen"): 12.5 regular, one line; the original sender's name 12.5 semibold ([C52]).
     case replyContext
@@ -74,8 +74,10 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case threadDivider
     /// reactionEmoji: 15 regular ([C49]).
     case reactionEmoji
-    /// reactionCountLabel: 12 semibold, monospaced digits ([C49]).
+    /// reactionCountLabel: 12 regular, monospaced digits ([C49]).
     case reactionCountLabel
+    /// ownReactionCountLabel: the count of a pill holding the account's reaction, bold.
+    case ownReactionCountLabel
     /// receiptLine (the typing line's words): 12 regular, one line, line height 18 ([C59]).
     case receiptLine
     /// failureLine ("Not delivered · Limit reached", the line under a failed message): 13 regular, two lines ([C48]).
@@ -339,7 +341,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .messageNotice: TextStyle(15, .regular, scaling: .transcript, lineHeight: .exact(22.5))
         case .messageTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
         case .gutterTime: TextStyle(12, .regular, design: .monospacedDigits, scaling: .transcript, lines: .atMost(1))
-        case .editedMark: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
+        case .editedMark: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1))
         case .replyContext: TextStyle(12.5, .regular, scaling: .transcript, lines: .atMost(1))
         case .replyQuote: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(18))
         case .decryptionPlaceholder: TextStyle(15, .regular, slant: .italic, scaling: .transcript, lines: .atMost(1))
@@ -367,8 +369,9 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .lastReply: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1))
         case .viewThread: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .threadDivider: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1))
-        case .reactionEmoji: TextStyle(15, .regular, scaling: .transcript)
-        case .reactionCountLabel: TextStyle(12, .semibold, design: .monospacedDigits, scaling: .transcript)
+        case .reactionEmoji: TextStyle(13.5, .regular, scaling: .transcript)
+        case .reactionCountLabel: TextStyle(12, .regular, design: .monospacedDigits, scaling: .transcript)
+        case .ownReactionCountLabel: TextStyle(12, .bold, design: .monospacedDigits, scaling: .transcript)
         case .receiptLine: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1), lineHeight: .exact(18))
         case .failureLine: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(2))
         case .datePill: TextStyle(13, .bold, scaling: .transcript, lines: .atMost(1))
@@ -503,7 +506,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .messageNotice: .role(.fixed(.metaText))
         case .messageTime: .role(.fixed(.metaText))
         case .gutterTime: .role(.fixed(.metaText))
-        case .editedMark: .role(.fixed(.metaText))
+        case .editedMark: .role(.fixed(.editedMarkText))
         case .replyContext: .role(.fixed(.metaText))
         case .replyQuote: .role(.fixed(.metaText))
         case .decryptionPlaceholder: .role(.fixed(.metaText))
@@ -533,9 +536,10 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .threadDivider: .role(.fixed(.threadDividerCount))
         case .reactionEmoji: .inherent
         case .reactionCountLabel: .role(.fixed(.reactionCountOther))
+        case .ownReactionCountLabel: .role(.fixed(.reactionCountOwn))
         case .receiptLine: .role(.fixed(.metaText))
         case .failureLine: .role(.fixed(.failure))
-        case .datePill: .role(.fixed(.bodyText))
+        case .datePill: .role(.fixed(.datePillText))
         case .newLabel: .role(.fixed(.newLine))
         case .composerText: .role(.fixed(.glassLabel))
         case .composerFillRow: .role(.fixed(.glassLabel))

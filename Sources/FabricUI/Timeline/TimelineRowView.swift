@@ -997,7 +997,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         let focused = keyboardSelected
         let highlighted = (hovering && rowTakesHover) || focused
         showSelectionChrome(
-            focused: focused, highlighted: highlighted, fill: FabricColor.color(.rowHover),
+            focused: focused, highlighted: highlighted, fill: FabricColor.color(.messageRowHover),
             accent: FabricColor.color(.accent), focus: FabricColor.color(.focusRing))
     }
 

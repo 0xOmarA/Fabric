@@ -99,6 +99,13 @@ package final class TimelineScrollView: NSScrollView {
         NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
     }
 
+    /// The scroller floats over the rows whatever the system setting, so rows and their hover fill reach the trailing
+    /// edge as Slack's, which lays its scrollbar over them.
+    override package var scrollerStyle: NSScroller.Style {
+        get { .overlay }
+        set { super.scrollerStyle = .overlay }
+    }
+
     /// A wheel or trackpad scroll is the person's.
     override package func scrollWheel(with event: NSEvent) {
         personScrolled()

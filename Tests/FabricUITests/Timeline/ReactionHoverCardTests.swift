@@ -54,7 +54,7 @@ struct ReactionHoverCardTests {
         #expect(frame.map { abs($0.midX - anchor.midX) < 1 } == true, "\(String(describing: frame)) over \(anchor)")
     }
 
-    /// The account's pill says "You" first, set apart with the others, and how to take it back under it.
+    /// The account's pill says "You" first, set apart with the others, with how to take it back right after it.
     @Test func theOwnPillsCardSaysYouAndHowToTakeItBack() throws {
         // Arrange
         let scene = try Scene(Self.reactions())
@@ -69,8 +69,8 @@ struct ReactionHoverCardTests {
         #expect(
             content
                 == .reaction(
-                    emoji: "🔥", sentence: "You, Ava Chen, and Ben Ortiz reacted with Fire", names: "You, Ava Chen, and Ben Ortiz",
-                    note: "Click to remove your reaction"))
+                    emoji: "🔥", sentence: "You (click to remove), Ava Chen, and Ben Ortiz reacted with Fire",
+                    names: "You (click to remove), Ava Chen, and Ben Ortiz", note: nil))
     }
 
     /// The pointer leaving the pill dims it and takes the card away; leaving before the delay ends means the card never
@@ -255,8 +255,8 @@ struct ReactionHoverCardTests {
         let edge = HoverCard.frame(of: size, over: CGRect(x: 2, y: 300, width: 40, height: 24), within: screen)
 
         // Assert
-        #expect(above == CGRect(x: 320, y: 330, width: 200, height: 120))
-        #expect(under == CGRect(x: 320, y: 634, width: 200, height: 120))
+        #expect(above == CGRect(x: 320, y: 324 + HoverCard.gap, width: 200, height: 120))
+        #expect(under == CGRect(x: 320, y: 640 - HoverCard.gap, width: 200, height: 120))
         #expect(edge.minX == 0)
     }
 

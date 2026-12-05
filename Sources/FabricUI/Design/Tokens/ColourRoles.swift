@@ -306,8 +306,16 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case reactionCountOwn
     /// 2.6.9; used by C49: the edge a reaction pill of others' gains while the pointer is on it (Slack's hover look)
     case reactionHoverEdge
-    /// 2.6.9; used by C49: the Add Reaction pill's fill while the pointer is on it
-    case addReactionHoverFill
+    /// The Add Reaction pill's smiling face at rest
+    case addReactionGlyph
+    /// The file name line's collapse caret over media
+    case fileCaret
+    /// "(edited)" after a message's last word
+    case editedMarkText
+    /// The date pill's day and caret
+    case datePillText
+    /// A message row's fill while the pointer is on it
+    case messageRowHover
     /// 2.6.9; used by C41; 2.2 `codeBlock`
     case codeBlockFill
     /// 2.6.9; used by C41; 2.2 `codeBlock`
@@ -796,14 +804,18 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .searchMatchText: ColourDefinition(.hex(0x3B2A00), .hex(0xDEA700), .hex(0x3B2A00), .hex(0xDEA700))
         case .searchTokenFill: ColourDefinition(.hex(0xEBF7FC), .hex(0x0B364B), .hex(0xEBF7FC), .hex(0x082C3E))
         case .searchTokenText: ColourDefinition(.hex(0x2E639E), .hex(0x59A8C5), .hex(0x1F4E80), .hex(0x8CCDEB))
-        case .reactionFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.05), .white(0.07), .hex(0x1D1C1D, alpha: 0.05), .white(0.07))
+        case .reactionFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.05), .hex(0xF8F8F8, alpha: 0.06), .hex(0x1D1C1D, alpha: 0.05), .white(0.07))
         case .reactionEdge: ColourDefinition(nil, nil, .hex(0x8E8794), .white(0.42))
-        case .reactionCountOther: ColourDefinition(.hex(0x4E4753), .hex(0xD1D2D3), .hex(0x3A343F), .hex(0xE3E4E5))
-        case .ownReactionFill: ColourDefinition(.hex(0xE3F0FB), .hex(0x0B6A96), .hex(0xE3F0FB), .hex(0x0B5C83))
-        case .ownReactionEdge: ColourDefinition(.hex(0x1D6FB3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x5CC0E6))
-        case .reactionCountOwn: ColourDefinition(.hex(0x135C98), .hex(0xDDF4FF), .hex(0x0B4F84), .hex(0xFFFFFF))
-        case .reactionHoverEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.3), .white(0.3), .hex(0x3A343F), .white(0.7))
-        case .addReactionHoverFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .white(0.15), .hex(0x1D1C1D, alpha: 0.13), .white(0.15))
+        case .reactionCountOther: ColourDefinition(.hex(0x4E4753), .hex(0xF8F8F8), .hex(0x3A343F), .hex(0xE3E4E5))
+        case .ownReactionFill: ColourDefinition(.hex(0xE3F0FB), .hex(0x0A77A7), .hex(0xE3F0FB), .hex(0x0B5C83))
+        case .ownReactionEdge: ColourDefinition(.hex(0x1D6FB3), .hex(0x0A77A7), .hex(0x0B4F84), .hex(0x5CC0E6))
+        case .reactionCountOwn: ColourDefinition(.hex(0x135C98), .hex(0xF8F8F8), .hex(0x0B4F84), .hex(0xFFFFFF))
+        case .reactionHoverEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.3), .hex(0x797C81), .hex(0x3A343F), .white(0.7))
+        case .addReactionGlyph: ColourDefinition(.role(.bodyText), .hex(0x9A9B9E), .role(.bodyText), .role(.bodyText))
+        case .fileCaret: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
+        case .editedMarkText: ColourDefinition(.role(.metaText), .hex(0x818385), .role(.metaText), .role(.metaText))
+        case .datePillText: ColourDefinition(.role(.bodyText), .hex(0xF8F8F8), .role(.bodyText), .role(.bodyText))
+        case .messageRowHover: ColourDefinition(.role(.rowHover), .hex(0xF8F8F8, alpha: 0.03), .role(.rowHover), .role(.rowHover))
         case .codeBlockFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.04), .white(0.04), .hex(0x1D1C1D, alpha: 0.04), .white(0.04))
         case .codeBlockEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .white(0.13), .hex(0x8E8794), .white(0.42))
         case .codeText: ColourDefinition(.hex(0x2A2330), .hex(0xE2E3E4), .hex(0x1D1A20), .hex(0xF0F1F2))

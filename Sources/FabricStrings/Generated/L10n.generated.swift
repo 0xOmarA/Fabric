@@ -4614,6 +4614,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A reaction pill's tooltip line when the account may take its reaction back (DESIGN.md C49).
     case actionsClickToRemove
 
+    /// What a reaction's hover card says after the account's own name when it may take the reaction back, as Slack's tip words it.
+    case actionsClickToRemoveAside
+
     /// The end of a reaction pill's list of reactors after three names: how many more reacted (DESIGN.md C49, "Ava Chen, Ben Ortiz, Cy Park and 4 others").
     case actionsReactorOthers
 
@@ -15768,6 +15771,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsClickToRemove:
             return L10nTemplate(segments: [
                 .literal("Click to remove your reaction"),
+            ])
+        case .actionsClickToRemoveAside:
+            return L10nTemplate(segments: [
+                .literal("(click to remove)"),
             ])
         case .actionsReactorOthers:
             return L10nTemplate(segments: [
@@ -35377,6 +35384,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsClickToRemove(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsClickToRemove, arguments: [])
+    }
+
+    /// What a reaction's hover card says after the account's own name when it may take the reaction back, as Slack's tip words it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsClickToRemoveAside(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsClickToRemoveAside, arguments: [])
     }
 
     /// The end of a reaction pill's list of reactors after three names: how many more reacted (DESIGN.md C49, "Ava Chen, Ben Ortiz, Cy Park and 4 others").

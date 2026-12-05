@@ -4952,6 +4952,9 @@
 /* A reaction pill's tooltip line when the account may take its reaction back (DESIGN.md C49). */
 "actionsClickToRemove" = "Click to remove your reaction";
 
+/* What a reaction's hover card says after the account's own name when it may take the reaction back, as Slack's tip words it. */
+"actionsClickToRemoveAside" = "(click to remove)";
+
 /* The end of a reaction pill's list of reactors after three names: how many more reacted (DESIGN.md C49, "Ava Chen, Ben Ortiz, Cy Park and 4 others"). */
 /* @args count:int */
 "actionsReactorOthers" = "%1$d others";

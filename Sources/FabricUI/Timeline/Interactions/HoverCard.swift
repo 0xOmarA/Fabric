@@ -23,9 +23,16 @@ extension MessageHoverCardContent {
                 case .unknown: nil
                 }
             }
-        return .reaction(
-            emoji: reaction.key, sentence: ReactionWords.whoReacted(reaction, locale: locale),
-            names: ReactionWords.namesPart(of: reaction, locale: locale), note: note)
+        let sentence = ReactionWords.whoReacted(reaction, locale: locale)
+        let names = ReactionWords.namesPart(of: reaction, locale: locale)
+        let you = L10n.actionsReactorYou()
+        // Slack sets "(click to remove)" right after the account's own name rather than on a line of its own.
+        if note == L10n.actionsClickToRemove(), let names, names.hasPrefix(you), let range = sentence.range(of: names) {
+            let aside = you + " " + L10n.actionsClickToRemoveAside()
+            let named = aside + names.dropFirst(you.count)
+            return .reaction(emoji: reaction.key, sentence: sentence.replacingCharacters(in: range, with: named), names: named, note: nil)
+        }
+        return .reaction(emoji: reaction.key, sentence: sentence, names: names, note: note)
     }
 }
 
@@ -56,8 +63,8 @@ package final class HoverCard {
     /// The window the panel is a child of while shown.
     private weak var parent: NSWindow?
 
-    /// The gap between the part and the card.
-    static let gap: CGFloat = 6
+    /// The gap between the part and the card's arrow: Slack's gap to the panel, less the arrow.
+    static let gap: CGFloat = 8 - MessageHoverCardView.arrowHeight
 
     /// A card that shows nothing.
     init() {}
@@ -129,11 +136,18 @@ package final class HoverCard {
         }
         let panel = panel ?? HoverCardPanel()
         self.panel = panel
+        panel.card.arrow = .down
         panel.card.show(content)
         panel.appearance = window.effectiveAppearance
-        let size = panel.card.frame.size
         let anchor = window.convertToScreen(owner.convert(owner.bounds, to: nil))
-        panel.setFrame(Self.frame(of: size, over: anchor, within: (window.screen ?? NSScreen.main)?.visibleFrame), display: true)
+        let screen = (window.screen ?? NSScreen.main)?.visibleFrame
+        var frame = Self.frame(of: panel.card.frame.size, over: anchor, within: screen)
+        if frame.maxY <= anchor.minY {
+            // Under its part, the arrow points up instead.
+            panel.card.arrow = .up
+            frame = Self.frame(of: panel.card.frame.size, over: anchor, within: screen)
+        }
+        panel.setFrame(frame, display: true)
         isShown = true
         // Only over the key window on screen: a window never ordered in (a test's) gets no panel on screen either.
         guard window.isVisible, window.isKeyWindow else {
@@ -183,7 +197,7 @@ final class HoverCardPanel: NSPanel {
     let card = MessageHoverCardView(content: .tip(""), style: .init(font: { role in
         switch role {
         case .emoji: FabricFont.emoji(size: role.pointSize)
-        case .emphasis: FabricFont.font(size: role.pointSize, weight: .semibold, design: .standard)
+        case .emphasis: FabricFont.font(size: role.pointSize, weight: .bold, design: .standard)
         case .body, .note: FabricFont.font(size: role.pointSize, weight: .regular, design: .standard)
         }
     }, colour: { role in
