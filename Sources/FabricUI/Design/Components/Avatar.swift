@@ -394,7 +394,7 @@ package final class AvatarView: AvatarFace {
     /// Resolves the neutral tile and the current mark on the active surface.
     private func update() {
         let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
-        let unknownFill = sidebarPalette == .workspace ? FabricColor.resolved(.skeleton, in: appearance).color
+        let unknownFill = sidebarPalette.painting(in: appearance) == .workspace ? FabricColor.resolved(.skeleton, in: appearance).color
             : sidebarPalette.color(.listSkeleton, in: appearance)
         applyAppearance(unknownFill: unknownFill, mark: resolvedMark(in: appearance))
     }

@@ -5,7 +5,8 @@ internal import FabricComponents
 nonisolated package enum SidebarPalette: Sendable, Equatable {
     /// Home, including its temporary people filter, and the account-colored surfaces around it.
     case workspace
-    /// The neutral Direct Messages pane.
+    /// The Direct Messages pane: neutral in light mode, the workspace's own sidebar in dark mode, as Slack's dark DMs
+    /// list paints the sidebar's colours.
     case directMessages(contrast: ContrastSetting)
 
     /// Offscreen and window draws use the same contrast only for the scoped pane.
@@ -21,12 +22,21 @@ nonisolated package enum SidebarPalette: Sendable, Equatable {
         }
     }
 
-    /// The tone of the pane this palette paints, for the system controls on it: the workspace's wash, or the Direct
-    /// Messages surface, which is light in light mode and dark in dark mode.
+    /// The palette that paints in `appearance`: the Direct Messages pane draws the workspace's sidebar in dark mode, as
+    /// Slack's dark DMs list does, and its own neutral surface in light mode.
+    package func painting(in appearance: DesignAppearance) -> SidebarPalette {
+        if case .directMessages = self, appearance.isDark {
+            return .workspace
+        }
+        return self
+    }
+
+    /// The tone of the pane this palette paints, for the system controls on it: the workspace's wash, or the light
+    /// Direct Messages surface.
     package func paneTone(in appearance: DesignAppearance) -> PaneTone {
-        switch self {
+        switch painting(in: appearance) {
         case .workspace: .listPane(in: appearance)
-        case .directMessages: appearance.isDark ? .dark : .light
+        case .directMessages: .light
         }
     }
 
@@ -38,15 +48,16 @@ nonisolated package enum SidebarPalette: Sendable, Equatable {
 
     /// Resolves the same sidebar role for the pane, headers, rows and marks in the chosen destination.
     package func color(_ role: ThemeColourRole, in appearance: DesignAppearance) -> NSColor {
-        guard case .directMessages = self, let ink = Self.directMessagesInk(role) else {
+        guard case .directMessages = painting(in: appearance), let ink = Self.directMessagesInk(role) else {
             return FabricColor.resolved(role, in: appearance).color
         }
         return DirectMessagesPalette.color(ink, dark: appearance.isDark, increasedContrast: appearance.isHighContrast)
     }
 
     /// The same sidebar role as a colour resolved at draw time, in whatever appearance draws it, for words and glyphs
-    /// that stay on screen across an appearance change: the theme's own dynamic colour on the workspace, the Direct
-    /// Messages ink, named apart per role and contrast as `FabricColor.color(_:contrast:)` names its own, otherwise.
+    /// that stay on screen across an appearance change: the theme's own dynamic colour on the workspace, otherwise the
+    /// Direct Messages palette's (its ink in light mode, the theme's in dark), named apart per role and contrast as
+    /// `FabricColor.color(_:contrast:)` names its own.
     package func drawTimeColor(_ role: ThemeColourRole, contrast: ContrastSetting) -> NSColor {
         guard case .directMessages(let own) = self, Self.directMessagesInk(role) != nil else {
             return FabricColor.color(.theme(role), contrast: contrast)

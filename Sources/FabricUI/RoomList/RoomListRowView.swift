@@ -711,14 +711,17 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         }
         let row = markRow
         let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
+        // The colours follow `ink`: the row's own state, or a plain row's on Slack's dark list with previews.
+        let ink = inkRow(in: appearance)
         let title = RoomListText.title(item.title, locale: locale)
         roomTitle = title
         let weight = nameWeight
+        let read = readRole(in: appearance)
         // Slack's list with previews names every conversation in Bold, an unread one in Black (sidebar/009).
         name.font = FabricFont.font(density == .standard && weight.role != .listRowUnread ? .listSection : weight.role, list: listSize)
         name.stringValue = title
-        name.textColor = sidebarPalette.color(Self.nameRole(weight: weight, row: row), in: appearance)
-        let meta = sidebarPalette.color(row == .unselected ? .listMeta : Self.selectedTextRole(row), in: appearance)
+        name.textColor = sidebarPalette.color(Self.nameRole(weight: weight, row: ink, read: read), in: appearance)
+        let meta = sidebarPalette.color(ink == .unselected ? .listMeta : Self.selectedTextRole(ink), in: appearance)
         // A compact row has no preview line, so an invitation's names its inviter by ID after the name.
         let inviter = density == .compact ? RoomListText.inviterSuffix(of: item) : nil
         name.lineBreakMode = inviter == nil ? .byTruncatingTail : .byTruncatingMiddle
@@ -728,38 +731,38 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         suffix.textColor = meta
         time.stringValue = density == .standard ? timeText : ""
         time.isHidden = time.stringValue.isEmpty
-        // Slack's list bolds an unread conversation's time with its name.
+        // Slack's list bolds an unread conversation's time with its name; its dark list keeps the time's own ink.
         let unreadTime = weight == .unread && row == .unselected
         time.font = FabricFont.font(size: StandardRowGeometry.timeSize, weight: unreadTime ? .bold : .regular, design: .standard)
-        time.textColor = unreadTime ? sidebarPalette.color(.listTextUnread, in: appearance) : meta
+        time.textColor = unreadTime && !drawsDarkPreviewList(in: appearance) ? sidebarPalette.color(.listTextUnread, in: appearance) : meta
         previewText = density == .standard ? RoomListText.preview(item.preview) : ""
         preview.isHidden = previewText.isEmpty
         previewTail.isHidden = true
         for line in [preview, previewTail] {
             line.font = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
-            line.textColor = sidebarPalette.color(row == .unselected ? .listText : Self.selectedTextRole(row), in: appearance)
+            line.textColor = sidebarPalette.color(ink == .unselected ? read : Self.selectedTextRole(ink), in: appearance)
         }
         // Slack draws the glyph in the name's colour at one light weight, read or unread.
         glyph.image = FabricSymbol.image(SymbolUse(item.access.sidebarSymbol, FabricMetric.listValue(.listRoomGlyph, listSize), .regular))
-        glyph.contentTintColor = sidebarPalette.color(Self.nameRole(weight: weight, row: row), in: appearance)
+        glyph.contentTintColor = sidebarPalette.color(Self.nameRole(weight: weight, row: ink, read: read), in: appearance)
         muteMark.isHidden = item.alerts != .hidden
         muteMark.image = FabricSymbol.image(SymbolUse(.bellSlash, FabricMetric.listValue(.listTrailingGlyph, listSize) - SidebarRowMetrics.mutedGlyphReduction))
-        muteMark.contentTintColor = sidebarPalette.color(row == .unselected ? .listText : Self.selectedTextRole(row), in: appearance)
+        muteMark.contentTintColor = sidebarPalette.color(ink == .unselected ? .listText : Self.selectedTextRole(ink), in: appearance)
         let avatarShown = showsAvatar(of: item)
         let tileShown = (countTile.map { !$0.isHidden } ?? false) || (memberStack.map { !$0.isHidden } ?? false)
         glyph.isHidden = avatarShown || tileShown
         avatar.isHidden = !avatarShown
         avatar.sidebarPalette = sidebarPalette
-        avatar.surface = GroupGlyphView.surface(on: row)
+        avatar.surface = GroupGlyphView.surface(on: ink)
         countTile?.sidebarPalette = sidebarPalette
-        countTile?.row = row
+        countTile?.row = ink
         // The open conversation shows its draft in its composer; its row draws no pencil (C-241).
         trailing = TrailingMark.marks(of: item, invitationDecline: invitationDeclineStatus, draft: hasDraft && row == .unselected)
         trailingViews.forEach { $0.removeFromSuperview() }
         trailingViews = trailing.map { mark in
             let view = DecorativeImageView()
             view.image = FabricSymbol.image(SymbolUse(mark.symbol, FabricMetric.listValue(.listTrailingGlyph, listSize)))
-            view.contentTintColor = sidebarPalette.color(Self.markRole(mark, row: row), in: appearance)
+            view.contentTintColor = sidebarPalette.color(Self.markRole(mark, row: ink), in: appearance)
             addSubview(view)
             return view
         }
@@ -773,7 +776,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         }
         pill?.locale = locale
         pill?.show(mark)
-        let dotKind = Self.dot(of: item).map { DotKind.list($0, on: row) }
+        let dotKind = Self.dot(of: item).map { DotKind.list($0, on: ink) }
         if dot?.kind != dotKind || dot?.sidebarPalette != sidebarPalette {
             dot?.removeFromSuperview()
             dot = dotKind.map { UnreadDotView(kind: $0, sidebarPalette: sidebarPalette) }
@@ -822,12 +825,30 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         return item.section == .invites ? .invitation : nil
     }
 
-    /// The name's colour role.
-    static func nameRole(weight: RowNameWeight, row: MarkRow) -> ThemeColourRole {
+    /// The name's colour role, `read` for a read conversation's.
+    static func nameRole(weight: RowNameWeight, row: MarkRow, read: ThemeColourRole = .listText) -> ThemeColourRole {
         switch row {
-        case .unselected: weight == .unread ? .listTextUnread : .listText
+        case .unselected: weight == .unread ? .listTextUnread : read
         case .selected, .selectedInactive: selectedTextRole(row)
         }
+    }
+
+    /// Whether the row draws as Slack's dark list with previews (its DMs list), the standard row in dark mode outside
+    /// Increase Contrast: every name and preview in the primary ink, read or unread; the open conversation marked by a
+    /// faint fill, the theme's hover, that leaves its words and marks as they are; no fill under the pointer.
+    private func drawsDarkPreviewList(in appearance: DesignAppearance) -> Bool {
+        density == .standard && appearance.isDark && !appearance.isHighContrast
+    }
+
+    /// The state the row's colours follow: its own, or a plain row's on Slack's dark list with previews.
+    private func inkRow(in appearance: DesignAppearance) -> MarkRow {
+        drawsDarkPreviewList(in: appearance) ? .unselected : markRow
+    }
+
+    /// The colour role of a read conversation's name and preview: `listText`, or the primary ink, `listTextUnread`, on
+    /// Slack's dark list with previews.
+    private func readRole(in appearance: DesignAppearance) -> ThemeColourRole {
+        drawsDarkPreviewList(in: appearance) ? .listTextUnread : .listText
     }
 
     /// A trailing mark's colour role: its own on an unselected row; on a selected row the selected text's, except a
@@ -875,7 +896,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             plate.drawSeparator(sidebarPalette.color(rule, in: appearance))
         }
         if keyboardFocused {
-            plate.drawFocus(sidebarPalette.color(isSelected ? .listSelectedText : .listFocusRing, in: appearance))
+            plate.drawFocus(sidebarPalette.color(inkRow(in: appearance) == .unselected ? .listFocusRing : .listSelectedText, in: appearance))
         }
     }
 
@@ -885,24 +906,27 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         !isMention && keyboardFocused ? conversationPlate.focusRect : nil
     }
 
-    /// Conversation rows use the list theme. The kit's card draws Mentions selection.
+    /// Conversation rows use the list theme's selected pill, or its faint hover on Slack's dark list with previews. The
+    /// kit's card draws Mentions selection.
     package override func drawSelection(in dirtyRect: NSRect) {
         guard !isMention else {
             return
         }
         let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
-        conversationPlate.drawFill(sidebarPalette.color(windowKey == .key ? .listSelected : .listSelectedInactive, in: appearance))
+        let fill: ThemeColourRole = drawsDarkPreviewList(in: appearance) ? .listHover : windowKey == .key ? .listSelected : .listSelectedInactive
+        conversationPlate.drawFill(sidebarPalette.color(fill, in: appearance))
     }
 
-    /// The conversation row's hover pill when it has no selection. The kit draws the mention card.
+    /// The conversation row's hover pill when it has no selection, except on Slack's dark list with previews, which
+    /// draws none. The kit draws the mention card.
     package override func drawBackground(in dirtyRect: NSRect) {
         guard !isMention else {
             return
         }
-        guard hovered, !isSelected else {
+        let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
+        guard hovered, !isSelected, !drawsDarkPreviewList(in: appearance) else {
             return
         }
-        let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
         conversationPlate.drawFill(sidebarPalette.color(.listHover, in: appearance))
     }
 

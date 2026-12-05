@@ -1176,7 +1176,7 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// Only the actual Direct Messages destination gets the neutral sidebar palette.
+    /// Only the actual Direct Messages destination gets the Direct Messages sidebar palette (neutral in light mode).
     func followSidebarPalette() {
         let palette: SidebarPalette = session?.listView.tab == .directMessages
             ? .directMessages(contrast: shell.options.options.contrast) : .workspace

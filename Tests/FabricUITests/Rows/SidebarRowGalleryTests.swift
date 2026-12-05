@@ -82,13 +82,15 @@ struct SidebarRowGalleryTests {
         var isSelected: Bool { self == .selected || self == .selectedInactive || self == .selectedFocused }
         /// Whether the row holds the keyboard cursor.
         var hasFocus: Bool { self == .focused || self == .selectedFocused }
-        /// The fill from the measured row's state, sampled well inside the edges.
-        var centreRole: ThemeColourRole {
-            switch self {
-            case .rest, .focused: .listWashOpaque
-            case .hover: .listHover
-            case .selected, .selectedFocused: .listSelected
-            case .selectedInactive: .listSelectedInactive
+        /// The fill from the measured row's state, sampled well inside the edges; on Slack's dark list with previews
+        /// (`darkPreviews`) the theme's hover marks the chosen row, in and out of the key window, and the pointer draws
+        /// none.
+        func centreRole(darkPreviews: Bool) -> ThemeColourRole {
+            switch (self, darkPreviews) {
+            case (.rest, _), (.focused, _), (.hover, true): .listWashOpaque
+            case (.hover, false), (.selected, true), (.selectedFocused, true), (.selectedInactive, true): .listHover
+            case (.selected, false), (.selectedFocused, false): .listSelected
+            case (.selectedInactive, false): .listSelectedInactive
             }
         }
     }
@@ -105,7 +107,8 @@ struct SidebarRowGalleryTests {
         var testDescription: String { "\(variant) \(state)" }
     }
 
-    /// A short pitch, wrong preview wrap, fill painted into the compact gutter, wrong inactive ink or focus on hover fails.
+    /// A short pitch, wrong preview wrap, fill painted into the compact gutter, wrong inactive ink or focus on hover fails;
+    /// in dark, a DM row that hovers or takes the selected pill, as Slack's dark DMs list never does, fails too.
     @Test(arguments: Specimen.all, DesignAppearance.allCases)
     func conversationStates(_ specimen: Specimen, _ appearance: DesignAppearance) throws {
         // Arrange
@@ -131,8 +134,10 @@ struct SidebarRowGalleryTests {
         let gutter = pixels.colour(atPoint: CGPoint(x: 1, y: 12))
         let focus = pixels.colour(atPoint: CGPoint(x: 110, y: 3))
         let wash = FabricColor.resolved(.listWashOpaque, in: appearance)
-        let plate = FabricColor.resolved(state.centreRole, in: appearance).over(wash)
-        let ring = FabricColor.resolved(state.isSelected ? .listSelectedText : .listFocusRing, in: appearance).over(plate)
+        // Slack's dark list with previews: the standard row in dark outside Increase Contrast keeps a plain row's inks.
+        let darkPreviews = !isCompact && appearance.isDark && !appearance.isHighContrast
+        let plate = FabricColor.resolved(state.centreRole(darkPreviews: darkPreviews), in: appearance).over(wash)
+        let ring = FabricColor.resolved(state.isSelected && !darkPreviews ? .listSelectedText : .listFocusRing, in: appearance).over(plate)
 
         // Assert
         #expect(variant.density.rowHeight(variant.size, previewLines: row.previewLines) == variant.height)
