@@ -1399,6 +1399,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// File menu item that opens the public room directory.
     case menuBrowsePublicRooms
 
+    /// Heading of the rail's Create menu, which the + opens, as Slack heads its own.
+    case createMenuHeading
+
+    /// Title of the Create menu's first row, which opens New Message.
+    case createMenuMessage
+
+    /// Line under the Create menu's Message row.
+    case createMenuMessageLine
+
+    /// Title of the Create menu's row that opens the New Group or Room form.
+    case createMenuRoom
+
+    /// Line under the Create menu's Group or room row.
+    case createMenuRoomLine
+
+    /// Title of the Create menu's row that opens the form creating a space.
+    case createMenuSpace
+
+    /// Line under the Create menu's Space row.
+    case createMenuSpaceLine
+
+    /// The Create menu's last row, under a separator, which opens the public room directory.
+    case createMenuBrowse
+
     /// File menu item that opens a sheet taking a pasted link to a message, a conversation or a person.
     case menuOpenLink
 
@@ -10784,6 +10808,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuBrowsePublicRooms:
             return L10nTemplate(segments: [
                 .literal("Browse Public Rooms…"),
+            ])
+        case .createMenuHeading:
+            return L10nTemplate(segments: [
+                .literal("Create"),
+            ])
+        case .createMenuMessage:
+            return L10nTemplate(segments: [
+                .literal("Message"),
+            ])
+        case .createMenuMessageLine:
+            return L10nTemplate(segments: [
+                .literal("Start a conversation in a DM"),
+            ])
+        case .createMenuRoom:
+            return L10nTemplate(segments: [
+                .literal("Group or room"),
+            ])
+        case .createMenuRoomLine:
+            return L10nTemplate(segments: [
+                .literal("Start a conversation around a topic"),
+            ])
+        case .createMenuSpace:
+            return L10nTemplate(segments: [
+                .literal("Space"),
+            ])
+        case .createMenuSpaceLine:
+            return L10nTemplate(segments: [
+                .literal("Gather groups and rooms around a team"),
+            ])
+        case .createMenuBrowse:
+            return L10nTemplate(segments: [
+                .literal("Browse public rooms"),
             ])
         case .menuOpenLink:
             return L10nTemplate(segments: [
@@ -25901,6 +25957,70 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuBrowsePublicRooms(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuBrowsePublicRooms, arguments: [])
+    }
+
+    /// Heading of the rail's Create menu, which the + opens, as Slack heads its own.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func createMenuHeading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.createMenuHeading, arguments: [])
+    }
+
+    /// Title of the Create menu's first row, which opens New Message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func createMenuMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.createMenuMessage, arguments: [])
+    }
+
+    /// Line under the Create menu's Message row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func createMenuMessageLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.createMenuMessageLine, arguments: [])
+    }
+
+    /// Title of the Create menu's row that opens the New Group or Room form.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func createMenuRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.createMenuRoom, arguments: [])
+    }
+
+    /// Line under the Create menu's Group or room row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func createMenuRoomLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.createMenuRoomLine, arguments: [])
+    }
+
+    /// Title of the Create menu's row that opens the form creating a space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func createMenuSpace(resolver: L10nResolver = .main) -> String {
+        resolver.render(.createMenuSpace, arguments: [])
+    }
+
+    /// Line under the Create menu's Space row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func createMenuSpaceLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.createMenuSpaceLine, arguments: [])
+    }
+
+    /// The Create menu's last row, under a separator, which opens the public room directory.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func createMenuBrowse(resolver: L10nResolver = .main) -> String {
+        resolver.render(.createMenuBrowse, arguments: [])
     }
 
     /// File menu item that opens a sheet taking a pasted link to a message, a conversation or a person.

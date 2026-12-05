@@ -1480,6 +1480,30 @@
 /* File menu item that opens the public room directory. */
 "menuBrowsePublicRooms" = "Browse Public Rooms…";
 
+/* Heading of the rail's Create menu, which the + opens, as Slack heads its own. */
+"createMenuHeading" = "Create";
+
+/* Title of the Create menu's first row, which opens New Message. */
+"createMenuMessage" = "Message";
+
+/* Line under the Create menu's Message row. */
+"createMenuMessageLine" = "Start a conversation in a DM";
+
+/* Title of the Create menu's row that opens the New Group or Room form. */
+"createMenuRoom" = "Group or room";
+
+/* Line under the Create menu's Group or room row. */
+"createMenuRoomLine" = "Start a conversation around a topic";
+
+/* Title of the Create menu's row that opens the form creating a space. */
+"createMenuSpace" = "Space";
+
+/* Line under the Create menu's Space row. */
+"createMenuSpaceLine" = "Gather groups and rooms around a team";
+
+/* The Create menu's last row, under a separator, which opens the public room directory. */
+"createMenuBrowse" = "Browse public rooms";
+
 /* File menu item that opens a sheet taking a pasted link to a message, a conversation or a person. */
 "menuOpenLink" = "Open Link…";
 

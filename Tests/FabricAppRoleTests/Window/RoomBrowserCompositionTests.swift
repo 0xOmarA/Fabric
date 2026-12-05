@@ -43,7 +43,7 @@ struct RoomBrowserCompositionTests {
         let open = try await Self.launch()
         let originalRoom = open.rooms[0]
         let window = try #require(open.window.window)
-        let browse = try #require(open.window.createMenu().items.first { $0.title.contains("Browse Public Rooms") })
+        let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
         #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
         let directory = try #require(open.window.directoryPage)
         let search = try #require(directory.searchBox)
@@ -60,7 +60,7 @@ struct RoomBrowserCompositionTests {
         await Self.waitForOffer(in: preview, open: open)
         let overConversation = preview.view.isDescendant(of: open.window.conversationCard.view)
         let noSheet = open.window.form == nil && window.attachedSheet == nil
-        let browseSelected = open.window.createMenu().items.first { $0.title.contains("Browse Public Rooms") }?.state
+        let browseSelected = open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector }?.state
         let sidebar = open.session.list.table
         let sidebarUsable = window.contentView.map { sidebar.isDescendant(of: $0) } == true && !sidebar.isHiddenOrHasHiddenAncestor
         Self.pressEscape(in: window)

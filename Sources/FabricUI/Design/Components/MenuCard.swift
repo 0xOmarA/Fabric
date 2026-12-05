@@ -15,7 +15,7 @@ internal import FabricStrings
 /// `destructive` red; a section heading (`MenuCard.heading`) a 24 pt row of Lato 13 in `menuCardHeading`; the chosen one
 /// of a section's options (`MenuCard.option`) in `link` ink after Slack's check. A row with a submenu shows Slack's
 /// arrow in `menuCardHeading`, its hint ending where the arrow's 15 pt square starts, and opens its own card beside it
-/// on hover or →.
+/// on hover or →. A menu of tiles (`MenuCard.tiles`) draws as Slack's Create menu instead (`AppKitMenuCardTiles`).
 ///
 /// The card is a view of the window, so the window's renders show it. While it shows, a local event monitor gives it the
 /// keyboard (↑ ↓ move, → ← open and close a submenu, Return chooses, Escape closes, an item's key chooses it) and
@@ -39,6 +39,11 @@ package final class MenuCard {
 
     /// The identifier that marks a section heading over the options after it (`headingItem(_:)`).
     package static let heading = NSUserInterfaceItemIdentifier("fabric.menu.heading")
+
+    /// The identifier that marks a menu of tiles, drawn as Slack's Create menu (`AppKitMenuCardTiles`): a heading item
+    /// (`headingItem(_:)`) heads it as Slack's "Create", and each `MenuCardTileItem` shows its image in its round tile
+    /// with its subtitle under its title.
+    package static let tiles = NSUserInterfaceItemIdentifier("fabric.menu.tiles")
 
     /// The identifier that marks one of a section's options, Slack's way of showing which one is chosen: the item whose
     /// state is on draws its title and subtitle in `link` ink after Slack's check, white on the highlight, instead of a
@@ -79,8 +84,12 @@ package final class MenuCard {
         /// the glyph's ink starts, as Slack opens its sidebar header's gear menu.
         case belowGlyph
         /// Beside `anchor`'s trailing edge, its top at the anchor's top, or its bottom at the anchor's bottom where it
-        /// does not fit below (the rail's + and its own avatar, whose menus Slack opens beside the rail).
+        /// does not fit below (the rail's own avatar, whose menu Slack opens beside the rail).
         case besideTrailing
+        /// Beside `anchor`'s trailing edge and 15 pt clear of it, its top at the anchor's top, raised only as far as it
+        /// must be to end 10 pt above the window's bottom, as Slack opens its Create menu beside the rail's + (the
+        /// reference Slack, 2026-12-05).
+        case besideRail
         /// Over `anchor`, its bottom 4 pt above the anchor's top and its leading edge this far before the anchor's, or
         /// under it where it does not fit above, as Slack opens its message box's Paragraph menu.
         case aboveLeading(CGFloat)
@@ -95,6 +104,11 @@ package final class MenuCard {
 
     /// The card showing in each window, so a second card closes the first.
     private static var shown: [ObjectIdentifier: MenuCard] = [:]
+
+    /// How far a `besideRail` card stands clear of its anchor.
+    private static let railGap: CGFloat = 15
+    /// How far above the window's bottom a `besideRail` card ends at the lowest.
+    private static let railLift: CGFloat = 10
 
     /// The card's view.
     package let view: MenuCardView
@@ -246,6 +260,9 @@ package final class MenuCard {
         case .besideTrailing:
             let y = MenuCardViewport.openingY(downFrom: anchorTop, upTo: anchorBottom, height: size.height, in: bounds, flipped: flipped)
             origin = NSPoint(x: anchorFrame.maxX + 4, y: y)
+        case .besideRail:
+            let y = flipped ? min(anchorTop, bounds.maxY - Self.railLift - size.height) : max(anchorTop - size.height, bounds.minY + Self.railLift)
+            origin = NSPoint(x: anchorFrame.maxX + Self.railGap, y: y)
         case .aboveLeading(let lead):
             let y = MenuCardViewport.openingY(
                 upTo: lower(anchorTop, -4), downFrom: lower(anchorBottom, 4), height: size.height, in: bounds, flipped: flipped)
@@ -360,18 +377,35 @@ package enum MenuCardLayout {
     }
 
     /// Where `menu`'s titles start in its card: after the symbols' column when an item has a symbol, else at the plain
-    /// inset, whose leading 24 pt hold a chosen option's check.
+    /// inset, whose leading 24 pt hold a chosen option's check; after the tiles in a menu of tiles.
     package static func titleInset(of menu: NSMenu) -> CGFloat {
-        menu.items.contains { $0.image != nil } ? AppKitMenuCardSurface.titleInset : AppKitMenuCardSurface.plainTitleInset
+        if isTiles(menu) {
+            return AppKitMenuCardTiles.titleInset
+        }
+        return menu.items.contains { $0.image != nil } ? AppKitMenuCardSurface.titleInset : AppKitMenuCardSurface.plainTitleInset
+    }
+
+    /// Whether `menu` is a menu of tiles (`MenuCard.tiles`).
+    package static func isTiles(_ menu: NSMenu) -> Bool {
+        menu.identifier == MenuCard.tiles
+    }
+
+    /// The space above `menu`'s first row and below its last: Slack's 12 pt, none in a menu of tiles, whose heading and
+    /// rows meet the card's edges.
+    package static func padding(of menu: NSMenu) -> CGFloat {
+        isTiles(menu) ? 0 : AppKitMenuCardSurface.padding
     }
 
     /// The rows of `menu` from the card's top: its shown items and separators, a separator never first, last or next to
     /// another. With the card's `width`, an information row (`MenuCard.information`) is as tall as its wrapped words; a
-    /// heading (`MenuCard.heading`) is 24 pt.
+    /// heading (`MenuCard.heading`) is 24 pt. In a menu of tiles the heading is 44 pt, every other item 56 and a
+    /// separator its 1 pt line.
     package static func rows(of menu: NSMenu, width: CGFloat? = nil) -> [MenuCardRow] {
         let textWidth = width.map { $0 - titleInset(of: menu) - AppKitMenuCardSurface.trailingInset }
+        let tiles = isTiles(menu)
+        let separatorHeight = tiles ? AppKitMenuCardTiles.separatorHeight : AppKitMenuCardSurface.separatorHeight
         var rows: [MenuCardRow] = []
-        var y = AppKitMenuCardSurface.padding
+        var y = padding(of: menu)
         var pendingSeparator = false
         for (index, item) in menu.items.enumerated() where !item.isHidden {
             if item.isSeparatorItem {
@@ -379,12 +413,14 @@ package enum MenuCardLayout {
                 continue
             }
             if pendingSeparator {
-                rows.append(MenuCardRow(kind: .separator, frame: CGRect(x: 0, y: y, width: 0, height: AppKitMenuCardSurface.separatorHeight)))
-                y += AppKitMenuCardSurface.separatorHeight
+                rows.append(MenuCardRow(kind: .separator, frame: CGRect(x: 0, y: y, width: 0, height: separatorHeight)))
+                y += separatorHeight
                 pendingSeparator = false
             }
             let height: CGFloat =
-                if item.identifier == MenuCard.information, let textWidth {
+                if tiles {
+                    item.identifier == MenuCard.heading ? AppKitMenuCardTiles.headingHeight : AppKitMenuCardTiles.rowHeight
+                } else if item.identifier == MenuCard.information, let textWidth {
                     AppKitMenuCardSurface.informationHeight(
                         title: words(of: item).title, subtitle: item.subtitle, width: textWidth, font: font, hintFont: hintFont)
                 } else if item.identifier == MenuCard.heading {
@@ -398,9 +434,9 @@ package enum MenuCardLayout {
         return rows
     }
 
-    /// The card's height for `rows`.
-    package static func height(of rows: [MenuCardRow]) -> CGFloat {
-        (rows.last?.frame.maxY ?? 0) + AppKitMenuCardSurface.padding
+    /// The card's height for `rows`, `padding` under the last (`padding(of:)`).
+    package static func height(of rows: [MenuCardRow], padding: CGFloat = AppKitMenuCardSurface.padding) -> CGFloat {
+        (rows.last?.frame.maxY ?? 0) + padding
     }
 
     /// The title an item shows and the trailing words after a tab in its attributed title (a Seen by person's time).
@@ -444,8 +480,12 @@ package enum MenuCardLayout {
     }
 
     /// The card's width for `menu`: Slack's 300 pt (a submenu's least 220, or the menu's own `minimumWidth` where that is
-    /// more, as Slack's Filter and sort submenu keeps its 300), wider only for a title that would not fit.
+    /// more, as Slack's Filter and sort submenu keeps its 300), wider only for a title that would not fit; Slack's 360 pt
+    /// for a menu of tiles, whose words end short with an ellipsis instead.
     package static func width(of menu: NSMenu, least: CGFloat) -> CGFloat {
+        if isTiles(menu) {
+            return max(least, menu.minimumWidth, AppKitMenuCardTiles.width)
+        }
         let leading = titleInset(of: menu)
         let widest = menu.items.filter { !$0.isSeparatorItem && !$0.isHidden && $0.identifier != MenuCard.information }.map { item -> CGFloat in
             let words = words(of: item)
@@ -505,8 +545,11 @@ package final class MenuCardView: NSView {
     /// The same viewport drives drawing, selection and accessibility.
     private var viewport: MenuCardViewport {
         MenuCardViewport(
-            bounds: bounds, listHeight: MenuCardLayout.height(of: rows), pinnedStart: pinnedStart, pinnedHead: pinnedHead,
-            rowTops: rows.map(\.frame.minY))
+            bounds: bounds, listHeight: listHeight, pinnedStart: pinnedStart, pinnedHead: pinnedHead, rowTops: rows.map(\.frame.minY))
+    }
+    /// The height of the whole list with its padding.
+    private var listHeight: CGFloat {
+        MenuCardLayout.height(of: rows, padding: MenuCardLayout.padding(of: cardMenu))
     }
 
     /// A card of `menu`.
@@ -515,7 +558,7 @@ package final class MenuCardView: NSView {
         self.least = least
         super.init(frame: .zero)
         identifier = NSUserInterfaceItemIdentifier("fabric.menu-card")
-        AppKitMenuCardSurface.install(on: self)
+        AppKitMenuCardSurface.install(on: self, radius: MenuCardLayout.isTiles(menu) ? AppKitMenuCardTiles.cornerRadius : AppKitMenuCardSurface.cornerRadius)
         setAccessibilityElement(true)
         setAccessibilityRole(.menu)
         reload()
@@ -539,7 +582,7 @@ package final class MenuCardView: NSView {
     package func fittedSize(in bounds: CGRect) -> CGSize {
         let natural = fittingSize
         let fitted = MenuCardViewport.fittedSize(natural, in: bounds)
-        let pinnedHeight = pinnedStart.map { MenuCardLayout.height(of: rows) - $0 } ?? 0
+        let pinnedHeight = pinnedStart.map { listHeight - $0 } ?? 0
         let bottoms = rows.filter { row in pinnedStart.map { row.frame.minY < $0 } ?? true }.map(\.frame.maxY)
         return CGSize(
             width: fitted.width,
@@ -548,7 +591,7 @@ package final class MenuCardView: NSView {
 
     /// The card's size for its rows.
     package override var fittingSize: NSSize {
-        NSSize(width: MenuCardLayout.width(of: cardMenu, least: least), height: MenuCardLayout.height(of: rows))
+        NSSize(width: MenuCardLayout.width(of: cardMenu, least: least), height: listHeight)
     }
 
     /// Reads the menu's items again.
@@ -591,7 +634,9 @@ package final class MenuCardView: NSView {
     /// Passes native menu entries and the current viewport to the kit's C65 surface, in Slack's menu inks: titles in
     /// `menuCardText`, hints and subtitles in `menuCardMeta`, headings and submenu arrows in `menuCardHeading` and the
     /// chosen option in `link` after Slack's check, drawn at 0.8 as Slack draws its 20-unit check in a 16 px box; the
-    /// arrow at 0.75, as Slack draws it in a 15 px one.
+    /// arrow at 0.75, as Slack draws it in a 15 px one. A menu of tiles draws as Slack's Create menu: its heading in
+    /// Lato Black 15 and `menuCardText`, titles in Lato Bold 15 and lines in Lato 13, both in `createMenuText`, hints in
+    /// `menuCardMeta`, and a lit row under `createMenuWash`.
     package override func draw(_ dirtyRect: NSRect) {
         let look = AppKitMenuCardSurface.Look(
             font: MenuCardLayout.font, hintFont: MenuCardLayout.hintFont,
@@ -601,9 +646,15 @@ package final class MenuCardView: NSView {
             destructive: FabricColor.color(.destructive), heading: FabricColor.color(.menuCardHeading), chosen: FabricColor.color(.link),
             check: SlackGlyph.menuCheck.image(scale: SlackGlyph.menuCheckScale, label: ""),
             submenuArrow: SlackGlyph.submenuArrow.image(scale: SlackGlyph.submenuArrowScale, label: ""))
+        let tiles: AppKitMenuCardTiles.Look? =
+            MenuCardLayout.isTiles(cardMenu)
+            ? AppKitMenuCardTiles.Look(
+                headingFont: FabricFont.font(size: 15, weight: .black, design: .standard), titleFont: FabricFont.font(size: 15, weight: .bold, design: .standard),
+                lineFont: MenuCardLayout.hintFont, heading: FabricColor.color(.menuCardText), text: FabricColor.color(.createMenuText),
+                hint: FabricColor.color(.menuCardMeta), wash: FabricColor.color(.createMenuWash)) : nil
         let items = cardMenu.items
         AppKitMenuCardSurface.draw(frames: rows.map(\.frame), in: viewport, offset: scrollOffset,
-                                   symbols: items.contains { $0.image != nil }, look: look) { row in
+                                   symbols: items.contains { $0.image != nil }, look: look, tiles: tiles) { row in
             guard case .item(let index) = rows[row].kind else { return nil }
             let item = items[index]
             let words = MenuCardLayout.words(of: item)
@@ -611,7 +662,8 @@ package final class MenuCardView: NSView {
                 title: words.title, subtitle: item.subtitle, trailing: MenuCardLayout.trailing(of: item), image: item.image,
                 isEnabled: item.isEnabled, isHighlighted: highlighted == index, isDestructive: item.identifier == MenuCard.destructive,
                 hasSubmenu: item.submenu != nil, isInformation: item.identifier == MenuCard.information,
-                isHeading: item.identifier == MenuCard.heading, isChosen: item.identifier == MenuCard.option && item.state == .on)
+                isHeading: item.identifier == MenuCard.heading, isChosen: item.identifier == MenuCard.option && item.state == .on,
+                tile: (item as? MenuCardTileItem)?.tile.resolved())
         }
     }
 

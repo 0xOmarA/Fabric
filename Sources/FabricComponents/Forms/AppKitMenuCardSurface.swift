@@ -117,13 +117,17 @@ package enum AppKitMenuCardSurface {
         package let isHeading: Bool
         /// Whether the row is the chosen one of its options: its words in `chosen` ink after Slack's check.
         package let isChosen: Bool
+        /// In a card of tiles (`AppKitMenuCardTiles`), the colours of the round tile its image shows in; nil for a plain
+        /// glyph in the titles' ink.
+        package let tile: AppKitMenuCardTiles.Tile?
 
         /// Creates the visible part of a native menu item.
         package init(
             title: String, subtitle: String?, trailing: String?, image: NSImage?,
             isEnabled: Bool, isHighlighted: Bool, isDestructive: Bool, hasSubmenu: Bool, isInformation: Bool = false,
-            isHeading: Bool = false, isChosen: Bool = false
+            isHeading: Bool = false, isChosen: Bool = false, tile: AppKitMenuCardTiles.Tile? = nil
         ) {
+            self.tile = tile
             self.isInformation = isInformation
             self.isHeading = isHeading
             self.isChosen = isChosen
@@ -138,10 +142,10 @@ package enum AppKitMenuCardSurface {
         }
     }
 
-    /// Applies the rounded surface shadow while letting it extend beyond the card.
-    package static func install(on view: NSView) {
+    /// Applies the rounded surface shadow while letting it extend beyond the card, whose corners are `radius` round.
+    package static func install(on view: NSView, radius: CGFloat = cornerRadius) {
         view.wantsLayer = true
-        view.layer?.cornerRadius = cornerRadius
+        view.layer?.cornerRadius = radius
         view.layer?.masksToBounds = false
         view.shadow = shadow()
     }
@@ -156,12 +160,15 @@ package enum AppKitMenuCardSurface {
         return shadow
     }
 
-    /// Draws the card, its rows, the highlight and the separators.
+    /// Draws the card, its rows, the highlight and the separators; with `tiles`, as Slack's Create menu
+    /// (`AppKitMenuCardTiles`).
     package static func draw(
-        frames: [CGRect], in viewport: MenuCardViewport, offset: CGFloat, symbols: Bool, look: Look, itemAt: (Int) -> Item?
+        frames: [CGRect], in viewport: MenuCardViewport, offset: CGFloat, symbols: Bool, look: Look, tiles: AppKitMenuCardTiles.Look? = nil,
+        itemAt: (Int) -> Item?
     ) {
         let bounds = viewport.bounds
-        let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: cornerRadius, yRadius: cornerRadius)
+        let radius = tiles == nil ? cornerRadius : AppKitMenuCardTiles.cornerRadius
+        let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
         look.fill.setFill()
         card.fill()
         NSGraphicsContext.saveGraphicsState()
@@ -169,12 +176,12 @@ package enum AppKitMenuCardSurface {
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: viewport.listClip).addClip()
         for (index, frame) in frames.enumerated() where !viewport.isPinned(frame) {
-            draw(frame, in: viewport, offset: offset, symbols: symbols, look: look) { itemAt(index) }
+            draw(frame, in: viewport, offset: offset, symbols: symbols, look: look, tiles: tiles) { itemAt(index) }
         }
         drawScrollSigns(viewport, offset: offset, look: look)
         NSGraphicsContext.restoreGraphicsState()
         for (index, frame) in frames.enumerated() where viewport.isPinned(frame) {
-            draw(frame, in: viewport, offset: offset, symbols: symbols, look: look) { itemAt(index) }
+            draw(frame, in: viewport, offset: offset, symbols: symbols, look: look, tiles: tiles) { itemAt(index) }
         }
         NSGraphicsContext.restoreGraphicsState()
         look.edge.setStroke()
@@ -211,12 +218,19 @@ package enum AppKitMenuCardSurface {
 
     /// Draws a visible row without changing its text alignment when the viewport clips it.
     private static func draw(
-        _ frame: CGRect, in viewport: MenuCardViewport, offset: CGFloat, symbols: Bool, look: Look, itemAt: () -> Item?
+        _ frame: CGRect, in viewport: MenuCardViewport, offset: CGFloat, symbols: Bool, look: Look, tiles: AppKitMenuCardTiles.Look?,
+        itemAt: () -> Item?
     ) {
         guard !viewport.visible(frame, offset: offset).isEmpty else { return }
         let rect = viewport.drawn(frame, offset: offset)
         if let item = itemAt() {
-            draw(item, in: rect, symbols: symbols, look: look)
+            if let tiles, item.isHeading {
+                AppKitMenuCardTiles.drawHeading(item.title, in: rect, look: tiles)
+            } else if let tiles {
+                AppKitMenuCardTiles.drawRow(item, in: rect, look: tiles)
+            } else {
+                draw(item, in: rect, symbols: symbols, look: look)
+            }
         } else {
             look.edge.setFill()
             NSRect(x: rect.minX, y: rect.midY - 0.5, width: rect.width, height: 1).fill()

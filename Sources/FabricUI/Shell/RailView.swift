@@ -1079,9 +1079,10 @@ package final class RailView: NSView {
         Self.open(accountMenu(), from: sender, placement: .belowLeading)
     }
 
-    /// Opens the create menu beside the + circle, top edges aligned.
+    /// Opens the Create menu beside the + circle as Slack opens its own: 15 pt clear of it, top edges aligned unless the
+    /// card must rise to end 10 pt above the window's bottom.
     @objc private func createClicked(_ sender: RailTileButton) {
-        Self.open(createMenu(), from: sender, placement: .besideTrailing)
+        Self.open(createMenu(), from: sender, placement: .besideRail)
     }
 
     /// Opens the profile menu beside the own avatar, bottom edges aligned where it does not fit below its top.

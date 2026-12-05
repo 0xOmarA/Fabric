@@ -673,27 +673,50 @@ extension MainWindowController: MenuBarFacts {
         return menu
     }
 
-    /// The rail's create menu (3.3.4): the File menu's New Message, New Group or Room…, Create Space… and Browse Public
-    /// Rooms…, with their keys and actions, so each is enabled and gated as its File item is.
+    /// The rail's Create menu (3.3.4), as Slack's (the reference Slack, 2026-12-05): a Create heading over Message, Group
+    /// or room and Space, each a round tile with a line under its title, then a separator and Browse public rooms. Each
+    /// row sends its File menu item's action (New Message, New Group or Room…, Create Space…, Browse Public Rooms…) with
+    /// its keys and visibility, so it is enabled and gated as that item is; Browse public rooms is checked while the
+    /// directory it opened shows.
     package func createMenu() -> NSMenu {
         let menu = NSMenu()
-        for action in [FabricMenuAction.newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms] {
-            guard let item = fileMenuItem(action) else {
+        menu.identifier = MenuCard.tiles
+        menu.addItem(MenuCard.headingItem(L10n.createMenuHeading()))
+        let rows: [(action: FabricMenuAction, title: String, line: String?, tile: MenuCardTile, glyph: NSImage)] = [
+            (.newMessage, L10n.createMenuMessage(), L10n.createMenuMessageLine(), .message, SlackGlyph.compose.image(label: "")),
+            (.newGroupOrRoom, L10n.createMenuRoom(), L10n.createMenuRoomLine(), .room, CreateMenuSymbols.image(.hash)),
+            (.createSpace, L10n.createMenuSpace(), L10n.createMenuSpaceLine(), .space, CreateMenuSymbols.image(.grid)),
+            (.browsePublicRooms, L10n.createMenuBrowse(), nil, .plain, CreateMenuSymbols.image(.globe)),
+        ]
+        for row in rows {
+            guard let source = fileMenuSource(row.action) else {
                 continue
             }
-            if action == .browsePublicRooms && roomBrowser?.fromDirectory == true {
-                item.state = .on
+            let item = MenuCardTileItem(title: row.title, action: row.action.selector, keyEquivalent: source.keyEquivalent)
+            item.keyEquivalentModifierMask = source.keyEquivalentModifierMask
+            item.isHidden = source.isHidden
+            item.subtitle = row.line
+            item.tile = row.tile
+            item.image = row.glyph
+            if row.action == .browsePublicRooms {
+                menu.addItem(.separator())
+                item.state = roomBrowser?.fromDirectory == true ? .on : .off
             }
             menu.addItem(item)
         }
         return menu
     }
 
+    /// The File menu's item for `action`; nil where the File menu has none.
+    private func fileMenuSource(_ action: FabricMenuAction) -> NSMenuItem? {
+        menuBar.menu(.file)?.items.first { $0.action == action.selector }
+    }
+
     /// A copy of the File menu's item for `action`, with its title, keys and visibility and its action sent through the
-    /// responder chain, so the copy is enabled and gated as the File item is, and the create menu's symbol for it; nil
-    /// where the File menu has no such item.
+    /// responder chain, so the copy is enabled and gated as the File item is, and a symbol for it; nil where the File
+    /// menu has no such item.
     func fileMenuItem(_ action: FabricMenuAction) -> NSMenuItem? {
-        guard let source = menuBar.menu(.file)?.items.first(where: { $0.action == action.selector }) else {
+        guard let source = fileMenuSource(action) else {
             return nil
         }
         let symbols: [FabricMenuAction: SymbolName] = [

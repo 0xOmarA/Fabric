@@ -393,6 +393,32 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case menuCardMeta
     /// 2.6.10; used by C65: a menu card's section headings ("Filter conversations by:")
     case menuCardHeading
+    /// 2.6.10; used by C65's Create menu: the Message tile, Slack's `--dt_color-plt-aubergine-5` in light and `-20` in dark
+    /// (the reference Slack, 2026-12-05), and the tile's glyph while the row is lit
+    case createTileMessage
+    /// 2.6.10; used by C65's Create menu: the Message tile's glyph, Slack's `--dt_color-plt-aubergine-80` in light and `-90`
+    /// in dark, and the tile while the row is lit
+    case createTileMessageGlyph
+    /// 2.6.10; used by C65's Create menu: the Group or room tile, Slack's Channel tile (`--dt_color-plt-gray-5` in light,
+    /// `-20` in dark), and its glyph while the row is lit
+    case createTileRoom
+    /// 2.6.10; used by C65's Create menu: the Group or room tile's glyph (`--dt_color-plt-gray-80` in light, `-90` in
+    /// dark), and the tile while the row is lit
+    case createTileRoomGlyph
+    /// 2.6.10; used by C65's Create menu: the Space tile, in Slack's third tile's jade (`--dt_color-plt-jade-5` in light,
+    /// `-20` in dark), and its glyph while the row is lit
+    case createTileSpace
+    /// 2.6.10; used by C65's Create menu: the Space tile's glyph (`--dt_color-plt-jade-80` in light, `-90` in dark), and
+    /// the tile while the row is lit
+    case createTileSpaceGlyph
+    /// 2.6.10; used by C65's Create menu: titles, item lines and a plain row's glyph, Slack's `--dt_color-plt-gray-80`,
+    /// and the plain row's tile while it is lit
+    case createMenuText
+    /// 2.6.10; used by C65's Create menu: a plain row's glyph while it is lit, on its `createMenuText` tile (Slack's
+    /// `--dt_color-plt-gray-5`)
+    case createTilePlainLitGlyph
+    /// 2.6.10; used by C65's Create menu: the wash over a lit row, Slack's `--dt_color-ctr-pry-hover`
+    case createMenuWash
     /// 2.6.10; used by C50, C68: the dimmed window behind Slack's modal and the red Delete button's fill (`message-actions/036`)
     case modalScrim
     /// 2.6.10; used by C68: Slack's red Delete button in a delete confirmation (`message-actions/036`, `038`)
@@ -647,6 +673,15 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .menuCardText: ColourDefinition(.role(.bodyText), .hex(0xF8F8F8), .role(.bodyText), .hex(0xF8F8F8))
         case .menuCardMeta: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .role(.metaText))
         case .menuCardHeading: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
+        case .createTileMessage: ColourDefinition(.hex(0xF6E4FF), .hex(0x5F2565), .hex(0xF6E4FF), .hex(0x5F2565))
+        case .createTileMessageGlyph: ColourDefinition(.hex(0x611F69), .hex(0xE3CEEB), .hex(0x4A154B), .hex(0xEFE1F5))
+        case .createTileRoom: ColourDefinition(.hex(0xEAEAEA), .hex(0x323538), .hex(0xEAEAEA), .hex(0x323538))
+        case .createTileRoomGlyph: ColourDefinition(.hex(0x333133), .hex(0xE0E0E0), .hex(0x1D1C1D), .hex(0xF8F8F8))
+        case .createTileSpace: ColourDefinition(.hex(0xC3F6E0), .hex(0x00553D), .hex(0xC3F6E0), .hex(0x00553D))
+        case .createTileSpaceGlyph: ColourDefinition(.hex(0x0E674D), .hex(0xB0E4CE), .hex(0x0B4F3B), .hex(0xD8F5E9))
+        case .createMenuText: ColourDefinition(.hex(0x333133), .hex(0xD1D2D3), .hex(0x1D1C1D), .hex(0xE3E4E5))
+        case .createTilePlainLitGlyph: ColourDefinition(.hex(0xEAEAEA), .hex(0x1A1D21), .hex(0xFFFFFF), .hex(0x121416))
+        case .createMenuWash: ColourDefinition(.hex(0x454447, alpha: 0.059), .hex(0xF8F8F8, alpha: 0.078), .hex(0x454447, alpha: 0.12), .hex(0xF8F8F8, alpha: 0.14))
         case .modalScrim: ColourDefinition(.hex(0x000000, alpha: 0.5), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.7))
         case .destructiveButton: ColourDefinition(.hex(0xE01E5A), .hex(0xE01E5A), .hex(0xB5123F), .hex(0xB5123F))
         case .hoverCardFill: ColourDefinition(.hex(0x1D1C1D), .hex(0x222529), .hex(0x000000), .hex(0x1A1D21))

@@ -392,8 +392,10 @@ struct WindowHeaderTests {
         #expect(scoped.hasPrefix("in:") && scoped.contains("Room 0"))
     }
 
-    /// The rail's + menu holds the File menu's New Message, New Group or Room…, Create Space… and Browse Public Rooms…,
-    /// with their titles, keys and actions, each enabled exactly as its File item, for a member and for a guest.
+    /// The rail's + menu is Slack's Create menu: the Create heading, Message, Group or room and Space with their lines, a
+    /// separator and Browse public rooms, each row sending its File menu item's action (New Message, New Group or Room…,
+    /// Create Space…, Browse Public Rooms…) with that item's keys and visibility and enabled exactly as it is, for a
+    /// member and for a guest.
     @Test(arguments: [TokenAccess.member, .guest])
     func createMenuMirrorsTheFileMenu(_ access: TokenAccess) async throws {
         // Arrange
@@ -404,17 +406,20 @@ struct WindowHeaderTests {
 
         // Act
         let create = open.window.createMenu()
+        let rows = create.items.filter { $0.action != nil }
         let fileItems = file.items.filter { item in item.action.map(actions.contains) ?? false }
         let router = open.window.router
         await open.close()
 
         // Assert
-        let mirrored = create.items.map { item in "\(item.title) \(item.keyEquivalent) \(item.keyEquivalentModifierMask.rawValue) \(item.isHidden)" }
-        let filed = fileItems.map { item in "\(item.title) \(item.keyEquivalent) \(item.keyEquivalentModifierMask.rawValue) \(item.isHidden)" }
+        let mirrored = rows.map { item in "\(item.keyEquivalent) \(item.keyEquivalentModifierMask.rawValue) \(item.isHidden)" }
+        let filed = fileItems.map { item in "\(item.keyEquivalent) \(item.keyEquivalentModifierMask.rawValue) \(item.isHidden)" }
+        #expect(create.items.map { $0.isSeparatorItem ? "-" : $0.title } == ["Create", "Message", "Group or room", "Space", "-", "Browse public rooms"])
+        #expect(rows.map(\.subtitle) == ["Start a conversation in a DM", "Start a conversation around a topic", "Gather groups and rooms around a team", nil])
         #expect(mirrored == filed)
-        #expect(create.items.map { $0.action } == actions.map { Optional($0) })
-        #expect(create.items.map { router.validateMenuItem($0) } == fileItems.map { router.validateMenuItem($0) })
-        #expect(create.items.allSatisfy { $0.image != nil })
+        #expect(rows.map { $0.action } == actions.map { Optional($0) })
+        #expect(rows.map { router.validateMenuItem($0) } == fileItems.map { router.validateMenuItem($0) })
+        #expect(rows.allSatisfy { $0.image != nil } && create.identifier == MenuCard.tiles)
     }
 
     /// The own avatar's menu: the user's header line, Status… (a member's only: a guest has no Status field), Show When
@@ -612,7 +617,7 @@ struct WindowHeaderTests {
         await open.scene.settle { open.window.lockedSlots.state == LockedAccountState.locked }
         let rail = open.window.shell.rail
         let commands = [MenuCommand.newMessage, .search, .home, .findInConversation].map { open.window.canPerform($0) }
-        let created = open.window.createMenu().items.map { open.window.router.validateMenuItem($0) }
+        let created = open.window.createMenu().items.filter { $0.action != nil }.map { open.window.router.validateMenuItem($0) }
         let field = open.window.toolbar.searchField.isEnabled
         await open.close()
 
