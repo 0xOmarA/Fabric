@@ -423,13 +423,13 @@ private final class NotificationCheckbox: NSButton {
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        ActivitySelectSplit.drawCheckbox(state, in: bounds.insetBy(dx: 0.25, dy: 0.25), style: style)
+        ActivitySelectSplit.drawCheckbox(state, in: bounds, style: style)
     }
 
     override var focusRingMaskBounds: NSRect { bounds }
 
     override func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: 3.5, yRadius: 3.5).fill()
+        NSBezierPath(roundedRect: bounds, xRadius: 2, yRadius: 2).fill()
     }
 
     override func keyDown(with event: NSEvent) {

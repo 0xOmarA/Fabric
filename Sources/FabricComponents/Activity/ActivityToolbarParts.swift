@@ -98,7 +98,7 @@ final class ActivitySelectSplit: NSView {
         face.stroke()
         style.border.setFill()
         place(CGRect(x: Self.split, y: 5, width: 1, height: 22)).fill()
-        Self.drawCheckbox(state, in: place(CGRect(x: 7.25, y: 8.25, width: 15.5, height: 15.5)), style: style)
+        Self.drawCheckbox(state, in: place(CGRect(x: 7, y: 8, width: 16, height: 16)), style: style)
         if let caret {
             ActivityToolbarButton.draw(caret, in: place(CGRect(x: 33, y: 8, width: 16, height: 16)), ink: style.unreadText)
         }
@@ -106,12 +106,12 @@ final class ActivitySelectSplit: NSView {
 
     /// Slack's checkbox in `box` of a flipped view: outlined when off, filled with a mark in the unticked fill when on or mixed.
     static func drawCheckbox(_ state: NSControl.StateValue, in box: CGRect, style: ActivityFeedStyle) {
-        let square = NSBezierPath(roundedRect: box, xRadius: 3.5, yRadius: 3.5)
+        let square = NSBezierPath(roundedRect: box, xRadius: 2, yRadius: 2)
         if state == .off {
             style.checkboxFill.setFill()
             square.fill()
-            let edge = NSBezierPath(roundedRect: box.insetBy(dx: 0.25, dy: 0.25), xRadius: 3.25, yRadius: 3.25)
-            edge.lineWidth = 0.5
+            let edge = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: 1.5, yRadius: 1.5)
+            edge.lineWidth = 1
             style.checkboxEdge.setStroke()
             edge.stroke()
         } else {

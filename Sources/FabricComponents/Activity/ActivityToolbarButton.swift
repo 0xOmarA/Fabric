@@ -27,6 +27,10 @@ final class ActivityToolbarButton: ActionButtonView {
     var wordsMargin = true {
         didSet { invalidateIntrinsicContentSize() }
     }
+    /// Whether the words and glyph take Slack's outline-button ink rather than the toggles' quieter one.
+    var brightInk = false {
+        didSet { if brightInk != oldValue { needsDisplay = true } }
+    }
     /// Whether the button reads as on, as Unreads while it filters.
     var isOn = false {
         didSet { if isOn != oldValue { needsDisplay = true } }
@@ -99,7 +103,7 @@ final class ActivityToolbarButton: ActionButtonView {
         (isOn ? style.quickFilterInk : style.border).setStroke()
         face.lineWidth = 1
         face.stroke()
-        let ink = isOn ? style.quickFilterInk : style.toolbarText
+        let ink = isOn ? style.quickFilterInk : brightInk ? style.unreadText : style.toolbarText
         let rtl = userInterfaceLayoutDirection == .rightToLeft
         func place(_ x: CGFloat, _ width: CGFloat) -> CGFloat { rtl ? bounds.width - x - width : x }
         var x: CGFloat = 9

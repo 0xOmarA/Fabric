@@ -158,6 +158,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         filters.setAccessibilityIdentifier("activity-filters")
         search.glyph = ActivityFeedGlyphs.search()
         search.glyphSide = 20
+        search.brightInk = true
         search.name(labels.search)
         bind(unread, #selector(toggleUnreads))
         bind(filters, #selector(openFilters))

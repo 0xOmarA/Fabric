@@ -45,16 +45,19 @@ package final class ActivityBulkSelectionBar: NSView {
         read.name(labels.markSelectedRead)
         clear.words = state.cleared ? labels.restore : labels.clearSelected
         clear.name(clear.words ?? "")
-        for button in [read, clear] { button.show(style: style) }
+        for button in [read, clear] {
+            button.brightInk = true
+            button.show(style: style)
+        }
         read.isEnabled = state.canMarkRead && !state.isLoading
         clear.isEnabled = !state.isLoading
-        count.font = style.font(15)
-        count.textColor = style.rowText
+        count.font = style.font(13)
+        count.textColor = style.toolbarText
         count.stringValue = labels.selectedOnPage(state.checkedCount)
         let offers = state.selectAllOffered && state.filteredRowCount != nil
         expand.isHidden = !offers
         if let total = state.filteredRowCount, offers {
-            expand.attributedTitle = NSAttributedString(string: labels.selectAll(state.checkedCount, total), attributes: [.font: style.font(15), .foregroundColor: style.link])
+            expand.attributedTitle = NSAttributedString(string: labels.selectAll(state.checkedCount, total), attributes: [.font: style.font(13), .foregroundColor: style.link])
         }
         needsLayout = true
         needsDisplay = true
