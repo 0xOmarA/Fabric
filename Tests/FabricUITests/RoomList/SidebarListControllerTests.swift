@@ -619,7 +619,7 @@ struct SidebarListControllerTests {
             switch row {
             case .header(let header): sections.append((header.section.title, []))
             case .room(let item, _): sections[sections.count - 1].1.insert(item.id)
-            case .add: break
+            case .add, .link, .divider, .hint: break
             }
         }
         let chevron = list.header.chevronShown

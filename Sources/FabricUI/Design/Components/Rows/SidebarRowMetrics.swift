@@ -30,4 +30,18 @@ nonisolated enum SidebarRowMetrics {
     static let addTileRadius: CGFloat = 4
     /// The narrowest the Add rooms row's menu card is, Slack's Add channels menu's 200 px.
     static let addMenuWidth: CGFloat = 200
+    /// The rule row under the links atop the Home list, Slack's 24 px divider item.
+    static let dividerHeight: CGFloat = 24
+    /// The rule's inset from the pane's inner edges and from the row's top, Slack's divider's 12 px margin.
+    static let dividerInset: CGFloat = 12
+    /// The rule's thickness.
+    static let dividerThickness: CGFloat = 1
+    /// The hint row under an empty Favourites, Slack's 44 px item: a 4 px spacer over a 40 px banner.
+    static let hintHeight: CGFloat = 44
+    /// The hint's first line box's top, Slack's spacer.
+    static let hintTop: CGFloat = 4
+    /// Where the hint's words start, Slack's banner's 24 px padding inside the 8 px pill inset.
+    static let hintX: CGFloat = 32
+    /// The space the hint's words keep from the pane's trailing edge, Slack's banner's 12 px padding inside the pill.
+    static let hintTrailing: CGFloat = 20
 }

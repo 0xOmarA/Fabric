@@ -145,9 +145,21 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The rows the table shows: section headers and conversations.
     package private(set) var rows: [SidebarRow] = []
     /// The row that holds the keyboard cursor in place of the selected row, if one does: a section header (C33: a header
-    /// takes focus from Up and Down) or the rooms section's Add row, on which Slack's arrows stop as on its Add channels;
-    /// the selected row keeps its selection meanwhile.
+    /// takes focus from Up and Down), the rooms section's Add row or a link, on which Slack's arrows stop as on its Add
+    /// channels and its Threads; the selected row keeps its selection meanwhile.
     package private(set) var focusedMark: SidebarRowID?
+    /// The pages the Home list links to above its sections, as each Slack workspace's sidebar lists Threads, Drafts &
+    /// sent and Directories over its divider, whether Home shows the whole account or a space; the window sets the ones
+    /// it shows. The DMs view shows none, and the find field hides them while it finds.
+    package var links: [SidebarLink] = [] {
+        didSet { if links != oldValue, isViewLoaded { reloadRows() } }
+    }
+    /// The link whose page shows, which draws the selected pill; the window sets it.
+    package var currentLink: SidebarLink? {
+        didSet { if currentLink != oldValue, isViewLoaded { showCurrentLink() } }
+    }
+    /// Opens a link's page, for a click, Return or VoiceOver's press on it; the window sets it.
+    package var openLink: (SidebarLink) -> Void = { _ in }
     /// The section header that holds the keyboard cursor, if one does.
     package var focusedHeader: SidebarSectionID? {
         if case .header(let section)? = focusedMark { section } else { nil }
@@ -286,8 +298,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         hover.elementKind = { row in
             switch row {
             case .header?: .header
-            case .room?, .add?: .row
-            case nil: .none
+            case .room?, .add?, .link?: .row
+            case .divider?, .hint?, nil: .none
             }
         }
         hover.changed = { [weak self] _, _ in
@@ -657,16 +669,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
         findText = ""
     }
 
-    /// Down in the find field: the list takes the keyboard, its cursor on the first section's header as Slack's sidebar
-    /// puts it on its first item; in the DMs view, on the conversation shown.
+    /// Down in the find field: the list takes the keyboard, its cursor on the first link or section header as Slack's
+    /// sidebar puts it on its first item; in the DMs view, on the conversation shown.
     private func enterListFromFind() -> Bool {
         guard !rows.isEmpty, let window = FormKit.window(of: table), table.takeKeyboardFocus(in: window) else {
             return false
         }
-        if case .header(let first) = rows[0] {
-            focus(.header(first.section))
+        switch rows[0] {
+        case .header, .link:
+            focus(rows[0].id)
             table.scrollRowToVisible(0)
             announceFocus(at: 0)
+        case .room, .add, .divider, .hint:
+            break
         }
         return true
     }
@@ -818,35 +833,36 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return rows[index].section
     }
 
-    /// Up or Down in the list: moves the keyboard cursor to the row, section header or Add row above or below it (C33),
-    /// so a collapsed section's header stays reachable whatever rows it lists. A header or the Add row takes the cursor
-    /// and leaves the selection; a row is selected, which opens it as a keyboard selection does. With no cursor, Down
-    /// starts at the top and Up at the bottom. False in a list with no headers (the DMs view), where the table steps
-    /// itself.
+    /// Up or Down in the list: moves the keyboard cursor to the row, section header, Add row or link above or below it
+    /// (C33), so a collapsed section's header stays reachable whatever rows it lists; the rule under the links and an
+    /// empty section's hint are passed over. A header, the Add row or a link takes the cursor and leaves the selection;
+    /// a row is selected, which opens it as a keyboard selection does. With no cursor, Down starts at the top and Up at
+    /// the bottom. False in a list with no headers (the DMs view), where the table steps itself.
     package func step(_ step: RowStep) -> Bool {
         guard rows.contains(where: { $0.item == nil }) else {
             return false
         }
         let index = cursorIndex
-        let target: Int =
+        var target: Int =
             switch (rows.indices.contains(index), step) {
             case (true, .up): index - 1
             case (true, .down): index + 1
             case (false, .up): rows.count - 1
             case (false, .down): 0
             }
+        while rows.indices.contains(target), !Self.takesCursor(rows[target]) {
+            target += step == .up ? -1 : 1
+        }
         guard rows.indices.contains(target) else {
             return true
         }
         switch rows[target] {
-        case .header(let header):
-            focus(.header(header.section))
+        case .header, .add, .link:
+            focus(rows[target].id)
             table.scrollRowToVisible(target)
             announceFocus(at: target)
-        case .add(let section):
-            focus(.add(section))
-            table.scrollRowToVisible(target)
-            announceFocus(at: target)
+        case .divider, .hint:
+            break
         case .room:
             focus(nil)
             let reached = rows[target].id
@@ -860,8 +876,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return true
     }
 
+    /// Whether the keyboard cursor stops on `row`: every row but the rule under the links and an empty section's hint.
+    private static func takesCursor(_ row: SidebarRow) -> Bool {
+        switch row {
+        case .header, .room, .add, .link: true
+        case .divider, .hint: false
+        }
+    }
+
     /// Return in the list (3.4.10, ES 1.8.7): opens the conversation under the keyboard cursor, collapses or expands the
-    /// section whose header has the cursor, or opens the Add row's menu; false with no cursor.
+    /// section whose header has the cursor, opens the Add row's menu, or opens a link's page; false with no cursor.
     package func openUnderCursor() -> Bool {
         let index = cursorIndex
         guard rows.indices.contains(index) else {
@@ -874,6 +898,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
             environment.open(item.id, .keyboard)
         case .add(let section):
             openAddMenu(section)
+        case .link(let link):
+            openLink(link)
+        case .divider, .hint:
+            return false
         }
         return true
     }
@@ -885,6 +913,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             switch table.rowView(atRow: index, makeIfNecessary: true) {
             case let view as SidebarSectionHeaderView: view.pressTarget
             case let view as SidebarAddRowView: view.pressTarget
+            case let view as SidebarLinkRowView: view.pressTarget
             default: nil
             }
         guard let target else {
@@ -920,6 +949,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
                 view.keyboardFocused = view.header.map { .header($0.section) == shown } ?? false
             } else if let view = view as? SidebarAddRowView {
                 view.keyboardFocused = view.section.map { .add($0) == shown } ?? false
+            } else if let view = view as? SidebarLinkRowView {
+                view.keyboardFocused = view.link.map { .link($0) == shown } ?? false
             } else if let view = view as? RoomListRowView {
                 view.keyboardFocused = holdsKeyboardCursor(index)
             }
@@ -1216,7 +1247,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Whether the visible room list has any collapsible groups.
     package var hasSidebarSections: Bool {
-        rows.contains { $0.item == nil }
+        rows.contains { if case .header = $0 { true } else { false } }
     }
 
     /// Whether the keyboard cursor is on a row that Return can open.
@@ -1445,6 +1476,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
                 view.configure(header, listSize: environment.listSize, caretTurn: turn)
             case (.add(let section), let view as SidebarAddRowView):
                 view.configure(section, listSize: environment.listSize)
+            case (.link(let link), let view as SidebarLinkRowView):
+                view.configure(link, listSize: environment.listSize)
+            case (.hint(let section), let view as SidebarHintRowView):
+                view.configure(section, listSize: environment.listSize)
             default:
                 break
             }
@@ -1462,7 +1497,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
                     return before != header.first
                 case .room(let item, _):
                     return linesBefore.lines(of: item.id).map { $0 != previewLines.lines(of: item.id) } ?? false
-                case .add:
+                case .add, .link, .divider, .hint:
                     return false
                 }
             })
@@ -1511,7 +1546,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         let local = table.convert(point, from: nil)
         let index = table.row(at: local)
-        guard rows.indices.contains(index), isOnFace(of: index, at: local) else {
+        guard rows.indices.contains(index), Self.takesCursor(rows[index]), isOnFace(of: index, at: local) else {
             return nil
         }
         return rows[index].id
@@ -1561,7 +1596,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
                 ? SidebarLayout.directMessageRows(of: items, selected: self.selectedRoom, filter: self.filter)
                 : SidebarLayout.rows(
                     of: items, collapsed: collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space,
-                    locale: self.environment.locale, adding: self.findText.isEmpty)
+                    locale: self.environment.locale, adding: self.findText.isEmpty,
+                    links: self.findText.isEmpty ? self.links : [])
         }
         var next = layout(selectedSection)
         guard let room = selectedRoom else {
@@ -1919,6 +1955,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
         windowKey = state
         table.enumerateAvailableRowViews { view, _ in
             (view as? RoomListRowView)?.windowKey = state
+            (view as? SidebarLinkRowView)?.windowKey = state
+        }
+    }
+
+    /// The page shown changed: the link to it takes the selected pill and the others drop it.
+    private func showCurrentLink() {
+        table.enumerateAvailableRowViews { view, _ in
+            guard let view = view as? SidebarLinkRowView else { return }
+            view.current = view.link != nil && view.link == currentLink
         }
     }
 
@@ -1948,13 +1993,17 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return true
     }
 
-    /// A click on a row: a section header collapses or expands its section, the Add row opens its menu, and a click on
-    /// the conversation the arrows highlighted opens it (its selection did not change, so the selection change opened
-    /// nothing).
+    /// A click on a row: a section header collapses or expands its section, the Add row opens its menu, a link opens its
+    /// page, and a click on the conversation the arrows highlighted opens it (its selection did not change, so the
+    /// selection change opened nothing).
     @objc private func rowClicked(_ sender: Any?) {
         let index = table.clickedRow
         if rows.indices.contains(index), case .add(let section) = rows[index] {
             openAddMenu(section)
+            return
+        }
+        if rows.indices.contains(index), case .link(let link) = rows[index] {
+            openLink(link)
             return
         }
         if rows.indices.contains(index), case .room(let item, let section) = rows[index], item.id != selectedRoom || selectionCovered {
@@ -2160,6 +2209,29 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             view.showHover(rows[row].id == hover.current)
             view.alphaValue = dragAlpha(of: rows[row])
             return view
+        case .link(let link):
+            let view = tableView.makeView(withIdentifier: SidebarLinkRowView.reuseIdentifier, owner: nil) as? SidebarLinkRowView ?? SidebarLinkRowView()
+            view.configure(link, listSize: environment.listSize)
+            view.current = link == currentLink
+            view.windowKey = windowKey
+            view.keyboardFocused = table.showsKeyboardRing && focusedMark == .link(link)
+            view.onPress = { [weak self] in
+                guard let self else { return false }
+                openLink(link)
+                return true
+            }
+            view.showHover(rows[row].id == hover.current)
+            view.alphaValue = dragAlpha(of: rows[row])
+            return view
+        case .divider:
+            let view = tableView.makeView(withIdentifier: SidebarDividerRowView.reuseIdentifier, owner: nil) as? SidebarDividerRowView ?? SidebarDividerRowView()
+            view.alphaValue = dragAlpha(of: rows[row])
+            return view
+        case .hint(let section):
+            let view = tableView.makeView(withIdentifier: SidebarHintRowView.reuseIdentifier, owner: nil) as? SidebarHintRowView ?? SidebarHintRowView()
+            view.configure(section, listSize: environment.listSize)
+            view.alphaValue = dragAlpha(of: rows[row])
+            return view
         }
     }
 
@@ -2296,6 +2368,12 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return heights.height(of: .room, density: rowDensity, listSize: environment.listSize, previewLines: previewLines.lines(of: item.id) ?? 0)
         case .add:
             return heights.height(of: .add, density: rowDensity, listSize: environment.listSize)
+        case .link:
+            return heights.height(of: .link, density: rowDensity, listSize: environment.listSize)
+        case .divider:
+            return heights.height(of: .divider, density: rowDensity, listSize: environment.listSize)
+        case .hint:
+            return heights.height(of: .hint, density: rowDensity, listSize: environment.listSize)
         }
     }
 
@@ -2392,6 +2470,12 @@ nonisolated package enum RowHeightKind: Sendable, Hashable {
     case header
     /// The rooms section's Add row.
     case add
+    /// A link atop the Home list.
+    case link
+    /// The rule under the links.
+    case divider
+    /// An empty section's hint.
+    case hint
 }
 
 /// The row heights by kind, density and list size, computed once each (3.4.1: the height method is a lookup).
@@ -2418,7 +2502,9 @@ nonisolated package struct RowHeightCache: Sendable {
             case .room: density.rowHeight(listSize, previewLines: lines)
             case .firstHeader: SidebarSectionHeaderView.height(first: true, listSize: listSize)
             case .header: SidebarSectionHeaderView.height(first: false, listSize: listSize)
-            case .add: RoomListDensity.compact.rowHeight(listSize)
+            case .add, .link: RoomListDensity.compact.rowHeight(listSize)
+            case .divider: SidebarRowMetrics.dividerHeight
+            case .hint: SidebarRowMetrics.hintHeight
             }
         heights[key] = height
         return height
@@ -2722,8 +2808,10 @@ extension RoomListViewController {
             return refusingSections.contains(header.section) ? 0.5 : 1
         case .room(let item, let section):
             return refusingSections.contains(section) || (item.id == source.room && section == source.section) ? 0.5 : 1
-        case .add(let section):
+        case .add(let section), .hint(let section):
             return refusingSections.contains(section) ? 0.5 : 1
+        case .link, .divider:
+            return 1
         }
     }
 
@@ -2757,9 +2845,9 @@ extension RoomListViewController {
             case .before(let room):
                 lineY = rows.indices.first { rows[$0].id == .room(room, landing.section) }.map { table.rect(ofRow: $0).minY }
             case .end:
-                // The line goes under the section's last room, above an Add row.
-                let listed = members.last { if case .add = rows[$0] { false } else { true } } ?? last
-                lineY = table.rect(ofRow: listed).maxY
+                // The line goes under the section's last room, above an Add row; an empty section, which shows its
+                // hint, draws its fill alone.
+                lineY = members.last { rows[$0].item != nil }.map { table.rect(ofRow: $0).maxY }
             }
         }
         return SidebarDropProposal(
@@ -2768,8 +2856,9 @@ extension RoomListViewController {
     }
 
     /// The section and place under a drop at table row `row`: on a header, that section's end; above a room's row,
-    /// before it in its section (past the lifted row itself); on or above an Add row, its section's end; above a header
-    /// or below the last row, the end of the section above.
+    /// before it in its section (past the lifted row itself); on or above an Add row or an empty section's hint, its
+    /// section's end; above a header or below the last row, the end of the section above; nowhere on the links or
+    /// their rule.
     private func landing(row: Int, operation: NSTableView.DropOperation, lifted: SidebarDragSource)
         -> (section: SidebarSectionID, place: SidebarDropPlace, tableRow: Int, operation: NSTableView.DropOperation)?
     {
@@ -2777,6 +2866,9 @@ extension RoomListViewController {
             return (header.section, .end, row, .on)
         }
         if rows.indices.contains(row), case .add(let section) = rows[row] {
+            return (section, .end, row, .above)
+        }
+        if rows.indices.contains(row), case .hint(let section) = rows[row] {
             return (section, .end, row, .above)
         }
         if rows.indices.contains(row), case .room(_, let section) = rows[row] {
@@ -2790,10 +2882,10 @@ extension RoomListViewController {
             return (section, .end, row, .above)
         }
         let above = row - 1
-        guard rows.indices.contains(above) else {
+        guard rows.indices.contains(above), let section = rows[above].section else {
             return nil
         }
-        return (rows[above].section, .end, row, .above)
+        return (section, .end, row, .above)
     }
 }
 

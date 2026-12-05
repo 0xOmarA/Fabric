@@ -146,6 +146,9 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case listFind
     /// listFindNothing ("No conversations to show…"): 15 regular, one line ([C32]; Slack's empty sidebar find).
     case listFindNothing
+    /// listHint ("Drag and drop important stuff here"): 13 regular, two lines, line height 19.5 (12 small, 15 large)
+    /// ([C33]; Slack's empty Starred).
+    case listHint
     /// listRow: 15 regular, one line (14 small, 17 large) ([C34]; [SM15]).
     case listRow
     /// listRowUnread: 15 black, one line (14 small, 17 large) ([C34]).
@@ -399,6 +402,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .listSwitchLabel: TextStyle(12, .bold, lines: .atMost(1))
         case .listFind: TextStyle(13, .regular, lines: .atMost(1))
         case .listFindNothing: TextStyle(15, .regular, lines: .atMost(1))
+        case .listHint: TextStyle(13, .regular, scaling: .list(small: 12, large: 15), lines: .atMost(2), lineHeight: .exact(19.5))
         case .listRow: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(1))
         case .listRowUnread: TextStyle(15, .black, scaling: .list(small: 14, large: 17), lines: .atMost(1))
         case .listRowSelected: TextStyle(15, .regular, scaling: .list(small: 14, large: 17), lines: .atMost(1))
@@ -561,6 +565,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .listSwitchLabel: .role(.theme(.listText))
         case .listFind: .role(.theme(.listTextUnread))
         case .listFindNothing: .role(.theme(.listText))
+        case .listHint: .role(.theme(.listText))
         case .listRow: .role(.theme(.listText))
         case .listRowUnread: .role(.theme(.listTextUnread))
         case .listRowSelected: .role(.theme(.listSelectedText))

@@ -1754,6 +1754,18 @@
 /* Second item of the menu the sidebar's Add rooms row opens, which opens the public room directory; worded as Slack's Browse channels. */
 "sidebarAddRoomsBrowse" = "Browse public rooms";
 
+/* The link atop the sidebar's Home list that opens the threads the person took part in, in every room, and its VoiceOver name; as Slack's sidebar's Threads. */
+"sidebarLinkThreads" = "Threads";
+
+/* The link atop the sidebar's Home list that opens the person's unsent drafts and sent messages, and its VoiceOver name; as Slack's sidebar's Drafts & sent. */
+"sidebarLinkDraftsAndSent" = "Drafts & sent";
+
+/* The link atop the sidebar's Home list that opens the public room directory, and its VoiceOver name; as Slack's sidebar's Directories. */
+"sidebarLinkDirectories" = "Directories";
+
+/* Shown under the sidebar's Favourites header while no conversation is a favourite, inviting the person to drag one there; as Slack's empty Starred section. */
+"sidebarFavouritesHint" = "Drag and drop important stuff here";
+
 /* Tooltip and VoiceOver name of the More Actions button over a hovered conversation in the DMs list, which opens the conversation's menu. */
 "sidebarRowMoreActions" = "More Actions";
 

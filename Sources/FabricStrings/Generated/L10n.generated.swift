@@ -1672,6 +1672,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Second item of the menu the sidebar's Add rooms row opens, which opens the public room directory; worded as Slack's Browse channels.
     case sidebarAddRoomsBrowse
 
+    /// The link atop the sidebar's Home list that opens the threads the person took part in, in every room, and its VoiceOver name; as Slack's sidebar's Threads.
+    case sidebarLinkThreads
+
+    /// The link atop the sidebar's Home list that opens the person's unsent drafts and sent messages, and its VoiceOver name; as Slack's sidebar's Drafts & sent.
+    case sidebarLinkDraftsAndSent
+
+    /// The link atop the sidebar's Home list that opens the public room directory, and its VoiceOver name; as Slack's sidebar's Directories.
+    case sidebarLinkDirectories
+
+    /// Shown under the sidebar's Favourites header while no conversation is a favourite, inviting the person to drag one there; as Slack's empty Starred section.
+    case sidebarFavouritesHint
+
     /// Tooltip and VoiceOver name of the More Actions button over a hovered conversation in the DMs list, which opens the conversation's menu.
     case sidebarRowMoreActions
 
@@ -11203,6 +11215,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .sidebarAddRoomsBrowse:
             return L10nTemplate(segments: [
                 .literal("Browse public rooms"),
+            ])
+        case .sidebarLinkThreads:
+            return L10nTemplate(segments: [
+                .literal("Threads"),
+            ])
+        case .sidebarLinkDraftsAndSent:
+            return L10nTemplate(segments: [
+                .literal("Drafts & sent"),
+            ])
+        case .sidebarLinkDirectories:
+            return L10nTemplate(segments: [
+                .literal("Directories"),
+            ])
+        case .sidebarFavouritesHint:
+            return L10nTemplate(segments: [
+                .literal("Drag and drop important stuff here"),
             ])
         case .sidebarRowMoreActions:
             return L10nTemplate(segments: [
@@ -26754,6 +26782,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func sidebarAddRoomsBrowse(resolver: L10nResolver = .main) -> String {
         resolver.render(.sidebarAddRoomsBrowse, arguments: [])
+    }
+
+    /// The link atop the sidebar's Home list that opens the threads the person took part in, in every room, and its VoiceOver name; as Slack's sidebar's Threads.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarLinkThreads(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarLinkThreads, arguments: [])
+    }
+
+    /// The link atop the sidebar's Home list that opens the person's unsent drafts and sent messages, and its VoiceOver name; as Slack's sidebar's Drafts & sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarLinkDraftsAndSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarLinkDraftsAndSent, arguments: [])
+    }
+
+    /// The link atop the sidebar's Home list that opens the public room directory, and its VoiceOver name; as Slack's sidebar's Directories.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarLinkDirectories(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarLinkDirectories, arguments: [])
+    }
+
+    /// Shown under the sidebar's Favourites header while no conversation is a favourite, inviting the person to drag one there; as Slack's empty Starred section.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarFavouritesHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarFavouritesHint, arguments: [])
     }
 
     /// Tooltip and VoiceOver name of the More Actions button over a hovered conversation in the DMs list, which opens the conversation's menu.

@@ -1048,6 +1048,10 @@ package final class MainWindowController: NSWindowController {
         session.list.onDrop = { [weak self] drop in
             self?.performDrop(drop)
         }
+        session.list.links = Self.sidebarLinks
+        session.list.openLink = { [weak self] link in
+            self?.openSidebarLink(link)
+        }
         showRail(of: session)
         configureSearch(for: session)
         clearInspector()

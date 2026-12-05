@@ -104,6 +104,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// 2.6.6; used by C32 that button's fill while hovered or pressed: Slack's secondary base (`--dt_color-base-sec`),
     /// which in dark is its resting fill
     case listButtonHover
+    /// 2.6.6; used by C33 the rule between the links atop the Home list and its sections: Slack's sidebar divider,
+    /// `--sk_foreground_low` at 13 percent (232, 232, 232 in dark), white at 13 percent in light, where the pane is the
+    /// theme's purple
+    case listDivider
     /// 2.6.7; used by 3.14.13 the devices list's verified seal and 3.24 the pane list's unverified-Mac dot: Slack's own
     /// blue, never the system accent (new role, 2.6.15)
     case securityMark
@@ -546,6 +550,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .listButtonText: ColourDefinition(.hex(0x1D1C1D), .hex(0xF8F8F8), .hex(0x000000), .hex(0xFFFFFF))
         case .listButtonEdge: ColourDefinition(.hex(0x5E5D60, alpha: 0.45), .hex(0x797C81, alpha: 0.5), .hex(0x6E6874), .white(0.55))
         case .listButtonHover: ColourDefinition(.hex(0xF8F8F8), .hex(0x1A1D21), .hex(0xF8F8F8), .hex(0x1A1D21))
+        case .listDivider: ColourDefinition(.white(0.13), .hex(0xE8E8E8, alpha: 0.13), .white(0.3), .white(0.36))
         case .securityMark: ColourDefinition(.hex(0x1264A3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .spinnerArc: ColourDefinition(.hex(0x1D9BD1), .hex(0x1D9BD1), .hex(0x1264A3), .hex(0x5CC0E6))
         case .filterChipChosen: ColourDefinition(.hex(0x1264A3), .hex(0x499FCD), .hex(0x0B4F84), .hex(0x5CC0E6))

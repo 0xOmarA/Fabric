@@ -155,7 +155,37 @@ nonisolated package struct SidebarSpace: Sendable, Equatable {
     }
 }
 
-/// One row of the sectioned list: a section header, a conversation in a section, or the row that adds rooms to one.
+/// One of the account's pages a link at the top of the Home list opens, as Slack's sidebar lists Threads, Drafts &
+/// sent and Directories above its sections (the reference Slack, 2026-12-05; its Huddles and Saved have no Fabric page).
+nonisolated package enum SidebarLink: Sendable, Hashable, CaseIterable {
+    /// The threads the account took part in, in every room: Slack's Threads.
+    case threads
+    /// The account's unsent drafts and the messages it sent: Slack's Drafts & sent.
+    case draftsAndSent
+    /// The public room directory: Slack's Directories.
+    case directories
+
+    /// The link's words, which VoiceOver reads as its name.
+    package var title: String {
+        switch self {
+        case .threads: L10n.sidebarLinkThreads()
+        case .draftsAndSent: L10n.sidebarLinkDraftsAndSent()
+        case .directories: L10n.sidebarLinkDirectories()
+        }
+    }
+
+    /// Slack's icon for the link.
+    var glyph: SlackGlyph {
+        switch self {
+        case .threads: .threadsLink
+        case .draftsAndSent: .draftsLink
+        case .directories: .directoriesLink
+        }
+    }
+}
+
+/// One row of the sectioned list: a section header, a conversation in a section, the row that adds rooms to one, a
+/// link to one of the account's pages, the rule under the links, or the hint an empty section shows.
 nonisolated package enum SidebarRow: Sendable, Identifiable, Equatable {
     /// A section header.
     case header(SidebarHeader)
@@ -164,6 +194,14 @@ nonisolated package enum SidebarRow: Sendable, Identifiable, Equatable {
     /// The row at the end of an expanded section that adds rooms to it, as Slack's Add channels ends its Channels: only
     /// the rooms section has one.
     case add(SidebarSectionID)
+    /// A link at the top of the Home list to one of the account's pages, as Slack's Threads, Drafts & sent and
+    /// Directories.
+    case link(SidebarLink)
+    /// The rule between the links and the sections, Slack's divider above Starred.
+    case divider
+    /// What an expanded section with no conversation shows under its header, as Slack's empty Starred says "Drag and
+    /// drop important stuff here": only Favourites has one.
+    case hint(SidebarSectionID)
 
     /// The row's identity: a room listed in two tag sections is two rows.
     package var id: SidebarRowID {
@@ -171,14 +209,18 @@ nonisolated package enum SidebarRow: Sendable, Identifiable, Equatable {
         case .header(let header): .header(header.section)
         case .room(let item, let section): .room(item.id, section)
         case .add(let section): .add(section)
+        case .link(let link): .link(link)
+        case .divider: .divider
+        case .hint(let section): .hint(section)
         }
     }
 
-    /// The section the row is in.
-    package var section: SidebarSectionID {
+    /// The section the row is in; nil for a link and the divider, which are in none.
+    package var section: SidebarSectionID? {
         switch self {
         case .header(let header): header.section
-        case .room(_, let section), .add(let section): section
+        case .room(_, let section), .add(let section), .hint(let section): section
+        case .link, .divider: nil
         }
     }
 
@@ -199,6 +241,12 @@ nonisolated package enum SidebarRowID: Sendable, Hashable {
     case room(RoomId, SidebarSectionID)
     /// A section's Add row.
     case add(SidebarSectionID)
+    /// A link to one of the account's pages.
+    case link(SidebarLink)
+    /// The rule under the links.
+    case divider
+    /// An empty section's hint.
+    case hint(SidebarSectionID)
 }
 
 /// A section header as drawn (C33).
@@ -207,7 +255,8 @@ nonisolated package struct SidebarHeader: Sendable, Equatable {
     package let section: SidebarSectionID
     /// Whether it is collapsed.
     package let collapsed: Bool
-    /// Whether it is the list's first section (no gap above it).
+    /// Whether no gap is above it: the list's first section, or the first under the links' rule, which Slack's Starred
+    /// follows with none.
     package let first: Bool
     /// How many conversations it holds, for VoiceOver ("Favourites, 2 conversations, expanded").
     package let count: Int
@@ -372,27 +421,42 @@ nonisolated package enum SidebarLayout {
     /// shown. The selected row is `selected`'s copy in `selectedIn` (a room in two sections is selected in one of
     /// them), or every copy of it while the section is not known. With `adding` (the list's find field empty), the
     /// rooms section ends in its Add row while it is expanded and no filter is on, as Slack's Channels end in Add
-    /// channels.
+    /// channels. With `links` (the Home list with its find field empty) and no filter on, a list with conversations
+    /// starts with a link to each page and the rule under them, and Favourites shows with none too, its hint under its
+    /// header while it is expanded, as Slack's sidebar shows Threads, Drafts & sent and Directories over its divider and
+    /// always shows Starred.
     package static func rows(
         of items: [RoomListItem], collapsed: Set<SidebarSectionID>, selected: RoomId?, selectedIn: SidebarSectionID? = nil, filter: SidebarFilter,
-        space: SidebarSpace = .none, locale: Locale = .autoupdatingCurrent, adding: Bool = false
+        space: SidebarSpace = .none, locale: Locale = .autoupdatingCurrent, adding: Bool = false, links: [SidebarLink] = []
     ) -> [SidebarRow] {
         var rows: [SidebarRow] = []
-        for (section, rooms) in sections(of: items, tagFilter: filter.tag, space: space, locale: locale) {
+        var sections = sections(of: items, tagFilter: filter.tag, space: space, locale: locale)
+        let linking = !links.isEmpty && !filter.isOn && !items.isEmpty
+        if linking {
+            rows = links.map(SidebarRow.link) + [.divider]
+            if !sections.contains(where: { $0.0 == .favourites }) {
+                sections.insert((.favourites, []), at: sections.firstIndex { .favourites < $0.0 } ?? sections.count)
+            }
+        }
+        for (section, rooms) in sections {
             if let tag = filter.tag, section != .userTag(tag) {
                 continue
             }
             let keepsSelected = selectedIn == nil || selectedIn == section
             let isSelected = { (item: RoomListItem) in keepsSelected && item.id == selected }
             let listed = filter.unread ? rooms.filter { isSelected($0) || isUnread($0) } : rooms
-            guard !listed.isEmpty else {
+            guard !listed.isEmpty || (linking && section == .favourites) else {
                 continue
             }
             let isCollapsed = collapsed.contains(section)
             let shown = isCollapsed ? listed.filter { isSelected($0) || RowNameWeight.isBold($0) } : listed
             let unread = listed.contains(where: RowNameWeight.isBold)
-            rows.append(.header(SidebarHeader(section: section, collapsed: isCollapsed, first: rows.isEmpty, count: listed.count, unread: unread)))
+            let first = rows.last.map { $0 == .divider } ?? true
+            rows.append(.header(SidebarHeader(section: section, collapsed: isCollapsed, first: first, count: listed.count, unread: unread)))
             rows += shown.map { .room($0, in: section) }
+            if listed.isEmpty, !isCollapsed {
+                rows.append(.hint(section))
+            }
             if adding, section == .rooms, !isCollapsed, !filter.isOn {
                 rows.append(.add(section))
             }

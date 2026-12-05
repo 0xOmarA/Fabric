@@ -38,13 +38,17 @@ struct SidebarListTests {
         RowUserTag(name: TagName(wireValue: "u.\(name)"), displayName: name, order: order)
     }
 
-    /// The section headers, room names and Add rows of `rows`, top to bottom ("[Rooms]", "Design", "+Rooms").
+    /// The section headers, room names, Add rows, links, rule and hints of `rows`, top to bottom ("[Rooms]", "Design",
+    /// "+Rooms", ">Directories", "---", "?Favourites").
     static func outline(_ rows: [SidebarRow]) -> [String] {
         rows.map { row in
             switch row {
             case .header(let header): "[\(header.section.title)]"
             case .room(let item, _): RoomListText.title(item.title, locale: Locale(identifier: "en_US_POSIX"))
             case .add(let section): "+\(section.title)"
+            case .link(let link): ">\(link.title)"
+            case .divider: "---"
+            case .hint(let section): "?\(section.title)"
             }
         }
     }

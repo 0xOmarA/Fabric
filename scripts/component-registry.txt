@@ -856,6 +856,9 @@ SectionIconView part:SidebarSectionHeaderView
 SidebarAddAnchor part:SidebarAddRowView
 SidebarAddRowView kit:sidebar-add-row
 SidebarAddTile part:SidebarAddRowView
+SidebarDividerRowView kit:sidebar-divider-row
+SidebarHintRowView kit:sidebar-hint-row
+SidebarLinkRowView kit:sidebar-link-row
 SidebarSectionHeaderView legacy
 UnreadMentionsCapsuleButton legacy
 

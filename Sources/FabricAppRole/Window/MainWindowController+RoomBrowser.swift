@@ -30,7 +30,7 @@ struct RoomBrowserPresence {
         case space(SpaceBrowserPageController)
     }
 
-    /// Whether the rail's Browse entry is the selected destination.
+    /// Whether the directory is the destination shown, which the Home list's Directories link marks.
     var fromDirectory: Bool {
         if case .directory = page { return true }
         return returnToDirectory
@@ -114,7 +114,7 @@ extension MainWindowController {
         roomBrowser = RoomBrowserPresence(
             session: session, previousFocus: focusBefore, previousSection: sectionBefore, returnToDirectory: before?.fromDirectory == true, page: page)
         session.list.select(nil)
-        shell.rail.createTile.isChosen = roomBrowser?.fromDirectory == true
+        session.list.currentLink = roomBrowser?.fromDirectory == true ? .directories : nil
         pane.setConversationCover(true)
         conversationCard.overlayReach = .inPlaceOfHeader(0)
         switch page {
@@ -158,7 +158,7 @@ extension MainWindowController {
         conversationCard.slots.clear(.overlay)
         conversationCard.overlayReach = .belowHeader
         pane.setConversationCover(false)
-        shell.rail.createTile.isChosen = false
+        browser.session.list.currentLink = nil
         if browser.session.list.selectedRoom == nil {
             browser.session.list.select(browser.session.shownRoom ?? browser.session.keptSelection, in: browser.previousSection)
         }

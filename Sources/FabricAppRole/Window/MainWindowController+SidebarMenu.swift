@@ -20,7 +20,7 @@ internal import os
 /// separator with nothing after it goes too.
 extension MainWindowController {
     /// The context menu of the sidebar row `row`: a room's, a section header's or an Add row's; nil for a row that has
-    /// none.
+    /// none (a link, the rule under the links, an empty section's hint).
     func sidebarMenu(for row: SidebarRow) -> NSMenu? {
         guard let session, lockedSlots.state == .active else {
             return nil
@@ -29,6 +29,7 @@ extension MainWindowController {
         case .room(let item, let section): return roomMenu(of: item, in: section, session: session)
         case .header(let header): return sectionMenu(of: header.section, session: session)
         case .add(let section): return addMenu(of: section)
+        case .link, .divider, .hint: return nil
         }
     }
 
