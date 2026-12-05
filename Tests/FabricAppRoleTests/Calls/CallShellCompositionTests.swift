@@ -354,7 +354,7 @@ struct CallShellCompositionTests {
     }
 
     /// While Fabric is active, a ring's mirror is placed over this window at the foot of the list pane: 8 pt after the
-    /// rail (x 80) and 8 pt above the footer's lines (here the first sync's "Loading rooms…", the scene holding the
+    /// rail (x 78) and 8 pt above the footer's lines (here the first sync's "Loading rooms…", the scene holding the
     /// sync), or above the list pane's bottom edge while the footer shows none, as a panel the main window hosts; when
     /// the footer gains a line (the login item awaiting approval, a tier-2 line on top) the mirror is placed again, 8 pt
     /// above the footer's lines. The mirror is placed again on a later turn, once the footer's new lines are laid out,
@@ -390,7 +390,7 @@ struct CallShellCompositionTests {
 
         // Assert
         #expect(panel.host === window)
-        #expect(origin.x == 80)
+        #expect(origin.x == 78)
         #expect(origin.y == top + 8)
         #expect(movedLines > lines && movedTop > top)
         #expect(moved.y == movedTop + 8)
@@ -562,7 +562,7 @@ struct CallShellCompositionTests {
         #expect(otherSpace == nil)
         #expect(activeSpace)
         #expect(whileClosed == nil)
-        #expect(collapsed.host && collapsed.origin.x == 80)
+        #expect(collapsed.host && collapsed.origin.x == 78)
     }
 
     /// The ring mirror shows only while Fabric is active (3.25.3): it leaves when another application becomes active and
@@ -626,7 +626,7 @@ struct CallShellCompositionTests {
         // Assert
         #expect(shown == open.account.key)
         #expect(panel.host === window)
-        #expect(origin.x == 80)
+        #expect(origin.x == 78)
         #expect(sameAnchor)
         let sameColumn = other.minX == own.minX && other.minY - own.maxY == 8
         let nextColumn = other.minY == own.minY && other.minX - own.maxX == 8
