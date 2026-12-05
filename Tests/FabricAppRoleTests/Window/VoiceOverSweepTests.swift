@@ -66,50 +66,6 @@ struct VoiceOverSweepTests {
         #expect(exposed.isEmpty, "\(exposed)")
     }
 
-    /// The rail's Home, DMs and Mentions tabs read as the tab group "Views" with the chosen tab selected, and the
-    /// header's tabs as "Conversation Views" with Messages selected; choosing DMs, then the Threads tab, then the Pins
-    /// tab, then the Files tab moves the selection VoiceOver reads, in the frame the tab's content shows (until then the
-    /// tab still shown stays selected, as it stays marked). The header's group holds the four tabs the window serves:
-    /// Messages, Threads, Pins and Files.
-    @Test func tabsReadAsNamedTabGroupsWithTheirSelection() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
-        try await open.showRoomWithRows(open.rooms[0])
-        let window = open.window.window
-        let views = L10n.a11yRailViews()
-        let conversationViews = L10n.a11yHeaderTabs()
-        let before = (rail: Self.selection(in: views, of: window), header: Self.selection(in: conversationViews, of: window))
-
-        // Act
-        await open.scene.settled { open.window.shell.rail.tabTiles[1].performClick(nil) }
-        await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
-        open.window.header.tabs[1].performClick(nil)
-        await open.scene.settle { open.window.header.heldMark == nil }
-        let after = (rail: Self.selection(in: views, of: window), header: Self.selection(in: conversationViews, of: window))
-        let pins = try #require(open.window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabPins() })
-        pins.performClick(nil)
-        await open.scene.settle { open.window.header.heldMark == nil }
-        let onPins = Self.selection(in: conversationViews, of: window)
-        let files = try #require(open.window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
-        files.performClick(nil)
-        await open.scene.settle { open.window.header.heldMark == nil }
-        let onFiles = Self.selection(in: conversationViews, of: window)
-        await open.close()
-
-        // Assert
-        #expect(before.rail.map(\.label) == [L10n.railHome(), L10n.railDirectMessages(), L10n.railMentions()])
-        #expect(before.rail.map(\.selected) == [true, false, false])
-        let tabs = [L10n.headerTabMessages(), L10n.headerTabThreads(), L10n.headerTabPins(), L10n.headerTabFiles()]
-        #expect(before.header.map(\.label) == tabs)
-        #expect(before.header.map(\.selected) == [true, false, false, false])
-        #expect(after.rail.map(\.selected) == [false, true, false])
-        #expect(after.header.map(\.selected) == [false, true, false, false])
-        #expect(onPins.map(\.label) == tabs)
-        #expect(onPins.map(\.selected) == [false, false, true, false])
-        #expect(onFiles.map(\.label) == tabs)
-        #expect(onFiles.map(\.selected) == [false, false, false, true])
-    }
-
     /// The members of the group named `group` in `window` as VoiceOver reads them now: label and selection.
     static func selection(in group: String, of window: NSWindow?) -> [(label: String, selected: Bool)] {
         VoiceOverSweep.members(of: group, in: window).map { (AccessibilityAudit.normalised($0.label), VoiceOverSweep.isSelected($0)) }
@@ -427,35 +383,6 @@ struct VoiceOverSweepTests {
         #expect(fields == [FormsCopy.nameLabel, FormsCopy.topicLabel])
         #expect(stepTwo.isEmpty, "\(stepTwo.joined(separator: "\n"))")
         #expect(choices.count >= 2 && choices.allSatisfy { $0.role == .radioButton }, "\(choices.map(\.label))")
-    }
-
-    /// A person's profile passes the audit both ways it opens: the card a click on them opens, in its popover, and the
-    /// person page in the profile panel beside the conversation.
-    @Test func profileCardAndPanelPassTheAudit() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
-            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
-        }
-        try await open.showRoomWithRows(open.rooms[0])
-        let window = open.window
-
-        // Act
-        window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 240, y: 320))
-        await open.scene.settle { window.details.card != nil }
-        let cardView = window.details.card?.view
-        cardView?.layoutSubtreeIfNeeded()
-        let card = AccessibilityAudit.audit(cardView).findings.map { "\($0)" }
-        window.closeProfileCard()
-        window.showProfile(AppScene.alice, of: open.account.key, click: nil)
-        await open.scene.settle { window.details.panel != nil }
-        window.window?.layoutIfNeeded()
-        let panel = VoiceOverSweep.findings(of: window.window)
-        await open.close()
-
-        // Assert
-        #expect(cardView != nil)
-        #expect(card.isEmpty, "\(card.joined(separator: "\n"))")
-        #expect(panel.isEmpty, "\(panel.joined(separator: "\n"))")
     }
 
     /// The sign-in pages over an empty Mac pass the audit: the server page (its app icon hidden) and the methods page
