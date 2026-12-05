@@ -159,6 +159,6 @@ private struct LineStack {
     /// billionths of a point never adds a pixel.
     func finish() -> TypesetText {
         let bottom = max(y, lines.last?.bottom ?? 0)
-        return TypesetText(lines: lines, frames: frames, height: (bottom * 2 - 1e-6).rounded(.up) / 2)
+        return TypesetText(lines: lines, frames: frames, height: max((bottom * 2 - 1e-6).rounded(.up) / 2, bottom))
     }
 }

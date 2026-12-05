@@ -67,7 +67,7 @@ package enum ComposerAccessoryText {
             text.append(NSAttributedString(string: " ", attributes: attributes))
             switch mark {
             case .number:
-                text.append(NSAttributedString(string: "#", attributes: attributes))
+                text.append(hash(ink: ink, attributes: attributes))
             case .icon(let symbol?):
                 text.append(glyph(symbol, ink: ink, attributes: attributes))
             case .icon(nil), .none:
@@ -76,6 +76,25 @@ package enum ComposerAccessoryText {
             text.append(NSAttributedString(string: name, attributes: attributes))
         }
         if let suffix { text.append(NSAttributedString(string: " " + suffix, attributes: attributes)) }
+        return text
+    }
+
+    /// Slack's small hash icon: its 20 pt icon box drawn with Slack's negative side margins, on the text's baseline.
+    private static func hash(ink: NSColor, attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        let glyph = SlackComposerGlyph.hashSmall.image(side: 20)
+        let margin: CGFloat = 4
+        let size = CGSize(width: glyph.size.width - 2 * margin, height: glyph.size.height)
+        let attachment = NSTextAttachment()
+        attachment.image = NSImage(size: size, flipped: false) { @Sendable _ in
+            ink.set()
+            glyph.draw(in: CGRect(x: -margin, y: 0, width: glyph.size.width, height: glyph.size.height))
+            CGRect(origin: .zero, size: size).fill(using: .sourceAtop)
+            return true
+        }
+        // The icon's line box in Slack's placeholder sets it lower than the font's own baseline would.
+        attachment.bounds = CGRect(x: 0, y: -glyph.size.height * 0.225, width: size.width, height: size.height)
+        let text = NSMutableAttributedString(attachment: attachment)
+        text.addAttributes(attributes, range: NSRange(location: 0, length: text.length))
         return text
     }
 

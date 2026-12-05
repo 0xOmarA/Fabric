@@ -10,7 +10,7 @@ nonisolated package enum ThreadCardReplyMetrics {
     package static let topGap: CGFloat = 8
     /// The space between the field's bottom and the card's bottom row, in both states: the message box's own bottom
     /// inset, which holds its typing line and new-line hint while it is live and is empty at rest.
-    package static let bottomGap: CGFloat = ComposerFieldMetrics.bottomInset
+    package static let bottomGap: CGFloat = ComposerFieldMetrics.cardBottomInset
 }
 
 /// A thread-card row's heading, More link or reply slot. Message rows use the transcript's renderer.

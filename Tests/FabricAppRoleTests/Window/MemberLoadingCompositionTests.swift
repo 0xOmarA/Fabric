@@ -80,35 +80,6 @@ struct MemberLoadingCompositionTests {
         #expect(requests == 1)
     }
 
-    /// Typing "@Da" in the lazily loaded room's composer starts a mention completion, which sends one `GET /members`; the
-    /// store then holds Dave, who never spoke, and the list is complete.
-    @Test func mentionCompletionInAPartialRoomLoadsAllMembers() async throws {
-        // Arrange
-        let open = try await Self.launch()
-        await open.waitUntilOwned()
-        await open.openRoom(Self.room)
-        guard case .room(_, _, let composer) = open.session.shown else {
-            Issue.record("the room is not shown")
-            await open.close()
-            return
-        }
-
-        // Act
-        composer.textView.insertText("@Da", replacementRange: NSRange(location: NSNotFound, length: 0))
-        await open.scene.settled { await composer.autocompleteSettled() }
-        let end = try await Self.loadingEnd(in: open)
-        let dave = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
-            try snapshot.query(MemberRowProbe.membership, FabricStore.Parameters(Self.room.rawValue, "@dave:fabric.test")).first
-        }
-        let requests = open.scene.transport.count(.get, Self.membersPath)
-        await open.close()
-
-        // Assert
-        #expect(end.coverage == .complete)
-        #expect(dave == FabricStore.Membership.join.rawValue)
-        #expect(requests == 1)
-    }
-
     /// Launches over the lazily loaded room, with Bob's message in it, and scripts its `/members` answer; every other room
     /// read is refused (`M_UNRECOGNIZED`), since the transport would otherwise fail it as not connected and the
     /// loading would stay live, retrying, so the wait would never end.

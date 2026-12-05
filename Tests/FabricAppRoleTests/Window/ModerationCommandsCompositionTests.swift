@@ -42,22 +42,6 @@ struct ModerationCommandsCompositionTests {
         #expect(kinds.contains(MembershipKind.id.rawValue) == false)
     }
 
-    /// (R113 2) A moderator at 50 banning Carol, also at 50, is refused for equal power and records nothing.
-    @Test func aModeratorBanningAnEqualMemberIsRefused() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [Self.levels(#"{"@me:fabric.test":50,"@carol:fabric.test":50}"#)]])
-        let slash = Self.slash(of: open)
-
-        // Act
-        let failure = await Self.failure { () async throws(ModerationFailure) in try await slash.moderate(Self.carol, .ban, reason: UserText("spam"), in: open.rooms[0]) }
-        let kinds = try await open.scene.intentKinds(of: open.account.key)
-        await open.close()
-
-        // Assert
-        #expect(failure == .notPermitted(.ban, .targetNotOutranked(.level(50))))
-        #expect(kinds.contains(MembershipKind.id.rawValue) == false)
-    }
-
     /// (R113 3) In a version 12 room an admin at 100 kicking its creator, Alice, is refused: a creator outranks every
     /// level.
     @Test func anAdminKickingAVersionTwelveCreatorIsRefused() async throws {

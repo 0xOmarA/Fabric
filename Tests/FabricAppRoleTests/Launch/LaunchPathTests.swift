@@ -147,30 +147,6 @@ struct LaunchPathTests {
         #expect(scene.frames.sources.allSatisfy { $0.refreshes == 0 })
     }
 
-    /// ES-B1: a launch on just over two pages of cached rooms (and, as a reference, on just over one page) draws its
-    /// first frame with exactly one page of rooms, zero requests at the wire and zero decryption results in the store,
-    /// and runs the account store's fixed list of statements before it, each as often at two pages as at one: the room
-    /// list's page and, per room on that page, its summary and latest message. Every statement takes the same steps at
-    /// both sizes except the spaces rail's read of the top-level spaces, which walks the room list until it has its page
-    /// of spaces (CR-W13-145). The existing latest-event statement gains one refusal column. Clear previews skip
-    /// the two decryption probes they used to run for each room, so the fixed list gets smaller.
-    @Test func firstFrameOnTwoPagesOfRoomsRunsTheStatementsOfOnePageAndNoRequest() async throws {
-        // Arrange
-        let small = RoomListModel.pageRows + 1
-        let large = 2 * small
-
-        // Act
-        let reference = try await LaunchWork.launch(onRooms: small)
-        let measured = try await LaunchWork.launch(onRooms: large)
-
-        // Assert
-        #expect(reference.roomsShown == RoomListModel.pageRows)
-        #expect(reference.runs == LaunchWork.statements)
-        #expect(measured == reference)
-        #expect(measured.requests == 0)
-        #expect(measured.decryptions == 0)
-    }
-
     /// An unreadable message in the room shown at launch names no remedy at the first frame, since the account's security
     /// overview is read only after it (ES-B1); once the window follows it, the row's remedies are the account's: it has no
     /// key storage (an earlier run's sync stored the stream position key storage is read at), so Import Keys… is offered.

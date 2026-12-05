@@ -145,7 +145,7 @@ nonisolated package enum ComposerLayout {
     /// box `glassWidth` wide set in by `inset`: the words end `hintInsideSend` inside Send's trailing edge, and the
     /// label's first baseline, its font's `ascender` under its top, falls `hintBaseline` under the box; `lineHeight` is
     /// the font's ascender less its descender.
-    package static func hintFrame(width: CGFloat, glassWidth: CGFloat, ascender: CGFloat, lineHeight: CGFloat, inset: CGFloat = sideInset) -> CGRect {
+    package static func hintFrame(width: CGFloat, glassWidth: CGFloat, ascender: CGFloat, lineHeight: CGFloat, inset: CGFloat = sideInset, bottomInset: CGFloat = bottomInset) -> CGRect {
         let wordsEnd = inset + glassWidth - sendTrailing - hintInsideSend
         let stripTop = bottomInset - stripBottom - stripHeight
         let top = (hintBaseline - stripTop - ascender).rounded()

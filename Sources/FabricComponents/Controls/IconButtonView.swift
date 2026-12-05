@@ -341,11 +341,12 @@ open class IconButtonView: ActionButtonView {
             activity.frame.origin = CGPoint(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2)
         }
         let size = image?.size ?? .zero
-        let height = ComposerFieldMetrics.edge
+        let height = ComposerToolbarMetrics.indicatorSize.height
         let gap = ComposerToolbarMetrics.indicatorGap
         let bottom = (bounds.height + size.height) / 2
         let y = isFlipped ? bottom + gap : bounds.height - bottom - gap - height
-        indicator.frame = CGRect(x: ((bounds.width - size.width) / 2).rounded(), y: y.rounded(), width: size.width.rounded(), height: height)
+        let width = ComposerToolbarMetrics.indicatorSize.width
+        indicator.frame = CGRect(x: (bounds.width - width).rounded() / 2, y: (y * 2).rounded() / 2, width: width, height: height)
     }
 
     /// The glyph's colour and the plate for the current state.

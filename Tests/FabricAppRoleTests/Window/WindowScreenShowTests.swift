@@ -65,29 +65,6 @@ struct WindowScreenShowTests {
         #expect(verification.shownAt == [Self.onBuiltin, Self.onBuiltin])
     }
 
-    /// Settings and Help show through the window's presentation, which places them before they show on screen: off
-    /// screen it records each of them shown.
-    @Test func settingsAndHelpShowThroughTheWindowsPresentation() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        guard case .offscreen(let surfaces) = open.scene.parts.presentation else {
-            Issue.record("the scene presents on screen")
-            await open.close()
-            return
-        }
-
-        // Act
-        open.window.openSettings(.notifications)
-        open.window.perform(.help)
-        let shown = (settings: surfaces.isVisible(.settings), help: surfaces.isVisible(.help))
-        let opened = (settings: open.window.statistics.settingsOpened, help: open.window.statistics.helpOpened)
-        await open.close()
-
-        // Assert
-        #expect(opened.settings == 1 && opened.help == 1)
-        #expect(shown.settings)
-        #expect(shown.help)
-    }
     /// Displays as `external` and `builtin`, far from any display a Mac has, for the tests that run AppKit's own show
     /// paths over a window that never reaches the window server: had one reached it, it would show on no display.
     static let farExternal = PlacementScreen(

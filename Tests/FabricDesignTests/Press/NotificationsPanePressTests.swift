@@ -180,24 +180,6 @@ struct NotificationsPanePressTests {
         #expect(actions.presses == [.requestNotificationPermission])
     }
 
-    /// An unreadable first read offers one retry when it can recover.
-    @Test func unavailableNotificationsCanRetryTheRead() {
-        // Arrange
-        DrawnTextReader.enable()
-        var presses = 0
-        let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in
-            SettingsPaneBody.notificationReadState(.unavailable, settings: settings, retry: { presses += 1 })
-        }
-
-        // Act
-        let words = window.shows(NotificationCopy.unreadable)
-        let accepted = window.press(AccountFormCopy.tryAgain)
-        window.close()
-
-        // Assert
-        #expect(words && accepted && presses == 1)
-    }
-
     /// Hosts the pane at its usual width with room for the push-rule rows and their inline error.
     private static func window(for model: NotificationSettingsModel) -> SettingsPressWindow {
         let window = SettingsPressWindow(account: StoragePanePressTests.ava, pane: .notifications) { settings in

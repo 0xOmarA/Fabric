@@ -211,6 +211,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         installCardBar(in: container)
         replySurface.overlayHost = container
         replySurface.sideInset = Self.replyFieldInset
+        replySurface.bottomInset = ComposerFieldMetrics.cardBottomInset
         replySurface.heightChanged = { [weak self] in
             if let root = self?.replyingIn {
                 self?.replyHeightChanged(root)
@@ -1224,7 +1225,7 @@ final class ThreadsTabChromeRow: NSTableRowView {
         let rest = ThreadReplyRestButton(label: L10n.actionReplyInThread())
         face = ThreadCardRowFace(
             titleFont: FabricFont.font(size: ActivityCardGeometry.threadTitleSize, weight: .bold, design: .standard), titleInk: FabricColor.color(.nameText),
-            peopleFont: FabricFont.font(.headerSubtitle), peopleInk: FabricColor.color(.metaText),
+            peopleFont: FabricFont.font(size: 12, weight: .regular, design: .standard), peopleInk: FabricColor.color(.threadsHeadPeople),
             linkLeading: TimelineRowMetrics.textLeading + ThreadListViewController.rowSideInset,
             linkInk: FabricColor.color(.link), reply: rest, fieldInset: ThreadListViewController.replyFieldInset,
             editorInsets: ThreadListViewController.replyEditorInsets)

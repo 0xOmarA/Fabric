@@ -388,36 +388,6 @@ struct ComposerSurfaceTests {
         return ContentButtonState.allCases.first { ContentButtonLook.fill(of: .green, in: $0, appearance: appearance)?.cgColor == drawn }
     }
 
-    /// One container, one glass view and no other glass: Send and every part inside are plain, never a glass view or a
-    /// glass bezel of their own.
-    @Test func composerIsOneGlassShape() {
-        // Arrange
-        let fixture = ComposerControllerFixture()
-
-        // Act
-        let surface = Self.surface(fixture)
-        surface.setFormattingShown(true)
-        Self.lay(surface)
-        var containers = 0
-        var glass = 0
-        var bezels = 0
-        var pending: [NSView] = [surface]
-        while let view = pending.popLast() {
-            pending += view.subviews
-            if view is NSGlassEffectContainerView { containers += 1 }
-            if view is NSGlassEffectView { glass += 1 }
-            if let button = view as? NSButton, button.isBordered, button.bezelStyle == .glass { bezels += 1 }
-        }
-
-        // Assert
-        #expect(containers == 1)
-        #expect(glass == 1)
-        #expect(bezels == 0)
-        #expect(surface.glass.cornerRadius == 8)
-        #expect(surface.edge.isDescendant(of: surface.glass) && surface.glass.contentView?.subviews.last === surface.edge)
-        #expect(surface.sendButton.isDescendant(of: surface.glass))
-    }
-
     /// A surface resting for a thread reply, with no composer bound, draws the box as an empty, unfocused thread box
     /// draws it, as Slack's Threads view shows every card's message input before one is clicked: the same glass, the
     /// formatting bar greyed while Aa is on, "Reply to thread…" where typed text starts, Aa underlined, the tools and

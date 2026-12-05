@@ -319,6 +319,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// The replies bar's last reply while it is hovered: Slack's secondary ink (`c-message__reply_bar_description`,
     /// #B9BABD) in dark; light and increased contrast keep the meta text.
     case repliesBarDetail
+    /// The people under a Threads card's conversation name ("Just you").
+    case threadsHeadPeople
     /// The replies bar's › while it is hovered: Slack's #818385 in dark; light and increased contrast keep the meta text.
     case repliesBarChevron
     /// The hovered replies bar's 1 pt edge: Slack's tertiary outline (`c-message__reply_bar`'s border, #797C81 at 30%)
@@ -654,6 +656,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .threadDividerCount: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
         case .threadDividerRule: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .role(.hairline))
         case .repliesBarDetail: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
+        case .threadsHeadPeople: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
         case .repliesBarChevron: ColourDefinition(.role(.metaText), .hex(0x818385), .role(.metaText), .role(.metaText))
         case .repliesBarEdge: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .role(.hairline))
         case .paneDivider: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .role(.hairline))

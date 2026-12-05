@@ -96,29 +96,29 @@ nonisolated package enum ActivityCardGeometry {
     package static let threadHeadingGlyphSide: CGFloat = 12
 
     /// The upper and lower labels of a thread header, above its card and outside the clipped transcript, and the
-    /// conversation's glyph before the name when it has one (`glyph`), as Slack's Threads view sets its head (the
-    /// reference Slack, 2026-12-05, measured from the card's leading edge and its top edge under the head): the people's
-    /// baseline 16.5 pt over the card's top and the name's 19 pt over that, the people's words 11 pt in; the glyph's
-    /// 12 pt box 11.5 pt in, its foot on the name's baseline, and the name's words 27 pt in after it, 11 pt in without
-    /// one. A label draws its words 2 pt inside its frame, so each frame stands 2 pt before its words.
+    /// conversation's glyph before the name when it has one (`glyph`), as Slack's Threads view sets its head, measured
+    /// from the card's leading edge and its top edge under the head. A label draws its words 2 pt inside its frame, so
+    /// each frame stands 2 pt before its words; the glyph's foot stands on the name's baseline.
     package static func threadHeading(in bounds: CGRect, flipped: Bool, glyph: Bool = false)
         -> (title: CGRect, people: CGRect, glyph: CGRect)
     {
         let inset: CGFloat = 9
+        let peopleInset: CGFloat = 10
         let titleInset: CGFloat = glyph ? 25 : inset
-        let bottom: CGFloat = 11.5
+        let peopleBottom: CGFloat = 10.5
+        let titleBottom: CGFloat = 32
         let titleHeight: CGFloat = 21
         let peopleHeight: CGFloat = 18
-        // The name's baseline, 15 pt under its label's top, which the glyph's foot stands on.
-        let glyphFoot: CGFloat = bottom + peopleHeight + titleHeight - 15
+        // The name's baseline, 15 pt under its label's top.
+        let glyphFoot: CGFloat = titleBottom + titleHeight - 15
         let side = threadHeadingGlyphSide
         let glyphX: CGFloat = 11.5
-        let titleY = flipped ? bounds.maxY - bottom - peopleHeight - titleHeight : bounds.minY + bottom + peopleHeight
-        let peopleY = flipped ? bounds.maxY - bottom - peopleHeight : bounds.minY + bottom
+        let titleY = flipped ? bounds.maxY - titleBottom - titleHeight : bounds.minY + titleBottom
+        let peopleY = flipped ? bounds.maxY - peopleBottom - peopleHeight : bounds.minY + peopleBottom
         let glyphY = flipped ? bounds.maxY - glyphFoot - side : bounds.minY + glyphFoot
         return (
             CGRect(x: bounds.minX + titleInset, y: titleY, width: max(bounds.width - titleInset - inset, 0), height: titleHeight),
-            CGRect(x: bounds.minX + inset, y: peopleY, width: max(bounds.width - 2 * inset, 0), height: peopleHeight),
+            CGRect(x: bounds.minX + peopleInset, y: peopleY, width: max(bounds.width - peopleInset - inset, 0), height: peopleHeight),
             CGRect(x: bounds.minX + glyphX, y: glyphY, width: side, height: side)
         )
     }
@@ -178,11 +178,14 @@ package enum ActivityCard {
         in bounds: CGRect, state: State, palette: Palette, unreadBands: [CGRect] = [], radius: CGFloat = ActivityCardGeometry.radius
     ) {
         let borderWidth = ActivityCardGeometry.borderWidth
-        let frame = bounds.insetBy(dx: borderWidth / 2, dy: borderWidth / 2)
+        let outer = bounds
+        let frame = outer.insetBy(dx: borderWidth / 2, dy: borderWidth / 2)
         guard frame.width > 0, frame.height > 0 else {
             return
         }
-        let path = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
+        // The fill takes the whole card and the edge lies inside it, over the fill, as a CSS border does.
+        let path = NSBezierPath(roundedRect: outer, xRadius: radius, yRadius: radius)
+        let edge = NSBezierPath(roundedRect: frame, xRadius: radius - borderWidth / 2, yRadius: radius - borderWidth / 2)
         palette.fill.setFill()
         path.fill()
         if !unreadBands.isEmpty {
@@ -205,8 +208,8 @@ package enum ActivityCard {
             path.fill()
         }
         palette.border.setStroke()
-        path.lineWidth = borderWidth
-        path.stroke()
+        edge.lineWidth = borderWidth
+        edge.stroke()
         if state == .focused {
             let width = ActivityCardGeometry.focusWidth
             let outline = NSBezierPath(roundedRect: frame.insetBy(dx: width / 2, dy: width / 2), xRadius: radius - width / 2, yRadius: radius - width / 2)

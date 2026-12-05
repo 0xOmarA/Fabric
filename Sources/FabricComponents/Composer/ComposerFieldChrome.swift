@@ -10,12 +10,12 @@ nonisolated package enum ComposerFieldFocus: Equatable, CaseIterable, Sendable {
     case keyboard
 }
 
-/// Installs and places the glass, field body, and focus treatment around the caller's native editor and accessories.
+/// Installs and places the box, field body, and focus treatment around the caller's native editor and accessories.
 package final class ComposerFieldChrome {
-    /// The single glass container attached to the composer host.
-    package let container = NSGlassEffectContainerView()
-    /// The interactive material within the container.
-    package let glass = NSGlassEffectView()
+    /// The box's holder attached to the composer host.
+    package let container: NSView = ComposerGlassContentView()
+    /// The box: a plain rounded plate with Slack's faint drop shadow, no Liquid Glass rim.
+    package let glass = ComposerFieldBox()
     /// The backing plate inside the glass.
     package let body: ComposerFieldPlate
     /// The inside outline above the field's controls.
@@ -35,21 +35,14 @@ package final class ComposerFieldChrome {
         self.halo = ComposerFocusRingView(colour: halo)
         self.halo.isHidden = true
 
-        container.spacing = ComposerFieldMetrics.glassSpacing
-        let containerContent = ComposerGlassContentView()
-        containerContent.addSubview(glass)
-        container.contentView = containerContent
+        container.addSubview(glass)
         glass.cornerRadius = ComposerFieldMetrics.radius
-        glass.style = .regular
-        if #available(macOS 27.0, *) {
-            glass.effectIsInteractive = true
-        }
         glass.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer")
         self.body.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-body")
         // A band at the top of the field meets the same corners as its glass and outline.
         content.wantsLayer = true
         content.layer?.cornerRadius = ComposerFieldMetrics.radius
-        content.layer?.cornerCurve = .continuous
+        content.layer?.cornerCurve = .circular
         content.layer?.masksToBounds = true
         glass.contentView = content
         content.addSubview(self.body)
@@ -163,7 +156,46 @@ package final class ComposerFocusRingView: NSView {
     }
 }
 
-/// Uses top-left coordinates for the material inside the glass container.
+/// The message box's frame: its content clipped to the corners, with Slack's shadow of 1 pt down and 2 pt blur.
+package final class ComposerFieldBox: NSView {
+    /// The box's contents.
+    package var contentView: NSView? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            if let contentView { addSubview(contentView) }
+            needsLayout = true
+        }
+    }
+    /// The corner radius of the shadow's outline.
+    package var cornerRadius: CGFloat = 0 {
+        didSet { needsLayout = true }
+    }
+
+    /// A layer-backed box.
+    package init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowOpacity = 0.047
+        layer?.shadowRadius = 1
+        layer?.shadowOffset = CGSize(width: 0, height: -1)
+    }
+
+    /// The box is installed in code.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Top-left coordinates, as the composer's host.
+    override package var isFlipped: Bool { true }
+
+    /// Fills the box with its contents and fits the shadow to the corners.
+    override package func layout() {
+        super.layout()
+        contentView?.frame = bounds
+        layer?.shadowPath = NSBezierPath(roundedRect: bounds, xRadius: cornerRadius, yRadius: cornerRadius).cgPath
+    }
+}
+
+/// Uses top-left coordinates for the box's holder.
 private final class ComposerGlassContentView: NSView {
     /// Aligns the glass with the composer's flipped host.
     override var isFlipped: Bool { true }
@@ -219,4 +251,10 @@ package final class ComposerPlaceholderLabel: NSTextField {
 
     /// Clicks pass through to the editor.
     override package func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Draws without macOS font smoothing, as Slack's antialiased text.
+    override package func draw(_ dirtyRect: NSRect) {
+        NSGraphicsContext.current?.cgContext.setShouldSmoothFonts(false)
+        super.draw(dirtyRect)
+    }
 }

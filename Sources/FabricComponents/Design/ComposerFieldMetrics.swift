@@ -8,8 +8,6 @@ nonisolated package enum ComposerFieldMetrics {
     package static let edge: CGFloat = 1
     /// The halo outside the outline when the editor receives keyboard focus.
     package static let halo: CGFloat = 4
-    /// The glass container's spacing.
-    package static let glassSpacing: CGFloat = 10
     /// Leading and trailing space around the editor.
     package static let textInset: CGFloat = 13
     /// Text inset from the top when there are no context rows.
@@ -20,8 +18,10 @@ nonisolated package enum ComposerFieldMetrics {
     package static let lineHeight: CGFloat = 22.5
     /// AppKit's label inset on both sides of the placeholder.
     package static let placeholderInset: CGFloat = 2
-    /// The glass sits above the conversation card edge.
-    package static let bottomInset: CGFloat = 20
+    /// The box's bottom above the conversation's bottom, as Slack's message input above its pane's.
+    package static let bottomInset: CGFloat = 24
+    /// The box's bottom above the strip's bottom in a Threads card.
+    package static let cardBottomInset: CGFloat = 20
     /// The gap from the transcript to the composer.
     package static let listGap: CGFloat = 10
     /// The typing and key hint strip height.

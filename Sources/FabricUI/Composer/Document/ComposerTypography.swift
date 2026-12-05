@@ -159,10 +159,11 @@ package struct ComposerTypography {
     /// The body line, the one the composer's box counts in.
     static let bodyLine = 22.5
 
-    /// How far a fixed line height of `line` puts `font`'s glyphs below the line's middle: the line's extra space
-    /// lies above the glyphs, so half of it is the distance to lift them.
+    /// How far to lift `font`'s glyphs in a fixed line of `line`, which sets them at its bottom: Chrome floors the space
+    /// above them, so they lift by the rest.
     static func centring(_ font: NSFont, inLine line: Double) -> Double {
-        max((line - (font.ascender - font.descender)) / 2, 0)
+        let extra = line - (font.ascender - font.descender)
+        return max(extra - (extra / 2).rounded(.down), 0)
     }
 
     /// How much larger than body text a block's text is.

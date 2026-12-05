@@ -6,7 +6,7 @@ open class ComposerSurfacePlate: NSView {
     package var colours: () -> (fill: NSColor?, edge: NSColor?) {
         didSet { needsDisplay = true }
     }
-    /// The radius of the plate's continuous corners.
+    /// The radius of the plate's round corners, circular as CSS draws them.
     package var plateRadius: CGFloat {
         didSet { needsDisplay = true }
     }
@@ -43,7 +43,7 @@ open class ComposerSurfacePlate: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let palette = colours()
             InteractionTreatmentLayer.placeFace(
-                on: layer, geometry: InteractionGeometry(radius: plateRadius, continuous: true), fill: palette.fill)
+                on: layer, geometry: InteractionGeometry(radius: plateRadius, continuous: false), fill: palette.fill)
             layer?.borderWidth = palette.edge == nil ? 0 : outlineWidth
             layer?.borderColor = palette.edge?.cgColor
         }

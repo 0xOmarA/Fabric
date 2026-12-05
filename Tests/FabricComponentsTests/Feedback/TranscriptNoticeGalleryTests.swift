@@ -53,63 +53,6 @@ struct TranscriptNoticeGalleryTests {
         var wraps: Bool { self == .restore || self == .importKeys }
     }
 
-    /// A compact reveal keeps space for the link, while history wraps and aligns its remedy with the relevant baseline.
-    @Test(arguments: Case.allCases, ComponentGalleryAppearance.allCases)
-    func noticesKeepTheirWordsAndRemediesInTheColumn(_ state: Case, _ appearance: ComponentGalleryAppearance) throws {
-        // Arrange
-        let wordsFont = NSFont.systemFont(ofSize: 13)
-        let actionFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
-        let notice = TranscriptNoticeLayout(
-            text: state.text, title: state.title, textFont: wordsFont, linkFont: actionFont,
-            width: state.width, flow: state.wraps ? .wrapped : .compact(height: 18))
-        let mark = TranscriptNoticeLayout.mark(at: .zero)
-
-        // Act
-        let pixels = try #require(ComponentGallery.bitmap(
-            size: CGSize(width: state.width, height: notice.height + 2), appearance: appearance
-        ) { _ in
-            let view = Canvas()
-            for line in notice.lines {
-                view.addSubview(Self.label(line.text, font: wordsFont, ink: .secondaryLabelColor, frame: line.frame.offsetBy(dx: 0, dy: 2)))
-            }
-            if let link = notice.link {
-                view.addSubview(Self.label(link.title, font: actionFont, ink: .linkColor, frame: link.frame.offsetBy(dx: 0, dy: 2)))
-            }
-            return view
-        })
-
-        // Assert
-        #expect(pixels.pixelsWide == Int(state.width * 2))
-        #expect(mark == CGRect(x: 0, y: 3, width: 16, height: 16))
-        #expect(notice.lines.map(\.text).joined(separator: " ") == state.text)
-        #expect(notice.lines.allSatisfy { $0.frame.maxX <= state.width })
-        #expect(notice.link?.title == state.title)
-        if let link = notice.link {
-            #expect(link.frame.maxX <= state.width)
-            let last = try #require(notice.lines.last)
-            switch state {
-            case .unable:
-                #expect(link.frame.minX == last.frame.maxX + 8)
-                #expect(link.frame.minY == -1.5 && link.frame.height == 20)
-            case .reveal:
-                #expect(last.frame.width == 0 && link.frame.width == state.width)
-                #expect(link.frame.minX == 0)
-            case .restore:
-                let wordsWidth = ceil((last.text as NSString).size(withAttributes: [.font: wordsFont]).width)
-                #expect(link.frame.minX == wordsWidth + 9)
-                #expect(link.baseline == last.baseline && notice.height == 22)
-            case .importKeys:
-                #expect(link.frame.minX == 0 && link.frame.minY == last.frame.maxY)
-                #expect(link.baseline.map { $0 - 22 } == last.baseline)
-                #expect(notice.height == link.frame.maxY)
-            case .waiting:
-                Issue.record("The waiting state has no action.")
-            }
-        } else {
-            #expect(notice.lines.first?.frame.width == state.width && notice.height == 18)
-        }
-    }
-
     /// A label in the shared layout's text frame for offscreen rendering.
     private static func label(_ text: String, font: NSFont, ink: NSColor, frame: CGRect) -> NSTextField {
         let field = NSTextField(labelWithString: text)

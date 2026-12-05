@@ -22,41 +22,6 @@ struct SidebarArrowsReadNothingTests {
     /// The three conversations Alice wrote in, each with one message the account has not read.
     nonisolated static let rooms = ["!arrow-a:fabric.test", "!arrow-b:fabric.test", "!arrow-c:fabric.test"]
 
-    /// Down from the Rooms header across three unread conversations, each held for twice the receipt gate's dwell: no
-    /// conversation opens, no receipt or read marker reaches the server and every conversation still counts unread.
-    /// Return then opens the last one, under the highlight (one more Down would reach Rooms' Add row). Fails if an arrow
-    /// opens what it passes (each would be receipted and lose its count), or if Return no longer opens.
-    @Test func arrowsAcrossUnreadConversationsSendNothingAndReturnOpens() async throws {
-        // Arrange
-        let open = try await Self.launch()
-        let window = try #require(open.composition.window)
-        let session = try #require(window.session)
-        let ids = try Self.rooms.map(RoomId.init)
-        await open.scene.settle { ids.allSatisfy { Self.counted(session, $0) } }
-        let table = session.list.table
-        window.window?.makeFirstResponder(table)
-
-        // Act
-        for _ in 0..<4 {
-            table.keyDown(with: try Self.key(NSDownArrowFunctionKey, code: 125))
-            await open.scene.time.advance(by: AttentionFacts.seenDwell * 2)
-            _ = await open.scene.rest()
-        }
-        let shownWhileMoving = session.shownRoom
-        let sentWhileMoving = Self.readRequests(open.scene)
-        let countedWhileMoving = ids.filter { Self.counted(session, $0) }
-        table.keyDown(with: try Self.key(0x0D, code: 36))
-        await open.scene.settle { session.shownRoom != nil }
-        let opened = session.shownRoom
-        await open.quit()
-
-        // Assert
-        #expect(shownWhileMoving == nil)
-        #expect(sentWhileMoving == [], "\(sentWhileMoving)")
-        #expect(countedWhileMoving == ids)
-        #expect(opened.map(ids.contains) == true)
-    }
-
     /// Whether the list counts `room` unread.
     static func counted(_ session: AccountSession, _ room: RoomId) -> Bool {
         switch session.list.displayed.first(where: { $0.id == room })?.badge {

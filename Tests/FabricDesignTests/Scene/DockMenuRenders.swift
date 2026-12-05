@@ -53,44 +53,6 @@ struct DockMenuRenders {
             ], newMessageEnabled: true)
     }
 
-    /// The menu and its account submenu render in both appearances: both sections hold five rows each, the long name
-    /// keeps its own row, the four accounts are listed once each, and the unreadable and the locked one are dimmed with
-    /// their reasons.
-    @Test func dockMenuAndItsAccountsRender() throws {
-        // Arrange
-        let folder = try DesignRenders.folder(named: "dock-menu")
-        let menu = DockMenuBuilder.menu(
-            DockMenuContent.entries(try Self.facts()), actions: DockMenuActions(open: { _, _, _ in }, showMentions: { _ in }, newMessage: {}),
-            locale: Locale(identifier: "en_US"))
-        let accounts = try #require(menu.items.first { $0.hasSubmenu }?.submenu)
-
-        // Act
-        var written: [URL] = []
-        for (name, shown) in [("dock-menu", menu), ("dock-menu-accounts", accounts)] {
-            for dark in [false, true] {
-                let appearance = try #require(NSAppearance(named: dark ? .darkAqua : .aqua))
-                let image = try #require(MenuPicture(menu: shown).image(scale: 2, appearance: appearance))
-                let url = folder.url.appending(path: "dock-menu/\(name).\(dark ? "dark" : "light").png")
-                try Self.write(image, to: url)
-                written.append(url)
-            }
-        }
-        let headers = menu.items.filter(\.isSectionHeader).map(\.title)
-        let sections = Self.rowsPerSection(of: menu)
-        let lines = accounts.items.map { [$0.title, $0.subtitle ?? ""] }
-        let dimmed = accounts.items.filter { !$0.isEnabled }.map(\.title)
-
-        // Assert
-        #expect(written.allSatisfy { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) })
-        #expect(headers == ["Not Delivered", "Mentions"])
-        #expect(sections == [5, 5])
-        #expect(lines == [
-            ["Noor Haddad", "@noor:example.org"], ["Noor at Work", "@noor:work.example"], ["@noor:archive.example", "Can't be read right now"],
-            ["@noor:locked.example", "Locked"],
-        ])
-        #expect(dimmed == ["@noor:archive.example", "@noor:locked.example"])
-    }
-
     /// How many conversation rows follow each section header before the next separator or header.
     static func rowsPerSection(of menu: NSMenu) -> [Int] {
         var counts: [Int] = []

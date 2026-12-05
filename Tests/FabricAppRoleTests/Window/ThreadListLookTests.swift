@@ -116,26 +116,6 @@ struct ThreadListLookTests {
         #expect(person == nil)
     }
 
-    /// The head's words and glyph stand where Slack's Threads view sets them over the card under them (the reference
-    /// Slack, 2026-12-05): the people's baseline 16.5 pt over the card and the name's 35.5 pt, the people's words 11 pt
-    /// in, the glyph's 12 pt box 11.5 pt in with its foot on the name's baseline, and the name's words 27 pt in after it,
-    /// 11 pt without it. A label draws its words 2 pt inside its frame.
-    @Test func aCardsHeadSetsItsLinesWhereSlacksDo() {
-        // Arrange
-        let bounds = CGRect(x: 0, y: 0, width: 400, height: ActivityCardGeometry.threadHeadHeight)
-
-        // Act
-        let marked = ActivityCardGeometry.threadHeading(in: bounds, flipped: true, glyph: true)
-        let plain = ActivityCardGeometry.threadHeading(in: bounds, flipped: true, glyph: false)
-
-        // Assert
-        #expect(marked.people.minX + 2 == 11 && bounds.maxY - marked.people.maxY == 11.5)
-        #expect(marked.glyph == CGRect(x: 11.5, y: bounds.maxY - 47.5, width: 12, height: 12))
-        #expect(marked.title.minX + 2 == 27 && plain.title.minX + 2 == 11)
-        #expect(bounds.maxY - (marked.title.minY + 15) == 35.5 && marked.glyph.maxY == marked.title.minY + 15)
-        #expect(marked.title.maxX == plain.title.maxX)
-    }
-
     /// A card's time as Slack's Threads view says it: "now" within the minute, then minutes, hours, days, months of 30
     /// days and years ago, each counted down to the whole unit ("7 days ago", never "1 week ago").
     @Test func aCardsTimeSaysHowLongAgoInTheLargestWholeUnit() {

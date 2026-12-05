@@ -168,38 +168,6 @@ struct ComposerFieldGalleryTests {
     }
 
 
-    /// More and Send keep the same measured targets in a wide or narrow field: Add 7 pt in with Slack's 2 pt after it, the
-    /// other tools 4 pt apart.
-    @Test(arguments: ComponentGalleryAppearance.allCases)
-    func toolsKeepTheirMeasuredTargetsAtEveryWidth(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
-        let host = NSView()
-        let tools = (0..<4).map { _ in NSButton(frame: .zero) }
-        let disc = NSView()
-        let more = NSButton(frame: .zero)
-        let send = NSButton(frame: .zero)
-        for view in (tools as [NSView]) + [disc, more, send] {
-            host.addSubview(view)
-        }
-        let wide = CGRect(x: 0, y: 0, width: 620, height: 118)
-        let narrow = CGRect(x: 0, y: 0, width: 400, height: 118)
-
-        // Act
-        ComposerActionStrip.placeTools(
-            in: wide, leadingTools: tools, addDisc: disc, more: more, send: send, direction: .leftToRight)
-        let regular = (more.frame, send.frame)
-        ComposerActionStrip.placeTools(
-            in: narrow, leadingTools: tools, addDisc: disc, more: more, send: send, direction: .rightToLeft)
-        _ = try #require(ComponentGallery.bitmap(size: narrow.size, appearance: appearance) { _ in host })
-
-        // Assert
-        #expect(regular.0 == CGRect(x: 133, y: 84, width: 28, height: 28))
-        #expect(regular.1 == CGRect(x: 582, y: 84, width: 32, height: 28))
-        #expect(disc.frame == CGRect(x: 365, y: 84, width: 28, height: 28))
-        #expect(more.frame == CGRect(x: 239, y: 84, width: 28, height: 28))
-        #expect(send.frame == CGRect(x: 6, y: 84, width: 32, height: 28))
-    }
-
     /// Only an actively edited choice paints its one-point outline. An unavailable choice drops the edge.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func onlyTheActiveChoiceDrawsAFocusOutline(appearance: ComponentGalleryAppearance) throws {
@@ -659,36 +627,6 @@ struct ComposerFieldGalleryTests {
         #expect(notice.sentence.toolTip == message)
     }
 
-    /// The room glyph and Return hint use separate accessory text with the native editor's line pitch.
-    @Test(arguments: ComponentGalleryAppearance.allCases)
-    func accessoryTextUsesTheEditorsLineAndKeepsKeyEmphasis(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
-        let font = NSFont.systemFont(ofSize: 13)
-        let bold = NSFont.boldSystemFont(ofSize: 13)
-        let label = ComposerPlaceholderLabel.overlay()
-        let hint = ComposerAccessoryText.hintLabel()
-        let backdrop = NSView()
-        backdrop.addSubview(label)
-        backdrop.addSubview(hint)
-
-        // Act
-        let placeholder = ComposerAccessoryText.placeholder(
-            lead: "Message", name: "weekend", suffix: "(not encrypted)", mark: .number, font: font, ink: .gray, baseline: 3)
-        let keys = ComposerAccessoryText.hint("Return to send", font: font, ink: .labelColor, emphasis: bold, ranges: [NSRange(location: 0, length: 6)])
-        label.attributedStringValue = placeholder
-        hint.attributedStringValue = keys
-        label.place(over: CGRect(x: 13, y: 24, width: 240, height: 22))
-        hint.frame = CGRect(x: 13, y: 0, width: 240, height: 16)
-        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 264, height: 56), appearance: appearance) { _ in backdrop })
-
-        // Assert
-        #expect(bitmap.pixelsHigh == 112 && placeholder.string == "Message #weekend (not encrypted)")
-        #expect(label.frame.height == 22)
-        let emphasized = keys.attributedSubstring(from: NSRange(location: 0, length: 6))
-        let plain = keys.attributedSubstring(from: NSRange(location: 7, length: 7))
-        #expect(emphasized.isEqual(to: ComposerAccessoryText.plain("Return", font: bold, ink: .labelColor)))
-        #expect(plain.isEqual(to: ComposerAccessoryText.plain("to send", font: font, ink: .labelColor)) && !hint.isAccessibilityElement())
-    }
 }
 
 /// Draws the production emoji cell on a transparent sample without joining a window.

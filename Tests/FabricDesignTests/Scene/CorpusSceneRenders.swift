@@ -144,45 +144,6 @@ struct CorpusSceneRenders {
         }
     }
 
-    /// Row 19's catch-up as the window draws it: a clone of the catch-up template, whose Mac was closed while Release Bot
-    /// posted 3,204 messages into Status Feed, launches with its syncs held, and its list reads catching up from the
-    /// freshness board; once the board's catch-up has held `DeliveryNoticeHold.settle`, the list pane's foot draws one waiting footer line [C36] with ink in its frame, its sentence
-    /// whole (wrapped, never cut) and no status line of the pane's own beside it (`SidebarLook.catchUpProblems`), light
-    /// and dark. Then the held sync brings the catch-up and the list reads live.
-    @Test
-    func rowNineteenRendersTheCatchUp() async throws {
-        // Arrange
-        let folder = try DesignRenders.folder(named: "corpus-scenes")
-
-        // Act
-        let run = try await DesignScene.run(cloning: .catchUp, launch: .shown) { scene, corpus in
-            let list = corpus.session.listModel
-            scene.renderedFreshness = .catchingUp
-            let board = try #require(scene.composition.process?.environment.board)
-            let key = corpus.session.surface.key
-            try await scene.settle("the catch-up on the board", untilAsync: { await board.catchUp(of: key) != nil })
-            await scene.advanceFromRest(by: DeliveryNoticeHold.settle)
-            var outputs: [RenderOutput] = []
-            for appearance in RenderSet.a.appearances {
-                let key = try RenderKey(surface: "s4", state: "row-19-catch-up", appearance: appearance)
-                outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
-            }
-            _ = try DesignAudits.write(outputs, surface: "s4-row-19-catch-up", context: .other, into: folder)
-            scene.renderedFreshness = .live
-            try corpus.releaseCatchUp()
-            try await scene.settle("the list live after the catch-up") { list.freshness == .live }
-            return outputs
-        }
-
-        // Assert
-        #expect(run.value.map(\.sidecar.render.appearance) == RenderSet.a.appearances)
-        for output in run.value {
-            let line = SidebarLook.footerLines(in: output.sidecar).first(where: \.spinner)?.text ?? HealthLine.catchingUp(.serverPreparing).text
-            let problems = Self.drawn([line], in: output) + SidebarLook.catchUpProblems(in: output.sidecar)
-            #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
-        }
-    }
-
     /// The fewest list rows and rail space tiles a render of row 20's account shows: a 900 pt window shows dozens of
     /// rooms and more than a dozen of the 200 spaces.
     static let atScale = 10

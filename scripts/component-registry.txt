@@ -78,6 +78,7 @@ ComposerBoxContentView legacy
 ComposerCompletionFooter legacy
 ComposerCompletionPlate legacy
 ComposerCompletionSectionHeader legacy
+ComposerFieldBox kit:composer-box
 ComposerFieldEdge legacy
 ComposerFieldPlate legacy
 ComposerFocusRingView legacy

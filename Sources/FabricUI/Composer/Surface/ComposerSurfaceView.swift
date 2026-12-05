@@ -92,9 +92,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The field glass and focus treatment shared by conversation and thread hosts.
     private let fieldChrome = ComposerFieldPalette.conversation()
     /// The glass's container.
-    package var glassContainer: NSGlassEffectContainerView { fieldChrome.container }
+    package var glassContainer: NSView { fieldChrome.container }
     /// The composer's one glass shape.
-    package var glass: NSGlassEffectView { fieldChrome.glass }
+    package var glass: ComposerFieldBox { fieldChrome.glass }
     /// The backing plate under the editor and accessory bands.
     package var body: ComposerFieldPlate { fieldChrome.body }
     /// The text area.
@@ -104,14 +104,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The + circle's disc.
     private let plusDisc = ComposerFillView(fill: .composerAddFill, radius: ComposerLayout.cell / 2)
     /// The + button.
-    package let plusButton = IconButton(symbol: SymbolUse(.plus, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerAdd(), shape: .circle)
+    package let plusButton = IconButton(image: SlackComposerGlyph.attach.image(), tint: .iconButtonGlyph, label: L10n.composerAdd(), shape: .circle)
     /// Aa.
     package let formattingButton = IconButton(
-        symbol: SymbolUse(.textformat, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting(), shape: .composer)
+        image: SlackComposerGlyph.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting(), shape: .composer)
     /// Emoji.
-    package let emojiButton = IconButton(symbol: SymbolUse(.fabricFaceSmiling, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
+    package let emojiButton = IconButton(image: SlackComposerGlyph.emoji.image(), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
     /// Mention.
-    package let mentionButton = IconButton(symbol: SymbolUse(.at, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerMention(), shape: .composer)
+    package let mentionButton = IconButton(image: SlackComposerGlyph.mention.image(), tint: .iconButtonGlyph, label: L10n.composerMention(), shape: .composer)
     /// More tools, where the labeled Commands action is available at any composer width.
     package let moreToolsButton = IconButton(
         symbol: SymbolUse(.ellipsis, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerMoreTools(), shape: .composer)
@@ -217,6 +217,15 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The last measure, for the card's width and height it was taken at; any change of the composer's state or text
     /// drops it, so a keystroke measures the draft once.
     private var measured: (width: CGFloat, cardHeight: CGFloat, value: ComposerMeasure)?
+    /// The box's bottom edge above the surface's bottom edge: Slack's gap over the pane's edge, or a card's own.
+    package var bottomInset: CGFloat = ComposerLayout.bottomInset {
+        didSet {
+            guard bottomInset != oldValue else {
+                return
+            }
+            needsLayout = true
+        }
+    }
     /// The box to the card's sides: the conversation's 20 pt (`ComposerLayout.sideInset`), or the thread card's 16 pt on
     /// the messages' gutter, as Slack's thread pane sets its message input.
     package var sideInset: CGFloat = ComposerLayout.sideInset {
@@ -507,7 +516,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let size = measure(width: bounds.width)
         let height = size.glassHeight + uploadBandHeight
         reportedHeight = height
-        return height + ComposerLayout.bottomInset
+        return height + bottomInset
     }
 
     private let pollQuestionLabel = FormKit.label("Poll question", font: FabricFont.font(.prefsLabel), ink: .composerText)
@@ -561,7 +570,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: collapsed, chipRows: chipRows) + ComposerLayout.lineHeight
             let availableHeight = max(cardHeight - uploadBandHeight, 0)
             let viewport = ComposerPollChoiceList.viewportHeight(
-                target: availableHeight * ComposerLayout.capShare - fixed, available: availableHeight - ComposerLayout.bottomInset - fixed, fields: fields)
+                target: availableHeight * ComposerLayout.capShare - fixed, available: availableHeight - bottomInset - fixed, fields: fields)
             rows.append(.poll(fields: fields, viewport: viewport))
         } else if formattingShown {
             // The poll editor hides the tools, Aa's bar with them (C44).
@@ -877,7 +886,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let measured = measure(width: width)
         let glassWidth = max(width - 2 * sideInset, 0)
         let glassHeight = measured.glassHeight
-        let glassFrame = CGRect(x: sideInset, y: bounds.height - ComposerLayout.bottomInset - glassHeight, width: glassWidth, height: glassHeight)
+        let glassFrame = CGRect(x: sideInset, y: bounds.height - bottomInset - glassHeight, width: glassWidth, height: glassHeight)
         fieldChrome.place(in: glassFrame, focus: fieldFocus)
         strip.frame = CGRect(
             x: 0, y: bounds.height - ComposerLayout.stripBottom - ComposerLayout.stripHeight, width: width, height: ComposerLayout.stripHeight)
@@ -1055,7 +1064,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let hintWidth = shownHint?.width ?? 0
         let font = FabricFont.font(.returnHint)
         let hintFrame = ComposerLayout.hintFrame(
-            width: hintWidth, glassWidth: inner, ascender: font.ascender, lineHeight: font.ascender - font.descender, inset: sideInset)
+            width: hintWidth, glassWidth: inner, ascender: font.ascender, lineHeight: font.ascender - font.descender, inset: sideInset, bottomInset: bottomInset)
         // The reason's line says what the server can read, so it never gives way to the typing line, which is cut instead.
         let reason = shownHint?.reason == true
         let availableTypingWidth = reason ? max(hintFrame.minX - sideInset - 16, 0) : inner

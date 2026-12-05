@@ -4,12 +4,16 @@ package import Foundation
 nonisolated package enum ComposerToolbarMetrics {
     /// The top formatting band and its leading inset.
     package static let formattingHeight: CGFloat = 39
+    /// A formatting cell's top under the box's top edge, as Slack's.
+    package static let formattingCellTop: CGFloat = 7
     /// The first format's leading edge, Slack's 5 pt from the box's outer edge.
     package static let formattingLeading: CGFloat = 5
     /// Space on each side of a formatting separator.
     package static let formattingRuleGap: CGFloat = 6
     /// The tool band, including the lower edge.
     package static let height: CGFloat = 40
+    /// The tools' bottom above the box's bottom edge, as Slack's.
+    package static let toolsBottom: CGFloat = 7
     /// Formatting and tool icons share a 28 pt target.
     package static let cell: CGFloat = 28
     /// Space between consecutive tools.
@@ -34,8 +38,10 @@ nonisolated package enum ComposerToolbarMetrics {
     package static let sendTrailing: CGFloat = 6
     /// The Send glyph's rotated template canvas.
     package static let sendCanvas: CGFloat = 20
-    /// Space between Format's symbol and its selected underline.
-    package static let indicatorGap: CGFloat = 2
+    /// The selected underline against the bottom of Format's glyph box, which Slack draws just inside the box.
+    package static let indicatorGap: CGFloat = -0.5
+    /// The selected underline's width and thickness, as Slack's.
+    package static let indicatorSize = CGSize(width: 21, height: 1.5)
     /// The Send and tool glyphs' base size.
     package static let glyphSize: CGFloat = 16
 }

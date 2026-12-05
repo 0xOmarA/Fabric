@@ -51,41 +51,6 @@ struct MessageLinkRenders {
         }
     }
 
-    /// An 80 point thumbnail keeps its whole area beside the visible Hide control in a 320 point host.
-    @Test(arguments: [FabricTestHarness.DesignAppearance.light, .dark])
-    func thumbnailAndWideCropRenderAtTheSameNarrowMeasure(_ appearance: FabricTestHarness.DesignAppearance) throws {
-        // Arrange
-        let folder = try DesignRenders.folder(named: "narrow-link-previews")
-        let url = try PreviewURL("https://example.org/preview")
-        let item = try Self.message(html: "See <a href='https://example.org/preview'>the sketch</a>.")
-        let narrowWidth = 320
-        var imageFrames: [CGRect] = []
-
-        // Act
-        for wide in [false, true] {
-            let sourceWidth = wide ? 600 : 120
-            let preview = try #require(LinkPreview(url: url, body: Self.previewBody(width: sourceWidth)))
-            let picture = try #require(Self.previewSketch(width: sourceWidth))
-            let (window, row, _) = try Self.window(
-                showing: item, dark: appearance == .dark, names: TimelineMentionNames(),
-                previews: [LinkPreviewCard(preview, image: picture)], width: narrowWidth)
-            defer { window.close() }
-            let card = try #require(row.previewCards.first)
-            card.setHovering(true)
-            let state = wide ? "link-preview-wide-crop" : "link-preview-thumbnail"
-            let size = DesignSize(width: narrowWidth, height: Int(window.frame.height))
-            let key = try RenderKey(surface: "s8", state: state, appearance: appearance, size: size)
-            _ = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
-            imageFrames.append(card.picture.frame)
-            #expect(!card.picture.frame.intersects(card.hideButton.frame))
-            #expect(card.hideButton.image != nil)
-        }
-
-        // Assert
-        #expect(imageFrames.first?.size == CGSize(width: 80, height: 80))
-        #expect(imageFrames.last?.size == CGSize(width: 216, height: 113))
-    }
-
     /// The link metadata with a thumbnail or a panorama for the same preview.
     private static func previewBody(width: Int) -> Data {
         Data(

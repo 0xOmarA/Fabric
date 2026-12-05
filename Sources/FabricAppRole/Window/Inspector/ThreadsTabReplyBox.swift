@@ -19,7 +19,7 @@ extension ThreadListViewController {
     /// footer pads its message input.
     static let replyFieldInset = ActivityCardGeometry.threadContentInset
     /// The message box's own space around its box, live and at rest: its side insets and the strip under it.
-    static let replyEditorInsets = NSEdgeInsets(top: 0, left: replyFieldInset, bottom: ComposerLayout.bottomInset, right: replyFieldInset)
+    static let replyEditorInsets = NSEdgeInsets(top: 0, left: replyFieldInset, bottom: ComposerFieldMetrics.cardBottomInset, right: replyFieldInset)
 
     /// The height of the reply row of the card of `root`: the field's gaps above and below (the same in both states)
     /// around the live box's height while the card holds it, the box's height at rest otherwise, which an empty live
@@ -136,6 +136,7 @@ package final class ThreadsTabRestingBox: NSView {
         surface = ComposerSurfaceView(formatting: formatting)
         super.init(frame: .zero)
         surface.sideInset = ThreadListViewController.replyFieldInset
+        surface.bottomInset = ComposerFieldMetrics.cardBottomInset
         surface.resting = .threadReply
         addSubview(surface)
     }

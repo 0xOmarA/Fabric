@@ -389,7 +389,9 @@ nonisolated package enum TimelineRowLines {
     /// The conversation sender and time share the baseline at the selected size.
     private static func nameBaseline(at scale: TranscriptScale) -> CGFloat {
         let lineHeight = TimelineRowMetrics.nameLineHeight(at: scale)
-        return TimelineRowMetrics.runTop + baseline(inLineOf: lineHeight, font: FabricFont.font(.senderName, scale: scale))
+        let font = FabricFont.font(.senderName, scale: scale)
+        // Chrome floors the line's half-leading to a whole point.
+        return TimelineRowMetrics.runTop + ((lineHeight - (font.ascender - font.descender)) / 2).rounded(.down) + font.ascender
     }
 
     /// The top of a line of `font` whose baseline is `baseline`.

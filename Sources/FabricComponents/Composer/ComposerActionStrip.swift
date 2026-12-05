@@ -48,7 +48,9 @@ nonisolated package enum ComposerActionStrip {
         for (index, button) in buttons.enumerated() {
             button.isHidden = index >= visible
             let size = CGSize(width: width(index), height: cell.height)
-            button.frame = frame(x: places.cells[index], midY: centre, size: size, width: bounds.width, rtl: mirror)
+            // In the box's band the cells stand from its top as Slack's do, a point under the separators' middle.
+            let midY = band ? ComposerToolbarMetrics.formattingCellTop + size.height / 2 : centre
+            button.frame = frame(x: places.cells[index], midY: midY, size: size, width: bounds.width, rtl: mirror)
         }
         for ((index, separator), x) in zip(zip(groups.sorted(), separators), places.rules) {
             separator.isHidden = index >= visible
@@ -70,7 +72,7 @@ nonisolated package enum ComposerActionStrip {
         direction: NSUserInterfaceLayoutDirection, sendWidth: CGFloat = ComposerToolbarMetrics.sendSize.width,
         toolWidths: [ObjectIdentifier: CGFloat] = [:]
     ) {
-        let centre = bounds.height - ComposerToolbarMetrics.height / 2
+        let centre = bounds.height - ComposerToolbarMetrics.toolsBottom - ComposerToolbarMetrics.cell / 2
         let side = ComposerToolbarMetrics.cell
         let rtl = direction == .rightToLeft
         var x = ComposerToolbarMetrics.leading

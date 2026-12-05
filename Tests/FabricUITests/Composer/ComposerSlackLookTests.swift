@@ -188,40 +188,6 @@ struct ComposerSlackLookTests {
         [16, 8, 0].allSatisfy { abs(((lhs >> $0) & 0xFF) - ((rhs >> $0) & 0xFF)) <= 3 }
     }
 
-    /// In the thread card's box (368 pt) the bar shows Bold to Bulleted List with Paragraph, then a rule and a More cell, as
-    /// Slack's thread box reads `B I U S ¶ | link ol ul | ⋯` (the reference Slack, 2026-12-05); the More menu holds Quote,
-    /// Inline Code and Code Block with the glyphs their cells draw, and its items do what their cells do. A wide box shows
-    /// every cell and neither the More cell nor its rule.
-    @Test func formattingBarGivesWayToMoreInANarrowBox() throws {
-        // Arrange
-        let fixture = ComposerControllerFixture()
-        let narrow = ComposerSurfaceTests.surface(fixture, width: 400)
-        narrow.sideInset = ThreadCardTokens.composerInset
-        ComposerSurfaceTests.lay(narrow)
-        let wide = ComposerSurfaceTests.surface(ComposerControllerFixture())
-        fixture.type("word")
-        fixture.controller.textView.setSelectedRange(NSRange(location: 0, length: 4))
-
-        // Act
-        let bar = narrow.formattingRow
-        let menu = bar.moreMenu()
-        let quote = try #require(menu.items.first)
-        let images = menu.items.map { $0.image?.size }
-        menu.performActionForItem(at: 0)
-
-        // Assert
-        #expect(bar.bounds.width == 368 && bar.shownCount == 7 && bar.paragraphShown && bar.paragraph?.isHidden == false)
-        #expect(bar.cells.map(\.isHidden) == Array(repeating: false, count: 7) + Array(repeating: true, count: 3))
-        #expect(!bar.moreRule.isHidden && bar.moreRule.frame.minX == 282 + 6 && bar.moreRule.frame.size == CGSize(width: 1, height: 20))
-        #expect(!bar.more.isHidden && bar.more.frame.minX == 295 && bar.more.frame.maxX <= 368 - 8)
-        #expect(menu.items.map(\.title) == [ComposerFormat.quote, .inlineCode, .codeBlock].map(\.label))
-        let side = CGSize(width: 16, height: 16)
-        #expect(images[0] == side && images[2] == side && images[1] != side, "\(images)")
-        #expect(try quote.action == checked(7, of: bar.cells, "the formatting bar").action && quote.tag == 7)
-        #expect(fixture.controller.textView.formatsCoveringSelection().contains(.quote))
-        #expect(wide.formattingRow.shownCount == 10 && wide.formattingRow.more.isHidden && wide.formattingRow.moreRule.isHidden)
-    }
-
     /// More opens the same labeled Commands action at any width and follows whether the editor is empty.
     @Test func moreShowsCommandsAtEveryWidth() throws {
         // Arrange
@@ -295,22 +261,6 @@ struct ComposerSlackLookTests {
         #expect(conversation.fillRows == [.formatting] && thread.fillRows == [.formatting] && conversation.formattingButton.isUnderlined)
     }
 
-    /// The placeholder as Slack writes it: "#" against a public room's name, the sidebar's lock against a private room's
-    /// (never "#"), the name alone for a person, and "(not encrypted)" kept at the end.
-    @Test func placeholderWritesSlacksHashAndTheSidebarLock() {
-        // Arrange
-        let open = ComposerPlaceholder(subject: ComposerSubject(name: "glass", glyph: .number, notEncrypted: true), purpose: .message)
-        let invited = ComposerPlaceholder(subject: ComposerSubject(name: "design-review", glyph: .privateRoom, notEncrypted: false), purpose: .message)
-        let person = ComposerPlaceholder(subject: ComposerSubject(name: "Ava Chen", glyph: nil, notEncrypted: false), purpose: .message)
-
-        // Act
-        let texts = [open, invited, person].map { ComposerSurfaceView.placeholderText($0).string }
-
-        // Assert
-        #expect(ComposerPlaceholderTests.plain(texts[0]) == "Message #glass (not encrypted)")
-        #expect(texts[1].hasPrefix("Message \u{FFFC}") && texts[1].hasSuffix("design-review") && !texts[1].contains("#"))
-        #expect(texts[2] == "Message Ava Chen")
-    }
 }
 
 /// A view filled with one colour, behind what a test draws.

@@ -72,11 +72,11 @@ package final class InlineEditorView: ComposerFlippedView {
         target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)))
     /// Aa: shows or hides the formatting bar, as the conversation's Aa does; underlined while the bar shows.
     package let formattingButton = IconButton(
-        symbol: SymbolUse(.textformat, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerFormatting(),
+        image: SlackComposerGlyph.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(),
         tooltip: L10n.composerHideFormatting(), shape: .composer)
     /// Emoji: opens the emoji picker from its cell.
     package let emojiButton = IconButton(
-        symbol: SymbolUse(.fabricFaceSmiling, ComposerSurfaceView.toolSymbol), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
+        image: SlackComposerGlyph.emoji.image(), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
     /// Cancel: leaves the message as it was.
     package let cancelButton = InlineEditorButton(title: L10n.composerEditCancel(), style: .outlined)
     /// Save: sends the edit, as Return does.
@@ -239,7 +239,7 @@ package final class InlineEditorView: ComposerFlippedView {
         let top = textTopInBox
         let textHeight = max(0, boxHeight - top - Self.textBottom - Self.toolRowHeight)
         let textFrame = CGRect(x: Self.textInset, y: top, width: max(width - 2 * Self.textInset, 0), height: textHeight)
-        composer.textView.placeViewport(in: textScroll, textFrame: textFrame, documentHeight: ceil(lineBottoms(width: width).last ?? 0))
+        composer.textView.placeViewport(in: textScroll, textFrame: textFrame, documentHeight: TextScaling.roundedUpToHalf(lineBottoms(width: width).last ?? 0))
         let buttonsTop = boxHeight - Self.buttonsInset - Self.buttonHeight
         let centre = buttonsTop + Self.buttonHeight / 2
         let cell = Self.cell
