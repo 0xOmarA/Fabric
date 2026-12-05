@@ -62,8 +62,8 @@ nonisolated package struct CardPlacement: Sendable, Hashable {
     }
 
     /// The radii 2.4 gives the card here. Above the narrow width and in full screen every outer corner of the container
-    /// takes `cardRadius`, Slack's 6 pt: the leading pane's leading corners and the trailing card's trailing corners,
-    /// the bottom trailing one included, as Slack's container keeps 6 pt there (shell/002); a corner the card shares
+    /// takes `cardRadius`, Slack's: the leading pane's leading corners and the trailing card's trailing corners,
+    /// the bottom trailing one included, as Slack's container keeps it there; a corner the card shares
     /// with a neighbour is square. Edge to edge, `cardRadius` only at the leading pane's top leading and the trailing card's top trailing corner, the
     /// window's corner at the trailing card's bottom trailing corner, every other corner square.
     package var radii: CornerRadii {

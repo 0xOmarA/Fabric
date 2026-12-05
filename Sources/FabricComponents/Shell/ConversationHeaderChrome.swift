@@ -68,20 +68,4 @@ package final class ConversationHeaderChrome: NSView {
     package static func shadedDivider(_ fill: NSColor) -> NSColor {
         fill.blended(withFraction: dividerShade, of: .black) ?? fill
     }
-
-    /// A vertical form of the system ellipsis for the header's More control.
-    package static func upright(_ dots: NSImage) -> NSImage {
-        let size = NSSize(width: dots.size.height, height: dots.size.width)
-        let upright = NSImage(size: size, flipped: false) { @Sendable rect in
-            guard let context = NSGraphicsContext.current?.cgContext else {
-                return false
-            }
-            context.translateBy(x: rect.midX, y: rect.midY)
-            context.rotate(by: .pi / 2)
-            dots.draw(in: CGRect(x: -dots.size.width / 2, y: -dots.size.height / 2, width: dots.size.width, height: dots.size.height))
-            return true
-        }
-        upright.isTemplate = true
-        return upright
-    }
 }

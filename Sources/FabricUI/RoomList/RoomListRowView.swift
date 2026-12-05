@@ -1164,6 +1164,10 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let nameCentre = lines.first.isEmpty ? StandardRowGeometry.avatarTop + side / 2 : StandardRowGeometry.nameCentre
         let nameTop = (nameCentre - lineHeight / 2).rounded()
         let slotStart = layoutTrailing(centreY: nameCentre, nameStart: labelX)
+        // Slack's DMs pencil sits on the time's line box, not centred on the name.
+        for (index, view) in trailingViews.enumerated() where trailing.indices.contains(index) && trailing[index] == .draft && !view.isHidden {
+            view.frame.origin.y = nameTop
+        }
         let timeEnd = slotStart < edge ? slotStart + SidebarRowMetrics.labelPadding : edge + SidebarRowMetrics.labelPadding
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
         // The count and the glyphs keep their place, as Slack's; the time keeps its place while the name keeps its whole

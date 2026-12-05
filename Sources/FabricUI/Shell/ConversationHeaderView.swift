@@ -651,7 +651,7 @@ package final class ConversationHeaderView: NSView {
             self?.refreshCallFillHover()
         }
         closeControl.isHidden = true
-        closeControl.image = FabricSymbol.image(SymbolUse(.xmark, ThreadHeaderTokens.closeGlyph))
+        closeControl.image = FabricSymbol.image(SymbolUse(.xmark, Self.closeGlyph))
         closeControl.reach = .local
         closeControl.toolTip = L10n.searchCloseConversation()
         closeControl.setVoiceOverLabel(L10n.searchCloseConversation())
@@ -770,15 +770,15 @@ package final class ConversationHeaderView: NSView {
         [star, titleHover, kindGlyph, kindMark, kindAvatar, name, chevron, titleButton, seal, badge, topic, facepileBox, callBox, bell, find, more, closeControl, underline] + tabs
     }
 
+    /// The close glyph's point size, whose ink matches Slack's 16 pt close box.
+    static let closeGlyph: CGFloat = 14
+
     /// The verified seal's box: the 13 pt `checkmark.seal.fill` (3.14.1) with its stroke.
     static let sealSide: CGFloat = 15
 
-    /// Slack's kebab: `ellipsis` at 16 pt, turned upright (SF Symbols has no vertical ellipsis).
+    /// Slack's kebab, its own vertical ellipsis in a 16 pt box.
     package static func verticalEllipsis() -> NSImage? {
-        guard let dots = FabricSymbol.image(SymbolUse(.ellipsis, 16, .bold)) else {
-            return nil
-        }
-        return ConversationHeaderChrome.upright(dots)
+        SlackComposerGlyph.ellipsisVertical.image(side: 16)
     }
 
     /// Shows `content`; another conversation than the one shown, or a header offering only Messages, selects the
@@ -837,7 +837,7 @@ package final class ConversationHeaderView: NSView {
         case .absent:
             star.image = nil
         case .off:
-            star.image = FabricSymbol.image(SymbolUse(.star, 16))
+            star.image = SlackComposerGlyph.star.image(side: 20)
             star.toolTip = L10n.headerAddToFavourites()
         case .on:
             star.image = FabricSymbol.image(SymbolUse(.starFill, 16))
@@ -1308,7 +1308,7 @@ package final class ConversationHeaderView: NSView {
             kindMark.textColor = roleColour(.nameText)
             kindGlyph.contentTintColor = roleColour(.nameText)
             chevron.contentTintColor = roleColour(.nameText)
-            star.tint = content?.star == .on ? .favouriteStar : .bodyIconGlyph
+            star.tint = content?.star == .on ? .favouriteStar : .bodyText
             memberCount.textColor = roleColour(.headerGlyph)
             callChevron.contentTintColor = roleColour(.headerGlyph)
             callDivider.show(roleColour(.headerButtonEdge))

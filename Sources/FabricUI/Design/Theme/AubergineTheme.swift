@@ -84,7 +84,7 @@ nonisolated extension FabricTheme {
             listPresenceOnSelectedInactive: Four(ThemeColour(0x3DBB83), ThemeColour(0xEFE1F5), ThemeColour(0x5FD39F), ThemeColour(0xFFFFFF)),
             listFailure: Four(ThemeColour(0xFF6961), ThemeColour(0xFF6961), ThemeColour(0xFF8A80), ThemeColour(0xFF8A80)),
             listFailureOnSelected: Four(ThemeColour(0xBE1E2B), ThemeColour(0xEFE1F5), ThemeColour(0xA3121F), ThemeColour(0xFFFFFF)),
-            tabUnderline: Four(ThemeColour(0x83388B), ThemeColour(0xEDBBF7), ThemeColour(0x611F69), ThemeColour(0xF7DDFB)),
+            tabUnderline: Four(ThemeColour(0x83388B), ThemeColour(0xE3CEEB), ThemeColour(0x611F69), ThemeColour(0xF7DDFB)),
             jumpFlashTint: Four(ThemeColour(0xF6ECF9), .white(0.06), ThemeColour(0xEEDCF3), .white(0.09)),
             jumpFlashBar: Four(ThemeColour(0x8C3D98), ThemeColour(0x8A8D91), ThemeColour(0x6E2079), ThemeColour(0xB0B3B7))
         ),

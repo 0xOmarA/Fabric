@@ -513,7 +513,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .sheetPadding: [24]
         case .formWidth: [600]
         case .windowCorner: [20]
-        case .cardRadius: [6]
+        case .cardRadius: [12]
         case .cardRadiusEdge: [0]
         case .avatarRadius: PersonPictureTokens.avatarRadius
         case .railTileRadius: [9]
