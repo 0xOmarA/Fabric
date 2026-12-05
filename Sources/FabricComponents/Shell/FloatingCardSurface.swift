@@ -79,6 +79,8 @@ open class FloatingCardSurface: NSView {
     private let seam = CALayer()
     /// The last physically applied radii.
     package private(set) var appliedRadii: CornerRadii
+    /// The rim's width on each side it is drawn: the content stands inside it, as Slack's pane inside its border.
+    private var rimInsets = NSEdgeInsets()
 
     /// The width of the visible inside outline, or zero.
     package var edgeWidth: CGFloat {
@@ -118,8 +120,18 @@ open class FloatingCardSurface: NSView {
     /// The content and overlaid decoration keep one frame.
     override open func layout() {
         super.layout()
-        contentView.frame = bounds
+        contentView.frame = contentFrame
         overlay.frame = bounds
+    }
+
+    /// The bounds less the rim, the top and leading sides read in the card's own direction.
+    private var contentFrame: CGRect {
+        let leftToRight = userInterfaceLayoutDirection == .leftToRight
+        let left = leftToRight ? rimInsets.left : rimInsets.right
+        let right = leftToRight ? rimInsets.right : rimInsets.left
+        let height = max(bounds.height - rimInsets.top - rimInsets.bottom, 0)
+        let y = isFlipped ? bounds.minY + rimInsets.top : bounds.minY + rimInsets.bottom
+        return CGRect(x: bounds.minX + left, y: y, width: max(bounds.width - left - right, 0), height: height)
     }
 
     /// The host resolves the new palette during layout.
@@ -139,17 +151,24 @@ open class FloatingCardSurface: NSView {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         surface.backgroundColor = paint.fill
+        let rim = paint.edge == nil ? 0 : paint.edgeWidth
+        let insets = NSEdgeInsets(top: rim, left: paint.openLeadingEdge ? 0 : rim, bottom: rim, right: paint.openTrailingEdge ? 0 : rim)
+        if insets.top != rimInsets.top || insets.left != rimInsets.left || insets.bottom != rimInsets.bottom || insets.right != rimInsets.right {
+            rimInsets = insets
+            contentView.frame = contentFrame
+        }
 
         let flipped = contentView.isFlipped
         let leftToRight = userInterfaceLayoutDirection == .leftToRight
         let outline = Self.path(in: bounds, radii: radii, flipped: flipped, leftToRight: leftToRight)
+        let inner = radii.shrunk(by: rim)
         if radii.isUniform {
             surface.mask = nil
-            surface.cornerRadius = radii.topLeading
+            surface.cornerRadius = inner.topLeading
         } else {
             surface.cornerRadius = 0
             let mask = CAShapeLayer()
-            mask.path = outline
+            mask.path = Self.path(in: contentView.bounds, radii: inner, flipped: flipped, leftToRight: leftToRight)
             surface.mask = mask
         }
         highlightClip.frame = bounds
