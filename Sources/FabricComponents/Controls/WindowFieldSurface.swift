@@ -41,8 +41,8 @@ package struct WindowFieldRim {
         self.colour = colour
     }
 
-    /// Strokes from the shared edge along the top, outside corners and bottom, then back up the shared edge.
-    fileprivate func draw(in pane: CGRect, context: CGContext) {
+    /// The rim's centre line: from the shared edge along the top, outside corners and bottom, then back up the shared edge.
+    private func path(in pane: CGRect) -> CGPath {
         let inset = pane.insetBy(dx: width / 2, dy: width / 2)
         let (shared, leading) = leftToRight ? (inset.maxX, inset.minX) : (inset.minX, inset.maxX)
         let corner = max(radius - width / 2, 0)
@@ -52,7 +52,20 @@ package struct WindowFieldRim {
         path.addArc(tangent1End: CGPoint(x: leading, y: inset.maxY), tangent2End: CGPoint(x: shared, y: inset.maxY), radius: corner)
         path.addLine(to: CGPoint(x: shared, y: inset.maxY))
         path.closeSubpath()
-        context.addPath(path)
+        return path
+    }
+
+    /// Clips to the rim's band, so the field can show through under a see-through rim.
+    fileprivate func clip(in pane: CGRect, context: CGContext) {
+        context.addPath(path(in: pane))
+        context.setLineWidth(width)
+        context.replacePathWithStrokedPath()
+        context.clip()
+    }
+
+    /// Strokes the rim.
+    fileprivate func draw(in pane: CGRect, context: CGContext) {
+        context.addPath(path(in: pane))
         context.setStrokeColor(colour)
         context.setLineWidth(width)
         context.strokePath()
@@ -138,6 +151,15 @@ open class WindowFieldSurface: NSView {
         needsDisplay = true
     }
 
+    /// A custom backing layer keeps the 1x scale unless told the screen's, which blurs the rim.
+    override public func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        let scale = convertToBacking(NSSize(width: 1, height: 1)).width
+        guard layer?.contentsScale != scale else { return }
+        layer?.contentsScale = scale
+        needsDisplay = true
+    }
+
     /// The artwork must not crossfade or animate position or size.
     override public func makeBackingLayer() -> CALayer {
         let layer = CALayer()
@@ -162,6 +184,12 @@ open class WindowFieldSurface: NSView {
         context.saveGState()
         pane.paint(context, pane.frame, pane.clip)
         context.restoreGState()
-        pane.rim?.draw(in: pane.frame, context: context)
+        if let rim = pane.rim {
+            context.saveGState()
+            rim.clip(in: pane.frame, context: context)
+            artwork.background(context, pane.frame)
+            context.restoreGState()
+            rim.draw(in: pane.frame, context: context)
+        }
     }
 }

@@ -328,14 +328,14 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
     /// that follows it included (that card leaves its leading rim open).
     private func rim(leftToRight: Bool) -> WindowFieldRim? {
         let appearance = DesignAppearance(effectiveAppearance, contrast: state.options.contrast)
-        guard corners == .floating, appearance.isDark, !appearance.isHighContrast, FabricColor.draws(.cardRim, in: appearance),
-            let width = ColourRole.cardRim.strokeWidth(in: appearance)
+        guard corners == .floating, appearance.isDark, !appearance.isHighContrast, FabricColor.draws(.containerRim, in: appearance),
+            let width = ColourRole.containerRim.strokeWidth(in: appearance)
         else {
             return nil
         }
         return WindowFieldRim(
             leftToRight: leftToRight, radius: FabricMetric[.cardRadius], width: width,
-            colour: FabricColor.resolved(.cardRim, in: appearance).color.cgColor)
+            colour: FabricColor.resolved(.containerRim, in: appearance).color.cgColor)
     }
 }
 

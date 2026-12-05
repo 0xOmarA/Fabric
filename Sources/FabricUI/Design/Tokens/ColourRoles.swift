@@ -6,6 +6,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case cardBackground
     /// 2.6.6; used by C30
     case cardRim
+    /// The border round the sidebar and conversation, Slack's rgba(121, 124, 129, 0.3) over the window field in dark
+    case containerRim
     /// 2.6.6; used by C30
     case cardHighlight
     /// 2.6.6; used by C30, 2.9.9
@@ -571,6 +573,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         switch self {
         case .cardBackground: ColourDefinition(.hex(0xFFFFFF), .hex(0x1A1D21), .hex(0xFFFFFF), .hex(0x1A1D21))
         case .cardRim: ColourDefinition(.hex(0x1E0028, alpha: 0.1), .hex(0x3E2C44), nil, nil)
+        case .containerRim: ColourDefinition(.hex(0x1E0028, alpha: 0.1), .hex(0x797C81, alpha: 0.3), nil, nil)
         case .cardHighlight: ColourDefinition(nil, .white(0.05), nil, nil)
         case .cardEdge: ColourDefinition(nil, nil, .hex(0x6E6874), .white(0.42))
         case .bodyText: ColourDefinition(.hex(0x1D1C1D), .hex(0xD1D2D3), .hex(0x000000), .hex(0xE3E4E5))

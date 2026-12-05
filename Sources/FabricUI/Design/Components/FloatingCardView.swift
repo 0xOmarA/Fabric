@@ -232,7 +232,7 @@ package final class FloatingCardView: FloatingCardSurface {
         appliedSeparation = separation
         let role: ColourRole? = switch separation {
         case .edge: .cardEdge
-        case .floating, .rim, .rimAfterNeighbour, .rimAfterCard: FabricColor.draws(.cardRim, in: appearance) ? .cardRim : nil
+        case .floating, .rim, .rimAfterNeighbour, .rimAfterCard: FabricColor.draws(.containerRim, in: appearance) ? .containerRim : nil
         case .none, .leadingHairline: nil
         }
         let seamRole: ColourRole? = switch separation {
