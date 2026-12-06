@@ -13,28 +13,36 @@ extension ComposerTextView {
 
     /// The text or a block changed: the marks are drawn again and VoiceOver hears of a new block at the caret.
     func blocksChanged() {
-        syncCodeSpacing()
+        syncBlockSpacing()
         marksValid = false
         needsDisplay = true
         speakCaretBlock()
     }
 
-    /// A code block keeps room for its box's padding and Slack's margins: its first line takes the space above before its
-    /// paragraph, its last line the space below after it, every other line none. At the text's ends, where TextKit drops
-    /// paragraph spacing, the view keeps that room itself (`codeEnds`).
-    func syncCodeSpacing() {
+    /// The space between blocks, as Slack's box sets it: a code block keeps room for its box's padding and margins, a
+    /// quote and a quoted list keep a margin above and below, and a divider's own line holds its margins, so neighbours'
+    /// margins collapse into it. A line takes the space above it before its paragraph and a code block's last line its
+    /// padding after; at the text's ends, where TextKit drops paragraph spacing, the view keeps that room (`blockEnds`).
+    func syncBlockSpacing() {
         let lines = blockMarks().lines
-        let isCode = { (line: ComposerBlockLine?) in line?.paragraph?.block.isSameKind(as: .codeBlock(.unspecified)) == true }
+        let margins = lines.indices.map { blockMargins(of: $0, in: lines) }
         let ends: (top: CGFloat, bottom: CGFloat) = (
-            isCode(lines.first) ? typography.codeMarginAbove + typography.codePadding : 0,
-            isCode(lines.last) ? typography.codePadding + typography.codeMarginBelow : 0)
-        if ends != codeEnds {
-            codeEnds = ends
+            lines.first.map { Self.isCode($0) ? typography.codeMarginAbove + typography.codePadding : 0 } ?? 0,
+            lines.last.map { Self.isCode($0) ? typography.codePadding + typography.codeMarginBelow : margins[margins.count - 1].below } ?? 0)
+        if ends != blockEnds {
+            blockEnds = ends
             invalidateTextContainerOrigin()
             needsLayout = true
         }
         guard let storage, storage.length > 0, !hasMarkedText() else {
             return
+        }
+        let above = lines.indices.map { index -> CGFloat in
+            guard index > 0 else { return 0 }
+            let line = lines[index]
+            let divided = line.paragraph?.block == .divider || lines[index - 1].paragraph?.block == .divider
+            let gap = divided ? 0 : max(margins[index - 1].below, margins[index].above)
+            return gap + (Self.isCode(line) && line.startsBlock ? typography.codePadding : 0)
         }
         var changes: [(NSRange, NSParagraphStyle)] = []
         for (index, line) in lines.enumerated() {
@@ -42,10 +50,12 @@ extension ComposerTextView {
             guard range.length > 0 else {
                 continue
             }
-            let code = isCode(line)
-            let before = code && line.startsBlock && index > 0 ? typography.codeMarginAbove + typography.codePadding : 0
-            let after = code && line.endsBlock && index + 1 < lines.count ? typography.codePadding + typography.codeMarginBelow : 0
-            guard let style = storage.rulerAttributes(in: NSRange(location: range.location, length: 1))[.paragraphStyle] as? NSParagraphStyle,
+            let last = index + 1 == lines.count
+            // An empty last code line holds no paragraph to carry the space its box needs, so the line before carries it.
+            let emptyNext = !last && lines[index + 1].range.length == 0 && index + 2 == lines.count && Self.isCode(lines[index + 1])
+            let before = above[index]
+            let after = (!last && Self.isCode(line) && line.endsBlock ? typography.codePadding : 0) + (emptyNext ? above[index + 1] : 0)
+        guard let style = storage.rulerAttributes(in: NSRange(location: range.location, length: 1))[.paragraphStyle] as? NSParagraphStyle,
                 style.paragraphSpacingBefore != before || style.paragraphSpacing != after, let changed = style.mutableCopy() as? NSMutableParagraphStyle
             else {
                 continue
@@ -62,6 +72,31 @@ extension ComposerTextView {
             storage.addAttribute(.paragraphStyle, value: style, range: range)
         }
         storage.endEditing()
+    }
+
+    /// Whether `line` is a code block's.
+    private static func isCode(_ line: ComposerBlockLine) -> Bool {
+        line.paragraph?.block.isSameKind(as: .codeBlock(.unspecified)) == true
+    }
+
+    /// The margins Slack's box keeps above and below the line at `index`: a quote's line, the ends of a quoted list, the
+    /// ends of a code block outside its padding.
+    private func blockMargins(of index: Int, in lines: [ComposerBlockLine]) -> (above: CGFloat, below: CGFloat) {
+        let line = lines[index]
+        guard let paragraph = line.paragraph else {
+            return (0, 0)
+        }
+        if Self.isCode(line) {
+            return (line.startsBlock ? typography.codeMarginAbove : 0, line.endsBlock ? typography.codeMarginBelow : 0)
+        }
+        if paragraph.block == .quote {
+            return (typography.quoteMargin, typography.quoteMargin)
+        }
+        guard paragraph.quoted, paragraph.block.isListItem else {
+            return (0, 0)
+        }
+        let isQuotedItem = { (other: Int) in lines.indices.contains(other) && lines[other].paragraph.map { $0.quoted && $0.block.isListItem } == true }
+        return (isQuotedItem(index - 1) ? 0 : typography.quoteMargin, isQuotedItem(index + 1) ? 0 : typography.quoteMargin)
     }
 
     /// The marks as they are drawn now, laid out afresh: what a test reads as drawn.

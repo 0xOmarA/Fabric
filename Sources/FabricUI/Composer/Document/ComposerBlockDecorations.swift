@@ -225,17 +225,19 @@ enum ComposerMarkPainter {
             let lineTop = lineRows.map(\.minY).min() ?? (rows.last?.maxY ?? origin.y)
             let top = lineTop - (code && line.startsBlock ? typography.codePadding : 0)
             let bottom = (lineRows.map(\.maxY).max() ?? (lineTop + typography.lineHeight(of: line.paragraph?.block)))
-                + (code && line.endsBlock ? typography.codePadding : 0)
+                + (code && line.endsBlock ? typography.codeBoxBelow : 0)
             let inset = line.paragraph?.quoted == true ? typography.quotedCodeBox : 0
             let nextTop = rowsOfLine.indices.contains(index + 1) ? rowsOfLine[index + 1].first?.minY : nil
             // A quote's bars run beside its own lines and the list items and code lines inside it.
             let levels = line.paragraph?.quoteLevels ?? 0
             while quoteTops.count < levels { quoteTops.append(top) }
             let nextLevels = blocks.lines.indices.contains(index + 1) ? blocks.lines[index + 1].paragraph?.quoteLevels ?? 0 : 0
+            // TextKit sets a line's spacing below it at the top of the line after a divider, so a bar above one keeps its own.
+            let beforeDivider = blocks.lines.indices.contains(index + 1) && blocks.lines[index + 1].paragraph?.block == .divider
             while quoteTops.count > nextLevels, let start = quoteTops.popLast() {
                 let x = left + CGFloat(quoteTops.count) * typography.quoteStep
-                marks.append(ComposerDrawnMark(kind: .quoteBar, rect: CGRect(x: x, y: start, width: typography.quoteBarWidth,
-                                                                            height: max(0, min(bottom, nextTop ?? bottom) - start))))
+                let end = beforeDivider ? bottom : min(bottom, nextTop ?? bottom)
+                marks.append(ComposerDrawnMark(kind: .quoteBar, rect: CGRect(x: x, y: start, width: typography.quoteBarWidth, height: max(0, end - start))))
             }
             switch line.paragraph?.block {
             case .bulletedItem, .numberedItem:
@@ -252,8 +254,10 @@ enum ComposerMarkPainter {
                     openBox = nil
                 }
             case .divider:
-                // The message list's rule is one point thick.
-                marks.append(ComposerDrawnMark(kind: .rule, rect: CGRect(x: left, y: ((top + bottom - 1) / 2).rounded(), width: right - left, height: 1)))
+                // The message list's rule is one point thick, its margin kept above the next line.
+                let margin = ((typography.lineHeight(of: .divider) - 1) / 2).rounded(.down)
+                let y = nextTop.map { $0 - margin - 1 } ?? ((top + bottom - 1) / 2).rounded()
+                marks.append(ComposerDrawnMark(kind: .rule, rect: CGRect(x: left, y: y, width: right - left, height: 1)))
             case .quote, .heading, .none:
                 break
             }

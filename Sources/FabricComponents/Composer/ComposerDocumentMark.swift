@@ -19,10 +19,35 @@ package enum ComposerDocumentMark {
         NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
     }
 
-    /// Sets the list marker on the first line's measured baseline area.
+    /// Sets the list marker on the first line's measured baseline area. A bullet is drawn as the shape Slack's box draws
+    /// from its icon font, at the message list's sizes, centred where its character would stand.
     package static func marker(_ marker: String, in rect: CGRect, font: NSFont, ink: NSColor) {
         let text = NSAttributedString(string: marker, attributes: [.font: font, .foregroundColor: ink])
-        text.draw(at: CGPoint(x: rect.minX, y: rect.midY - text.size().height / 2))
+        let size = text.size()
+        let origin = CGPoint(x: rect.minX, y: rect.midY - size.height / 2)
+        let base = font.pointSize
+        let centre = CGPoint(x: origin.x + size.width / 2, y: origin.y + font.ascender - base * 4.5 / 15)
+        switch marker {
+        case "\u{2022}", "\u{25E6}":
+            let side = base * 6.5 / 15
+            let dot = CGRect(x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side)
+            if marker == "\u{2022}" {
+                ink.setFill()
+                NSBezierPath(ovalIn: dot).fill()
+            } else {
+                let stroke = base * 1.25 / 15
+                let ring = NSBezierPath(ovalIn: dot.insetBy(dx: stroke / 2, dy: stroke / 2))
+                ring.lineWidth = stroke
+                ink.setStroke()
+                ring.stroke()
+            }
+        case "\u{25AA}":
+            let side = base * 7 / 15
+            ink.setFill()
+            CGRect(x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side).fill()
+        default:
+            text.draw(at: origin)
+        }
     }
 
     /// Keeps the full stroke inside the space TextKit reserved.

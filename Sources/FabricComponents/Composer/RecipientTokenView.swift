@@ -27,7 +27,7 @@ open class RecipientTokenView: ComposerSurfacePlate {
     package init(
         title: String, spokenName: String, help: String?, font: NSFont, ink: NSColor, leading: NSView?, flushLeading: Bool,
         removeImage: NSImage?, removeLabel: String, maximumTitleWidth: CGFloat? = nil, height: CGFloat = PeopleTokenLayout.height,
-        palette: @escaping () -> (fill: NSColor?, edge: NSColor?)
+        insets: (leading: CGFloat, trailing: CGFloat)? = nil, palette: @escaping () -> (fill: NSColor?, edge: NSColor?)
     ) {
         removeButton = ContentButtonView(
             .icon(removeImage, removeLabel), metrics: ContentButtonMetrics(
@@ -56,8 +56,8 @@ open class RecipientTokenView: ComposerSurfacePlate {
         addSubview(row)
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: height),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: flushLeading ? 0 : Self.inset),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.inset),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: insets?.leading ?? (flushLeading ? 0 : Self.inset)),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -(insets?.trailing ?? Self.inset)),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         removeButton.target = self

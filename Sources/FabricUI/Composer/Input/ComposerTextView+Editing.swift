@@ -522,7 +522,7 @@ extension ComposerTextView {
             bottom = max(bottom, fragment.layoutFragmentFrame.maxY + Self.trailingSpacing(of: fragment))
             return true
         }
-        return bottom + codeEnds.bottom
+        return bottom + blockEnds.bottom
     }
 
     /// Where each laid-out line ends, top to bottom, `width` wide, the empty line after a final line break included: the
@@ -547,8 +547,8 @@ extension ComposerTextView {
             }
             return true
         }
-        // The room a code block keeps at the text's ends, which the fragments leave out.
-        return bottoms.enumerated().map { index, bottom in bottom + codeEnds.top + (index == bottoms.count - 1 ? codeEnds.bottom : 0) }
+        // The room a block keeps at the text's ends, which the fragments leave out.
+        return bottoms.enumerated().map { index, bottom in bottom + blockEnds.top + (index == bottoms.count - 1 ? blockEnds.bottom : 0) }
     }
 
     /// The line spacing a paragraph keeps below its last line, which TextKit leaves out of the fragment's frame: the

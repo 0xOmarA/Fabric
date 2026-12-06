@@ -103,7 +103,7 @@ package struct ComposerTypography {
 
     /// Where a quoted list's bullet centres before its item's text, as Slack's box sets it.
     var quotedBulletCentre: Double {
-        pointSize * 16 / 15
+        pointSize
     }
 
     /// Where a code box inside a quote starts from the bar's leading edge, as Slack's box sets it, tighter than the
@@ -115,6 +115,16 @@ package struct ComposerTypography {
     /// Where code inside a quote starts from the bar's leading edge, as Slack's box sets it.
     var quotedCodeText: Double {
         quoteStep + (pointSize * 4 / 15).rounded()
+    }
+
+    /// The margin Slack's box keeps above and below a quote and a quoted list.
+    var quoteMargin: Double {
+        (pointSize * 4 / 15).rounded()
+    }
+
+    /// Where a quoted list's first-level text starts from the bar's leading edge, as Slack's box sets it.
+    var quotedListText: Double {
+        (pointSize * 37 / 15).rounded()
     }
 
     /// The space Slack's box keeps above a code box, outside it.
@@ -130,6 +140,11 @@ package struct ComposerTypography {
     /// How far a code box reaches above its first line and below its last, its border included, as Slack's box pads it.
     var codePadding: Double {
         (pointSize * 9 / 15).rounded()
+    }
+
+    /// How far a code box reaches below its last line, as Slack's box draws it: a little short of the room kept there.
+    var codeBoxBelow: Double {
+        (pointSize * 8 / 15).rounded()
     }
 
     /// How far a quote's text sits from its bar's leading edge, as Slack's box sets it.
@@ -151,9 +166,8 @@ package struct ComposerTypography {
     /// box for code.
     func textIndent(of paragraph: ComposerParagraph?) -> Double {
         let quoted = paragraph?.quoted == true
-        let quote = quoted ? quoteStep : 0
         return switch paragraph?.block {
-        case .bulletedItem, .numberedItem: quote + listStep * Double((paragraph?.depth ?? 0) + 1)
+        case .bulletedItem, .numberedItem: (quoted ? quotedListText : listStep) + listStep * Double(paragraph?.depth ?? 0)
         case .quote: quoteStep * Double((paragraph?.depth ?? 0) + 1)
         case .codeBlock: quoted ? quotedCodeText : codeInset
         case .heading, .divider, .none: 0
@@ -189,6 +203,10 @@ package struct ComposerTypography {
     package func lineHeight(of block: ComposerBlock?) -> Double {
         if case .codeBlock = block {
             return CodeType.blockLineHeight(besideBody: pointSize)
+        }
+        if case .divider = block {
+            // Slack's divider: its rule between its margins.
+            return Double(TextScaling.roundedToHalf(CGFloat(pointSize * 17 / 15)))
         }
         return Double(TextScaling.roundedToHalf(CGFloat(Self.bodyLine * (pointSize / Self.standard.pointSize) * Self.scale(of: block))))
     }

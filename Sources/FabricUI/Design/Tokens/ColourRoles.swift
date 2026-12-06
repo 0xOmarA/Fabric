@@ -434,6 +434,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case composerBand
     /// The New message pane's rules under its title and its To row, Slack's.
     case newMessageRule
+    /// A code block's box in the message box, Slack's solid fill there, near the box's own.
+    case composerCodeFill
+    /// The edge of a code block's box in the message box, Slack's solid border there.
+    case composerCodeEdge
     /// The 1 x 20 pt rules between the formatting bar's groups: `composerEdge` in light, Slack's `--dt_color-otl-pry` at
     /// 30% on the box in dark, which Slack keeps at full strength while its glyphs dim.
     case composerRule
@@ -772,6 +776,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .introSentenceText: ColourDefinition(.hex(0x1D1C1D), .hex(0xABABAD), .hex(0x000000), .hex(0xC4C5C7))
         case .roomIntroText: ColourDefinition(.hex(0x1D1C1D), .hex(0xF8F8F8), .hex(0x000000), .hex(0xFFFFFF))
         case .newMessageRule: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .hex(0x393A3E), nil, nil)
+        case .composerCodeFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.04), .hex(0x222529), nil, nil)
+        case .composerCodeEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .hex(0x35373B), nil, nil)
         case .hairline: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .white(0.11), .hex(0x1D1C1D, alpha: 0.3), .white(0.26))
         case .pictureEdge: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.5), .role(.hairline), .role(.hairline))
         case .rowHover: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0.035), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))

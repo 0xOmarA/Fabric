@@ -143,6 +143,8 @@ package final class PersonChipView: RecipientTokenView {
     package static let height = PeopleTokenLayout.height
     /// The person's avatar; none on an address or unmatched chip.
     package let avatar: AvatarView?
+    /// The name's font in a header chip, bold as Slack's.
+    private static let compactFont = FabricFont.font(size: FormKit.bodyFont.pointSize, weight: .bold, design: .standard, slant: .upright)
 
     /// Supplies the Matrix identity, palette and glyphs to the kit's recipient token.
     package init(_ token: PersonToken, compact: Bool = false, distinguishBy identity: String? = nil) {
@@ -150,7 +152,7 @@ package final class PersonChipView: RecipientTokenView {
         let ink: ColourRole = token.isUnknown ? .destructive : .bodyText
         let leading: NSView?
         if let user = token.user {
-            let side: CGFloat = compact ? 20 : Self.height
+            let side: CGFloat = compact ? PeopleTokenLayout.compactHeight - 2 * ComposerFieldMetrics.edge : Self.height
             let avatar = AvatarView(side: side, surface: .card)
             avatar.show(.defaultAvatar(userID: user))
             avatar.translatesAutoresizingMaskIntoConstraints = false
@@ -167,11 +169,13 @@ package final class PersonChipView: RecipientTokenView {
         let spoken = identity.flatMap { _ in token.user.map { "\(spokenName), \($0.rawValue)" } } ?? spokenName
         super.init(
             title: identity.map { "\(token.title) · \($0)" } ?? token.title, spokenName: spoken,
-            help: token.isUnknown ? FormsCopy.noOneWithThisID : token.user?.rawValue, font: compact ? FormKit.bodyFont : FormKit.inputFont, ink: FabricColor.color(ink),
+            help: token.isUnknown ? FormsCopy.noOneWithThisID : token.user?.rawValue, font: compact ? Self.compactFont : FormKit.inputFont, ink: FabricColor.color(ink),
             leading: leading, flushLeading: token.user != nil && !compact,
             removeImage: FabricSymbol.image(SymbolUse(.xmark, Self.glyphSize, .medium)), removeLabel: FormsCopy.removeChip,
             maximumTitleWidth: compact ? 260 : nil,
-            height: compact ? PeopleTokenLayout.compactHeight : Self.height
+            height: compact ? PeopleTokenLayout.compactHeight : Self.height,
+            // Slack's header chip sets its picture inside its edge and its Remove close to its trailing side.
+            insets: compact ? (token.user == nil ? 8 : ComposerFieldMetrics.edge, 4) : nil
         ) {
             (token.isUnknown ? nil : FabricColor.color(.mentionOtherFill), token.isUnknown ? FabricColor.color(.destructive) : nil)
         }

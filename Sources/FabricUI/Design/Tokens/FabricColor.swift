@@ -313,7 +313,7 @@ nonisolated extension ColourRole {
     package func strokeWidth(in appearance: DesignAppearance) -> CGFloat? {
         switch self {
         case .cardRim, .containerRim: appearance.isDark ? 1 : 0.5
-        case .cardHighlight, .cardEdge, .resultCardEdge, .notEncryptedBadgeEdge, .localNoticeEdge, .glyphTileEdge, .codeBlockEdge,
+        case .cardHighlight, .cardEdge, .resultCardEdge, .notEncryptedBadgeEdge, .localNoticeEdge, .glyphTileEdge, .codeBlockEdge, .composerCodeEdge,
             .inlineCodeEdge, .reactionEdge, .reactionHoverEdge, .hoverCardEdge:
             1
         case .ownReactionEdge: appearance.isHighContrast ? 1.5 : 1

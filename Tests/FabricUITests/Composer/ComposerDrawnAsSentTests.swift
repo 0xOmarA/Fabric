@@ -126,7 +126,14 @@ struct ComposerDrawnAsSentTests {
         // Assert
         #expect(bars.count == 1)
         #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: bar.rect.midX, y: bar.rect.midY)), like: .composerQuoteBar), "\(grid.colour(atPoint: CGPoint(x: bar.rect.midX, y: bar.rect.midY))) at \(bar.rect)")
-        #expect(bar.rect.minY <= 1 && bar.rect.maxY >= keyboard.view.laidOutHeight(width: keyboard.view.bounds.width) - 1, "\(bar.rect)")
+        var lines = (top: CGFloat.greatestFiniteMagnitude, bottom: CGFloat(0))
+        let layout = try #require(keyboard.view.textLayoutManager)
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout]) { fragment in
+            lines = (min(lines.top, fragment.layoutFragmentFrame.minY), max(lines.bottom, fragment.layoutFragmentFrame.maxY))
+            return true
+        }
+        let origin = keyboard.view.textContainerOrigin.y
+        #expect(bar.rect.minY <= origin + lines.top + 1 && bar.rect.maxY >= origin + lines.bottom, "\(bar.rect)")
         #expect(keyboard.document == RichDocument(blocks: [.quote([.paragraph([.text("a wise word"), .lineBreak, .text("said twice")])])]))
         #expect(keyboard.sent.html?.hasPrefix("<blockquote>") == true && keyboard.sent.html?.hasSuffix("</blockquote>") == true)
         #expect(keyboard.sent.body == "> a wise word\n> said twice")

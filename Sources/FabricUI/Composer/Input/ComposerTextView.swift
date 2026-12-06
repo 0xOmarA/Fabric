@@ -186,9 +186,9 @@ package final class ComposerTextView: ComposerNativeEditorView {
     var marksValid = false
     /// The width the cached marks were laid out at.
     var marksWidth: CGFloat = 0
-    /// The room above a code block that opens the text and below one that ends it, which TextKit's paragraph spacing
-    /// leaves out at the text's ends.
-    var codeEnds: (top: CGFloat, bottom: CGFloat) = (0, 0)
+    /// The room above a code block that opens the text and below the block that ends it, which TextKit's paragraph
+    /// spacing leaves out at the text's ends.
+    var blockEnds: (top: CGFloat, bottom: CGFloat) = (0, 0)
     /// Hears every change of the formats at the caret or selection, a typing state included (⌘B with nothing selected),
     /// so the formatting bar's pressed cells follow them.
     package var formatsChanged: @MainActor () -> Void = {}
@@ -198,10 +198,10 @@ package final class ComposerTextView: ComposerNativeEditorView {
         didSet { followSpelling() }
     }
 
-    /// The text starts below the room a leading code block keeps.
+    /// The text starts below the room a leading block keeps.
     override package var textContainerOrigin: NSPoint {
         let origin = super.textContainerOrigin
-        return NSPoint(x: origin.x, y: origin.y + codeEnds.top)
+        return NSPoint(x: origin.x, y: origin.y + blockEnds.top)
     }
 
     /// The typing attributes; every change tells `formatsChanged`.
@@ -512,7 +512,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
         guard !drawnMarks.isEmpty else { return nil }
         return ComposerDocumentDecoration(
             marks: drawnMarks,
-            block: (FabricColor.color(.codeBlockFill), FabricColor.color(.codeBlockEdge)),
+            block: (FabricColor.color(.composerCodeFill), FabricColor.color(.composerCodeEdge)),
             inline: (
                 FabricColor.color(.inlineCodeFill), FabricColor.color(.inlineCodeEdge),
                 CGFloat(InlineCodeLayout.border), CGFloat(InlineCodeLayout.radius)),
