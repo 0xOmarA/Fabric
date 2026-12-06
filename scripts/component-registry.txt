@@ -116,6 +116,7 @@ NewMessageOverlayView legacy
 RecipientFieldChrome legacy
 RecipientSuggestionsSurface legacy
 RecipientTokenView legacy
+RemoveOverlay part:ComposerAttachmentChip
 TabDocument legacy
 
 # Sources/FabricComponents/Controls

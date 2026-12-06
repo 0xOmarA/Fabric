@@ -37,15 +37,21 @@ package final class ComposerAttachmentBand: NSScrollView {
         isHidden = chipViews.isEmpty
         guard !isHidden else { return }
         let width = editor.width
-        let top = editor.maxY + ComposerAttachmentMetrics.gap
-        frame = CGRect(x: editor.minX, y: top, width: width, height: height)
+        // The band reaches up into the gap above it, so each chip's Remove can overhang its top corner.
+        let overhang = ComposerAttachmentMetrics.removeOverhangTop
+        let top = editor.maxY + ComposerAttachmentMetrics.textGap - overhang
+        frame = CGRect(x: editor.minX, y: top, width: width, height: height + overhang)
         let rows = Self.wrapping(widths: sizes.map(\.width), available: editor.width) { index, offset, row in
             let size = sizes[index]
             let x = direction == .rightToLeft ? width - offset - size.width : offset
-            let y = CGFloat(row) * (ComposerAttachmentMetrics.height + ComposerAttachmentMetrics.gap)
+            let y = overhang + CGFloat(row) * (ComposerAttachmentMetrics.height + ComposerAttachmentMetrics.gap)
             chipViews[index].frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
         }
-        let contentHeight = CGFloat(rows) * ComposerAttachmentMetrics.height + CGFloat(max(rows - 1, 0)) * ComposerAttachmentMetrics.gap
+        // Each chip's Remove sits above every chip, so its disc can overhang the corner.
+        for case let chip as ComposerAttachmentChip in chipViews {
+            chips.raise(chip)
+        }
+        let contentHeight = overhang + CGFloat(rows) * ComposerAttachmentMetrics.height + CGFloat(max(rows - 1, 0)) * ComposerAttachmentMetrics.gap
         chips.frame = CGRect(x: 0, y: 0, width: width, height: contentHeight)
     }
 
@@ -68,5 +74,17 @@ package final class ComposerAttachmentBand: NSScrollView {
     package final class ChipDocument: NSView {
         /// Arranges wrapping rows from the leading top edge.
         override package var isFlipped: Bool { true }
+
+        /// A chip's Remove joins the document with the chip, so focus can reach it before the next layout.
+        override package func didAddSubview(_ subview: NSView) {
+            super.didAddSubview(subview)
+            if let chip = subview as? ComposerAttachmentChip { raise(chip) }
+        }
+
+        /// Puts `chip`'s Remove over its top trailing corner, above every chip.
+        package func raise(_ chip: ComposerAttachmentChip) {
+            addSubview(chip.removeOverlay)
+            chip.removeOverlay.frame = chip.removeFrame.offsetBy(dx: chip.frame.minX, dy: chip.frame.minY)
+        }
     }
 }

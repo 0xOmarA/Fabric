@@ -2,18 +2,30 @@ package import Foundation
 
 /// Attachment remove target geometry from DESIGN C56.
 nonisolated package enum ComposerAttachmentMetrics {
-    /// The visible glyph and the hit target use the same side.
+    /// Remove's dark disc, and the side the file title keeps clear of it.
     package static let removeSide: CGFloat = 20
+    /// Remove's hit target, which overhangs the chip's top trailing corner as Slack's does.
+    package static let removeTarget: CGFloat = 22
+    /// How far Remove's target rises above the chip.
+    package static let removeOverhangTop: CGFloat = 10
+    /// How far Remove's target reaches past the chip's trailing edge.
+    package static let removeOverhangTrailing: CGFloat = 12
     /// The target's inset from the edges of the chip.
     package static let removeInset: CGFloat = 4
     /// The file or visual chip height.
-    package static let height: CGFloat = 60
+    package static let height: CGFloat = 62
     /// The file chip width.
     package static let fileWidth: CGFloat = 232
     /// The gap between chips.
     package static let gap: CGFloat = 8
-    /// The chip and its visual preview share this corner radius.
+    /// The file chip's corner radius.
     package static let radius: CGFloat = 10
+    /// A picture's thumbnail corner radius, Slack's.
+    package static let thumbnailRadius: CGFloat = 12
+    /// The space between the text and the chips, Slack's.
+    package static let textGap: CGFloat = 16
+    /// The space between the chips and the tool row, Slack's.
+    package static let toolGap: CGFloat = 9
     /// The file icon tile radius.
     package static let tileRadius: CGFloat = 6
     /// The file icon tile size.
@@ -27,11 +39,11 @@ nonisolated package enum ComposerAttachmentMetrics {
     /// The labels leave room at the trailing edge.
     package static let labelTrailing: CGFloat = 10
     /// The file title top edge.
-    package static let titleTop: CGFloat = 10
+    package static let titleTop: CGFloat = 11
     /// The file title line height.
     package static let titleHeight: CGFloat = 20
     /// The file type line top edge.
-    package static let typeTop: CGFloat = 32
+    package static let typeTop: CGFloat = 33
     /// The file type line height.
     package static let typeHeight: CGFloat = 17
     /// The fallback photo or video symbol.

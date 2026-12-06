@@ -129,8 +129,8 @@ nonisolated package enum ComposerLayout {
     package static let hintBaseline: CGFloat = ComposerFieldMetrics.hintBaseline
     /// A label draws its words this far inside its frame's leading and trailing edges.
     package static let labelPadding: CGFloat = ComposerFieldMetrics.placeholderInset
-    /// The last text line above the chip band, and the chip band above the tool row.
-    package static let textAboveChips = ComposerAttachmentMetrics.gap
+    /// The × the + shows while its menu is open, drawn at Slack's size.
+    package static let addMenuCloseSide: CGFloat = 16
     /// A chip's height.
     package static let chipHeight = ComposerAttachmentMetrics.height
     /// Between chips.
@@ -222,7 +222,7 @@ nonisolated package enum ComposerLayout {
     static func glassHeightWithoutText(fillRows: [ComposerFillRow], chipRows: Int) -> CGFloat {
         let top = textTop(under: fillRows)
         let chips = chipBandHeight(chipRows: chipRows)
-        let below = chips > 0 ? textAboveChips + chips + textAboveChips : textAboveToolRow
+        let below = chips > 0 ? ComposerAttachmentMetrics.textGap + chips + ComposerAttachmentMetrics.toolGap : textAboveToolRow
         return top + below + toolRowHeight
     }
 }

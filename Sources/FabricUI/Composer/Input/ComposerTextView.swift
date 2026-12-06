@@ -487,6 +487,18 @@ package final class ComposerTextView: ComposerNativeEditorView {
         followSpelling()
     }
 
+    /// Spelling marks stay off inline code and code blocks, which Slack never checks; prose keeps them.
+    override package func setSpellingState(_ value: Int, range charRange: NSRange) {
+        guard value != 0, let storage else {
+            super.setSpellingState(value, range: charRange)
+            return
+        }
+        for run in ComposerRuns.runs(of: storage, in: charRange) {
+            let code: Bool = if case .codeBlock = run.paragraph?.block { true } else { run.format.styles.contains(.code) }
+            super.setSpellingState(code ? 0 : value, range: run.range)
+        }
+    }
+
     /// Follows `spelling` from now on: its features at once, and every later change of its choices.
     func followSpelling() {
         spelling.observe(self) { [weak self] in self?.applySpelling() }

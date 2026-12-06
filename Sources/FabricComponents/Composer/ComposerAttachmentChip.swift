@@ -10,16 +10,19 @@ package struct ComposerAttachmentChipStyle {
     package let fonts: (title: NSFont, detail: NSFont, duration: NSFont)
     /// File, unloaded thumbnail, and play glyphs.
     package let glyphs: (document: NSImage?, fallback: NSImage?, play: NSImage?)
+    /// Remove's disc, the shade over a picture while Remove shows, and the ring inside a picture's edge.
+    package let hover: (removeDisc: NSColor, dim: NSColor, ring: NSColor)
 
     /// Resolves the chip's roles with the caller's current theme.
     package init(
         colours: (NSColor, NSColor, NSColor, NSColor), ink: (NSColor, NSColor, NSColor), fonts: (NSFont, NSFont, NSFont),
-        glyphs: (NSImage?, NSImage?, NSImage?)
+        glyphs: (NSImage?, NSImage?, NSImage?), hover: (NSColor, NSColor, NSColor)
     ) {
         self.colours = colours
         self.ink = ink
         self.fonts = fonts
         self.glyphs = glyphs
+        self.hover = hover
     }
 }
 
@@ -73,6 +76,12 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     package let remove: IconButtonView
     /// Owns the whole hit target and tracks visibility across the chip's edges.
     private let removeControl: AttachmentRemoveControl
+    /// Remove's dark disc, which cuts into the chip's corner.
+    private let removeDisc: ComposerSurfacePlate
+    /// The shade over a picture while Remove shows.
+    private let dim: ComposerSurfacePlate
+    /// The ring inside a shown picture's edge, which the shade covers too, as Slack's.
+    private let ring: ComposerSurfacePlate
     /// The existing explanatory colour used when the known limit refuses this file.
     private var failureInk: NSColor?
     /// The reason read by VoiceOver and on pointer dwell.
@@ -88,12 +97,18 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         fileDetail = detail
         detailInk = style.ink.detail
         limitBadge = visual ? ComposerSurfacePlate(radius: ComposerAttachmentMetrics.badgeRadius) { (style.colours.body, nil) } : nil
-        removeControl = AttachmentRemoveControl(button: remove)
-        tile = ComposerSurfacePlate(radius: visual ? ComposerAttachmentMetrics.radius : ComposerAttachmentMetrics.tileRadius) { (style.colours.tile, nil) }
+        removeDisc = ComposerSurfacePlate(radius: ComposerAttachmentMetrics.removeSide / 2) { (style.hover.removeDisc, nil) }
+        removeControl = AttachmentRemoveControl(button: remove, disc: removeDisc)
+        let radius = visual ? ComposerAttachmentMetrics.thumbnailRadius : ComposerAttachmentMetrics.radius
+        dim = ComposerSurfacePlate(radius: radius) { (style.hover.dim, nil) }
+        ring = ComposerSurfacePlate(radius: radius) { (nil, style.hover.ring) }
+        tile = ComposerSurfacePlate(radius: visual ? radius : ComposerAttachmentMetrics.tileRadius) { (style.colours.tile, nil) }
         lengthBadge = ComposerSurfacePlate(radius: ComposerAttachmentMetrics.badgeRadius) { (style.colours.badge, nil) }
-        super.init(radius: ComposerAttachmentMetrics.radius) { (style.colours.body, style.colours.edge) }
+        super.init(radius: radius) { (style.colours.body, style.colours.edge) }
         colours = { [weak self] in
-            (style.colours.body, self?.failure == nil ? style.colours.edge : self?.failureInk ?? style.colours.edge)
+            // A shown picture carries its own ring instead.
+            let edge = self?.thumbnail == nil ? style.colours.edge : nil
+            return (style.colours.body, self?.failure == nil ? edge : self?.failureInk ?? style.colours.edge)
         }
         addSubview(tile)
         if visual {
@@ -101,7 +116,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
             glyph.contentTintColor = style.ink.detail
             addSubview(glyph)
             preview.wantsLayer = true
-            preview.layer?.cornerRadius = ComposerAttachmentMetrics.radius
+            preview.layer?.cornerRadius = radius
             preview.layer?.masksToBounds = true
             preview.layer?.contentsGravity = .resizeAspectFill
             addSubview(preview)
@@ -142,7 +157,13 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         remove.focusChanged = { [weak self] focused in
             self?.removeControl.focusChanged(focused)
         }
-        addSubview(remove)
+        if visual {
+            addSubview(ring)
+            dim.isHidden = true
+            addSubview(dim)
+            removeControl.revealed = { [weak self] shown in self?.dim.isHidden = !shown }
+        }
+
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(spoken)
@@ -187,6 +208,8 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         shownImage = image
         preview.layer?.contents = image
         preview.isHidden = image == nil
+        ring.isHidden = image == nil
+        needsDisplay = true
         glyph.isHidden = image != nil
         tile.isHidden = image != nil
         refreshBadge()
@@ -213,13 +236,26 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         } else {
             layoutFile()
         }
-        removeControl.layout(in: bounds)
+    }
+
+    /// Remove and its disc, which the band mounts over the chip's top trailing corner (`removeFrame`).
+    package var removeOverlay: NSView { removeControl.overlay }
+
+    /// Where `removeOverlay` goes, in the chip's coordinates.
+    package var removeFrame: CGRect { AttachmentRemoveControl.frame(in: bounds) }
+
+    /// Takes Remove away with the chip.
+    override public func viewWillMove(toSuperview newSuperview: NSView?) {
+        super.viewWillMove(toSuperview: newSuperview)
+        if newSuperview == nil { removeControl.overlay.removeFromSuperview() }
     }
 
     /// Fits the fallback and video badge within the thumbnail.
     private func layoutThumbnail() {
         preview.frame = bounds
         tile.frame = bounds
+        ring.frame = bounds
+        dim.frame = bounds
         let slot = ComposerAttachmentMetrics.visualGlyphSlot
         glyph.frame = CGRect(x: (bounds.width - slot) / 2, y: (bounds.height - slot) / 2, width: slot, height: slot)
         layoutLimit()

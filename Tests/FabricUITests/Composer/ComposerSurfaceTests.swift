@@ -27,7 +27,7 @@ struct ComposerLayoutTests {
         #expect(formatting == ComposerHeight(glass: 118.5, visibleLines: 1))
         #expect(fourLines == ComposerHeight(glass: 118.5 + 3 * 22.5, visibleLines: 4))
         #expect(replying.glass == 48 + 118.5 as CGFloat)
-        #expect(chips.glass == 9 + 22.5 + 8 + 60 + 8 + 40 as CGFloat)
+        #expect(chips.glass == 9 + 22.5 + 16 + 62 + 9 + 40 as CGFloat)
         #expect(ComposerLayout.textTop(under: []) == 9)
         #expect(ComposerLayout.textTop(under: [.formatting]) == 47)
     }
@@ -131,7 +131,7 @@ struct ComposerLayoutTests {
         // Assert
         #expect(three == 2)
         #expect(ten == 5)
-        #expect(band == 60 + 8 + 60 as CGFloat)
+        #expect(band == 62 + 8 + 62 as CGFloat)
     }
 }
 

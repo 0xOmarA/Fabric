@@ -446,6 +446,14 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// The message box's + circle at rest: `glassFill`, and in dark Slack's #E8E8E8 at 6%, which the circle's hover plate
     /// brightens as Slack's does.
     case composerAddFill
+    /// The + circle while its menu is open, as Slack's.
+    case composerAddOpenFill
+    /// A composer attachment's Remove disc, which cuts into the chip's corner: Slack's box colour.
+    case attachmentRemoveFill
+    /// The shade over a composer picture while its Remove shows, as Slack's.
+    case attachmentHoverDim
+    /// The ring inside a composer picture's edge, as Slack's.
+    case attachmentThumbnailRing
     /// 2.6.10; used by C55: the message box's tool glyphs (+, Aa, Emoji, Mention, Commands) and the fill rows' glyphs
     case composerGlyph
     /// 2.6.10; used by C55: the formatting bar's glyphs while the field has the keyboard focus, in dark Slack's icon button
@@ -994,6 +1002,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .composerBand: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0), .hex(0x1D1C1D, alpha: 0.06), .white(0))
         case .composerRule: ColourDefinition(.role(.composerEdge), .hex(0x3C3F43), .role(.composerEdge), .role(.composerEdge))
         case .composerAddFill: ColourDefinition(.role(.glassFill), .hex(0xE8E8E8, alpha: 0.06), .role(.glassFill), .role(.glassFill))
+        case .composerAddOpenFill: ColourDefinition(.role(.glassFill), .hex(0xE8E8E8, alpha: 0.25), .role(.glassFill), .role(.glassFill))
+        case .attachmentRemoveFill: ColourDefinition(.role(.threadsField), .hex(0x212428), .role(.threadsField), .role(.threadsField))
+        case .attachmentHoverDim: ColourDefinition(.role(.mediaDim), .black(0.3), .role(.mediaDim), .role(.mediaDim))
+        case .attachmentThumbnailRing: ColourDefinition(.role(.hairline), .hex(0x7C7C7C, alpha: 0.29), .role(.hairline), .role(.hairline))
         case .composerGlyph: ColourDefinition(.hex(0x454447), .hex(0xABABAD), .hex(0x2C2B2D), .hex(0xD1D2D3))
         case .composerFormatGlyph: ColourDefinition(.hex(0x5E5E5E), .hex(0xB9BABD), .hex(0x3F3F3F), .hex(0xC4C5C7))
         case .composerFormatQuietGlyph: ColourDefinition(.hex(0x858487), .hex(0x4F5155), .hex(0x68676A), .hex(0xA6A7AA))

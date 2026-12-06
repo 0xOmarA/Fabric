@@ -1247,11 +1247,18 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// + opens the Add menu as Slack's card above the circle, which shows its pressed fill while the card is open
     /// (DESIGN.md 3.11.7).
     @objc private func openAddMenu(_ sender: Any?) {
-        plusButton.isOn = true
+        showAddMenuOpen(true)
         let card = MenuCard.show(addMenu(), from: plusButton, placement: .aboveLeading(ComposerLayout.addMenuLead), least: ComposerLayout.addMenuWidth) {
-            [weak self] _ in self?.plusButton.isOn = false
+            [weak self] _ in self?.showAddMenuOpen(false)
         }
-        if card == nil { plusButton.isOn = false }
+        if card == nil { showAddMenuOpen(false) }
+    }
+
+    /// While its menu is open Slack's + becomes a × on a brighter circle.
+    private func showAddMenuOpen(_ open: Bool) {
+        plusButton.isOn = open
+        plusButton.image = open ? SlackComposerGlyph.close.image(side: ComposerLayout.addMenuCloseSide) : SlackComposerGlyph.attach.image()
+        plusDisc.fill = open ? .composerAddOpenFill : .composerAddFill
     }
 
     /// Photos… or Files…: the chosen files become chips; an account that may not upload is told why instead. The panel

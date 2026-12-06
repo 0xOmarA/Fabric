@@ -127,18 +127,16 @@ struct ComposerButtonStateTests {
         window.isReleasedWhenClosed = false
         let url = URL(fileURLWithPath: "/notes.txt")
         let chip = ComposerChipView(content: ComposerChipContent(attachment: .file(url), size: { _ in 17 }), attachment: .file(url), image: nil)
-        chip.frame = CGRect(origin: CGPoint(x: 40, y: 40), size: chip.content.size)
-        window.contentView?.addSubview(chip)
-        chip.layoutSubtreeIfNeeded()
         let content = try #require(window.contentView)
+        Self.mount(chip, in: content)
         let centre = chip.remove.convert(CGPoint(x: chip.remove.bounds.midX, y: chip.remove.bounds.midY), to: nil)
 
         // Act
-        let before = (alpha: chip.remove.alphaValue, hit: content.hitTest(centre) === chip.remove)
+        let before = (alpha: chip.removeOverlay.alphaValue, hit: content.hitTest(centre) === chip.remove)
         let took = window.makeFirstResponder(chip.remove)
-        let focused = (alpha: chip.remove.alphaValue, hit: content.hitTest(centre) === chip.remove)
+        let focused = (alpha: chip.removeOverlay.alphaValue, hit: content.hitTest(centre) === chip.remove)
         window.makeFirstResponder(nil)
-        let after = chip.remove.alphaValue
+        let after = chip.removeOverlay.alphaValue
         window.close()
 
         // Assert
@@ -150,47 +148,42 @@ struct ComposerButtonStateTests {
         #expect(after == 0)
     }
 
-    /// The chip reveals a complete 20 pt Remove target when the pointer reaches it.
-    @Test func chipRemoveKeepsItsHitTargetWithinTheChip() throws {
+    /// The chip reveals Remove while the pointer is on it, and a hidden Remove takes no click.
+    @Test func chipRemoveShowsWhileThePointerIsOnTheChip() throws {
         // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let content = try #require(window.contentView)
         let attachment = ComposerAttachment.file(URL(fileURLWithPath: "/notes.txt"))
         let chip = ComposerChipView(content: ComposerChipContent(attachment: attachment, size: { _ in 17 }), attachment: attachment, image: nil)
-        chip.frame = CGRect(origin: CGPoint(x: 40, y: 40), size: chip.content.size)
-        content.addSubview(chip)
-        chip.layoutSubtreeIfNeeded()
+        Self.mount(chip, in: content)
         let inside = chip.convert(NSPoint(x: chip.bounds.midX, y: chip.bounds.midY), to: nil)
-        let remove = chip.remove.frame
-        let top = chip.convert(NSPoint(x: remove.midX, y: remove.minY + 1), to: nil)
-        let end = chip.convert(NSPoint(x: remove.maxX - 1, y: remove.midY), to: nil)
-        let corner = chip.convert(NSPoint(x: remove.maxX - 1, y: remove.minY + 1), to: nil)
+        let target = chip.remove.convert(NSPoint(x: chip.remove.bounds.midX, y: chip.remove.bounds.midY), to: nil)
         let enter = try Self.hoverEvent(at: inside)
-        let topMove = try Self.hoverEvent(at: top)
-        let endMove = try Self.hoverEvent(at: end)
-        let cornerMove = try Self.hoverEvent(at: corner)
         let exit = try Self.hoverEvent(at: .zero)
 
         // Act
-        let hidden = content.hitTest(top) === chip.remove
+        let hidden = content.hitTest(target) === chip.remove
         chip.mouseEntered(with: enter)
-        chip.mouseMoved(with: topMove)
-        let atTop = chip.remove.alphaValue == 1 && content.hitTest(top) === chip.remove
-        chip.mouseMoved(with: endMove)
-        let atEnd = chip.remove.alphaValue == 1 && content.hitTest(end) === chip.remove
-        chip.mouseMoved(with: cornerMove)
-        let atCorner = chip.remove.alphaValue == 1 && content.hitTest(corner) === chip.remove
+        chip.mouseMoved(with: enter)
+        let shown = chip.removeOverlay.alphaValue == 1 && content.hitTest(target) === chip.remove
         chip.mouseExited(with: exit)
-        let left = chip.remove.alphaValue
+        let left = chip.removeOverlay.alphaValue == 0 && content.hitTest(target) !== chip.remove
         window.close()
 
         // Assert
         #expect(!hidden)
-        #expect(chip.bounds.contains(remove))
-        #expect(chip.remove.frame.size == CGSize(width: 20, height: 20))
-        #expect(atTop && atEnd && atCorner)
-        #expect(left == 0)
+        #expect(shown)
+        #expect(left)
+    }
+
+    /// Mounts `chip` as the composer's chip band does, with its Remove over it.
+    private static func mount(_ chip: ComposerChipView, in content: NSView) {
+        let document = ComposerAttachmentBand.ChipDocument(frame: content.bounds)
+        content.addSubview(document)
+        chip.frame = CGRect(origin: CGPoint(x: 40, y: 40), size: chip.content.size)
+        document.addSubview(chip)
+        chip.layoutSubtreeIfNeeded()
     }
 
     /// Supplies pointer locations without moving the mouse or ordering the test window.

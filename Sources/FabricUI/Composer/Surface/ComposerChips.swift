@@ -139,7 +139,9 @@ package final class ComposerChipView: ComposerAttachmentChip {
         self.content = content
         self.attachment = attachment
         let remove = IconButton(
-            symbol: SymbolUse(.xmarkCircleFill, ComposerAttachmentMetrics.removeSide), tint: .glassSecondary, label: L10n.composerRemoveAttachment(), shape: .composer)
+            image: SlackAttachGlyph.timesSmall.image(side: Self.removeGlyphSide), tint: .iconButtonGlyphHover, label: L10n.composerRemoveAttachment(),
+            shape: .circle(side: ComposerAttachmentMetrics.removeTarget))
+        remove.drawsPlate = false
         let style = ComposerAttachmentChipStyle(
             colours: (
                 FabricColor.color(.cardBackground), FabricColor.color(.hairline), FabricColor.color(content.isVisual ? .tileFill : content.kind.tile),
@@ -152,13 +154,17 @@ package final class ComposerChipView: ComposerAttachmentChip {
             glyphs: (
                 content.kind == .pdf ? SlackFileGlyph.pdfMark.image(side: ComposerAttachmentMetrics.tileSide) : FabricSymbol.image(SymbolUse(.doc, ComposerAttachmentMetrics.fileIconSide)),
                 FabricSymbol.image(SymbolUse(content.isVideo ? .videoFill : .photoFill, ComposerAttachmentMetrics.visualGlyphSide)),
-                FabricSymbol.image(SymbolUse(.playFill, ComposerAttachmentMetrics.badgeGlyphSide))))
+                FabricSymbol.image(SymbolUse(.playFill, ComposerAttachmentMetrics.badgeGlyphSide))),
+            hover: (FabricColor.color(.attachmentRemoveFill), FabricColor.color(.attachmentHoverDim), FabricColor.color(.attachmentThumbnailRing)))
         super.init(
             name: content.name, detail: content.detail, spoken: content.spoken, visual: content.isVisual, video: content.isVideo,
             image: image, remove: remove, style: style)
         setFailureInk(FabricColor.color(.warningGlyph))
         receivesPointer = { [weak self] in self?.receivesClick(at: $0) ?? false }
     }
+
+    /// Slack's small × in Remove's disc, at the weight Slack draws it there.
+    static let removeGlyphSide: CGFloat = 25
 
     /// The composer assembles its chips in code.
     package required init?(coder: NSCoder) { nil }

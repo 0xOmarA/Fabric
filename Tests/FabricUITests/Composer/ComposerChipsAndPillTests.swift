@@ -34,7 +34,7 @@ struct ComposerChipsAndPillTests {
         // Assert
         #expect(chips.map(\.content.detail) == [L10n.composerFileKindPdf(), L10n.composerFileKindFile(), L10n.composerFileKindZip(), L10n.composerFileKindText()])
         #expect(chips.map(\.content.kind.tile) == [.fileTilePDF, .fileTileGeneric, .fileTileGeneric, .fileTileGeneric])
-        #expect(chips.allSatisfy { $0.tile.frame == CGRect(x: 13, y: 12, width: 36, height: 36) && $0.tile.plateRadius == 6 })
+        #expect(chips.allSatisfy { $0.tile.frame == CGRect(x: 13, y: 13, width: 36, height: 36) && $0.tile.plateRadius == 6 })
         #expect(chips[0].name.font?.pointSize == 15 && chips[0].name.font?.fontDescriptor.symbolicTraits.contains(.bold) == true)
         #expect(chips[0].detail.font?.pointSize == 13)
         #expect(chips[0].accessibilityLabel() == "spec-review.pdf, PDF, 2.4 MB")
