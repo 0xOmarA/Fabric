@@ -3211,6 +3211,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Messages & Media: what turning automatic correction off does, under its checkbox.
     case settingsCorrectSpellingHelp
 
+    /// Settings › Messages & Media: the heading of the emoji choices, as Slack's.
+    case settingsEmoji
+
+    /// Settings › Messages & Media: the checkbox that shows the one-click reactions on a message under the pointer, Slack's wording.
+    case settingsShowOneClickReactions
+
     /// The formatting row's Bold cell.
     case composerFormatBold
 
@@ -13758,6 +13764,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .settingsCorrectSpellingHelp:
             return L10nTemplate(segments: [
                 .literal("When this is off, Fabric never replaces a word you typed, and your text replacements from System Settings › Keyboard aren't applied either. Misspelt words are still underlined."),
+            ])
+        case .settingsEmoji:
+            return L10nTemplate(segments: [
+                .literal("Emoji"),
+            ])
+        case .settingsShowOneClickReactions:
+            return L10nTemplate(segments: [
+                .literal("Show one-click reactions on messages"),
             ])
         case .composerFormatBold:
             return L10nTemplate(segments: [
@@ -31766,6 +31780,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsCorrectSpellingHelp(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsCorrectSpellingHelp, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the heading of the emoji choices, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsEmoji(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsEmoji, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the checkbox that shows the one-click reactions on a message under the pointer, Slack's wording.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsShowOneClickReactions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsShowOneClickReactions, arguments: [])
     }
 
     /// The formatting row's Bold cell.

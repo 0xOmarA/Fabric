@@ -3379,6 +3379,12 @@
 /* Settings › Messages & Media: what turning automatic correction off does, under its checkbox. */
 "settingsCorrectSpellingHelp" = "When this is off, Fabric never replaces a word you typed, and your text replacements from System Settings › Keyboard aren't applied either. Misspelt words are still underlined.";
 
+/* Settings › Messages & Media: the heading of the emoji choices, as Slack's. */
+"settingsEmoji" = "Emoji";
+
+/* Settings › Messages & Media: the checkbox that shows the one-click reactions on a message under the pointer, Slack's wording. */
+"settingsShowOneClickReactions" = "Show one-click reactions on messages";
+
 /* The formatting row's Bold cell. */
 "composerFormatBold" = "Bold";
 

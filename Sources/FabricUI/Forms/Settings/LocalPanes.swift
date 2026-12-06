@@ -22,6 +22,10 @@ nonisolated package enum LocalPaneCopy {
     package static var correctSpelling: String { L10n.settingsCorrectSpelling() }
     /// What turning it off does.
     package static var correctSpellingHelp: String { L10n.settingsCorrectSpellingHelp() }
+    /// "Emoji".
+    package static var emoji: String { L10n.settingsEmoji() }
+    /// "Show one-click reactions on messages".
+    package static var showOneClickReactions: String { L10n.settingsShowOneClickReactions() }
     /// "Show link previews".
     package static var showLinkPreviews: String { L10n.settingsShowLinkPreviews() }
     /// Its help.
@@ -271,6 +275,11 @@ struct MessagesAndMediaPane: View {
                 PrefsCheckboxRow(
                     LocalPaneCopy.correctSpelling, help: LocalPaneCopy.correctSpellingHelp,
                     isOn: Binding(get: { model.values.correctsSpelling }, set: { on in model.change { $0.correctsSpelling = on } }))
+            }
+            PrefsSection(LocalPaneCopy.emoji) {
+                PrefsCheckboxRow(
+                    LocalPaneCopy.showOneClickReactions,
+                    isOn: Binding(get: { model.values.showsOneClickReactions }, set: { on in model.change { $0.showsOneClickReactions = on } }))
             }
             switch activity {
             case .notOffered:
