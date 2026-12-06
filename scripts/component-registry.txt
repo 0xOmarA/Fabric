@@ -785,6 +785,7 @@ EncryptionCard legacy
 EncryptionGroupRow legacy
 EncryptionProgressSheet legacy
 EncryptionStatusStrip legacy
+ExampleHoverBar part:MessagesAndMediaPane
 ExampleMessage legacy
 FindMeAddressRow legacy
 FindMeHelp legacy

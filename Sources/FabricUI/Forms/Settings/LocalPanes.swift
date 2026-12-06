@@ -280,6 +280,14 @@ struct MessagesAndMediaPane: View {
                 PrefsCheckboxRow(
                     LocalPaneCopy.showOneClickReactions,
                     isOn: Binding(get: { model.values.showsOneClickReactions }, set: { on in model.change { $0.showsOneClickReactions = on } }))
+                PrefsExampleCard(SettingsCopy.example) {
+                    // Slack sits this example's row a little lower and further in than the text size one.
+                    ExampleMessage(scale: model.values.textScale)
+                        .padding(.top, 2)
+                        .padding(.leading, 1)
+                } accessory: {
+                    ExampleHoverBar(oneClick: model.values.showsOneClickReactions)
+                }
             }
             switch activity {
             case .notOffered:
@@ -391,6 +399,49 @@ struct AdvancedPane: View {
                 LogExportRows(model: logs, chooser: chooser)
             }
         }
+    }
+}
+
+/// The transcript's hover bar over the one-click reactions example: Slack's three reactions first while they are on,
+/// then the message actions. It is a picture of the bar, so it takes no clicks and VoiceOver skips it.
+struct ExampleHoverBar: View {
+    /// Whether one-click reactions are on.
+    let oneClick: Bool
+
+    /// The cells a message from someone else shows in the transcript.
+    static func cells(oneClick: Bool) -> [TimelineHoverBar.Cell] {
+        let reactions = oneClick ? RecentReactions.list(of: []).prefix(3).map { TimelineHoverBar.Cell.emoji($0) } : []
+        return reactions + [.addReaction, .replyInThread, .forward, .more]
+    }
+
+    /// The bar at its own size.
+    var body: some View {
+        let cells = Self.cells(oneClick: oneClick)
+        ExampleHoverBarHost(cells: cells)
+            .frame(width: TimelineHoverBar.width(of: cells), height: TimelineHoverBar.height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Hosts the transcript's own hover bar showing `cells`.
+private struct ExampleHoverBarHost: NSViewRepresentable {
+    /// The cells.
+    let cells: [TimelineHoverBar.Cell]
+
+    /// The bar, out of what VoiceOver reads.
+    func makeNSView(context: Context) -> TimelineHoverBar {
+        let bar = TimelineHoverBar()
+        bar.setAccessibilityElement(false)
+        return bar
+    }
+
+    /// Shows the cells.
+    func updateNSView(_ bar: TimelineHoverBar, context: Context) {
+        if bar.cells != cells {
+            bar.show(cells, disabled: [])
+        }
+        bar.reveal(fade: 0)
     }
 }
 

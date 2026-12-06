@@ -515,20 +515,30 @@ struct PrefsBanner: NSViewRepresentable {
     }
 }
 
+extension PrefsExampleCard where Accessory == EmptyView {
+    /// A card captioned `caption` around `content`, with nothing over its edge.
+    package init(_ caption: String, @ViewBuilder content: () -> Content) {
+        self.init(caption, content: content) { EmptyView() }
+    }
+}
+
 /// An example card (C69, 3.24): "Here's an example:" in `prefsCaption`, then a card with Slack's tight corners on
 /// `cardBackground` with a 1 pt `hairline` edge and 12 pt padding, drawing real components at the setting's value.
-package struct PrefsExampleCard<Content: View>: View {
+package struct PrefsExampleCard<Content: View, Accessory: View>: View {
     /// The caption ("Here's an example:").
     let caption: String
     /// The components the card draws.
     let content: Content
+    /// What sits over the card's top trailing edge.
+    let accessory: Accessory
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
     /// A card captioned `caption` around `content`.
-    package init(_ caption: String, @ViewBuilder content: () -> Content) {
+    package init(_ caption: String, @ViewBuilder content: () -> Content, @ViewBuilder accessory: () -> Accessory) {
         self.caption = caption
         self.content = content()
+        self.accessory = accessory()
     }
 
     /// The card's corner radius (C69).
@@ -547,6 +557,8 @@ package struct PrefsExampleCard<Content: View>: View {
             PrefsText(caption, role: .prefsCaption, colour: .fixed(.metaText))
         } content: {
             content
+        } accessory: {
+            accessory
         }
     }
 

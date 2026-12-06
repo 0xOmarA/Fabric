@@ -99,7 +99,7 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
         view = container
         footnote.addSubview(footnoteLabel)
         footnote.addSubview(copyRoomID)
-        copyRoomID.toolTip = L10n.detailsCopyRoomID()
+        copyRoomID.slackTooltip = SlackTooltip(L10n.detailsCopyRoomID(), placement: .above)
         copyRoomID.target = self
         copyRoomID.action = #selector(copyRoomIDClicked(_:))
         aboutScroll.documentView?.addSubview(footnote)

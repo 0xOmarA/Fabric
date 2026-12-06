@@ -58,7 +58,7 @@ nonisolated package enum SettingsCopy {
     /// The line an account's panes show when its data cannot be opened on this Mac.
     package static let accountUnavailable = "Fabric can't open this account's data on this Mac."
     /// The example card's caption (C69).
-    package static let example = "Here's an example:"
+    package static let example = "Here’s an example:"
 
     /// The window title and pane header of `pane`.
     package static func title(_ pane: SettingsPane) -> String {

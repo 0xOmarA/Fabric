@@ -116,7 +116,8 @@ struct DetailsActionsCompositionTests {
         #expect(shown == true, "no menu card in the window after the press")
     }
 
-    /// ("Carol Chen", "Verify Carol Chen…") and the conversation by its `m.room.name` in the context row.
+    /// ("Carol Chen", "Verify Carol Chen…"), keeping the conversation by its `m.room.name` though, as Slack's, the pane
+    /// draws no conversation line under its header.
     @Test func detailsNameAndFormFollowTheConversationWhateverTheListShows() async throws {
         // Arrange
         let open = try await Self.launchWithDirectChat()
@@ -137,8 +138,7 @@ struct DetailsActionsCompositionTests {
         await open.commandsSettled()
         let form = window.details.form
         let panel = window.details.panel?.content
-        let context = window.details.panel?.header.conversationLink
-        let hasContext = context?.isHidden == false && context?.title == "Weekend Plans"
+        let hasContext = window.details.panel?.header.conversationLink.isHidden == false
         let verify = panel?.cards.flatMap(\.rows).compactMap { row -> String? in
             guard case .action(let title, _, _, .verify) = row else {
                 return nil
@@ -154,7 +154,7 @@ struct DetailsActionsCompositionTests {
         #expect(form == .panel)
         #expect(panel?.name == "Carol Chen")
         #expect(panel?.context == .person("Weekend Plans"))
-        #expect(hasContext)
+        #expect(!hasContext)
         #expect(verify == [L10n.detailsVerifyPerson(name: UserText("Carol Chen"))])
     }
 
@@ -668,7 +668,6 @@ struct ProfileCardCompositionTests {
         let window = open.window
         let profile = "/_matrix/client/v3/profile/@alice:fabric.test"
         let asked = open.scene.transport.count(.get, profile)
-        let room = try #require(open.rooms.first)
 
         // Act
         window.showProfileCard(of: AppScene.alice, in: open.session, at: CGPoint(x: 200, y: 300))
@@ -679,12 +678,7 @@ struct ProfileCardCompositionTests {
         await open.commandsSettled()
         let afterView = (card: window.details.card, form: window.details.form, person: window.details.panel?.content.userID)
         let header = window.details.panel?.header
-        let context = header?.conversationLink
-        let hasContext = context?.isHidden == false && context?.title == window.header.content?.name && header?.height == 78
-        window.focus.focus(.timeline(room))
-        let focusBeforeLink = window.focus.current
-        context?.performClick(nil)
-        let focusedRoom = window.focus.current
+        let hasContext = header?.conversationLink.isHidden == false
         window.showProfileCard(of: AppScene.me, in: open.session, at: CGPoint(x: 200, y: 300))
         await open.commandsSettled()
         let own = window.details.card?.content
@@ -700,9 +694,7 @@ struct ProfileCardCompositionTests {
         #expect(afterView.card == nil)
         #expect(afterView.form == .panel)
         #expect(afterView.person == AppScene.alice.rawValue)
-        #expect(hasContext)
-        #expect(focusBeforeLink == .timeline(room))
-        #expect(focusedRoom == .mainComposer(room))
+        #expect(!hasContext, "Slack's profile pane names no conversation under its header")
         #expect(own?.offersMessage == false)
         #expect(own?.isYou == true)
     }

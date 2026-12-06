@@ -45,6 +45,21 @@ struct DetailsSheetTests {
         #expect(!row.title.stringValue.contains(room.rawValue))
     }
 
+    /// The star and the room ID's copy button show Slack's tooltips over them (B1-26, B1-31), the star keeping its
+    /// favourite's name for VoiceOver.
+    @Test func theStarAndCopyShowSlacksTooltipsAbove() {
+        // Arrange
+        let sheet = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }
+
+        // Act
+        _ = sheet.view
+
+        // Assert
+        #expect(sheet.header.favourite.slackTooltip == SlackTooltip(L10n.tooltipStarRoom(), placement: .above))
+        #expect(sheet.header.favourite.accessibilityLabel() == L10n.detailsFavouriteAdd())
+        #expect(sheet.copyRoomID.slackTooltip == SlackTooltip(L10n.detailsCopyRoomID(), placement: .above))
+    }
+
     /// The header's notifications pill opens its levels as the sheet's menu card, as every menu of the window opens, also
     /// from VoiceOver's press: the AppKit pop-up it used showed nothing in a window that is not the active app's
     /// (2026-11-27).
@@ -363,7 +378,7 @@ struct DetailsSheetTests {
         // Assert
         #expect(wide.scrollView.frame.minY == 78)
         #expect(wide.header.conversationLink.isHidden)
-        #expect(wide.header.contextRule.frame.height == 1)
+        #expect(wide.header.contextRule.isHidden, "Slack's profile pane draws no conversation line or rule under its header")
         #expect(abs(wide.titleLabel.frame.midY - 22) <= 1)
         #expect(photo?.frame.size == CGSize(width: 240, height: 240))
         #expect(photo?.layer?.sublayers?.first?.cornerRadius == 12)

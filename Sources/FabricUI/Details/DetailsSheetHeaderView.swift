@@ -102,8 +102,9 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
             favourite.symbol = content.star == .on ? .starFill : .star
             // Slack's outlined star; the starred state keeps the filled symbol.
             favourite.drawnGlyph = content.star == .on ? nil : SlackComposerGlyph.star.image(side: DetailsHeaderTokens.starGlyph)
-            favourite.toolTip = content.star == .on ? L10n.detailsFavouriteRemove() : L10n.detailsFavouriteAdd()
-            favourite.setVoiceOverLabel(favourite.toolTip)
+            // Slack's "Star channel" callout over the star; VoiceOver keeps the favourite's name.
+            favourite.slackTooltip = SlackTooltip(content.star == .on ? L10n.tooltipUnstarRoom() : L10n.tooltipStarRoom(), placement: .above)
+            favourite.setVoiceOverLabel(content.star == .on ? L10n.detailsFavouriteRemove() : L10n.detailsFavouriteAdd())
             if let level = content.notifications {
                 notifications.symbol = level.symbol
                 notifications.drawnGlyph = level.ringsBell ? SlackComposerGlyph.allNewPosts.image(side: DetailsHeaderTokens.bellGlyph) : nil

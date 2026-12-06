@@ -445,7 +445,6 @@ package final class ProfilePanelController: NSViewController {
         header.onClose = { command(.close) }
         header.onBack = { [weak self] in self?.pop() }
         header.onConversation = focusConversation
-        header.showConversation(content.context ?? origin)
     }
 
     /// Pushes `page` over the profile: the header shows its title and the back button.
@@ -511,7 +510,6 @@ package final class ProfilePanelController: NSViewController {
     package func show(_ content: ProfileContent) {
         self.content = content
         body.show(content)
-        header.showConversation(content.context ?? origin)
         if !embedsHeader, headerController.preferredContentSize.height != header.height {
             headerController.preferredContentSize.height = header.height
         }

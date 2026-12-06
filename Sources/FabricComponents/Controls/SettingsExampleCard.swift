@@ -16,6 +16,14 @@ nonisolated package enum SettingsExampleCardMetrics {
     package static let bottom: CGFloat = 10
     /// The edge drawn inside the preview's measured frame.
     package static let outline: CGFloat = 1
+    /// How far an accessory over the card's top edge rises above it, as Slack's message actions over its example.
+    package static let accessoryRise: CGFloat = 16
+    /// The accessory's distance in from the card's trailing edge.
+    package static let accessoryInset: CGFloat = 11
+    /// The extra room above the caption of a card with an accessory.
+    package static let accessoryTop: CGFloat = 11
+    /// The extra room between the caption and a card with an accessory, which the accessory rises into.
+    package static let accessoryCaptionGap: CGFloat = 10.5
 }
 
 /// The surface shared by Settings cards. The shape encloses the content at its measured height.
@@ -55,11 +63,13 @@ package struct SettingsCardSurface<Content: View>: View {
 }
 
 /// A captioned preview whose content uses the actual control at its current Settings value.
-package struct SettingsExampleCard<Caption: View, Content: View>: View {
+package struct SettingsExampleCard<Caption: View, Content: View, Accessory: View>: View {
     /// The caption supplied by the Settings row.
     private let caption: Caption
     /// The real example control or preview.
     private let content: Content
+    /// What sits over the card's top trailing edge (Slack's message actions over its one-click reactions example).
+    private let accessory: Accessory
     /// The width available to the Settings section.
     private let maximumWidth: CGFloat
     /// The card role in the current display options.
@@ -68,22 +78,39 @@ package struct SettingsExampleCard<Caption: View, Content: View>: View {
     private let border: Color
 
     /// Fits a caption and its preview within the section's measure.
-    package init(maximumWidth: CGFloat, fill: Color, border: Color, @ViewBuilder caption: () -> Caption, @ViewBuilder content: () -> Content) {
+    package init(
+        maximumWidth: CGFloat, fill: Color, border: Color, @ViewBuilder caption: () -> Caption, @ViewBuilder content: () -> Content,
+        @ViewBuilder accessory: () -> Accessory
+    ) {
         self.maximumWidth = maximumWidth
         self.fill = fill
         self.border = border
         self.caption = caption()
         self.content = content()
+        self.accessory = accessory()
     }
 
     /// Gives both the fill and the edge the same measured outline.
     package var body: some View {
-        VStack(alignment: .leading, spacing: SettingsExampleCardMetrics.captionGap) {
+        let accessorized = Accessory.self != EmptyView.self
+        VStack(alignment: .leading, spacing: SettingsExampleCardMetrics.captionGap + (accessorized ? SettingsExampleCardMetrics.accessoryCaptionGap : 0)) {
             caption
             SettingsCardSurface(maximumWidth: maximumWidth, fill: fill, border: border, radius: SettingsExampleCardMetrics.exampleRadius) { content }
+                .overlay(alignment: .topTrailing) {
+                    accessory
+                        .padding(.trailing, SettingsExampleCardMetrics.accessoryInset)
+                        .offset(y: -SettingsExampleCardMetrics.accessoryRise)
+                }
         }
         .frame(maxWidth: maximumWidth, alignment: .leading)
-        .padding(.top, SettingsExampleCardMetrics.top)
+        .padding(.top, SettingsExampleCardMetrics.top + (accessorized ? SettingsExampleCardMetrics.accessoryTop : 0))
         .padding(.bottom, SettingsExampleCardMetrics.bottom)
+    }
+}
+
+extension SettingsExampleCard where Accessory == EmptyView {
+    /// Fits a caption and its preview within the section's measure, with nothing over the card's edge.
+    package init(maximumWidth: CGFloat, fill: Color, border: Color, @ViewBuilder caption: () -> Caption, @ViewBuilder content: () -> Content) {
+        self.init(maximumWidth: maximumWidth, fill: fill, border: border, caption: caption, content: content) { EmptyView() }
     }
 }
