@@ -2640,6 +2640,12 @@
 /* Accessibility label and tooltip of the toolbar's Forward button. */
 "toolbarForward" = "Forward";
 
+/* Accessibility label of the toolbar's History button, which opens the card of recently viewed conversations. */
+"toolbarHistory" = "History";
+
+/* Heading of the History card's list of recently viewed conversations. */
+"historyCardRecent" = "Recent";
+
 /* Title of the toolbar's in-call item while a call runs; it brings the call window forward. */
 "toolbarInCall" = "In Call";
 
@@ -9879,6 +9885,9 @@
 
 /* Slack's tooltip over the title bar's Forward button; its shortcut's keys show under it. */
 "tooltipForwardInHistory" = "Forward in history";
+
+/* Slack's tooltip over the title bar's History button. */
+"tooltipHistory" = "History";
 
 /* Slack's tooltip over the title bar's Help button. */
 "tooltipHelp" = "Help";

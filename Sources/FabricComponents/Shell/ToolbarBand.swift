@@ -18,6 +18,11 @@ nonisolated package struct ToolbarBandMetrics: Sendable {
     package let searchBeforeHelp: CGFloat
     /// The initial conversation leading edge before the window reports its layout.
     package let defaultLeading: CGFloat
+    /// The centre of History measured back from the search field's leading edge, with Forward and Back an arrow pitch
+    /// apart before it; nil for a band without History.
+    package let historyBeforeSearch: CGFloat?
+    /// History's own side, centred in its slot; nil fills the slot.
+    package let historySide: CGFloat?
     /// The band's provisional width before the native toolbar measures it.
     static let provisionalWidth: CGFloat = 800
     /// A band glyph's opacity while pressed.
@@ -28,8 +33,11 @@ nonisolated package struct ToolbarBandMetrics: Sendable {
     /// Uses the design table's values for both the view and its host's coordinate queries.
     package init(
         controlHeight: CGFloat, arrowsFloor: CGFloat, helpTrailing: CGFloat, forwardBeforeSearch: CGFloat, arrowPitch: CGFloat,
-        searchWidths: ClosedRange<CGFloat>, searchBeforeHelp: CGFloat, defaultLeading: CGFloat
+        searchWidths: ClosedRange<CGFloat>, searchBeforeHelp: CGFloat, defaultLeading: CGFloat, historyBeforeSearch: CGFloat? = nil,
+        historySide: CGFloat? = nil
     ) {
+        self.historyBeforeSearch = historyBeforeSearch
+        self.historySide = historySide
         self.controlHeight = controlHeight
         self.arrowsFloor = arrowsFloor
         self.helpTrailing = helpTrailing
@@ -42,7 +50,13 @@ nonisolated package struct ToolbarBandMetrics: Sendable {
 
     /// The conversation leading edge, or the first position that also clears the title bar's window controls.
     package func searchLeading(contentLeading: CGFloat) -> CGFloat {
-        max(contentLeading, arrowsFloor + forwardBeforeSearch + arrowPitch + controlHeight / 2)
+        let arrows = historyBeforeSearch.map { $0 + 2 * arrowPitch } ?? forwardBeforeSearch + arrowPitch
+        return max(contentLeading, arrowsFloor + arrows + controlHeight / 2)
+    }
+
+    /// Forward's centre before the search field's leading edge: an arrow pitch before History where the band has it.
+    package var forwardCentreBeforeSearch: CGFloat {
+        historyBeforeSearch.map { $0 + arrowPitch } ?? forwardBeforeSearch
     }
 
     /// The search field takes two thirds of the width beyond its leading edge and Slack's trailing group, within the limits.
@@ -59,6 +73,8 @@ open class ToolbarBand: NSView {
     private let searchControl: NSSearchField
     /// The existing Help control.
     private let helpControl: NSButton
+    /// Slack's History button after Forward, when the host has one.
+    private let historyControl: NSButton?
     /// The same measured layout in each writing direction.
     private let metrics: ToolbarBandMetrics
     /// Supplies the existing forward and back symbols, pointed in the current reading direction.
@@ -67,7 +83,7 @@ open class ToolbarBand: NSView {
     private var arrowsDirection: NSUserInterfaceLayoutDirection?
 
     /// The band's own controls around the search field: back, forward and Help.
-    package var titleControls: [NSView] { [history.back, history.forward, helpControl] }
+    package var titleControls: [NSView] { [history.back, history.forward] + [historyControl].compactMap { $0 } + [helpControl] }
 
     /// The span along the band, in its own coordinates, between the controls before the search field and the controls
     /// after it: the search field's suggestions panel stays inside it, so it never meets back, forward or Help (the
@@ -100,10 +116,11 @@ open class ToolbarBand: NSView {
 
     /// Mounts the native controls in their reading and accessibility order.
     package init(
-        back: NSButton, forward: NSButton, search: NSSearchField, help: NSButton, metrics: ToolbarBandMetrics,
+        back: NSButton, forward: NSButton, historyMenu: NSButton? = nil, search: NSSearchField, help: NSButton, metrics: ToolbarBandMetrics,
         arrowImages: @escaping @MainActor (NSUserInterfaceLayoutDirection) -> (back: NSImage?, forward: NSImage?)
     ) {
         history = (back, forward)
+        historyControl = historyMenu
         searchControl = search
         helpControl = help
         self.metrics = metrics
@@ -111,7 +128,7 @@ open class ToolbarBand: NSView {
         contentLeading = metrics.defaultLeading
         super.init(frame: CGRect(x: 0, y: 0, width: ToolbarBandMetrics.provisionalWidth, height: metrics.controlHeight))
         setAccessibilityElement(false)
-        for view in [back, forward, search, help] as [NSView] { addSubview(view) }
+        for view in [back, forward, historyMenu, search, help].compactMap({ $0 }) as [NSView] { addSubview(view) }
         pointArrows()
     }
 
@@ -177,7 +194,14 @@ open class ToolbarBand: NSView {
             start = max(floor, end - least)
             width = end - start
         }
-        let forwardCentre = start - metrics.forwardBeforeSearch
+        let forwardCentre = start - metrics.forwardCentreBeforeSearch
+        if let historyControl {
+            place(historyControl, at: forwardCentre + metrics.arrowPitch - height / 2, width: height)
+            if let side = metrics.historySide {
+                let inset = (height - side) / 2
+                historyControl.frame = historyControl.frame.insetBy(dx: inset, dy: inset)
+            }
+        }
         place(history.forward, at: forwardCentre - height / 2, width: height)
         place(history.back, at: forwardCentre - metrics.arrowPitch - height / 2, width: height)
         if let expanded = expandedSearchPlace {

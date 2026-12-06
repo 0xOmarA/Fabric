@@ -23,6 +23,9 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
     package private(set) var entries: [HistoryEntry] = []
     /// Where the window stands among them.
     package private(set) var position = HistoryPosition.empty
+    /// The conversations the window showed, the one shown last first, each once, a step through the history included
+    /// (Slack's History card).
+    package private(set) var recent: [RoomId] = []
 
     /// An empty history.
     package init() {}
@@ -48,6 +51,16 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
             entries.removeFirst(entries.count - Self.limit)
         }
         position = .at(entries.count - 1)
+        showed(entry.room)
+    }
+
+    /// Puts `room` first among the recent conversations.
+    private mutating func showed(_ room: RoomId) {
+        recent.removeAll { $0 == room }
+        recent.insert(room, at: 0)
+        if recent.count > Self.limit {
+            recent.removeLast(recent.count - Self.limit)
+        }
     }
 
     /// Keeps `places` as where the person was reading the current entry, in the conversation and in the thread card
@@ -66,8 +79,10 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
     mutating func removeVisits(to room: RoomId) {
         guard case .at(let index) = position else {
             entries.removeAll { $0.room == room }
+            recent.removeAll { $0 == room }
             return
         }
+        recent.removeAll { $0 == room }
         let discardedCurrent = entries[index].room == room
         let earlier = entries.prefix(index).count { $0.room != room }
         entries.removeAll { $0.room == room }
@@ -86,6 +101,7 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
             return .atEnd
         }
         position = .at(index)
+        showed(entries[index].room)
         return .moved(entries[index])
     }
 

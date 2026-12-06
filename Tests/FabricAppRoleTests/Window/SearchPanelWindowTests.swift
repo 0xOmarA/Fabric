@@ -429,7 +429,7 @@ struct SearchPanelWindowTests {
         await open.close()
 
         // Assert
-        #expect(controls.count == 3)
+        #expect(controls.count == 4)
         #expect(!panel.isEmpty)
         #expect(controls.allSatisfy { !$0.intersects(panel) }, "panel \(panel), controls \(controls)")
     }

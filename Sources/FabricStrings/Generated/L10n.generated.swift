@@ -2512,6 +2512,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility label and tooltip of the toolbar's Forward button.
     case toolbarForward
 
+    /// Accessibility label of the toolbar's History button, which opens the card of recently viewed conversations.
+    case toolbarHistory
+
+    /// Heading of the History card's list of recently viewed conversations.
+    case historyCardRecent
+
     /// Title of the toolbar's in-call item while a call runs; it brings the call window forward.
     case toolbarInCall
 
@@ -9375,6 +9381,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Slack's tooltip over the title bar's Forward button; its shortcut's keys show under it.
     case tooltipForwardInHistory
 
+    /// Slack's tooltip over the title bar's History button.
+    case tooltipHistory
+
     /// Slack's tooltip over the title bar's Help button.
     case tooltipHelp
 
@@ -13074,6 +13083,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .toolbarForward:
             return L10nTemplate(segments: [
                 .literal("Forward"),
+            ])
+        case .toolbarHistory:
+            return L10nTemplate(segments: [
+                .literal("History"),
+            ])
+        case .historyCardRecent:
+            return L10nTemplate(segments: [
+                .literal("Recent"),
             ])
         case .toolbarInCall:
             return L10nTemplate(segments: [
@@ -22993,6 +23010,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Forward in history"),
             ])
+        case .tooltipHistory:
+            return L10nTemplate(segments: [
+                .literal("History"),
+            ])
         case .tooltipHelp:
             return L10nTemplate(segments: [
                 .literal("Help"),
@@ -30597,6 +30618,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func toolbarForward(resolver: L10nResolver = .main) -> String {
         resolver.render(.toolbarForward, arguments: [])
+    }
+
+    /// Accessibility label of the toolbar's History button, which opens the card of recently viewed conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarHistory(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarHistory, arguments: [])
+    }
+
+    /// Heading of the History card's list of recently viewed conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func historyCardRecent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.historyCardRecent, arguments: [])
     }
 
     /// Title of the toolbar's in-call item while a call runs; it brings the call window forward.
@@ -49465,6 +49502,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func tooltipForwardInHistory(resolver: L10nResolver = .main) -> String {
         resolver.render(.tooltipForwardInHistory, arguments: [])
+    }
+
+    /// Slack's tooltip over the title bar's History button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipHistory(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipHistory, arguments: [])
     }
 
     /// Slack's tooltip over the title bar's Help button.

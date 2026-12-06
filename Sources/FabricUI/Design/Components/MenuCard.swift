@@ -67,6 +67,10 @@ package final class MenuCard {
         return image
     }
 
+    /// Marks one of Slack's recent conversations (its History card): a taller row of the item's picture or template glyph
+    /// and its title in bold.
+    package static let recent = NSUserInterfaceItemIdentifier("fabric.menu.recent")
+
     /// Marks Slack's account header: the image as the photo, the title as the name, each subtitle line under it.
     package static let person = NSUserInterfaceItemIdentifier("fabric.menu.person")
 
@@ -136,6 +140,9 @@ package final class MenuCard {
         case aboveLeading(CGFloat)
         /// With its top-leading corner at this point of the window (a secondary click).
         case at(NSPoint)
+        /// With its top-leading corner at this point of the window, which may lie over the title bar's foot, as Slack hangs
+        /// its History card from the title bar's clock.
+        case fromTitleBar(NSPoint)
         /// Clear of the hover bar whose frame in the window is this rectangle, as Slack opens a message's menu from its
         /// bar's ⋯ (the owner's decision of 2026-11-24): the card's trailing edge at the anchor's (the ⋯), its top the
         /// usual gap under the bar's bottom, or, where it does not fit below, its bottom the same gap above the bar's top;
@@ -351,6 +358,12 @@ package final class MenuCard {
             if origin.x + size.width > bounds.maxX - MenuCardViewport.margin {
                 origin.x = local.x - size.width
             }
+        case .fromTitleBar(let point):
+            // The content's layout ends at the title bar, so only the card's side is kept inside it.
+            let local = content.convert(point, from: nil)
+            let x = max(min(local.x, bounds.maxX - MenuCardViewport.margin - size.width), bounds.minX + MenuCardViewport.margin)
+            view.frame = NSRect(x: x, y: flipped ? local.y : local.y - size.height, width: size.width, height: size.height)
+            return
         }
         view.frame = NSRect(origin: MenuCardViewport.origin(origin, size: size, in: bounds), size: size)
     }
@@ -500,6 +513,8 @@ package enum MenuCardLayout {
                         title: words(of: item).title, subtitle: item.subtitle, width: textWidth, font: font, hintFont: hintFont)
                 } else if item.identifier == MenuCard.heading {
                     AppKitMenuCardSurface.headingHeight
+                } else if item.identifier == MenuCard.recent {
+                    AppKitMenuCardSurface.recentRowHeight
                 } else if item.identifier == MenuCard.workspace {
                     AppKitMenuCardSurface.workspaceHeight
                 } else if item.identifier == MenuCard.person {
@@ -767,7 +782,7 @@ package final class MenuCardView: NSView {
                 isHeading: item.identifier == MenuCard.heading, isChosen: (item.identifier == MenuCard.option || item.identifier == MenuCard.level) && item.state == .on,
                 tile: (item as? MenuCardTileItem)?.tile.resolved(), isPerson: MenuCard.isHeader(item), isWorkspace: item.identifier == MenuCard.workspace,
                 isField: item.identifier == MenuCard.statusField, isLevel: item.identifier == MenuCard.level,
-                indent: item.indentationLevel, emphasis: item.cardEmphasis)
+                indent: item.indentationLevel, emphasis: item.cardEmphasis, isRecent: item.identifier == MenuCard.recent)
         }
     }
 

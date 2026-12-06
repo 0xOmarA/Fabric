@@ -64,6 +64,32 @@ struct MenuCardSectionsTests {
         #expect(handled && highlighted == 1 && stillShown)
     }
 
+    /// Slack's History card (audit/dms-history): the "Recent" heading's 24 pt row under the 12 pt top, then a 32 pt row
+    /// for each recent conversation; a card opened from the title bar keeps its top-leading corner where it was asked,
+    /// above the content's layout.
+    @Test func recentRowsAreSlacksHistoryRowsAndTheCardHangsFromTheTitleBar() throws {
+        // Arrange
+        let (window, anchor) = Self.window(anchor: CGRect(x: 200, y: 520, width: 28, height: 28))
+        let menu = NSMenu()
+        menu.addItem(MenuCard.headingItem("Recent"))
+        for title in ["all-omars-workspace", "design-reference"] {
+            let item = NSMenuItem(title: title, action: Self.choose, keyEquivalent: "")
+            item.identifier = MenuCard.recent
+            menu.addItem(item)
+        }
+
+        // Act
+        let rows = MenuCardLayout.rows(of: menu).map(\.frame)
+        let card = try #require(MenuCard.show(menu, from: anchor, placement: .fromTitleBar(NSPoint(x: 300, y: 590)), least: 360))
+        let frame = card.view.frame
+        card.close(.cancelled)
+        window.close()
+
+        // Assert
+        #expect(rows.map(\.minY) == [12, 36, 68] && rows.map(\.height) == [24, 32, 32], "\(rows)")
+        #expect(frame.minX == 300 && frame.maxY == 590 && frame.width == 360, "\(frame)")
+    }
+
     /// The chosen option has no trailing check mark, where any other chosen item keeps it; in dark it draws Slack's check
     /// in `link` ink in the 16 pt box 4 pt in, and the unchosen option leaves that box empty.
     @Test func theChosenOptionDrawsSlacksCheckBeforeItsTitle() throws {

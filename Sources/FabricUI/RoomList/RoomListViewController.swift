@@ -266,6 +266,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The lines each standard row's preview lays out on at the list's width (Slack's rows are as tall as their
     /// preview), measured when rows change or the width does, so `heightOfRow` stays a lookup.
     package private(set) var previewLines = PreviewLineCounts()
+    /// The name lines rows reported from their own layout, by room (`noteNameLines`).
+    private var nameLineReports: [RoomId: NameLineReport] = [:]
     /// Counts for tests and diagnostics.
     package private(set) var statistics = RoomListViewStatistics()
 
@@ -1477,7 +1479,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let plan = TableUpdatePlan(from: rows.map(\.id), to: next.map(\.id), diff: diff)
         let firstBefore = Dictionary(rows.compactMap { row in if case .header(let header) = row { (header.section, header.first) } else { nil } }) { first, _ in first }
         let linesBefore = previewLines
-        previewLines = PreviewLineCounts(measuring: next, density: rowDensity, width: previewWidth, earlier: linesBefore)
+        previewLines = measurePreviews(next, earlier: linesBefore)
         statistics.previewsTypeset += previewLines.typeset
         rows = next
         if let focusedMark, !rows.contains(where: { $0.id == focusedMark }) {
@@ -1528,7 +1530,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
                     }
                     return before != header.first
                 case .room(let item, _):
-                    return linesBefore.lines(of: item.id).map { $0 != previewLines.lines(of: item.id) } ?? false
+                    return previewLines.resized(item.id, since: linesBefore)
                 case .add, .link, .divider, .hint:
                     return false
                 }
@@ -1673,7 +1675,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         self.density = density
-        previewLines = PreviewLineCounts(measuring: rows, density: rowDensity, width: previewWidth, earlier: previewLines)
+        previewLines = measurePreviews(rows, earlier: previewLines)
         noteHeights(of: IndexSet(integersIn: 0..<rows.count))
         table.reloadData()
         restoreSelection()
@@ -1686,6 +1688,41 @@ package final class RoomListViewController: NSViewController, FrameClient {
         StandardRowGeometry.previewWidth(rowWidth: scrollView.contentSize.width, trailingInset: FabricMetric[.listTrailingInset])
     }
 
+    /// `rows`' preview and name lines at the list's width, from `earlier`'s one-line widths where it measured them.
+    private func measurePreviews(_ rows: [SidebarRow], earlier: PreviewLineCounts) -> PreviewLineCounts {
+        let width = previewWidth
+        let environment = environment
+        let now = environment.now()
+        let reports = nameLineReports
+        return PreviewLineCounts(measuring: rows, density: rowDensity, width: width, earlier: earlier) { item in
+            let title = RoomListText.title(item.title, locale: environment.locale)
+            if let report = reports[item.id], report.width == width, report.title == title {
+                return report.lines
+            }
+            return StandardRowName.lines(
+                of: item, title: title,
+                time: RoomListText.time(of: item, style: environment.timeStyle, now: now), width: width, listSize: environment.listSize)
+        }
+    }
+
+    /// Keeps the name lines `room`'s row laid out at the list's width, where the list's own measure missed its trailing
+    /// marks, and gives the row that height.
+    private func noteNameLines(_ lines: Int, of room: RoomId) {
+        guard rowDensity == .standard, let index = row(of: room), let item = rows[index].item else {
+            return
+        }
+        let report = NameLineReport(width: previewWidth, title: RoomListText.title(item.title, locale: environment.locale), lines: lines)
+        guard nameLineReports[room] != report else {
+            return
+        }
+        nameLineReports[room] = report
+        let before = previewLines
+        previewLines = measurePreviews(rows, earlier: before)
+        if previewLines.resized(room, since: before) {
+            noteHeights(of: IndexSet(integer: index))
+        }
+    }
+
     /// Reads the standard rows' preview lines again when the list's width changed, from the one-line widths already
     /// measured (`PreviewLineCounts`), and tells the table which rows changed height.
     private func remeasurePreviews() {
@@ -1693,13 +1730,13 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         let before = previewLines
-        previewLines = PreviewLineCounts(measuring: rows, density: rowDensity, width: previewWidth, earlier: before)
+        previewLines = measurePreviews(rows, earlier: before)
         statistics.previewsTypeset += previewLines.typeset
         let resized = IndexSet(rows.indices.filter { index in
             guard let id = rows[index].item?.id else {
                 return false
             }
-            return before.lines(of: id) != previewLines.lines(of: id)
+            return previewLines.resized(id, since: before)
         })
         if !resized.isEmpty {
             noteHeights(of: resized)
@@ -1903,6 +1940,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         view.windowKey = windowKey
         view.sidebarPalette = sidebarPalette
+        let room = item.id
+        view.onNameLines = density == .standard ? { [weak self] lines in self?.noteNameLines(lines, of: room) } : nil
         view.configure(
             item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars,
             presence: item.directPeer.flatMap(presence),
@@ -2428,7 +2467,8 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         case .header(let header):
             return heights.height(of: header.first ? .firstHeader : .header, density: rowDensity, listSize: environment.listSize)
         case .room(let item, _):
-            return heights.height(of: .room, density: rowDensity, listSize: environment.listSize, previewLines: previewLines.lines(of: item.id) ?? 0)
+            return heights.height(of: .room, density: rowDensity, listSize: environment.listSize, previewLines: previewLines.lines(of: item.id) ?? 0,
+                nameLines: previewLines.nameLines(of: item.id) ?? 1)
         case .add:
             return heights.height(of: .add, density: rowDensity, listSize: environment.listSize)
         case .link:
@@ -2553,16 +2593,18 @@ nonisolated package struct RowHeightCache: Sendable {
 
     /// The height of `kind` at `density` and `listSize`; a standard conversation row's also by the lines its preview
     /// takes.
-    package mutating func height(of kind: RowHeightKind, density: RoomListDensity, listSize: ListSize, previewLines: Int = 0) -> CGFloat {
-        let lines = kind == .room && density == .standard ? min(max(previewLines, 0), 2) : 0
-        let key = Key(kind: kind, density: density, listSize: listSize, previewLines: lines)
+    package mutating func height(of kind: RowHeightKind, density: RoomListDensity, listSize: ListSize, previewLines: Int = 0, nameLines: Int = 1) -> CGFloat {
+        let standard = kind == .room && density == .standard
+        let lines = standard ? min(max(previewLines, 0), 2) : 0
+        let names = standard ? max(nameLines, 1) : 1
+        let key = Key(kind: kind, density: density, listSize: listSize, previewLines: lines, nameLines: names)
         if let height = heights[key] {
             return height
         }
         computed += 1
         let height: CGFloat =
             switch kind {
-            case .room: density.rowHeight(listSize, previewLines: lines)
+            case .room: density.rowHeight(listSize, previewLines: lines, nameLines: names)
             case .firstHeader: SidebarSectionHeaderView.height(first: true, listSize: listSize)
             case .header: SidebarSectionHeaderView.height(first: false, listSize: listSize)
             case .add, .link: RoomListDensity.compact.rowHeight(listSize)
@@ -2583,7 +2625,19 @@ nonisolated package struct RowHeightCache: Sendable {
         let listSize: ListSize
         /// A standard conversation row's preview lines; 0 for every other row.
         let previewLines: Int
+        /// A standard conversation row's name lines; 1 for every other row.
+        let nameLines: Int
     }
+}
+
+/// The lines a row's name took in its own layout, at the list width and for the title it was laid out with.
+private struct NameLineReport: Equatable {
+    /// The list's text width.
+    let width: CGFloat
+    /// The conversation's title.
+    let title: String
+    /// The name's lines.
+    let lines: Int
 }
 
 /// The lines each standard row's preview lays out on at one width (`PreviewLines.count`), by room; empty
@@ -2614,7 +2668,10 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
 
     /// The conversation rows of `rows` measured at `width` when `density` is standard, reusing `earlier`'s one-line
     /// width for a preview whose text it measured, at any width; nothing at compact density.
-    package init(measuring rows: [SidebarRow], density: RoomListDensity, width: CGFloat, earlier: PreviewLineCounts = PreviewLineCounts()) {
+    package init(
+        measuring rows: [SidebarRow], density: RoomListDensity, width: CGFloat, earlier: PreviewLineCounts = PreviewLineCounts(),
+        nameLines: (RoomListItem) -> Int = { _ in 1 }
+    ) {
         self.width = width
         standard = density == .standard
         guard standard else {
@@ -2630,9 +2687,10 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
                 continue
             }
             let text = RoomListText.preview(item.preview)
+            let names = nameLines(item)
             let known = earlier.counts[item.id].flatMap { $0.text == text ? $0 : nil }
             if let known, known.width == width {
-                counts[item.id] = known
+                counts[item.id] = MeasuredPreview(text: text, extent: known.extent, width: width, lines: known.lines, nameLines: names)
                 continue
             }
             let extent: CGFloat
@@ -2649,7 +2707,7 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
                 lines = PreviewLines.count(text, font: font, width: width)
                 typeset += 1
             }
-            counts[item.id] = MeasuredPreview(text: text, extent: extent, width: width, lines: lines)
+            counts[item.id] = MeasuredPreview(text: text, extent: extent, width: width, lines: lines, nameLines: names)
         }
         self.counts = counts
         self.typeset = typeset
@@ -2658,6 +2716,19 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
     /// The lines `room`'s preview takes, nil when the room was not measured or the rows are compact.
     package func lines(of room: RoomId) -> Int? {
         standard ? counts[room]?.lines : nil
+    }
+
+    /// The lines `room`'s name wraps onto, nil when the room was not measured or the rows are compact.
+    package func nameLines(of room: RoomId) -> Int? {
+        standard ? counts[room]?.nameLines : nil
+    }
+
+    /// Whether `room`'s row is measured at another height than in `earlier`, which measured it.
+    func resized(_ room: RoomId, since earlier: PreviewLineCounts) -> Bool {
+        guard let before = earlier.lines(of: room) else {
+            return false
+        }
+        return before != lines(of: room) || earlier.nameLines(of: room) != nameLines(of: room)
     }
 
     /// A preview, its one-line width and the lines it takes at the width it was last read at.
@@ -2670,6 +2741,8 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
         let width: CGFloat
         /// Its lines.
         let lines: Int
+        /// The lines the room's name wraps onto.
+        let nameLines: Int
     }
 }
 

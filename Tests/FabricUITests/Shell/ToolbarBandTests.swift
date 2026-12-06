@@ -27,10 +27,11 @@ struct ToolbarBandTests {
     }
 
     /// At 1440 pt with the list pane at its 260 pt default the field starts at x 332, where the conversation does, and
-    /// is 554 pt wide, half of the 1108 pt to the trailing edge (owner/02: 406 of 803); the arrows sit 25 and 57 pt
-    /// before it, Help is centred at x 1419 and there is no Show Sidebar. With the list pane collapsed the field moves to
-    /// the floor that starts Back at x 84, clear of the traffic lights; in a 760 pt window it keeps half of what is
-    /// left, and at 1800 it stops at 680 pt.
+    /// is 554 pt wide, half of the 1108 pt to the trailing edge (owner/02: 406 of 803); History's 26 pt clock is centred
+    /// 22 pt before it and the arrows 32 and 64 pt before that, as Slack's title bar (audit/dms-history), Help is
+    /// centred at x 1419 and there is no Show Sidebar. With the list pane collapsed the field moves to the floor that
+    /// starts Back at x 84, clear of the traffic lights; in a 760 pt window it keeps half of what is left, and at 1800
+    /// it stops at 680 pt.
     @Test func bandPlacesItsControlsAsSlacksTitleBar() {
         // Arrange
         let (wide, wideWindow) = Self.band(windowWidth: 1_440, contentLeading: 332)
@@ -47,11 +48,13 @@ struct ToolbarBandTests {
 
         // Assert
         #expect(field == CGRect(x: 332, y: 0, width: 554, height: 28))
-        #expect(forwardCentre == 307)
-        #expect(backCentre == 275)
+        #expect(wide.historyMenu.frame == CGRect(x: 297, y: 1, width: 26, height: 26))
+        #expect(forwardCentre == 278)
+        #expect(backCentre == 246)
         #expect(wide.help.frame == CGRect(x: 1_405, y: 0, width: 28, height: 28))
-        #expect(wide.subviews.count == 4)
-        #expect(collapsedField.minX == 155)
+        #expect(wide.subviews.count == 5)
+        #expect(wide.titleControls == [wide.back, wide.forward, wide.historyMenu, wide.help])
+        #expect(collapsedField.minX == 184)
         #expect(collapsedBack.minX == 84)
         #expect(narrow.searchField.frame.width == 214)
         #expect(narrow.help.frame.midX == 739)
@@ -70,13 +73,15 @@ struct ToolbarBandTests {
 
         // Assert
         #expect(band.searchField.frame.minX == 420)
-        #expect(band.forward.frame.midX == 395)
+        #expect(band.forward.frame.midX == 366)
+        #expect(band.historyMenu.frame.midX == 398)
         withExtendedLifetime(window) {}
     }
 
     /// When the toolbar gives the band less room than its window positions need (an item 240 pt wide that starts after
     /// the traffic lights, at x 78), Help keeps the band's trailing end and the field does not shrink to nothing: it
-    /// keeps 127 pt, ending 8 pt before Help from the arrows' floor, and Back and Forward stay before it, inside the band.
+    /// keeps 98 pt, ending 8 pt before Help from the floor of the arrows and History, and Back, Forward and History stay
+    /// before it, inside the band.
     @Test func narrowBandKeepsTheSearchField() {
         // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1_440, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
@@ -91,10 +96,10 @@ struct ToolbarBandTests {
 
         // Assert
         let field = band.searchField.frame
-        #expect(abs(field.width - 127) < 0.01, "\(field)")
+        #expect(abs(field.width - 98) < 0.01, "\(field)")
         #expect(abs(field.maxX - 204) < 0.01, "\(field)")
         #expect(band.help.frame == CGRect(x: 212, y: 0, width: 28, height: 28))
-        #expect(band.forward.frame.maxX <= field.minX)
+        #expect(band.historyMenu.frame.maxX <= field.minX)
         #expect(band.back.frame.minX >= 0)
         withExtendedLifetime(window) {}
     }
@@ -216,8 +221,8 @@ struct ToolbarBandTests {
     }
 
     /// In a right-to-left language the band mirrors (DESIGN.md 3.3.2): Help is centred 21 pt from the window's left
-    /// edge, the field ends 332 pt from its right edge, where the conversation starts, Forward's and Back's centres sit
-    /// 25 and 57 pt after it, and Back's arrow points right, to where the person came from: its tallest column of ink,
+    /// edge, the field ends 332 pt from its right edge, where the conversation starts, History's, Forward's and Back's
+    /// centres sit 22, 54 and 86 pt after it, and Back's arrow points right, to where the person came from: its tallest column of ink,
     /// the arrowhead, is in its right half, where a left-to-right band's is in its left half.
     @Test func bandMirrorsForRightToLeft() throws {
         // Arrange
@@ -231,8 +236,9 @@ struct ToolbarBandTests {
 
         // Assert
         #expect(field == CGRect(x: 554, y: 0, width: 554, height: 28))
-        #expect(mirrored.forward.frame.midX == 1_133)
-        #expect(mirrored.back.frame.midX == 1_165)
+        #expect(mirrored.historyMenu.frame.midX == 1_130)
+        #expect(mirrored.forward.frame.midX == 1_162)
+        #expect(mirrored.back.frame.midX == 1_194)
         #expect(mirrored.help.frame.midX == 21)
         #expect(mirroredHead == .right)
         #expect(plainHead == .left)

@@ -49,6 +49,17 @@ package enum AppKitMenuCardSurface {
     /// How far one step of an item's indentation moves its title.
     package static let indentStep: CGFloat = 8
 
+    /// A recent conversation's row, as Slack's History card lists them.
+    package static let recentRowHeight: CGFloat = 32
+    /// Where a recent row's picture or glyph starts.
+    private static let recentImageInset: CGFloat = 22
+    /// A recent row's glyph, a room's mark; a picture takes `symbolSide`.
+    private static let recentGlyphSide: CGFloat = 18
+    /// The space between a recent row's picture or glyph and its name.
+    private static let recentTitleGap: CGFloat = 8
+    /// How far above the middle of its row a recent row's line sits, as Slack's does.
+    private static let recentRise: CGFloat = 1
+
     /// Where a row's title starts: past the symbol column for a row with a symbol, else at the plain inset, as Slack
     /// starts a glyph-less row at 24 pt even in a menu with glyphs; each step of indentation further in.
     package static func titleLeading(hasImage: Bool, indent: Int) -> CGFloat {
@@ -226,14 +237,18 @@ package enum AppKitMenuCardSurface {
         package let indent: Int
         /// The part of the title drawn in bold.
         package let emphasis: String?
+        /// Whether the row is one of Slack's recent conversations: its picture or glyph, then its name in bold.
+        package let isRecent: Bool
 
         /// Creates the visible part of a native menu item.
         package init(
             title: String, subtitle: String?, trailing: String?, image: NSImage?,
             isEnabled: Bool, isHighlighted: Bool, isDestructive: Bool, hasSubmenu: Bool, isInformation: Bool = false,
             isHeading: Bool = false, isChosen: Bool = false, tile: AppKitMenuCardTiles.Tile? = nil, isPerson: Bool = false,
-            isWorkspace: Bool = false, isField: Bool = false, isLevel: Bool = false, indent: Int = 0, emphasis: String? = nil
+            isWorkspace: Bool = false, isField: Bool = false, isLevel: Bool = false, indent: Int = 0, emphasis: String? = nil,
+            isRecent: Bool = false
         ) {
+            self.isRecent = isRecent
             self.emphasis = emphasis
             self.isLevel = isLevel
             self.indent = indent
@@ -491,6 +506,10 @@ package enum AppKitMenuCardSurface {
             drawLevel(item, in: rect, look: look)
             return
         }
+        if item.isRecent {
+            drawRecent(item, in: rect, look: look)
+            return
+        }
         let lit = item.isHighlighted && item.isEnabled
         if lit {
             look.highlight.setFill()
@@ -546,6 +565,31 @@ package enum AppKitMenuCardSurface {
     }
 
     /// `font` in its family's bold face.
+    /// Draws one of Slack's recent conversations: the lit fill, a room's template glyph or a picture, then the name in bold,
+    /// on a line a point above the row's middle.
+    private static func drawRecent(_ item: Item, in rect: NSRect, look: Look) {
+        let lit = item.isHighlighted && item.isEnabled
+        if lit {
+            look.highlight.setFill()
+            rect.fill()
+        }
+        let ink = lit ? look.selected : look.body
+        let centre = rect.midY - recentRise
+        var leading = recentImageInset
+        if let image = item.image {
+            let side = image.isTemplate ? recentGlyphSide : symbolSide
+            Self.draw(image, in: NSRect(x: recentImageInset, y: centre - side / 2, width: side, height: side), tint: image.isTemplate ? ink : nil)
+            leading += side + recentTitleGap
+        }
+        let font = bold(look.font)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let lineHeight = ceil(font.ascender - font.descender)
+        NSAttributedString(string: item.title, attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph])
+            .draw(with: NSRect(x: leading, y: centre - lineHeight / 2, width: max(rect.maxX - trailingInset - leading, 0), height: lineHeight + 1),
+                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
     private static func bold(_ font: NSFont) -> NSFont {
         if let family = font.familyName, let face = NSFont(name: family + "-Bold", size: font.pointSize) { return face }
         let descriptor = font.fontDescriptor.addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: NSFont.Weight.bold]])

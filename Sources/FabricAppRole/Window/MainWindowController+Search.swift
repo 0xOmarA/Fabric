@@ -683,6 +683,7 @@ extension MainWindowController {
             histories[entry.account, default: NavigationHistory()].keepPlace(leaving)
         }
         histories[entry.account, default: NavigationHistory()].visit(entry)
+        noteRecentItem(entry.room)
         if let search, let landing = search.landing {
             search.landing = nil
             search.parked = landing(history.current)

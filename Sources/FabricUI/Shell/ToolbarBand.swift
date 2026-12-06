@@ -18,13 +18,29 @@ package final class ToolbarBandView: ToolbarBand {
     package static let searchWidths = MetricToken.searchFieldWidth.numbers[0]...MetricToken.searchFieldWidth.numbers[1]
     /// The gap between the expanded search field and Help.
     package static let searchBeforeHelp: CGFloat = 8
+    /// History's centre before the search field's leading edge, as Slack's clock stands after Forward.
+    package static let historyBeforeSearch: CGFloat = 22
+    /// History's clock, Slack's glyph.
+    package static let historyGlyphSide: CGFloat = 20
+    /// History's button, Slack's, whose plate shows under the pointer, unlike the arrows'.
+    package static let historyShape = IconButtonShape(side: 26, radius: 4)
+    /// How much of the search field's ink History's plate takes.
+    private static let historyHoverShare: CGFloat = 0.8
+    /// History's plate under the pointer: Slack draws it in its search field's ink, a little fainter.
+    private static var historyHover: NSColor {
+        NSColor(name: nil) { native in
+            let fill = FabricColor.resolved(.bandSearchFill, in: DesignAppearance(native, contrast: .standard)).color
+            return fill.withAlphaComponent(fill.alphaComponent * historyHoverShare)
+        }
+    }
     /// Help's question mark, measured at 18 pt in the title band.
     package static let helpGlyph = SymbolUse(.questionmarkCircle, 18)
     /// The placement reads the same measurements in the native toolbar and offscreen.
     private static let bandMetrics = ToolbarBandMetrics(
         controlHeight: controlHeight, arrowsFloor: arrowsFloor, helpTrailing: helpTrailing,
         forwardBeforeSearch: forwardBeforeSearch, arrowPitch: arrowPitch, searchWidths: searchWidths,
-        searchBeforeHelp: searchBeforeHelp, defaultLeading: FabricMetric[.railWidth] + MainSplitViewController.listWidth)
+        searchBeforeHelp: searchBeforeHelp, defaultLeading: FabricMetric[.railWidth] + MainSplitViewController.listWidth,
+        historyBeforeSearch: historyBeforeSearch, historySide: historyShape.side)
 
     /// The native Back action.
     package let back: IconButtonView
@@ -32,6 +48,8 @@ package final class ToolbarBandView: ToolbarBand {
     package let forward: IconButtonView
     /// Opens Fabric Help through the same action as its menu item.
     package let help: IconButtonView
+    /// Slack's History: opens the card of recently viewed conversations; the window sets its target and action.
+    package let historyMenu: IconButtonView
     /// The native search field, which owns query tokens and the active editor.
     package let searchField: BandSearchField
 
@@ -40,15 +58,22 @@ package final class ToolbarBandView: ToolbarBand {
         let back = Self.glyphButton(nil, label: L10n.toolbarBack())
         let forward = Self.glyphButton(nil, label: L10n.toolbarForward())
         let help = Self.glyphButton(FabricSymbol.image(Self.helpGlyph), label: L10n.menuFabricHelp())
+        let clock = SlackComposerGlyph.clock.image(side: Self.historyGlyphSide)
+        clock.isTemplate = true
+        let historyMenu = Self.glyphButton(clock, label: L10n.toolbarHistory(), shape: Self.historyShape, hover: Self.historyHover)
         self.back = back
         self.forward = forward
         self.help = help
+        self.historyMenu = historyMenu
         self.searchField = searchField
-        super.init(back: back, forward: forward, search: searchField, help: help, metrics: Self.bandMetrics, arrowImages: Self.arrowImages)
+        super.init(
+            back: back, forward: forward, historyMenu: historyMenu, search: searchField, help: help, metrics: Self.bandMetrics,
+            arrowImages: Self.arrowImages)
         identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.band")
         back.identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.back")
         forward.identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.forward")
         help.identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.help")
+        historyMenu.identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.history")
         back.action = FabricMenuAction.goBack.selector
         forward.action = FabricMenuAction.goForward.selector
         help.action = FabricMenuAction.showFabricHelp.selector
@@ -61,6 +86,7 @@ package final class ToolbarBandView: ToolbarBand {
         back.slackTooltip = ShortcutCatalog.tooltip(for: WindowShortcuts.back, title: L10n.tooltipBackInHistory(), placement: Self.tooltipBelow)
         forward.slackTooltip = ShortcutCatalog.tooltip(
             for: WindowShortcuts.forward, title: L10n.tooltipForwardInHistory(), placement: Self.tooltipBelow)
+        historyMenu.slackTooltip = SlackTooltip(L10n.tooltipHistory(), placement: Self.tooltipBelow)
         help.slackTooltip = ShortcutCatalog.tooltip(
             for: NavigationShortcuts.help, title: L10n.tooltipHelp(), placement: TooltipPlacement(.belowTrailing, distance: Self.tooltipBelow.distance))
     }
@@ -72,17 +98,20 @@ package final class ToolbarBandView: ToolbarBand {
     package required init?(coder: NSCoder) { nil }
 
     /// A plain glyph button of the band (Slack's title-bar arrows and Help): the icon button with no plate and no
-    /// hover, its glyph in `railGlyph`, fainter while pressed and the whole button at 42 percent while disabled, with the
-    /// window's keyboard policy and pointing hand.
-    package static func glyphButton(_ glyph: NSImage?, label: String) -> IconButtonView {
+    /// hover unless given one (History's), its glyph in `railGlyph`, fainter while pressed and the whole button at 42
+    /// percent while disabled, with the window's keyboard policy and pointing hand.
+    package static func glyphButton(_ glyph: NSImage?, label: String, shape: IconButtonShape = .header, hover: NSColor? = nil) -> IconButtonView {
         let ink = FabricColor.color(.railGlyph)
         let button = IconButtonView(
-            image: glyph, label: VoiceOverText.withoutKeys(label), tooltip: label, shape: .header,
-            colours: IconButtonColours(ink: ink, pressedInk: ink.withAlphaComponent(ToolbarBandMetrics.pressedGlyphOpacity)))
+            image: glyph, label: VoiceOverText.withoutKeys(label), tooltip: label, shape: shape,
+            colours: IconButtonColours(ink: ink, hover: hover, pressedInk: ink.withAlphaComponent(ToolbarBandMetrics.pressedGlyphOpacity)))
         button.disabledAlpha = ToolbarBandMetrics.disabledOpacity
         let hand = PointerHand()
         KeyStopButton.installShellInput(on: button, pointerHand: hand)
         button.hostInstallation = hand
+        if hover != nil {
+            button.attachPointer()
+        }
         return button
     }
 

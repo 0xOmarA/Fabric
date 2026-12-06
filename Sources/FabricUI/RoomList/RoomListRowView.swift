@@ -54,6 +54,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     package private(set) var activityMention: ActivityMentionCard?
     /// The standard row's second preview line, which runs to the trailing edge past the first line's trailing slot.
     private let previewTail = RowLabel()
+    /// A standard row's wrapped name's lines after its first.
+    private var nameTails: [RowLabel] = []
     /// The progress or refusal of the current invitation's decline.
     package private(set) var invitationDeclineStatus: InvitationDeclineStatus?
     /// The trailing glyphs, in slot order.
@@ -126,6 +128,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// Told when an assistive application presses the row (VoiceOver's VO-Space); answers whether it opened the row's
     /// conversation.
     package var onPress: () -> Bool = { false }
+    /// Told the lines a standard row's name wraps onto at its width when its height holds another number, which the
+    /// list measured without the row's trailing marks.
+    package var onNameLines: ((Int) -> Void)?
 
     /// Slack's actions bar over the hovered row of the list with previews (C34), made the first time the row shows it.
     private var actionsBar: RowActionsBar?
@@ -381,6 +386,11 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The grey text after the name, empty for none (tests read it back).
     package var suffixText: String {
         suffix.isHidden ? "" : suffix.stringValue
+    }
+
+    /// The name's lines as laid out (tests read them back).
+    package var nameLines: [String] {
+        [name.stringValue] + nameTails.filter { !$0.isHidden }.map(\.stringValue)
     }
 
     /// The preview's lines as laid out, each with its frame (tests read them back).
@@ -1075,6 +1085,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
                 layoutStandard()
             }
         }
+        if density != .standard || isMention || item == nil {
+            nameTails.forEach { $0.isHidden = true }
+        }
         layoutSwipe()
         LayoutMirror(self).apply(to: placed)
         placed = []
@@ -1146,7 +1159,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The standard row, Slack's list with previews (`StandardRowGeometry`): the 36 pt avatar at (16, 16); the name's
     /// text at x 60 on a line centred at y 23 (on the avatar's centre when there is no preview), with the trailing slot
     /// (the count last) ending 16 pt from the trailing edge and the 13 pt time before it, centred on the name's line;
-    /// the preview's 21 pt lines from y 35 across the row, as many as it needs, at most two.
+    /// the name wrapping by word onto further lines short of the time, and the preview's lines under it, as many as
+    /// it needs, at most two; the row's height, which the list measured (`StandardRowName`, `PreviewLines`), caps both.
     private func layoutStandard() {
         let side = avatar.side
         let leading = StandardRowGeometry.leading
@@ -1161,13 +1175,13 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let labelX = textX - SidebarRowMetrics.labelPadding
         let trailingInset = FabricMetric[.listTrailingInset]
         let edge = bounds.width - trailingInset
+        name.stringValue = roomTitle
         name.sizeToFit()
         suffix.sizeToFit()
         time.sizeToFit()
         let flat = previewText.split(whereSeparator: \.isNewline).joined(separator: " ")
-        let lines: (first: String, second: String?) = (flat, nil)
         let lineHeight = name.frame.height
-        let nameCentre = lines.first.isEmpty ? StandardRowGeometry.avatarTop + side / 2 : StandardRowGeometry.nameCentre
+        let nameCentre = flat.isEmpty ? StandardRowGeometry.avatarTop + side / 2 : StandardRowGeometry.nameCentre
         let nameTop = (nameCentre - lineHeight / 2).rounded()
         let slotStart = layoutTrailing(centreY: nameCentre, nameStart: labelX)
         // Slack's DMs pencil sits on the time's line box, not centred on the name.
@@ -1189,35 +1203,90 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let previewCentre = StandardRowGeometry.previewTop + StandardRowGeometry.previewLineHeight / 2
         let dateY = dateOnPreview ? (previewCentre - time.frame.height / 2).rounded() : nameTop
         place(time, NSRect(x: dateEnd - dateWidth, y: dateY, width: dateWidth, height: time.frame.height))
-        // Slack's preview is one line ending in an ellipsis, short of a date that moved onto it.
+        // Slack's preview ends short of a date that moved onto it.
         var firstLineEnd = edge + SidebarRowMetrics.labelPadding
         if dateOnPreview {
             firstLineEnd = time.frame.minX - FabricMetric[.space6] + 2 * SidebarRowMetrics.labelPadding
         }
-        preview.lineBreakMode = .byTruncatingTail
-        let nameEnd = time.isHidden || dateOnPreview ? timeEnd : time.frame.minX - FabricMetric[.space6]
+        let insets = SidebarRowMetrics.labelHorizontalInsets
+        let nameEnd = time.isHidden || dateOnPreview ? timeEnd : time.frame.minX + 2 * SidebarRowMetrics.labelPadding - StandardRowGeometry.nameTimeGap
+        let wrapWidth = max(nameEnd - labelX - insets - suffixWidth, 0)
+        // The row's height holds the name's lines and the preview's: the name takes what it needs, the preview keeps one.
+        let pitch = StandardRowGeometry.previewLineHeight
+        let slots = flat.isEmpty
+            ? Int(((bounds.height - StandardRowGeometry.height(previewLines: 0)) / pitch).rounded()) + 1
+            : Int(((bounds.height - StandardRowGeometry.previewTop - StandardRowGeometry.bottom) / pitch).rounded()) + 1
+        let wrapped = name.font.map { PreviewLines.wrap(roomTitle, font: $0, width: wrapWidth) } ?? [roomTitle]
+        let nameLineCount = min(max(wrapped.count, 1), max(slots - (flat.isEmpty ? 0 : 1), 1))
+        let fullWidth = max(edge + SidebarRowMetrics.labelPadding - labelX, 0)
+        let firstWidth = max(min(fullWidth, firstLineEnd - labelX), 0)
+        let previewFont = preview.font ?? FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
+        let ownPreviewLines = flat.isEmpty ? 0 : min(max(PreviewLines.count(flat, font: previewFont, width: firstWidth - insets), 1), 2)
+        if max(wrapped.count, 1) + ownPreviewLines != slots, let onNameLines {
+            let lines = max(wrapped.count, 1)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { onNameLines(lines) }
+            }
+        }
+        let nameLines = nameLineCount > 1 ? Array(wrapped.prefix(nameLineCount - 1)) + [wrapped.dropFirst(nameLineCount - 1).joined(separator: " ")] : [roomTitle]
+        if nameLineCount > 1 {
+            name.stringValue = nameLines[0]
+            name.sizeToFit()
+        }
         let nameWidth = min(name.frame.width, max(nameEnd - labelX - suffixWidth, 0))
-        toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: nameWidth < name.frame.width ? roomTitle : nil)
+        let truncated = nameLineCount > 1 ? wrapped.count > nameLineCount : nameWidth < name.frame.width
+        toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: truncated ? roomTitle : nil)
         place(name, NSRect(x: labelX, y: nameTop, width: nameWidth, height: lineHeight))
+        let lastName = layoutNameTails(nameLines.dropFirst(), x: labelX, top: nameTop, width: max(nameEnd - labelX - suffixWidth, 0), lineHeight: lineHeight)
         let ownSuffix = item?.ownConversation == true
-        let suffixY = ownSuffix ? name.frame.minY : name.frame.maxY - suffix.frame.height - SidebarRowMetrics.suffixBaselineAdjustment
+        let suffixY = ownSuffix ? lastName.minY : lastName.maxY - suffix.frame.height - SidebarRowMetrics.suffixBaselineAdjustment
         let suffixGap = ownSuffix ? Self.spaceWidth(of: name.font) - 2 * SidebarRowMetrics.labelPadding : FabricMetric[.listSuffixGap]
-        place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + suffixGap, y: suffixY), size: suffix.frame.size))
+        place(suffix, NSRect(origin: NSPoint(x: lastName.maxX + suffixGap, y: suffixY), size: suffix.frame.size))
+        let shift = CGFloat(nameLineCount - 1) * StandardRowGeometry.nameLineHeight
+        let width = fullWidth
+        let previewLineCount = min(2, max(slots - nameLineCount, 1))
+        let lines: (first: String, second: String?) = previewLineCount > 1 ? PreviewLines.split(flat, font: previewFont, firstWidth: firstWidth - insets) : (flat, nil)
+        // Slack's second line runs on to an ellipsis; a lone first line ends in one.
+        preview.lineBreakMode = lines.second == nil ? .byTruncatingTail : .byClipping
         preview.stringValue = lines.first
         previewTail.stringValue = lines.second ?? ""
         preview.isHidden = lines.first.isEmpty
         previewTail.isHidden = lines.second == nil
-        let width = max(edge + SidebarRowMetrics.labelPadding - labelX, 0)
-        let pitch = StandardRowGeometry.previewLineHeight
         // The field draws its text from its top, so it sits centred on the preview's line as Slack's text does.
-        let previewY = StandardRowGeometry.previewTop + ((pitch - lineHeight) / 2)
-        place(preview, NSRect(x: labelX, y: previewY, width: max(min(width, firstLineEnd - labelX), 0), height: lineHeight))
-        place(previewTail, NSRect(x: labelX, y: StandardRowGeometry.previewTop + pitch, width: width, height: pitch))
+        let previewY = StandardRowGeometry.previewTop + shift + ((pitch - lineHeight) / 2)
+        place(preview, NSRect(x: labelX, y: previewY, width: firstWidth, height: lineHeight))
+        place(previewTail, NSRect(x: labelX, y: previewY + pitch, width: width, height: lineHeight))
         // Slack's actions bar lies over the trailing end of the hovered row, over its time, so nothing moves under the pointer.
         if let actionsBar, !actionsBar.isHidden {
             let box = RowActionsBarMetrics.box(buttons: actionsBar.buttons.count, inRow: bounds)
             place(actionsBar, RowActionsBarMetrics.frame(around: box))
         }
+    }
+
+    /// Lays a wrapped name's further `lines` out under its first, `width` wide at most; returns the last line's frame.
+    private func layoutNameTails(_ lines: ArraySlice<String>, x: CGFloat, top: CGFloat, width: CGFloat, lineHeight: CGFloat) -> NSRect {
+        while nameTails.count < lines.count {
+            let label = RowLabel()
+            addSubview(label)
+            nameTails.append(label)
+        }
+        var last = name.frame
+        for (index, label) in nameTails.enumerated() {
+            guard lines.indices.contains(lines.startIndex + index) else {
+                label.isHidden = true
+                continue
+            }
+            label.isHidden = false
+            label.font = name.font
+            label.textColor = name.textColor
+            label.alphaValue = name.alphaValue
+            label.stringValue = lines[lines.startIndex + index]
+            label.sizeToFit()
+            let y = top + CGFloat(index + 1) * StandardRowGeometry.nameLineHeight
+            place(label, NSRect(x: x, y: y, width: min(label.frame.width, width), height: lineHeight))
+            last = label.frame
+        }
+        return last
     }
 
     /// Lays the trailing slot out from the trailing inset leftwards around `centreY` (the count last, the glyphs before
@@ -1550,6 +1619,18 @@ nonisolated package enum PreviewLines {
         return lines.second == nil ? 1 : 2
     }
 
+    /// `text` broken by word into the lines that fit `width` in `font`, as many as it takes.
+    static func wrap(_ text: String, font: NSFont, width: CGFloat) -> [String] {
+        var lines: [String] = []
+        var rest: String? = text
+        while let current = rest, !current.isEmpty {
+            let line = split(current, font: font, firstWidth: width)
+            lines.append(line.first)
+            rest = line.second
+        }
+        return lines
+    }
+
     /// `text` split at the word break that fits `firstWidth` in `font`: the first line, and the rest when any is left.
     static func split(_ text: String, font: NSFont, firstWidth: CGFloat) -> (first: String, second: String?) {
         let flat = text.split(whereSeparator: \.isNewline).joined(separator: " ")
@@ -1569,18 +1650,33 @@ nonisolated package enum PreviewLines {
     }
 }
 
+/// How a standard row's name wraps, as Slack's DMs list's does: by word, freely, short of the time and the suffix.
+nonisolated package enum StandardRowName {
+    /// The lines the name of `item`, titled `title`, takes in a row whose text may run `width` to the trailing inset and
+    /// whose time reads `time`.
+    package static func lines(of item: RoomListItem, title: String, time: String, width: CGFloat, listSize: ListSize) -> Int {
+        let unread = RowNameWeight.isBold(item)
+        let timeFont = FabricFont.font(size: StandardRowGeometry.timeSize, weight: unread ? .bold : .regular, design: .standard)
+        let timeWidth = time.isEmpty ? 0 : PreviewLines.extent(time, font: timeFont) + StandardRowGeometry.nameTimeGap
+        let suffixFont = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
+        let suffixWidth = RoomListText.suffix(of: item).map { PreviewLines.extent("\u{00A0}" + $0, font: suffixFont) } ?? 0
+        let font = FabricFont.font(unread ? .listRowUnread : .listSection, list: listSize)
+        return max(PreviewLines.wrap(title, font: font, width: width - timeWidth - suffixWidth).count, 1)
+    }
+}
+
 /// How tall room rows are (ES 1.8.4; DESIGN.md 3.4.4).
 nonisolated package enum RoomListDensity: Sendable, Equatable {
-    /// Slack's list with previews, its DMs list: each row as tall as its preview, 73 pt with one line, 94 pt with two,
-    /// 68 pt with none (`StandardRowGeometry`). The DMs view draws it.
+    /// Slack's list with previews, its DMs list: each row as tall as its name's lines and its preview's, at most two
+    /// (`StandardRowGeometry`). The DMs view draws it.
     case standard
     /// Slack's Home list: 28 pt rows with the name alone (24 small, 32 large), the only rows the Home list draws.
     case compact
 
     /// The height of a row at `listSize` whose preview lays out on `previewLines` lines (standard rows only).
-    package func rowHeight(_ listSize: ListSize = .medium, previewLines: Int = 0) -> CGFloat {
+    package func rowHeight(_ listSize: ListSize = .medium, previewLines: Int = 0, nameLines: Int = 1) -> CGFloat {
         switch self {
-        case .standard: StandardRowGeometry.height(previewLines: previewLines)
+        case .standard: StandardRowGeometry.height(previewLines: previewLines, nameLines: nameLines)
         case .compact: FabricMetric.listRowPitch(listSize)
         }
     }

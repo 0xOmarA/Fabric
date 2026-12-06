@@ -120,6 +120,29 @@ struct WindowNavigationTests {
         #expect(long.current == entries.last)
     }
 
+    /// The History card's conversations are the ones the window showed, the one shown last first, each once: a step
+    /// back puts the room it reaches first, as a new visit does, and a room visited again moves up rather than repeating.
+    @Test func recentConversationsAreTheShownOnesLastFirstEachOnce() throws {
+        // Arrange
+        let entries = try (0..<3).map { try Self.entry($0) }
+        var history = NavigationHistory()
+        for entry in entries {
+            history.visit(entry)
+        }
+
+        // Act
+        let visited = history.recent
+        _ = history.step(.back)
+        let afterBack = history.recent
+        history.visit(entries[0])
+        let afterRevisit = history.recent
+
+        // Assert
+        #expect(visited == [entries[2].room, entries[1].room, entries[0].room])
+        #expect(afterBack == [entries[1].room, entries[2].room, entries[0].room])
+        #expect(afterRevisit == [entries[0].room, entries[1].room, entries[2].room])
+    }
+
     /// The Rooms header, then one drawn row per badge: rooms `!room0`, `!room1`, … in order.
     static func rows(_ badges: [RoomBadge]) throws -> [SidebarRow] {
         [.header(SidebarHeader(section: .rooms, collapsed: false, first: true, count: badges.count))]

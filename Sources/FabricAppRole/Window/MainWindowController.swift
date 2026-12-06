@@ -199,6 +199,10 @@ package final class MainWindowController: NSWindowController {
     /// The rooms the window showed in each account, for Go › Back and Forward: history is kept per account, and
     /// switching accounts adds no entry (3.3.2, 3.19).
     package internal(set) var histories: [AccountKey: NavigationHistory] = [:]
+    /// How each conversation the window showed was listed then, for the History card.
+    var recentItems: [RoomId: RoomListItem] = [:]
+    /// The DMs page's names of the group conversations the window showed, which the History card writes as Slack does.
+    var recentGroupTitles: [RoomId: String] = [:]
     /// The history entry a Go › Back or Forward step is showing, whose own visit adds nothing.
     var stepping: HistoryEntry?
     /// The history entry of another conversation's tab a Back or Forward step is showing: its tab is selected once the
@@ -534,6 +538,7 @@ package final class MainWindowController: NSWindowController {
         window.toolbar = toolbar.toolbar
         window.toolbarContent = toolbar.band
         toolbar.window = window
+        connectHistoryButton()
         shouldCascadeWindows = false
         window.setContentSize(Self.initialSize)
         if case .onScreen = parts.presentation, !parts.screen.isRequested {
