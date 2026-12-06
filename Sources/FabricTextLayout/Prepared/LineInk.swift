@@ -98,7 +98,9 @@ extension PreparedLine {
                 let indices = piece.map { sourceOffset(at: $0.stringIndex) }
                 if let lower = indices.min(), let upper = indices.max(), upper < string.length,
                     let start = piece.map(\.x).min(), let end = piece.map({ $0.x + $0.advance }).max() {
-                    found.append(LineDrawnRun(text: string.substring(with: NSRange(location: lower, length: upper - lower + 1)),
+                    // A glyph names only its cluster's first unit, so the text widens to whole characters.
+                    let whole = string.rangeOfComposedCharacterSequences(for: NSRange(location: lower, length: upper - lower + 1))
+                    found.append(LineDrawnRun(text: string.substring(with: whole),
                                               start: start, end: end, fontName: name, fontSize: size))
                 }
                 piece = []

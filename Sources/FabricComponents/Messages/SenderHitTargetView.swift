@@ -36,19 +36,20 @@ open class SenderHitTargetView: NSView {
         needsDisplay = true
     }
 
+    /// How far under the baseline the underline's middle sits, as Slack's browser draws a hovered name or time.
+    static let underlineDrop: CGFloat = 1.5
+
     /// The name's underline while hovered, under the name's baseline (the frame's top plus the font's ascender, as the
-    /// row sets the name) by the font's underline offset.
+    /// row sets the name), a tenth of the font's size thick in whole device pixels, as a browser's automatic underline.
     public override func draw(_ dirtyRect: NSRect) {
         guard isHovered, case .name(let font, let colour) = part else {
             return
         }
+        let scale = (unsafe window)?.backingScaleFactor ?? 2
+        let thickness = max(HoverBarMetrics.stroke, (font.pointSize / 10 * scale).rounded(.down) / scale)
         let baseline = bounds.minY + font.ascender
-        let y = (baseline - font.underlinePosition).rounded(.down) + HoverBarMetrics.stroke / 2
-        colour.setStroke()
-        let line = NSBezierPath()
-        line.lineWidth = max(HoverBarMetrics.stroke, font.underlineThickness)
-        line.move(to: CGPoint(x: bounds.minX, y: y))
-        line.line(to: CGPoint(x: bounds.maxX, y: y))
-        line.stroke()
+        let line = CGRect(x: bounds.minX, y: baseline + Self.underlineDrop - thickness / 2, width: bounds.width, height: thickness)
+        colour.setFill()
+        backingAlignedRect(line, options: .alignAllEdgesNearest).fill()
     }
 }

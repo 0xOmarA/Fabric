@@ -352,10 +352,10 @@ package final class MessageHoverCardView: NSView {
     /// The panel and its pointer as one shape, filled over Slack's 1 pt halo.
     private func drawShell(_ body: CGRect) {
         let shape = NSBezierPath(roundedRect: body, xRadius: Self.radius, yRadius: Self.radius)
+        let pointer = NSBezierPath()
         if let arrow {
             let half = Self.arrowHeight
             let along = arrowOffset
-            let pointer = NSBezierPath()
             switch arrow {
             case .down, .up:
                 let x = min(max(body.minX + (along ?? body.width / 2), body.minX + Self.radius + half), body.maxX - Self.radius - half)
@@ -373,14 +373,15 @@ package final class MessageHoverCardView: NSView {
                 pointer.line(to: CGPoint(x: base, y: y + half + 1))
             }
             pointer.close()
-            shape.append(pointer)
         }
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         context.setShadow(offset: .zero, blur: 1, color: style.colour(.edge).cgColor)
         style.colour(.fill).setFill()
         context.beginTransparencyLayer(auxiliaryInfo: nil)
+        // Filled apart, so their overlap never cancels and the halo rings the card and pointer as one shape.
         shape.fill()
+        pointer.fill()
         context.endTransparencyLayer()
         context.restoreGState()
     }

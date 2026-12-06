@@ -1809,7 +1809,8 @@ package final class TimelineRowView: TranscriptRowChrome {
         if let name = drawing.lines.first(where: { $0.style == .sender }), name.frame.width > 0 {
             senderNameTarget.sender = sender
             senderNameTarget.part = .name(font: name.font, colour: name.ink)
-            senderNameTarget.frame = name.frame
+            // The target and its underline span the name's words, as Slack's sender button does.
+            senderNameTarget.frame = Self.inkFrame(of: name)
             senderNameTarget.isHidden = false
         } else {
             senderNameTarget.isHidden = true
