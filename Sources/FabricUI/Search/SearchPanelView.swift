@@ -29,6 +29,10 @@ package final class SearchPanelView: NSView {
     package private(set) var content = SearchPanelContent.hidden
     /// Where the keyboard is.
     package private(set) var selection = SearchPanelSelection.none
+    /// Whether the selected row shows Slack's quiet grey and Enter keycap, as the focused, empty panel does.
+    package var softSelection = false
+    /// Whether the pointer made the current selection.
+    private var selectedByPointer = false
     /// Called when a selectable row is clicked, with its index.
     package var rowClicked: (Int) -> Void = { _ in }
     /// Called when a chip is clicked.
@@ -223,12 +227,12 @@ package final class SearchPanelView: NSView {
         isHidden = false
         needsLayout = true
         layoutSubtreeIfNeeded()
-        select(selection)
+        select(selection, byPointer: selection == self.selection && selectedByPointer)
         rebuilt()
     }
 
-    /// Moves the keyboard to `selection`, kept within what shows.
-    package func select(_ selection: SearchPanelSelection) {
+    /// Moves the keyboard to `selection`, kept within what shows; a row the pointer selected offers its cross, not Enter.
+    package func select(_ selection: SearchPanelSelection, byPointer: Bool = false) {
         let kept: SearchPanelSelection =
             switch selection {
             case .chip(let index) where content.chips.indices.contains(index): selection
@@ -236,7 +240,10 @@ package final class SearchPanelView: NSView {
             case .none, .chip, .row: .none
             }
         self.selection = kept
+        selectedByPointer = byPointer
         for (offset, view) in rowViews.enumerated() {
+            view.soft = softSelection
+            view.keyed = !byPointer
             view.selected = kept == .row(offset)
         }
         if case .chip(let index) = kept {
@@ -300,7 +307,7 @@ package final class SearchPanelView: NSView {
             return
         }
         if let index = rowViews.firstIndex(where: { ObjectIdentifier($0) == id }) {
-            select(.row(index))
+            select(.row(index), byPointer: true)
         } else if let index = chipRow?.chipViews.firstIndex(where: { ObjectIdentifier($0) == id }) {
             select(.chip(index))
         }
@@ -353,7 +360,7 @@ private enum SearchSuggestionStyle {
             link: FabricColor.color(.link), edge: FabricColor.color(.searchCardEdge), tile: FabricColor.color(.tileFill),
             selection: FabricColor.color(.searchSuggestionSelected), selectedInk: FabricColor.color(.prefsNavSelectedText),
             hint: FabricColor.color(.searchQuietText), match: FabricColor.color(.searchMatchText), heading: FabricColor.color(.searchSecondaryText),
-            keycap: FabricColor.color(.searchCardFill))
+            keycap: FabricColor.color(.searchCardFill), soft: FabricColor.color(.searchCardFill), keycapEdge: FabricColor.color(.searchCardEdge))
     }
 
     /// Attaches the localized quick-filter names and symbols to the catalogue chip row.
@@ -458,7 +465,10 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         super.init(
             message: isMessage, portrait: portrait, removeImage: FabricSymbol.image(SymbolUse(.xmark, 12)), removeTitle: L10n.searchRemoveRecentSearch(),
             titleFont: FabricFont.SearchPopover.title, subtitleFont: FabricFont.SearchPopover.subtitle,
-            timeFont: FabricFont.SearchPopover.time, bodyFont: FabricFont.SearchPopover.body, palette: SearchSuggestionStyle.palette)
+            timeFont: FabricFont.SearchPopover.time, bodyFont: FabricFont.SearchPopover.body,
+            keycap: EnterKeycapView(
+                title: L10n.composerSuggestionKeycap(), font: FabricFont.font(size: EnterKeycapView.standardSize, weight: .regular, design: .standard)),
+            palette: SearchSuggestionStyle.palette)
         apply()
     }
 

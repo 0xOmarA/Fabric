@@ -22,13 +22,13 @@ struct AppKitConfirmationGalleryTests {
         card.setFrameSize(CGSize(width: card.bounds.width, height: long.height))
 
         // Assert
-        #expect(long.title == CGRect(x: 28, y: 20, width: 428, height: 26))
-        #expect(long.sentence == CGRect(x: 28, y: 58, width: 464, height: question))
-        #expect(long.preview == CGRect(x: 28, y: 74 + question, width: 464, height: 112))
-        #expect(long.close == CGRect(x: 464, y: 19, width: 28, height: 28))
-        #expect(long.cancel == CGRect(x: 288, y: 210 + question, width: 100, height: 36))
-        #expect(long.delete == CGRect(x: 400, y: 210 + question, width: 92, height: 36))
-        #expect(card.bounds.size == CGSize(width: 520, height: 270 + question))
+        #expect(long.title == CGRect(x: 24, y: 20.5, width: 436, height: 26))
+        #expect(long.sentence == CGRect(x: 24, y: 67, width: 472, height: question))
+        #expect(long.preview == CGRect(x: 24, y: 85 + question, width: 472, height: 112))
+        #expect(long.close == CGRect(x: 472, y: 18, width: 28, height: 28))
+        #expect(long.cancel == CGRect(x: 292, y: 217 + question, width: 100, height: 36))
+        #expect(long.delete == CGRect(x: 404, y: 217 + question, width: 92, height: 36))
+        #expect(card.bounds.size == CGSize(width: 520, height: 274 + question))
         #expect(wrapped.height - short.height == 36)
         #expect(long.height - wrapped.height == 12)
     }

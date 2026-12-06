@@ -153,7 +153,7 @@ package final class SearchPanelDriver {
     /// The field took focus: the focused, empty panel (or the text's) shows and its feeds are asked.
     package func focused() {
         closedByEscape = false
-        textChanged(selectFirst: false)
+        textChanged(selectFirst: queryInField().text.isEmpty)
         let abilities = feeds.abilities
         tasks.spawn { [weak self] in
             let supported = await abilities()
@@ -271,9 +271,9 @@ package final class SearchPanelDriver {
         return min(editor.selectedRange().location, length)
     }
 
-    /// The selection a new text starts with: the first row while typing, nothing in the focused, empty panel.
+    /// The selection a new text starts with: the first row, the focused, empty panel's too, as Slack's.
     private var firstSelection: SearchPanelSelection {
-        reading.place == .nothing ? .none : .row(0)
+        .row(0)
     }
 
     /// Asks the feeds what the reading needs; only the newest ask's answers apply.
@@ -390,12 +390,17 @@ package final class SearchPanelDriver {
             let chosen = SearchPanelRowView.key(of: panel.content.rows[index])
             kept = content.rows.firstIndex { SearchPanelRowView.key(of: $0) == chosen }.map(SearchPanelSelection.row) ?? .none
         }
+        if selection == nil, kept == .none, let automatic = automaticSelection {
+            // The first row arrived after the text was read: it takes the selection the text began with.
+            kept = automatic
+        }
         if jumpsToConversations, let automatic = automaticSelection, kept == automatic,
             let jump = SearchPanelRules.firstConversation(in: content)
         {
             kept = .row(jump)
             automaticSelection = kept
         }
+        panel.softSelection = reading.place == .nothing && !showsShortcutFilters
         panel.show(content, selection: kept)
         placed()
     }
@@ -528,7 +533,13 @@ package final class SearchPanelDriver {
     /// ↑ ↓: from nothing to the chips or the first row; from the chips to the first row; between rows; ↑ from the
     /// first row to the chips.
     package func move(by step: Int) {
-        automaticSelection = nil
+        let before = panel.selection
+        defer {
+            // A key pressed before any row arrived leaves the first row to take the selection when it does.
+            if panel.selection != before {
+                automaticSelection = nil
+            }
+        }
         let rows = panel.rowViews.count
         let chips = !panel.content.chips.isEmpty
         switch panel.selection {

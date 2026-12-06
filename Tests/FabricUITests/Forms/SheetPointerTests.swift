@@ -21,8 +21,9 @@ import Testing
 /// reaches the screen or the real pointer.
 @MainActor
 struct SheetPointerTests {
-    /// A prompt's close ×, Cancel and green action each light only while the pointer is over it (C67: `rowHover` on the
-    /// quiet and outlined buttons, the green one a step darker) and show the hand there; moving on puts the one left back,
+    /// A prompt's close × and green action each light only while the pointer is over it (C67: `rowHover` on the quiet
+    /// button, the green one a step darker) and Cancel keeps its fill as Slack's outlined button does, all showing the
+    /// hand there; moving on puts the one left back,
     /// leaving the sheet puts every one back, a press draws the pressed look, a disabled button neither lights nor shows
     /// the hand, and a view lying over a button keeps it dark and the arrow showing, as a click there would not reach it.
     /// The pointer arriving on a button costs two window hit tests (its enter and its move), and none elsewhere. Both
@@ -69,12 +70,12 @@ struct SheetPointerTests {
         // Assert
         #expect(
             looks == [
-                [.rest, .rest, .rest], [.rest, .hovered, .rest], [.rest, .rest, .hovered], [.hovered, .rest, .rest], [.rest, .rest, .rest],
+                [.rest, .rest, .rest], [.rest, .rest, .rest], [.rest, .rest, .hovered], [.hovered, .rest, .rest], [.rest, .rest, .rest],
             ], "\(looks)")
         #expect(hitTests <= 6, "\(hitTests) window hit tests over three buttons")
         #expect(hands == [.pointingHand, .pointingHand, .pointingHand], "\(hands)")
         #expect(handOutside == .arrow)
-        #expect(pressed == .pressed && released == .hovered)
+        #expect(pressed == .pressed && released == .rest, "\(String(describing: pressed)) then \(String(describing: released))")
         #expect(disabled.0 == .rest && disabled.1 == .arrow)
         #expect(covered.0 == .rest && covered.1 == .arrow, "\(covered)")
     }
@@ -316,8 +317,8 @@ struct SheetPointerTests {
         #expect(afterSecond == nil)
     }
 
-    /// The delete modal over a window (C68, `states/046`): ✕ shows a `rowHover` plate, Cancel fills `rowHover` over its
-    /// card fill and Delete darkens, each only while the pointer is over it and with the hand; everything goes back when
+    /// The delete modal over a window (C68, `states/046`): ✕ shows a `rowHover` plate, Cancel keeps its fill as Slack's
+    /// outlined button does and Delete darkens, each only while the pointer is over it and with the hand; everything goes back when
     /// the pointer leaves; a button of the window behind the scrim neither lights nor shows the hand. Delete opens with
     /// Slack's focus ring and the keyboard, as in Slack, and loses the ring when the keyboard moves to Cancel.
     @Test(arguments: PointerPath.Order.allCases)
@@ -370,7 +371,7 @@ struct SheetPointerTests {
                 [true, false, false, false], [false, true, false, false], [false, false, true, false], [false, false, false, false],
             ], "\(states)")
         #expect(faces[0] == rest)
-        #expect(faces[1][0] != rest[0] && faces[1][1] == rest[1], "Cancel hovered: \(faces[1]) against \(rest)")
+        #expect(faces[1] == rest, "Cancel hovered: \(faces[1]) against \(rest)")
         #expect(faces[2][0] == rest[0] && Self.lightness(faces[2][1]) < Self.lightness(rest[1]), "Delete hovered: \(faces[2]) against \(rest)")
         #expect(faces[3] == rest)
         #expect(closePlate && closeAfter)

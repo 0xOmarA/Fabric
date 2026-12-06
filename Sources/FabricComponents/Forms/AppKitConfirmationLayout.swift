@@ -5,23 +5,29 @@ nonisolated package struct AppKitConfirmationLayout: Equatable {
     /// The card's fixed measure.
     package static let width: CGFloat = 520
     /// The inset at either side of the title, preview and actions.
-    package static let inset: CGFloat = 28
+    package static let inset: CGFloat = 24
     /// The radius of the confirmation card.
     package static let radius: CGFloat = 8
     /// The title starts this far from the card's top.
-    private static let titleTop: CGFloat = 20
+    private static let titleTop: CGFloat = 20.5
     /// Extra vertical space around the title's ink.
     private static let titleExtra: CGFloat = 2
     /// Room at the title's trailing edge for Close.
     private static let titleClearance: CGFloat = 36
     /// Space below the title before the question.
-    private static let questionGap: CGFloat = 12
+    private static let questionGap: CGFloat = 20.5
     /// Space below the question before the preview.
-    private static let previewGap: CGFloat = 16
+    private static let previewGap: CGFloat = 18
     /// Space between the cancel and confirm actions.
     private static let actionGap: CGFloat = 12
     /// Space under the action row.
-    private static let bottomInset: CGFloat = 24
+    private static let bottomInset: CGFloat = 21
+    /// Space between the preview and the action row.
+    private static let actionTop: CGFloat = 20
+    /// How far Close reaches into the trailing inset.
+    private static let closeOutset: CGFloat = 4
+    /// How far Close sits above the title's middle.
+    private static let closeRise: CGFloat = 1.5
 
     /// The question and preview use this width.
     package static var contentWidth: CGFloat { width - inset * 2 }
@@ -48,7 +54,7 @@ nonisolated package struct AppKitConfirmationLayout: Equatable {
         let title = CGRect(x: Self.inset, y: Self.titleTop, width: measure - Self.titleClearance, height: titleInkHeight + Self.titleExtra)
         let sentence = CGRect(x: Self.inset, y: title.maxY + Self.questionGap, width: measure, height: questionHeight)
         let preview = CGRect(x: Self.inset, y: sentence.maxY + Self.previewGap, width: measure, height: previewHeight)
-        let buttonTop = preview.maxY + AppKitFormLayout.footerGap
+        let buttonTop = preview.maxY + Self.actionTop
         let delete = CGRect(x: preview.maxX - confirmation.width, y: buttonTop, width: confirmation.width, height: confirmation.height)
         let cancel = CGRect(x: delete.minX - Self.actionGap - cancellation.width, y: buttonTop, width: cancellation.width, height: cancellation.height)
         let closeSide = AppKitFormLayout.closeTarget
@@ -57,7 +63,7 @@ nonisolated package struct AppKitConfirmationLayout: Equatable {
         self.preview = preview
         self.delete = delete
         self.cancel = cancel
-        close = CGRect(x: preview.maxX - closeSide, y: title.midY - closeSide / 2, width: closeSide, height: closeSide)
+        close = CGRect(x: preview.maxX + Self.closeOutset - closeSide, y: title.midY - closeSide / 2 - Self.closeRise, width: closeSide, height: closeSide)
         height = max(delete.maxY, cancel.maxY) + Self.bottomInset
     }
 }

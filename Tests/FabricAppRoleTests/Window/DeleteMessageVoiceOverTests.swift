@@ -55,7 +55,7 @@ struct DeleteMessageVoiceOverTests {
         #expect(
             read == [
                 "dialog \(L10n.deleteModalTitle())", "button \(L10n.deleteModalClose())", "text \(L10n.deleteModalSentence())",
-                "text " + AccessibilityAudit.normalised("\(preview.sender), \(preview.time), \(preview.text)"), "button \(L10n.deleteModalCancel())",
+                "text " + AccessibilityAudit.normalised("\(preview.sender), \(preview.dated), \(preview.text)"), "button \(L10n.deleteModalCancel())",
                 "button \(L10n.deleteModalConfirm())",
             ], "\(read)")
         #expect(!preview.sender.isEmpty && !preview.text.isEmpty)

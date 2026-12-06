@@ -11,14 +11,17 @@ nonisolated package struct MessagePreview: Sendable, Equatable {
     package let senderID: String
     /// The time the row shows.
     package let time: String
+    /// The time with its day in Slack's card words ("Today at 3:05 PM"), as the confirmation card shows it.
+    package let dated: String
     /// The message's text as one line of the row would read it.
     package let text: String
 
-    /// A preview from its parts.
-    package init(sender: String, senderID: String, time: String, text: String) {
+    /// A preview from its parts; without `dated`, the card shows `time` alone.
+    package init(sender: String, senderID: String, time: String, dated: String? = nil, text: String) {
         self.sender = sender
         self.senderID = senderID
         self.time = time
+        self.dated = dated ?? time
         self.text = text
     }
 }
@@ -40,12 +43,14 @@ package struct ForwardSubject {
     package let isPrivate: Bool
     /// Copies a link to the message; nil offers no Copy Link.
     package let copyLink: (() -> Void)?
+    /// The composer the comment is written in, with the app's formatting choice; nil offers no comment.
+    package let comment: (composer: ComposerController, formatting: ComposerFormattingPreference)?
 
     /// The subject `preview` of `room`, its sender's picture read from `avatars`, its `body` drawn as the transcript
     /// draws it, sent in `source`.
     package init(
         preview: MessagePreview, room: RoomId?, avatars: (any RoomAvatarImages)?, body: ForwardPreviewBody? = nil, source: String = "",
-        isPrivate: Bool = false, copyLink: (() -> Void)? = nil
+        isPrivate: Bool = false, copyLink: (() -> Void)? = nil, comment: (composer: ComposerController, formatting: ComposerFormattingPreference)? = nil
     ) {
         self.preview = preview
         self.room = room
@@ -54,6 +59,7 @@ package struct ForwardSubject {
         self.source = source
         self.isPrivate = isPrivate
         self.copyLink = copyLink
+        self.comment = comment
     }
 }
 
@@ -68,8 +74,8 @@ package enum MessagePreviewCard {
     }
 
     /// The same visible words are used by both reports and delete confirmations.
-    static func content(_ preview: MessagePreview) -> MessageTargetPreviewContent {
-        MessageTargetPreviewContent(sender: preview.sender, time: preview.time, text: preview.text)
+    static func content(_ preview: MessagePreview, dated: Bool = false) -> MessageTargetPreviewContent {
+        MessageTargetPreviewContent(sender: preview.sender, time: dated ? preview.dated : preview.time, text: preview.text)
     }
 
     /// The fitted preview of `subject`, its sender pictured as the conversation shows them (Forward…, B-80).
@@ -81,11 +87,12 @@ package enum MessagePreviewCard {
         return make(subject.preview, portrait: portrait)
     }
 
-    /// Creates the fitted preview from the message and a portrait supplied by the calling account.
-    static func make(_ preview: MessagePreview, portrait: AvatarView) -> MessageTargetPreviewView {
+    /// Creates the fitted preview from the message and a portrait supplied by the calling account, its time `dated`
+    /// with the day or alone.
+    static func make(_ preview: MessagePreview, portrait: AvatarView, dated: Bool = false) -> MessageTargetPreviewView {
         let size = MessageTargetPreviewView.bodySize
         return MessageTargetPreviewView(
-            content(preview), portrait: portrait,
+            content(preview, dated: dated), portrait: portrait,
             fonts: (
                 FabricFont.font(size: size, weight: .bold, design: .standard),
                 FabricFont.font(size: MessageTargetPreviewView.timeSize, weight: .regular, design: .standard),
@@ -119,7 +126,7 @@ nonisolated package struct MessageConfirmationWords: Sendable, Equatable {
 }
 
 /// Slack's "Delete message" modal (DESIGN.md C68, `states/046`, `message-actions/036`, `038`), drawn in the window over
-/// a `modalScrim` as Slack draws it, not a system alert: a 520 pt `menuCardFill` card with 8 pt corners; "Delete
+/// a `modalScrim` as Slack draws it, not a system alert: a 520 pt `cardBackground` card with 8 pt corners; "Delete
 /// message" in Lato Black 22 with Slack's ✕ at the trailing edge; "Are you sure you want to delete this message? This
 /// cannot be undone." in Lato 15; the message's bordered preview (its sender's avatar, name in Lato Bold 15, time, and
 /// text); then Cancel, outlined, and Delete, Slack's red `destructiveButton` with white Lato Bold 15, 36 pt tall, at
@@ -366,7 +373,7 @@ package final class DeleteMessageCardView: NSView {
         self.words = words
         let portrait = MessagePreviewCard.portrait()
         avatar = portrait
-        previewCard = MessagePreviewCard.make(preview, portrait: portrait)
+        previewCard = MessagePreviewCard.make(preview, portrait: portrait, dated: true)
         deleteButton = SlackModalButton(title: words.confirm, style: words.confirmStyle)
         cancelButton = SlackModalButton(title: L10n.deleteModalCancel(), style: .outlined)
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 0))
@@ -427,6 +434,24 @@ package final class DeleteMessageCardView: NSView {
         NSSize(width: Self.width, height: parts.height)
     }
 
+    /// The scrim rings the card wherever it moves, as Slack's modal edge.
+    package override func setFrameOrigin(_ newOrigin: NSPoint) {
+        super.setFrameOrigin(newOrigin)
+        (unsafe superview as? ModalScrimView)?.ringAround = frame
+    }
+
+    /// The ring follows the card's size.
+    package override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        (unsafe superview as? ModalScrimView)?.ringAround = frame
+    }
+
+    /// The ring is drawn once the card is on the scrim.
+    package override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        (unsafe superview as? ModalScrimView)?.ringAround = frame
+    }
+
     /// Places the buttons and the avatar.
     package override func layout() {
         super.layout()
@@ -441,7 +466,7 @@ package final class DeleteMessageCardView: NSView {
     package override func draw(_ dirtyRect: NSRect) {
         parts.draw(
             in: bounds, heading: words.title, question: words.question,
-            fonts: (Self.titleFont, Self.bodyFont), fill: FabricColor.color(.menuCardFill), ink: FabricColor.color(.bodyText))
+            fonts: (Self.titleFont, Self.bodyFont), fill: FabricColor.color(.cardBackground), ink: FabricColor.color(.bodyText))
     }
 
     /// The card takes its own clicks, so a click on it never reaches the scrim.
@@ -565,7 +590,7 @@ package final class SlackModalButton: AppKitConfirmationButton, PointerHoverable
             let face = ContentButtonState(state)
             if outlined {
                 // Slack's secondary button keeps its fill under the pointer; only a press darkens it.
-                let base = FabricColor.resolved(.menuCardFill, in: appearance).color
+                let base = FabricColor.resolved(.cardBackground, in: appearance).color
                 let overlay = face == .pressed ? ContentButtonLook.fill(of: .outlined, in: face, appearance: appearance) : nil
                 let fill = overlay.flatMap { base.blended(withFraction: $0.alphaComponent, of: $0.withAlphaComponent(1)) } ?? base
                 return ContentButtonColours(

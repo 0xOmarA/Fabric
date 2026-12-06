@@ -118,6 +118,7 @@ TabDocument legacy
 
 # Sources/FabricComponents/Controls
 SlackScroller kit:scroller
+EnterKeycapView kit:enter-keycap
 AccessibleSearchCell legacy
 AccessibleSecureFieldView legacy
 AccessibleTextFieldCell legacy
@@ -567,7 +568,6 @@ FloatingCardView legacy
 FocusHaloLayer legacy
 FormSheet legacy
 ForwardCommentBox part:ForwardMessageCardView
-ForwardCommentTextView part:ForwardMessageCardView
 ForwardFlippedView part:ForwardMessageCardView
 ForwardMessageCardView surface
 ForwardPreviewBody part:ForwardMessageCardView

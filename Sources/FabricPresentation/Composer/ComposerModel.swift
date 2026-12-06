@@ -160,6 +160,11 @@ package final class ComposerModel: Observable {
         }
     }
 
+    /// A roomless model for a comment that rides along with something else, naming pills as this one does.
+    package func comment() -> ComposerModel {
+        ComposerModel(newConversationOf: own, names: names, capabilities: capabilities)
+    }
+
     /// A composer of the same room, account, timeline, sender and rules that edits `event` in place (DESIGN.md C61): it
     /// starts in the edit mode with the `mentions` the shown revision makes, so its one send is the `m.replace` of the
     /// message, and this composer keeps its own mode and whatever it holds.

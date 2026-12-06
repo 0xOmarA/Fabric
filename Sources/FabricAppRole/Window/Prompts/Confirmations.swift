@@ -3,6 +3,7 @@ package import FabricCore
 internal import FabricComponents
 package import FabricPresentation
 package import FabricRuntime
+package import FabricSync
 package import FabricUI
 internal import FabricRichText
 internal import FabricStrings
@@ -416,8 +417,8 @@ nonisolated package enum ReactionChoice: Sendable, Equatable {
 nonisolated package enum ConversationAnswer: Sendable, Equatable {
     /// This conversation.
     case chosen(RoomId)
-    /// This conversation, after the comment typed.
-    case chosenWithComment(RoomId, comment: String)
+    /// This conversation, after the comment written, formatted as the composer sends it.
+    case chosenWithComment(RoomId, comment: FirstMessage)
     /// The user chose none.
     case cancelled
 }
@@ -683,8 +684,8 @@ package final class SheetPrompts: WindowPrompting {
             let modal = ForwardMessageModal.show(recipients, subject: subject, in: window, answer: { result in
                 slot.shown?.answered()
                 switch result {
-                case .forward(let room, let comment) where comment.isEmpty: answer(.chosen(room))
-                case .forward(let room, let comment): answer(.chosenWithComment(room, comment: comment))
+                case .forward(let room, .some(let comment)): answer(.chosenWithComment(room, comment: comment))
+                case .forward(let room, .none): answer(.chosen(room))
                 case .cancelled: answer(.cancelled)
                 }
             })

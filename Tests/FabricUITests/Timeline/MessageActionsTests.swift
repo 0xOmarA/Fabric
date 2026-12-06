@@ -386,6 +386,7 @@ struct MessageActionsTimelineTests {
         _ = await window.show(room)
         let row = try #require(window.rowViews().values.first { $0.item?.id == .item(.event(try EventId("$r1"))) })
         let reactions = window.timeline.environment.reactions
+        reactions.oneClick = true
 
         // Act
         row.setHovering(true)

@@ -478,6 +478,29 @@ struct SearchPanelWindowTests {
         #expect(!searched)
     }
 
+    /// The focused, empty panel opens on its first row, in Slack's grey with the Enter keycap, and ↓ moves both.
+    /// Fails if the panel opens with nothing selected or the keycap stays on the first row.
+    @Test func theEmptyPanelOpensOnItsFirstRowWithTheEnterKeycap() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch(recents: ["budget"])
+        await Self.focus(open, field)
+        let panel = field.driver.panel
+        await open.scene.settle { panel.rowViews.count >= 2 }
+        let opened = (panel.selection, panel.rowViews.map(\.showsEnterKeycap))
+
+        // Act
+        await Self.key(#selector(NSResponder.moveDown(_:)), open, field)
+        let moved = (panel.selection, panel.rowViews.map(\.showsEnterKeycap), panel.rowViews.map(\.soft))
+        await open.close()
+
+        // Assert
+        #expect(opened.0 == .row(0))
+        #expect(opened.1.prefix(2) == [true, false])
+        #expect(moved.0 == .row(1))
+        #expect(moved.1.prefix(2) == [false, true])
+        #expect(moved.2.allSatisfy { $0 })
+    }
+
     /// No part of the panel takes the first click that only brings Fabric forward: rows, the cross and Clear. Fails
     /// if any of them answers `acceptsFirstMouse` with true.
     @Test func theFirstClickThatBringsFabricForwardDoesNothing() async throws {
@@ -487,7 +510,7 @@ struct SearchPanelWindowTests {
         let panel = field.driver.panel
         await open.scene.settle { panel.rowViews.contains { $0.row == .recentSearch("budget") } }
         let recent = try #require(panel.rowViews.firstIndex { $0.row == .recentSearch("budget") })
-        panel.select(.row(recent))
+        panel.select(.row(recent), byPointer: true)
 
         // Act
         let rows = panel.rowViews

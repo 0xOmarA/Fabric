@@ -100,19 +100,50 @@ open class SearchSuggestionRow: NSView {
     /// Whether the row is selected.
     package var selected = false {
         didSet {
-            remove.isHidden = !(selected && isRecentSearch)
-            needsLayout = true
-            refreshColours()
+            selectionChanged()
         }
+    }
+    /// Whether the selection is Slack's quiet one: a grey fill, the words as they rest, and the Enter keycap.
+    package var soft = false {
+        didSet {
+            selectionChanged()
+        }
+    }
+    /// Whether the keyboard chose the row, so a soft selection shows Enter rather than the cross.
+    package var keyed = true {
+        didSet {
+            selectionChanged()
+        }
+    }
+    /// The Enter keycap a keyed soft selection shows; none without one.
+    private let keycap: EnterKeycapView?
+
+    /// Whether the Enter keycap shows.
+    package var showsEnterKeycap: Bool {
+        keycap?.isHidden == false
+    }
+
+    /// Whether the selection shows Enter: a soft one the keyboard chose.
+    private var showsKeycap: Bool {
+        soft && keyed && keycap != nil
+    }
+
+    /// The cross, the keycap and the colours follow the selection.
+    private func selectionChanged() {
+        remove.isHidden = !(selected && !showsKeycap && isRecentSearch)
+        keycap?.isHidden = !(selected && showsKeycap)
+        needsLayout = true
+        refreshColours()
     }
 
     /// Builds a standard suggestion or a message preview with a supplied portrait.
     package init(
         message: Bool, portrait: NSView, removeImage: NSImage?, removeTitle: String,
-        titleFont: NSFont, subtitleFont: NSFont, timeFont: NSFont, bodyFont: NSFont,
+        titleFont: NSFont, subtitleFont: NSFont, timeFont: NSFont, bodyFont: NSFont, keycap: EnterKeycapView? = nil,
         palette: @escaping @MainActor () -> SearchSuggestionPalette
     ) {
         isMessage = message
+        self.keycap = keycap
         avatar = portrait
         self.palette = palette
         words = suggestionLabel(titleFont)
@@ -132,6 +163,10 @@ open class SearchSuggestionRow: NSView {
         remove.cell?.setAccessibilityLabel(removeTitle)
         for view in [tile, avatar, glyph, words, trailing, time, body, remove] as [NSView] {
             addSubview(view)
+        }
+        if let keycap {
+            keycap.isHidden = true
+            addSubview(keycap)
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.row)
@@ -164,7 +199,7 @@ open class SearchSuggestionRow: NSView {
         tile.isHidden = !tiled
         avatar.isHidden = !showsPortrait
         glyph.isHidden = showsPortrait
-        remove.isHidden = !(selected && removable)
+        remove.isHidden = !(selected && !showsKeycap && removable)
         setAccessibilityRoleDescription(accessibilityKind)
         setAccessibilityLabel(accessibilityTitle)
         refreshColours()
@@ -206,7 +241,12 @@ open class SearchSuggestionRow: NSView {
         remove.frame = CGRect(x: mark.midX - target / 2, y: mark.midY - target / 2, width: target, height: target)
         trailing.sizeToFit()
         let trailingWidth = min(ceil(trailing.frame.width), bounds.width / 3)
-        let end = remove.isHidden ? right : mark.minX - metrics.textGap
+        var end = remove.isHidden ? right : mark.minX - metrics.textGap
+        if let keycap, !keycap.isHidden {
+            let width = keycap.width
+            keycap.frame = CGRect(x: bounds.maxX - EnterKeycapView.trailing - width, y: (centre - keycap.height / 2).rounded(), width: width, height: keycap.height)
+            end = keycap.frame.minX - metrics.textGap
+        }
         words.sizeToFit()
         let reserved = trailingWidth > 0 ? trailingWidth + metrics.textGap : 0
         let wordsWidth = min(ceil(words.frame.width), max(end - x - reserved, 0))
@@ -232,7 +272,9 @@ open class SearchSuggestionRow: NSView {
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let colors = palette()
-            layer?.backgroundColor = selected ? colors.selection.cgColor : CGColor.clear
+            let selected = self.selected && !soft
+            layer?.backgroundColor = self.selected ? (soft ? colors.soft : colors.selection).cgColor : CGColor.clear
+            keycap?.colours = (colors.keycap, colors.body, colors.keycapEdge)
             tile.layer?.backgroundColor = colors.tile.cgColor
             let ink = selected ? colors.selectedInk : colors.body
             let meta = selected ? colors.selectedInk : colors.meta

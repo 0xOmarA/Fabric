@@ -157,6 +157,8 @@ package final class ComposerController: NSObject {
     /// The mode of the send last started or queued, which a press made before it is recorded does not repeat: a reply
     /// or a thread started for one send is over once that send is pressed.
     var lastSentMode: ComposerMode?
+    /// What Return does instead of sending, for a composer whose text goes out with something else.
+    package var sendsInstead: (@MainActor () -> Void)?
     /// The account window supplies the Activity source, if this composer is answering one.
     package var activityOccurrences: (ComposerMode) -> Set<String> = { _ in [] }
     /// The most recent text send this composer recorded, until its recall window closes.
@@ -230,6 +232,35 @@ package final class ComposerController: NSObject {
         editOriginal = baseline
         editSource = ImportedMessageEdit(original: message.document, baseline: baseline, typography: textView.typography)
         stateChanged()
+    }
+
+    /// A composer for a comment sent with something else, such as a forwarded message: no room and no draft, this
+    /// composer's suggestions, clocks and questions, and Return handed to `sendsInstead`.
+    package func makeComment() -> ComposerController {
+        let comment = ComposerController(
+            configuration: ComposerConfiguration(
+                model: model.comment(), draftKey: nil, drafts: UnsavedDrafts(), suggestions: suggestionSource, typography: textView.typography, time: time,
+                presentation: presentation, attention: attention))
+        comment.prompts = prompts
+        comment.window = window
+        comment.textView.emoteImages = textView.emoteImages
+        comment.configureAvatars(autocomplete.popup.avatars)
+        editors.add(comment)
+        return comment
+    }
+
+    /// The message the text makes, formatted as a send would be; nil while empty.
+    package func writtenMessage() -> FirstMessage? {
+        model.firstMessage(of: textView.withSlackMarkup(textView.document))
+    }
+
+    /// Inserts "@" at the caret, with a space before it after a word character, which opens the `@` panel.
+    package func insertMentionTrigger() {
+        window?.makeFirstResponder(textView)
+        let caret = textView.selectedRange().location
+        let before = caret > 0 ? (textView.string as NSString).substring(with: NSRange(location: caret - 1, length: 1)) : ""
+        let needsSpace = before.unicodeScalars.first.map { CharacterSet.alphanumerics.contains($0) } ?? false
+        textView.insertText(needsSpace ? " @" : "@", replacementRange: textView.selectedRange())
     }
 
     /// A composer that edits `message` in place (DESIGN.md C61, Slack's `message-actions/033`): the same room, timeline,
@@ -430,9 +461,13 @@ extension ComposerController: ComposerTextViewActions {
         model.mode == model.restingMode && pollDraft == nil ? .none : .replyingOrEditing
     }
 
-    /// Sends.
+    /// Sends, or hands Return to the owner of a composer that sends nothing itself.
     package func composerShouldSend(_ view: ComposerTextView) {
-        send()
+        if let sendsInstead {
+            sendsInstead()
+        } else {
+            send()
+        }
     }
 
     /// Up in an empty composer: the host edits its last own message in place; this composer stays as it is.

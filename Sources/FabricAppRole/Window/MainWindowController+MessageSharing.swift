@@ -27,8 +27,8 @@ extension MainWindowController {
         let destination: RoomId
         /// The destination as it appeared in its chooser, with a distinguishing address when needed.
         let name: String
-        /// The comment typed to go before the copy; empty for none.
-        var comment = ""
+        /// The comment written to go before the copy; none when empty.
+        var comment: FirstMessage?
     }
 
     /// Forward… on `event` of `timeline`: the chooser offers the conversations the account may send the copy to, and a
@@ -68,9 +68,9 @@ extension MainWindowController {
             }
             let message = self.forwardSubject(of: event, in: timeline, listed: items[timeline.room], session: session)
             ui.chooseConversation(from: choices, about: message, on: self.window) { [weak self, weak session] choice in
-                let picked: (room: RoomId, comment: String)? =
+                let picked: (room: RoomId, comment: FirstMessage?)? =
                     switch choice {
-                    case .chosen(let room): (room, "")
+                    case .chosen(let room): (room, nil)
                     case .chosenWithComment(let room, let comment): (room, comment)
                     case .cancelled: nil
                     }
@@ -100,7 +100,8 @@ extension MainWindowController {
         return ForwardSubject(
             preview: deletePreview(of: event), room: timeline.room, avatars: session.avatars, body: body, source: source,
             isPrivate: listed.map { !room || $0.access == .closed } ?? false,
-            copyLink: { [weak self] in self?.pane.copyLink(to: event, in: timeline.room) })
+            copyLink: { [weak self] in self?.pane.copyLink(to: event, in: timeline.room) },
+            comment: pane.composer.map { ($0.makeComment(), parts.formatting) })
     }
 
     /// What leads `item`'s row in Forward…'s search: a person's avatar for their conversation, the sidebar's # or lock
@@ -133,7 +134,7 @@ extension MainWindowController {
                 }
             }
             // A retry sends the copy only: the comment went, or was said not to, with the first attempt.
-            switch await forwarding.forward(attempt.event, to: attempt.destination, comment: retry ? "" : attempt.comment) {
+            switch await forwarding.forward(attempt.event, to: attempt.destination, comment: retry ? nil : attempt.comment) {
             case .sent:
                 if ui.isLive, self.session === session { self.showToast(.forwarded(destination: attempt.name)) }
             case .notForwardable:

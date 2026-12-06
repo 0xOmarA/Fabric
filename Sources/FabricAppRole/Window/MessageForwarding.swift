@@ -84,9 +84,9 @@ nonisolated package struct MessageForwarding: Sendable {
         }
     }
 
-    /// Sends a copy of `event`'s content to `destination` (see the type's documentation), after `comment` as a message
-    /// of its own when one was typed, as Slack sends a forward's comment.
-    package func forward(_ event: EventId, to destination: RoomId, comment: String = "") async -> ForwardOutcome {
+    /// Sends a copy of `event`'s content to `destination` (see the type's documentation), after `comment`, formatted as
+    /// the composer sends it, as a message of its own when one was written, as Slack sends a forward's comment.
+    package func forward(_ event: EventId, to destination: RoomId, comment: FirstMessage? = nil) async -> ForwardOutcome {
         let content: JSONObject?
         do {
             content = try await readers.read { snapshot throws(StoreFailure) in try Self.forwardedContent(of: event, in: snapshot) }.value
@@ -97,11 +97,11 @@ nonisolated package struct MessageForwarding: Sendable {
         guard let content, let type = ForwardDestinations.messageType else {
             return .notForwardable
         }
-        if !comment.isEmpty {
-            let note: JSONObject = ["msgtype": .string("m.text"), "body": .string(comment), "m.mentions": .object(JSONObject())]
+        if let comment {
             do {
                 _ = try await sends.submit(
-                    SendRoomEventCommand(room: destination, transaction: .generate(), eventType: type, content: note, kind: .message, target: .none), origin: .ui)
+                    SendRoomEventCommand(room: destination, transaction: comment.transaction, eventType: type, content: comment.content, kind: .message, target: .none),
+                    origin: .ui)
             } catch {
                 Log.ui.error("a forward's comment could not be recorded: \(cases: error)")
                 return .failed(error)

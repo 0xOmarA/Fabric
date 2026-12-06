@@ -3,14 +3,14 @@ package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
-internal import FabricSync
+package import FabricSync
 package import FabricTextLayout
 package import FabricAPI
 
 /// What Forward…'s modal answers.
 nonisolated package enum ForwardModalAnswer: Sendable, Equatable {
-    /// Forward to this conversation, after the comment typed (empty for none).
-    case forward(RoomId, comment: String)
+    /// Forward to this conversation, after the comment written, formatted as a send is (none when empty).
+    case forward(RoomId, comment: FirstMessage?)
     /// The user forwarded nothing.
     case cancelled
 }
@@ -87,6 +87,7 @@ package final class ForwardMessageModal {
             return modal.card.key(event) ? nil : event
         }
         shown[ObjectIdentifier(window)] = modal
+        modal.card.comment?.composer.window = window
         modal.previousResponder = Self.owner(of: window.firstResponder)
         window.makeFirstResponder(modal.card.search)
         AccessibilityNotificationIsland.post(.created, for: modal.card)
@@ -118,6 +119,7 @@ package final class ForwardMessageModal {
             return
         }
         isShown = false
+        card.comment?.composer.dismissSuggestions()
         scrim.removeFromSuperview()
         if let monitor {
             NSEvent.removeMonitor(monitor)
@@ -141,7 +143,7 @@ nonisolated enum ForwardModalLayout {
     /// The card's width.
     static let width = AppKitConfirmationLayout.width
     /// The side inset of every part.
-    static let inset = AppKitConfirmationLayout.inset
+    static let inset: CGFloat = 28
     /// The tallest the card grows.
     static let tallest: CGFloat = 640
     /// The least room kept between the card and the window's edges.
@@ -162,8 +164,6 @@ nonisolated enum ForwardModalLayout {
     static let fieldHeight: CGFloat = 36
     /// The gap between the parts of the scrolling part.
     static let gap: CGFloat = 16
-    /// The comment box's height.
-    static let commentHeight: CGFloat = 163.5
     /// The space under the message's card.
     static let bottom: CGFloat = 8
     /// The width of the parts.
@@ -172,7 +172,7 @@ nonisolated enum ForwardModalLayout {
 
 /// The modal's card: the heading, the scrolling search field, comment box and message, and the buttons.
 @MainActor
-package final class ForwardMessageCardView: NSView, NSTextFieldDelegate, NSTextViewDelegate {
+package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
     /// The conversations offered.
     package let recipients: [ForwardRecipient]
     /// The message forwarded.
@@ -183,8 +183,10 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate, NSTextV
     package let box: ForwardRecipientBox
     /// The results under the search field.
     package let list: ForwardRecipientList
-    /// The comment box.
-    package let comment: ForwardCommentBox
+    /// The comment box; none without a composer to write in.
+    package let comment: ForwardCommentBox?
+    /// What the comment's composer asks of the card.
+    private let commentHost = ForwardCommentHost()
     /// The message's card.
     package let preview: ForwardPreviewCard
     /// Copy Link.
@@ -215,7 +217,7 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate, NSTextV
         self.subject = subject
         box = ForwardRecipientBox()
         list = ForwardRecipientList(avatars: subject.avatars)
-        comment = ForwardCommentBox()
+        comment = subject.comment.map { ForwardCommentBox(composer: $0.composer, formatting: $0.formatting) }
         preview = ForwardPreviewCard(subject: subject)
         copyLinkButton = SlackModalButton(title: L10n.forwardModalCopyLink(), style: .outlined)
         forwardButton = SlackModalButton(title: L10n.forwardModalConfirm(), style: .primary)
@@ -231,7 +233,7 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate, NSTextV
         scroll.borderType = .noBorder
         scroll.documentView = content
         rule.wantsLayer = true
-        for view in [box, comment, preview, list] as [NSView] {
+        for view in [box, comment, preview, list].compactMap(\.self) as [NSView] {
             content.addSubview(view)
         }
         for view in [scroll, rule, copyLinkButton, forwardButton, closeButton] as [NSView] {
@@ -239,8 +241,23 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate, NSTextV
         }
         list.isHidden = true
         search.delegate = self
-        comment.text.delegate = self
-        comment.onFocus = { [weak self] focused in self?.box.showsHalo = !focused }
+        if let comment {
+            comment.onFocus = { [weak self] focused in self?.box.showsHalo = !focused }
+            comment.onHeightChange = { [weak self] in
+                self?.needsLayout = true
+                self?.onHeightChange()
+            }
+            commentHost.onEscape = { [weak self] in self?.escape() }
+            commentHost.onMove = { [weak self] direction in
+                let window = self.flatMap { FormKit.window(of: $0) }
+                switch direction {
+                case .forward: window?.selectNextKeyView(nil)
+                case .backward: window?.selectPreviousKeyView(nil)
+                }
+            }
+            comment.composer.host = commentHost
+            comment.composer.sendsInstead = { [weak self] in self?.forward(nil) }
+        }
         box.showsHalo = true
         box.input.onClick = { [weak self] in self?.openList() }
         box.input.onRemove = { [weak self] in self?.choose(nil) }
@@ -268,7 +285,7 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate, NSTextV
         copyLinkButton.isHidden = subject.copyLink == nil
         closeButton.target = self
         closeButton.action = #selector(cancel(_:))
-        let loop: [NSView] = [search, comment.text, copyLinkButton, forwardButton, closeButton].filter { !$0.isHidden }
+        let loop: [NSView] = [search, comment?.composer.textView, copyLinkButton, forwardButton, closeButton].compactMap(\.self).filter { !$0.isHidden }
         for (index, view) in loop.enumerated() {
             KeyViewLinkIsland.link(view, to: loop[(index + 1) % loop.count])
         }
@@ -296,8 +313,13 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate, NSTextV
     /// The scrolling part's height: the field, the comment box and the message's card.
     private var contentHeight: CGFloat {
         let width = ForwardModalLayout.contentWidth
-        return ForwardModalLayout.fieldTop + ForwardModalLayout.fieldHeight + ForwardModalLayout.gap + ForwardModalLayout.commentHeight
-            + ForwardModalLayout.gap + preview.height(for: width) + ForwardModalLayout.bottom
+        return ForwardModalLayout.fieldTop + ForwardModalLayout.fieldHeight + ForwardModalLayout.gap + commentSpace
+            + preview.height(for: width) + ForwardModalLayout.bottom
+    }
+
+    /// The comment box's height and the gap under it; nothing without one.
+    private var commentSpace: CGFloat {
+        comment.map { $0.height + ForwardModalLayout.gap } ?? 0
     }
 
     /// The card's height within `room`: its content's, no taller than Slack's.
@@ -325,8 +347,8 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate, NSTextV
         let face = NSRect(x: inset, y: ForwardModalLayout.fieldTop, width: width, height: ForwardModalLayout.fieldHeight)
         box.frame = face.insetBy(dx: -halo, dy: -halo)
         let commentTop = face.maxY + ForwardModalLayout.gap
-        comment.frame = NSRect(x: inset, y: commentTop, width: width, height: ForwardModalLayout.commentHeight)
-        let previewTop = commentTop + ForwardModalLayout.commentHeight + ForwardModalLayout.gap
+        comment?.frame = NSRect(x: inset, y: commentTop, width: width, height: comment?.height ?? 0)
+        let previewTop = commentTop + commentSpace
         preview.frame = NSRect(x: inset, y: previewTop, width: width, height: preview.height(for: width))
         content.frame = NSRect(x: 0, y: 0, width: bounds.width, height: contentHeight)
         list.frame = list.frame(under: face)
@@ -351,6 +373,9 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate, NSTextV
         }
         switch event.keyCode {
         case 53:
+            if let composer = comment?.composer, composer.popupVisibility == .visible || composer.emojiPicker != nil || composer.textView.hasMarkedText() {
+                return false
+            }
             escape()
             return true
         case 36, 76:
@@ -365,7 +390,7 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate, NSTextV
     }
 
     /// Escape: closes the results, or the modal when none show.
-    private func escape() {
+    func escape() {
         if !list.isHidden {
             closeList()
         } else {
@@ -430,28 +455,10 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate, NSTextV
         }
     }
 
-    /// The comment's Return forwards once there is a conversation; Shift-Return starts a new line.
-    package func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        switch selector {
-        case #selector(NSResponder.insertNewline(_:)):
-            if NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
-                textView.insertNewlineIgnoringFieldEditor(nil)
-            } else if chosen != nil {
-                forward(nil)
-            }
-            return true
-        case #selector(NSResponder.cancelOperation(_:)):
-            escape()
-            return true
-        default:
-            return false
-        }
-    }
-
     /// Forward was pressed.
-    @objc private func forward(_ sender: Any?) {
+    @objc func forward(_ sender: Any?) {
         guard let chosen else { return }
-        onAnswer(.forward(chosen.room, comment: comment.text.string.trimmingCharacters(in: .whitespacesAndNewlines)))
+        onAnswer(.forward(chosen.room, comment: comment?.composer.writtenMessage()))
     }
 
     /// Copy Link was pressed: the link is copied and the modal stays.
@@ -716,8 +723,17 @@ package final class ForwardRecipientRow: NSView {
     private let name: NSTextField
     /// Whether the row is highlighted.
     package var isHighlighted = false {
-        didSet { if isHighlighted != oldValue { needsDisplay = true } }
+        didSet {
+            if isHighlighted != oldValue {
+                keycap.isHidden = !isHighlighted
+                needsDisplay = true
+            }
+        }
     }
+    /// Slack's "Enter" keycap on the highlighted row.
+    private let keycap = EnterKeycapView(
+        title: L10n.forwardModalEnter(), font: FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard), height: 22,
+        padding: 6)
     /// Hears a click.
     var onClick: () -> Void = {}
     /// Hears the pointer arrive.
@@ -731,8 +747,6 @@ package final class ForwardRecipientRow: NSView {
     private static let keyTrailing: CGFloat = 39
     /// The face's side.
     static let faceSide: CGFloat = 20
-    /// The keycap's font.
-    private static var keyFont: NSFont { FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard) }
 
     /// The row of `recipient`, its person's picture read from `avatars`.
     init(_ recipient: ForwardRecipient, avatars: (any RoomAvatarImages)?) {
@@ -746,6 +760,9 @@ package final class ForwardRecipientRow: NSView {
         face.translatesAutoresizingMaskIntoConstraints = true
         addSubview(face)
         addSubview(name)
+        keycap.colours = (FabricColor.color(.threadsField), FabricColor.color(.bodyText), nil)
+        keycap.isHidden = true
+        addSubview(keycap)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(recipient.name)
@@ -785,27 +802,16 @@ package final class ForwardRecipientRow: NSView {
         face.frame = NSRect(x: Self.faceCentre - side / 2, y: (bounds.height - side) / 2, width: side, height: side)
         let height = name.intrinsicContentSize.height
         let keyWidth = keycap.width + Self.keyTrailing + 8
+        keycap.frame = NSRect(
+            x: bounds.width - Self.keyTrailing - keycap.width, y: ((bounds.height - keycap.height) / 2).rounded(), width: keycap.width, height: keycap.height)
         name.frame = NSRect(x: Self.nameLeading, y: ((bounds.height - height) / 2).rounded(), width: max(bounds.width - Self.nameLeading - keyWidth, 0), height: height)
     }
 
-    /// The keycap's size and words.
-    private var keycap: (width: CGFloat, text: NSAttributedString) {
-        let text = NSAttributedString(string: L10n.forwardModalEnter(), attributes: [.font: Self.keyFont, .foregroundColor: FabricColor.color(.bodyText)])
-        return (text.size().width + 12, text)
-    }
-
-    /// Slack's highlight and keycap.
+    /// Slack's highlight.
     package override func draw(_ dirtyRect: NSRect) {
         guard isHighlighted else { return }
         FabricColor.color(.cardHighlight).setFill()
         bounds.fill()
-        let key = keycap
-        let height: CGFloat = 22
-        let cap = NSRect(x: bounds.width - Self.keyTrailing - key.width, y: ((bounds.height - height) / 2).rounded(), width: key.width, height: height)
-        FabricColor.color(.threadsField).setFill()
-        NSBezierPath(roundedRect: cap, xRadius: 4, yRadius: 4).fill()
-        let size = key.text.size()
-        key.text.draw(at: NSPoint(x: cap.midX - size.width / 2, y: cap.midY - size.height / 2))
     }
 
     /// The pointer moved in: the highlight follows it.
@@ -828,44 +834,102 @@ package final class ForwardRecipientRow: NSView {
     }
 }
 
-/// The comment box: Slack's "Add a message, if you'd like." field, a filled, edged box that scrolls a long comment.
+/// The comment box, Slack's: the message box's formatting bar along its top, the comment in the composer's own editor,
+/// and Aa, Emoji and Mention along its bottom, in a filled box whose edge turns `link` while the comment has the keyboard.
 @MainActor
 package final class ForwardCommentBox: NSView {
-    /// The comment.
-    package let text = ForwardCommentTextView()
+    /// The composer the comment is written in.
+    package let composer: ComposerController
+    /// The app's formatting choice, which Aa shows or hides the bar of.
+    package let formatting: ComposerFormattingPreference
+    /// The message box's formatting bar.
+    package private(set) lazy var formattingRow = ComposerFormattingRow(
+        target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)), style: Self.barStyle)
+    /// Aa: shows or hides the bar, underlined while it shows.
+    package let formattingButton = IconButton(
+        image: SlackComposerGlyph.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting(),
+        shape: .composer)
+    /// Emoji: opens the emoji picker from its cell.
+    package let emojiButton = IconButton(image: SlackComposerGlyph.emoji.image(), tint: .iconButtonGlyph, label: L10n.composerEmoji(), shape: .composer)
+    /// Mention: starts an `@` at the caret.
+    package let mentionButton = IconButton(
+        image: SlackComposerGlyph.mention.image(), tint: .iconButtonGlyph, label: L10n.composerMention(), shape: .composer)
     /// The comment's scroll view.
     private let scroll = NSScrollView()
+    /// "Add a message, if you'd like." while the comment is empty.
+    private let placeholder = ComposerPlaceholderLabel.overlay()
     /// Hears the comment take or give up the keyboard.
     var onFocus: (Bool) -> Void = { _ in }
+    /// Hears the box's height change, as Aa shows or hides the bar.
+    var onHeightChange: () -> Void = {}
     /// Whether the comment has the keyboard.
-    private var focused = false
+    private(set) var focused = false
 
-    /// An empty box.
-    init() {
+    /// The text area's height under the bar.
+    private static let textHeight: CGFloat = 83.5
+    /// The row of Aa, Emoji and Mention.
+    private static let toolRowHeight = ComposerToolbarMetrics.height
+    /// The tools' top in their row.
+    private static let toolTop: CGFloat = 6
+    /// The bar on the box's own fill, as Slack's comment box draws it.
+    private static let barStyle: ComposerFormattingRow.Style = {
+        let bar = ComposerFormattingRow.Style.bar
+        return ComposerFormattingRow.Style(
+            formats: bar.formats, groupStarts: bar.groupStarts, leading: bar.leading, cell: bar.cell, gap: bar.gap, ruleGap: bar.ruleGap, band: nil,
+            pressed: bar.pressed, glyphScale: bar.glyphScale, paragraphAt: bar.paragraphAt)
+    }()
+
+    /// A box writing in `composer`, its bar following `formatting`.
+    init(composer: ComposerController, formatting: ComposerFormattingPreference) {
+        self.composer = composer
+        self.formatting = formatting
         super.init(frame: .zero)
         wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.masksToBounds = true
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
-        scroll.documentView = text
-        text.isRichText = false
+        scroll.borderType = .noBorder
+        let text = composer.textView
         text.drawsBackground = false
-        text.allowsUndo = true
-        text.font = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard)
-        text.textColor = FabricColor.color(.bodyText)
-        text.insertionPointColor = FabricColor.color(.bodyText)
-        text.textContainerInset = NSSize(width: 7, height: 8)
         text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
         text.autoresizingMask = [.width]
-        unsafe text.textContainer?.widthTracksTextView = true
+        text.minSize = CGSize(width: 0, height: ComposerLayout.lineHeight)
+        text.maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        text.insertionPointColor = FabricColor.color(.composerText)
         text.setAccessibilityLabel(L10n.forwardModalComment())
-        text.onFocus = { [weak self] focused in
+        text.spelling = formatting.spelling
+        scroll.documentView = text
+        let font = text.typography.font(for: .plain, in: nil)
+        let line = text.typography.lineHeight(of: nil)
+        placeholder.attributedStringValue = ComposerAccessoryText.placeholder(
+            lead: L10n.forwardModalComment(), name: nil, suffix: nil, mark: .none, font: font, ink: FabricColor.color(.directoryPlaceholder),
+            baseline: ComposerTypography.centring(font, inLine: line), lineHeight: line)
+        addSubview(formattingRow)
+        addSubview(scroll)
+        addSubview(placeholder)
+        for (button, action) in [
+            (formattingButton, #selector(toggleFormatting(_:))), (emojiButton, #selector(openEmoji(_:))), (mentionButton, #selector(insertMention(_:))),
+        ] {
+            button.target = self
+            button.action = action
+            addSubview(button)
+        }
+        text.focusChanged = { [weak self] focused in
             self?.focused = focused
-            self?.needsDisplay = true
+            self?.refresh()
             self?.onFocus(focused)
         }
-        addSubview(scroll)
+        text.contentChanged = { [weak self] in self?.refresh() }
+        text.formatsChanged = { [weak self] in self?.refresh() }
+        formatting.observe(self) { [weak self] in
+            self?.refresh()
+            self?.onHeightChange()
+        }
+        refresh()
     }
 
     /// Boxes are built in code only.
@@ -874,12 +938,49 @@ package final class ForwardCommentBox: NSView {
     /// Drawn from the top.
     package override var isFlipped: Bool { true }
 
-    /// The comment fills the box inside its edge.
+    /// The text's top: under the bar while it shows.
+    private var textTop: CGFloat {
+        formatting.shown ? ComposerLayout.formattingBarHeight + ComposerLayout.textUnderBand : ComposerLayout.textTop
+    }
+
+    /// The box's height: the bar while it shows, the text area and the tools.
+    package var height: CGFloat {
+        (formatting.shown ? ComposerLayout.formattingBarHeight : 0) + Self.textHeight + Self.toolRowHeight + ComposerFieldMetrics.edge
+    }
+
+    /// Places the bar, the comment and the tools.
     package override func layout() {
         super.layout()
-        scroll.frame = bounds.insetBy(dx: 1, dy: 1)
-        text.frame.size.width = scroll.contentSize.width
-        text.minSize = NSSize(width: 0, height: scroll.contentSize.height)
+        let width = bounds.width
+        formattingRow.isHidden = !formatting.shown
+        formattingRow.frame = NSRect(x: 0, y: ComposerFieldMetrics.edge, width: width, height: ComposerLayout.formattingBarHeight)
+        let toolRow = bounds.height - ComposerFieldMetrics.edge - Self.toolRowHeight
+        let inset = ComposerLayout.textInset
+        let textFrame = NSRect(x: inset, y: textTop, width: max(width - 2 * inset, 0), height: max(toolRow - textTop, 0))
+        let fieldWidth = max(1, textFrame.width + 2 * ComposerNativeEditor.caretInset)
+        let document = TextScaling.roundedUpToHalf(composer.textView.lineBottoms(width: fieldWidth).last ?? 0)
+        composer.textView.placeViewport(in: scroll, textFrame: textFrame, documentHeight: document)
+        placeholder.place(over: textFrame, lineHeight: composer.textView.typography.lineHeight(of: nil))
+        let cell = ComposerLayout.cell
+        var x = ComposerToolbarMetrics.leading
+        for button in [formattingButton, emojiButton, mentionButton] {
+            button.frame = NSRect(x: x, y: toolRow + Self.toolTop, width: cell, height: cell)
+            x += cell + ComposerLayout.cellGap
+        }
+    }
+
+    /// Redraws the edge, the bar, Aa and the placeholder for the focus, the selection and the text.
+    package func refresh() {
+        let text = composer.textView
+        placeholder.show(isEmpty: text.string.isEmpty, startsWithBlock: false, isReplaced: false)
+        formattingButton.isUnderlined = formatting.shown
+        formattingButton.toolTip = formatting.shown ? L10n.composerHideFormatting() : L10n.composerShowFormatting()
+        formattingButton.setVoiceOverLabel(formattingButton.toolTip)
+        if formatting.shown {
+            formattingRow.show(active: text.formatsCoveringSelection(), focused: focused, paragraph: text.paragraphStyleCoveringSelection())
+        }
+        needsLayout = true
+        needsDisplay = true
     }
 
     /// Slack's fill and edge, the edge in `link` while the comment has the keyboard.
@@ -888,48 +989,68 @@ package final class ForwardCommentBox: NSView {
         FabricColor.color(.threadsField).setFill()
         shape.fill()
         FabricColor.color(focused ? .link : .dialogFieldEdge).setStroke()
-        shape.lineWidth = 1
+        shape.lineWidth = ComposerFieldMetrics.edge
         shape.stroke()
+    }
+
+    /// A formatting cell does what its Format menu item does.
+    @objc private func formatCell(_ sender: NSButton) {
+        guard formattingRow.formats.indices.contains(sender.tag) else { return }
+        composer.window?.makeFirstResponder(composer.textView)
+        composer.textView.applyFormat(formattingRow.formats[sender.tag], sender: sender)
+        refresh()
+    }
+
+    /// A Paragraph menu item gives the selected paragraphs its style.
+    @objc private func paragraphStyleChosen(_ sender: NSMenuItem) {
+        guard let style = ComposerParagraphStyle(rawValue: sender.tag) else { return }
+        composer.window?.makeFirstResponder(composer.textView)
+        composer.textView.setParagraphStyle(style)
+        refresh()
+    }
+
+    /// Aa shows or hides the bar in every box.
+    @objc private func toggleFormatting(_ sender: Any?) {
+        formatting.shown.toggle()
+    }
+
+    /// Emoji opens the picker from its cell, inserting at the caret.
+    @objc private func openEmoji(_ sender: Any?) {
+        composer.openEmojiPicker(from: emojiButton, preferences: formatting)
+    }
+
+    /// Mention starts an `@` at the caret, which opens the `@` panel.
+    @objc private func insertMention(_ sender: Any?) {
+        composer.insertMentionTrigger()
     }
 }
 
-/// The comment's text, with Slack's placeholder while empty.
+/// What the comment's composer asks of the modal: Escape and Tab go to the modal, and nothing is sent from here.
 @MainActor
-package final class ForwardCommentTextView: NSTextView {
-    /// Hears the text take or give up the keyboard.
-    var onFocus: (Bool) -> Void = { _ in }
+final class ForwardCommentHost: ComposerHost {
+    /// Escape with nothing to cancel.
+    var onEscape: () -> Void = {}
+    /// Tab and Shift-Tab.
+    var onMove: (FocusDirection) -> Void = { _ in }
 
-    /// Takes the keyboard.
-    package override func becomeFirstResponder() -> Bool {
-        let accepted = super.becomeFirstResponder()
-        if accepted { onFocus(true) }
-        return accepted
-    }
-
-    /// Gives up the keyboard.
-    package override func resignFirstResponder() -> Bool {
-        let resigned = super.resignFirstResponder()
-        if resigned { onFocus(false) }
-        return resigned
-    }
-
-    /// Redraws the placeholder as the text empties or fills.
-    package override func didChangeText() {
-        super.didChangeText()
-        needsDisplay = true
-    }
-
-    /// The placeholder while empty.
-    package override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        guard string.isEmpty else { return }
-        let padding = unsafe textContainer?.lineFragmentPadding ?? 0
-        let origin = NSPoint(x: textContainerInset.width + padding, y: textContainerInset.height)
-        NSAttributedString(
-            string: L10n.forwardModalComment(),
-            attributes: [.font: font as Any, .foregroundColor: FabricColor.color(.directoryPlaceholder)]
-        ).draw(at: origin)
-    }
+    /// No own message to edit.
+    func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup { .none }
+    /// A room command has no room here.
+    func composer(_ composer: ComposerController, perform action: SlashAction) {}
+    /// Escape with nothing to cancel closes the modal.
+    func composerReturnFocus(_ composer: ComposerController) { onEscape() }
+    /// Tab moves along the modal's loop.
+    func composer(_ composer: ComposerController, moveFocus direction: FocusDirection) { onMove(direction) }
+    /// A comment takes no file.
+    func composer(_ composer: ComposerController, sendAsFile text: String) {}
+    /// A comment takes no chips.
+    func composerAttachmentsChanged(_ composer: ComposerController) {}
+    /// A comment sends no chips.
+    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {}
+    /// A comment never asks for a full account.
+    func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction) {}
+    /// A comment edits nothing.
+    func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {}
 }
 
 /// The message's card, as Slack's: an edged card with the sender's avatar, name and time, where it was sent, and the

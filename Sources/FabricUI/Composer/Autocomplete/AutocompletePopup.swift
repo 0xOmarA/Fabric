@@ -486,9 +486,8 @@ package final class SuggestionCell: NSView, PointerHoverable {
         }
     }
     /// The Return keycap Slack shows at the default row's trailing end.
-    private let keycap = NSTextField(labelWithString: L10n.composerSuggestionKeycap())
-    /// The keycap's plate.
-    private let keycapPlate = NSView()
+    private let keycap = EnterKeycapView(
+        title: L10n.composerSuggestionKeycap(), font: FabricFont.font(size: EnterKeycapView.standardSize, weight: .regular, design: .standard))
     /// Told when the row is clicked or pressed through Accessibility: the popup accepts its suggestion.
     package var onPress: () -> Void = {}
     /// Uses the same click-release contract as the transcript's actionable rows.
@@ -570,13 +569,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
             self?.onPress()
             return self != nil
         }
-        keycap.font = FabricFont.font(size: Self.keycapSize, weight: .regular, design: .standard)
-        keycap.alignment = .center
-        keycapPlate.wantsLayer = true
-        keycapPlate.layer?.cornerRadius = Self.keycapRadius
-        keycap.hideFromVoiceOver()
-        keycapPlate.addSubview(keycap)
-        addSubview(keycapPlate)
+        addSubview(keycap)
         refresh()
         hover.install(on: self)
     }
@@ -619,17 +612,6 @@ package final class SuggestionCell: NSView, PointerHoverable {
             return true
         }
     }
-
-    /// The keycap's text size, Slack's.
-    private static let keycapSize: CGFloat = 13
-    /// The keycap's corner radius.
-    private static let keycapRadius: CGFloat = 4
-    /// The keycap's height.
-    private static let keycapHeight: CGFloat = 20
-    /// Text to the keycap's sides.
-    private static let keycapPadding: CGFloat = 4
-    /// The keycap to the row's trailing edge.
-    private static let keycapTrailing: CGFloat = 16
 
     /// The popup's panel never becomes key, so the first click is the one that chooses.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
@@ -738,9 +720,8 @@ package final class SuggestionCell: NSView, PointerHoverable {
 
     /// The words in the row's state's colours.
     private func refresh() {
-        keycapPlate.isHidden = !(chosen && soft)
-        keycap.textColor = FabricColor.color(.composerText)
-        keycapPlate.layer?.backgroundColor = FabricColor.color(.suggestionKeycap).cgColor
+        keycap.isHidden = !(chosen && soft)
+        keycap.colours = (FabricColor.color(.suggestionKeycap), FabricColor.color(.composerText), nil)
         label.attributedStringValue = attributedTitle()
         detail.stringValue = suggestion.detail ?? ""
         detail.textColor = FabricColor.color(detailInk)
@@ -753,12 +734,9 @@ package final class SuggestionCell: NSView, PointerHoverable {
         super.layout()
         plate.frame = bounds
         content.frame = bounds
-        let size = keycap.intrinsicContentSize
-        let width = ceil(size.width) + 2 * Self.keycapPadding
-        keycapPlate.frame = CGRect(
-            x: bounds.width - Self.keycapTrailing - width, y: ((bounds.height - Self.keycapHeight) / 2).rounded(),
-            width: width, height: Self.keycapHeight)
-        keycap.frame = CGRect(x: 0, y: ((Self.keycapHeight - size.height) / 2).rounded(), width: width, height: ceil(size.height))
+        let width = keycap.width
+        keycap.frame = CGRect(
+            x: bounds.width - EnterKeycapView.trailing - width, y: ((bounds.height - keycap.height) / 2).rounded(), width: width, height: keycap.height)
     }
 }
 

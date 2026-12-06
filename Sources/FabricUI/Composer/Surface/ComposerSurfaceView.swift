@@ -1316,14 +1316,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Mention inserts "@" at the caret, with a space before it after a word character, which opens the `@` panel.
     @objc private func insertMention(_ sender: Any?) {
-        guard let view = composer?.textView else {
-            return
-        }
-        composer?.window?.makeFirstResponder(view)
-        let caret = view.selectedRange().location
-        let before = caret > 0 ? (view.string as NSString).substring(with: NSRange(location: caret - 1, length: 1)) : ""
-        let needsSpace = before.unicodeScalars.first.map { CharacterSet.alphanumerics.contains($0) } ?? false
-        view.insertText(needsSpace ? " @" : "@", replacementRange: view.selectedRange())
+        composer?.insertMentionTrigger()
     }
 
     /// The More menu names the Commands action and follows the editor's state.

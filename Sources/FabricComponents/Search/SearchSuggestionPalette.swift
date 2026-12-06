@@ -26,13 +26,19 @@ package struct SearchSuggestionPalette {
     package let heading: NSColor
     /// A key hint's keycap.
     package let keycap: NSColor
+    /// The quiet selection that shows the Enter keycap.
+    package let soft: NSColor
+    /// The Enter keycap's bottom edge.
+    package let keycapEdge: NSColor?
 
     /// Supplies the host theme's search roles.
     package init(
         body: NSColor, name: NSColor, meta: NSColor, link: NSColor, edge: NSColor, tile: NSColor, selection: NSColor, selectedInk: NSColor,
-        hint: NSColor? = nil, match: NSColor? = nil, heading: NSColor? = nil, keycap: NSColor? = nil
+        hint: NSColor? = nil, match: NSColor? = nil, heading: NSColor? = nil, keycap: NSColor? = nil, soft: NSColor? = nil, keycapEdge: NSColor? = nil
     ) {
         self.keycap = keycap ?? tile
+        self.soft = soft ?? selection
+        self.keycapEdge = keycapEdge
         self.heading = heading ?? meta
         self.hint = hint ?? meta
         self.match = match ?? body

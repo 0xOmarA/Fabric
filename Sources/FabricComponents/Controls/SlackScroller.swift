@@ -108,14 +108,14 @@ package final class SlackScroller: NSScroller {
 
     /// The pointer entered the pane: the thumb shows.
     override package func mouseEntered(with event: NSEvent) {
-        guard event.trackingArea === paneArea else { return super.mouseEntered(with: event) }
+        guard [.mouseEntered, .mouseExited].contains(event.type), event.trackingArea === paneArea else { return super.mouseEntered(with: event) }
         leaving += 1
         pointerInPane = true
     }
 
     /// The pointer left the pane: the thumb goes after a moment.
     override package func mouseExited(with event: NSEvent) {
-        guard event.trackingArea === paneArea else { return super.mouseExited(with: event) }
+        guard [.mouseEntered, .mouseExited].contains(event.type), event.trackingArea === paneArea else { return super.mouseExited(with: event) }
         leaving += 1
         let mark = leaving
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.hideDelay) { [weak self] in
