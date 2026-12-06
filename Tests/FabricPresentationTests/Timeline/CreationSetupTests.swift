@@ -6,19 +6,19 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// A new room's setup folds into its creation row, as Slack shows a new channel by one row and a DM by none: the
-/// creator's own join and the settings, name and encryption the creator sends right after `m.room.create` show nothing
-/// of their own; an invitation ends the setup of a room, and every change after it shows as itself. A direct
-/// conversation's creation and opening memberships show nothing.
+/// A new room opens on its intro alone, as Slack's channels and DMs do: the creation shows no row, and the creator's own
+/// join and the settings, name and encryption the creator sends right after `m.room.create` show nothing of their own;
+/// someone else's change ends the setup, and every change after it shows as itself. A direct conversation's opening
+/// memberships show nothing.
 @MainActor
 @Suite(.scratchDirectory)
 struct CreationSetupTests {
     /// The room.
     static let room = try! RoomId("!setup:example.org")
 
-    /// The creator's join, join rules, history visibility, encryption and name fold into the creation row; the invitation
+    /// The creation, the creator's join, join rules, history visibility, encryption and name show no row; the invitation
     /// that follows, the first message and a later name change by the creator each show.
-    @Test func creatorsSetupFoldsIntoTheCreationRow() async throws {
+    @Test func creatorsSetupShowsNoRow() async throws {
         // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Setup", members: [PresentationStore.alice])
@@ -40,7 +40,7 @@ struct CreationSetupTests {
         await store.release()
 
         // Assert
-        #expect(shown.contains("$create"))
+        #expect(!shown.contains("$create"))
         for folded in ["$join", "$rules", "$history", "$encryption", "$name"] {
             #expect(!shown.contains(folded), "\(folded) shows")
         }
@@ -67,14 +67,14 @@ struct CreationSetupTests {
         await store.release()
 
         // Assert
-        #expect(shown.contains("$create"))
+        #expect(!shown.contains("$create"))
         #expect(shown.contains("$bobName"))
         #expect(shown.contains("$rules"))
     }
 
     /// A direct conversation opens on the intro alone, as Slack's DMs do: its creation row, the creator's setup, the
     /// invitation, the other person's join and the names both take show nothing; the first message shows, and so does a
-    /// membership change after it. The same rows in a room that is not direct show the creation and fold the invitation and joins into one run.
+    /// membership change after it. The same rows in a room that is not direct fold the invitation and joins into one run, with no creation row.
     @Test func directConversationOpensOnTheIntroAlone() async throws {
         // Arrange
         let opening = [
@@ -104,7 +104,7 @@ struct CreationSetupTests {
         // Assert
         #expect(Self.events(of: directShown) == ["$hello", "$aliceName"])
         #expect(!directShown.contains { if case .collapsedRun = $0.content { true } else { false } })
-        #expect(Self.events(of: plainShown) == ["$create", "$hello", "$aliceName"])
+        #expect(Self.events(of: plainShown) == ["$hello", "$aliceName"])
         #expect(plainShown.contains { if case .collapsedRun = $0.content { true } else { false } })
     }
 
@@ -144,7 +144,7 @@ struct CreationSetupTests {
 
     /// A room set up as `createRoom` with invitations does it (the 2026 gallery's new channel, the design corpus's Design
     /// Review): the creator's invitations show, but the name, topic and profile the creator sets after them still fold
-    /// into the creation row, and the joins that answer the invitations fold with them into one run that names the
+    /// into the opening, and the joins that answer the invitations fold with them into one run that names the
     /// people who joined, never the creator.
     @Test func creatorsInvitationsKeepTheSetupGoing() async throws {
         // Arrange
@@ -169,7 +169,7 @@ struct CreationSetupTests {
 
         // Assert
         let runs = rows.compactMap { row -> CollapsedRun? in if case .collapsedRun(let run) = row.content { run } else { nil } }
-        #expect(Self.events(of: rows) == ["$create", "$hello"])
+        #expect(Self.events(of: rows) == ["$hello"])
         #expect(runs.count == 1)
         let joined = runs.first?.changes.filter { $0.kind == .joined }.map(\.subject.rawValue) ?? []
         #expect(joined == ["@bob:example.org", "@me:example.org"])
@@ -177,7 +177,7 @@ struct CreationSetupTests {
     }
 
     /// Whether a room is direct is read with every page and the timeline reads again when it changes, so `m.direct`
-    /// listing the room after its window showed hides its creation row and opening, with no new row in the room.
+    /// listing the room after its window showed hides its opening memberships, with no new row in the room.
     @Test func directnessArrivingLaterHidesTheOpening() async throws {
         // Arrange
         let store = try await PresentationStore.make()
@@ -199,7 +199,7 @@ struct CreationSetupTests {
         await store.release()
 
         // Assert
-        #expect(before.contains("$create"))
+        #expect(!before.contains("$create"), "\(before)")
         #expect(after == ["$hello"])
     }
 

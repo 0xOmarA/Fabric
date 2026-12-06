@@ -140,10 +140,10 @@ nonisolated package enum TimelineRowMetrics {
         }
     }
 
-    /// A file or audio card (DESIGN C42, `fileCard`): 360 x 60 pt.
-    package static let fileCardWidth: CGFloat = 360
+    /// A file or audio card (DESIGN C42, `fileCard`), Slack's file card's width.
+    package static let fileCardWidth: CGFloat = 328
     /// The file card's height.
-    package static let fileCardHeight: CGFloat = 60
+    package static let fileCardHeight: CGFloat = 67
 
     /// The height of the file name line over media with the space above it; a sticker has none (DESIGN C42).
     package static func fileNameLine(of item: TimelineItem) -> CGFloat {
@@ -253,7 +253,9 @@ nonisolated package enum TimelineRowMetrics {
             guard case .outgoing(let echo) = item.content, let media = echo.media else {
                 return eventHeight(of: item, body: CGFloat(textHeight), blocks: blocks, scale: scale)
             }
-            let text: CGFloat = media == .file ? 0 : CGFloat(textHeight)
+            // Files on their way take a caption line in the stored picture's name slot, and no text.
+            let caption = SendingState.filesCaption(of: echo) != nil
+            let text: CGFloat = caption ? fileNameAbove + fileNameHeight : media == .file ? 0 : CGFloat(textHeight)
             return eventHeight(of: item, body: text + mediaAbove + echoMediaSize(of: media, textWidth: textWidth).height, blocks: blocks, scale: scale)
         case .notice:
             let history = historyKeys.map { TranscriptNoticeLayout.historyGap + TimelineRowLines.historyLayout($0, width: textWidth).height } ?? 0

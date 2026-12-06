@@ -1049,7 +1049,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .suggestionMatchSelectedText: ColourDefinition(.hex(0x1E4D87), .hex(0x1E4D87), .hex(0x0B3A70), .hex(0x0B3A70))
         case .composerBody: ColourDefinition(.white(0), .hex(0x212428), .white(0), .hex(0x1A1D21, alpha: 0.6))
         case .uploadPill: ColourDefinition(.hex(0x2E639E), .hex(0x2E639E), .hex(0x1E4D80), .hex(0x1E4D80))
-        case .fileTilePDF: ColourDefinition(.hex(0xE12861), .hex(0xE12861), .hex(0xB8134A), .hex(0xB8134A))
+        case .fileTilePDF: ColourDefinition(.hex(0xE01E5A), .hex(0xE01E5A), .hex(0xB8134A), .hex(0xB8134A))
         case .fileTileGeneric: ColourDefinition(.hex(0x4A99CC), .hex(0x4A99CC), .hex(0x2B76A8), .hex(0x2B76A8))
         case .fileTileAudio: ColourDefinition(.hex(0x1264A3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x0B4F84))
         case .menuCardFill: ColourDefinition(.hex(0xFFFFFF), .hex(0x212327), .hex(0xFFFFFF), .hex(0x212327))

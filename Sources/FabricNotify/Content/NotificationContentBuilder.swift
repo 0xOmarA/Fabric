@@ -228,6 +228,38 @@ package struct NotificationContentBuilder: Sendable {
         return MentionExtractor.mentions(in: RichContent.document(for: message)).users
     }
 
+    /// The rooms an event's effective content links as pills, by room ID, in order.
+    package static func mentionedRooms(type: String, content: JSONView?) -> [RoomId] {
+        guard type == "m.room.message", let content, let message = try? RoomMessageContent(json: content) else {
+            return []
+        }
+        var rooms: [RoomId] = []
+        func visit(_ inlines: [RichInline]) {
+            for inline in inlines {
+                switch inline {
+                case .mention(.room(.id(let room), _), _, _) where !rooms.contains(room): rooms.append(room)
+                case .styled(_, let children), .link(_, let children), .colored(_, let children), .spoiler(_, let children): visit(children)
+                default: continue
+                }
+            }
+        }
+        func visit(_ blocks: [RichBlock]) {
+            for block in blocks {
+                switch block {
+                case .paragraph(let inlines), .heading(_, let inlines): visit(inlines)
+                case .quote(let inner): visit(inner)
+                case .list(_, let items): items.forEach { visit($0) }
+                case .details(let summary, let body):
+                    visit(summary)
+                    visit(body)
+                case .codeBlock, .table, .rule, .maths: continue
+                }
+            }
+        }
+        visit(RichContent.document(for: message).blocks)
+        return rooms
+    }
+
     /// The preview of an event's effective content (PN 1.7.10 `MessagePreview`), its pills named by `names`.
     /// A poll's question and other event bodies are limited to one line of at most
     /// `PlainProjection.notificationLimit` clusters.
@@ -360,12 +392,15 @@ package enum ReplyOffer: Sendable, Equatable {
 struct MentionedNames: MentionNameLookup {
     /// The names, by user ID text.
     let people: [String: UserText]
+    /// The rooms' pills' words ("#design"), by room ID text.
+    var rooms: [String: UserText] = [:]
 
-    /// The name of a person the table holds; anything else is unknown.
+    /// The name of a person or room the tables hold; anything else is unknown.
     func name(for target: MentionTarget) -> MentionName {
-        guard case .user(let user) = target, let name = people[user.rawValue] else {
-            return .unknown
+        switch target {
+        case .user(let user): people[user.rawValue].map(MentionName.known) ?? .unknown
+        case .room(.id(let room), _): rooms[room.rawValue].map(MentionName.known) ?? .unknown
+        case .room, .event, .roomNotification: .unknown
         }
-        return .known(name)
     }
 }

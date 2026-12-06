@@ -78,6 +78,8 @@ package final class SearchResultsPageController: NSViewController {
     private var announcedRequest: SearchPageRequest?
     /// The handlers of the cards' rows, held here: a row holds its handler weakly.
     private var rowHandlers: [EventId: SearchPageRowHandler] = [:]
+    /// The folded cards' joined texts, by the layout key of their messages.
+    private var joinedTexts: [LayoutKey: PreparedText] = [:]
     /// Whether the cards' text is being measured and prepared.
     private var textLayoutRunning = false
     /// The cards' width laid out last.
@@ -914,14 +916,17 @@ package final class SearchResultsPageController: NSViewController {
             guard !card.whole else {
                 return full
             }
+            // Folded, the message's lines run on as one paragraph joined by " … ", as Slack's results do.
+            let joined = joinedText(of: item, width: layoutWidth, words: words) ?? full
             // Folded around a match below the first lines, the excerpt starts at its first shown line with "…" in
             // front, as Slack's results do (LEAD-1).
-            if let first = Self.foldStart(full, marks: words),
-                let excerpt = layout.excerpt(of: item, width: layoutWidth, highlighting: words, from: full.lines[first].range.utf16Range.lowerBound)
+            if let first = Self.foldStart(joined, marks: words),
+                let excerpt = layout.excerpt(
+                    of: item, width: layoutWidth, highlighting: words, from: joined.lines[first].range.utf16Range.lowerBound, reshape: SearchFragments.joined)
             {
                 return excerpt.limited(toLines: SearchPageMetrics.bodyLines)
             }
-            return Self.folded(full, marks: words)
+            return Self.folded(joined, marks: words)
         }
         let textHeight = shown?.size.height ?? measured ?? 0
         let cut = (full?.size.height ?? 0) > textHeight + 0.5
@@ -936,6 +941,22 @@ package final class SearchResultsPageController: NSViewController {
         card.showRow(configuration, height: rowHeight, cut: cut, marks: words)
         card.showPills(for: model.items[event].flatMap { TimelineRowHeader.header(of: $0.content) })
         return card.height
+    }
+
+    /// `item`'s text with its fragments joined (`SearchFragments`), typeset once for each of its layout keys.
+    private func joinedText(of item: TimelineItem, width: LayoutWidth, words: [String]) -> PreparedText? {
+        guard let layout = messageRows?.textLayout, let key = layout.textRow(for: item, width: width, highlighting: words)?.key else {
+            return nil
+        }
+        if let text = joinedTexts[key] {
+            return text
+        }
+        let text = layout.excerpt(of: item, width: width, highlighting: words, from: nil, reshape: SearchFragments.joined)
+        if joinedTexts.count > 400 {
+            joinedTexts.removeAll()
+        }
+        joinedTexts[key] = text
+        return text
     }
 
     /// What a folded card shows of `full`: its first lines, or, when the first of `marks` lies below them, the lines

@@ -107,6 +107,20 @@ nonisolated package enum SendingState: Equatable {
         }
     }
 
+    /// The caption over a message's files while they are on their way, as Slack writes "Sending..." over its attachments:
+    /// from the moment the files are queued until the stored message takes the row, nil once a send fails, is held, or
+    /// for a message without files.
+    package static func filesCaption(of echo: OutgoingEchoItem) -> String? {
+        guard echo.media != nil, echo.heldAct == nil else { return nil }
+        switch echo.phase {
+        case .queued, .waiting, .uploading, .sending, .sent:
+            if case .failure = SendingState(echo) { return nil }
+            return L10n.timelineSending()
+        case .blocked, .failed, .withdrawn:
+            return nil
+        }
+    }
+
     /// The share handed to the connection so far.
     static func uploadShare(done: Int64, total: Int64) -> Double {
         total > 0 ? min(max(Double(done) / Double(total), 0), 1) : 0

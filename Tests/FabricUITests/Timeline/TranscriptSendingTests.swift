@@ -258,8 +258,8 @@ struct TranscriptSendingTests {
 
     /// A photo uploading shows its share on the photo, not in a line under it: the 3 pt `accent` bar
     /// runs along the bottom of the photo's frame (fitted to 360 x 270 pt from its declared 1600 x 1200), as wide as 40
-    /// percent of the frame inside its corners; the row is as tall as the placed photo's will be, and the bar goes once
-    /// the upload ends. A file names its upload state beneath its name without adding a separate row.
+    /// percent of the frame inside its corners, under "Sending…" in the name's slot (`FilesCaptionTests`), with no text
+    /// of its own; the bar goes once the upload ends. A file names its upload state beneath its name.
     @Test func uploadBarSitsOnTheMediaFrameOfAnyUploadingEcho() throws {
         // Arrange
         let size = DeclaredSize.valid(try PixelSize(width: 1600, height: 1200))
@@ -279,7 +279,8 @@ struct TranscriptSendingTests {
 
         // Assert
         #expect(frame.size == CGSize(width: 360, height: 270))
-        #expect(height == TimelineRowMetrics.height(of: plain, textHeight: 18, textWidth: 600) + TimelineRowMetrics.mediaAbove + 270)
+        let caption = TimelineRowMetrics.fileNameAbove + TimelineRowMetrics.fileNameHeight
+        #expect(height == TimelineRowMetrics.height(of: plain, textHeight: 18, textWidth: 600) - 18 + caption + TimelineRowMetrics.mediaAbove + 270)
         #expect(bar.height == 3 && bar.maxY == frame.maxY && bar.minX == frame.minX + 8)
         #expect(abs(bar.width - (frame.width - 16) * 0.4) < 0.01)
         let uploadCaption = L10n.timelineUploadingProgress(percent: 0.4.formatted(.percent.precision(.fractionLength(0))))
@@ -291,7 +292,7 @@ struct TranscriptSendingTests {
         #expect(card.marks.first { Self.fill($0) == .accent && $0.frame.height == 3 }?.frame.maxY == fileHeight - TimelineRowMetrics.runBottom)
         let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard)
         #expect(layout.textRow(for: file, width: try LayoutWidth(points: 600)) == nil)
-        #expect(layout.textRow(for: uploading, width: try LayoutWidth(points: 600)) != nil)
+        #expect(layout.textRow(for: uploading, width: try LayoutWidth(points: 600)) == nil)
     }
 
     /// A file card's tile takes its file type's colour as Slack's does, never the system accent (which follows the
@@ -305,7 +306,7 @@ struct TranscriptSendingTests {
         // Act
         let card = TimelineRowLines.drawing(
             for: file, width: 900, height: TimelineRowMetrics.height(of: file, textHeight: 18, textWidth: 600), context: Self.context(), reveal: .resting)
-        let tiles = card.marks.filter { $0.frame.size == CGSize(width: 40, height: 40) }.compactMap(Self.fill)
+        let tiles = card.marks.filter { $0.frame.size == CGSize(width: 36, height: 36) }.compactMap(Self.fill)
         let view = Self.rowView(showing: failed, handler: SendingRowHandler())
         let fixColours = [view.inlineFixButton, view.inlineDeleteButton].map { button in
             button.flatMap { (try? AttributedString($0.attributedTitle, including: \.appKit))?.runs.first?.appKit.foregroundColor }

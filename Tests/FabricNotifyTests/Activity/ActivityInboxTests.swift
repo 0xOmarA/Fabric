@@ -309,8 +309,55 @@ struct ActivityInboxTests {
         await owner.release()
     }
 
+    /// An Activity row's pills read the people's names in the conversation, as a notification's do; a person this Mac
+    /// holds nothing of reads as their user ID.
+    @Test func pillsReadThePeoplesNamesInTheConversation() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await owner.createRoom(Self.release, members: [Self.ben, Self.ava])
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            let room = try txn.intern(Self.release)
+            try txn.execute(MemberNameWrite.named, Parameters(room, try txn.intern(Self.ben), "Ben Okafor"), effect: .changes([.membership: [.room(Self.release)]]))
+        }
+        let zed = "@zed:example.org"
+        let html = #"<a href="https://matrix.to/#/\#(Self.ben.rawValue)">Ben</a> and <a href="https://matrix.to/#/\#(zed)">Zed</a>, please look"#
+        let message = TestEvent.event(
+            "$pills", from: Self.ava, type: "m.room.message",
+            content: [
+                "msgtype": "m.text", "body": "Ben and Zed, please look", "format": "org.matrix.custom.html", "formatted_body": .string(html),
+                "m.mentions": ["user_ids": [.string(LedgerFixture.me.rawValue)]],
+            ])
+        try await owner.sync(Self.release, [message], origin: LedgerOrigins.live())
+
+        // Act
+        let page = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        let preview = page.groups.first { $0.members == ["$pills"] }?.preview.message
+
+        // Assert
+        let text: String? = if case .text(let words) = preview { words.revealForDisplay() } else { nil }
+        #expect(text == "Ben Okafor and @zed:example.org, please look")
+        await owner.release()
+    }
+
     private func inbox(_ owner: LedgerFixture) -> ActivityInbox {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
         return ActivityInbox(account: LedgerFixture.account, user: LedgerFixture.me, plaintext: owner.plaintext, vocabulary: words)
     }
+}
+
+/// Gives a member the name the room's rows show for them.
+private enum MemberNameWrite: StoreStatement {
+    /// The row.
+    case named
+
+    /// Room, user, name.
+    typealias Bindings = Parameters<RoomNid, UserNid, String>
+
+    /// The SQL.
+    var sql: StaticString {
+        "INSERT OR REPLACE INTO member_display (room_nid, user_nid, name) VALUES (?1, ?2, ?3)"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }

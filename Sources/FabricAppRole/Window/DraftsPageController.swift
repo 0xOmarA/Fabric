@@ -2,7 +2,7 @@ package import AppKit
 package import FabricComponents
 package import FabricCore
 package import FabricPresentation
-internal import FabricRichText
+package import FabricRichText
 internal import FabricRuntime
 package import FabricStore
 internal import FabricStrings
@@ -51,12 +51,15 @@ package final class DraftsPageController: NSViewController {
         let today: () -> TranscriptToday
         /// The window's tasks.
         let tasks: ModelTasks
+        /// The names the sent messages' pills read.
+        let names: any MentionNameLookup
 
         /// Sources from their parts.
         package init(
             account: AccountKey, own: UserId, drafts: DraftKeeper, sent: SentMessagesModel, reader: any SnapshotReading, people: any RoomAvatarImages,
-            formatter: TimeFormatter, today: @escaping () -> TranscriptToday, tasks: ModelTasks
+            formatter: TimeFormatter, today: @escaping () -> TranscriptToday, tasks: ModelTasks, names: any MentionNameLookup = NoMentionNames()
         ) {
+            self.names = names
             self.account = account
             self.own = own
             self.drafts = drafts
@@ -330,10 +333,13 @@ package final class DraftsPageController: NSViewController {
                 rows.append(.day(DayDividerLabel.text(of: separator, today: today, locale: sources.formatter.locale)))
             }
             for (index, message) in day.messages.enumerated() {
-                rows.append(.card(DraftsPageCard(
+                let styled = styledText(of: message)
+                var card = DraftsPageCard(
                     id: message.id.rawValue, destination: message.destination, name: name(of: message.destination), inThread: message.root != nil,
-                    text: text(of: message),
-                    time: message.timeText, place: .of(index, in: day.messages.count), target: .sent(message))))
+                    text: styled?.string ?? text(of: message),
+                    time: message.timeText, place: .of(index, in: day.messages.count), target: .sent(message))
+                card.styled = styled
+                rows.append(.card(card))
             }
         }
         return rows
@@ -349,6 +355,16 @@ package final class DraftsPageController: NSViewController {
         }
         let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: sources.formatter.locale, remedies: .unknown)
         return Self.oneLine(TimelineText.summary(of: content, context: context))
+    }
+
+    /// A sent message's first line with its inline styles, as Slack's Sent tab draws it; nil for a row that is not a
+    /// message's words.
+    private func styledText(of message: SentMessage) -> NSAttributedString? {
+        guard case .shown(.message(let item)) = message.event else {
+            return nil
+        }
+        let font = FabricFont.font(size: 15, weight: .regular, design: .standard)
+        return SentPreviewLine.text(of: item.document, names: sources.names, font: font, colour: FabricColor.color(.listCardDetail))
     }
 
     /// The conversation's name as its row says it.
@@ -504,6 +520,8 @@ package struct DraftsPageCard: Equatable {
     package let place: Place
     /// What a click opens.
     package let target: Target
+    /// The words with their inline styles, where the row draws them so (a sent message's, `SentPreviewLine`).
+    package var styled: NSAttributedString? = nil
 }
 
 /// Which drafts the Drafts tab's Edit has chosen, as Slack's Edit: Edit starts choosing, a card or its checkbox chooses
@@ -1157,7 +1175,11 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         let destination = card.destination
         threadIn.isHidden = !card.inThread
         name.stringValue = card.name
-        words.stringValue = card.text
+        if let styled = card.styled {
+            words.attributedStringValue = styled
+        } else {
+            words.stringValue = card.text
+        }
         time.stringValue = card.time
         let glyph = Self.glyph(of: destination.mark)
         nameGlyph.image = glyph

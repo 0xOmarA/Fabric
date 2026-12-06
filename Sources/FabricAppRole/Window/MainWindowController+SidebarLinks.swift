@@ -101,7 +101,7 @@ extension MainWindowController {
         let today = ClockTranscriptDay(clock: parts.echoClock)
         let sources = DraftsPageController.Sources(
             account: account, own: surface.account.userId, drafts: keeper, sent: sent, reader: surface.readers, people: peoplePhotos, formatter: formatter,
-            today: { today.today() }, tasks: tasks)
+            today: { today.today() }, tasks: tasks, names: mentionNames)
         let actions = DraftsPageController.Actions(
             openDraft: { [weak self] key in self?.openDraftFromPage(key) },
             openSent: { [weak self] message in self?.openSentFromPage(message) },

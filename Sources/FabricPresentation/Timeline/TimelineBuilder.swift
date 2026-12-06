@@ -15,15 +15,15 @@ internal import FabricSync
 /// read marker follows the last item at or before the read position, and only when someone else's message comes after
 /// it.
 ///
-/// The creator's setup of a new room folds into its creation row, as Slack shows a new channel by one row (the 2026
-/// gallery's "joined #social."): the settings, name, topic, picture, encryption and the creator's own join and profile
-/// that the creator sends right after `m.room.create`, before anyone else does anything, show nothing of their own; the
-/// intro above states the name, the topic and the encryption once. The creator's invitations show (folded with the
-/// joins that answer them) without ending the setup, so a name or topic the creator sets after inviting folds too, and
-/// the creator's own join never counts among the joins. A direct conversation opens on the intro alone, as Slack's DMs
-/// do (`owner/01`, `owner/02`): its creation row shows nothing either, nor do the invitations, joins and profile changes
-/// of its opening; a departure (the other person leaving or declining, an invitation withdrawn) ends the opening and
-/// shows, so a conversation nobody else is in says why. A later change shows as itself.
+/// A new room opens on its intro alone, as Slack's channels and DMs do ("You created this channel today.", `owner/01`,
+/// `owner/02`): the creation shows no row, and the settings, name, topic, picture, encryption and the creator's own join
+/// and profile that the creator sends right after `m.room.create`, before anyone else does anything, show nothing of
+/// their own; the intro states who created the room, the name, the topic and the encryption once. The creator's
+/// invitations show (folded with the joins that answer them) without ending the setup, so a name or topic the creator
+/// sets after inviting folds too, and the creator's own join never counts among the joins. A direct conversation's
+/// invitations, joins and profile changes of its opening show nothing either; a departure (the other person leaving or
+/// declining, an invitation withdrawn) ends the opening and shows, so a conversation nobody else is in says why. A
+/// later change shows as itself.
 nonisolated struct TimelineBuilder {
     /// The event classifier.
     let classifier: EventClassifier
@@ -56,9 +56,7 @@ nonisolated struct TimelineBuilder {
             }
             if case .visible(.stateChange(let change), _) = entry.kind, change.change == .created {
                 setup = .folding(creator: change.header.sender, directness: page.directness)
-                if page.directness == .direct {
-                    continue
-                }
+                continue
             }
             // After the setup: a line folded into a new room's setup stays folded whatever is chosen (3.8.8.1, rule 2).
             if hides(entry.kind) {

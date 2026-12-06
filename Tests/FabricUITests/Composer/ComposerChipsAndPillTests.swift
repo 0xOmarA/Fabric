@@ -38,7 +38,7 @@ struct ComposerChipsAndPillTests {
         #expect(chips[0].name.font?.pointSize == 15 && chips[0].name.font?.fontDescriptor.symbolicTraits.contains(.bold) == true)
         #expect(chips[0].detail.font?.pointSize == 13)
         #expect(chips[0].accessibilityLabel() == "spec-review.pdf, PDF, 2.4 MB")
-        #expect(FabricColor.resolved(.fileTilePDF, in: .light).hex == 0xE12861 && FabricColor.resolved(.fileTileGeneric, in: .light).hex == 0x4A99CC)
+        #expect(FabricColor.resolved(.fileTilePDF, in: .light).hex == 0xE01E5A && FabricColor.resolved(.fileTileGeneric, in: .light).hex == 0x4A99CC)
     }
 
     /// A known ceiling refuses the same draft through Send and Return while the chip explains the refusal; the chip names

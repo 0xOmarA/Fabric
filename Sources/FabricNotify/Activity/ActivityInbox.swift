@@ -411,7 +411,7 @@ package struct ActivityInbox: Sendable {
     private func message(
         _ target: ActivityTarget, builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> MessagePreview {
-        guard case .message(_, let event, _) = target,
+        guard case .message(let room, let event, _) = target,
             case .interned(let reference) = try snapshot.lookup(event),
             let original = try snapshot.query(StoredEventQuery.byNid, reference.nid).first
         else { return .hidden }
@@ -440,7 +440,25 @@ package struct ActivityInbox: Sendable {
             type = raw.type
             content = raw.envelope?.root["content"]
         }
-        return builder.preview(type: type, content: edited ? content?["m.new_content"] : content)
+        let shown = edited ? content?["m.new_content"] : content
+        // The pills read the names the conversation's rows give their people, as a notification's do; a person this Mac
+        // holds nothing of reads as their user ID.
+        var mentioned: [String: UserText] = [:]
+        for person in NotificationContentBuilder.mentionedPeople(type: type, content: shown).prefix(16) {
+            if case .named(let name) = try RoomSummaryRead.memberName(of: person, in: room, snapshot: snapshot), name != UserText(person.rawValue) {
+                mentioned[person.rawValue] = name
+            }
+        }
+        // A room's pill reads its name after "#", as the transcript's does.
+        var rooms: [String: UserText] = [:]
+        for linked in NotificationContentBuilder.mentionedRooms(type: type, content: shown).prefix(16) {
+            switch try RoomSummaryRead.storedDisplayName(of: linked, in: snapshot) {
+            case .named(let name)?: rooms[linked.rawValue] = UserText("#" + name.revealForDisplay())
+            case .alias(let alias)?: rooms[linked.rawValue] = UserText(alias.rawValue)
+            default: continue
+            }
+        }
+        return builder.preview(type: type, content: shown, names: MentionedNames(people: mentioned, rooms: rooms))
     }
 }
 

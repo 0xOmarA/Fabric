@@ -1,0 +1,70 @@
+import AppKit
+@testable import FabricAppRole
+import FabricCore
+import FabricRichText
+import FabricUI
+import Testing
+
+/// A Sent row's text as Slack's Sent tab writes it (`surfaces/sent-1.png`): the first line, "…" when the message goes on,
+/// inline styles kept, block structure dropped, pills as "@name" and "#room", links as their words.
+@MainActor
+struct SentPreviewLineTests {
+    /// The row's font.
+    static let font = NSFont.systemFont(ofSize: 15)
+
+    /// Names Alice and the design room.
+    struct Names: MentionNameLookup {
+        func name(for target: MentionTarget) -> MentionName {
+            switch target {
+            case .user(let user) where user.rawValue == "@alice:example.org": .known(UserText("Alice"))
+            case .room: .known(UserText("design"))
+            default: .unknown
+            }
+        }
+    }
+
+    /// The line of `html`.
+    static func line(_ html: String) -> NSAttributedString {
+        SentPreviewLine.text(of: RichContent.document(html: html), names: Names(), font: font, colour: .gray)
+    }
+
+    /// Each kind of message gives its first line: a paragraph followed by a list, a list's first item without its
+    /// marker, a quote's first line, a code block's first line, a lone line with no "…", and a line broken by `<br>`.
+    @Test func eachMessageGivesItsFirstLine() {
+        // Arrange
+        let messages = [
+            "<p><strong>Lists</strong> with nesting</p><ul><li>one</li></ul>",
+            "<ul><li>first item</li><li>second</li></ul>",
+            "<blockquote><p>Quoted line</p></blockquote><p>after</p>",
+            "<pre><code>let a = 1\nlet b = 2</code></pre>",
+            "Just this",
+            "Top line<br>second line",
+        ]
+
+        // Act
+        let lines = messages.map { Self.line($0).string }
+
+        // Assert
+        #expect(lines == ["Lists with nesting…", "first item…", "Quoted line…", "let a = 1…", "Just this", "Top line…"])
+    }
+
+    /// Bold words stay bold and inline code takes the chip's colours; pills read as the transcript's, a link as its
+    /// words, and a person this Mac does not know as their user ID.
+    @Test func inlineStylesStayAndPillsReadAsTheTranscripts() throws {
+        // Arrange
+        let html = #"<strong>Release</strong> <code>v1</code> for <a href="https://matrix.to/#/@alice:example.org">Al</a>, "#
+            + #"<a href="https://matrix.to/#/@zed:example.org">Z</a> in <a href="https://matrix.to/#/#design:example.org">d</a>: "#
+            + #"<a href="https://example.com">the notes</a>"#
+
+        // Act
+        let line = Self.line(html)
+        let bold = try #require(unsafe line.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+        let code = line.string.range(of: "v1").map { NSRange($0, in: line.string) }
+        let codeColour = code.flatMap { unsafe line.attribute(.foregroundColor, at: $0.location, effectiveRange: nil) as? NSColor }
+
+        // Assert
+        #expect(line.string == "Release v1 for @Alice, @zed:example.org in #design: the notes")
+        #expect(bold.fontDescriptor.symbolicTraits.contains(.bold))
+        #expect(codeColour == FabricColor.color(.inlineCodeText))
+    }
+}

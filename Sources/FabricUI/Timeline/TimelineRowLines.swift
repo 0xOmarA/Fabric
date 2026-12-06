@@ -197,6 +197,13 @@ nonisolated package enum TimelineRowLines {
                 return drawing
             }
             let state = SendingState(echo)
+            if let caption = SendingState.filesCaption(of: echo) {
+                let top = TimelineRowMetrics.contentTop(of: item, scale: scale) + TimelineRowMetrics.fileNameAbove
+                drawing.lines.append(
+                    RowLine(
+                        text: caption, frame: NSRect(x: TimelineRowMetrics.textLeading, y: top, width: textWidth, height: TimelineRowMetrics.fileNameHeight),
+                        style: .fileName))
+            }
             if let media = echo.media {
                 let failed: Bool = if case .failure = state { true } else { false }
                 echoMedia(media, of: item, name: echo.body?.revealForDisplay() ?? "", phase: echo.phase, failed: failed,
@@ -652,23 +659,21 @@ nonisolated package enum TimelineRowLines {
         }
     }
 
-    /// A file or audio clip's card (DESIGN C42, `rich-content/050`): a 360 x 60 pt card with a hairline edge, a 40 pt
-    /// tile in the file type's colour holding the kind's symbol (`fileTile`), the file's name in bold and its kind under
-    /// it.
+    /// A file or audio clip's card (DESIGN C42, Slack's `surfaces/pdf-message-tile.png`): a card with the outline Slack
+    /// edges its file cards with, a tile in the file type's colour (`appendFileTile`), the file's name in bold and its
+    /// kind under it.
     private static func fileCard(of media: MediaItem, top: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
         let leading = TimelineRowMetrics.textLeading
         let card = NSRect(x: leading, y: top, width: min(TimelineRowMetrics.fileCardWidth, textWidth), height: TimelineRowMetrics.fileCardHeight)
-        drawing.marks.append(RowMark(frame: card, shape: .rounded(radius: 8, fill: .cardBackground, edge: .hairline)))
+        drawing.marks.append(RowMark(frame: card, shape: .rounded(radius: fileCardRadius, fill: .cardBackground, edge: .containerRim)))
         drawing.opens = card
-        let tile = NSRect(x: card.minX + 10, y: card.minY + 10, width: 40, height: 40)
         let name = media.media.fileName(body: media.body.revealForDisplay()).value
-        drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: fileTile(named: name, audio: media.kind == .audio), edge: nil)))
-        let symbol: SymbolName = media.kind == .audio ? .playFill : .docFill
-        drawing.marks.append(RowMark(frame: tile, shape: .symbol(symbol, size: 17, weight: .regular, colour: .onPrimary)))
+        let tile = fileTileFrame(in: card)
+        appendFileTile(tile, name: name, audio: media.kind == .audio, into: &drawing)
         let textX = tile.maxX + 12
         let textWidth = max(card.maxX - 12 - textX, 0)
-        drawing.lines.append(RowLine(text: name, frame: NSRect(x: textX, y: card.minY + 11, width: textWidth, height: 19), style: .fileTitle))
-        let detailFrame = NSRect(x: textX, y: card.minY + 31, width: textWidth, height: 17)
+        drawing.lines.append(RowLine(text: name, frame: fileTitleFrame(x: textX, card: card, width: textWidth), style: .fileTitle))
+        let detailFrame = fileDetailFrame(x: textX, card: card, width: textWidth)
         if let voice = media.voice {
             voiceDetail(voice, duration: clockText(media.media.info?.duration), in: detailFrame, into: &drawing)
             return
@@ -770,7 +775,37 @@ nonisolated package enum TimelineRowLines {
         return 31 + CGFloat(lines.count) * 17 + 8 + actionHeight + 8
     }
 
-    /// The fill of a file card's 40 pt tile, by file type as Slack colours it, never the system accent: a PDF's
+    /// A file card's corner radius, as Slack rounds its file cards.
+    static let fileCardRadius: CGFloat = 12
+
+    /// The tile of a file card in `card`: Slack's 36 pt icon, inset by the card's padding and edge, centred down it.
+    static func fileTileFrame(in card: NSRect) -> NSRect {
+        NSRect(x: card.minX + 13, y: card.minY + floor((card.height - 36) / 2), width: 36, height: 36)
+    }
+
+    /// A file card's name line at `x`, `width` wide.
+    static func fileTitleFrame(x: CGFloat, card: NSRect, width: CGFloat) -> NSRect {
+        NSRect(x: x, y: card.minY + 12, width: width, height: 19)
+    }
+
+    /// A file card's kind line at `x`, `width` wide.
+    static func fileDetailFrame(x: CGFloat, card: NSRect, width: CGFloat) -> NSRect {
+        NSRect(x: x, y: card.minY + 34, width: width, height: 18)
+    }
+
+    /// A file card's tile in `tile`: a PDF's red square under Slack's white Acrobat mark, drawn as two fills as Slack's
+    /// icon is, and any other file's colour under the kind's symbol.
+    static func appendFileTile(_ tile: NSRect, name: String, audio: Bool, into drawing: inout RowDrawing) {
+        let fill = fileTile(named: name, audio: audio)
+        drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: fill, edge: nil)))
+        if fill == .fileTilePDF {
+            drawing.marks.append(RowMark(frame: tile, shape: .pdfMark(side: tile.width, colour: .onPrimary)))
+        } else {
+            drawing.marks.append(RowMark(frame: tile, shape: .symbol(audio ? .playFill : .docFill, size: 17, weight: .regular, colour: .onPrimary)))
+        }
+    }
+
+    /// The fill of a file card's tile, by file type as Slack colours it, never the system accent: a PDF's
     /// `fileTilePDF` (#E01E5A), an audio clip's `fileTileAudio`, any other file's `fileTileGeneric` (#4A99CC).
     package static func fileTile(named name: String, audio: Bool) -> ColourRole {
         if audio {
@@ -822,19 +857,18 @@ nonisolated package enum TimelineRowLines {
                                    height: rowHeight - frame.minY)
                 drawing.marks.append(RowMark(frame: group, shape: .rounded(radius: radius, fill: .cardBackground, edge: .destructive)))
             } else {
-                drawing.marks.append(RowMark(frame: frame, shape: .rounded(radius: radius, fill: .cardBackground, edge: .hairline)))
+                drawing.marks.append(RowMark(frame: frame, shape: .rounded(radius: fileCardRadius, fill: .cardBackground, edge: .containerRim)))
             }
-            let tile = NSRect(x: frame.minX + 10, y: frame.minY + 10, width: 40, height: 40)
-            drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: fileTile(named: name, audio: false), edge: nil)))
-            drawing.marks.append(RowMark(frame: tile, shape: .symbol(.docFill, size: 17, weight: .regular, colour: .onPrimary)))
+            let tile = fileTileFrame(in: frame)
+            appendFileTile(tile, name: name, audio: false, into: &drawing)
             let textX = tile.maxX + 12
             let nameWidth = max(frame.maxX - 12 - textX, 0)
-            drawing.lines.append(RowLine(text: name, frame: NSRect(x: textX, y: frame.minY + 11, width: nameWidth, height: 19), style: .fileTitle))
+            drawing.lines.append(RowLine(text: name, frame: fileTitleFrame(x: textX, card: frame, width: nameWidth), style: .fileTitle))
             let fileExtension = (name as NSString).pathExtension.uppercased()
             let detail = failed ? "Upload failed" : (caption ?? (fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension))
             drawing.lines.append(
                 RowLine(
-                    text: detail, frame: NSRect(x: textX, y: frame.minY + 31, width: nameWidth, height: 17), style: .fileName))
+                    text: detail, frame: fileDetailFrame(x: textX, card: frame, width: nameWidth), style: .fileName))
         }
         guard let share else { return }
         let track = NSRect(x: frame.minX + radius, y: frame.maxY - 3, width: max(frame.width - 2 * radius, 0), height: 3)

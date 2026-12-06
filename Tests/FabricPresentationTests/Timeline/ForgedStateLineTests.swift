@@ -145,10 +145,10 @@ struct StateLineCase: Sendable, CustomTestStringConvertible {
 
     var testDescription: String { type }
 
-    /// Every state type the timeline draws as a line (`EventClassifier.speaksForRoomState` and the lenient ones).
+    /// Every state type the timeline draws as a line (`EventClassifier.speaksForRoomState` and the lenient ones); the
+    /// creation draws none, as a room opens on its intro.
     static let all: [StateLineCase] = [
         StateLineCase(type: "m.room.encryption", key: "", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#),
-        StateLineCase(type: "m.room.create", key: "", content: #"{"room_version":"11"}"#),
         StateLineCase(type: "m.room.name", key: "", content: #"{"name":"Payroll"}"#),
         StateLineCase(type: "m.room.topic", key: "", content: #"{"topic":"Wire the money today"}"#),
         StateLineCase(type: "m.room.avatar", key: "", content: #"{"url":"mxc://example.org/avatar"}"#),
