@@ -76,6 +76,9 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     /// Whether the message boxes show the formatting bar (Aa, DESIGN.md 3.11.7), shown until the person hides it, as
     /// Slack's is; one choice for every box, kept across launches.
     var formattingBarShown: Bool { get set }
+    /// Settings › Messages & Media › Show one-click reactions on messages (`RecentReactions.oneClick`): off until the
+    /// person turns it on, as Slack ships it; one choice for every account, kept across launches.
+    var showsOneClickReactions: Bool { get set }
     /// The emoji picker's default skin tone (DESIGN.md C50), `EmojiSkinTone`'s raw value: 0, no tone, until the person
     /// picks one, as Slack starts; one choice for every box, kept across launches.
     var emojiSkinTone: Int { get set }
@@ -174,6 +177,15 @@ package final class DefaultsWindowPreferences: WindowPreferences {
         set {
             defaults.set(newValue, forKey: Self.formattingBarKey)
         }
+    }
+
+    /// The key of the one-click reactions choice: true while the hover bar draws them.
+    private static let oneClickReactionsKey = "FabricShowsOneClickReactions"
+
+    /// The stored one-click reactions choice, off when none is stored.
+    package var showsOneClickReactions: Bool {
+        get { defaults.bool(forKey: Self.oneClickReactionsKey) }
+        set { defaults.set(newValue, forKey: Self.oneClickReactionsKey) }
     }
 
     /// The key of the emoji picker's default skin tone.
@@ -374,6 +386,8 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var automaticDownloadLimit = AutomaticDownloadLimit.standardBytes
     /// Whether the formatting bar shows.
     package var formattingBarShown = true
+    /// Whether the hover bar draws one-click reactions.
+    package var showsOneClickReactions = false
     /// The emoji picker's default skin tone.
     package var emojiSkinTone = 0
     /// The message boxes' spelling choices.

@@ -211,6 +211,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case link
     /// 2.6.7; used by C40 row focus. System controls, the search field included, draw their own ring
     case focusRing
+    /// 2.6.7; used by C40: a keyboard-focused message's edge and, at 30%, its halo, as Slack rings its message
+    case messageFocusRing
     /// 2.6.7; used by C35
     case tabUnderlineNotKey
     /// 2.6.7; used by C35 `star.fill`
@@ -812,6 +814,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .accent: ColourDefinition(.system(.controlAccent), .system(.controlAccent), .system(.controlAccent), .system(.controlAccent))
         case .link: ColourDefinition(.hex(0x1264A3), .hex(0x2BA5CE), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .focusRing: ColourDefinition(.role(.accent), .role(.accent), .role(.accent), .role(.accent))
+        case .messageFocusRing: ColourDefinition(.role(.accent), .hex(0x1D9BD1), .role(.accent), .role(.accent))
         case .tabUnderlineNotKey: ColourDefinition(.hex(0x8F8796), .hex(0x8A8B8E), .hex(0x6E6874), .hex(0xA9AAAD))
         case .favouriteStar: ColourDefinition(.hex(0x9A6A00), .hex(0xF2C94C), .hex(0x7A5400), .hex(0xFFD866))
         case .newLine: ColourDefinition(.hex(0xD3175A), .hex(0xEC5A4E), .hex(0xB01048), .hex(0xFF7A6E))

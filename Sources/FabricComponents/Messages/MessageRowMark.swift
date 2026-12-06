@@ -8,16 +8,18 @@ package final class MessageRowMark: NSView {
         case selection
         /// The three-point stripe for a jump or an open thread.
         case navigation
-        /// The inset focus outline.
+        /// The keyboard focus outline: Slack's field ring, a 1 pt edge inside a 4 pt halo that reaches the row's edge.
         case focus
     }
 
     /// The edge stroke on the focus outline.
-    private static let focusWidth: CGFloat = 2
-    /// The focus outline's two-point inset.
-    private static let focusInset: CGFloat = 2
-    /// The focus outline's continuous corner, also the corner of the ring around the whole message list (N28F-5).
+    private static let focusWidth = ComponentSlackFocus.edge
+    /// The focus outline's inset: its halo fills the band between it and the row's edge.
+    private static let focusInset = ComponentSlackFocus.halo
+    /// The corner of the ring around the whole message list (N28F-5).
     package static let focusRadius: CGFloat = 6
+    /// The message focus outline's round corner, as Slack's.
+    private static let ringRadius: CGFloat = 8
     /// Keyboard selection is the narrower leading stripe.
     private static let selectionWidth: CGFloat = 2
     /// A jump or open thread uses the same wider stripe.
@@ -25,6 +27,10 @@ package final class MessageRowMark: NSView {
 
     /// The installed mark's geometry and paint style.
     private let role: Role
+    /// The focus outline's halo, outside its edge.
+    private let halo = ComponentFocusHaloLayer()
+    /// The focus outline's colour, kept to place the halo again when the frame changes.
+    private var focusColour: CGColor?
 
     /// A passive, initially hidden mark that leaves the row's input and accessibility with the row.
     package init(_ role: Role, identifier: NSUserInterfaceItemIdentifier? = nil) {
@@ -36,8 +42,10 @@ package final class MessageRowMark: NSView {
         setAccessibilityElement(false)
         if case .focus = role {
             layer?.borderWidth = Self.focusWidth
-            layer?.cornerRadius = Self.focusRadius
-            layer?.cornerCurve = .continuous
+            layer?.cornerRadius = Self.ringRadius
+            layer?.cornerCurve = .circular
+            layer?.masksToBounds = false
+            layer?.addSublayer(halo)
         }
     }
 
@@ -62,8 +70,23 @@ package final class MessageRowMark: NSView {
     /// Applies the resolved theme colour to the same shape used for placement.
     package func paint(_ colour: NSColor) {
         switch role {
-        case .focus: layer?.borderColor = colour.cgColor
+        case .focus:
+            layer?.borderColor = colour.cgColor
+            focusColour = colour.cgColor
+            placeHalo()
         case .selection, .navigation: layer?.backgroundColor = colour.cgColor
         }
+    }
+
+    /// The halo follows the outline's frame.
+    package override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        placeHalo()
+    }
+
+    /// Draws the focus outline's halo around its bounds.
+    private func placeHalo() {
+        guard case .focus = role else { return }
+        halo.placeHalo(around: bounds, radius: Self.ringRadius, link: focusColour, shown: true)
     }
 }

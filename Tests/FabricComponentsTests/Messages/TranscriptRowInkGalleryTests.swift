@@ -59,7 +59,7 @@ struct TranscriptRowInkGalleryTests {
         view.show([time, text], marks: [glyph])
         let before = view.shownLines
         view.reveal = .revealed
-        row.showSelectionChrome(focused: true, highlighted: true, fill: .quaternaryLabelColor, accent: .systemBlue, focus: .systemBlue)
+        row.showSelectionChrome(focused: true, highlighted: true, fill: .quaternaryLabelColor, focus: .systemBlue)
         let picture = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in row })
         let after = view.shownLines
         view.userInterfaceLayoutDirection = .rightToLeft

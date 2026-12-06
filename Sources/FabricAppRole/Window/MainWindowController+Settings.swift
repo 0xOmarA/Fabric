@@ -322,7 +322,7 @@ extension MainWindowController {
         return SettingsPreferenceValues(
             textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings,
             correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically, animatedImagePreference: parts.preferences.animatedImagePreference,
-            appearance: parts.preferences.appearance)
+            appearance: parts.preferences.appearance, showsOneClickReactions: parts.preferences.showsOneClickReactions)
     }
 
     /// Keeps changes to the app-wide rows. Writing only changed
@@ -348,6 +348,10 @@ extension MainWindowController {
         if previous.correctsSpelling != next.correctsSpelling {
             // Every box follows the one choice at once, and the choice keeps itself (`InterfaceParts.formatting`).
             parts.formatting.spelling.choices.correctsAutomatically = next.correctsSpelling
+        }
+        if previous.showsOneClickReactions != next.showsOneClickReactions {
+            parts.preferences.showsOneClickReactions = next.showsOneClickReactions
+            recentReactions.oneClick = next.showsOneClickReactions
         }
         if previous.animatedImagePreference != next.animatedImagePreference {
             parts.preferences.animatedImagePreference = next.animatedImagePreference

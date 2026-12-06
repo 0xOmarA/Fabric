@@ -25,9 +25,16 @@ nonisolated package enum ActivityLineKind: String, Sendable, Hashable, CaseItera
     case deletedMessages = "deleted_messages"
     /// An event Fabric cannot show.
     case unsupported
+
+    /// Settings' choice while the document states none: pins hidden, as Slack adds no line when a message is pinned or
+    /// unpinned (its tack and "Pinned by" label say it), every other kind shown.
+    package var standardSetting: ActivityLineSetting {
+        self == .pins ? .hide : .show
+    }
 }
 
-/// Settings' choice for one kind of activity line (DESIGN 3.8.8.3): absent from the document means `show`.
+/// Settings' choice for one kind of activity line (DESIGN 3.8.8.3): absent from the document means the kind's
+/// `standardSetting`.
 nonisolated package enum ActivityLineSetting: String, Sendable, Hashable, CaseIterable {
     /// The kind's lines show.
     case show

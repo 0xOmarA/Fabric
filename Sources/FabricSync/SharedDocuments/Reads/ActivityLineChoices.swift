@@ -11,8 +11,8 @@ internal import FabricWork
 /// settings.setting(of: .joinsAndLeaves)            // .show unless the account hides joins
 /// ```
 nonisolated package struct ActivityLineSettings: Sendable, Hashable {
-    /// Every kind shown: the account has no document, or one this build cannot read.
-    package static let standard = ActivityLineSettings(hidden: [], origin: .readable)
+    /// Each kind's standard choice: the account has no document, or one this build cannot read.
+    package static let standard = ActivityLineSettings(stated: [:], origin: .readable)
 
     /// The kinds the account hides.
     package let hidden: Set<ActivityLineKind>
@@ -23,6 +23,11 @@ nonisolated package struct ActivityLineSettings: Sendable, Hashable {
     package init(hidden: Set<ActivityLineKind>, origin: ActivityLinesOrigin) {
         self.hidden = hidden
         self.origin = origin
+    }
+
+    /// Settings from the choices a document of `origin` states, a kind it leaves out taking its standard choice.
+    package init(stated: [ActivityLineKind: ActivityLineSetting], origin: ActivityLinesOrigin) {
+        self.init(hidden: Set(ActivityLineKind.allCases.filter { (stated[$0] ?? $0.standardSetting) == .hide }), origin: origin)
     }
 
     /// Settings' choice for `kind`.
@@ -103,7 +108,7 @@ nonisolated package enum ActivityLineChoices {
         let synced = try document(try store.query(AccountDocumentQuery.global, ActivityLinesDocument.type).first)
         let document = try SharedDocumentPending.overlaid(try key(of: nil), synced: synced, in: store)
         let read = values(of: document, as: ActivityLineSetting.self)
-        return ActivityLineSettings(hidden: Set(read.values.filter { $0.value == .hide }.keys), origin: read.origin)
+        return ActivityLineSettings(stated: read.values, origin: read.origin)
     }
 
     /// The commit that last stored the account's global document as sync delivered it; nil while none is stored. A

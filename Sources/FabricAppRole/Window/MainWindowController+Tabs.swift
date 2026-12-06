@@ -323,7 +323,7 @@ extension MainWindowController {
         let conversation = TimelineKey(account: account, room: room, thread: .main)
         let rows = PinsTabRows(
             timeline: conversation, textLayout: textLayout, media: TimelineMediaInterest(source: mediaInterest),
-            people: TimelinePeoplePhotos(source: peoplePhotos), locale: parts.locale)
+            people: TimelinePeoplePhotos(source: peoplePhotos), locale: parts.locale, today: ClockTranscriptDay(clock: parts.echoClock))
         let tab = PinsTabViewController(
             model: pins, rows: rows, scheduler: scheduler, clock: parts.time.continuous,
             open: { [weak self] event in self?.showPinnedMessage(event, in: room, of: account) },

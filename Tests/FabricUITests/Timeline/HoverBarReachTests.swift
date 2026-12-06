@@ -268,6 +268,7 @@ struct HoverScene {
                     ]
                 } ?? []))
         let window = TimelineWindow(store: store, manualMotion: true)
+        window.timeline.environment.reactions.oneClick = true
         if width != TimelineWindow.size.width {
             window.window.setContentSize(NSSize(width: width, height: TimelineWindow.size.height))
         }

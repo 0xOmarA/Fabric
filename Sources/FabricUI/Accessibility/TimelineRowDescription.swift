@@ -318,6 +318,8 @@ nonisolated package struct TimelineRowContext: Equatable {
     package let linkedRoom: RoomId?
     /// Whether the account's server publishes a usable support contact.
     package let serverSupportAvailable: Bool
+    /// Whether the time beside a sender carries its day, as on a pinned message's card (`CardTimeLabel`).
+    package let datesTimes: Bool
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, with the room's power rules
     /// not read unless `room` gives them, Forward…'s destinations not read unless `forwarding` gives them, in the main timeline unless `thread` says otherwise, with the day not known
@@ -328,9 +330,10 @@ nonisolated package struct TimelineRowContext: Equatable {
         thread: ThreadSelection = .main,
         today: TranscriptToday = .unknown, intro: TranscriptIntroState = .unknown, liveCall: TimelineRowID? = nil,
         introPresence: PresenceMark? = nil, remedies: UndecryptableRemedies = .unknown, historyKeys: HistoryKeysLine? = nil,
-        linkedRoom: RoomId? = nil, serverSupportAvailable: Bool = false
+        linkedRoom: RoomId? = nil, serverSupportAvailable: Bool = false, datesTimes: Bool = false
     ) {
         self.serverSupportAvailable = serverSupportAvailable
+        self.datesTimes = datesTimes
         self.historyKeys = historyKeys
         self.linkedRoom = linkedRoom
         self.remedies = remedies
@@ -370,7 +373,7 @@ nonisolated package struct TimelineRowContext: Equatable {
             lhs.introPresence == rhs.introPresence,
             lhs.remedies == rhs.remedies,
             lhs.historyKeys == rhs.historyKeys,
-            lhs.linkedRoom == rhs.linkedRoom, lhs.serverSupportAvailable == rhs.serverSupportAvailable,
+            lhs.linkedRoom == rhs.linkedRoom, lhs.serverSupportAvailable == rhs.serverSupportAvailable, lhs.datesTimes == rhs.datesTimes,
             same(lhs.backward, rhs.backward),
             lhs.gaps.count == rhs.gaps.count
         else {

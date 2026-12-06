@@ -192,12 +192,12 @@ struct RowPointerTests {
 
     // MARK: Keyboard selection
 
-    /// A message the arrow keys chose, while the transcript holds keyboard focus, draws the 2 pt `accent` bar at the
-    /// row's leading edge (the right one in a right-to-left language) and the `focusRing` ring inset 2 pt with 6 pt
-    /// corners; once focus leaves, neither. A row view takes the app's direction, and this window's rows were made in
-    /// the test process's, so the selected row is told the direction under test.
+    /// A message the arrow keys chose, while the transcript holds keyboard focus, draws Slack's ring alone: a 1 pt
+    /// `messageFocusRing` edge with 8 pt corners, inset 4 pt so its halo fills the band to the row's edge, in either
+    /// writing direction; once focus leaves, nothing. A row view takes the app's direction, and this window's rows were
+    /// made in the test process's, so the selected row is told the direction under test.
     @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
-    func aKeyboardSelectionDrawsTheAccentBarAndAnInsetRing(direction: LayoutDirection) async throws {
+    func aKeyboardSelectionDrawsSlacksRing(direction: LayoutDirection) async throws {
         // Arrange
         let scene = try await Self.scene(direction: direction)
         let window = scene.window
@@ -212,22 +212,19 @@ struct RowPointerTests {
         selected.layoutSubtreeIfNeeded()
         let look = selected.selectionLook
         let bounds = selected.bounds
-        var colours: (CGColor?, CGColor?) = (nil, nil)
+        var colour: CGColor?
         selected.effectiveAppearance.performAsCurrentDrawingAppearance {
-            colours = (FabricColor.color(.accent).cgColor, FabricColor.color(.focusRing).cgColor)
+            colour = FabricColor.color(.messageFocusRing).cgColor
         }
         window.window.makeFirstResponder(nil)
         let afterFocusLeft = selected.selectionLook
         await Self.close(scene)
 
         // Assert
-        let bar = try #require(look, "no selection look").bar
-        let edge = direction == .leftToRight ? bar.minX - bounds.minX : bounds.maxX - bar.maxX
-        #expect(edge == 0 && bar.width == 2 && bar.height == bounds.height, "bar \(bar) in \(bounds)")
-        #expect(look?.barColour == colours.0)
-        #expect(look?.ring == bounds.insetBy(dx: 2, dy: 2), "ring \(String(describing: look?.ring)) in \(bounds)")
-        #expect(look?.ringRadius == 6)
-        #expect(look?.ringColour == colours.1)
+        let ring = try #require(look, "no selection look")
+        #expect(ring.ring == bounds.insetBy(dx: 4, dy: 4), "ring \(ring.ring) in \(bounds)")
+        #expect(ring.ringWidth == 1 && ring.ringRadius == 8)
+        #expect(ring.ringColour == colour)
         #expect(afterFocusLeft == nil)
     }
 

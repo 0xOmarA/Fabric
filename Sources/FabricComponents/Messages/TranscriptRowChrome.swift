@@ -20,9 +20,7 @@ open class TranscriptRowChrome: NSTableRowView {
     private let jumpBar = MessageRowMark(.navigation)
     /// The open thread's leading stripe.
     private let threadBar = MessageRowMark(.navigation, identifier: TranscriptRowChrome.threadRootBarIdentifier)
-    /// The keyboard selection's leading stripe.
-    private let selectionBar = MessageRowMark(.selection)
-    /// The inset keyboard focus outline.
+    /// The inset keyboard focus outline, the only mark of a keyboard selection, as in Slack.
     private let focusRing = MessageRowMark(.focus)
 
     /// The open thread's stripe token for render and layout inspection.
@@ -38,7 +36,6 @@ open class TranscriptRowChrome: NSTableRowView {
         addSubview(highlightFill, positioned: .below, relativeTo: jumpTint)
         addSubview(threadBar)
         addSubview(jumpBar)
-        addSubview(selectionBar)
         addSubview(focusRing)
     }
 
@@ -58,15 +55,15 @@ open class TranscriptRowChrome: NSTableRowView {
     }
 
     /// The applied keyboard selection geometry and appearance.
-    package var selectionLook: (bar: CGRect, barColour: CGColor?, ring: CGRect, ringColour: CGColor?, ringRadius: CGFloat)? {
+    package var selectionLook: (ring: CGRect, ringColour: CGColor?, ringWidth: CGFloat, ringRadius: CGFloat)? {
         updateLayer()
-        guard !selectionBar.isHidden, !focusRing.isHidden else { return nil }
-        return (selectionBar.frame, selectionBar.layer?.backgroundColor, focusRing.frame, focusRing.layer?.borderColor, focusRing.layer?.cornerRadius ?? 0)
+        guard !focusRing.isHidden else { return nil }
+        return (focusRing.frame, focusRing.layer?.borderColor, focusRing.layer?.borderWidth ?? 0, focusRing.layer?.cornerRadius ?? 0)
     }
 
     /// Whether the row presently has a hover or selection treatment.
     package var showsSelectionChrome: Bool {
-        (layer?.backgroundColor?.alpha ?? 0) > 0 || !highlightFill.isHidden || !focusRing.isHidden || !selectionBar.isHidden
+        (layer?.backgroundColor?.alpha ?? 0) > 0 || !highlightFill.isHidden || !focusRing.isHidden
     }
 
     /// Positions the adornments within the row's current bounds.
@@ -74,7 +71,6 @@ open class TranscriptRowChrome: NSTableRowView {
         jumpTint.frame = bounds
         jumpBar.frame = jumpBar.frame(in: bounds, direction: userInterfaceLayoutDirection)
         threadBar.frame = jumpBar.frame
-        selectionBar.frame = selectionBar.frame(in: bounds, direction: userInterfaceLayoutDirection)
         focusRing.frame = focusRing.frame(in: bounds, direction: userInterfaceLayoutDirection)
     }
 
@@ -96,18 +92,16 @@ open class TranscriptRowChrome: NSTableRowView {
         threadBar.frame = threadBar.frame(in: bounds, direction: userInterfaceLayoutDirection)
     }
 
-    /// Uses a readable row tint and two geometry cues for keyboard selection.
-    package func showSelectionChrome(focused: Bool, highlighted: Bool, fill: NSColor, accent: NSColor, focus: NSColor) {
+    /// Uses a readable row tint and the focus outline for keyboard selection.
+    package func showSelectionChrome(focused: Bool, highlighted: Bool, fill: NSColor, focus: NSColor) {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let own = highlightFrame == nil
             layer?.backgroundColor = highlighted && own ? fill.cgColor : NSColor.clear.cgColor
             highlightFill.layer?.backgroundColor = fill.cgColor
             highlightFill.isHidden = !highlighted || own
-            selectionBar.paint(accent)
             focusRing.paint(focus)
         }
         layer?.borderWidth = 0
-        selectionBar.isHidden = !focused
         focusRing.isHidden = !focused
         if focused, focusRing.frame != focusRing.frame(in: bounds, direction: userInterfaceLayoutDirection) {
             layoutChrome()

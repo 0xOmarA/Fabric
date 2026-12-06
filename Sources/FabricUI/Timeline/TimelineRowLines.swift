@@ -466,9 +466,13 @@ nonisolated package enum TimelineRowLines {
         return TimeFormatter.date(of: instant).formatted(Date.FormatStyle(date: .complete, time: .standard, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
     }
 
-    /// The time a run's first row shows beside its sender: in a thread's view with its day before it, as Slack's thread
-    /// pane writes it (`ThreadTimeLabel`); elsewhere the time alone, under the transcript's day dividers.
+    /// The time a run's first row shows beside its sender: on a pinned message's card with its day, as Slack's cards
+    /// write it (`CardTimeLabel`); in a thread's view with its day before it, as Slack's thread pane writes it
+    /// (`ThreadTimeLabel`); elsewhere the time alone, under the transcript's day dividers.
     static func shownTime(_ time: String, day: DayStamp?, context: TimelineRowContext) -> String {
+        if context.datesTimes {
+            return CardTimeLabel.text(time: time, day: day, today: context.today, locale: context.locale)
+        }
         guard case .thread = context.thread else {
             return time
         }

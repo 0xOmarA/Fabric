@@ -398,7 +398,7 @@ extension TimelineViewController {
             return
         }
         let item = displayed[index]
-        let wanted = HoverBarCells.cells(for: item, context: rowContext, recents: environment.reactions.list)
+        let wanted = HoverBarCells.cells(for: item, context: rowContext, recents: environment.reactions.barList)
         guard !wanted.cells.isEmpty else {
             hideHoverBar()
             return

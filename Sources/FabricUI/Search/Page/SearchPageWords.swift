@@ -192,9 +192,8 @@ nonisolated package enum SearchPageWords {
     /// `resultDay`'s words, " at ", the time in the system's 12 or 24 hour form: "Today at 12:22 PM", "Yesterday at
     /// 8:45 AM", "Jun 15th at 5:51 PM", "Jun 15th, 2025 at 5:51 PM".
     package static func cardTime(_ date: Date, now: Date, style: RelativeTimeStyle, formatter: TimeFormatter) -> String {
-        let day = style.resultDay(of: date, now: now)
         let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: formatter.locale, calendar: formatter.calendar, timeZone: formatter.calendar.timeZone))
-        return L10n.searchPageCardTime(date: day, time: time)
+        return CardTimeLabel.text(of: date, now: now, time: time, style: style)
     }
 
     /// The replies line's count: "1 reply", "4 replies".

@@ -23,7 +23,7 @@ struct TranscriptCellGalleryTests {
         element.placeholderLabel = label.stringValue
         element.placeholderHelp = "Message in the conversation"
         cell.frame = row.bounds
-        row.showSelectionChrome(focused: true, highlighted: true, fill: .quaternaryLabelColor, accent: .systemBlue, focus: .systemBlue)
+        row.showSelectionChrome(focused: true, highlighted: true, fill: .quaternaryLabelColor, focus: .systemBlue)
         let image = try #require(ComponentGallery.bitmap(size: row.frame.size, appearance: appearance) { _ in row })
         // Assert
         #expect(element.accessibilityRole() == .cell)

@@ -207,7 +207,7 @@ struct TimelineClickSelectionTests {
         try #require(table.selectedRow == message)
         let row = try #require(table.rowView(atRow: message, makeIfNecessary: false) as? TimelineRowView)
         let look = row.selectionLook
-        let ringFrame = row.bounds.insetBy(dx: 2, dy: 2)
+        let ringFrame = row.bounds.insetBy(dx: 4, dy: 4)
         let point = row.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: host)
         let render = try GalleryRenderer.bitmap(of: host)
         if let destination = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"] {
@@ -222,7 +222,7 @@ struct TimelineClickSelectionTests {
 
         // Assert
         #expect(mode == .none)
-        #expect(look?.bar.width == 2 && look?.ring == ringFrame)
+        #expect(look?.ringWidth == 1 && look?.ring == ringFrame)
         #expect(background.deltaE(to: FabricColor.resolved(.rowHover, in: appearance).over(card)) < 1)
         #expect(FabricColor.resolved(.bodyText, in: appearance).contrast(with: background) >= 4.5)
         #expect(FabricColor.resolved(.nameText, in: appearance).contrast(with: background) >= 4.5)

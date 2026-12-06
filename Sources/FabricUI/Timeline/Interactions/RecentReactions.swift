@@ -23,6 +23,9 @@ package final class RecentReactions {
     /// The account's `m.recent_emoji` values from the most recently used, as its document lists them; empty while no
     /// account is shown or its document is not read yet.
     package var recent: [String] = []
+    /// Settings › Messages & Media › Show one-click reactions on messages: whether the hover bar draws the first three
+    /// before Add Reaction. Off as Slack ships it; the first, second and third reaction shortcuts read `list` either way.
+    package var oneClick = false
 
     /// An empty list: Slack's defaults alone.
     package init() {}
@@ -30,6 +33,11 @@ package final class RecentReactions {
     /// The reactions offered now.
     package var list: [String] {
         Self.list(of: recent)
+    }
+
+    /// The reactions the hover bar draws as its emoji: `list` while one-click reactions are on, none while they are off.
+    package var barList: [String] {
+        oneClick ? list : []
     }
 
     /// The reactions `recent` gives: each value drawn as one emoji, fully qualified, once (a value and its unqualified

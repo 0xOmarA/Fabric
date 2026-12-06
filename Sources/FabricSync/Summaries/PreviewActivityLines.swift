@@ -52,7 +52,7 @@ enum PreviewActivityLines {
     /// Settings' choices in stored `bytes`.
     private static func settings(_ bytes: [UInt8]?) throws(StoreFailure) -> ActivityLineSettings {
         let read = ActivityLineChoices.values(of: try ActivityLineChoices.document(bytes), as: ActivityLineSetting.self)
-        return ActivityLineSettings(hidden: Set(read.values.filter { $0.value == .hide }.keys), origin: read.origin)
+        return ActivityLineSettings(stated: read.values, origin: read.origin)
     }
 
     /// A conversation's overrides in stored `bytes`.

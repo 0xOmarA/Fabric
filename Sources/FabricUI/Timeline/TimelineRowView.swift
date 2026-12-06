@@ -998,7 +998,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         let highlighted = (hovering && rowTakesHover) || focused
         showSelectionChrome(
             focused: focused, highlighted: highlighted, fill: FabricColor.color(.messageRowHover),
-            accent: FabricColor.color(.accent), focus: FabricColor.color(.focusRing))
+            focus: FabricColor.color(.messageFocusRing))
     }
 
     /// Whether hover draws on this row: message rows only, never dividers, the New line, gaps or system rows (C51), and

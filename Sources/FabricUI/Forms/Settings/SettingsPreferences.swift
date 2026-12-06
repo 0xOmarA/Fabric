@@ -55,6 +55,9 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     /// Messages & Media › Typing › Correct spelling automatically: whether the message boxes correct and replace what was
     /// typed (`ComposerSpellingChoices.correctsAutomatically`).
     package var correctsSpelling: Bool
+    /// Messages & Media › Show one-click reactions on messages: whether the hover bar draws the recent emoji before Add
+    /// Reaction (`RecentReactions.oneClick`).
+    package var showsOneClickReactions: Bool
 
     /// Every row at its default.
     package static let standard = SettingsPreferenceValues(textScale: .standard, downloadLimit: AutomaticDownloadLimit.standardBytes, camera: nil)
@@ -62,13 +65,14 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     /// Values of their parts, with optional settings at their shipped choices.
     package init(
         textScale: TranscriptScale, downloadLimit: Int64, camera: String?, linkPreviews: LinkPreviewSettings = .standard, correctsSpelling: Bool = ComposerSpellingChoices.standard.correctsAutomatically,
-        animatedImagePreference: AnimatedImagePreference = .system, appearance: AppAppearancePreference = .auto
+        animatedImagePreference: AnimatedImagePreference = .system, appearance: AppAppearancePreference = .auto, showsOneClickReactions: Bool = false
     ) {
         self.textScale = textScale
         self.downloadLimit = downloadLimit
         self.camera = camera
         self.linkPreviews = linkPreviews
         self.correctsSpelling = correctsSpelling
+        self.showsOneClickReactions = showsOneClickReactions
         self.animatedImagePreference = animatedImagePreference
         self.appearance = appearance
     }

@@ -246,9 +246,10 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         preparedText(of: item, width: width)?.size.height ?? rows.textLayout.textHeight(of: item, in: rows.timeline, width: width) ?? 0
     }
 
-    /// The context the rows are drawn in: no history request, the transcript's names and locale.
+    /// The context the rows are drawn in: no history request, the transcript's names and locale, each time with its day.
     private var rowContext: TimelineRowContext {
-        TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: rows.textLayout.mentionNames, locale: rows.locale)
+        TimelineRowContext(
+            backward: .idle, freshness: .neverLoaded, names: rows.textLayout.mentionNames, locale: rows.locale, today: rows.today.today(), datesTimes: true)
     }
 
     /// What Unpin's confirmation shows of `event`: as the transcript's `messagePreview(of:)`; nil while it resolves.
@@ -518,9 +519,15 @@ package struct PinsTabRows {
     package let people: TimelinePeoplePhotos?
     /// The locale times and lists are formatted in.
     package let locale: Locale
+    /// Where a card's time reads the current local day from, to name its day.
+    package let today: any TranscriptDayReading
 
     /// Rows of `timeline` drawn with these parts.
-    package init(timeline: TimelineKey, textLayout: TimelineTextLayout, media: TimelineMediaInterest, people: TimelinePeoplePhotos?, locale: Locale) {
+    package init(
+        timeline: TimelineKey, textLayout: TimelineTextLayout, media: TimelineMediaInterest, people: TimelinePeoplePhotos?, locale: Locale,
+        today: any TranscriptDayReading = UnknownTranscriptDay()
+    ) {
+        self.today = today
         self.timeline = timeline
         self.textLayout = textLayout
         self.media = media

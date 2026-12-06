@@ -461,6 +461,7 @@ package final class MainWindowController: NSWindowController {
         let media = mediaInterest
         let people = peoplePhotos
         let reactions = recentReactions
+        reactions.oneClick = parts.preferences.showsOneClickReactions
         let previewSource = linkPreviewSource
         let previewSettings = linkPreviewSettings
         let hiddenPreviews = hiddenLinkPreviews

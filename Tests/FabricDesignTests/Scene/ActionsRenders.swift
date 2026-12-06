@@ -216,7 +216,8 @@ struct ActionsRenders {
             #expect(parts.contains(.repliesBar) || sidecar.render.state != "reactions-and-replies", "\(sidecar.render)")
             if sidecar.render.state == "hover-bar" {
                 #expect(parts.contains(.hoverBar), "\(sidecar.render)")
-                Self.expectHoverBar(in: sidecar, emoji: oneClick)
+                // One-click reactions are off until Settings turns them on, as Slack ships them.
+                Self.expectHoverBar(in: sidecar, emoji: [])
             }
             if sidecar.render.state == "thread-card" {
                 Self.expectThreadRootBar(in: sidecar)

@@ -63,15 +63,16 @@ struct OneHoverBarTests {
         return store
     }
 
-    /// At the narrow width, where the long sentences run under the bar's place, and at the window's own width, the
-    /// pointer rests on each message in turn: every one shows the whole bar (three recent emoji, Add Reaction, Reply in
-    /// Thread, Forward, Reply, More), in that order, with the same width at the same trailing edge, in the frame in which
-    /// it shows.
+    /// With one-click reactions on, at the narrow width, where the long sentences run under the bar's place, and at the
+    /// window's own width, the pointer rests on each message in turn: every one shows the whole bar (three recent emoji,
+    /// Add Reaction, Reply in Thread, Forward, Reply, More), in that order, with the same width at the same trailing
+    /// edge, in the frame in which it shows.
     @Test(arguments: [CGFloat(456), CGFloat(800)])
     func everyMessageShowsTheSameBarAtTheSameEdge(width: CGFloat) async throws {
         // Arrange
         let store = try await Self.seeded()
         let window = TimelineWindow(store: store, manualMotion: true)
+        window.timeline.environment.reactions.oneClick = true
         window.window.setContentSize(NSSize(width: width, height: TimelineWindow.size.height))
         _ = await window.show(Self.room)
         await window.run { HoverBarCells.sendPermission(window.timeline.rowContext) == .allowed }
@@ -106,6 +107,45 @@ struct OneHoverBarTests {
             #expect(abs(entry.frame.maxX - edge) < 0.5, "\(entry.id): bar \(entry.frame), trailing edge \(edge)")
             #expect(entry.frame.width == TimelineHoverBar.width(of: expected), "\(entry.id): \(entry.frame)")
         }
+    }
+
+    /// One-click reactions start off, as Slack ships them: the hovered message's bar is Add Reaction, Reply in Thread,
+    /// Forward, Reply and More, with no separator, while the first, second and third reaction shortcuts still find the
+    /// recent emoji. Turned on, the bar draws the three before Add Reaction.
+    @Test func oneClickReactionsAreOffUntilTurnedOn() async throws {
+        // Arrange
+        let store = try await Self.seeded()
+        let window = TimelineWindow(store: store, manualMotion: true)
+        _ = await window.show(Self.room)
+        await window.run { HoverBarCells.sendPermission(window.timeline.rowContext) == .allowed }
+        window.layout()
+        let timeline = window.timeline
+        let reactions = timeline.environment.reactions
+        let pointer = PointerPath(window: window.window)
+        let id = TimelineRowID.item(.event(try EventId("$a1")))
+        let row = try #require(window.rowViews().values.first { $0.item?.id == id })
+        let frame = row.convert(row.bounds, to: nil)
+        let next = TimelineRowID.item(.event(try EventId("$a2")))
+        let other = try #require(window.rowViews().values.first { $0.item?.id == next }.map { $0.convert($0.bounds, to: nil) })
+        let item = try #require(row.item)
+        let actions: [TimelineHoverBar.Cell] = [.addReaction, .replyInThread, .forward, .reply, .more]
+
+        // Act
+        pointer.move(to: CGPoint(x: frame.minX + 80, y: frame.midY))
+        let offCells = timeline.hoverBar.cells
+        let shortcutEmoji = HoverBarCells.cells(for: item, context: timeline.rowContext, recents: reactions.list).cells.filter { !actions.contains($0) }
+        reactions.oneClick = true
+        pointer.move(to: CGPoint(x: frame.minX + 80, y: other.midY))
+        pointer.move(to: CGPoint(x: frame.minX + 80, y: frame.midY))
+        let onCells = timeline.hoverBar.cells
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(offCells == actions, "\(offCells)")
+        #expect(TimelineHoverBar.separatorPositions(of: offCells).isEmpty)
+        #expect(shortcutEmoji == Array(reactions.list.prefix(3)).map { .emoji($0) }, "\(shortcutEmoji)")
+        #expect(onCells == Array(reactions.list.prefix(3)).map { .emoji($0) } + actions, "\(onCells)")
     }
 
     /// A table of message kinds and states with the room's rules not read yet: Alice's message, the account's own,

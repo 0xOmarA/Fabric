@@ -119,7 +119,7 @@ struct ActivityLinesDocumentTests {
         // Arrange
         let conversation = ConversationActivityLines(overrides: [.joinsAndLeaves: .alwaysShow, .pins: .alwaysHide], origin: .readable)
         let hidingAll = ActivityLineSettings(hidden: Set(ActivityLineKind.allCases), origin: .readable)
-        let showingAll = ActivityLineSettings.standard
+        let showingAll = ActivityLineSettings(hidden: [], origin: .readable)
 
         // Act
         let underHiding = ActivityLineKind.allCases.filter { conversation.shows($0, under: hidingAll) }
@@ -131,6 +131,25 @@ struct ActivityLinesDocumentTests {
         #expect(ActivityLineVisibility(settings: hidingAll, conversation: conversation).hidden == Set(ActivityLineKind.allCases).subtracting([.joinsAndLeaves]))
         #expect(ActivityLineVisibility(settings: showingAll, conversation: conversation).hidden == [.pins])
         #expect(ActivityLineVisibility(settings: showingAll, conversation: .sameAsSettings) == .everything)
+    }
+
+    /// Pin changes are hidden until Settings shows them, as Slack draws no line for a pin: an account without a document,
+    /// or with one that leaves pins out, hides only pins, and a document stating "show" for pins shows every kind.
+    @Test func pinLinesAreHiddenUntilSettingsShowsThem() throws {
+        // Arrange
+        let silent = try Self.object(#"{"v":1,"kinds":{"joins_and_leaves":"hide"}}"#)
+        let showing = try Self.object(#"{"v":1,"kinds":{"pins":"show"}}"#)
+
+        // Act
+        let standard = ActivityLineSettings.standard
+        let leftOut = ActivityLineSettings(stated: ActivityLineChoices.values(of: .present(silent), as: ActivityLineSetting.self).values, origin: .readable)
+        let shown = ActivityLineSettings(stated: ActivityLineChoices.values(of: .present(showing), as: ActivityLineSetting.self).values, origin: .readable)
+
+        // Assert
+        #expect(standard.hidden == [.pins])
+        #expect(leftOut.hidden == [.joinsAndLeaves, .pins])
+        #expect(shown.hidden.isEmpty)
+        #expect(ActivityLineVisibility(settings: standard, conversation: .sameAsSettings).hidden == [.pins])
     }
 
     /// Settings' choice shows on this Mac as soon as its edit is queued, before the server has it, and the server's copy
