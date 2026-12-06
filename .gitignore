@@ -22,3 +22,6 @@ __pycache__/
 *.swp
 /Benchmarks/
 /docs/design/ui-coherence-audit/
+
+# Local manifest database
+manifests/manifest.db*
