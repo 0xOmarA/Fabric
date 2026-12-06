@@ -685,10 +685,6 @@ package final class DetailsRowView: DetailsRowFace {
             return
         }
         isHovered = on
-        if case .label = row {
-            // The row's Edit underlines with the row, as Slack's.
-            link?.pointerHoverChanged(on)
-        }
         applyLook()
     }
 

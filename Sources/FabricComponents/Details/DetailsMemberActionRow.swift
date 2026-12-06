@@ -19,10 +19,14 @@ open class DetailsMemberActionRow: NSView {
     /// The action's label.
     private let label: NSTextField
     /// The semantic colours of the action's parts.
-    private let colours: (NSAppearance) -> (tile: NSColor, glyph: NSColor, text: NSColor)
+    private let colours: (NSAppearance, Bool) -> (tile: NSColor, glyph: NSColor, text: NSColor)
+    /// Whether the row is hovered or pressed, which lights the tile with it.
+    public var isLit = false {
+        didSet { if isLit != oldValue { applyColours() } }
+    }
 
     /// The table owns press, focus and authorization. The component supplies the full invitation row face.
-    package init(inset: CGFloat, label: NSTextField, colours: @escaping (NSAppearance) -> (tile: NSColor, glyph: NSColor, text: NSColor)) {
+    package init(inset: CGFloat, label: NSTextField, colours: @escaping (NSAppearance, Bool) -> (tile: NSColor, glyph: NSColor, text: NSColor)) {
         self.inset = inset
         self.label = label
         self.colours = colours
@@ -49,7 +53,12 @@ open class DetailsMemberActionRow: NSView {
         label.sizeToFit()
         let x = tile.frame.maxX + Self.gap
         label.frame = CGRect(x: x, y: (bounds.height - label.frame.height) / 2, width: min(label.frame.width, max(bounds.width - x - inset, 0)), height: label.frame.height)
-        let ink = colours(effectiveAppearance)
+        applyColours()
+    }
+
+    /// Paints the tile, glyph and label for the appearance and the row's state.
+    private func applyColours() {
+        let ink = colours(effectiveAppearance, isLit)
         tile.layer?.backgroundColor = ink.tile.cgColor
         glyph.contentTintColor = ink.glyph
         label.textColor = ink.text

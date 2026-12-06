@@ -316,10 +316,6 @@ package final class LinkButton: NSButton, PointerHoverable, RoomSettingsRowActio
     package var isPressed: Bool { presentation.isPressed }
     /// Hears each change of the link's state, which its row shows.
     package var onLook: (ButtonFaceState) -> Void = { _ in }
-    /// Whether the pointer is over the link itself.
-    private var pointerOnLink = false
-    /// Whether the pointer is over the link's row.
-    private var rowHovered = false
 
     /// A link reading `title`.
     package init(title: String, size: CGFloat = LinkButtonPresentation.settingsEditSize, weight: FontWeight = .bold, ink: ColourRole = .link) {
@@ -346,19 +342,13 @@ package final class LinkButton: NSButton, PointerHoverable, RoomSettingsRowActio
 
     /// Follows the pointer hover and updates the enclosing row.
     package func pointerHoverChanged(_ hovered: Bool) {
-        pointerOnLink = hovered
         let previous = faceState
-        presentation.setHovered(hovered || rowHovered, on: self)
+        presentation.setHovered(hovered, on: self)
         if faceState != previous { onLook(faceState) }
     }
 
-    /// The row's hover underlines the link; the row shows its own fill.
-    package func showRowHover(_ on: Bool) {
-        rowHovered = on
-        let previous = faceState
-        presentation.setHovered(on || pointerOnLink, on: self)
-        if faceState != previous { onLook(faceState) }
-    }
+    /// The row shows its own fill; Slack's Edit keeps its look while only the row is hovered.
+    package func showRowHover(_ on: Bool) {}
 
     /// Keeps native button tracking, including release outside the action.
     override package func highlight(_ flag: Bool) {

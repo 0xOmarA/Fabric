@@ -477,6 +477,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case modalCloseHover
     /// A details row while hovered, the whole row lit as Slack's channel details rows; the row hover in light.
     case detailsRowHover
+    /// The Members tab's Add people tile while its row is hovered, lit with the row as Slack's
+    case detailsAddPeopleTileHover
     /// The Pins tab's canvas, Slack's in dark; the header tabs' field in light.
     case pinsCanvas
     /// A pinned message's card, darker than the canvas as Slack's in dark; the result card in light.
@@ -1029,7 +1031,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .pinsHeadingText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xB9BABD))
         case .pinsCard: ColourDefinition(.role(.resultCard), .hex(0x1A1D21), .role(.resultCard), .hex(0x1A1D21))
         case .pinsCardEdge: ColourDefinition(.role(.resultCardEdge), .hex(0xD1D2D3, alpha: 0.1), .role(.resultCardEdge), .role(.resultCardEdge))
-        case .detailsRowHover: ColourDefinition(.role(.rowHover), .hex(0x292A2E), .role(.rowHover), .hex(0x292A2E))
+        case .detailsRowHover: ColourDefinition(.role(.rowHover), .hex(0xF8F8F8, alpha: 0.06), .role(.rowHover), .hex(0xF8F8F8, alpha: 0.06))
+        case .detailsAddPeopleTileHover: ColourDefinition(.role(.mentionOtherFill), .hex(0x1E3948), .role(.mentionOtherFill), .role(.mentionOtherFill))
         case .choiceTileRing: ColourDefinition(.role(.link), .hex(0x0A77A7), .role(.link), .role(.link))
         case .filterPillOnFill: ColourDefinition(.role(.link), .hex(0x2BA5CE), .role(.link), .role(.link))
         case .filterPillOnInk: ColourDefinition(.hex(0xFFFFFF), .hex(0x1A1D21), .hex(0xFFFFFF), .hex(0x000000))

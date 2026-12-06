@@ -742,7 +742,7 @@ extension DetailsMembersView {
     }
 }
 
-/// The Add People row (3.13.5), as Slack's Add people: a 36 pt tile in Slack's light blue (`mentionOtherFill`), radius
+/// The Add People row (3.13.5), as Slack's Add people: a 36 pt tile in Slack's light blue (`mentionOtherFill`, lit with its row), radius
 /// 4, with Slack's outline person-plus 20 pt wide in `link`, then "Add People" in 15 pt Bold.
 package final class DetailsAddPeopleCell: DetailsMemberActionRow {
     /// The element VoiceOver reads and presses (`RowPressTarget`): a press on the cell itself answers failure out of
@@ -752,9 +752,9 @@ package final class DetailsAddPeopleCell: DetailsMemberActionRow {
     /// The row.
     init() {
         let words = detailsLabel(L10n.detailsAddPeople(), font: DetailsType.addPeople)
-        super.init(inset: DetailsMetrics.sideInset, label: words) { native in
+        super.init(inset: DetailsMetrics.sideInset, label: words) { native, lit in
             let appearance = DesignAppearance(native)
-            return (FabricColor.resolved(.mentionOtherFill, in: appearance).color, FabricColor.resolved(.link, in: appearance).color,
+            return (FabricColor.resolved(lit ? .detailsAddPeopleTileHover : .mentionOtherFill, in: appearance).color, FabricColor.resolved(.link, in: appearance).color,
                     FabricColor.resolved(.bodyText, in: appearance).color)
         }
         words.hideFromVoiceOver()

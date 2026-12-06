@@ -51,6 +51,7 @@ final class MemberRowView: NSTableRowView {
             }
             needsDisplay = true
             memberCell?.isHovered = isHovered || isPressed
+            actionCell?.isLit = isHovered || isPressed
         }
     }
 
@@ -60,6 +61,7 @@ final class MemberRowView: NSTableRowView {
             guard isPressed != oldValue else { return }
             needsDisplay = true
             memberCell?.isHovered = isHovered || isPressed
+            actionCell?.isLit = isHovered || isPressed
         }
     }
 
@@ -103,6 +105,14 @@ final class MemberRowView: NSTableRowView {
             return nil
         }
         return summary.detail.isEmpty ? summary.name : "\(summary.name), \(summary.detail)"
+    }
+
+    /// The current Details cell when this row holds Add People.
+    private var actionCell: DetailsMemberActionRow? {
+        guard variant == .details, numberOfColumns > 0 else {
+            return nil
+        }
+        return view(atColumn: 0) as? DetailsMemberActionRow
     }
 
     /// The current Details cell when this row contains a member.
