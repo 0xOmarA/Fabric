@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricComponents
+package import FabricComponents
 package import FabricRichText
 internal import FabricStrings
 
@@ -43,6 +43,16 @@ nonisolated package enum ComposerParagraphStyle: Int, Sendable, CaseIterable {
         case .bigHeading: L10n.composerParagraphStyleBigHeading()
         case .mediumHeading: L10n.composerParagraphStyleMediumHeading()
         case .smallHeading: L10n.composerParagraphStyleSmallHeading()
+        }
+    }
+
+    /// The bar cell's art: the pilcrow, or the heading's H and number, before the chevron.
+    package var cell: ComposerParagraphSymbols.Symbol {
+        switch self {
+        case .paragraph: .cell
+        case .bigHeading: .cellHeading1
+        case .mediumHeading: .cellHeading2
+        case .smallHeading: .cellHeading3
         }
     }
 

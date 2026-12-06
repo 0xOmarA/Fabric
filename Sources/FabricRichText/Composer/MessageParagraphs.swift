@@ -26,7 +26,10 @@ package enum MessageParagraphs {
     /// Reopens a displayed message. The effective revision's fallback supplies only blank-line
     /// counts. All words, links, list nesting, mentions and styles come from the sanitised document.
     /// When a client supplies an unrelated summary, keep the HTML's paragraph boundaries.
-    package static func forEditing(_ document: RichDocument, body: UserText?) -> RichDocument {
+    /// A `pasted` document from another app keeps only the empty lines it spells out, as Slack lands one, and drops
+    /// the break that ends a block, which HTML never draws.
+    package static func forEditing(_ document: RichDocument, body: UserText?, pasted: Bool = false) -> RichDocument {
+        let document = pasted ? withoutClosingBreaks(document) : document
         let parts = sections(document, splitParagraphs: false)
         guard parts.count > 1 else { return document }
         let source = (body?.revealForDisplay() ?? "").split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }
@@ -52,13 +55,25 @@ package enum MessageParagraphs {
         for (index, section) in parts.enumerated() {
             if index > 0 {
                 let explicitGap = section.blanks > 0 ? section.blanks + 1 : 0
-                let gap = aligned ? max(explicitGap, blanksBeforeLine[line]) : section.blanks + 1
+                let gap = aligned ? max(explicitGap, blanksBeforeLine[line]) : section.blanks + (pasted ? 0 : 1)
                 blocks.append(contentsOf: repeatElement(.paragraph([]), count: gap))
             }
             blocks.append(section.block)
             line += counts[index]
         }
         return RichDocument(blocks: blocks)
+    }
+
+    /// `document` without the single line break that ends a nonempty paragraph.
+    private static func withoutClosingBreaks(_ document: RichDocument) -> RichDocument {
+        RichDocument(blocks: document.blocks.map { block in
+            guard case .paragraph(let content) = block, content.last == .lineBreak, content.count > 1,
+                content[content.count - 2] != .lineBreak
+            else {
+                return block
+            }
+            return .paragraph(Array(content.dropLast()))
+        })
     }
 
     /// Collects empty lines from either side of a boundary, including a run consisting only of

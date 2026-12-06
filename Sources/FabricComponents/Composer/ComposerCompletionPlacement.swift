@@ -18,8 +18,8 @@ nonisolated package struct ComposerCompletionPlacement: Sendable, Equatable {
     /// The panel's frame on screen, when the caret or the composer is known.
     package let frame: CGRect?
 
-    /// The panel's width for people and conversations, Slack's mention list.
-    package static let width: CGFloat = 498
+    /// The panel's width for people and conversations, Slack's visible menu, as wide as the command list.
+    package static let width: CGFloat = commandWidth
     /// The panel's width for emoji, Slack's `:` list.
     package static let emojiWidth: CGFloat = 420
     /// The panel's width for commands, Slack's command menu.

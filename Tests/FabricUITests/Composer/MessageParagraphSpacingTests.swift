@@ -64,4 +64,20 @@ struct MessageParagraphSpacingTests {
         #expect(outgoing.body == "First\n\nNext\nLast\nEnd")
         #expect(outgoing.format.formattedBody != nil)
     }
+
+    /// HTML pasted from another app keeps only the empty lines it spells out, without the break closing a block, and its
+    /// web emoji pictures read as the emoji, as a paste lands in Slack.
+    @Test func pastedHTMLAddsNoEmptyLinesAndReadsEmojiPictures() {
+        // Arrange
+        let html = #"<div><b>Title</b> <img alt=":clipboard:" src="https://example.org/1f4cb.png"><br></div><ul><li>one</li></ul>"#
+            + #"<blockquote>said</blockquote><p><br></p><div>Done <img alt=":no_such_emoji:" src="https://example.org/x.png"></div>"#
+
+        // Act
+        let document = MessageParagraphs.forEditing(RichContent.document(html: EmojiTable.resolvingPictures(in: html)), body: nil, pasted: true)
+        let text = PlainProjection.text(of: document, for: .outgoingBody, names: NoMentionNames()).revealForDisplay()
+
+        // Assert
+        #expect(text == "Title 📋\n- one\n> said\n\nDone :no_such_emoji:")
+    }
 }
+

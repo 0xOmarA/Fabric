@@ -144,7 +144,9 @@ extension InlineFormat {
         var styles: Set<InlineStyle> = []
         if let font = attributes[.font] as? NSFont {
             let traits = font.fontDescriptor.symbolicTraits
-            if traits.contains(.bold) { styles.insert(.bold) }
+            // A heading's face is heavy by itself; Bold is not offered inside one.
+            let block = (attributes[.composerBlock] as? ComposerBlockMarker)?.paragraph.block
+            if traits.contains(.bold), !block.isHeading { styles.insert(.bold) }
             if traits.contains(.italic) { styles.insert(.italic) }
         }
         if Self.isSet(attributes[.underlineStyle]) { styles.insert(.underline) }
@@ -171,5 +173,14 @@ extension InlineFormat {
             default: nil
             }
         return text.flatMap { try? LinkURL($0) }
+    }
+}
+
+/// Whether a paragraph's block is a heading.
+extension Optional where Wrapped == ComposerBlock {
+    /// True for a heading of any level.
+    var isHeading: Bool {
+        if case .heading = self { return true }
+        return false
     }
 }

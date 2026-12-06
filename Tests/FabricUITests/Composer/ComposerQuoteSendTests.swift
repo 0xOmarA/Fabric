@@ -178,9 +178,8 @@ struct ComposerQuoteSendTests {
         #expect(sent.body == "> name\tvalue and b")
     }
 
-    /// Plain text pasted with a `>` keeps the character as typed (it is not turned into a quote, as Slack leaves pasted
-    /// text), so the other side receives the `>`.
-    @Test func pastedTextStartingWithAMarkerKeepsIt() {
+    /// Plain text pasted with a `>` becomes a quote with an empty line after it, as Slack lands pasted Markdown.
+    @Test func pastedTextStartingWithAMarkerIsQuoted() {
         // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
@@ -190,7 +189,7 @@ struct ComposerQuoteSendTests {
         let sent = keyboard.sent
 
         // Assert
-        #expect(sent.body == "> quoted\nmine")
-        #expect(sent.html == nil)
+        #expect(sent.body == "> quoted\n\nmine")
+        #expect(sent.html?.hasPrefix("<blockquote>quoted</blockquote>") == true)
     }
 }

@@ -239,9 +239,12 @@ package final class ComposerFormattingRow: ComposerBandView {
         paragraphStyle = paragraph
         for (index, cell) in cells.enumerated() {
             let on = active.contains(style.formats[index])
+            // A heading is already heavy, so Slack greys Bold inside one.
+            let unavailable = style.formats[index] == .bold && paragraph != .paragraph
+            cell.isEnabled = !unavailable
             // Slack keeps an applied format's glyph bright, its plate only while the editor has the focus.
-            cell.isOn = on && focused
-            cell.tint = on ? .iconButtonGlyphHover : focused ? .composerFormatGlyph : .composerFormatQuietGlyph
+            cell.isOn = on && focused && !unavailable
+            cell.tint = unavailable ? .composerFormatQuietGlyph : on ? .iconButtonGlyphHover : focused ? .composerFormatGlyph : .composerFormatQuietGlyph
             cell.ignoresHover = true
             cell.setVoiceOverValue(on ? "on" : "off")
         }
@@ -250,6 +253,7 @@ package final class ComposerFormattingRow: ComposerBandView {
         self.paragraph?.tint = focused ? .composerFormatGlyph : .composerFormatQuietGlyph
         self.paragraph?.ignoresHover = true
         self.paragraph?.setVoiceOverValue(paragraph.title)
+        self.paragraph?.image = ComposerParagraphSymbols.image(paragraph.cell)
     }
 
     /// The format cells shown in the row; the rest wait in the "More Formatting" menu.

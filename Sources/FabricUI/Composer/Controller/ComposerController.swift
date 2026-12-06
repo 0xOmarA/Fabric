@@ -579,11 +579,11 @@ extension ComposerController: ComposerTextViewActions {
     /// HTML pasted: parsed off the main actor, then inserted at the selection.
     package func composer(_ view: ComposerTextView, needsParsing html: String, spacing: PastedLineSpacing) {
         tasks.spawn { [weak self] in
-            let document = await RichContent.parseDocument(html: html)
+            let document = await RichContent.parseDocument(html: spacing == .composer ? html : EmojiTable.resolvingPictures(in: html))
             switch spacing {
             case .composer: self?.textView.insert(document)
             case .paragraphs(let plain):
-                self?.textView.insert(MessageParagraphs.forEditing(document, body: plain.map { UserText($0) }))
+                self?.textView.insert(MessageParagraphs.forEditing(document, body: plain.map { UserText($0) }, pasted: true))
             }
         }
     }

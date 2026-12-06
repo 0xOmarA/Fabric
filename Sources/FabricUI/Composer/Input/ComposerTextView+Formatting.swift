@@ -109,6 +109,8 @@ extension ComposerTextView {
 
     /// Bold on or off, as ⌘B: one undoable edit of the selection, or the typing attributes with nothing selected.
     @objc package func toggleComposerBold(_ sender: Any?) {
+        // Slack offers no Bold inside a heading, which is already heavy.
+        guard paragraphStyleCoveringSelection() == .paragraph else { return }
         toggleInline(.bold)
     }
 

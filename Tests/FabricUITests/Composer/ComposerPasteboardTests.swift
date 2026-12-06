@@ -62,19 +62,25 @@ struct ComposerPasteboardTests {
         #expect(ComposerSerializer.document(from: restored) == document)
     }
 
-    /// Plain text is pasted literally (Markdown stays as typed); text above 64 KiB is offered as a file instead.
-    @Test func plainTextIsLiteralAndLongTextIsOfferedAsAFile() {
+    /// Plain text is read as Markdown, as Slack reads a paste, inside a code span stays as typed, and text above 64 KiB is
+    /// offered as a file instead.
+    @Test func plainTextIsReadAsMarkdownAndLongTextIsOfferedAsAFile() {
         // Arrange
         let harness = ComposerHarness()
+        let coded = ComposerHarness()
         let long = String(repeating: "x", count: ComposerLimits.pasteAsFileThreshold + 1)
+        coded.view.insert(RichDocument(blocks: [.paragraph([.styled(.code, [.text(UserText("a"))])])]))
+        coded.view.setSelectedRange(NSRange(location: 0, length: 1))
 
         // Act
-        harness.view.paste(.plain("**not bold** - no list"), changeCount: 1)
+        harness.view.paste(.plain("**bold** - no list"), changeCount: 1)
         harness.view.paste(.plain(long), changeCount: 2)
+        coded.view.paste(.plain("**kept**"), changeCount: 3)
 
         // Assert
-        #expect(harness.text == "**not bold** - no list")
+        #expect(harness.text == "bold - no list")
         #expect(harness.actions.offeredFiles == [long])
+        #expect(coded.text == "**kept**")
     }
 
     /// Command-V links selected text to a plain URL on a private pasteboard.

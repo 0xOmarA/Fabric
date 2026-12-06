@@ -81,6 +81,32 @@ package enum MarkdownShortcuts {
         return document(typing: text, settings: settings, work: &work)
     }
 
+    /// Plain text pasted into a plain paragraph, read as Markdown the way Slack reads it: an empty paragraph between two
+    /// blocks unless both are paragraphs, or `nil` when nothing converts and the text should land as it is.
+    package static func document(pasting pasted: String, settings: ShortcutSettings) -> RichDocument? {
+        // A file's closing newline opens no empty line, as in Slack.
+        let text = pasted.last?.isNewline == true ? String(pasted.dropLast()) : pasted
+        let typed = document(typing: text, settings: settings)
+        let literal = document(typing: text, settings: ShortcutSettings(formatAsYouType: .disabled, headings: settings.headings))
+        guard typed != literal else {
+            return nil
+        }
+        var blocks: [RichBlock] = []
+        for block in typed.blocks {
+            if let previous = blocks.last, !(isParagraph(previous) && isParagraph(block)), previous != .paragraph([]), block != .paragraph([]) {
+                blocks.append(.paragraph([]))
+            }
+            blocks.append(block)
+        }
+        return RichDocument(blocks: blocks)
+    }
+
+    /// Whether `block` is a paragraph.
+    private static func isParagraph(_ block: RichBlock) -> Bool {
+        if case .paragraph = block { return true }
+        return false
+    }
+
     /// The document of typing `text`, as `document(typing:settings:)`, adding the work the inline shortcut rules did
     /// to `work`, so a test can show each keystroke costs at most a window (C98).
     package static func document(typing text: String, settings: ShortcutSettings, work: inout TypingWork) -> RichDocument {

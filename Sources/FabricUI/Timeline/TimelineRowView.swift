@@ -665,6 +665,11 @@ package final class TimelineRowView: TranscriptRowChrome {
         }
         // The same row, unchanged, laid out again (a resize) keeps the text view's selection and pictures; another row,
         // or a changed one, starts afresh.
+        if case .message(let message) = configuration.item.content {
+            messageText.copyDocument = message.document
+        } else {
+            messageText.copyDocument = nil
+        }
         if sameRow {
             messageText.reflow(configuration.prepared)
         } else {

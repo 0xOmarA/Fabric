@@ -10,8 +10,8 @@ import Testing
 /// Copying selected text out of a message never ends the app (owner, 2026-11-14: Copy of a selection threw in AppKit's
 /// RTF writer, which was handed Core Text's paragraph style): for a message of every kind the timeline draws, all of its
 /// text selected and written out by each way a selection leaves a message (Copy, ⌘C; and the Services menu, which asks
-/// the view to write its selection), nothing throws and the plain text is the message's text; no rich form is written
-/// (one AppKit's writer can read is not built yet). The message text has no dragging source, so no selection is
+/// the view to write its selection), nothing throws and the plain text is the message's text; no RTF is written (one
+/// AppKit's writer can read is not built yet), but the whole message carries its HTML so a paste keeps the formatting. The message text has no dragging source, so no selection is
 /// dragged out.
 /// Every write goes to a pasteboard of the test's own, never the person's clipboard.
 @MainActor
@@ -47,7 +47,7 @@ struct CopySelectedTextTests {
     }
 
     /// Every kind of message, all of its text selected, written out by Copy and by the Services menu: nothing throws,
-    /// both write the same non-empty plain text holding what the message shows, and neither writes a rich form; Look Up
+    /// both write the same non-empty plain text holding what the message shows, neither writes RTF, Copy writes HTML; Look Up
     /// is handed that plain text with no attribute of Core Text's.
     @Test func everyKindOfMessageCopiesItsSelectedTextWithoutEndingTheApp() async throws {
         // Arrange
@@ -61,14 +61,14 @@ struct CopySelectedTextTests {
         let table = window.timeline.table
         let copied = NSPasteboard(name: NSPasteboard.Name("copy-selected-\(UUID().uuidString)"))
         let served = NSPasteboard(name: NSPasteboard.Name("services-selected-\(UUID().uuidString)"))
-        var results: [(name: String, copy: String?, services: String?, rich: [Bool], wrote: Bool, lookUp: NSAttributedString?)] = []
+        var results: [(name: String, copy: String?, services: String?, rich: [Bool], wrote: Bool, lookUp: NSAttributedString?, html: String?)] = []
 
         // Act
         for index in Self.kinds.indices {
             guard let row = window.timeline.displayed.firstIndex(where: { $0.id == .item(.event(try! EventId("$k\(index)"))) })
                 .flatMap({ table.rowView(atRow: $0, makeIfNecessary: true) as? TimelineRowView })
             else {
-                results.append((Self.kinds[index].name, nil, nil, [], false, nil))
+                results.append((Self.kinds[index].name, nil, nil, [], false, nil, nil))
                 continue
             }
             let text = row.textView
@@ -79,7 +79,8 @@ struct CopySelectedTextTests {
             let wrote = text.writeSelection(to: served, types: [.string, .rtf])
             let rich = [copied, served].map { $0.data(forType: .rtf) != nil }
             let lookUp = text.lookUpTextOfSelection
-            results.append((Self.kinds[index].name, copied.string(forType: .string), served.string(forType: .string), rich, wrote, lookUp))
+            let html = copied.string(forType: .html)
+            results.append((Self.kinds[index].name, copied.string(forType: .string), served.string(forType: .string), rich, wrote, lookUp, html))
         }
         copied.releaseGlobally()
         served.releaseGlobally()
@@ -94,6 +95,7 @@ struct CopySelectedTextTests {
             #expect(result.copy.map { !$0.isEmpty && (shows.isEmpty || $0.contains(shows)) } == true, "\(result.name): \(String(describing: result.copy))")
             #expect(result.rich == [false, false], "\(result.name): rich \(result.rich)")
             #expect(result.lookUp.map { $0.isEqual(to: NSAttributedString(string: result.copy ?? "")) } == true, "\(result.name): Look Up")
+            #expect(result.html.map { shows.isEmpty || $0.contains(shows) } == true, "\(result.name): HTML \(String(describing: result.html))")
         }
     }
 }

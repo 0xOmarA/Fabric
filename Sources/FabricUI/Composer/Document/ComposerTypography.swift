@@ -5,7 +5,7 @@ internal import FabricTextLayout
 /// How the composer draws its document: the fonts and paragraph styles that make each format and block visible.
 ///
 /// Formatting is applied visibly (ES 1.7.7, RENDER-03): bold and italic are font traits, code is the monospaced
-/// font, a heading is larger but not bold (so a bold run inside a heading stays distinguishable), and list items,
+/// font, a heading is set in Slack's heavy weights (Bold is off inside one, as in Slack), and list items,
 /// quotes and code blocks are indented to leave room for what `ComposerBlockDecorations` draws there: the list's
 /// bullets and numbers, the quote's bar, the code's box. The composer never inserts marker characters for blocks; the
 /// block lives in the paragraph's `composerBlock` attribute, so the visible text is exactly what is sent.
@@ -76,7 +76,11 @@ package struct ComposerTypography {
     /// same definitions the transcript reads: a code block's `CodeType` size, inline code the inline code role's size
     /// beside this body, scaled with a heading as the transcript scales it.
     func font(for format: InlineFormat, in block: ComposerBlock?) -> NSFont {
-        let weight: FontWeight = format.styles.contains(.bold) ? .bold : .regular
+        let weight: FontWeight = switch block {
+        case .heading(.one), .heading(.two): .black
+        case .heading: .bold
+        default: format.styles.contains(.bold) ? .bold : .regular
+        }
         let slant: FontSlant = format.styles.contains(.italic) ? .italic : .upright
         switch block {
         case .codeBlock:
@@ -184,6 +188,9 @@ package struct ComposerTypography {
         if case .codeBlock = paragraph?.block {
             style.tailIndent = -codeInset
         }
+        if case .heading = paragraph?.block {
+            style.paragraphSpacing = (pointSize * 4 / 15).rounded()
+        }
         // A fixed height puts its extra room above the glyphs. Half the room stays above (the fixed height), half goes
         // below as line spacing, so each line is `lineHeight` tall with its glyphs in the middle, on wrapped lines too.
         let line = lineHeight(of: paragraph?.block)
@@ -196,7 +203,7 @@ package struct ComposerTypography {
     }
 
     /// A line's height in `block`: the composer's 22.5 pt line for body text (DESIGN.md C55; Slack's message input sets
-    /// 15 pt text on 22.5 pt lines, the reference Slack, 2026-12-05), scaled with a heading's text and rounded to the
+    /// 15 pt text on 22.5 pt lines, the reference Slack, 2026-12-05), headings included, and rounded to the
     /// half point; a code block's line is the sent message's (`CodeType.blockLineHeight(besideBody:)`). TextKit 2 keeps a
     /// fixed line height only while the text carries no baseline offset, so the glyphs are centred by the paragraph style
     /// instead (`paragraphStyle(for:)`).
@@ -208,7 +215,7 @@ package struct ComposerTypography {
             // Slack's divider: its rule between its margins.
             return Double(TextScaling.roundedToHalf(CGFloat(pointSize * 17 / 15)))
         }
-        return Double(TextScaling.roundedToHalf(CGFloat(Self.bodyLine * (pointSize / Self.standard.pointSize) * Self.scale(of: block))))
+        return Double(TextScaling.roundedToHalf(CGFloat(Self.bodyLine * (pointSize / Self.standard.pointSize))))
     }
 
     /// The body line, the one the composer's box counts in.
@@ -224,10 +231,8 @@ package struct ComposerTypography {
     /// How much larger than body text a block's text is.
     private static func scale(of block: ComposerBlock?) -> Double {
         switch block {
-        case .heading(.one): 1.5
-        case .heading(.two): 1.3
-        case .heading: 1.15
-        case .bulletedItem, .numberedItem, .quote, .codeBlock, .divider, .none: 1
+        case .heading(.one): 18.0 / 15
+        case .heading, .bulletedItem, .numberedItem, .quote, .codeBlock, .divider, .none: 1
         }
     }
 }

@@ -129,4 +129,19 @@ struct MarkdownShortcutTests {
         #expect(work.largestKeystroke == InlineShortcutRules.window + 3)
         #expect(work.unitsHanded <= 2_000 * (InlineShortcutRules.window + 3))
     }
+
+    /// Pasted plain text follows Markdown's marks, puts an empty line between blocks unless both are prose, as Slack lands
+    /// a paste, drops the file's closing newline, and leaves text without Markdown to land as it is.
+    @Test func pastedMarkdownConvertsWithSlacksBlockSpacing() {
+        // Arrange
+        let text = "Plain *it*, ~x~ and `c`\n**bold**\n- one\n- two\n> said\n```\ncode\n```\nend\n"
+
+        // Act
+        let document = MarkdownShortcuts.document(pasting: text, settings: .standard)
+        let literal = MarkdownShortcuts.document(pasting: "just words - here", settings: .standard)
+
+        // Assert
+        #expect(document.map(DocumentDump.dump) == #"p("Plain " i("it") ", ~x~ and " c("c") br b("bold")) p() ul[[p("one")] [p("two")]] p() quote[p("said")] p() code"code" p() p("end")"#)
+        #expect(literal == nil)
+    }
 }

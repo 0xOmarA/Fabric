@@ -889,6 +889,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// Where Copy writes: the general pasteboard; tests give one of their own and never touch the person's clipboard.
     package var copyPasteboard = NSPasteboard.general
 
+    /// The message's rich text, which a copy of the whole text carries as HTML so a paste keeps its formatting.
+    package var copyDocument: RichDocument?
+
     /// Copies the selection as plain text.
     @objc package func copy(_ sender: Any?) {
         if onCopySpan?() == true {
@@ -978,15 +981,17 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         return elements
     }
 
-    /// Writes the plain text and RTF of `range` to `pasteboard`.
-    /// Writes the plain text of `range` to `pasteboard`, and nothing richer.
+    /// Writes the plain text of `range` to `pasteboard`, with the message's HTML when `range` is the whole text.
     ///
     /// The prepared text is Core Text's: its paragraph styles are `CTParagraphStyle`s under the key AppKit reads as
     /// `NSParagraphStyle`, and it carries colours as `CGColor`s and run delegates. AppKit's RTF writer, handed it, threw on
     /// the paragraph style and ended the app on every Copy of a selection (owner, 2026-11-14). A rich form needs a string
     /// built afresh from AppKit's own attributes; until then a copy is its plain text.
     private func writeSelection(of prepared: PreparedText, range: FabricTextLayout.TextRange, to pasteboard: NSPasteboard) -> Bool {
-        pasteboard.setString(prepared.text(in: range), forType: .string)
+        if range == prepared.fullRange, let copyDocument {
+            pasteboard.setString(HTMLSerializer.html(copyDocument), forType: .html)
+        }
+        return pasteboard.setString(prepared.text(in: range), forType: .string)
     }
 
     /// Whether `region` lies under a spoiler `revealed` does not hold: a press at the middle of its first rectangle

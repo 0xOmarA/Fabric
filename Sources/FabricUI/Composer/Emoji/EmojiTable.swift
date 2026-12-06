@@ -1,4 +1,5 @@
 internal import FabricStrings
+internal import Foundation
 
 /// The emoji the composer offers (DESIGN.md C50, 3.11.9): the picker's grid and the `:` suggestions both read this one
 /// table, generated from emoji-data, the set Slack's own emoji names come from (`scripts/gen-emoji-table.rb`). Every
@@ -43,6 +44,30 @@ nonisolated package enum EmojiTable {
     /// The emoji one of whose short names is `shortName`.
     package static func entry(named shortName: String) -> EmojiEntry? {
         entries.first { $0.shortNames.contains(shortName) }
+    }
+
+    /// `html` with each web picture of a known emoji, as Slack copies one (`<img alt=":tada:" src="https://…">`), given the
+    /// emoji as its `alt`, so the paste reads the emoji instead of its name. Matrix pictures and custom emotes stay.
+    package static func resolvingPictures(in html: String) -> String {
+        var resolved = ""
+        var rest = html[...]
+        while let open = rest.range(of: "<img", options: .caseInsensitive), let close = rest[open.upperBound...].firstIndex(of: ">") {
+            resolved += rest[..<open.lowerBound]
+            resolved += resolvingPicture(String(rest[open.lowerBound...close]))
+            rest = rest[rest.index(after: close)...]
+        }
+        return resolved + rest
+    }
+
+    /// One `img` tag with a known emoji's name as its web picture's `alt`, given the emoji instead.
+    private static func resolvingPicture(_ tag: String) -> String {
+        guard !tag.lowercased().contains("mxc://"), let quote = tag.range(of: "alt=\":", options: .caseInsensitive),
+            let end = tag[quote.upperBound...].range(of: ":\""),
+            let found = entry(named: tag[quote.upperBound..<end.lowerBound].lowercased())
+        else {
+            return tag
+        }
+        return tag.replacingCharacters(in: quote.lowerBound..<end.upperBound, with: "alt=\"\(found.emoji)\"")
     }
 
     /// The entry drawn as `emoji`, in any tone, with or without its variation selector.

@@ -105,9 +105,19 @@ extension ComposerTextView {
             actions?.composer(self, offersToSendAsFile: text)
         } else if linkingSelection, selection.length > 0, let url = try? LinkURL(text) {
             applyLink(url, to: selection)
+        } else if linkingSelection, let document = pastedMarkdown(text, at: selection) {
+            insert(document)
         } else {
             replace(selection, withPlain: text)
         }
+    }
+
+    /// Plain text read as Markdown, as Slack reads a paste, when it lands in plain prose; quotes, lists and code keep it as typed.
+    private func pastedMarkdown(_ text: String, at selection: NSRange) -> RichDocument? {
+        guard paragraph(at: selection.location) == nil, !formatsCoveringSelection().contains(.inlineCode) else {
+            return nil
+        }
+        return MarkdownShortcuts.document(pasting: text, settings: shortcutSettings)
     }
 
     /// RTF as attributed text, read by a scratch text object: the text system's RTF reader is the only one without

@@ -47,7 +47,8 @@ enum ComposerRuns {
     private static func format(of run: AttributedString.Runs.Run) -> InlineFormat {
         var styles: Set<InlineStyle> = []
         if let traits = run.composerFont {
-            if traits.contains(.bold) { styles.insert(.bold) }
+            // A heading's face is heavy by itself; Bold is not offered inside one.
+            if traits.contains(.bold), !(run.composerBlock?.block).isHeading { styles.insert(.bold) }
             if traits.contains(.italic) { styles.insert(.italic) }
         }
         if let underline = run.composerUnderline, underline != 0 { styles.insert(.underline) }

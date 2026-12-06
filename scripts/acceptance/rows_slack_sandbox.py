@@ -23,6 +23,10 @@ SANDBOX = ROOT / 'sandbox'
 DEFAULT_INSTANCE = 147
 
 
+# The copy copies and pastes on a pasteboard of its own, never the owner's clipboard.
+PRIVATE_PASTEBOARD = {'FABRIC_SUITE_PRIVATE_PASTEBOARD': '1'}
+
+
 def state_folder(instance):
     """The instance's state, requests, responses and stop file; 147 keeps the original folder (slack_sandbox.py)."""
     return SANDBOX if instance == DEFAULT_INSTANCE else SANDBOX / str(instance)
@@ -146,7 +150,7 @@ def perform(req, app, users, rooms):
         return {'picture': str(png), 'tree': str(tree), 'inventory': str(inventory), 'metadata': shot}
     if op == 'driver':
         command = req['command']
-        if command not in ('tree', 'look', 'press', 'keys', 'rows', 'focus', 'select', 'menu', 'action', 'set', 'press-pick', 'popup-pick', 'pressed-menu', 'pointer', 'key-look', 'inventory', 'rows-record'):
+        if command not in ('tree', 'look', 'press', 'keys', 'rows', 'focus', 'select', 'menu', 'action', 'set', 'press-pick', 'popup-pick', 'pressed-menu', 'pointer', 'key-look', 'inventory', 'rows-record', 'text-input', 'body-selection'):
             raise ValueError('unsupported driver command')
         result = app.ax(command, *req.get('args', []), backend=backends.IN_APP)
         return {'stdout': result.stdout, 'stderr': result.stderr}
@@ -263,7 +267,7 @@ def slack_sandbox(t):
     for key in ('👍', '🎉', '❤️'):
         perform({'op': 'reaction', 'room': 'Alex Rivera', 'event_id': reaction_target, 'key': key}, None, users, rooms)
     arguments = ['-AppleInterfaceStyle', 'Dark'] + os.environ.get('SLACK_SANDBOX_APP_ARGS', '').split()
-    app = t.launch(agent=False, attention='attended', arguments=arguments)
+    app = t.launch(agent=False, attention='attended', arguments=arguments, extra_env=PRIVATE_PASTEBOARD)
     recovery = sign_in_with_recovery(t, app, server, owner)
     app.wait_for('the workspace space', 60, role='AXButton', exact="Omar's Workspace")
     app.press("role=AXButton;exact=Omar's Workspace")
@@ -319,7 +323,7 @@ def relaunch(t, app, arguments):
     t.wait('the old copy to end', lambda: not app.alive(), 15)
     shutil.rmtree(kit.guarded_folder(t.bundle))
     kit.run(['/bin/cp', '-cR', str(source), str(t.bundle)])
-    app = t.launch(agent=False, attention='attended', arguments=arguments)
+    app = t.launch(agent=False, attention='attended', arguments=arguments, extra_env=PRIVATE_PASTEBOARD)
     t.wait('the in-app driver to answer', lambda: app.ax('tree', check=False, backend=backends.IN_APP).returncode == 0, 60)
     t.wait('the main window', lambda: app.find(role='AXWindow', quick=True), 60)
     if app.find(role='AXGroup', label='Fabric needs your permission to show notifications'):
