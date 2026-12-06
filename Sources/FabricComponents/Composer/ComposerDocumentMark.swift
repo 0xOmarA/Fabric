@@ -43,8 +43,9 @@ package enum ComposerDocumentMark {
             }
         case "\u{25AA}":
             let side = base * 7 / 15
+            let corner = base / 15
             ink.setFill()
-            CGRect(x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side).fill()
+            NSBezierPath(roundedRect: CGRect(x: centre.x - side / 2, y: centre.y - side / 2, width: side, height: side), xRadius: corner, yRadius: corner).fill()
         default:
             text.draw(at: origin)
         }

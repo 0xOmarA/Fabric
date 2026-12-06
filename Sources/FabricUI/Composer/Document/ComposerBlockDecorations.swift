@@ -244,7 +244,7 @@ enum ComposerMarkPainter {
                 if let list = line.list {
                     let rows = lineRows.first.map { (top: $0.minY, bottom: $0.maxY) } ?? (top: top, bottom: bottom)
                     let x = markerX(of: list, paragraph: line.paragraph, left: left, typography: typography)
-                    marks.append(ComposerDrawnMark(kind: .marker(list.marker), rect: CGRect(x: x, y: rows.top, width: typography.listStep, height: rows.bottom - rows.top)))
+                    marks.append(ComposerDrawnMark(kind: .marker(list.marker), rect: CGRect(x: x, y: rows.top, width: typography.markerBox, height: rows.bottom - rows.top)))
                 }
             case .codeBlock:
                 if line.startsBlock { openBox = top }
@@ -265,17 +265,13 @@ enum ComposerMarkPainter {
         return marks + inlineCode(of: view, blocks: blocks)
     }
 
-    /// Where a list item's marker starts, placed as Slack's box places it: a number ending and a bullet centred a set
-    /// distance before the item's text.
+    /// Where a list item's marker starts, set as Slack's box sets it: centred in the box before the item's text, except
+    /// a roman number, which ends at the box's end. The space after a number ends the box's line, so it takes no room.
     private static func markerX(of list: ComposerListPlace, paragraph: ComposerParagraph?, left: CGFloat, typography: ComposerTypography) -> CGFloat {
-        guard let paragraph else {
-            return left + typography.listStep * Double(list.depth)
-        }
-        let text = left + typography.textIndent(of: paragraph)
+        let end = left + typography.textIndent(of: paragraph) - typography.markerBoxEnd
         let width = NSAttributedString(string: list.marker, attributes: [.font: typography.font(for: .plain, in: nil)]).size().width
-        return paragraph.block.isSameKind(as: .bulletedItem)
-            ? text - typography.bulletCentre - width / 2
-            : text - typography.numberEnd - width
+        let roman = paragraph?.block.isSameKind(as: .bulletedItem) == false && list.depth % 3 == 2
+        return roman ? end - width : end - (typography.markerBox + width) / 2
     }
 
     /// The chips behind inline code: one per row a run of inline code covers, outside code blocks.

@@ -290,7 +290,7 @@ struct ComposerDrawnAsSentTests {
         #expect(["<strong>", "<em>", "<u>", "<del>"].allSatisfy { html.contains($0) }, "\(html)")
     }
 
-    /// A list typed with a nested item centres the nested item's bullet one step in, and the nested structure is what is
+    /// A list typed with a nested item centres the nested item's bullet one level in, and the nested structure is what is
     /// sent: a list inside the first item.
     @Test func nestedItemDrawsOneStepInAndIsSentNested() {
         // Arrange
@@ -301,7 +301,7 @@ struct ComposerDrawnAsSentTests {
         // Act
         keyboard.press(.tab)
         let marks = keyboard.marks
-        let step = ComposerTypography.standard.listStep
+        let step = ComposerTypography.standard.nestedListIndent(depth: 1)
         let font = keyboard.view.typingAttributes[.font] as? NSFont ?? .systemFont(ofSize: 15)
         let centres = zip(marks, keyboard.markers).map { $0.rect.minX + NSAttributedString(string: $1, attributes: [.font: font]).size().width / 2 }
 
