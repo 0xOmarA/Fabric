@@ -1725,9 +1725,11 @@ private final class DirectoriesPeopleGridView: NSView {
 }
 
 /// A person's card: the photo square on top, under it the name, "(you)" for the account's own and the presence dot.
-private final class DirectoriesPersonCardView: NSView {
+private final class DirectoriesPersonCardView: NSView, PointerHoverable {
     /// The corners of the card and of the photo's top.
     static let radius: CGFloat = 8
+    /// The photo's lower corners while hovered.
+    static let hoverPhotoRadius: CGFloat = 4
 
     /// The photo's square, which clips it.
     private let photoClip = NSView()
@@ -1745,14 +1747,20 @@ private final class DirectoriesPersonCardView: NSView {
     private var photos: (any RoomAvatarImages)?
     /// Opens the person.
     var onPress: () -> Void = {}
+    /// The pointer's hover over the card.
+    private let pointerHover = PointerHover(animates: false)
+    /// Whether the pointer is over the card.
+    private var hovered = false
 
     /// An empty card.
     init() {
         super.init(frame: .zero)
         photoClip.wantsLayer = true
         photoClip.layer?.masksToBounds = true
+        photoClip.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         addSubview(photoClip)
         addSubview(ring)
+        pointerHover.install(on: self)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
     }
@@ -1792,6 +1800,15 @@ private final class DirectoriesPersonCardView: NSView {
         needsDisplay = true
     }
 
+    /// Slack's hover: the card washed lighter and the photo's lower corners rounded.
+    func pointerHoverChanged(_ hovered: Bool) {
+        guard hovered != self.hovered else { return }
+        self.hovered = hovered
+        photoClip.layer?.cornerRadius = hovered ? Self.hoverPhotoRadius : 0
+        ring.hovered = hovered
+        needsDisplay = true
+    }
+
     /// Shows `presence`.
     func showPresence(_ presence: DetailsPresence?) {
         guard presence != self.presence else { return }
@@ -1825,6 +1842,10 @@ private final class DirectoriesPersonCardView: NSView {
         NSBezierPath(roundedRect: card, xRadius: Self.radius, yRadius: Self.radius).fill()
         FabricColor.color(.directoryPhotoFill).setFill()
         PageCardPath.make(NSRect(x: card.minX, y: card.minY, width: card.width, height: card.width), top: Self.radius, bottom: 0).fill()
+        if hovered {
+            FabricColor.color(.directoryCardHoverWash).setFill()
+            PageCardPath.make(NSRect(x: card.minX, y: card.minY + card.width, width: card.width, height: card.height - card.width), top: 0, bottom: Self.radius).fill()
+        }
         guard let person else { return }
         let bold = FabricFont.font(size: 15, weight: .bold, design: .standard)
         let ink = FabricColor.color(.bodyText)
@@ -1879,8 +1900,13 @@ private final class DirectoriesPersonCardView: NSView {
     }
 }
 
-/// A person card's ring over its photo, with the page's ground outside the corners, which rounds the photo's top.
+/// A person card's ring and hover wash over its photo, with the page's ground outside the corners rounding its top.
 private final class DirectoriesPersonRingView: NSView {
+    /// Whether the card is hovered, which washes the photo.
+    var hovered = false {
+        didSet { needsDisplay = true }
+    }
+
     /// Top-left coordinates.
     override var isFlipped: Bool {
         true
@@ -1895,6 +1921,10 @@ private final class DirectoriesPersonRingView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let card = bounds.insetBy(dx: 1, dy: 1)
         let radius = DirectoriesPersonCardView.radius
+        if hovered {
+            FabricColor.color(.directoryCardHoverWash).setFill()
+            NSRect(x: card.minX, y: card.minY, width: card.width, height: card.width).fill(using: .sourceOver)
+        }
         let outside = NSBezierPath(rect: bounds)
         outside.append(NSBezierPath(roundedRect: bounds, xRadius: radius + 1, yRadius: radius + 1))
         outside.windingRule = .evenOdd

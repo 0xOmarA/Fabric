@@ -725,6 +725,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case directoryBannerEdge
     /// That banner's paragraph
     case directoryBannerText
+    /// The wash over a Directories person card while hovered
+    case directoryCardHoverWash
     /// Slack's tooltip subtitle (`tooltip-subtitle`): a control tip's quieter second line
     case hoverCardSubtitle
     /// Slack's tooltip key cap: the black cap each shortcut key sits on
@@ -1036,6 +1038,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .directoryBannerFill: ColourDefinition(.role(.selectedCardTint), .hex(0x001A2D), .role(.selectedCardTint), .hex(0x001A2D))
         case .directoryBannerEdge: ColourDefinition(.role(.hairline), .hex(0x253846), .role(.hairline), .hex(0x253846))
         case .directoryBannerText: ColourDefinition(.role(.metaText), .hex(0xA3ABB0), .role(.metaText), .hex(0xC4C5C7))
+        case .directoryCardHoverWash: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .hex(0xF8F8F8, alpha: 0.06), .hex(0x1D1C1D, alpha: 0.06), .hex(0xF8F8F8, alpha: 0.06))
         case .filesSectionText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xD1D2D3))
         case .headerIconGlyph: ColourDefinition(.role(.headerGlyph), .role(.iconButtonGlyph), .role(.headerGlyph), .role(.headerGlyph))
         case .threadHeaderIconHover: ColourDefinition(.role(.iconButtonHover), .white(0.18), .role(.iconButtonHover), .role(.iconButtonHover))
