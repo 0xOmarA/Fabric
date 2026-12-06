@@ -389,6 +389,8 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         for button in [markHovered, clearHovered, moreHovered] {
             button.colours = IconButtonColours(ink: style.unreadText, hover: style.icon.hover, pressed: style.icon.pressed)
         }
+        hoverBar.fill = style.surface
+        hoverBar.ring = style.actionRing
         density.show(style: style, label: labels.density)
         emptyEmoji.font = NSFont.systemFont(ofSize: 31)
         emptyHeading.font = style.font(15, emphasized: true)

@@ -59,9 +59,13 @@ package final class RowActionsBar: NSView {
     /// The buttons, leading to trailing.
     package let buttons: [NSView]
     /// The box's fill.
-    private let fill: NSColor
+    package var fill: NSColor {
+        didSet { needsDisplay = true }
+    }
     /// The ring outside the box's edge.
-    private let ring: NSColor
+    package var ring: NSColor {
+        didSet { needsDisplay = true }
+    }
 
     /// A bar of `buttons`, its box filled with `fill` and ringed with `ring`, each resolved in the appearance that draws.
     package init(buttons: [NSView], fill: NSColor, ring: NSColor) {
