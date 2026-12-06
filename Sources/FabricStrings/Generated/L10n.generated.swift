@@ -9300,6 +9300,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Slack's tooltip over the conversation header's More button and a message's More button.
     case tooltipMoreActions
 
+    /// The button over a hovered picture that saves its file, and its tooltip, Slack's.
+    case mediaHoverDownload
+
     /// Slack's tooltip over Activity's add-view button.
     case tooltipAddNewView
 
@@ -22787,6 +22790,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .tooltipMoreActions:
             return L10nTemplate(segments: [
                 .literal("More actions"),
+            ])
+        case .mediaHoverDownload:
+            return L10nTemplate(segments: [
+                .literal("Download"),
             ])
         case .tooltipAddNewView:
             return L10nTemplate(segments: [
@@ -49015,6 +49022,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func tooltipMoreActions(resolver: L10nResolver = .main) -> String {
         resolver.render(.tooltipMoreActions, arguments: [])
+    }
+
+    /// The button over a hovered picture that saves its file, and its tooltip, Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaHoverDownload(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaHoverDownload, arguments: [])
     }
 
     /// Slack's tooltip over Activity's add-view button.

@@ -515,6 +515,14 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case threadStackedRoom
     /// A select's drop-down list, Slack's `c-select_options_list`: its fill, darker than a menu card's.
     case selectListFill
+    /// The plate of a button over a hovered picture (download, More): Slack's dark wash over the picture.
+    case mediaActionFill
+    /// That plate's 1 pt rim.
+    case mediaActionEdge
+    /// That plate while hovered.
+    case mediaActionHover
+    /// That button's glyph: white over any picture.
+    case mediaActionGlyph
     /// A select's drop-down list's highlighted row: Slack's flat band, duller than a menu card's.
     case selectListHighlight
     /// The count of the "N replies" divider under the root in its thread card: Slack's secondary ink
@@ -1043,6 +1051,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .headerIconGlyph: ColourDefinition(.role(.headerGlyph), .role(.iconButtonGlyph), .role(.headerGlyph), .role(.headerGlyph))
         case .threadHeaderIconHover: ColourDefinition(.role(.iconButtonHover), .white(0.18), .role(.iconButtonHover), .role(.iconButtonHover))
         case .selectListFill: ColourDefinition(.role(.menuCardFill), .hex(0x1C1D21), .role(.menuCardFill), .role(.menuCardFill))
+        case .mediaActionFill: ColourDefinition(.hex(0x101214, alpha: 0.6), .hex(0x101214, alpha: 0.6), .hex(0x101214, alpha: 0.85), .hex(0x101214, alpha: 0.85))
+        case .mediaActionEdge: ColourDefinition(.hex(0x797C81, alpha: 0.3), .hex(0x797C81, alpha: 0.3), .white(0.42), .white(0.42))
+        case .mediaActionHover: ColourDefinition(.white(0.12), .white(0.12), .white(0.2), .white(0.2))
+        case .mediaActionGlyph: ColourDefinition(.white(1), .white(1), .white(1), .white(1))
         case .selectListHighlight: ColourDefinition(.role(.menuCardHighlight), .hex(0x3574A0), .role(.menuCardHighlight), .role(.menuCardHighlight))
         case .threadStackedRoom: ColourDefinition(.role(.headerSecondary), .hex(0xBFC0C4), .role(.headerSecondary), .role(.headerSecondary))
         case .threadDividerCount: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))

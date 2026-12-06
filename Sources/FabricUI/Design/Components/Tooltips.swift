@@ -13,16 +13,20 @@ nonisolated package struct SlackTooltip: Sendable, Equatable {
     package var placement: TooltipPlacement?
     /// A presence dot after the name.
     package var dot: TooltipDot?
+    /// How long the pointer rests before the card shows; nil is `MotionToken.tooltipDelay`.
+    package var delay: TimeInterval?
 
     /// A tooltip of `title`, `subtitle` and `keys`.
     package init(
-        _ title: String, subtitle: String? = nil, keys: [String] = [], placement: TooltipPlacement? = nil, dot: TooltipDot? = nil
+        _ title: String, subtitle: String? = nil, keys: [String] = [], placement: TooltipPlacement? = nil, dot: TooltipDot? = nil,
+        delay: TimeInterval? = nil
     ) {
         self.title = title
         self.subtitle = subtitle
         self.keys = keys
         self.placement = placement
         self.dot = dot
+        self.delay = delay
     }
 
     /// A tooltip read from AppKit's tooltip text: its first line the name, the rest the quieter line.
@@ -40,6 +44,14 @@ nonisolated package struct SlackTooltip: Sendable, Equatable {
 /// A view that shows its own hover card (a reaction pill): the tooltips leave it and everything inside it alone.
 @MainActor
 package protocol OwnsHoverCard: NSView {}
+
+/// A view with a tooltip over a part it draws that hit testing passes over (a message's time): it names the part and
+/// its tooltip at a point in window coordinates.
+@MainActor
+package protocol DrawnTooltips: NSView {
+    /// The part under `point` (window coordinates) and its tooltip, if one is there.
+    func drawnTooltip(at point: CGPoint) -> (NSView, SlackTooltip)?
+}
 
 /// The tooltip a view carries and the placement it gives the views inside it.
 extension NSView {
@@ -182,7 +194,7 @@ package final class Tooltips: NSResponder {
             card.showPending(number)
             return
         }
-        schedule(MotionToken.tooltipDelay.seconds) { [weak self] in
+        schedule(tooltip.delay ?? MotionToken.tooltipDelay.seconds) { [weak self] in
             guard self?.target === view else { return }
             card.showPending(number)
         }
@@ -212,7 +224,9 @@ package final class Tooltips: NSResponder {
         var found: (NSView, SlackTooltip)?
         while let current = view {
             if current is any OwnsHoverCard { return nil }
-            if found == nil, let tooltip = current.slackTooltip {
+            if found == nil, let drawn = current as? any DrawnTooltips, let part = drawn.drawnTooltip(at: point) {
+                found = part
+            } else if found == nil, let tooltip = current.slackTooltip {
                 found = (current, tooltip)
             } else if found == nil, let text = current.toolTip, !text.isEmpty {
                 found = (current, SlackTooltip(text: text))

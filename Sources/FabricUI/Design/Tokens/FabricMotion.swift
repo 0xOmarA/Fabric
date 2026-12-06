@@ -23,6 +23,8 @@ nonisolated package enum MotionToken: String, CaseIterable, Sendable {
     case hoverBarLinger
     /// 0.15 s: Slack's tooltip shows this long after the pointer stops over its control.
     case tooltipDelay
+    /// 1 s: Slack's tooltip over a message's time shows this long after the pointer stops on it.
+    case timeTooltipDelay
     /// 0.15 s: nothing is drawn, then skeletons.
     case loadingDelay
     /// 0.5 s: a thread opened beside the conversation waits at most this long for the replies its root counts, then
@@ -41,7 +43,7 @@ nonisolated package enum MotionToken: String, CaseIterable, Sendable {
         case .quick, .reactionAdd, .loadingDelay, .tooltipDelay: 0.15
         case .standard: 0.25
         case .typingCycle: 1.2
-        case .jumpFlash, .newLineLinger: 1
+        case .jumpFlash, .newLineLinger, .timeTooltipDelay: 1
         case .datePillLinger: 1.5
         case .hoverBarLinger: 0.1
         case .threadRepliesWait: 0.5
@@ -59,7 +61,7 @@ nonisolated package enum MotionToken: String, CaseIterable, Sendable {
     package var isAnimation: Bool {
         switch self {
         case .quick, .standard, .reactionAdd, .typingCycle, .jumpFlash: true
-        case .datePillLinger, .newLineLinger, .hoverBarLinger, .tooltipDelay, .loadingDelay, .threadRepliesWait, .pendingDelay, .offlineDelay,
+        case .datePillLinger, .newLineLinger, .hoverBarLinger, .tooltipDelay, .timeTooltipDelay, .loadingDelay, .threadRepliesWait, .pendingDelay, .offlineDelay,
             .controlsHide:
             false
         }

@@ -43,6 +43,31 @@ struct ThreadTimeLabelTests {
         #expect(TranscriptRowTests.withoutIsolates(german).hasSuffix(" at 15:28") && !german.contains("th") && german.contains("27"))
     }
 
+    /// The tooltip over a message's time is Slack's: today, yesterday, else the short month and an ordinal day (never the
+    /// weekday), with the year before this one, at the time with its seconds; without a known day, the time alone.
+    @Test func theTimesTooltipNamesItsDayAndSeconds() throws {
+        // Arrange
+        let english = Locale(identifier: "en_US")
+        let calendar = Calendar.autoupdatingCurrent
+        let instant = { (year: Int, month: Int, day: Int) throws -> ServerInstant in
+            let date = try #require(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 16, minute: 14, second: 13)))
+            return ServerInstant(milliseconds: Int64(date.timeIntervalSince1970 * 1000))
+        }
+        let days = [(2026, 12, 5), (2026, 12, 4), (2026, 12, 2), (2025, 10, 31)]
+
+        // Act
+        let tips = try days.map { year, month, day in
+            ThreadTimeLabel.tooltip(of: try instant(year, month, day), day: try DayStamp(year: year, month: month, day: day), today: Self.today, locale: english)
+        }
+        let unknown = ThreadTimeLabel.tooltip(of: try instant(2026, 12, 4), day: nil, today: Self.today, locale: english)
+
+        // Assert
+        let plain = { (text: String) in TranscriptRowTests.withoutIsolates(text).replacingOccurrences(of: "\u{202F}", with: " ") }
+        #expect(
+            tips.map(plain) == ["Today at 4:14:13 PM", "Yesterday at 4:14:13 PM", "Dec 2nd at 4:14:13 PM", "Oct 31st, 2025 at 4:14:13 PM"], "\(tips)")
+        #expect(plain(unknown) == "4:14:13 PM")
+    }
+
     /// Within the past hour the time counts back from the clock's minute as Slack's thread pane does: "Just now" for the
     /// clock minute (and a stamp a little ahead of the clock), then "1 minute ago" and "23 minutes ago"; an hour on, or
     /// without the clock's minute, it names its day again.

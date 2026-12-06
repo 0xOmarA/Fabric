@@ -9807,6 +9807,9 @@
 /* Slack's tooltip over the conversation header's More button and a message's More button. */
 "tooltipMoreActions" = "More actions";
 
+/* The button over a hovered picture that saves its file, and its tooltip, Slack's. */
+"mediaHoverDownload" = "Download";
+
 /* Slack's tooltip over Activity's add-view button. */
 "tooltipAddNewView" = "Add new view";
 

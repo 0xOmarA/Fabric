@@ -15,7 +15,7 @@ import Testing
 /// nothing stays lit once the pointer leaves, a move lays no row out and redraws only the rows whose hover changed; a
 /// message the arrow keys chose draws Slack's 2 pt accent bar and a ring inset 2 pt with 6 pt corners; a reply's context,
 /// its quote and the replies bar show the hand and act on release over them, never on a press dragged off; one click
-/// opens a picture or a file; every time carries the full date as its tooltip (DESIGN C40, C42, C52, C53).
+/// opens a picture or a file; every time carries Slack's time tooltip (DESIGN C40, C42, C52, C53).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RowPointerTests {
@@ -305,9 +305,9 @@ struct RowPointerTests {
 
     // MARK: Times
 
-    /// The name row's time and a continuation's gutter time each carry the full date and time as their tooltip, over
-    /// where the time is drawn; the gutter time's lies over the gutter while the row is hovered.
-    @Test func everyTimeCarriesTheFullDateAsItsTooltip() async throws {
+    /// The name row's time and a continuation's gutter time each carry Slack's time tooltip, the time with its seconds,
+    /// over where the time is drawn; the gutter time's lies over the gutter while the row is hovered.
+    @Test func everyTimeCarriesSlacksTimeTooltip() async throws {
         // Arrange
         let scene = try await Self.scene()
         let window = scene.window
@@ -324,11 +324,92 @@ struct RowPointerTests {
 
         // Assert
         let calendar = Calendar.autoupdatingCurrent
-        let format = Date.FormatStyle(date: .complete, time: .standard, locale: Locale(identifier: "en_US_POSIX"), calendar: calendar, timeZone: calendar.timeZone)
-        #expect(firstTip?.text == Date(timeIntervalSince1970: Double(Self.base) / 1000).formatted(format))
-        #expect(moreTip?.text == Date(timeIntervalSince1970: Double(Self.base + 60_000) / 1000).formatted(format))
-        #expect(firstTip?.text.contains("2023") == true && firstTip?.text.contains("November") == true, "\(String(describing: firstTip))")
+        let seconds = Date.FormatStyle(locale: Locale(identifier: "en_US"), calendar: calendar, timeZone: calendar.timeZone).hour().minute().second()
+        let plain = { (text: String?) in text.map { TranscriptRowTests.withoutIsolates($0).replacingOccurrences(of: "\u{202F}", with: " ") } }
+        // The scene's day is unknown, so the tooltip is the time with its seconds (`ThreadTimeLabelTests` names the day).
+        #expect(plain(firstTip?.text) == plain(Date(timeIntervalSince1970: Double(Self.base) / 1000).formatted(seconds)), "\(String(describing: firstTip))")
+        #expect(plain(moreTip?.text) == plain(Date(timeIntervalSince1970: Double(Self.base + 60_000) / 1000).formatted(seconds)))
         #expect(firstTip?.frame == firstTime && firstTime != nil)
         #expect(moreTip?.frame == gutterTime && gutterTime != nil)
+    }
+
+    /// The pointer on a time underlines it at once and finds Slack's tooltip there, which waits about a second; off the
+    /// time, in the same row, neither.
+    @Test func theTimeUnderlinesAndOffersItsTooltipUnderThePointer() async throws {
+        // Arrange
+        let scene = try await Self.scene()
+        let window = scene.window
+        let first = try Self.rowView("$first", in: window)
+        let time = try #require(first.timeToolTip?.frame)
+        let onTime = Self.middle(of: time, in: first)
+        let offTime = Self.middle(of: NSRect(x: time.maxX + 200, y: time.midY, width: 0, height: 0), in: first)
+        let path = PointerPath(window: window.window)
+
+        // Act
+        path.move(to: onTime)
+        let underlinedOn = first.timeUnderlined
+        let tipOn = Tooltips.tooltip(at: onTime, in: window.window)
+        path.move(to: offTime)
+        let underlinedOff = first.timeUnderlined
+        let tipOff = Tooltips.tooltip(at: offTime, in: window.window)
+        await Self.close(scene)
+
+        // Assert
+        #expect(underlinedOn)
+        #expect(!underlinedOff)
+        #expect(tipOn?.1.title == first.timeToolTip?.text && tipOn?.1.delay == MotionToken.timeTooltipDelay.seconds)
+        #expect(tipOn?.1.placement == .above)
+        #expect(tipOff == nil)
+    }
+
+    /// The pointer on a picture shows Download and More over its top trailing corner, which save the file and open the
+    /// message's menu; off the picture they go.
+    @Test func aHoveredPictureOffersDownloadAndMore() async throws {
+        // Arrange
+        let scene = try await Self.scene()
+        let window = scene.window
+        let picture = try Self.rowView("$picture", in: window)
+        let box = picture.mediaBox.frame
+        let path = PointerPath(window: window.window)
+        let buttons = picture.pictureButtons
+
+        // Act
+        path.move(to: Self.middle(of: box, in: picture))
+        let shown = !buttons.isHidden
+        let frame = buttons.frame
+        buttons.download.performClick(nil)
+        buttons.more.performClick(nil)
+        let menuFor = window.timeline.menuItem
+        let performed = window.actions.performed
+        window.window.makeFirstResponder(nil)
+        path.move(to: Self.middle(of: NSRect(x: box.maxX + 150, y: box.midY, width: 0, height: 0), in: picture))
+        let hiddenOff = buttons.isHidden
+        await Self.close(scene)
+
+        // Assert
+        #expect(shown)
+        #expect(frame.maxX == box.maxX - MediaHoverButtons.Metrics.inset && frame.minY == box.minY + MediaHoverButtons.Metrics.inset)
+        #expect(frame.size == CGSize(width: 58, height: 28))
+        #expect(performed.contains(PerformedAction(action: .saveToFile, row: Self.row("$picture"))), "\(performed)")
+        #expect(menuFor == Self.row("$picture"))
+        #expect(hiddenOff)
+    }
+
+    /// A sender's picture and name track the pointer over their own bounds: an unclipped view's visible rect spans its
+    /// whole row, which would rest the pointer on the picture, and open the profile card, from anywhere in the row.
+    @Test func theSendersTargetsTrackOnlyTheirOwnBounds() async throws {
+        // Arrange
+        let scene = try await Self.scene()
+        let first = try Self.rowView("$first", in: scene.window)
+
+        // Act
+        let targets = first.subviews.compactMap { $0 as? SenderTargetView }.filter { !$0.isHidden }
+        for target in targets { target.updateTrackingAreas() }
+        let areas = targets.flatMap { target in target.trackingAreas.filter { $0.owner === target }.map { (target.bounds, $0) } }
+        await Self.close(scene)
+
+        // Assert
+        #expect(targets.count == 2)
+        #expect(!areas.isEmpty && areas.allSatisfy { bounds, area in !area.options.contains(.inVisibleRect) && area.rect == bounds })
     }
 }

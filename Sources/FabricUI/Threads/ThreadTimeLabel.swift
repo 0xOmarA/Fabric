@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricSync
+internal import FabricPresentation
 internal import FabricStrings
 package import Foundation
 
@@ -39,6 +40,24 @@ nonisolated package enum ThreadTimeLabel {
             return L10n.threadCardTimeOnDay(day: date.formatted(style(in: locale).weekday(.wide)), time: time)
         default:
             return L10n.threadCardTimeOnDay(day: words(of: date, now: now, locale: locale), time: time)
+        }
+    }
+
+    /// Slack's tooltip over a message's time (`slack-time-tooltip`): today, yesterday, else the short month and day
+    /// ("Dec 4th"), at the time with its seconds, "Dec 4th at 4:14:13 PM"; without a known day, the time alone.
+    package static func tooltip(of instant: ServerInstant, day: DayStamp?, today: TranscriptToday, locale: Locale) -> String {
+        let calendar = Calendar.autoupdatingCurrent
+        let time = TimeFormatter.date(of: instant).formatted(
+            Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute().second())
+        guard case .known(let current) = today, let day, let days = DayDividerLabel.days(from: day, to: current), days >= 0,
+            let date = DayDividerLabel.date(of: day), let now = DayDividerLabel.date(of: current)
+        else {
+            return time
+        }
+        switch days {
+        case 0: return L10n.threadCardTimeToday(time: time)
+        case 1: return L10n.threadCardTimeYesterday(time: time)
+        default: return L10n.threadCardTimeOnDay(day: words(of: date, now: now, locale: locale), time: time)
         }
     }
 

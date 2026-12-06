@@ -52,7 +52,8 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
         if let cursorTracking {
             removeTrackingArea(cursorTracking)
         }
-        let area = NSTrackingArea(rect: bounds, options: [.cursorUpdate, .mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        // Its own bounds, not its visible rect, which an unclipped view stretches over the whole row.
+        let area = NSTrackingArea(rect: bounds, options: [.cursorUpdate, .mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow], owner: self)
         addTrackingArea(area)
         cursorTracking = area
     }

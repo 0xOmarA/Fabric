@@ -36,6 +36,10 @@ package final class TimelineRowView: TranscriptRowChrome {
     let openTargetClick = RowClickTarget()
     /// The full date and time over the message's time, as its tooltip (C40).
     private let timeTip = MessageOverlayTarget(role: .timestamp(afterAnswering: TimelineMessageElement.afterAnswering), tracking: RowClickTarget())
+    /// The time's underline while the pointer is on it.
+    private let timeUnderline = TimeUnderlineView()
+    /// Download and More over a picture while the pointer is on it.
+    private let mediaButtons = MediaHoverButtons()
     /// The view over the message's time (its tooltip, and its link where the handler makes times links), for tests that
     /// click it.
     package var timeLink: MessageOverlayTarget {
@@ -171,6 +175,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         for view in [
             lines, avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
             replyQuote, pills, repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
+            timeUnderline, mediaButtons,
         ] as [NSView] {
             addSubview(view)
         }
@@ -192,6 +197,15 @@ package final class TimelineRowView: TranscriptRowChrome {
         }
         media.onAction = { [weak self] in
             self?.mediaTileAction()
+        }
+        mediaButtons.onDownload = { [weak self] in
+            guard let self, let item = self.configuration?.item else { return }
+            self.configuration?.handler?.perform(.saveToFile, on: item)
+        }
+        mediaButtons.onMore = { [weak self] button in
+            guard let self else { return }
+            let below = button.convert(button.bounds, to: nil)
+            _ = self.configuration?.handler?.openMessageMenu(of: self, at: CGPoint(x: below.minX, y: below.minY - MediaHoverButtons.Metrics.gap))
         }
         fixButton.isBordered = false
         fixButton.target = self
@@ -327,7 +341,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     private var parts: [NSView] {
         [
             avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
-            repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
+            repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip, timeUnderline, mediaButtons,
         ] + previewCards + pollButtons + pollFaceViews + pollFaceTargets
     }
 
@@ -413,6 +427,12 @@ package final class TimelineRowView: TranscriptRowChrome {
         let body = media.body.revealForDisplay().trimmingCharacters(in: .whitespacesAndNewlines)
         return body.isEmpty ? nil : body
     }
+
+    /// The picture's hover buttons (tests press them).
+    var pictureButtons: MediaHoverButtons { mediaButtons }
+
+    /// Whether the time shows its hover underline (tests read it).
+    var timeUnderlined: Bool { timeUnderline.isHovered }
 
     /// The message's time's tooltip and where it lies in the row, while the row shows one (tests read it).
     package var timeToolTip: (frame: NSRect, text: String)? {
@@ -916,14 +936,23 @@ package final class TimelineRowView: TranscriptRowChrome {
         layoutPreviews(textBottom: contentTop + textHeight, textWidth: textWidth)
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
             media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth, within: configuration.mediaBox), scale: scale)
+            mediaButtons.frame = MediaHoverButtons.frame(over: media.frame, leftToRight: true)
+        } else {
+            mediaButtons.isHidden = true
         }
         if let time = drawing.time, let header = TimelineRowHeader.header(of: item.content) {
-            let tip = TimelineRowLines.fullTime(of: header.timestamp, locale: configuration.context.locale)
-            if timeTip.toolTip != tip {
-                timeTip.toolTip = tip
+            let context = configuration.context
+            let tip = SlackTooltip(
+                ThreadTimeLabel.tooltip(of: header.timestamp, day: header.day, today: context.today, locale: context.locale), placement: .above,
+                delay: MotionToken.timeTooltipDelay.seconds)
+            if timeTip.slackTooltip != tip {
+                timeTip.slackTooltip = tip
             }
             timeTip.frame = time.frame
             timeTip.isHidden = false
+            timeUnderline.part = .name(font: time.font, colour: time.ink)
+            timeUnderline.frame = Self.inkFrame(of: time)
+            timeUnderline.isHidden = false
             // Where the handler makes a time a link (the Threads tab's cards, a thread card's root), a click on it goes
             // to the message.
             let handler = configuration.handler
@@ -931,6 +960,8 @@ package final class TimelineRowView: TranscriptRowChrome {
             timeTip.setAccessibilityLabel(time.text)
         } else {
             timeTip.isHidden = true
+            timeUnderline.isHidden = true
+            timeUnderline.showUnderline(false)
         }
         if let opens = drawing.opens, openTarget.onActivate != nil {
             openTarget.frame = opens
@@ -1183,13 +1214,48 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// The pointer moved inside the row: the timeline decides again what it hovers, which changes only when what the
     /// pointer is over changed (an overlay over the list went away under it).
     package override func mouseMoved(with event: NSEvent) {
+        underlineTime(at: event.locationInWindow)
         configuration?.handler?.pointerMoved(in: self, to: event.locationInWindow)
+    }
+
+    /// Underlines the time while the pointer at `point` (window coordinates, nil when gone) is on it, and shows the
+    /// picture's buttons while it is on the picture.
+    private func underlineTime(at point: CGPoint?) {
+        let local = point.map { convert($0, from: nil) }
+        let on = local.map { !timeUnderline.isHidden && timeUnderline.frame.contains($0) } ?? false
+        timeUnderline.showUnderline(on)
+        let onPicture = local.map { offersMediaButtons && media.frame.contains($0) } ?? false
+        if mediaButtons.isHidden == onPicture {
+            mediaButtons.isHidden = !onPicture
+        }
+    }
+
+    /// The part of `line`'s frame its text covers, where the line's alignment puts it.
+    static func inkFrame(of line: RowLine) -> NSRect {
+        let width = min(ceil((line.text as NSString).size(withAttributes: [.font: line.font]).width), line.frame.width)
+        let x = switch line.alignment {
+        case .leading: line.frame.minX
+        case .center: line.frame.midX - width / 2
+        case .trailing: line.frame.maxX - width
+        }
+        return NSRect(x: x, y: line.frame.minY, width: width, height: line.frame.height)
+    }
+
+    /// Whether the row's picture takes Slack's hover buttons: a picture or video shown, not a sticker.
+    private var offersMediaButtons: Bool {
+        guard let item = configuration?.item, case .media(let content) = item.content, content.kind != .sticker,
+            case .media = TimelineRowMetrics.kind(of: item), !media.isHidden
+        else {
+            return false
+        }
+        return true
     }
 
     /// The pointer entered: the timeline decides what it hovers (the row, or the message of the hover bar over the row's
     /// top), which shows its hover bar, the Add Reaction pill, the hover fill and a continuation's gutter time. Without a
     /// timeline the row takes the hover itself.
     package override func mouseEntered(with event: NSEvent) {
+        underlineTime(at: event.locationInWindow)
         guard let handler = configuration?.handler else {
             setHovering(true)
             return
@@ -1199,6 +1265,7 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// The pointer left: the timeline decides what it hovers now (another row, the bar of this row, or nothing).
     package override func mouseExited(with event: NSEvent) {
+        underlineTime(at: nil)
         guard let handler = configuration?.handler else {
             setHovering(false)
             return
@@ -2103,4 +2170,15 @@ private enum DrawnPicture: Equatable {
     case placeholder
     /// The picture of this message is drawn.
     case drawn(MediaItem)
+}
+
+/// The time's Slack tooltip, which its target, passing clicks to the row, leaves to the row.
+extension TimelineRowView: DrawnTooltips {
+    /// The time's target and tooltip while `point` (window coordinates) is on the time.
+    package func drawnTooltip(at point: CGPoint) -> (NSView, SlackTooltip)? {
+        guard !timeTip.isHidden, let tip = timeTip.slackTooltip, timeTip.frame.contains(convert(point, from: nil)) else {
+            return nil
+        }
+        return (timeTip, tip)
+    }
 }
