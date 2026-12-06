@@ -3160,6 +3160,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver, when the caret enters a code block in the message box.
     case composerBlockCode
 
+    /// VoiceOver, when the caret reaches a divider line in the message box.
+    case composerBlockDivider
+
     /// VoiceOver, when the caret leaves a list, quote or code block for a plain line of the message box.
     case composerBlockPlain
 
@@ -3201,6 +3204,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The formatting row's Code Block cell.
     case composerFormatCodeBlock
+
+    /// The formatting row's Divider cell, which adds a horizontal line, as Slack names its button.
+    case composerFormatDivider
 
     /// Tooltip and accessibility label of the formatting row's pilcrow cell, which opens the paragraph style menu (Paragraph and the three headings), as Slack names its button.
     case composerParagraphMenu
@@ -13569,6 +13575,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Code block"),
             ])
+        case .composerBlockDivider:
+            return L10nTemplate(segments: [
+                .literal("Divider"),
+            ])
         case .composerBlockPlain:
             return L10nTemplate(segments: [
                 .literal("Plain text"),
@@ -13624,6 +13634,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerFormatCodeBlock:
             return L10nTemplate(segments: [
                 .literal("Code Block"),
+            ])
+        case .composerFormatDivider:
+            return L10nTemplate(segments: [
+                .literal("Divider"),
             ])
         case .composerParagraphMenu:
             return L10nTemplate(segments: [
@@ -31344,6 +31358,14 @@ package enum L10n {
         resolver.render(.composerBlockCode, arguments: [])
     }
 
+    /// VoiceOver, when the caret reaches a divider line in the message box.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockDivider(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockDivider, arguments: [])
+    }
+
     /// VoiceOver, when the caret leaves a list, quote or code block for a plain line of the message box.
     ///
     /// - Parameters:
@@ -31454,6 +31476,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerFormatCodeBlock(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerFormatCodeBlock, arguments: [])
+    }
+
+    /// The formatting row's Divider cell, which adds a horizontal line, as Slack names its button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerFormatDivider(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerFormatDivider, arguments: [])
     }
 
     /// Tooltip and accessibility label of the formatting row's pilcrow cell, which opens the paragraph style menu (Paragraph and the three headings), as Slack names its button.

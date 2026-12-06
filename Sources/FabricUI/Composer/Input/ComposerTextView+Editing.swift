@@ -568,6 +568,7 @@ extension ComposerTextView {
         case .codeBlock: return line == "```" ? .insideCodeBlock(.closingFence) : .insideCodeBlock(.code)
         case .bulletedItem, .numberedItem: return .listItem(ListNesting(depth: paragraph?.depth ?? 0, canIndent: canIndent(lineAt: location)))
         case .quote: return .quote
+        case .divider: return .divider
         case .heading: return .ordinary
         case .none:
             guard case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: line, typed: "\n", settings: shortcutSettings),
@@ -592,10 +593,12 @@ extension ComposerTextView {
         let line = lines[index]
         let kind = line.paragraph?.block
         let sameBlock = { (other: Int) -> Bool in
-            guard lines.indices.contains(other), let kind, let neighbour = lines[other].paragraph?.block else {
+            guard lines.indices.contains(other), let kind, let neighbour = lines[other].paragraph,
+                neighbour.quoted == line.paragraph?.quoted
+            else {
                 return false
             }
-            return neighbour.isSameKind(as: kind)
+            return neighbour.block.isSameKind(as: kind)
         }
         return CaretPlace(
             lineIsEmpty: line.range.length == 0, atLineStart: selection.location == line.range.location,
@@ -628,7 +631,7 @@ extension ComposerTextView {
         let paragraph = paragraph(at: caret.location)
         let continued: ComposerParagraph? =
             switch paragraph?.block {
-            case .heading, .none: nil
+            case .heading, .divider, .none: nil
             case .bulletedItem, .numberedItem, .quote, .codeBlock: paragraph
             }
         asUserEdit {
@@ -652,11 +655,17 @@ extension ComposerTextView {
         return format
     }
 
-    /// The caret's line leaves its block and becomes plain (the new-line key on an empty item, on an empty last line of a
-    /// quote or code block; Down or Right on that line). One undo step.
+    /// The caret's line leaves its block and becomes plain, or a quote line for a list item or code inside a quote (the
+    /// new-line key on an empty item, on an empty last line of a quote or code block; Down or Right on that line). One
+    /// undo step.
     func leaveBlock() {
+        let location = selectedRange().location
+        let outside = paragraph(at: location)?.outside
         asUserEdit {
-            setBlock(nil, ofParagraphAt: selectedRange().location)
+            setBlock(outside, ofParagraphAt: location)
+            if outside != nil {
+                syncTrailingTypingAttributes()
+            }
         }
     }
 
@@ -668,11 +677,12 @@ extension ComposerTextView {
             leaveBlock()
             return
         }
+        let outside = paragraph(at: caret)?.outside
         asUserEdit {
             replace(NSRange(location: caret - 1, length: 1), with: ComposerNativeEditor.emptyText())
             setSelectedRange(NSRange(location: caret - 1, length: 0))
-            setBlock(nil, ofParagraphAt: caret - 1)
-            typingAttributes = typography.plainAttributes
+            setBlock(outside, ofParagraphAt: caret - 1)
+            typingAttributes = typography.attributes(for: .plain, in: outside)
         }
     }
 
@@ -733,7 +743,7 @@ extension ComposerTextView {
     /// Return on a fence line: the line becomes an empty code block in `language`, an edit the controller hears of.
     func openCodeBlock(_ language: CodeLanguage) {
         let range = paragraphRange(at: selectedRange().location)
-        let code = ComposerParagraph(.codeBlock(language))
+        let code = ComposerParagraph(.codeBlock(language), quoted: paragraph(at: range.location)?.isInQuote == true)
         asUserEdit {
             replace(range, with: typography.text("", in: code))
             setSelectedRange(NSRange(location: range.location, length: 0))
@@ -745,10 +755,11 @@ extension ComposerTextView {
     /// of.
     func closeCodeBlock() {
         let range = paragraphRange(at: selectedRange().location)
+        let outside = paragraph(at: range.location)?.outside
         asUserEdit {
-            replace(range, with: typography.text(""))
+            replace(range, with: typography.text("", in: outside))
             setSelectedRange(NSRange(location: range.location, length: 0))
-            setBlock(nil, ofParagraphAt: range.location)
+            setBlock(outside, ofParagraphAt: range.location)
         }
     }
 }

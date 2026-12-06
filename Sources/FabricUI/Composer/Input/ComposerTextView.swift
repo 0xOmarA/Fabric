@@ -449,6 +449,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
         defer { interval.end() }
         statistics.reactions &+= 1
         if let inserted {
+            moveTextOffDivider()
             applyShortcuts(after: inserted)
         }
         actions?.composerDidCommitChange(self)
@@ -506,7 +507,8 @@ package final class ComposerTextView: ComposerNativeEditorView {
             inline: (
                 FabricColor.color(.inlineCodeFill), FabricColor.color(.inlineCodeEdge),
                 CGFloat(InlineCodeLayout.border), CGFloat(InlineCodeLayout.radius)),
-            quote: FabricColor.color(.composerQuoteBar), marker: (typography.font(for: .plain, in: nil), FabricColor.color(.composerText)))
+            quote: FabricColor.color(.composerQuoteBar), marker: (typography.font(for: .plain, in: nil), FabricColor.color(.composerText)),
+            rule: FabricColor.color(.hairline))
     }
 }
 

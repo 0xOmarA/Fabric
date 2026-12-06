@@ -143,7 +143,7 @@ package final class ComposerFormattingRow: ComposerBandView {
     package static let groupStarts: Set<Int> = [4, 7]
 
     /// The message box's bar's cells and what each does, in Slack's order.
-    package static let items: [ComposerFormat] = [.bold, .italic, .underline, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock]
+    package static let items: [ComposerFormat] = [.bold, .italic, .underline, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .divider]
 
     /// The formats of the row's cells, in order; a cell's tag is its index here.
     package var formats: [ComposerFormat] {
@@ -341,6 +341,8 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
     case inlineCode
     /// Code Block, ⌥⇧⌘C.
     case codeBlock
+    /// Divider, a horizontal line; no key, as in Slack.
+    case divider
 
     /// The cell's symbol size: Slack's letters (B, I, U, S) stand 14 pt tall, a size larger than its other glyphs, and its
     /// "</>" is 16 pt wide.
@@ -365,6 +367,7 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
         case .quote: SlackComposerGlyph.quote.image()
         case .inlineCode: SlackComposerGlyph.inlineCode.image()
         case .codeBlock: SlackComposerGlyph.codeBlock.image()
+        case .divider: SlackComposerGlyph.divider.image()
         }
     }
 
@@ -381,6 +384,7 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
         case .quote: .textQuote
         case .inlineCode: .chevronLeftForwardslashChevronRight
         case .codeBlock: .curlybracesSquare
+        case .divider: .minus
         }
     }
 
@@ -408,6 +412,7 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
         case .quote: L10n.composerFormatQuote()
         case .inlineCode: L10n.composerFormatInlineCode()
         case .codeBlock: L10n.composerFormatCodeBlock()
+        case .divider: L10n.composerFormatDivider()
         }
     }
 }

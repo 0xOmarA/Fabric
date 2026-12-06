@@ -45,6 +45,8 @@ nonisolated enum ComposerLineKind: Equatable {
     case heading(HeadingLevel)
     /// A line of a code block in a language.
     case code(CodeLanguage)
+    /// A divider.
+    case rule
 
     /// The kind of a paragraph with `block` (`nil` for a plain paragraph).
     init(_ block: ComposerBlock?) {
@@ -55,6 +57,7 @@ nonisolated enum ComposerLineKind: Equatable {
         case .quote: self = .quote
         case .heading(let level): self = .heading(level)
         case .codeBlock(let language): self = .code(language)
+        case .divider: self = .rule
         }
     }
 
@@ -67,6 +70,7 @@ nonisolated enum ComposerLineKind: Equatable {
         case .quote: .quote
         case .heading(let level): .heading(level)
         case .code(let language): .codeBlock(language)
+        case .rule: .divider
         }
     }
 
@@ -76,7 +80,7 @@ nonisolated enum ComposerLineKind: Equatable {
         switch (self, next) {
         case (.plain, .plain), (.bulletedItem, .bulletedItem), (.numberedItem, .numberedItem), (.quote, .quote): true
         case (.code(let language), .code(let other)): language == other
-        case (.plain, _), (.bulletedItem, _), (.numberedItem, _), (.quote, _), (.heading, _), (.code, _): false
+        case (.plain, _), (.bulletedItem, _), (.numberedItem, _), (.quote, _), (.heading, _), (.code, _), (.rule, _): false
         }
     }
 }
@@ -91,20 +95,28 @@ nonisolated struct ComposerLine: Equatable {
     let text: String
     /// A list item's nesting depth (0 for a top-level item and for every other line).
     let depth: Int
+    /// Whether a list item or code line sits inside a quote.
+    let quoted: Bool
 
     /// A line of its parts.
-    init(kind: ComposerLineKind, inlines: [RichInline], text: String, depth: Int = 0) {
+    init(kind: ComposerLineKind, inlines: [RichInline], text: String, depth: Int = 0, quoted: Bool = false) {
         self.kind = kind
         self.inlines = inlines
         self.text = text
         self.depth = depth
+        self.quoted = quoted
+    }
+
+    /// Whether the line is part of a quote: a quote line, or a list item or code line inside one.
+    var isInQuote: Bool {
+        kind == .quote || quoted
     }
 
     /// Whether the line is a list item.
     var isListItem: Bool {
         switch kind {
         case .bulletedItem, .numberedItem: true
-        case .plain, .quote, .heading, .code: false
+        case .plain, .quote, .heading, .code, .rule: false
         }
     }
 
@@ -117,7 +129,8 @@ nonisolated struct ComposerLine: Equatable {
 /// Grouping of lines into blocks, the composer's half of the shortcut typist's rule.
 nonisolated enum ComposerLineGrouping {
     /// The blocks of `lines`, without the empty plain lines at either end. A run of list lines becomes one or more
-    /// lists, nested by the lines' depths (`lists(of:)`).
+    /// lists, nested by the lines' depths (`lists(of:)`); a run of quote lines, with the list items and code inside it,
+    /// becomes one quote (`quote(of:)`).
     static func blocks(of lines: [ComposerLine], trimmingEnds: Bool = true) -> [RichBlock] {
         let isBlank = { (line: ComposerLine) in line.kind == .plain && line.isEmpty }
         let start = trimmingEnds ? (lines.firstIndex { !isBlank($0) } ?? lines.endIndex) : lines.startIndex
@@ -125,7 +138,20 @@ nonisolated enum ComposerLineGrouping {
         var blocks: [RichBlock] = []
         var group: [ComposerLine] = []
         var listRun: [ComposerLine] = []
+        var quoted: [ComposerLine] = []
         for line in lines[start..<max(start, end)] {
+            if line.isInQuote {
+                block(of: group).map { blocks.append($0) }
+                group.removeAll()
+                blocks += lists(of: listRun)
+                listRun.removeAll()
+                quoted.append(line)
+                continue
+            }
+            if !quoted.isEmpty {
+                blocks.append(quote(of: quoted))
+                quoted.removeAll()
+            }
             if line.isListItem {
                 block(of: group).map { blocks.append($0) }
                 group.removeAll()
@@ -136,6 +162,16 @@ nonisolated enum ComposerLineGrouping {
                 blocks += lists(of: listRun)
                 listRun.removeAll()
             }
+            if line.kind == .rule {
+                // Text typed onto a divider's line follows the divider.
+                block(of: group).map { blocks.append($0) }
+                group.removeAll()
+                blocks.append(.rule)
+                if !line.inlines.isEmpty {
+                    group.append(ComposerLine(kind: .plain, inlines: line.inlines, text: line.text))
+                }
+                continue
+            }
             if let first = group.first, !first.kind.continuesGroup(with: line.kind) {
                 block(of: group).map { blocks.append($0) }
                 group.removeAll()
@@ -144,7 +180,24 @@ nonisolated enum ComposerLineGrouping {
         }
         block(of: group).map { blocks.append($0) }
         blocks += lists(of: listRun)
+        if !quoted.isEmpty {
+            blocks.append(quote(of: quoted))
+        }
         return blocks
+    }
+
+    /// The quote of a run of lines inside one: its own lines at the top level become the quote's paragraphs, its deeper
+    /// lines a quote inside it, and its list items and code the lists and code blocks inside it.
+    private static func quote(of lines: [ComposerLine]) -> RichBlock {
+        let inner = lines.map { line -> ComposerLine in
+            guard line.kind == .quote else {
+                return ComposerLine(kind: line.kind, inlines: line.inlines, text: line.text, depth: line.depth)
+            }
+            return line.depth == 0
+                ? ComposerLine(kind: .plain, inlines: line.inlines, text: line.text)
+                : ComposerLine(kind: .quote, inlines: line.inlines, text: line.text, depth: line.depth - 1)
+        }
+        return .quote(blocks(of: inner, trimmingEnds: false).filter { $0 != .paragraph([]) })
     }
 
     /// The lists of a run of list lines. Each line's depth is first held to at most one more than the line before it
@@ -192,7 +245,7 @@ nonisolated enum ComposerLineGrouping {
         switch kind {
         case .bulletedItem: .list(.bulleted, items: items)
         case .numberedItem(let start): .list(.numbered(start: start), items: items)
-        case .plain, .quote, .heading, .code: nil
+        case .plain, .quote, .heading, .code, .rule: nil
         }
     }
 
@@ -205,30 +258,11 @@ nonisolated enum ComposerLineGrouping {
         switch first.kind {
         case .plain: return .paragraph(joined)
         case .bulletedItem, .numberedItem: return lists(of: group).first
-        case .quote:
-            var index = 0
-            return quote(group, at: 0, from: &index)
+        case .quote: return quote(of: group)
         case .heading(let level): return .heading(level, joined)
         case .code(let language): return .codeBlock(language, UserText(group.map(\.text).joined(separator: "\n")))
+        case .rule: return .rule
         }
-    }
-
-    /// Each deeper run stays inside the quote that contains it; adjacent lines at one depth share a paragraph.
-    private static func quote(_ lines: [ComposerLine], at depth: Int, from index: inout Int) -> RichBlock {
-        var blocks: [RichBlock] = []
-        while index < lines.count, lines[index].depth >= depth {
-            if lines[index].depth > depth {
-                blocks.append(quote(lines, at: depth + 1, from: &index))
-            } else {
-                let start = index
-                repeat { index += 1 } while index < lines.count && lines[index].depth == depth
-                let content = lines[start..<index].enumerated().flatMap { offset, line in
-                    (offset == 0 ? [] : [RichInline.lineBreak]) + line.inlines
-                }
-                if !content.isEmpty { blocks.append(.paragraph(content)) }
-            }
-        }
-        return .quote(blocks)
     }
 
     /// One list item of a line.

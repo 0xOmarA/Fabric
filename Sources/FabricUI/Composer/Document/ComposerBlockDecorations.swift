@@ -21,12 +21,18 @@ nonisolated struct ComposerBlockMarks: Equatable {
         var groupSizes: [Int: Int] = [:]
         var nextGroup = 0
         var previousDepth = -1
+        var previousQuoted = false
         for line in lines {
             guard let paragraph = line.paragraph, paragraph.block.isListItem else {
                 levels.removeAll()
                 previousDepth = -1
                 counted.append(nil)
                 continue
+            }
+            if paragraph.quoted != previousQuoted {
+                levels.removeAll()
+                previousDepth = -1
+                previousQuoted = paragraph.quoted
             }
             let depth = min(paragraph.depth, previousDepth + 1)
             previousDepth = depth
@@ -42,15 +48,15 @@ nonisolated struct ComposerBlockMarks: Equatable {
             groupSizes[level.group, default: 0] += 1
             let marker: String =
                 switch level.block {
-                case .numberedItem(let start): "\(start.number(at: level.count - 1))."
-                case .bulletedItem, .quote, .codeBlock, .heading: Self.bullet(depth: depth)
+                case .numberedItem(let start): Self.number(start.number(at: level.count - 1), depth: depth)
+                case .bulletedItem, .quote, .codeBlock, .heading, .divider: Self.bullet(depth: depth)
                 }
             counted.append((depth, level.count, level.group, marker))
         }
         self.lines = lines.enumerated().map { index, line in
-            let kind = line.paragraph?.block
-            let sameAsBefore = index > 0 && Self.sameBlock(lines[index - 1].paragraph?.block, kind)
-            let sameAsAfter = index + 1 < lines.count && Self.sameBlock(lines[index + 1].paragraph?.block, kind)
+            let kind = line.paragraph
+            let sameAsBefore = index > 0 && Self.sameBlock(lines[index - 1].paragraph, kind)
+            let sameAsAfter = index + 1 < lines.count && Self.sameBlock(lines[index + 1].paragraph, kind)
             let list = counted[index].map { item in
                 ComposerListPlace(marker: item.marker, depth: item.depth, position: item.position, count: groupSizes[item.group] ?? item.position)
             }
@@ -73,15 +79,54 @@ nonisolated struct ComposerBlockMarks: Equatable {
         }
     }
 
-    /// Whether two lines' blocks draw as one block: quotes with quotes, code with code, list items with list items.
-    private static func sameBlock(_ lhs: ComposerBlock?, _ rhs: ComposerBlock?) -> Bool {
-        guard let lhs, let rhs else {
+    /// A numbered item's marker at `depth` (0 for a top-level list): numbers, then letters, then roman numerals, as the
+    /// message list and Slack cycle them.
+    static func number(_ value: Int, depth: Int) -> String {
+        switch max(depth, 0) % 3 {
+        case 0: "\(value)."
+        case 1: letters(value) + "."
+        default: roman(value) + "."
+        }
+    }
+
+    /// `value` as lower-case letters: a to z, then aa.
+    private static func letters(_ value: Int) -> String {
+        var value = max(value, 1)
+        var result = ""
+        while value > 0 {
+            value -= 1
+            result = String(UnicodeScalar(UInt8(97 + value % 26))) + result
+            value /= 26
+        }
+        return result
+    }
+
+    /// `value` as lower-case roman numerals, or digits past what they write.
+    private static func roman(_ value: Int) -> String {
+        guard (1...3999).contains(value) else { return "\(value)" }
+        let table: [(Int, String)] = [
+            (1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"),
+            (4, "iv"), (1, "i"),
+        ]
+        var rest = value
+        return table.reduce(into: "") { result, entry in
+            while rest >= entry.0 {
+                result += entry.1
+                rest -= entry.0
+            }
+        }
+    }
+
+    /// Whether two lines draw as one block: quotes with quotes, code with code, list items with list items, each in or
+    /// out of a quote alike.
+    private static func sameBlock(_ lhs: ComposerParagraph?, _ rhs: ComposerParagraph?) -> Bool {
+        guard let lhs, let rhs, lhs.quoted == rhs.quoted else {
             return false
         }
-        if lhs.isListItem, rhs.isListItem {
+        if lhs.block.isListItem, rhs.block.isListItem {
             return true
         }
-        return lhs.isSameKind(as: rhs)
+        return lhs.block.isSameKind(as: rhs.block)
     }
 
     /// One level of the lists being counted.
@@ -177,35 +222,37 @@ enum ComposerMarkPainter {
             let lineRows = rowsOfLine[index]
             let top = lineRows.map(\.minY).min() ?? (rows.last?.maxY ?? origin.y)
             let bottom = lineRows.map(\.maxY).max() ?? (top + typography.lineHeight(of: line.paragraph?.block))
+            let inset = line.paragraph?.quoted == true ? typography.quoteStep : 0
+            let nextTop = rowsOfLine.indices.contains(index + 1) ? rowsOfLine[index + 1].first?.minY : nil
+            // A quote's bars run beside its own lines and the list items and code lines inside it.
+            let levels = line.paragraph?.quoteLevels ?? 0
+            while quoteTops.count < levels { quoteTops.append(top) }
+            let nextLevels = blocks.lines.indices.contains(index + 1) ? blocks.lines[index + 1].paragraph?.quoteLevels ?? 0 : 0
+            while quoteTops.count > nextLevels, let start = quoteTops.popLast() {
+                let x = left + CGFloat(quoteTops.count) * typography.quoteStep
+                marks.append(ComposerDrawnMark(kind: .quoteBar, rect: CGRect(x: x, y: start, width: typography.quoteBarWidth,
+                                                                            height: max(0, min(bottom, nextTop ?? bottom) - start))))
+            }
             switch line.paragraph?.block {
             case .bulletedItem, .numberedItem:
                 if let list = line.list, let first = lineRows.first {
-                    let x = left + typography.listStep * Double(list.depth)
+                    let x = left + inset + typography.listStep * Double(list.depth)
                     marks.append(ComposerDrawnMark(kind: .marker(list.marker), rect: CGRect(x: x, y: first.minY, width: typography.listStep, height: first.maxY - first.minY)))
                 } else if let list = line.list {
-                    let x = left + typography.listStep * Double(list.depth)
+                    let x = left + inset + typography.listStep * Double(list.depth)
                     marks.append(ComposerDrawnMark(kind: .marker(list.marker), rect: CGRect(x: x, y: top, width: typography.listStep, height: bottom - top)))
-                }
-            case .quote:
-                let depth = (line.paragraph?.depth ?? 0) + 1
-                while quoteTops.count < depth { quoteTops.append(top) }
-                let next = blocks.lines.indices.contains(index + 1) ? blocks.lines[index + 1].paragraph : nil
-                let nextDepth = next?.block == .quote ? (next?.depth ?? 0) + 1 : 0
-                let nextTop = rowsOfLine.indices.contains(index + 1) ? rowsOfLine[index + 1].first?.minY : nil
-                while quoteTops.count > nextDepth, let start = quoteTops.popLast() {
-                    let x = left + CGFloat(quoteTops.count) * typography.quoteStep
-                    marks.append(ComposerDrawnMark(kind: .quoteBar, rect: CGRect(x: x, y: start, width: typography.quoteBarWidth,
-                                                                                height: max(0, min(bottom, nextTop ?? bottom) - start))))
                 }
             case .codeBlock:
                 if line.startsBlock { openBox = top }
                 if line.endsBlock, let start = openBox {
-                    let nextTop = rowsOfLine.indices.contains(index + 1) ? rowsOfLine[index + 1].first?.minY : nil
-                    marks.append(ComposerDrawnMark(kind: .codeBox, rect: CGRect(x: left, y: start, width: right - left,
+                    marks.append(ComposerDrawnMark(kind: .codeBox, rect: CGRect(x: left + inset, y: start, width: right - left - inset,
                                                                                height: max(0, min(bottom, nextTop ?? bottom) - start))))
                     openBox = nil
                 }
-            case .heading, .none:
+            case .divider:
+                // The message list's rule is one point thick.
+                marks.append(ComposerDrawnMark(kind: .rule, rect: CGRect(x: left, y: ((top + bottom - 1) / 2).rounded(), width: right - left, height: 1)))
+            case .quote, .heading, .none:
                 break
             }
         }

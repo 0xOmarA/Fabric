@@ -25,7 +25,7 @@ struct ComposerToolGalleryTests {
         selected.isOn = true
         selected.isUnderlined = true
         hovered.setHovered(true, animated: false)
-        let plane = NSImage(systemSymbolName: "paperplane.fill", accessibilityDescription: nil)
+        let plane = SlackComposerGlyph.send.image()
         let idle = ComposerSendAction(image: plane, label: "Send") { _, _, _ in ContentButtonColours(fill: nil, ink: .secondaryLabelColor) }
         let ready = ComposerSendAction(image: plane, label: "Send") { _, ready, _ in
             ContentButtonColours(fill: ready ? .systemGreen : nil, ink: .white)

@@ -41,6 +41,7 @@ extension NSAttributedString.Key {
 /// A paragraph's block and its list or quote nesting: 0 for an item of a top-level list, 1 for an item
 /// of a list inside an item, and so on up to `maximumDepth`. Other blocks have depth 0. The sent format carries
 /// nested lists (HTML `ul` and `ol` inside `li`, the body's indented markers), so Tab and Shift-Tab nest an item.
+/// A list item or code line can also sit inside a quote (`quoted`), as Slack keeps lists and code in a quote.
 nonisolated struct ComposerParagraph: Sendable, Hashable {
     /// The deepest list item: four levels, Slack's own limit for a list typed in its box.
     static let maximumDepth = 3
@@ -49,16 +50,40 @@ nonisolated struct ComposerParagraph: Sendable, Hashable {
     let block: ComposerBlock
     /// List or quote nesting, starting at zero.
     let depth: Int
+    /// Whether a list item or code line sits inside a quote; always false for other blocks.
+    let quoted: Bool
 
-    /// A paragraph of `block` at `depth` (bounded for lists and quotes).
-    init(_ block: ComposerBlock, depth: Int = 0) {
+    /// A paragraph of `block` at `depth` (bounded for lists and quotes), inside a quote when `quoted` and the block is a
+    /// list item or code.
+    init(_ block: ComposerBlock, depth: Int = 0, quoted: Bool = false) {
         self.block = block
         self.depth = block.isListItem || block == .quote ? min(max(depth, 0), Self.maximumDepth) : 0
+        self.quoted = quoted && block.canSitInQuote
     }
 
     /// The same block at `depth`.
     func at(depth: Int) -> ComposerParagraph {
-        ComposerParagraph(block, depth: depth)
+        ComposerParagraph(block, depth: depth, quoted: quoted)
+    }
+
+    /// Whether the line is part of a quote: a quote line, or a list item or code line inside one.
+    var isInQuote: Bool {
+        block == .quote || quoted
+    }
+
+    /// How many quote bars stand beside the line.
+    var quoteLevels: Int {
+        block == .quote ? depth + 1 : quoted ? 1 : 0
+    }
+
+    /// What the line becomes when it leaves its list or code block: a quote line inside a quote, else plain.
+    var outside: ComposerParagraph? {
+        quoted ? ComposerParagraph(.quote) : nil
+    }
+
+    /// `block` in place of this paragraph's, inside the quote this one is in.
+    func becoming(_ block: ComposerBlock, depth: Int = 0) -> ComposerParagraph {
+        ComposerParagraph(block, depth: depth, quoted: isInQuote)
     }
 }
 
@@ -68,15 +93,24 @@ extension ComposerBlock {
     nonisolated var isListItem: Bool {
         switch self {
         case .bulletedItem, .numberedItem: true
-        case .quote, .codeBlock, .heading: false
+        case .quote, .codeBlock, .heading, .divider: false
+        }
+    }
+
+    /// Whether it can sit inside a quote and keep its kind: a list item or code.
+    nonisolated var canSitInQuote: Bool {
+        switch self {
+        case .bulletedItem, .numberedItem, .codeBlock: true
+        case .quote, .heading, .divider: false
         }
     }
 
     /// Whether `other` is a block of the same kind.
     nonisolated func isSameKind(as other: ComposerBlock) -> Bool {
         switch (self, other) {
-        case (.bulletedItem, .bulletedItem), (.numberedItem, .numberedItem), (.quote, .quote), (.codeBlock, .codeBlock), (.heading, .heading): true
-        case (.bulletedItem, _), (.numberedItem, _), (.quote, _), (.codeBlock, _), (.heading, _): false
+        case (.bulletedItem, .bulletedItem), (.numberedItem, .numberedItem), (.quote, .quote), (.codeBlock, .codeBlock), (.heading, .heading),
+            (.divider, .divider): true
+        case (.bulletedItem, _), (.numberedItem, _), (.quote, _), (.codeBlock, _), (.heading, _), (.divider, _): false
         }
     }
 }

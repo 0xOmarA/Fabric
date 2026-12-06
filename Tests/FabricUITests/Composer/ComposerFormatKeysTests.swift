@@ -41,8 +41,8 @@ struct ComposerFormatKeysTests {
         #expect(keyboard.document == before)
     }
 
-    /// Reassignment, clear and reset each change the keys that reach a real composer action.
-    @Test(arguments: ComposerFormat.allCases)
+    /// Reassignment, clear and reset each change the keys that reach a real composer action; Divider has no key, as in Slack.
+    @Test(arguments: ComposerFormat.allCases.filter { $0 != .divider })
     func reassignmentFollowsTheFocusedComposer(_ format: ComposerFormat) throws {
         // Arrange
         let bindings = ShortcutBindings()

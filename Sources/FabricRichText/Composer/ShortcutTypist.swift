@@ -291,7 +291,7 @@ private struct TypedLine {
             case .numberedItem(let start): .numberedItem(start)
             case .quote: .quote
             case .heading(let level): .heading(level)
-            case .codeBlock: .plain
+            case .codeBlock, .divider: .plain
             }
     }
 

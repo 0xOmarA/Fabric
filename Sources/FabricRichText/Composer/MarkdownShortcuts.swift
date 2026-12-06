@@ -178,6 +178,8 @@ package enum ComposerBlock: Sendable, Hashable {
     case codeBlock(CodeLanguage)
     /// A heading.
     case heading(HeadingLevel)
+    /// A divider, a horizontal rule on its own empty line.
+    case divider
 }
 
 /// What a typed character does inline.

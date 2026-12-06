@@ -132,18 +132,21 @@ extension ComposerTextView {
         let typedLength = caret - paragraph.location
         let current = self.paragraph(at: paragraph.location)
         let instant = character != " "
-        guard instant ? current == nil : Self.takesBlockShortcuts(current?.block), typedLength > 0, typedLength <= Self.longestBlockMarker else {
+        // A fence also opens code inside a quote, where Slack keeps the block.
+        let takes = instant ? current == nil || (character == "`" && current?.block == .quote) : Self.takesBlockShortcuts(current?.block)
+        guard takes, typedLength > 0, typedLength <= Self.longestBlockMarker else {
             return false
         }
         let typed = (string as NSString).substring(with: NSRange(location: paragraph.location, length: typedLength))
         guard case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: typed, typed: character, settings: shortcutSettings) else {
             return false
         }
-        let depth = shortcut.block.isListItem ? (current?.depth ?? 0) : 0
+        let depth = shortcut.block.isListItem && current?.block.isListItem == true ? (current?.depth ?? 0) : 0
+        let block = current?.becoming(shortcut.block, depth: depth) ?? ComposerParagraph(shortcut.block, depth: depth)
         asUndoGroup {
             replace(NSRange(location: paragraph.location + shortcut.marker.lowerBound, length: shortcut.marker.count), with: ComposerNativeEditor.emptyText())
             setSelectedRange(NSRange(location: paragraph.location, length: 0))
-            setBlock(ComposerParagraph(shortcut.block, depth: depth), ofParagraphAt: paragraph.location)
+            setBlock(block, ofParagraphAt: paragraph.location)
             setSelectedRange(NSRange(location: caret - shortcut.marker.count, length: 0))
             syncTrailingTypingAttributes()
         }
@@ -156,7 +159,7 @@ extension ComposerTextView {
     private static func takesBlockShortcuts(_ block: ComposerBlock?) -> Bool {
         switch block {
         case .none, .bulletedItem, .numberedItem, .quote: true
-        case .codeBlock, .heading: false
+        case .codeBlock, .heading, .divider: false
         }
     }
 

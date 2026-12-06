@@ -3328,6 +3328,9 @@
 /* VoiceOver, when the caret enters a code block in the message box. */
 "composerBlockCode" = "Code block";
 
+/* VoiceOver, when the caret reaches a divider line in the message box. */
+"composerBlockDivider" = "Divider";
+
 /* VoiceOver, when the caret leaves a list, quote or code block for a plain line of the message box. */
 "composerBlockPlain" = "Plain text";
 
@@ -3369,6 +3372,9 @@
 
 /* The formatting row's Code Block cell. */
 "composerFormatCodeBlock" = "Code Block";
+
+/* The formatting row's Divider cell, which adds a horizontal line, as Slack names its button. */
+"composerFormatDivider" = "Divider";
 
 /* Tooltip and accessibility label of the formatting row's pilcrow cell, which opens the paragraph style menu (Paragraph and the three headings), as Slack names its button. */
 "composerParagraphMenu" = "Paragraph";

@@ -7,7 +7,7 @@ nonisolated package enum ComposerShortcuts {
     package static let unsupportedSnippetKey = MenuKeyEquivalent("\r", [.command, .shift])
 
     /// Commands for composing, including the Format menu.
-    package static let commands: [ShortcutCommand] = ComposerFormat.allCases.map(command) + [
+    package static let commands: [ShortcutCommand] = ComposerFormat.allCases.filter(\.hasKey).map(command) + [
         upload, selectUp, selectDown, newLine, send, sendWithCommand, editLast, applyMarkdown,
         cancelEdit, cancelReply, indent, outdent, previousSuggestion, nextSuggestion, acceptSuggestion, dismissSuggestions,
     ] + ComposerControlCommand.allCases.map(\.shortcut) + pickerCommands + sheetCommands + [WindowShortcuts.pasteAsMarkdown]
@@ -139,6 +139,10 @@ nonisolated package enum ComposerShortcuts {
             formatCommand("numberedList", .menuNumberedList, .toggleComposerNumberedList, MenuKeyEquivalent("7", [.command, .shift]), slackRow: 75)
         case .codeBlock:
             formatCommand("codeBlock", .menuCodeBlock, .toggleComposerCodeBlock, MenuKeyEquivalent("c", [.command, .option, .shift]), slackRow: 73)
+        case .divider:
+            ShortcutCommand(
+                "composer.divider", title: .key(.composerFormatDivider), keys: [], scope: .composer,
+                action: .responderChain("insertComposerDivider:", tag: 0), trace: .feature("Text, emote, notice messages"))
         }
     }
 
@@ -154,6 +158,11 @@ nonisolated package enum ComposerShortcuts {
 
 /// The current formatting shortcuts used by the menu and composer.
 extension ComposerFormat {
+    /// Whether the format has a key and a place among the shortcuts; Slack's Divider has neither.
+    nonisolated package var hasKey: Bool {
+        self != .divider
+    }
+
     /// The primary default, used by static audits of the shipped configuration.
     nonisolated package var keyEquivalent: MenuKeyEquivalent {
         ComposerShortcuts.command(for: self).defaultKeys.first ?? MenuKeyEquivalent("", [])

@@ -50,7 +50,7 @@ package struct ComposerTypography {
         let ink: ColourRole =
             switch block {
             case .codeBlock: .codeText
-            case .bulletedItem, .numberedItem, .quote, .heading, .none: format.styles.contains(.code) ? .inlineCodeText : .composerText
+            case .bulletedItem, .numberedItem, .quote, .heading, .divider, .none: format.styles.contains(.code) ? .inlineCodeText : .composerText
             }
         var attributes: [NSAttributedString.Key: Any] = [
             .font: font,
@@ -81,7 +81,7 @@ package struct ComposerTypography {
         switch block {
         case .codeBlock:
             return FabricFont.font(size: CodeType.blockPointSize(besideBody: pointSize), weight: weight, design: .monospaced, slant: slant)
-        case .bulletedItem, .numberedItem, .quote, .heading, .none:
+        case .bulletedItem, .numberedItem, .quote, .heading, .divider, .none:
             guard format.styles.contains(.code) else {
                 return FabricFont.font(size: pointSize * Self.scale(of: block), weight: weight, design: .standard, slant: slant)
             }
@@ -115,11 +115,12 @@ package struct ComposerTypography {
     /// Where the text of `paragraph` starts: after its marker for a list item, after the bar for a quote, inside the
     /// box for code.
     func textIndent(of paragraph: ComposerParagraph?) -> Double {
-        switch paragraph?.block {
-        case .bulletedItem, .numberedItem: listStep * Double((paragraph?.depth ?? 0) + 1)
+        let quote = paragraph?.quoted == true ? quoteStep : 0
+        return switch paragraph?.block {
+        case .bulletedItem, .numberedItem: quote + listStep * Double((paragraph?.depth ?? 0) + 1)
         case .quote: quoteStep * Double((paragraph?.depth ?? 0) + 1)
-        case .codeBlock: codeInset
-        case .heading, .none: 0
+        case .codeBlock: quote + codeInset
+        case .heading, .divider, .none: 0
         }
     }
 
@@ -172,7 +173,7 @@ package struct ComposerTypography {
         case .heading(.one): 1.5
         case .heading(.two): 1.3
         case .heading: 1.15
-        case .bulletedItem, .numberedItem, .quote, .codeBlock, .none: 1
+        case .bulletedItem, .numberedItem, .quote, .codeBlock, .divider, .none: 1
         }
     }
 }

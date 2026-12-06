@@ -59,7 +59,8 @@ struct ComposerSerializerTests {
         #expect(read == document)
     }
 
-    /// Content the composer cannot edit comes in as its visible text, and empty lines at the ends are not sent.
+    /// Content the composer cannot edit comes in as its visible text, a rule as a divider, and empty lines at the ends are
+    /// not sent.
     @Test func uneditableContentBecomesVisibleText() {
         // Arrange
         let document = RichDocument(blocks: [.paragraph([.colored(.foreground(RGBColor(red: 1, green: 2, blue: 3)), [.text("red")])]), .rule, .paragraph([.text("end")])])
@@ -70,7 +71,7 @@ struct ComposerSerializerTests {
         let trimmed = ComposerSerializer.document(from: padded)
 
         // Assert
-        #expect(read == RichDocument(blocks: [.paragraph([.text("red"), .lineBreak, .text("end")])]))
+        #expect(read == RichDocument(blocks: [.paragraph([.text("red")]), .rule, .paragraph([.text("end")])]))
         #expect(trimmed == RichDocument(blocks: [.paragraph([.text("middle")])]))
     }
 }

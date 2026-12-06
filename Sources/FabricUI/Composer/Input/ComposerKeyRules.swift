@@ -62,7 +62,7 @@ nonisolated package enum ComposerKeyRules {
                     return nesting.canIndent ? .indentItem : .ignore
                 }
                 return nesting.depth > 0 ? .outdentItem : .ignore
-            case .ordinary, .codeFence, .quote: return key == .tab ? .ignore : .moveFocus(.backward)
+            case .ordinary, .codeFence, .quote, .divider: return key == .tab ? .ignore : .moveFocus(.backward)
             }
         case .other:
             return .passToTextSystem
@@ -78,7 +78,7 @@ nonisolated package enum ComposerKeyRules {
                 return .passToTextSystem
             }
             return context.place.lineIsEmpty ? .leaveBlock : .leaveBlockAfter
-        case .ordinary, .codeFence, .insideCodeBlock(.closingFence), .listItem:
+        case .ordinary, .codeFence, .insideCodeBlock(.closingFence), .listItem, .divider:
             return .passToTextSystem
         }
     }
@@ -94,6 +94,7 @@ nonisolated package enum ComposerKeyRules {
         case .listItem: return place.lineIsEmpty ? .removeBlock : .passToTextSystem
         case .quote: return place.firstLineOfBlock || place.lineIsEmpty ? .removeBlock : .passToTextSystem
         case .insideCodeBlock(.code): return place.lineIsEmpty && place.firstLineOfBlock && place.lastLineOfBlock ? .removeBlock : .passToTextSystem
+        case .divider: return .removeBlock
         case .ordinary, .codeFence, .insideCodeBlock(.closingFence): return .passToTextSystem
         }
     }
@@ -139,7 +140,7 @@ nonisolated package enum ComposerKeyRules {
         case .insideCodeBlock(.code):
             // Two empty lines at a code block's end leave it, as Slack's third new-line key does.
             return place.lineIsEmpty && place.lastLineOfBlock && place.lineAboveIsEmpty ? .leaveCodeBlock : .insertNewline
-        case .quote, .ordinary:
+        case .quote, .ordinary, .divider:
             return .insertNewline
         }
     }
@@ -338,6 +339,8 @@ nonisolated package enum CaretLine: Equatable {
     case listItem(ListNesting)
     /// A quote line.
     case quote
+    /// A divider's line: Backspace takes the divider away.
+    case divider
 }
 
 /// A line inside a code block.

@@ -32,7 +32,7 @@ struct NewMessageHeaderGalleryTests {
         let suggestions = NSView()
         suggestions.heightAnchor.constraint(equalToConstant: 0).isActive = true
         let end = NewMessageHeader.attach(
-            header: header, to: overlay, title: title, cancel: cancel, recipientLabel: label, recipients: input, divider: divider, notice: notice,
+            header: header, to: overlay, title: title, titleRule: NSBox(), cancel: cancel, recipientLabel: label, recipients: input, divider: divider, notice: notice,
             suggestions: suggestions, suggestionsGap: 0, suggestionsOverhang: 0)
         end.isActive = true
         input.heightAnchor.constraint(equalToConstant: PeopleTokenLayout.compactHeight).isActive = true

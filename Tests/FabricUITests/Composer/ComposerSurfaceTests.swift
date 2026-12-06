@@ -43,9 +43,9 @@ struct ComposerLayoutTests {
             count: items, groupStarts: ComposerFormattingRow.groupStarts, leading: ComposerLayout.formattingLeading, ruleGap: ComposerLayout.formattingRuleGap)
 
         // Assert
-        #expect(bar.cells == [5, 37, 69, 101, 142, 174, 206, 247, 279, 311])
+        #expect(bar.cells == [5, 37, 69, 101, 142, 174, 206, 247, 279, 311, 343])
         #expect(bar.rules == [135, 240])
-        #expect(ComposerFormattingRow.items == [.bold, .italic, .underline, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock])
+        #expect(ComposerFormattingRow.items == [.bold, .italic, .underline, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .divider])
         #expect(ComposerLayout.sendLeading(glassWidth: 860) == 822)
     }
 

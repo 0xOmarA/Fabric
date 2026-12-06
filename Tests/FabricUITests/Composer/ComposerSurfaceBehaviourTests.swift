@@ -293,8 +293,8 @@ struct ComposerSurfaceBehaviourTests {
     }
 
     /// Each formatting cell does what its Format menu item does to the selection (Add Link… asks for the address), and
-    /// the format it applied shows its cell bright, alone.
-    @Test(arguments: ComposerFormat.allCases)
+    /// the format it applied shows its cell bright, alone. Divider adds a line rather than turning a format on.
+    @Test(arguments: ComposerFormat.allCases.filter { $0 != .divider })
     func formattingCellDoesWhatItsMenuItemDoes(format: ComposerFormat) throws {
         // Arrange
         let fixture = ComposerControllerFixture()

@@ -48,6 +48,7 @@ extension ComposerTextView {
                 : L10n.composerBlockBulletedItem(position: list.position, count: list.count)
         case .quote: return L10n.composerBlockQuote()
         case .codeBlock: return L10n.composerBlockCode()
+        case .divider: return L10n.composerBlockDivider()
         case .heading, .none: return nil
         }
     }

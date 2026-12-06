@@ -13,7 +13,7 @@ struct ComposerDocumentWriter {
         let lines = document.blocks.flatMap { self.lines(of: $0) }
         let output = NSMutableAttributedString()
         for (index, line) in lines.enumerated() {
-            let paragraph = line.kind.block.map { ComposerParagraph($0, depth: line.depth) }
+            let paragraph = line.kind.block.map { ComposerParagraph($0, depth: line.depth, quoted: line.quoted) }
             for piece in line.pieces {
                 output.append(attributed(piece, in: paragraph))
             }
@@ -24,7 +24,7 @@ struct ComposerDocumentWriter {
         return output
     }
 
-    /// How many editor lines this source block owns, including blank lines. A rule owns none.
+    /// How many editor lines this source block owns, including blank lines; a rule owns its divider line.
     func lineCount(of block: RichBlock) -> Int {
         lines(of: block).count
     }
@@ -36,7 +36,12 @@ struct ComposerDocumentWriter {
         case .heading(let level, let inlines): split(inlines, kind: .heading(level))
         case .quote(let blocks):
             blocks.isEmpty ? [WrittenLine(kind: .quote, pieces: [])] : blocks.flatMap { lines(of: $0) }.map { line in
-                WrittenLine(kind: .quote, pieces: line.pieces, depth: line.kind == .quote ? line.depth + 1 : 0)
+                // Lists and code keep their kind inside the quote; every other line is one of its quote lines.
+                switch line.kind {
+                case .bulletedItem, .numberedItem, .code: WrittenLine(kind: line.kind, pieces: line.pieces, depth: line.depth, quoted: true)
+                case .quote: WrittenLine(kind: .quote, pieces: line.pieces, depth: line.depth + 1)
+                case .plain, .heading, .rule: WrittenLine(kind: .quote, pieces: line.pieces)
+                }
             }
         case .list(let style, let items):
             items.flatMap { item -> [WrittenLine] in
@@ -63,7 +68,7 @@ struct ComposerDocumentWriter {
                 WrittenLine(kind: .code(language), pieces: [.text(String($0), .plain)])
             }
         case .rule:
-            []
+            [WrittenLine(kind: .rule, pieces: [])]
         case .table, .details, .maths:
             VisibleText.of(RichDocument(blocks: [block])).split(separator: "\n", omittingEmptySubsequences: false).map {
                 WrittenLine(kind: .plain, pieces: [.text(String($0), .plain)])
@@ -140,6 +145,8 @@ private struct WrittenLine {
     var pieces: [WrittenPiece]
     /// A list item's nesting depth.
     var depth = 0
+    /// Whether a list item or code line sits inside a quote.
+    var quoted = false
 }
 
 /// A piece of a line.

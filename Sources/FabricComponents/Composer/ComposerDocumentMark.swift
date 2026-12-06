@@ -84,6 +84,8 @@ nonisolated package enum ComposerMarkKind: Equatable {
     case codeBox
     /// Inline code's chip behind its run, the message list's `inlineCodeFill` with its `inlineCodeEdge`.
     case inlineCode
+    /// A divider's line, the message list's horizontal rule.
+    case rule
 }
 
 /// The colours and marker font of the current native editor appearance.
@@ -98,18 +100,21 @@ package struct ComposerDocumentDecoration {
     private let quote: NSColor
     /// The font and ink of bullets and numbers.
     private let marker: (font: NSFont, ink: NSColor)
+    /// A divider's line.
+    private let rule: NSColor
 
     /// Keeps the document's geometry separate from the palette supplied by its host.
     package init(
         marks: [ComposerDrawnMark], block: (fill: NSColor, edge: NSColor),
         inline: (fill: NSColor, edge: NSColor, border: CGFloat, radius: CGFloat),
-        quote: NSColor, marker: (font: NSFont, ink: NSColor)
+        quote: NSColor, marker: (font: NSFont, ink: NSColor), rule: NSColor = .separatorColor
     ) {
         self.marks = marks
         self.block = block
         self.inline = inline
         self.quote = quote
         self.marker = marker
+        self.rule = rule
     }
 
     /// Draws only the marks reached by the native editor's paint pass.
@@ -121,6 +126,9 @@ package struct ComposerDocumentDecoration {
                 InlineCodeChip.draw(in: mark.rect, border: inline.border, radius: inline.radius, fill: inline.fill, edge: inline.edge)
             case .quoteBar: ComposerDocumentMark.quote(in: mark.rect, ink: quote)
             case .marker(let text): ComposerDocumentMark.marker(text, in: mark.rect, font: marker.font, ink: marker.ink)
+            case .rule:
+                rule.setFill()
+                mark.rect.fill()
             }
         }
     }

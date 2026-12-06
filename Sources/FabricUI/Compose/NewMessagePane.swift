@@ -104,8 +104,9 @@ package final class NewMessagePaneController: NSViewController {
         cancelButton.target = self
         cancelButton.action = #selector(cancelPressed)
         let edge = FormSurfaceView(fill: .hairline, edge: nil, radius: 0)
+        let titleRule = FormSurfaceView(fill: .hairline, edge: nil, radius: 0)
         noticeHeight = NewMessageHeader.attach(
-            header: header, to: pane, title: title, cancel: cancelButton, recipientLabel: to, recipients: field, divider: edge, notice: notice, suggestions: picker.panel,
+            header: header, to: pane, title: title, titleRule: titleRule, cancel: cancelButton, recipientLabel: to, recipients: field, divider: edge, notice: notice, suggestions: picker.panel,
             suggestionsGap: PeopleSuggestionsView.attachGap, suggestionsOverhang: PeopleSuggestionsView.overhang)
         let fit = picker.panel.widthAnchor.constraint(equalToConstant: Self.panelWidth(forRow: 0))
         fit.priority = .defaultHigh + 10

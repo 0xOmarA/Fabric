@@ -333,6 +333,8 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case square = "square"
     /// 2.8: Monogram fallback, a person whose name yields no character (C28).
     case personFill = "person.fill"
+    /// 3.11.12: the formatting row's Divider, behind Slack's own glyph.
+    case minus = "minus"
     /// 2.8: Media viewer (C71): Zoom Out.
     case minusMagnifyingglass = "minus.magnifyingglass"
     /// 2.8: Media viewer (C71): Zoom In.

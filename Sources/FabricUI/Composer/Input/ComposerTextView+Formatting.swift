@@ -21,6 +21,52 @@ extension ComposerTextView {
         case .quote: toggleComposerQuote(sender)
         case .inlineCode: toggleComposerInlineCode(sender)
         case .codeBlock: toggleComposerCodeBlock(sender)
+        case .divider: insertComposerDivider(sender)
+        }
+    }
+
+    /// Text typed or pasted onto a divider's line goes to a plain line after it, as Slack's box never writes on a divider.
+    func moveTextOffDivider() {
+        let caret = selectedRange()
+        let line = paragraphRange(at: caret.location)
+        guard line.length > 0, paragraph(at: line.location)?.block == .divider else {
+            return
+        }
+        asUndoGroup {
+            replace(NSRange(location: line.location, length: 0), with: typography.text("\n", in: ComposerParagraph(.divider)))
+            setBlock(nil, ofParagraphAt: line.location + 1)
+            setSelectedRange(NSRange(location: caret.location + 1, length: caret.length))
+            typingAttributes = typography.plainAttributes
+        }
+    }
+
+    /// A divider below the caret's line, or in place of an empty plain line, with the caret on a plain line after it, as
+    /// Slack's Divider button adds one. One undo step.
+    @objc package func insertComposerDivider(_ sender: Any?) {
+        let caret = selectedRange()
+        let line = paragraphRange(at: caret.location)
+        let length = (string as NSString).length
+        let current = paragraph(at: line.location)
+        let replacing = line.length == 0 && current == nil
+        let end = NSMaxRange(line)
+        let divider = ComposerParagraph(.divider)
+        asUserEdit {
+            let inserted = NSMutableAttributedString()
+            if !replacing {
+                inserted.append(typography.text("\n", in: current))
+            }
+            inserted.append(typography.text("\n", in: divider))
+            replace(NSRange(location: end, length: 0), with: inserted)
+            let dividerLine = replacing ? line.location : end + 1
+            setBlock(divider, ofParagraphAt: dividerLine)
+            let after = dividerLine + 1
+            if end >= length {
+                setTrailingParagraph(nil)
+            } else {
+                setBlock(nil, ofParagraphAt: after)
+            }
+            setSelectedRange(NSRange(location: after, length: 0))
+            typingAttributes = typography.plainAttributes
         }
     }
 
@@ -100,11 +146,11 @@ extension ComposerTextView {
         for (style, format) in inline where styles.contains(style) {
             formats.insert(format)
         }
-        let blocks = paragraphs(in: range).map { paragraphBlock(at: $0.location) }
+        let selected = paragraphs(in: range).map { paragraph(at: $0.location) }
         let kinds: [(ComposerBlock, ComposerFormat)] = [
             (.bulletedItem, .bulletedList), (.numberedItem(.one), .numberedList), (.quote, .quote), (.codeBlock(.unspecified), .codeBlock),
         ]
-        for (block, format) in kinds where blocks.allSatisfy({ $0.map { $0.isSameKind(as: block) } ?? false }) {
+        for (block, format) in kinds where selected.allSatisfy({ Self.has(block, $0) }) {
             formats.insert(format)
         }
         return formats
@@ -222,15 +268,42 @@ extension ComposerTextView {
     private func toggleBlock(_ block: ComposerBlock) {
         let range = selectedRange()
         let selected = paragraphs(in: range)
-        let allHaveIt = selected.allSatisfy { paragraphBlock(at: $0.location).map { $0.isSameKind(as: block) } ?? false }
+        let current = selected.map { paragraph(at: $0.location) }
+        let allHaveIt = current.allSatisfy { Self.has(block, $0) }
         asUserEdit {
-            for paragraph in selected {
-                let depth = block.isListItem ? (self.paragraph(at: paragraph.location)?.depth ?? 0) : 0
-                setBlock(allHaveIt ? nil : ComposerParagraph(block, depth: depth), ofParagraphAt: paragraph.location)
+            for (paragraph, now) in zip(selected, current) {
+                setBlock(Self.toggled(now, block, off: allHaveIt), ofParagraphAt: paragraph.location)
             }
             setSelectedRange(range)
             syncTrailingTypingAttributes()
         }
+    }
+
+    /// Whether `paragraph` shows `block`'s button pressed: a list item or code line inside a quote has the quote too.
+    static func has(_ block: ComposerBlock, _ paragraph: ComposerParagraph?) -> Bool {
+        guard let paragraph else {
+            return false
+        }
+        return block == .quote ? paragraph.isInQuote : paragraph.block.isSameKind(as: block)
+    }
+
+    /// What `paragraph` becomes when the toolbar turns `block` on or off. Lists and code go into and out of a quote and
+    /// keep their kind; a list or code line taken off inside a quote stays a quote line.
+    static func toggled(_ paragraph: ComposerParagraph?, _ block: ComposerBlock, off: Bool) -> ComposerParagraph? {
+        if block == .quote {
+            if off {
+                return paragraph?.quoted == true ? paragraph.map { ComposerParagraph($0.block, depth: $0.depth) } : nil
+            }
+            if let paragraph, paragraph.isInQuote || paragraph.block.canSitInQuote {
+                return ComposerParagraph(paragraph.block, depth: paragraph.depth, quoted: true)
+            }
+            return ComposerParagraph(.quote)
+        }
+        if off {
+            return paragraph?.outside
+        }
+        let depth = block.isListItem && paragraph?.block.isListItem == true ? paragraph?.depth ?? 0 : 0
+        return ComposerParagraph(block, depth: depth, quoted: paragraph?.isInQuote == true)
     }
 
     /// The paragraphs `range` touches, without their separators.
