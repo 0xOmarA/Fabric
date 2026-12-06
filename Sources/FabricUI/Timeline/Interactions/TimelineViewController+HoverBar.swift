@@ -474,8 +474,11 @@ extension TimelineViewController {
         case .emoji(let key): interact(.toggleReaction(key), on: item, anchor: anchor)
         case .addReaction: interact(.addReaction, on: item, anchor: anchor)
         case .reply: perform(.reply, on: item)
-        case .replyInThread: perform(.replyInThread, on: item)
+        case .replyInThread, .viewThread: perform(.replyInThread, on: item)
         case .forward: perform(.forward, on: item)
+        case .openInConversation:
+            // Only the Threads tab's bar offers it; the transcript already shows the message.
+            break
         case .more:
             // Clear of the bar, which stays whole while its menu shows (the owner's decision of 2026-11-24).
             openMessageMenu(of: row, from: anchor, placement: .belowBar(hoverBar.convert(hoverBar.bounds, to: nil)))

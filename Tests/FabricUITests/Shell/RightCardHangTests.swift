@@ -17,6 +17,16 @@ struct RightCardHangTests {
         #expect(widths == [373, 402, MainSplitViewController.rightCardMinimum])
     }
 
+    /// The docked card takes Slack's split share above the breakpoint and half of what the sidebar leaves at or below it,
+    /// less the gap before it.
+    @Test func dockedCardWidthFollowsSlacksSplitView() {
+        // Act
+        let widths = [1564, 1302, 1202, 1200, 1125, 1100].map { MainSplitViewController.dockedCardWidth(forWindowWidth: CGFloat($0)) }
+
+        // Assert
+        #expect(widths == [443, 364, 334, 424, 395, 386])
+    }
+
     /// The content starts after the leading inset and under the top one, runs on under the trailing rim, and mirrors
     /// right to left; an unflipped card keeps the content's foot at its own.
     @Test func contentInsetFramesTheContentInTheCard() {

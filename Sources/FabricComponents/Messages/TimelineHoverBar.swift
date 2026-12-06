@@ -42,6 +42,10 @@ package final class TimelineHoverBar: NSView {
         case replyInThread
         /// Forward… to another conversation (DESIGN.md 3.8.5).
         case forward
+        /// Go to the message in its conversation (Slack's Open in channel, in its Threads view).
+        case openInConversation
+        /// Open the message's thread (Slack's View thread, in its Threads view).
+        case viewThread
         /// Open the message menu.
         case more
     }

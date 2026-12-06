@@ -401,7 +401,7 @@ package struct PrefsKeyCap: View {
             FormShortcutKey(
                 key, font: FabricFont.font(size: 13, weight: .regular, design: .standard),
                 colours: (colour(.nameText), colour(.suggestionKeycap), .clear),
-                shape: FormShortcutKey.Shape(horizontalInset: 6, verticalInset: 0, radius: 4, minWidth: 20, minHeight: 19, edged: false))
+                shape: FormShortcutKey.Shape(horizontalInset: 4, verticalInset: 0, radius: 4, minWidth: 20, minHeight: 19, edged: false))
         }
     }
 

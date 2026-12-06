@@ -130,7 +130,8 @@ package final class DirectoriesPageController: NSViewController {
     package private(set) lazy var typeSelect = Self.filterSelect(
         choice: Self.title(of: roomFilter.kind), label: L10n.directoriesPageTypeFilter(), metrics: .directoryFilter, sort: false)
     /// Rooms' sort menu.
-    package private(set) lazy var sortSelect = Self.filterSelect(choice: "", label: L10n.directoriesPageSort(), metrics: .directorySort, sort: true)
+    package private(set) lazy var sortSelect = Self.filterSelect(
+        choice: Self.title(of: roomFilter.order), label: L10n.directoriesPageSort(), metrics: .directorySort, sort: true)
 
     /// Where the page reads.
     private let sources: Sources
@@ -178,7 +179,7 @@ package final class DirectoriesPageController: NSViewController {
     /// The header over the tabs over the field and the list.
     override package func loadView() {
         let root = DirectoriesPageView(
-            header: header, tabs: tabs, fields: [peopleField, roomsField], button: createButton, lists: [people.scroll, rooms.scroll],
+            header: header, tabs: tabs, fields: [peopleField, roomsField], button: createButton, people: people.scroll, rooms: rooms,
             filters: [membershipSelect, typeSelect], sort: sortSelect)
         if !sources.bannerClosed {
             let banner = DirectoriesRoomsBanner(creates: actions.createRoom != nil)
@@ -522,8 +523,9 @@ package final class DirectoriesPageController: NSViewController {
         typeSelect.committedChoice = Self.title(of: roomFilter.kind)
         typeSelect.commandMenu = menu(DirectoriesRoomFilter.Kind.allCases.map { (Self.title(of: $0), .kind($0), $0 == roomFilter.kind) })
         typeSelect.setAccessibilityValue(typeSelect.committedChoice)
+        sortSelect.committedChoice = Self.title(of: roomFilter.order)
         sortSelect.commandMenu = menu(DirectoriesRoomFilter.Order.allCases.map { (Self.title(of: $0), .order($0), $0 == roomFilter.order) })
-        sortSelect.setAccessibilityValue(Self.title(of: roomFilter.order))
+        sortSelect.setAccessibilityValue(sortSelect.committedChoice)
         viewIfLoaded?.needsLayout = true
     }
 
@@ -590,7 +592,7 @@ package final class DirectoriesPageController: NSViewController {
         case order(DirectoriesRoomFilter.Order)
     }
 
-    /// One of Rooms' menus, as Slack's: the bold choice before the caret on the page's fill, or the caret alone on the
+    /// One of Rooms' menus, as Slack's: the bold choice before the caret, on the page's fill for a filter and on the
     /// raised fill for the sort.
     private static func filterSelect(choice: String, label: String, metrics: SelectMetrics, sort: Bool) -> CommandSelectView {
         let edge = InsideEdgeLayer()
@@ -609,7 +611,6 @@ package final class DirectoriesPageController: NSViewController {
                     edge: FabricColor.resolved(sort ? .listButtonEdge : .directoryFieldEdge, in: appearance).color,
                     ink: FabricColor.resolved(.listButtonText, in: appearance).color)
             })
-        if sort { select.toolTip = label }
         // Slack's own menu card, the chosen choice in link ink after its check.
         select.menuPresenter = { menu, _, view in
             MenuCard.show(menu, from: view, placement: sort ? .belowTrailing : .belowLeading)
@@ -890,6 +891,19 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
     package let table = MentionsTable()
     /// Its scroll view.
     package let scroll = ListScrollView()
+    /// What scrolls over the rows with them: the banner and the filter row.
+    let lead = FlippedContainerView()
+    /// The lead's height.
+    var leadHeight: CGFloat {
+        get { document.leadHeight }
+        set { document.leadHeight = newValue }
+    }
+    /// Fits the scrolled column to the scroll view's width.
+    func fit() {
+        document.fit()
+    }
+    /// The scrolled column: the lead, then the table.
+    private lazy var document = DirectoriesRoomsDocument(lead: lead, table: table, endInset: 16)
     /// The rows shown.
     package private(set) var rows: [DirectoriesRoomRow] = []
     /// Opens a row's room.
@@ -914,7 +928,7 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
         table.action = #selector(clicked(_:))
         table.onReturn = { [weak self] row in self?.press(row) }
         table.setAccessibilityLabel(L10n.directoriesPageRooms())
-        scroll.show(table, endInset: 16)
+        scroll.show(document)
         hover.element = { [weak self] point in self?.row(at: point) }
         hover.elementKind = { $0 == nil ? .none : .row }
         hover.changed = { [weak self] old, new in self?.showHover(old, new) }
@@ -937,6 +951,7 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
         self.rows = rows
         hover.forget()
         table.reloadData()
+        document.fit()
         hover.install(on: scroll)
         hover.recompute(.layout)
     }
@@ -1018,6 +1033,60 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
     }
 }
 
+/// Rooms' scrolled column, as Slack's browse page scrolls its banner and filter row with the cards: the lead on top,
+/// the table under it at its rows' height, and room after the last row; as wide as the scroll view.
+private final class DirectoriesRoomsDocument: NSView {
+    /// The banner and filter row.
+    private let lead: NSView
+    /// The rows.
+    private let table: NSTableView
+    /// Room after the last row.
+    private let endInset: CGFloat
+    /// The lead's height.
+    var leadHeight: CGFloat = 0 {
+        didSet {
+            guard leadHeight != oldValue else { return }
+            fit()
+        }
+    }
+
+    /// A column of `lead` over `table`.
+    init(lead: NSView, table: NSTableView, endInset: CGFloat) {
+        self.lead = lead
+        self.table = table
+        self.endInset = endInset
+        super.init(frame: .zero)
+        addSubview(lead)
+        addSubview(table)
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// The scroll view's width followed.
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        fit()
+    }
+
+    /// Sizes the column to the scroll view's width and its parts' heights.
+    func fit() {
+        let width = enclosingScrollView?.contentSize.width ?? frame.width
+        let rows = table.numberOfRows > 0 ? table.rect(ofRow: table.numberOfRows - 1).maxY : 0
+        let height = leadHeight + rows + (rows > 0 ? endInset : 0)
+        if frame.size != CGSize(width: width, height: height) { setFrameSize(CGSize(width: width, height: height)) }
+        lead.frame = NSRect(x: 0, y: 0, width: width, height: leadHeight)
+        table.frame = NSRect(x: 0, y: leadHeight, width: width, height: rows)
+    }
+}
+
 /// People's grid of cards, in its scroll view.
 @MainActor
 package final class DirectoriesPeopleGrid {
@@ -1076,8 +1145,6 @@ private final class DirectoriesPageView: NSView {
     static let filterHeight: CGFloat = 28
     /// Space between the filters, and under their row.
     static let filterGap: CGFloat = 8
-    /// The sort button's width.
-    static let sortWidth: CGFloat = 42
 
     /// The page's header.
     private let header: PageHeaderView
@@ -1095,12 +1162,14 @@ private final class DirectoriesPageView: NSView {
     private let sort: CommandSelectView
     /// Whether Rooms shows.
     private var showsRooms = false
+    /// Rooms' list, whose lead holds the banner and the filter row so they scroll away with its rows.
+    private let rooms: DirectoriesRoomList
     /// Rooms' closable banner, nil once closed.
     var banner: DirectoriesRoomsBanner? {
         didSet {
             guard banner !== oldValue else { return }
             oldValue?.removeFromSuperview()
-            if let banner { addSubview(banner) }
+            if let banner { rooms.lead.addSubview(banner) }
             showRooms(showsRooms)
         }
     }
@@ -1119,9 +1188,11 @@ private final class DirectoriesPageView: NSView {
 
     /// A page of these parts.
     init(
-        header: PageHeaderView, tabs: TabStripView, fields: [FormTextBox], button: NSView?, lists: [NSView], filters: [CommandSelectView],
-        sort: CommandSelectView
+        header: PageHeaderView, tabs: TabStripView, fields: [FormTextBox], button: NSView?, people: NSView, rooms: DirectoriesRoomList,
+        filters: [CommandSelectView], sort: CommandSelectView
     ) {
+        self.rooms = rooms
+        let lists = [people, rooms.scroll]
         self.header = header
         self.tabs = tabs
         self.fields = fields
@@ -1130,8 +1201,11 @@ private final class DirectoriesPageView: NSView {
         self.filters = filters
         self.sort = sort
         super.init(frame: .zero)
-        for view in lists + fields + filters + [sort, header, tabs] + [button].compactMap({ $0 }) {
+        for view in lists + fields + [header, tabs] + [button].compactMap({ $0 }) {
             addSubview(view)
+        }
+        for view in filters + [sort] {
+            rooms.lead.addSubview(view)
         }
     }
 
@@ -1157,12 +1231,8 @@ private final class DirectoriesPageView: NSView {
         fields[0].isHidden = rooms
         fields[1].isHidden = !rooms
         button?.isHidden = !rooms
-        banner?.isHidden = !rooms
-        for filter in filters + [sort] {
-            filter.isHidden = !rooms
-        }
         lists[0].isHidden = rooms || peopleEmpty != nil
-        lists[1].isHidden = !rooms || roomsEmpty != nil
+        lists[1].isHidden = !rooms
         peopleEmpty?.isHidden = rooms
         roomsEmpty?.isHidden = !rooms
         needsLayout = true
@@ -1195,12 +1265,12 @@ private final class DirectoriesPageView: NSView {
         fields[1].frame = fields[1].frame(forAlignmentRect: NSRect(x: column.x, y: band, width: fieldWidth, height: Self.fieldHeight))
         let listTop = band + Self.fieldHeight + Self.bandGap
         let people = NSRect(x: 0, y: listTop, width: bounds.width, height: max(bounds.height - listTop, 0))
-        var filterTop = listTop
+        var filterTop: CGFloat = 0
         if let banner {
             let height = banner.height(in: bounds.width, column: column)
-            banner.frame = NSRect(x: 0, y: listTop, width: bounds.width, height: height)
+            banner.frame = NSRect(x: 0, y: 0, width: bounds.width, height: height)
             banner.column = column
-            filterTop = listTop + height + Self.bannerGap
+            filterTop = height + Self.bannerGap
         }
         var x = column.x
         for filter in filters {
@@ -1208,13 +1278,15 @@ private final class DirectoriesPageView: NSView {
             filter.frame = NSRect(x: x, y: filterTop, width: width, height: Self.filterHeight)
             x += width + Self.filterGap
         }
-        sort.frame = NSRect(x: column.x + column.width - Self.sortWidth, y: filterTop, width: Self.sortWidth, height: Self.filterHeight)
-        let roomsTop = filterTop + Self.filterHeight + Self.filterGap
-        let rooms = NSRect(x: 0, y: roomsTop, width: bounds.width, height: max(bounds.height - roomsTop, 0))
+        let sortWidth = sort.measuredWidth
+        sort.frame = NSRect(x: column.x + column.width - sortWidth, y: filterTop, width: sortWidth, height: Self.filterHeight)
+        let leadHeight = filterTop + Self.filterHeight + Self.filterGap
         lists[0].frame = people
-        lists[1].frame = rooms
+        lists[1].frame = people
+        rooms.leadHeight = leadHeight
+        rooms.fit()
         peopleEmpty?.frame = people
-        roomsEmpty?.frame = rooms
+        roomsEmpty?.frame = NSRect(x: 0, y: listTop + leadHeight, width: bounds.width, height: max(bounds.height - listTop - leadHeight, 0))
         laidOut()
     }
 

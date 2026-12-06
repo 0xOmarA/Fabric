@@ -163,6 +163,7 @@ package final class ShellRootController: NSViewController {
             guard rightCardDocks != oldValue else {
                 return
             }
+            split.rightCardDocks = rightCardDocks
             viewIfLoaded?.needsLayout = true
         }
     }

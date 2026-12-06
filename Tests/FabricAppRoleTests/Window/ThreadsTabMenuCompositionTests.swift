@@ -98,10 +98,10 @@ struct ThreadsTabMenuCompositionTests {
         #expect(sentAfter == sentBefore)
     }
 
-    /// Over a card the pointer brings Slack's ⋯ (C54, `threads/029`): the hover bar's More alone, centred on the card's top
-    /// edge 18 pt inside its trailing edge; pressing it opens the card's menu, View thread and Copy Link; over the field
-    /// between cards it goes. The card's top offers the same items to VoiceOver as actions, and View thread there opens the
-    /// thread. Nothing another person sees is sent.
+    /// Over a card's root the pointer brings Slack's Threads view bar (C51): Add Reaction, Open in conversation, View
+    /// thread, Forward…, Reply and More, rising over the card's top edge 18 pt inside its trailing edge; its More opens the
+    /// card's menu, View thread and Copy Link; over the field between cards it goes. The card's top offers the same items
+    /// to VoiceOver as actions, and View thread there opens the thread. Nothing another person sees is sent.
     @Test func aCardsMoreButtonShowsOnHoverWithTheCardsMenu() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 3)
@@ -125,7 +125,7 @@ struct ThreadsTabMenuCompositionTests {
         let shown = !tab.cardBar.isHidden && tab.hoveredCard == root
         let bar = tab.table.convert(tab.cardBar.frame, from: tab.view)
         let edge = tab.table.rect(ofRow: top)
-        tab.cardBar.cellButtons.first?.performClick(nil)
+        tab.cardBar.cellButtons.last?.performClick(nil)
         tab.hoverCard(atRow: gap)
         let goneOverField = tab.cardBar.isHidden && tab.hoveredCard == nil
         let actions = target.accessibilityCustomActions() ?? []
@@ -138,9 +138,9 @@ struct ThreadsTabMenuCompositionTests {
         // Assert
         let titles = [L10n.actionsViewThread(), L10n.actionCopyLink()]
         #expect(shown)
-        #expect(tab.cardBar.cellButtons.count == 1)
+        #expect(tab.cardBar.cells == ThreadListViewController.rootBarCells)
         #expect(abs(bar.maxX - (edge.maxX - 18)) < 0.5, "\(bar) on \(edge)")
-        #expect(abs(bar.midY - edge.minY) < 0.5, "\(bar) on \(edge)")
+        #expect(abs(bar.minY - (edge.minY - ThreadListViewController.rootBarRise)) < 0.5, "\(bar) on \(edge)")
         #expect(popped == titles, "\(popped)")
         #expect(goneOverField)
         #expect(actions.map(\.name) == titles)

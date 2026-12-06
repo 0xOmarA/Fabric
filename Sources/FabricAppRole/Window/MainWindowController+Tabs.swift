@@ -207,6 +207,9 @@ extension MainWindowController {
         threads.goToMessage = { [weak self] event in
             self?.showPinnedMessage(event, in: room, of: account)
         }
+        threads.act = { [weak self] action, item, _, anchor in
+            self?.actOnCardMessage(action, item, anchor: anchor, in: conversation)
+        }
         threads.show(
             ThreadListModel(
                 room: room,
@@ -329,8 +332,36 @@ extension MainWindowController {
             open: { [weak self] event in self?.showPinnedMessage(event, in: room, of: account) },
             unpin: { [weak self] event in self?.editPins(event, .unpin, in: conversation) },
             copyLink: { [weak self] event in self?.pane.copyLink(to: event, in: room) },
-            copyText: { [weak self] item in self?.pane.copyText(of: item) })
+            copyText: { [weak self] item in self?.pane.copyText(of: item) },
+            act: { [weak self] action, item, anchor in self?.actOnCardMessage(action, item, anchor: anchor, in: conversation) })
         pane.showTabContent(tab)
+    }
+
+    /// A hover bar cell of a Pins or Threads card on `item` of `conversation`: Add Reaction asks from the cell, Reply in
+    /// Thread opens the message's thread beside the tab, Forward… offers the conversations, and Reply shows the message in
+    /// the Messages tab, as a link to it does, and begins the reply there.
+    func actOnCardMessage(_ action: TimelineRowAction, _ item: TimelineItem, anchor: NSView?, in conversation: TimelineKey) {
+        guard let event = item.shownEvent else {
+            return
+        }
+        switch action {
+        case .react:
+            react(to: event, in: conversation, anchor: anchor)
+        case .forward:
+            forwardEvent(event, in: conversation)
+        case .replyInThread:
+            switch TimelineRowAction.threadReply(on: item, in: .main) {
+            case .newThread(let root), .withinThread(let root, _): openThread(root, in: conversation)
+            case .withheld: break
+            }
+        case .reply:
+            tasks.spawn { [weak self] in
+                await self?.showStoredEvent(event, in: conversation.room, of: conversation.account)
+                self?.pane.perform(.reply, on: item, in: conversation)
+            }
+        default:
+            break
+        }
     }
 
     /// Shows `event` of `room` as a link to it shows it: the Messages tab, the conversation around the event (or its

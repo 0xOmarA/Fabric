@@ -4854,6 +4854,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The replies bar's trailing words while it is hovered (DESIGN.md C53).
     case actionsViewThread
 
+    /// The Threads tab hover bar's button that goes to the message in its conversation, its tooltip and VoiceOver name (Slack's Open in channel, DESIGN.md C51).
+    case actionsOpenInConversation
+
     /// The hover bar's Add Reaction button, its tooltip and VoiceOver name (DESIGN.md C51).
     case actionsAddReaction
 
@@ -16554,6 +16557,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsViewThread:
             return L10nTemplate(segments: [
                 .literal("View thread"),
+            ])
+        case .actionsOpenInConversation:
+            return L10nTemplate(segments: [
+                .literal("Open in conversation"),
             ])
         case .actionsAddReaction:
             return L10nTemplate(segments: [
@@ -37129,6 +37136,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsViewThread(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsViewThread, arguments: [])
+    }
+
+    /// The Threads tab hover bar's button that goes to the message in its conversation, its tooltip and VoiceOver name (Slack's Open in channel, DESIGN.md C51).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsOpenInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsOpenInConversation, arguments: [])
     }
 
     /// The hover bar's Add Reaction button, its tooltip and VoiceOver name (DESIGN.md C51).

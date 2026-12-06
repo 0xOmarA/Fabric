@@ -91,6 +91,15 @@ package final class MainSplitViewController: NSSplitViewController {
     /// The card width last chosen by the person, before any limit imposed by today's window width; nil keeps Slack's
     /// share of the window (`rightCardWidth(forWindowWidth:)`).
     package var preferredRightCardWidth: CGFloat?
+    /// Whether the right card docks as Slack's split view does, which takes its own share of the window.
+    package var rightCardDocks = false {
+        didSet {
+            guard rightCardDocks != oldValue else { return }
+            fitRightCardWidth()
+        }
+    }
+    /// The docked card's width the person dragged to while it showed, kept apart from the thread pane's.
+    private var preferredDockedWidth: CGFloat?
     /// Saves a newly chosen card width in the window's preferences.
     package var rightCardWidthChanged: (CGFloat) -> Void = { _ in }
     /// Told when the right card moves into the conversation card's place or back beside it.
@@ -238,6 +247,10 @@ package final class MainSplitViewController: NSSplitViewController {
         guard width >= Self.rightCardMinimum, width != previousWidth else {
             return
         }
+        if rightCardDocks {
+            preferredDockedWidth = width
+            return
+        }
         preferredRightCardWidth = width
         rightCardWidthChanged(width)
     }
@@ -307,9 +320,26 @@ package final class MainSplitViewController: NSSplitViewController {
         return max((beside * rightCardShare).rounded(), rightCardMinimum)
     }
 
+    /// The share of the width beside the rail and the gutter that Slack's split view takes, its card's leading gap included.
+    package static let splitShare: CGFloat = 0.30
+
+    /// The widest window in which Slack's split view halves the width beside the sidebar with the conversation.
+    package static let splitHalvingWidth: CGFloat = 1200
+
+    /// The docked card's width in a window `windowWidth` wide: Slack's split share, or in a narrower window half of what
+    /// the sidebar leaves, less the gap before its card.
+    package static func dockedCardWidth(forWindowWidth windowWidth: CGFloat) -> CGFloat {
+        let beside = windowWidth - FabricMetric[.railWidth] - FabricMetric[.cardGutter]
+        let split = windowWidth > splitHalvingWidth ? (beside * splitShare).rounded() : ((beside - (beside * listShare).rounded()) / 2).rounded(.down)
+        return max(split - FabricMetric[.cardGutter], rightCardMinimum)
+    }
+
     /// The width the card asks for: the person's, else Slack's share of the window.
     private var wantedRightCardWidth: CGFloat {
-        preferredRightCardWidth ?? Self.rightCardWidth(forWindowWidth: windowWidth)
+        if rightCardDocks {
+            return preferredDockedWidth ?? Self.dockedCardWidth(forWindowWidth: windowWidth)
+        }
+        return preferredRightCardWidth ?? Self.rightCardWidth(forWindowWidth: windowWidth)
     }
 
     /// The share of the window beside the rail and the trailing gutter that the list pane opens at.

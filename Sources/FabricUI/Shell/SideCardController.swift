@@ -21,7 +21,8 @@ package final class SideCardController: NSViewController {
     /// The card's own header, shown while the header slot is empty.
     package let header = SideCardController.makeDefaultHeader()
 
-    /// Resolves the card's heading and close button from the window's design tokens.
+    /// Resolves the card's heading and close button from the window's design tokens; the heading's words start where
+    /// Slack's flexpane header pads them, less the label's own padding.
     package static func makeDefaultHeader() -> SideCardFrame.Header {
         let close = KeyStopButton()
         close.isBordered = false
@@ -32,7 +33,7 @@ package final class SideCardController: NSViewController {
         close.setVoiceOverLabel(L10n.sideCardClose())
         let measure = SideCardFrame.Header.Measure(
             titleRow: ConversationHeaderView.titleRow,
-            leading: FabricMetric[.headerLeading], trailing: FabricMetric[.headerTrailing],
+            leading: ThreadHeaderTokens.leading - FabricMetric[.space2], trailing: FabricMetric[.headerTrailing],
             closeSide: ConversationHeaderView.buttonSide, gap: 8)
         let header = SideCardFrame.Header(close: close, font: FabricFont.font(.headerTitle), measure: measure) {
             (FabricColor.color(.bodyText), FabricColor.color(.headerGlyph))

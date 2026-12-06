@@ -6,6 +6,15 @@ open class ThreadCardsTable: NSTableView {
     package var cardSpans: () -> [ClosedRange<Int>] = { [] }
     /// Intervals tinted as unread within a card.
     package var unreadSpans: () -> [ClosedRange<Int>] = { [] }
+    /// The row whose band takes the hovered message's wash, a card's top over its hovered root, as Slack's wash runs up
+    /// to the card's edge; and the wash.
+    package var washedRow: (row: Int, wash: NSColor)? {
+        didSet {
+            for row in [oldValue?.row, washedRow?.row].compactMap({ $0 }) where row < numberOfRows {
+                setNeedsDisplay(rect(ofRow: row))
+            }
+        }
+    }
     /// The table's semantic activity-card palette.
     private let palette: () -> ActivityCard.Palette
 
@@ -29,7 +38,11 @@ open class ThreadCardsTable: NSTableView {
                 guard span.contains(band.lowerBound), span.contains(band.upperBound) else { return nil }
                 return rect(ofRow: band.lowerBound).union(rect(ofRow: band.upperBound))
             }
-            ActivityCard.draw(in: frame, state: .rest, palette: colours, unreadBands: bands, radius: ActivityCardGeometry.threadRadius)
+            var washes: [CGRect] = []
+            if let washed = washedRow, span.contains(washed.row) { washes = [rect(ofRow: washed.row)] }
+            ActivityCard.draw(
+                in: frame, state: .rest, palette: colours, unreadBands: bands, washBands: washes, wash: washedRow?.wash,
+                radius: ActivityCardGeometry.threadRadius)
         }
     }
 }

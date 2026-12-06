@@ -1,35 +1,64 @@
-internal import AppKit
-internal import FabricComponents
+package import AppKit
+package import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricUI
 
-/// A Threads tab card's ⋯ (DESIGN.md C54, Slack's Threads view, `threads/029`): while the pointer is over a card, the
-/// conversation's hover bar [C51] with its More cell alone floats on the card's top edge, 18 pt inside its trailing
-/// edge, half over the card as Slack's; pressing it opens the card's menu (View thread, Copy Link), the menu a
-/// secondary click on the card opens. The bar shows on hover only and does nothing else: no receipt, no read marker,
-/// nothing sent. VoiceOver reaches the same items as the card top's actions.
+/// A Threads card message's hover bar (DESIGN.md C51, Slack's Threads view): while the pointer is over a card's message
+/// (its root, with the card's top, or a reply), the conversation's hover bar floats over the message's top, 18 pt inside
+/// the card's trailing edge, rising over the card's edge for the root as Slack's does. Its cells are Slack's: Add
+/// Reaction, Open in Conversation and View thread (on the root only), Forward…, Matrix's Reply in the place of Slack's Add
+/// to-do, and More, which opens the card's menu (View thread, Copy Link), the menu a secondary click on the card opens. Each cell acts as
+/// the transcript's does; the bar is a shortcut, never the only way.
 extension ThreadListViewController {
     /// The space between the bar's trailing edge and the card's.
     static let cardBarInset: CGFloat = 18
+    /// How far the root's bar rises over the card's edge.
+    package static let rootBarRise: CGFloat = 15
+    /// The root's cells, in Slack's order.
+    package static let rootBarCells: [TimelineHoverBar.Cell] = [.addReaction, .openInConversation, .viewThread, .forward, .reply, .more]
+    /// A reply's cells, in Slack's order: the root's without Open in Conversation and View thread.
+    static let replyBarCells: [TimelineHoverBar.Cell] = [.addReaction, .forward, .reply, .more]
 
-    /// Shows the bar over the card of the table's row `row`, or takes it away for nil or a row outside any card (the field
-    /// between cards); with `keepingOverBar` (the pointer's own moves), the pointer over the bar keeps it.
+    /// Shows the bar over the message of the table's row `row` (the card's top stands for its root), or takes it away for
+    /// nil or a row that is no message (the field, a card's head, its More line, reply box or bottom); with
+    /// `keepingOverBar` (the pointer's own moves), the pointer over the bar keeps it.
     package func hoverCard(atRow row: Int?, keepingOverBar: Bool = false) {
-        guard let row, let span = cardSpans.first(where: { $0.contains(row) }) else {
+        guard let row, let span = cardSpans.first(where: { $0.contains(row) }), let message = messageRow(at: row, in: span),
+              let item = rows[message].item else {
             if !(keepingOverBar && pointerIsOverCardBar) {
                 hideCardBar()
             }
             return
         }
-        let root = rows[span.lowerBound].id.root
-        let top = table.rect(ofRow: span.lowerBound)
-        let width = TimelineHoverBar.width(of: [.more])
+        // The root's message starts at the card's edge, over the card's top; a reply's bar rises as the transcript's does.
+        let isRoot = message == span.lowerBound + 1
+        let top = isRoot ? table.rect(ofRow: span.lowerBound) : table.rect(ofRow: message)
+        let cells = isRoot ? Self.rootBarCells : Self.replyBarCells
+        let rise = isRoot ? Self.rootBarRise : FabricMetric[.hoverBarRise]
+        let width = TimelineHoverBar.width(of: cells)
         let height = TimelineHoverBar.height
-        let inTable = NSRect(x: top.maxX - Self.cardBarInset - width, y: top.minY - height / 2, width: width, height: height)
+        let x = table.userInterfaceLayoutDirection == .rightToLeft ? top.minX + Self.cardBarInset : top.maxX - Self.cardBarInset - width
+        let inTable = NSRect(x: x, y: top.minY - rise, width: width, height: height)
+        cardBar.show(cells, disabled: [])
         cardBar.frame = view.convert(inTable, from: table)
         cardBar.isHidden = false
-        hoveredCard = root
+        hoveredCard = rows[span.lowerBound].id.root
+        hoveredMessage = item
+    }
+
+    /// The row of the message `row` shows in the card `span`: the root for the card's top, the message itself for a
+    /// message row; nil for every other row.
+    private func messageRow(at row: Int, in span: ClosedRange<Int>) -> Int? {
+        switch rows[row].part {
+        case .top:
+            let root = row + 1
+            return span.contains(root) && rows[root].item?.shownEvent != nil ? root : nil
+        case .row(let item):
+            return item.shownEvent != nil ? row : nil
+        case .head, .more, .reply, .bottom, .gap:
+            return nil
+        }
     }
 
     /// Takes the bar away.
@@ -37,6 +66,7 @@ extension ThreadListViewController {
         cardBar.isHidden = true
         cardBar.pressMore(false)
         hoveredCard = nil
+        hoveredMessage = nil
     }
 
     /// Whether the pointer is over the shown bar now.
@@ -48,28 +78,81 @@ extension ThreadListViewController {
         return cardBar.bounds.contains(point)
     }
 
-    /// The bar's More was pressed: the hovered card's menu opens under it, More drawn pressed while it shows.
+    /// The bar's More was pressed: the hovered card's menu opens as a menu card clear of the bar, as the transcript's
+    /// does, More drawn pressed while it shows.
     func pressCardMore(_ anchor: NSView) {
         guard let root = hoveredCard else {
             return
         }
+        let menu = cardMenu(of: root)
+        if let popUpCardMenu {
+            popUpCardMenu(menu, anchor)
+            return
+        }
         cardBar.pressMore(true)
-        popUpCardMenu(cardMenu(of: root), anchor)
-        cardBar.pressMore(false)
+        let bar = cardBar.convert(cardBar.bounds, to: nil)
+        let shown = MenuCard.show(menu, from: anchor, placement: .belowBar(bar)) { [weak self] _ in
+            self?.cardBar.pressMore(false)
+        }
+        if shown == nil {
+            cardBar.pressMore(false)
+        }
     }
 
-    /// Sets the bar up in `container`, hidden: its one cell, its press, and the pointer leaving it.
+    /// A cell was chosen on the hovered message: More opens the card's menu; Open in Conversation goes to the message in
+    /// its conversation, as its time does; View thread opens the thread at the message, as a click on it does; Reply
+    /// begins a reply to it in the card's own reply box; Add Reaction and Forward… go to the window, as the transcript's do.
+    func messageCellChosen(_ cell: TimelineHoverBar.Cell, anchor: NSView) {
+        guard let root = hoveredCard, let item = hoveredMessage else {
+            return
+        }
+        switch cell {
+        case .more:
+            pressCardMore(anchor)
+        case .openInConversation:
+            if let event = item.shownEvent {
+                goToMessage(event)
+            }
+        case .viewThread, .replyInThread:
+            if let event = item.shownEvent, event != root {
+                openThreadAt(root, event)
+            } else {
+                openThread(root)
+            }
+        case .reply:
+            replyToMessage(item, in: root)
+        case .addReaction, .emoji:
+            act(.react, item, root, anchor)
+        case .forward:
+            act(.forward, item, root, anchor)
+        }
+    }
+
+    /// Begins a reply to `item` in the card of `root`'s box, its live composer focused; where the thread panel shows the
+    /// thread (its composer the thread's one), the thread opens there at the message instead.
+    private func replyToMessage(_ item: TimelineItem, in root: EventId) {
+        guard let event = item.shownEvent else {
+            return
+        }
+        reply(in: root)
+        guard replyingIn == root, let composer = liveReply?.composer, composer.beginReply(to: event, thread: .thread(root: root)) else {
+            openThreadAt(root, event)
+            return
+        }
+    }
+
+    /// Sets the bar up in `container`, hidden: its cells' presses, and the pointer leaving it.
     func installCardBar(in container: NSView) {
-        cardBar.show([.more], disabled: [])
+        cardBar.show(Self.rootBarCells, disabled: [])
         cardBar.isHidden = true
-        cardBar.onCell = { [weak self] _, anchor in
-            self?.pressCardMore(anchor)
+        cardBar.onCell = { [weak self] cell, anchor in
+            self?.messageCellChosen(cell, anchor: anchor)
         }
         cardBar.onPointer = { [weak self] move, point in
             guard let self, move == .left else {
                 return
             }
-            // Off the bar: the card under the pointer keeps it, the field or another card's row decides.
+            // Off the bar: the message under the pointer keeps it, the field or another row decides.
             let inTable = table.convert(point, from: nil)
             let row = table.row(at: inTable)
             hoverCard(atRow: row >= 0 ? row : nil, keepingOverBar: true)

@@ -25,6 +25,7 @@ DirectoriesPersonRingView part:DirectoriesPageController
 TimeUnderlineView part:TimelineRowView
 MediaHoverButtons part:TimelineRowView
 DirectoriesRoomRowView part:DirectoriesPageController
+DirectoriesRoomsDocument part:DirectoriesPageController
 DirectoriesRoomsBanner part:DirectoriesPageController
 DraftsPageActionGroup part:DraftsPageController
 DraftsPageController surface

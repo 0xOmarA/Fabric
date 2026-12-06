@@ -130,16 +130,19 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     package var makeReplyComposer: (EventId) -> (model: TimelineModel, composer: ComposerController)? = { _ in nil }
     /// A reply went out from the card of the first root; the second is the newest reply the card showed.
     package var replied: (EventId, EventId) -> Void = { _, _ in }
-    /// The card's ⋯: the conversation's hover bar with its More cell alone, over the hovered card (`ThreadsTabCardBar.swift`).
+    /// The conversation's hover bar over the hovered card message (`ThreadsTabCardBar.swift`).
     package let cardBar = TimelineHoverBar()
+    /// The message the bar shows over, nil while it shows over none.
+    package internal(set) var hoveredMessage: TimelineItem?
+    /// Does a bar cell's action the window takes on a card message: the message, its card's root and the cell to anchor a
+    /// picker to.
+    package var act: (TimelineRowAction, TimelineItem, EventId, NSView?) -> Void = { _, _, _, _ in }
     /// The scroll's notifications, which take the card's ⋯ away.
     var cardBarScroll: NotificationObservation?
-    /// The card the bar shows over, nil while it shows over none.
+    /// The root of the card the bar shows over, nil while it shows over none.
     package internal(set) var hoveredCard: EventId?
-    /// Opens a card's menu under the bar's More (tests take the menu instead of tracking it).
-    package var popUpCardMenu: (NSMenu, NSView) -> Void = { menu, anchor in
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
-    }
+    /// Takes the card's menu in place of the menu card the bar's More opens (tests read the menu instead of tracking it).
+    package var popUpCardMenu: ((NSMenu, NSView) -> Void)?
     /// Called after every update the table applied, before any text is prepared again (tests read every update's frame).
     package var didApply: () -> Void = {}
 
@@ -186,6 +189,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         table.selectionHighlightStyle = .none
         table.cardSpans = { [weak self] in
             self?.cardSpans ?? []
+        }
+        // A reply begun from a card names its message as the card shows it.
+        replySurface.replyPreview = { [weak self] event in
+            ComposerReplyPreview.of(event, in: self?.rows.compactMap(\.item) ?? [])
         }
         table.unreadSpans = { [weak self] in
             self?.unreadSpans ?? []
@@ -898,6 +905,17 @@ extension ThreadListViewController: TimelineRowHandling {
     /// The Threads tab shows no single timeline: a menu built in another one does not act.
     package var shownTimeline: TimelineKey? {
         nil
+    }
+
+    /// A card's root took or lost the pointer: the card's top over it takes the same wash, up to the card's edge.
+    package func hoverChanged(_ row: TimelineRowView, hovering: Bool) {
+        let index = table.row(for: row)
+        guard index > 0, let span = cardSpans.first(where: { $0.lowerBound == index - 1 }) else { return }
+        if hovering {
+            table.washedRow = (span.lowerBound, FabricColor.color(.messageRowHover))
+        } else if table.washedRow?.row == span.lowerBound {
+            table.washedRow = nil
+        }
     }
 
     /// Row actions are not offered in the Threads tab yet.

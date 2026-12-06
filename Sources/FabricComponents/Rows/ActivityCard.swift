@@ -104,15 +104,15 @@ nonisolated package enum ActivityCardGeometry {
     {
         let inset: CGFloat = 9
         let peopleInset: CGFloat = 10
-        let titleInset: CGFloat = glyph ? 25 : inset
+        let titleInset: CGFloat = glyph ? 26 : inset
         let peopleBottom: CGFloat = 10.5
-        let titleBottom: CGFloat = 32
+        let titleBottom: CGFloat = 29
         let titleHeight: CGFloat = 21
         let peopleHeight: CGFloat = 18
         // The name's baseline, 15 pt under its label's top.
         let glyphFoot: CGFloat = titleBottom + titleHeight - 15
         let side = threadHeadingGlyphSide
-        let glyphX: CGFloat = 11.5
+        let glyphX: CGFloat = 12.5
         let titleY = flipped ? bounds.maxY - titleBottom - titleHeight : bounds.minY + titleBottom
         let peopleY = flipped ? bounds.maxY - peopleBottom - peopleHeight : bounds.minY + peopleBottom
         let glyphY = flipped ? bounds.maxY - glyphFoot - side : bounds.minY + glyphFoot
@@ -175,7 +175,8 @@ package enum ActivityCard {
     /// Draws one edge and fill, its corners `radius` round. Callers with virtualized transcript rows supply unread bands
     /// in their own coordinates.
     package static func draw(
-        in bounds: CGRect, state: State, palette: Palette, unreadBands: [CGRect] = [], radius: CGFloat = ActivityCardGeometry.radius
+        in bounds: CGRect, state: State, palette: Palette, unreadBands: [CGRect] = [], washBands: [CGRect] = [], wash: NSColor? = nil,
+        radius: CGFloat = ActivityCardGeometry.radius
     ) {
         let borderWidth = ActivityCardGeometry.borderWidth
         let outer = bounds
@@ -195,6 +196,15 @@ package enum ActivityCard {
             let inside = frame.insetBy(dx: borderWidth, dy: 0)
             for band in unreadBands {
                 band.intersection(inside).fill()
+            }
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        if let wash, !washBands.isEmpty {
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
+            wash.setFill()
+            for band in washBands {
+                band.intersection(outer).fill(using: .sourceOver)
             }
             NSGraphicsContext.restoreGraphicsState()
         }

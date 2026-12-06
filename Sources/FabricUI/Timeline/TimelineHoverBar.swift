@@ -55,6 +55,10 @@ extension TimelineHoverBar {
             return CellContent(title, hint: L10n.actionsTooltipWithKeys(action: title, keys: "⇧⌘R"), image: SlackComposerGlyph.threads.image(side: HoverBarMetrics.slackGlyph))
         case .forward:
             return CellContent(L10n.actionsMenuForward(), image: SlackComposerGlyph.shareMessage.image(side: HoverBarMetrics.slackGlyph))
+        case .openInConversation:
+            return CellContent(L10n.actionsOpenInConversation(), image: SlackComposerGlyph.openInChannel.image(side: HoverBarMetrics.slackGlyph))
+        case .viewThread:
+            return CellContent(L10n.actionsViewThread(), image: SlackComposerGlyph.threads.image(side: HoverBarMetrics.slackGlyph))
         case .more:
             return CellContent(L10n.actionsMoreActions(), hint: L10n.tooltipMoreActions(), image: SlackComposerGlyph.ellipsisVertical.image(side: HoverBarMetrics.slackGlyph))
         }

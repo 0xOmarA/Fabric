@@ -44,6 +44,12 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     private let copyLink: (EventId) -> Void
     /// Copies a pinned message's text, as the message menu's Copy text does in the transcript.
     private let copyText: (TimelineItem) -> Void
+    /// Does a hover bar cell's action on a pinned message, with the cell to anchor a picker to (`PinsTabHoverBar`).
+    let act: (TimelineRowAction, TimelineItem, NSView?) -> Void
+    /// The hovered card's bar.
+    let hoverBar = TimelineHoverBar()
+    /// The pinned event whose card shows the bar.
+    package internal(set) var hoveredPin: EventId?
     /// The loading wait and the text layout jobs.
     private let tasks = ModelTasks()
     /// The shared field, scroller and state overlay.
@@ -55,7 +61,7 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     /// The scroll view around the cards.
     private var scroll: NSScrollView { pane.scroll }
     /// The cards' document view.
-    private var list: NSView { pane.document }
+    var list: NSView { pane.document }
     /// The cards by pinned event.
     private var cards: [EventId: PinCardView] = [:]
     /// The observation of the cards scrolling, which re-aims the one hover look under a still pointer.
@@ -76,12 +82,15 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     private var layoutRunning = false
 
     /// A tab over `model`, drawing its rows with `rows`, applying at `scheduler`'s frames, timing the loading wait on
-    /// `clock`; `open` goes to a pin, `unpin` unpins it, `copyLink` copies its link and `copyText` its text.
+    /// `clock`; `open` goes to a pin, `unpin` unpins it, `copyLink` copies its link, `copyText` its text, and `act` does
+    /// a hover bar cell's action on it.
     package init(
         model: PinnedListModel, rows: PinsTabRows, scheduler: any FrameScheduling, clock: any Clock<Duration>, open: @escaping (EventId) -> Void,
-        unpin: @escaping (EventId) -> Void, copyLink: @escaping (EventId) -> Void, copyText: @escaping (TimelineItem) -> Void = { _ in }
+        unpin: @escaping (EventId) -> Void, copyLink: @escaping (EventId) -> Void, copyText: @escaping (TimelineItem) -> Void = { _ in },
+        act: @escaping (TimelineRowAction, TimelineItem, NSView?) -> Void = { _, _, _ in }
     ) {
         self.copyText = copyText
+        self.act = act
         self.model = model
         self.rows = rows
         self.scheduler = scheduler
@@ -107,6 +116,7 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         ) { [weak self] in
             self?.pointerRested()
         }
+        installHoverBar()
         rows.media.onTile = { [weak self] row, tile in
             self?.tileArrived(tile, for: row)
         }
@@ -179,6 +189,9 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
             card.removeFromSuperview()
         }
         cards = kept
+        if let hoveredPin, kept[hoveredPin] == nil {
+            hideHoverBar()
+        }
         rows.people?.want(TimelinePeoplePhotos.wanted(by: pins.compactMap(Self.item(of:)), intro: .unknown))
         reconfigureCards()
         startTextLayout()
@@ -228,6 +241,13 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
             point = window.mouseLocationOutsideOfEventStream
         } else {
             point = nil
+        }
+        // The bar follows the card now under the pointer, or goes.
+        let under = point.flatMap { point in cards.values.first { !$0.isHidden && $0.bounds.contains($0.convert(point, from: nil)) } }
+        if let under, scroll.contentView.bounds.contains(scroll.contentView.convert(point ?? .zero, from: nil)) {
+            hoverCard(under)
+        } else if !hoverBar.isHidden, point.map({ hoverBar.bounds.contains(hoverBar.convert($0, from: nil)) }) != true {
+            hideHoverBar()
         }
         ListPointerLight.rested(at: point, in: scroll) { [cards, scroll] point in
             let clip = scroll.contentView
@@ -346,10 +366,14 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
             }
         }
         list.frame = layout.documentFrame(viewport: scroll.contentSize)
-        let inset = PinnedMessagesLayout.headingInset
+        // The label's own padding comes off the inset, so the words start at Slack's.
+        let inset = PinnedMessagesLayout.headingInset - FabricMetric[.space2]
         heading.alignment = direction == .rightToLeft ? NSTextAlignment.right : .left
-        heading.frame = CGRect(x: inset, y: inset, width: max(bounds.width - 2 * inset, 0), height: PinnedMessagesLayout.headingHeight)
+        heading.frame = CGRect(x: inset, y: PinnedMessagesLayout.headingInset, width: max(bounds.width - 2 * inset, 0), height: PinnedMessagesLayout.headingHeight)
         heading.isHidden = shownPins.isEmpty
+        if hoveredPin != nil {
+            placeHoverBar()
+        }
         rows.media.viewportChanged(frames: frames, viewport: list.bounds)
         startTextLayout()
     }
@@ -553,8 +577,8 @@ package struct PinsTabRows {
     }
 }
 
-/// The rows hand nothing on: a pinned message's card takes every click and menu itself, so no row action, hover or
-/// focus change of the transcript happens from here.
+/// The rows hand nothing on: a pinned message's card takes every click and menu itself, and its hover bar is the tab's
+/// own (`PinsTabHoverBar`), so no row action, hover or focus change of the transcript happens from here.
 extension PinsTabViewController: TimelineRowHandling {
     /// Load or Try Again on a pinned picture's tile.
     package func retryMedia(of item: TimelineItem) {
@@ -573,17 +597,17 @@ extension PinsTabViewController: TimelineRowHandling {
     package func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}
     /// Reactions and replies are not offered in the tab.
     package func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?) {}
-    /// The tab has no hover bar.
+    /// The card, not its row, shows the bar.
     package func hoverChanged(_ row: TimelineRowView, hovering: Bool) {}
     /// The tab's menu has no receipts.
     package func addReceipts(to menu: NSMenu, for item: TimelineItem) {}
     /// The card's own menu shows instead.
     package func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool { false }
-    /// The tab has no hover bar.
+    /// The card, not its row, tracks the pointer.
     package func pointerEntered(_ row: TimelineRowView, at point: CGPoint) {}
-    /// The tab has no hover bar.
+    /// The card, not its row, tracks the pointer.
     package func pointerLeft(_ row: TimelineRowView, at point: CGPoint) {}
-    /// The tab has no hover bar.
+    /// The card, not its row, tracks the pointer.
     package func pointerMoved(in row: TimelineRowView, to point: CGPoint) {}
 }
 
@@ -605,6 +629,8 @@ package final class PinCardView: KeyViewLeaf {
     private let face: PinnedMessageCard
     /// The element VoiceOver reads and presses.
     package let target = RowPressTarget()
+    /// The pointer's tracking area, which shows the tab's hover bar over the card.
+    private var pointerTracking: NSTrackingArea?
     /// Whether the card shows a skeleton in place of its row.
     var showsSkeleton = false {
         didSet {
@@ -677,6 +703,27 @@ package final class PinCardView: KeyViewLeaf {
         super.layout()
         face.frame = bounds
         target.frame = bounds
+    }
+
+    /// Tracks the pointer over the card's visible part.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let pointerTracking {
+            removeTrackingArea(pointerTracking)
+        }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        pointerTracking = area
+    }
+
+    /// The pointer came over the card: the bar shows inside its corner.
+    override package func mouseEntered(with event: NSEvent) {
+        owner?.hoverCard(self)
+    }
+
+    /// The pointer left the card.
+    override package func mouseExited(with event: NSEvent) {
+        owner?.pointerLeftCard(self, at: event.locationInWindow)
     }
 
     /// Every point of the card is the card's: the row inside takes no click, so a click goes to the message and a

@@ -12,8 +12,8 @@ nonisolated package struct SelectMetrics: Sendable {
     package static let details = SelectMetrics(radius: 4, leading: 13, trailing: 16, gap: 12, glyphSide: 10, focusRoom: 0)
     /// Slack's directory filter menus ("All channels ⌄"), the chevron close against the title.
     package static let directoryFilter = SelectMetrics(radius: 8, leading: 13, trailing: 5, gap: 0, glyphSide: 16, focusRoom: 0)
-    /// Slack's directory sort button: the chevron alone, centred.
-    package static let directorySort = SelectMetrics(radius: 4, leading: 0, trailing: 13, gap: 0, glyphSide: 16, focusRoom: 0)
+    /// Slack's directory sort button ("Most recommended ⌄"): the order's words, then the chevron clear of the edge.
+    package static let directorySort = SelectMetrics(radius: 4, leading: 11, trailing: 13, gap: 1, glyphSide: 16, focusRoom: 0)
 
     /// The boxed outline's radius.
     package let radius: CGFloat

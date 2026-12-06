@@ -61,6 +61,10 @@ extension MainWindowController {
             guard let self, let room = threads?.room(ofCardShowing: event) else { return }
             showPinnedMessage(event, in: room, of: account)
         }
+        threads.act = { [weak self, weak threads] action, item, root, anchor in
+            guard let self, let room = threads?.room(of: root) else { return }
+            actOnCardMessage(action, item, anchor: anchor, in: TimelineKey(account: account, room: room, thread: .main))
+        }
         threads.show(
             ThreadListModel(
                 scope: .participated, own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account),

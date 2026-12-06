@@ -138,7 +138,7 @@ package struct ShortcutHelpView: View {
                 .font(Font(font))
                 .lineSpacing(max(0, Metrics.titleLine - native))
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, Metrics.titlePadding)
+                .padding(.vertical, Metrics.titlePadding + max(0, Metrics.titleLine - native) / 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             caps(of: row).fixedSize()
         }
