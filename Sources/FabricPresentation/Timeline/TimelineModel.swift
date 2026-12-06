@@ -2346,6 +2346,15 @@ package enum TimelineContent {
         }
     }
 
+    /// The rooms behind the aliases the window's messages link to (`TimelineOutput.mentionedRooms`), none while loading
+    /// or after a first failure.
+    package var mentionedRooms: [RoomAlias: RoomId] {
+        switch self {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.mentionedRooms
+        case .loading, .failed: [:]
+        }
+    }
+
     /// The window's rows, empty while loading or after a first failure.
     package var items: [TimelineItem] {
         switch self {

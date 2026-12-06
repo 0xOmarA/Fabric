@@ -18,13 +18,26 @@ package import FabricStore
 package enum KnownRoomAddresses {
     /// The rooms the store holds whose current canonical-alias state publishes `alias`, in room order.
     package static func rooms(publishing alias: RoomAlias, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {
-        var rooms: [RoomId] = []
+        try rooms(publishingAny: [alias], in: snapshot)[alias] ?? []
+    }
+
+    /// The rooms the store holds whose current canonical-alias state publishes each of `aliases`, in room order, in one
+    /// read; an alias no room publishes is left out.
+    package static func rooms(publishingAny aliases: Set<RoomAlias>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomAlias: [RoomId]] {
+        guard !aliases.isEmpty else {
+            return [:]
+        }
+        var rooms: [RoomAlias: [RoomId]] = [:]
         for row in try snapshot.query(CanonicalAliasStateQuery.everyRoom, NoBindings()) {
-            guard let content = row.content, content.alias == alias || content.altAliases?.contains(alias) == true else {
+            guard let content = row.content else {
                 continue
             }
-            if case .interned(let room) = try snapshot.identifier(of: row.room) {
-                rooms.append(room)
+            let published = Set([content.alias].compactMap { $0 } + (content.altAliases ?? [])).intersection(aliases)
+            guard !published.isEmpty, case .interned(let room) = try snapshot.identifier(of: row.room) else {
+                continue
+            }
+            for alias in published {
+                rooms[alias, default: []].append(room)
             }
         }
         return rooms

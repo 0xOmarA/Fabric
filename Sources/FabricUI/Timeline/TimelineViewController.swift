@@ -978,6 +978,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         renamedPending.formUnion(
             environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender })
                 .map(PillName.person))
+        renamedPending.formUnion(environment.textLayout.names.learn(aliases: model.content.mentionedRooms).map(PillName.room))
         typesetAThreadsHeldRootNow(target, width: width, model: model)
         typesetBoxSendsNow(target, width: width, model: model)
         if place != nil || firstScreenNow {

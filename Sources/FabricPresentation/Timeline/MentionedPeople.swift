@@ -57,6 +57,11 @@ nonisolated enum MentionedPeople {
 
     /// The people `event`'s shown content mentions: of its original and of its edit's new content.
     static func users(in event: SourceEvent) -> [UserId] {
+        contents(of: event).flatMap(users(inContent:))
+    }
+
+    /// The bytes of `event`'s shown contents: its original's and its edit's; none when redacted or unreadable.
+    static func contents(of event: SourceEvent) -> [[UInt8]] {
         guard event.redaction == .none else {
             return []
         }
@@ -81,7 +86,7 @@ nonisolated enum MentionedPeople {
         case .edited(.decrypted(let decrypted, _)):
             contents.append(decrypted.content.bytes)
         }
-        return contents.flatMap(users(inContent:))
+        return contents
     }
 
     /// The people one content names: its `m.mentions.user_ids`, then the person links of its `formatted_body`, and the

@@ -35,6 +35,8 @@ nonisolated package struct TimelinePage: Sendable {
     /// The names of the people the page's messages mention, read with the rows by the reader their senders are named
     /// by, which the pills naming them show (`MentionedPeople`); a person this Mac knows nothing of is not in it.
     package var mentionedNames: [UserId: UserText] = [:]
+    /// The rooms behind the aliases the page's messages link to, which those pills name (`MentionedRooms`).
+    package var mentionedRooms: [RoomAlias: RoomId] = [:]
     /// The people the page's messages mention of whom the store holds nothing, whom the timeline asks the loader for.
     package var unknownMentioned: [UserId] = []
     /// Whether a thread page holds the thread's newest rows: false once the card moved back from them
@@ -613,8 +615,9 @@ nonisolated struct TimelineSnapshot {
         page.unreadStart = unreadStart
         page.anythingUnread = live != .nothingUnread
         page.openingPlacement = opening
-        (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(
-            in: MentionedPeople.events(of: rows), room: parameters.room, names: &names, snapshot: snapshot)
+        let events = MentionedPeople.events(of: rows)
+        (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(in: events, room: parameters.room, names: &names, snapshot: snapshot)
+        page.mentionedRooms = try MentionedRooms.rooms(in: events, snapshot: snapshot)
         page.storedBefore = storedBefore
         page.storedAfter = storedAfter
         page.newestBeyond = newestBeyond
@@ -673,6 +676,7 @@ nonisolated struct TimelineSnapshot {
         page.holdsThreadNewest = window.newest
         let events = (page.threadRoot.map { [$0] } ?? []) + MentionedPeople.events(of: rows)
         (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(in: events, room: parameters.room, names: &names, snapshot: snapshot)
+        page.mentionedRooms = try MentionedRooms.rooms(in: events, snapshot: snapshot)
         return page
     }
 

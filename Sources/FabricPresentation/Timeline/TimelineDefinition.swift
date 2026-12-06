@@ -90,6 +90,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         output.anythingUnread = page.anythingUnread
         output.openingPlacement = page.openingPlacement
         output.mentionedNames = page.mentionedNames
+        output.mentionedRooms = page.mentionedRooms
         output.unknownMentioned = page.unknownMentioned
         output.storedAfter = page.storedAfter
         output.newestLeftOutEvent =
@@ -301,6 +302,8 @@ nonisolated package struct TimelineOutput: Sendable {
     /// The names of the people the window's messages mention, as the store holds them (`TimelinePage.mentionedNames`),
     /// which the list teaches its pills before it lays the rows out.
     package var mentionedNames: [UserId: UserText] = [:]
+    /// The rooms behind the aliases the window's messages link to (`TimelinePage.mentionedRooms`).
+    package var mentionedRooms: [RoomAlias: RoomId] = [:]
     /// The people the window's messages mention of whom the store holds nothing (`TimelinePage.unknownMentioned`).
     package var unknownMentioned: [UserId] = []
     /// Whether the store holds rows after the window's last row (a main window; true for any other output).

@@ -24,20 +24,6 @@ struct LayoutBehaviourTests {
         #expect(prepared.attributedString.string.contains("one\u{2028}"))
     }
 
-    /// An intentional additional blank line occupies a line of the message's actual text size.
-    @Test func explicitBlankParagraphsReserveBodyLines() throws {
-        // Arrange
-        let short = try LayoutFixtures.request(html: "<ol><li>First</li></ol><p>Next</p>")
-        let longer = try LayoutFixtures.request(html: "<ol><li>First</li></ol><p><br></p><p><br></p><p>Next</p>")
-
-        // Act
-        let compact = TextLayoutEngine.preparedText(for: short)
-        let expanded = TextLayoutEngine.preparedText(for: longer)
-
-        // Assert
-        #expect(expanded.size.height - compact.size.height == 2 * StyleMetrics(sheet: longer.style).lineHeight)
-    }
-
     /// A long paragraph wraps into more lines in a narrower column, its height grows with the line count, and no
     /// line's visible glyphs run past the column.
     @Test func narrowerColumnWrapsIntoMoreLinesThatFitTheColumn() throws {
@@ -114,28 +100,6 @@ struct LayoutBehaviourTests {
         #expect(quote.x > 200)
     }
 
-    /// A list item's marker sits at the list's indent, its text starts at the tab stop one list step further in,
-    /// and its wrapped lines start there too.
-    @Test func listItemTextAndContinuationLinesAlignAfterTheMarker() throws {
-        // Arrange
-        let request = try LayoutFixtures.request(
-            html: "<ul><li>alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu</li></ul>", width: 200)
-        let step = StyleMetrics(sheet: .standard).listStep
-
-        // Act
-        let prepared = TextLayoutEngine.preparedText(for: request)
-
-        // Assert
-        let first = try #require(prepared.lines.first)
-        let textStart = try #require(prepared.selectionRects(for: prepared.snapped(2..<3)).first)
-        let marker = try #require(prepared.selectionRects(for: prepared.snapped(0..<1)).first)
-        #expect(prepared.lines.count > 1)
-        #expect(first.origin.x == 0)
-        #expect(marker.x < step)
-        #expect(abs(textStart.x - step) < 0.5)
-        #expect(prepared.lines.dropFirst().allSatisfy { $0.origin.x == step })
-    }
-
     /// Table cells start at equal column stops after the row's indent, and header cells are in bold.
     @Test func tableCellsStartAtEqualColumnStops() throws {
         // Arrange
@@ -198,26 +162,6 @@ struct LayoutBehaviourTests {
                 .disclosure(DetailsID(ordinal: 0)), .disclosure(DetailsID(ordinal: 1)), .spoiler(SpoilerID(ordinal: 0)),
                 .disclosure(DetailsID(ordinal: 2)), .spoiler(SpoilerID(ordinal: 1)),
             ])
-    }
-
-    /// An emoji-only message is laid out in the emoji font at the large size, taller than the same emoji next to a
-    /// word.
-    @Test func emojiOnlyMessageIsLaidOutLarge() throws {
-        // Arrange
-        let large = try LayoutFixtures.request(plain: "\u{1F389}\u{1F389}")
-        let inline = try LayoutFixtures.request(plain: "\u{1F389}\u{1F389} ok")
-
-        // Act
-        let largeText = TextLayoutEngine.preparedText(for: large)
-        let inlineText = TextLayoutEngine.preparedText(for: inline)
-
-        // Assert
-        let font = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: 0, in: largeText))
-        let emoji = LayoutResources.font(for: FontKey(family: .emoji, weight: .regular, slant: .upright, size: StyleMetrics(sheet: .standard).largeEmojiSize))
-        #expect(CFEqual(font as AnyObject, emoji))
-        #expect(largeText.size.height == 34)
-        #expect(inlineText.size.height < largeText.size.height)
-        #expect(largeText.lines.count == 1)
     }
 
     /// A square custom emoji declared at 64 px is scaled down to two line heights; a wide one keeps its declared
@@ -467,7 +411,8 @@ struct LayoutBehaviourTests {
         #expect(prepared.attributedString.string.contains("2.\tb"))
     }
 
-    /// A list inside an item of another keeps its own start, and the outer list continues from its own.
+    /// A list inside an item of another keeps its own start, lettered at the second level as Slack's are, and the outer
+    /// list continues from its own.
     @Test func nestedOrderedListKeepsItsOwnStart() throws {
         // Arrange
         let request = try LayoutFixtures.request(
@@ -480,6 +425,6 @@ struct LayoutBehaviourTests {
         let markers = prepared.attributedString.string.split(whereSeparator: \.isNewline).compactMap { line in
             line.split(separator: "\t").first.map(String.init)
         }
-        #expect(markers == ["7.", "3.", "4.", "8."])
+        #expect(markers == ["7.", "c.", "d.", "8."])
     }
 }

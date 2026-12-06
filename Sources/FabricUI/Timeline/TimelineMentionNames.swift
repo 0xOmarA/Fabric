@@ -9,7 +9,8 @@ internal import Synchronization
 ///
 /// A person is known by the name their messages in a shown conversation carry (the member's disambiguated name), or by
 /// the name the store holds for a person a shown message mentions (`TimelineOutput.mentionedNames`), a room by its name
-/// in the account's room list, learned again whenever the list changes; a person this Mac does not know shows their
+/// in the account's room list, learned again whenever the list changes, and an alias by the room the store resolved it
+/// to (`TimelineOutput.mentionedRooms`); a person this Mac does not know shows their
 /// identifier and a room its link's words (`InlineWriter.pillText`). Layout reads it on its own executor, so the table is guarded.
 ///
 /// ```swift
@@ -20,6 +21,8 @@ internal import Synchronization
 package final class TimelineMentionNames: MentionNameLookup {
     /// The names known so far, by the identifier a pill names.
     private let known = Mutex<[String: UserText]>([:])
+    /// The room ID each alias a shown message links to stands for, as the store resolved it (`mentionedRooms`).
+    private let aliasRooms = Mutex<[String: String]>([:])
 
     /// A lookup that knows no name yet.
     package init() {}
@@ -28,19 +31,40 @@ package final class TimelineMentionNames: MentionNameLookup {
     package func name(for target: MentionTarget) -> MentionName {
         if case .event(let room, _, _) = target {
             // A message's pill says it is a message and in which conversation, never the conversation's name alone.
-            let conversation = known.withLock { $0[Self.key(of: room)] } ?? UserText(room.rawValue)
+            let conversation = roomName(of: room) ?? UserText(room.rawValue)
             return .known(UserText(L10n.messagePillName(conversation: conversation)))
         }
-        let key: String? =
+        let name: UserText? =
             switch target {
-            case .user(let user): user.rawValue
-            case .room(let room, _), .event(let room, _, _): Self.key(of: room)
+            case .user(let user): known.withLock { $0[user.rawValue] }
+            case .room(let room, _), .event(let room, _, _): roomName(of: room)
             case .roomNotification: nil
             }
-        guard let key, let name = known.withLock({ $0[key] }) else {
-            return .unknown
+        return name.map(MentionName.known) ?? .unknown
+    }
+
+    /// The name of `room`: by its ID or alias, or for an alias by the name of the room it resolved to.
+    private func roomName(of room: FabricRichText.RoomOrAlias) -> UserText? {
+        let key = Self.key(of: room)
+        let resolved = aliasRooms.withLock { $0[key] }
+        return known.withLock { table in table[key] ?? resolved.flatMap { table[$0] } }
+    }
+
+    /// Learns which room each alias the shown messages link to stands for; returns the aliases it did not know or knew
+    /// otherwise, whose pills read anew.
+    @discardableResult
+    package func learn(aliases: [RoomAlias: RoomId]) -> Set<FabricRichText.RoomOrAlias> {
+        guard !aliases.isEmpty else {
+            return []
         }
-        return .known(name)
+        return aliasRooms.withLock { table in
+            var changed: Set<FabricRichText.RoomOrAlias> = []
+            for (alias, room) in aliases where table[alias.rawValue] != room.rawValue {
+                table[alias.rawValue] = room.rawValue
+                changed.insert(.alias(alias))
+            }
+            return changed
+        }
     }
 
     /// Learns people's names (a shown conversation's senders, by their member names there, and the people its messages
@@ -67,6 +91,7 @@ package final class TimelineMentionNames: MentionNameLookup {
         guard !rooms.isEmpty else {
             return []
         }
+        let resolved = aliasRooms.withLock { $0 }
         return known.withLock { table in
             var changed: Set<FabricRichText.RoomOrAlias> = []
             for room in rooms where !room.name.revealForDisplay().isEmpty {
@@ -76,6 +101,13 @@ package final class TimelineMentionNames: MentionNameLookup {
                 }
                 if let alias = room.alias, table[alias.rawValue] != room.name {
                     table[alias.rawValue] = room.name
+                    changed.insert(.alias(alias))
+                }
+            }
+            // An alias that stands for a renamed room reads anew too.
+            let renamed = Set(changed.map(Self.key(of:)))
+            for (alias, room) in resolved where renamed.contains(room) {
+                if let alias = try? RoomAlias(alias) {
                     changed.insert(.alias(alias))
                 }
             }
