@@ -62,11 +62,6 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
 
     /// The list's lines in order: a section's label before its first suggestion (C-424), then the suggestions.
     package private(set) var lines: [AutocompleteLine] = []
-    /// Covers the lower half of the list's last visible row with the panel's fill fading in while more of the list lies
-    /// below it (C-424), so a list longer than its eight rows says so without a scroll bar.
-    package let moreBelow = WindowFieldSurface.EdgeFade(edge: .bottom)
-    /// The list's scrolling, which the fade follows.
-    private var listScrolling: NotificationObservation?
 
     /// The titles shown.
     package var titles: [String] {
@@ -118,18 +113,6 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         surface.addSubview(list)
         footer.isHidden = true
         surface.addSubview(footer)
-        moreBelow.isHidden = true
-        moreBelow.useField(surface) { context, rect in
-            context.setFillColor(FabricColor.color(.suggestionFill).cgColor)
-            context.fill(rect)
-        }
-        surface.addSubview(moreBelow)
-        list.contentView.postsBoundsChangedNotifications = true
-        listScrolling = NotificationObservation(
-            center: .default, names: [NSView.boundsDidChangeNotification], object: list.contentView, delivery: .duringPost
-        ) { [weak self] in
-            self?.showMoreBelow()
-        }
         panel.contentView = surface
         layOutList()
         panel.isOpaque = false
@@ -194,7 +177,6 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
             table.scrollRowToVisible(0)
         }
         select(selected, reveal: !appending)
-        showMoreBelow()
         switch presentation {
         case .onScreen:
             panel.orderFront(nil)
@@ -209,9 +191,6 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         list.frame = CGRect(x: 0, y: 0, width: surface.bounds.width, height: max(surface.bounds.height - footerHeight, 0))
         footer.frame = CGRect(x: 0, y: surface.bounds.height - footerHeight, width: surface.bounds.width, height: footerHeight)
         table.sizeLastColumnToFit()
-        let fade = min(SuggestionPlacement.rowHeight / 2, list.frame.height)
-        moreBelow.frame = CGRect(x: 0, y: list.frame.maxY - fade, width: list.frame.width, height: fade)
-        showMoreBelow()
     }
 
     /// The list's lines for `suggestions`: a section's label before the first suggestion of each section.
@@ -239,10 +218,6 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         return table.frame.height - visible.maxY > 0.5
     }
 
-    /// Shows the fade over the list's foot while more of the list lies below.
-    private func showMoreBelow() {
-        moreBelow.isHidden = !listsMoreBelow
-    }
 
 
     /// Ends the pack-image subscriptions of the rows shown.
@@ -266,13 +241,11 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
             paint(row: row, chosen: row == chosenRow)
         }
         guard reveal else { return }
-        // The first command of a section brings its label into view with it, and the chosen row never sits under the
-        // fade at the list's foot: the list scrolls on by the fade's height while more lies below.
+        // The first command of a section brings its label into view with it.
         var wanted = table.rect(ofRow: chosenRow)
         if chosenRow > 0, case .section = lines[chosenRow - 1] {
             wanted = wanted.union(table.rect(ofRow: chosenRow - 1))
         }
-        wanted.size.height = min(wanted.height + moreBelow.frame.height, table.frame.height - wanted.minY)
         table.scrollToVisible(wanted)
     }
 

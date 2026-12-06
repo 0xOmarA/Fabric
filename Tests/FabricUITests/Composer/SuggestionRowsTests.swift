@@ -106,4 +106,18 @@ struct SuggestionRowsTests {
         #expect(runs == [NSRange(location: 9, length: 2), NSRange(location: 12, length: 1)])
         #expect(person.isEmpty)
     }
+
+    /// The account's recently used emoji lead their own kind of match, the most recent first, and never jump a kind: a
+    /// recent emoji found by scattered letters still follows every name that starts with the text.
+    @Test func recentEmojiLeadTheirKindOfMatch() {
+        // Act
+        let plain = EmojiTable.suggestions(for: "thu", limit: 200).map(\.name)
+        let used = EmojiTable.suggestions(for: "thu", limit: 200, recent: ["🛁", "👎", "⛈️"]).map(\.name)
+
+        // Assert
+        #expect(plain.prefix(3) == ["thumbsup", "thumbsdown", "thunder_cloud_and_rain"], "\(plain.prefix(3))")
+        #expect(used.prefix(3) == ["thumbsdown", "thunder_cloud_and_rain", "thumbsup"], "\(used.prefix(3))")
+        #expect(used.firstIndex(of: "bathtub") ?? .max > used.firstIndex(of: "hand_with_index_finger_and_thumb_crossed") ?? .max)
+        #expect(Set(used) == Set(plain))
+    }
 }

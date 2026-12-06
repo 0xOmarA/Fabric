@@ -141,6 +141,18 @@ nonisolated package enum ComposerLayout {
     package static let capShare: CGFloat = ComposerFieldMetrics.capShare
     /// The text lines a draft always shows, also where the cap leaves less room, so a writer can read what they send.
     package static let minimumVisibleLines = 3
+    /// Slack's editor grows to this share of its window's height, less `editorAllowance`, before it scrolls.
+    package static let editorShare: CGFloat = 0.6
+    /// What Slack takes off the editor's share of the window.
+    package static let editorAllowance: CGFloat = 80
+    /// The editor's own padding above and below its text, inside Slack's limit.
+    package static let editorPadding: CGFloat = 16
+
+    /// The most text height the editor shows before it scrolls in a window `windowHeight` tall, whatever bars and chips
+    /// the box carries, as Slack's editor limits itself.
+    package static func textRoom(windowHeight: CGFloat) -> CGFloat {
+        windowHeight * editorShare - editorAllowance - editorPadding
+    }
 
     /// The text area's width in a box `glassWidth` wide.
     package static func textWidth(glassWidth: CGFloat) -> CGFloat {
@@ -199,16 +211,21 @@ nonisolated package enum ComposerLayout {
     }
 
     /// The box's height and how many lines of the editor show, for text whose laid-out lines end at `lineBottoms` (from
-    /// the editor's own layout, so lists, code and headings count as they draw). As many whole lines as fit under the 40
-    /// percent cap. The minimum editor area is three standard lines, so enlarged text can scroll before it uses up the
-    /// transcript. The text area ends at a whole line's bottom (A118).
+    /// the editor's own layout, so lists, code and headings count as they draw), in Slack's room for a window
+    /// `windowHeight` tall or, with no window, under the 40 percent cap. The minimum editor area is three standard lines,
+    /// so enlarged text can scroll before it uses up the transcript. Without a window the text area ends at a whole
+    /// line's bottom (A118); in one, a draft longer than the room fills it, as Slack's editor does.
     package static func glassHeight(
-        lineBottoms: [CGFloat], fillRows: [ComposerFillRow], chipRows: Int, cardHeight: CGFloat, bodyLineHeight: CGFloat = lineHeight
+        lineBottoms: [CGFloat], fillRows: [ComposerFillRow], chipRows: Int, cardHeight: CGFloat, bodyLineHeight: CGFloat = lineHeight,
+        windowHeight: CGFloat? = nil
     ) -> ComposerHeight {
         let fixed = glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
-        let visible = visibleTextLines(lineBottoms, room: cardHeight * capShare - fixed, bodyLineHeight: bodyLineHeight)
+        let room = windowHeight.map(textRoom(windowHeight:)) ?? cardHeight * capShare - fixed
+        let visible = visibleTextLines(lineBottoms, room: room, bodyLineHeight: bodyLineHeight)
         let bottom = visible == 0 ? lineHeight : max(lineHeight, lineBottoms[visible - 1])
-        return ComposerHeight(glass: fixed + bottom, visibleLines: max(1, visible))
+        // Slack's editor stops at its limit, not at a line, once the text runs past it.
+        let overflowing = windowHeight != nil && (lineBottoms.last ?? 0) > room
+        return ComposerHeight(glass: fixed + (overflowing ? max(room, bottom) : bottom), visibleLines: max(1, visible))
     }
 
     /// Both the draft and the inline editor show real, complete lines, including when the type size changes.

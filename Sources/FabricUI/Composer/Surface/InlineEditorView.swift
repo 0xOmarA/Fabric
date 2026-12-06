@@ -16,7 +16,7 @@ internal import FabricStrings
 /// reason under the box, as the message box's notice row would.
 ///
 /// The view draws an edit composer (`ComposerController.makeEditor(for:)`) and asks `InlineEditor` to save or cancel; it
-/// sizes itself with `height(cardHeight:width:)`, growing a line at a time up to 40 percent of the card and then
+/// sizes itself with `height(cardHeight:width:)`, growing a line at a time up to Slack's share of the window and then
 /// scrolling, its lines measured by the text view's own layout at the width it is about to take.
 ///
 /// ```swift
@@ -203,12 +203,15 @@ package final class InlineEditorView: ComposerFlippedView {
     /// The box's height for a card `cardHeight` tall in a view `width` wide.
     package func boxHeight(cardHeight: CGFloat, width: CGFloat) -> CGFloat {
         let fixed = textTopInBox + Self.textBottom + Self.toolRowHeight
-        let available = cardHeight * ComposerLayout.capShare - fixed
+        let windowHeight = unsafe window?.contentView?.bounds.height
+        let available = windowHeight.map(ComposerLayout.textRoom(windowHeight:)) ?? cardHeight * ComposerLayout.capShare - fixed
         let bottoms = lineBottoms(width: width)
         let bodyLine = composer.textView.typography.lineHeight(of: nil)
         let visible = ComposerLayout.visibleTextLines(bottoms, room: available, bodyLineHeight: bodyLine)
-        let bottom = visible == 0 ? bodyLine : bottoms[visible - 1]
-        return fixed + max(bodyLine, TextScaling.roundedUpToHalf(bottom))
+        let bottom = max(bodyLine, TextScaling.roundedUpToHalf(visible == 0 ? bodyLine : bottoms[visible - 1]))
+        // Slack's editor stops at its limit, not at a line, once the text runs past it.
+        let overflowing = windowHeight != nil && (bottoms.last ?? 0) > available
+        return fixed + (overflowing ? max(available, bottom) : bottom)
     }
 
     /// The height of a failed save's reason with its gap above, in a view `width` wide; zero with none.
@@ -380,11 +383,13 @@ package final class InlineEditorButton: ContentButtonView {
         let edge = InsideEdgeLayer()
         let font = FabricFont.font(size: ComposerTextActionMetrics.titleSize, weight: .bold, design: .standard)
         let titleWidth = (title as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
-        let width = max(titleWidth + 2 * ComposerTextActionMetrics.editPadding, Self.minimumWidth)
         let outlined = style == .outlined
+        // Cancel's edge sits outside its padding, as Slack's border does.
+        let edgeWidth = outlined ? ComposerFieldMetrics.edge : 0
+        let width = max(titleWidth + 2 * (ComposerTextActionMetrics.editPadding + edgeWidth), Self.minimumWidth)
         let metrics = ContentButtonMetrics(
             height: ComposerTextActionMetrics.height, radius: ComposerTextActionMetrics.editRadius, padding: ComposerTextActionMetrics.editPadding,
-            outlineWidth: outlined ? ComposerFieldMetrics.edge : 0, fixedWidth: width)
+            outlineWidth: edgeWidth, fixedWidth: width)
         let palette = ContentButtonPalette { appearance, _, enabled in
             let design = DesignAppearance(appearance)
             let fill: ColourRole = outlined ? .composerEditCancelFill : enabled ? .primaryGreen : .primaryDisabledFill

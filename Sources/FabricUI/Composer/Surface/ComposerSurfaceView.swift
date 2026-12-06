@@ -876,9 +876,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         statistics.textMeasures &+= 1
         let bottoms = view.lineBottoms(width: textWidth + 2 * ComposerNativeEditor.caretInset)
+        let windowHeight = unsafe window?.contentView?.bounds.height
         let height = ComposerLayout.glassHeight(
             lineBottoms: bottoms, fillRows: fills, chipRows: chipRows,
-            cardHeight: max(cardHeight - uploadBandHeight, 0), bodyLineHeight: lineHeight)
+            cardHeight: max(cardHeight - uploadBandHeight, 0), bodyLineHeight: lineHeight, windowHeight: windowHeight)
         let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
         let textHeight = max(height.glass - fixed, minimumTextHeight)
         return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, documentHeight: max(textHeight, TextScaling.roundedUpToHalf(bottoms.last ?? 0)), chipRows: chipRows)

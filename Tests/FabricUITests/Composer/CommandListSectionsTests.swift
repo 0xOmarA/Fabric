@@ -4,13 +4,12 @@ import FabricTestScratchTesting
 import FabricUI
 import Testing
 
-/// Ledger C-424: after "/" the command list showed eight commands with no section labels, and nothing said that /leave,
-/// /ban and more lay below /join. Each section's label stands before its first command, the list's foot fades while
-/// more lies below, and a command chosen with the keyboard is never under that fade; at the list's end the fade goes.
+/// Ledger C-424: after "/" the command list showed eight commands with no section labels. Each section's label stands
+/// before its first command, more of the list lies below its foot, and a command chosen with the keyboard stays in view.
 @MainActor
 struct CommandListSectionsTests {
     /// Twelve commands in three sections, chosen one after another from the first to the last.
-    @Test func sectionsAreLabelledAndTheFootSaysMoreLiesBelow() throws {
+    @Test func sectionsAreLabelledAndTheChosenCommandStaysInView() throws {
         // Arrange
         let popup = AutocompletePopup(presentation: .offscreen(SurfaceRecorder()))
         let kinds = [("Message", ["me", "shrug", "plain", "spoiler"]), ("Conversation", ["myroomnick", "topic", "invite", "join", "leave"]), ("Moderation", ["ban", "unban", "kick"])]
@@ -25,16 +24,15 @@ struct CommandListSectionsTests {
         popup.show(commands, typed: "", selected: 0, at: placement)
         let heading = try #require(popup.table.view(atColumn: 0, row: try checkedRow(0, of: popup.table.numberOfRows, "the command list"), makeIfNecessary: true) as? ComposerCompletionSectionHeader)
         heading.layoutSubtreeIfNeeded()
-        let fadedAtFirst = !popup.moreBelow.isHidden
+        let moreAtFirst = popup.listsMoreBelow
         var problems: [String] = []
         for index in commands.indices.dropFirst() {
             popup.select(index)
             let row = try #require(popup.row(ofSuggestion: index))
             let rect = popup.table.rect(ofRow: row)
             let visible = clip.documentVisibleRect
-            let clearOfFade = popup.moreBelow.isHidden ? visible.maxY : visible.maxY - popup.moreBelow.frame.height
-            if rect.minY < visible.minY - 0.5 || rect.maxY > clearOfFade + 0.5 {
-                problems.append("\(commands[index].title) at \(rect) in \(visible), clear of the fade above \(clearOfFade)")
+            if rect.minY < visible.minY - 0.5 || rect.maxY > visible.maxY + 0.5 {
+                problems.append("\(commands[index].title) at \(rect) in \(visible)")
             }
             if row > 0, case .section = popup.lines[row - 1], popup.table.rect(ofRow: row - 1).minY < visible.minY - 0.5 {
                 problems.append("\(commands[index].title)'s label is out of view")
@@ -47,13 +45,13 @@ struct CommandListSectionsTests {
         #expect(popup.row(ofSuggestion: 4).map { popup.lines[$0 - 1] } == .section("Conversation"))
         #expect(heading.label.stringValue == "Message" && heading.label.frame.minX == CompactListRowVariant.completionInset)
         #expect(popup.panel.frame.height == SuggestionPlacement.maximumListHeight)
-        #expect(fadedAtFirst, "the list's foot does not say that more lies below")
+        #expect(moreAtFirst, "the list does not run on below its foot")
         #expect(problems.isEmpty, "\(problems)")
-        #expect(popup.moreBelow.isHidden, "the fade stays at the list's end")
+        #expect(!popup.listsMoreBelow, "the list does not reach its end")
     }
 
-    /// A list that fits shows no fade, and an unsectioned list (people, emoji) has no labels.
-    @Test func aListThatFitsHasNoFadeAndPeopleHaveNoLabels() {
+    /// A list that fits runs on no further, and an unsectioned list (people, emoji) has no labels.
+    @Test func aListThatFitsEndsAndPeopleHaveNoLabels() {
         // Arrange
         let popup = AutocompletePopup(presentation: .offscreen(SurfaceRecorder()))
         let people = ["Ava", "Ben", "Cleo"].map { AutocompleteSuggestion(title: $0, insertion: .text($0), leading: .person(userID: "@\($0.lowercased()):example.org")) }
@@ -64,7 +62,7 @@ struct CommandListSectionsTests {
 
         // Assert
         #expect(popup.sectionTitles.isEmpty && popup.lines == [.suggestion(0), .suggestion(1), .suggestion(2)])
-        #expect(popup.moreBelow.isHidden)
+        #expect(!popup.listsMoreBelow)
         #expect(AutocompletePopup.sectionCount(in: people) == 0)
     }
 }

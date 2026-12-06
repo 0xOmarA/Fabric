@@ -450,7 +450,10 @@ extension ComposerTextView {
                 setFrameSize(CGSize(width: frame.width, height: TextScaling.roundedUpToHalf(caret.maxY)))
             }
             let visible = clip.bounds
-            let rect = clip.convert(caret, from: self)
+            var line = caret
+            // On the last line the box shows the room below it too, as a short draft does.
+            if frame.height - caret.maxY < typography.lineHeight(of: nil) { line.size.height = frame.height - caret.minY }
+            let rect = clip.convert(line, from: self)
             var target = visible
             if rect.minY < visible.minY {
                 target.origin.y = rect.minY

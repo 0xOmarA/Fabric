@@ -105,6 +105,9 @@ open class ComposerNativeEditorView: NSTextView {
         }
     }
 
+    /// Slack's web view lays the system's selection colour over the field at this opacity.
+    package static let selectionOpacity: CGFloat = 0.8
+
     /// The selection as Slack paints it: across each line's selected text only, with a space's width more where the
     /// selection carries on past the line's end, so an empty selected line shows a narrow bridge.
     private func drawSelection(in dirtyRect: NSRect) {
@@ -113,9 +116,9 @@ open class ComposerNativeEditorView: NSTextView {
         let rects = Self.selectionRects(of: self, ranges: ranges)
         guard !rects.isEmpty else { return }
         let emphasized = unsafe window?.isKeyWindow == true && window?.firstResponder === self
-        (emphasized ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor).setFill()
+        (emphasized ? NSColor.selectedTextBackgroundColor.withAlphaComponent(Self.selectionOpacity) : NSColor.unemphasizedSelectedTextBackgroundColor).setFill()
         for rect in rects where rect.intersects(dirtyRect) {
-            rect.fill()
+            rect.fill(using: .sourceOver)
         }
     }
 

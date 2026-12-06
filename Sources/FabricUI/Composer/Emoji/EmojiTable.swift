@@ -18,18 +18,19 @@ nonisolated package enum EmojiTable {
     /// (`:wa` gives `:wave:`, `:watch:`, `:waffle:`); then, `byName`, those whose Unicode name holds it, in the table's
     /// order. Letters are compared without case; an empty text matches nothing.
     package static func search(_ text: String, limit: Int, byName: Bool = true) -> [EmojiEntry] {
-        ranked(text, limit: limit, byName: byName, scattered: false).map(\.entry)
+        ranked(text, limit: limit, byName: byName, scattered: false, recent: []).map(\.entry)
     }
 
     /// The `:` list's emoji for `text`, each with the short name it was found by: those `search` finds, then those with
     /// a short name holding its letters in order with others between, as Slack's list adds them (`:thu` finds
-    /// `:beach_with_umbrella:`), the tightest spread first.
-    package static func suggestions(for text: String, limit: Int) -> [EmojiMatch] {
-        ranked(text, limit: limit, byName: false, scattered: true)
+    /// `:beach_with_umbrella:`), the tightest spread first. Within each kind of match the emoji of `recent`, the account's
+    /// most recently used first, come before the rest, as Slack puts the emoji a person uses first.
+    package static func suggestions(for text: String, limit: Int, recent: [String] = []) -> [EmojiMatch] {
+        ranked(text, limit: limit, byName: false, scattered: true, recent: recent)
     }
 
     /// The ranked groups behind `search` and `suggestions`.
-    private static func ranked(_ text: String, limit: Int, byName: Bool, scattered: Bool) -> [EmojiMatch] {
+    private static func ranked(_ text: String, limit: Int, byName: Bool, scattered: Bool, recent: [String]) -> [EmojiMatch] {
         let wanted = text.lowercased()
         guard !wanted.isEmpty, limit > 0 else {
             return []
@@ -51,9 +52,15 @@ nonisolated package enum EmojiTable {
                 groups[4].append((EmojiMatch(entry: entry, name: found.name), found.rank))
             }
         }
+        var used: [String: Int] = [:]
+        for (place, value) in recent.enumerated() {
+            if let found = entry(for: value), used[found.emoji] == nil { used[found.emoji] = place }
+        }
         // Sorting the indices keeps the table's order among matches of one rank.
         let ordered = groups.map { group in
-            group.indices.sorted { (group[$0].rank, $0) < (group[$1].rank, $1) }.map { group[$0].match }
+            group.indices.sorted { a, b in
+                (used[group[a].match.entry.emoji] ?? .max, group[a].rank, a) < (used[group[b].match.entry.emoji] ?? .max, group[b].rank, b)
+            }.map { group[$0].match }
         }
         return Array(ordered.joined().prefix(limit))
     }

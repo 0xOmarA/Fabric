@@ -103,6 +103,22 @@ struct ComposerLayoutTests {
         #expect(one == ComposerHeight(glass: 118.5, visibleLines: 1))
     }
 
+    /// In a window, a draft longer than Slack's share of it fills that share exactly; a shorter one ends at its last line.
+    @Test func draftInAWindowFillsSlacksShareOnceItOverflows() {
+        // Arrange
+        let bottoms = (1...40).map { CGFloat($0) * 20.5 }
+        let fixed = ComposerLayout.glassHeight(lines: 1, fillRows: [.formatting], chipRows: 0, cardHeight: 900).glass - ComposerLayout.lineHeight
+        let room = ComposerLayout.textRoom(windowHeight: 800)
+
+        // Act
+        let long = ComposerLayout.glassHeight(lineBottoms: bottoms, fillRows: [.formatting], chipRows: 0, cardHeight: 600, windowHeight: 800)
+        let short = ComposerLayout.glassHeight(lineBottoms: Array(bottoms.prefix(3)), fillRows: [.formatting], chipRows: 0, cardHeight: 600, windowHeight: 800)
+
+        // Assert
+        #expect(long.glass - fixed == room)
+        #expect(short.glass - fixed == 3 * 20.5)
+    }
+
     /// Large text keeps a full editable line without forcing three large lines into a short viewport.
     @Test func largeDraftKeepsRoomForTheTranscript() {
         // Arrange

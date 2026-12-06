@@ -54,15 +54,21 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
     private let locale: Locale
     /// The presence dot a member's row draws.
     private let presence: @Sendable (UserId) async -> PresenceMark?
+    /// The account's recently used emoji, most recent first, which lead the `:` list's matches of each kind.
+    private let recent: @Sendable () async -> [String]
+    /// Slack's `:` list holds at most this many.
+    static let emojiLimit = 25
 
     /// The suggestions of a composer in `room`, asking `loading` for its members when a mention completion starts and
     /// offering what `candidates` read.
     package init(
         room: RoomId, loading: any MemberListLoading, candidates: MentionCandidates, people: (any PeopleFinding)? = nil, packs: ImagePackPreferences? = nil,
-        locale: Locale = .current, presence: @escaping @Sendable (UserId) async -> PresenceMark? = { _ in nil }
+        locale: Locale = .current, presence: @escaping @Sendable (UserId) async -> PresenceMark? = { _ in nil },
+        recent: @escaping @Sendable () async -> [String] = { [] }
     ) {
         self.room = room
         self.presence = presence
+        self.recent = recent
         self.loading = loading
         self.candidates = candidates
         self.people = people
@@ -99,7 +105,8 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
                     title: room.name, insertion: .pill(.room(target, via: room.via), displayText: "#" + room.name), leading: .roomAccess(room.access))
             }
         case .emoji:
-            let emoji = EmojiTable.suggestions(for: query.text, limit: limit).map { match in
+            let limit = min(limit, Self.emojiLimit)
+            let emoji = EmojiTable.suggestions(for: query.text, limit: limit, recent: await recent()).map { match in
                 (equal: match.name == query.text.lowercased(),
                  suggestion: AutocompleteSuggestion(title: match.shortcode, insertion: .text(match.entry.emoji), leading: .emoji(match.entry.emoji)))
             }
