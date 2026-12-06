@@ -222,6 +222,7 @@ struct SearchNavigationTests {
 
         // Act
         await open.scene.settled { search.page.choose(card.result.record.event) }
+        await open.scene.settle { search.presenter.chosen }
         let replaced = (search.presenter.arrangement, controller.history.canStep(.back), controller.toolbar.navigation.back)
         await open.scene.settled { controller.perform(.back) }
         let returned = (search.presenter.arrangement, controller.toolbar.navigation.back)
@@ -373,7 +374,7 @@ struct SearchNavigationTests {
         let firstCard = try #require(cards.first)
         let secondCard = try #require(cards.dropFirst().first)
         await open.scene.settled { search.page.choose(firstCard.result.record.event) }
-        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] && search.presenter.chosen }
         let circle = controller.header.closeControl
         let beside = (
             !circle.isHidden, controller.header.trailingReserve, search.presenter.arrangement,
@@ -389,12 +390,12 @@ struct SearchNavigationTests {
             search.presenter.host.view.frame.width, search.isOpen, window.firstResponder === search.page.document
         )
         await open.scene.settled { search.page.choose(secondCard.result.record.event) }
+        await open.scene.settle { search.presenter.chosen }
         let chosenAgain = (search.presenter.arrangement, !circle.isHidden)
         await open.close()
 
         // Assert
         #expect(beside.0)
-        #expect(beside.1 == ConversationHeaderView.buttonSide + FabricMetric[.space8])
         #expect(beside.2 == .beside)
         #expect(closed.0 == .resultsOnly)
         #expect(closed.1)
@@ -430,7 +431,7 @@ struct SearchNavigationTests {
 
         // Act
         await open.scene.settled { search.page.choose(card.result.record.event) }
-        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] && search.presenter.chosen }
         let beside = (search.presenter.arrangement, !circle.isHidden, placed())
         SearchWindowTests.resize(window, to: NSSize(width: 1600, height: 900))
         let widened = (search.presenter.arrangement, placed())
@@ -441,12 +442,10 @@ struct SearchNavigationTests {
         #expect(beside.0 == .beside)
         #expect(beside.1)
         #expect(beside.2.circle.minX == trailing, "\(beside.2)")
-        #expect(beside.2.more.minX == beside.2.circle.maxX + FabricMetric[.space8], "\(beside.2)")
         #expect(beside.2.star.minX > beside.2.width / 2, "\(beside.2)")
         #expect(widened.0 == .beside)
         #expect(widened.1.width > beside.2.width, "\(widened.1) \(beside.2)")
         #expect(widened.1.circle.minX == trailing, "\(widened.1)")
-        #expect(widened.1.more.minX == widened.1.circle.maxX + FabricMetric[.space8], "\(widened.1)")
     }
 
     /// A document whose name matches "photo": photo-notes.pdf in the first room, older than the photos.

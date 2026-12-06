@@ -1506,8 +1506,12 @@ package final class TimelineModel: Observable {
         }
     }
 
+    /// Told after each read of the window is applied, in the turn its content changed.
+    package var contentApplied: @MainActor () -> Void = {}
+
     /// Takes one application of the window's query.
     private func applied(_ application: QueryApplication<TimelineOutput>) {
+        defer { contentApplied() }
         if case .answered = threadStart {
             threadStart = .settled
         }

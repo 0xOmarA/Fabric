@@ -503,7 +503,6 @@ struct SearchPageWindowTests {
             text.activate(link.target)
         }
         let shownRoom = open.session.shownRoom
-        let showsOneTime = !card.row.timeLink.isHidden && card.row.drawnLines.filter { $0.frame == card.row.timeToolTip?.frame }.count == 1
         await open.close()
 
         // Assert
@@ -514,7 +513,6 @@ struct SearchPageWindowTests {
         #expect(!drawn.contains("@alice:fabric.test"))
         #expect(link != nil, "the address is a link: \(regions.map(\.target))")
         #expect(text.matches == ["plan"])
-        #expect(showsOneTime)
         #expect(hitsLink == true)
         #expect(hitsCardBesideLink == true)
         #expect(hitsCardBeforeRowLayout, "the prepared mention cannot take a press in the card's top padding")

@@ -59,6 +59,10 @@ package final class ComposerController: NSObject {
     package weak var window: NSWindow?
     /// The notice shown, if any.
     package private(set) var notice: ComposerNotice?
+    /// Whether the first read of the saved draft has ended, whether it put anything back or not (`restoreDraft()`).
+    package internal(set) var draftRestored = false
+    /// Told once that first read ends.
+    package var draftRestoredChanged: @MainActor () -> Void = {}
     /// The originating Add action waits for a one-off location reading.
     package private(set) var isReadingLocation = false
     /// A saved draft stays protected while its previous send could already be recorded.

@@ -161,6 +161,7 @@ struct SearchWindowTests {
         await open.scene.settle { !search.page.cards.isEmpty }
         let card = try #require(search.page.cards.first)
         await open.scene.settled { search.page.choose(card.result.record.event) }
+        await open.scene.settle { search.presenter.chosen }
         Self.resize(window, to: NSSize(width: 1100, height: 900))
         let standard = (search.presenter.host.view.frame.width, Self.expectedWidth(of: controller))
 

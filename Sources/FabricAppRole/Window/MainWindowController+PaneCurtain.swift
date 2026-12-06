@@ -16,7 +16,13 @@ final class PaneCurtain {
     /// The picture, over the conversation pane.
     let view: ConversationTransitionCover
     /// The bound past which it goes whatever is read (`MainWindowController.paneCurtainBound`).
-    let bound: ModelTask
+    var bound: ModelTask
+    /// Whether it holds a search result's preview while the next chosen result gets ready (`lowerSearchCurtain()`).
+    var opensResult = false
+    /// The chosen result's timeline, whose first screen lifts it; none until the result is shown.
+    weak var model: TimelineModel?
+    /// The chosen result's composer, whose draft read lifts it.
+    weak var composer: ComposerController?
 
     /// A curtain waiting for `room`.
     init(room: RoomId, view: ConversationTransitionCover, bound: ModelTask) {
@@ -48,9 +54,19 @@ extension MainWindowController {
             curtain.room = room
             return
         }
+        guard let view = pictureConversationPane() else {
+            return
+        }
+        // The list keeps the conversation the picture shows selected until the next one shows (Motion rule 4).
+        session?.list.holdSelectionLook(on: before)
+        paneCurtain = PaneCurtain(room: room, view: view, bound: curtainBound(Self.paneCurtainBound))
+    }
+
+    /// Lays a picture of the conversation pane as it shows now over it, taking pointer, keys and accessibility from it.
+    private func pictureConversationPane() -> PaneCurtainView? {
         let pane = conversationCard.view
         guard pane.bounds.width > 0, pane.bounds.height > 0, let picture = pane.bitmapImageRepForCachingDisplay(in: pane.bounds) else {
-            return
+            return nil
         }
         // The pinned date's glass is not drawn by cacheDisplay: it is painted as its opaque capsule for the picture.
         timeline.stickyDate.paintingOpaque {
@@ -67,30 +83,151 @@ extension MainWindowController {
         view.image = image
         view.cover(pane, in: window)
         (window as? ShellWindow)?.conversationCover = view
-        // The list keeps the conversation the picture shows selected until the next one shows (Motion rule 4).
-        session?.list.holdSelectionLook(on: before)
+        return view
+    }
+
+    /// A curtain's bound on the window's clock, past which it lifts whatever is read.
+    private func curtainBound(_ bound: Duration) -> ModelTask {
         let clock = OpenedClock.continuous(of: parts.time)
-        let bound = tasks.spawnCancellable { [weak self] in
+        return tasks.spawnCancellable { [weak self] in
             do throws(CancellationError) {
-                try await clock.sleep(for: Self.paneCurtainBound)
+                try await clock.sleep(for: bound)
             } catch {
                 return
             }
             self?.liftPaneCurtain()
         }
-        paneCurtain = PaneCurtain(room: room, view: view, bound: bound)
     }
 
     /// Lifts the picture once the conversation it waits for is ready to show whole: its header facts read and its list's
     /// first screen whole (`TimelineViewController.firstScreenWhole`: its first rows, and nothing still on its way to the
     /// top of a short conversation); the picture's bound lifts it anyway.
     func liftPaneCurtainIfReady() {
+        revealChosenResultIfReady()
         guard let curtain = paneCurtain, session?.shownRoom == curtain.room, shownFacts?.room == curtain.room, timeline.model?.room == curtain.room,
             timeline.firstScreenWhole
         else {
             return
         }
+        if curtain.opensResult {
+            guard let model = curtain.model, timeline.model === model, curtain.composer?.draftRestored != false else {
+                return
+            }
+        }
         liftPaneCurtain()
+    }
+
+    /// How long a search result's preview, or the results alone, may stay at most while the chosen result gets ready.
+    package static let searchCurtainBound = Duration.milliseconds(250)
+
+    /// Pictures the preview beside the results as another result is chosen, until the chosen one can show whole; a
+    /// picture already up stays, for this choice now.
+    func lowerSearchCurtain(for room: RoomId) {
+        if let curtain = paneCurtain {
+            curtain.room = room
+        } else if let view = pictureConversationPane() {
+            paneCurtain = PaneCurtain(room: room, view: view, bound: curtainBound(Self.searchCurtainBound))
+        }
+        guard let curtain = paneCurtain else {
+            return
+        }
+        curtain.opensResult = true
+        curtain.model = nil
+        curtain.composer = nil
+        curtain.bound.cancel()
+        curtain.bound = curtainBound(Self.searchCurtainBound)
+    }
+
+    /// The chosen result shows under the picture: a read window draws its first screen now, and the picture lifts once it and the draft are in.
+    func awaitSearchResult() {
+        guard let curtain = paneCurtain, curtain.opensResult, let room = session?.shownRoom, let model = timeline.model else {
+            return
+        }
+        curtain.room = room
+        curtain.model = model
+        curtain.composer = pane.composer
+        followFirstScreen(of: model)
+        window?.contentView?.layoutSubtreeIfNeeded()
+        if case .loading = model.content {} else {
+            timeline.drawNow()
+        }
+        liftPaneCurtainIfReady()
+    }
+
+    /// Looks again whenever `model`'s read or the shown composer's draft read lands.
+    private func followFirstScreen(of model: TimelineModel) {
+        model.contentApplied = { [weak self] in
+            self?.liftPaneCurtainIfReady()
+        }
+        pane.composer?.draftRestoredChanged = { [weak self] in
+            self?.liftPaneCurtainIfReady()
+        }
+    }
+
+    /// Holds the chosen result's conversation out of the window, the results alone as they were, until it can show
+    /// whole: its first read and draft read in, and its facts.
+    func holdChosenResult(_ flash: SearchResultFlash?) {
+        guard let search, let room = session?.shownRoom, let model = timeline.model else {
+            return
+        }
+        search.waitingReveal?.bound.cancel()
+        let clock = OpenedClock.continuous(of: parts.time)
+        let bound = tasks.spawnCancellable { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.searchCurtainBound)
+            } catch {
+                return
+            }
+            self?.revealChosenResult()
+        }
+        search.waitingReveal = SearchReveal(room: room, model: model, composer: pane.composer, flash: flash, bound: bound)
+        followFirstScreen(of: model)
+        revealChosenResultIfReady()
+    }
+
+    /// Shows the held result once its first read, its draft read and its facts are in.
+    private func revealChosenResultIfReady() {
+        guard let reveal = search?.waitingReveal, let model = reveal.model, timeline.model === model, session?.shownRoom == reveal.room else {
+            return
+        }
+        if case .loading = model.content {
+            return
+        }
+        guard shownFacts?.room == reveal.room, reveal.composer?.draftRestored != false else {
+            return
+        }
+        revealChosenResult()
+    }
+
+    /// Lays the held result's conversation out beside the results (in their place below 980 pt) and draws its first
+    /// screen, centred on the result, in the turn it shows.
+    func revealChosenResult() {
+        guard let search, let reveal = search.waitingReveal else {
+            return
+        }
+        search.waitingReveal = nil
+        reveal.bound.cancel()
+        guard search.isOpen, let model = reveal.model, timeline.model === model else {
+            return
+        }
+        search.presenter.chose(true, windowWidth: window?.frame.width ?? 0)
+        if let flash = reveal.flash {
+            timeline.flashSearchResult(flash.event, marks: flash.marks)
+        }
+        window?.contentView?.layoutSubtreeIfNeeded()
+        if case .loading = model.content {} else {
+            timeline.drawNow()
+        }
+        refreshNavigation()
+    }
+
+    /// Drops a held result or a preview's picture: the results closed or changed their arrangement.
+    func liftSearchCurtain() {
+        search?.waitingReveal?.bound.cancel()
+        search?.waitingReveal = nil
+        if paneCurtain?.opensResult == true {
+            liftPaneCurtain()
+        }
     }
 
     /// Lifts the picture now.

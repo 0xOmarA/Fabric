@@ -146,6 +146,7 @@ extension ComposerController {
     /// when the account never recorded that send. A read that lands after the person
     /// changed the text puts nothing back, even when the text is empty again because they sent it.
     package func restoreDraft() async {
+        defer { noteDraftRestored() }
         guard let draftKey else {
             return
         }
@@ -194,6 +195,13 @@ extension ComposerController {
             draftNotSaved()
         }
         stateChanged()
+    }
+
+    /// Marks the first draft read ended, in the turn its document (if any) went in.
+    private func noteDraftRestored() {
+        guard !draftRestored else { return }
+        draftRestored = true
+        draftRestoredChanged()
     }
 
     /// Starts a local recovery without giving an unresolved draft another send or save path.
