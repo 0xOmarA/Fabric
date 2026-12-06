@@ -174,12 +174,12 @@ def c10(t: Row) -> None:
     # A code block: Return adds a code line, Return on the empty last line leaves it.
     part("a code block", ["opt+shift+cmd+c", "text:let a = 1", "return", "text:let b = 2", "return", "return",
                           "text:after"],
-         [("let a = 1", {"font": "Monaco"}), ("let b = 2", {"font": "Monaco"}), ("after", {"nofont": "Monaco"})],
+         [("let a = 1", {"font": "RobotoMono"}), ("let b = 2", {"font": "RobotoMono"}), ("after", {"nofont": "RobotoMono"})],
          lambda c: tagged(c, r"<pre><code[^>]*>let a = 1 let b = 2 ?</code></pre>\s*(<p>)?after",
                           "code block of two lines then “after”"))
     # Down at the end of a code block leaves it.
     part("Down out of a code block", ["opt+shift+cmd+c", "text:x = 3", "down", "text:after"],
-         [("x = 3", {"font": "Monaco"}), ("after", {"nofont": "Monaco"})],
+         [("x = 3", {"font": "RobotoMono"}), ("after", {"nofont": "RobotoMono"})],
          lambda c: tagged(c, r"<pre><code[^>]*>x = 3\s*</code></pre>\s*(<p>)?after", "code block then “after”"))
 
     # An emptied box is plain: a list, Select All, Backspace, then words.
@@ -207,7 +207,7 @@ def c11(t: Row) -> None:
     app, alice, room, seen = open_room(t, t.choose_files(attachment))
     formats = [("cmd+b", "bold", r"<(strong|b)>bold</\1>", "Bold"), ("cmd+i", "slanted", r"<(em|i)>slanted</\1>", "Italic"),
                ("cmd+u", "under", r"<u>under</u>", None), ("shift+cmd+x", "struck", r"<(del|s|strike)>struck</\1>", None),
-               ("shift+cmd+c", "coded", r"<code>coded</code>", "Monaco")]
+               ("shift+cmd+c", "coded", r"<code>coded</code>", "RobotoMono")]
     tokens: List[str] = []
     for key, word, _, _ in formats:
         tokens += [key, f"text:{word}", key, "space"]

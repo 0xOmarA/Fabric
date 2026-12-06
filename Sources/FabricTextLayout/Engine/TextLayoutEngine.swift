@@ -97,6 +97,8 @@ package enum TextLayoutEngine {
                     return nil
                 }
                 return InlineObjectText(offset: span.range.lowerBound, alt: maths.source)
+            case .listBullet(let shape):
+                return InlineObjectText(offset: span.range.lowerBound, alt: UserText(shape.text))
             case .link, .mention, .mentionWords, .spoiler, .disclosure, .inlineCode, .highlight, .strikethrough:
                 return nil
             }

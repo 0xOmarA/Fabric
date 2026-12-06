@@ -16,6 +16,9 @@ package enum InlineCodeLayout {
     /// The space between a chip and the edge of its line, following Slack's inline code padding.
     package static let lineClearance = 1.0
 
+    /// The stroke of a hollow list bullet at the standard size.
+    package static let bulletStroke = 1.25
+
     /// The width a chip adds on each side of its text: the space between the chip's code and the text beside it is this
     /// and nothing more, in the transcript and in the message box alike.
     package static var advance: Double { horizontalPadding + border }

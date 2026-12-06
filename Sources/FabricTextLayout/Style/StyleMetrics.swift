@@ -1,10 +1,11 @@
 internal import CoreGraphics
+internal import CoreText
 internal import FabricRichText
 
 /// The default rich-message sizes shared by the layout engine and the app's text roles (DESIGN C41).
 package enum RichMessageTypography {
-    /// Large emoji sit on a dedicated text line when there are at most three.
-    package static let largeEmojiLimit = 3
+    /// Slack still shows a message of this many emoji, and no more, at display size.
+    package static let largeEmojiLimit = 23
 }
 
 /// Every size, indent, spacing and baked colour a layout uses, derived from one `StyleSheet`.
@@ -18,9 +19,8 @@ struct StyleMetrics {
     /// Body text size.
     var base: Double { sheet.textSize.points }
 
-    /// The least height of a line of text: Slack's 22 pt line for its 15 pt body, the same proportion at every text
-    /// size, rounded to the nearest half point. Code keeps Monaco's own line height.
-    var lineHeight: Double { sheet.body?.lineHeight ?? (base * 22 / 15 * 2).rounded() / 2 }
+    /// The least height of a line of text: Slack's 1.5 times its body, rounded to the nearest half point.
+    var lineHeight: Double { sheet.body?.lineHeight ?? (base * 1.5 * 2).rounded() / 2 }
 
     /// The C41 heading sizes in proportion to the chosen transcript scale.
     func headingSize(_ level: HeadingLevel) -> Double {
@@ -34,12 +34,33 @@ struct StyleMetrics {
         return scaled(standard)
     }
 
-    /// The size of an emoji-only message, which renders large with the system emoji font (ES 1.7.5): 28 pt glyphs and
-    /// custom emotes at the standard transcript size (C41's emoji-only role).
-    var largeEmojiSize: Double { scaled(28) }
+    /// The size of an emoji-only message's emoji, as large as Slack's display-size emoji images.
+    var largeEmojiSize: Double { scaled(32) }
 
-    /// The line shared by oversized Unicode emoji and custom emotes: 34 pt at the standard transcript size.
-    var largeEmojiLineHeight: Double { scaled(34) }
+    /// The line of an emoji-only message: the emoji's own height, as Slack's.
+    var largeEmojiLineHeight: Double { scaled(32) }
+
+    /// The emoji face's size for an emoji among words, whose picture is as large as Slack's inline emoji images.
+    var inlineEmojiSize: Double { scaled(20) }
+
+    /// How far apart emoji among words stand, as Slack's inline emoji images do.
+    var inlineEmojiAdvance: Double { scaled(22) }
+
+    /// How far an emoji among words is lowered, so its picture is centred on the line as Slack's images are.
+    var inlineEmojiDrop: Double { inlineEmojiSize * 0.925 - (bodyAscentInLine - (lineHeight - inlineEmojiAdvance) / 2) }
+
+    /// How far an emoji among words reaches above its baseline once lowered, which the line's height takes.
+    var inlineEmojiAscent: Double { bodyAscentInLine - (lineHeight - inlineEmojiAdvance) / 2 }
+
+    /// How far an emoji among words reaches below its baseline once lowered.
+    var inlineEmojiDescent: Double { inlineEmojiAdvance - inlineEmojiAscent }
+
+    /// The baseline's distance below the top of a body line.
+    private var bodyAscentInLine: Double {
+        let font = Typeface.font(weight: .regular, slant: .upright, size: CGFloat(base))
+        let ascent = Double(CTFontGetAscent(font)), descent = Double(CTFontGetDescent(font))
+        return (lineHeight - ascent - descent) / 2 + ascent
+    }
 
     /// A design value at the chosen size, rounded to the same half point as a transcript role.
     private func scaled(_ standard: Double) -> Double { (2 * standard * base / TextSize.standard.points).rounded() / 2 }
@@ -65,26 +86,49 @@ struct StyleMetrics {
     /// A code block's line (`CodeType.blockLineHeight(besideBody:)`).
     var codeLineHeight: Double { CodeType.blockLineHeight(besideBody: base) }
 
-    /// How far a code block's text sits inside its box's edge on the leading and the trailing side: Slack's 8 pt padding
-    /// (`rich-content/002`, `008`).
-    var codeInset: Double { (base * 8 / 15).rounded() }
+    /// How far a code block's text sits inside its box's leading edge: Slack's padding inside its border.
+    var codeInset: Double { (base * 8 / 15).rounded() + 1 }
 
-    /// The space inside a code block's box above its first line and below its last: Slack's 8 pt padding, which the
-    /// block's paragraph takes as its own height, so the box never reaches into the text around it.
-    var codePadding: Double { (base * 8 / 15).rounded() }
+    /// How far a code block's text wraps before its box's trailing edge, which leaves Slack's room for its copy button.
+    var codeTrailingInset: Double { (base * 32 / 15).rounded() + 1 }
 
-    /// The indent each quote level adds: the bar and a 10 pt gap at the standard 15 pt size (DESIGN C41, C-411).
-    var quoteStep: Double { quoteBarWidth + (base * 10 / 15).rounded() }
+    /// The space inside a code block's box above its first line and below its last: Slack's padding inside its border.
+    var codePadding: Double { (base * 8 / 15).rounded() + 1 }
+
+    /// The indent each quote level adds: the bar and the gap after it, as Slack's quote padding.
+    var quoteStep: Double { (base * 16 / 15).rounded() }
 
     /// The width of a quote bar: 4 pt at the standard size.
     var quoteBarWidth: Double { max(2, (base * 4 / 15).rounded()) }
 
-    /// The indent each list level adds, a 22 pt hang at the standard size; the marker sits in it and the item's text
-    /// starts after it (DESIGN C41, C-411).
-    var listStep: Double { (base * 22 / 15).rounded() }
+    /// The indent each list level adds, Slack's list item margin; the marker sits in it and the item's text starts after it.
+    var listStep: Double { (base * 28 / 15).rounded() }
 
-    /// The space before a paragraph that starts a new block.
-    var blockSpacing: Double { base * 0.5 }
+    /// Where a bullet's centre stands before its item's text, as Slack's marker box centres it.
+    var bulletCentre: Double { base * 17 / 15 }
+
+    /// How far a bullet's centre stands above the baseline.
+    var bulletRise: Double { base * 4.5 / 15 }
+
+    /// A round bullet's diameter, and the side of a square one.
+    func bulletSize(_ shape: ListBulletShape) -> Double {
+        switch shape {
+        case .disc, .circle: base * 6.5 / 15
+        case .square: base * 7 / 15
+        }
+    }
+
+    /// The stroke of a hollow bullet.
+    var bulletStroke: Double { base * 1.25 / 15 }
+
+    /// Where a number's end stands before its item's text, as Slack's ordered list markers end.
+    var numberEnd: Double { base * 12 / 15 }
+
+    /// The space between two paragraphs, Slack's paragraph break.
+    var blockSpacing: Double { base * 8 / 15 }
+
+    /// The space a quote or a code block keeps above and below itself, Slack's block margin.
+    var blockMargin: Double { base * 4 / 15 }
 
     /// The space before a paragraph that continues a block (the next list item or table row).
     var itemSpacing: Double { base * 0.2 }
@@ -120,12 +164,46 @@ struct StyleMetrics {
         CGColor(srgbRed: ink.red, green: ink.green, blue: ink.blue, alpha: 1)
     }
 
-    /// The bullet of a bulleted list item at `depth` (1 for a top-level list).
-    func bullet(depth: Int) -> String {
-        switch depth {
-        case ...1: "\u{2022}"
-        case 2: "\u{25E6}"
-        default: "\u{25AA}"
+    /// The bullet of a bulleted list item at `depth` (1 for a top-level list), cycling as Slack's do.
+    func bullet(depth: Int) -> ListBulletShape {
+        switch (max(depth, 1) - 1) % 3 {
+        case 0: .disc
+        case 1: .circle
+        default: .square
+        }
+    }
+
+    /// The marker of a numbered item at `depth`: numbers, then letters, then roman numerals, cycling as Slack's do.
+    func number(_ value: Int, depth: Int) -> String {
+        switch (max(depth, 1) - 1) % 3 {
+        case 0: "\(value)."
+        case 1: Self.letters(value) + "."
+        default: Self.roman(value) + "."
+        }
+    }
+
+    /// `value` as lower-case letters: a to z, then aa.
+    private static func letters(_ value: Int) -> String {
+        var value = max(value, 1)
+        var result = ""
+        while value > 0 {
+            value -= 1
+            result = String(UnicodeScalar(UInt8(97 + value % 26))) + result
+            value /= 26
+        }
+        return result
+    }
+
+    /// `value` as lower-case roman numerals, or digits past what they write.
+    private static func roman(_ value: Int) -> String {
+        guard (1...3999).contains(value) else { return "\(value)" }
+        let table: [(Int, String)] = [(1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")]
+        var rest = value
+        return table.reduce(into: "") { result, entry in
+            while rest >= entry.0 {
+                result += entry.1
+                rest -= entry.0
+            }
         }
     }
 
@@ -135,6 +213,25 @@ struct StyleMetrics {
         switch state {
         case .collapsed: "\u{25B8} "
         case .expanded: "\u{25BE} "
+        }
+    }
+}
+
+/// The bullet a list item draws.
+package enum ListBulletShape: Sendable, Hashable {
+    /// A filled circle, the top level's.
+    case disc
+    /// A hollow circle, the second level's.
+    case circle
+    /// A filled square, the third level's.
+    case square
+
+    /// The character copying puts in the bullet's place.
+    var text: String {
+        switch self {
+        case .disc: "\u{2022}"
+        case .circle: "\u{25E6}"
+        case .square: "\u{25AA}"
         }
     }
 }

@@ -119,10 +119,11 @@ package final class TimelineTextLayout {
             return nil
         }
         let rowStyle = style.forBodyRole(item.transcriptBodyRole)
+        let mark = Self.editedMark(of: item, style: rowStyle)
         let key = LayoutKey(
             item: identity, revision: ContentRevision(document, pills: pillTexts(of: item.content)), width: width, style: rowStyle.revision,
-            details: details(of: identity), highlightedWords: words, alignmentDirection: alignmentDirection)
-        return TextRow(row: item.id, key: key, document: document, style: rowStyle, mark: Self.editedMark(of: item, style: rowStyle))
+            details: details(of: identity), highlightedWords: words, alignmentDirection: alignmentDirection, edited: mark != nil)
+        return TextRow(row: item.id, key: key, document: document, style: rowStyle, mark: mark)
     }
 
     /// "(edited)" after the last word of a message whose content an edit replaced (C-405, DESIGN C61), at the

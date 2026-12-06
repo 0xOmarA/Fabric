@@ -103,7 +103,7 @@ struct DesignTokenTests {
         #expect(ListSize(defaultSizeMode: nil) == .medium)
     }
 
-    /// Every role's font is Lato in the role's own weight (Monaco for code), at the role's size, with italic only
+    /// Every role's font is Lato in the role's own weight (Roboto Mono for code), at the role's size, with italic only
     /// where 2.2 allows it (principle 19): a role that falls back to SF Pro, or to another Lato weight, fails.
     @Test @MainActor func fontsAreLatoOrMonaco() {
         // Arrange
@@ -121,7 +121,7 @@ struct DesignTokenTests {
             let style = entry.role.style
             let expected: String? =
                 switch (style.design, style.slant) {
-                case (.monospaced, _): "Monaco"
+                case (.monospaced, _): Typeface.monospacedName
                 case (_, .italic): italics[style.weight]
                 case (_, .upright): faces[style.weight]
                 }

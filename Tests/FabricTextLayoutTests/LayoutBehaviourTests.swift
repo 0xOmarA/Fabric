@@ -271,7 +271,7 @@ struct LayoutBehaviourTests {
         #expect(rule.y > (code.first?.maxY ?? 0))
     }
 
-    /// A code block is Slack's box (`rich-content/002`, `008`): 12 pt Monaco on 18 pt lines, 8 pt of padding inside its
+    /// A code block is Slack's box (`rich-content/002`, `008`): 12 pt Roboto Mono on 18 pt lines, 8 pt of padding inside its
     /// edge on all four sides, the box the full column wide; a one-line block is 34 pt tall, a long line wraps 8 pt before
     /// the trailing edge, and the box adds its padding to the text's height instead of reaching into the text around it.
     @Test func codeBlockIsSlacksPaddedBox() throws {

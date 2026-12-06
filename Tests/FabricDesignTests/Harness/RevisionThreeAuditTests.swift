@@ -195,7 +195,7 @@ struct RevisionThreeAuditTests {
     }
 
     /// `fontsAreLatoOrMonaco` over a real render (principle 19): labels drawn through FabricFont's roles (Lato regular,
-    /// Lato black, Lato italic, Lato's tabular digits, Monaco for code), Apple Color Emoji and an emoji-only label in the
+    /// Lato black, Lato italic, Lato's tabular digits, Roboto Mono for code), Apple Color Emoji and an emoji-only label in the
     /// system font pass, as AppKit records them; a label left in the system font (a role that fell back to SF Pro), a
     /// Helvetica label and a Menlo label in the same window are each flagged once.
     @Test func fontAuditFlagsRunsOutsideLatoAndMonaco() throws {

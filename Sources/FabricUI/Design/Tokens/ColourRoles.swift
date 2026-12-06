@@ -34,6 +34,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case roomIntroText
     /// 2.6.6; used by C35, C37, C40, C42 to C45, C47, C50, C51, C53 to C58, C62, C64, C67 to C70
     case hairline
+    /// The keyline over a delivered picture's edge: Slack's outline over its image previews
+    case pictureEdge
     /// 2.6.6; used by C35, C40, C50, C57, C61, C67
     case rowHover
     /// The held face on a native member row.
@@ -352,6 +354,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case inlineCodeText
     /// 2.6.9; used by C41, C52, C61
     case quoteBar
+    /// The cover over a hidden spoiler
+    case spoilerMask
     /// 2.6.9; used by C44
     case pollShareFill
     /// 2.6.10; used by C38, C55 Send, C60, C61 Save, C67; [D44]. C28 keeps monograms clear of it
@@ -703,6 +707,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .introSentenceText: ColourDefinition(.hex(0x1D1C1D), .hex(0xABABAD), .hex(0x000000), .hex(0xC4C5C7))
         case .roomIntroText: ColourDefinition(.hex(0x1D1C1D), .hex(0xF8F8F8), .hex(0x000000), .hex(0xFFFFFF))
         case .hairline: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .white(0.11), .hex(0x1D1C1D, alpha: 0.3), .white(0.26))
+        case .pictureEdge: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.5), .role(.hairline), .role(.hairline))
         case .rowHover: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0.035), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
         case .tileFill: ColourDefinition(.hex(0x2D1437, alpha: 0.06), .white(0.08), .hex(0x2D1437, alpha: 0.09), .white(0.12))
         case .controlEdge: ColourDefinition(.hex(0x1D1A20, alpha: 0.3), .white(0.28), .hex(0x6E6874), .white(0.55))
@@ -816,12 +821,12 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .checkboxOn: ColourDefinition(.hex(0x0076FF), .hex(0xA0C2F6), .hex(0x005FCC), .hex(0xB5D1FA))
         case .threadRootTint: ColourDefinition(.hex(0xF2C744, alpha: 0.2), .hex(0x2F1E00), .hex(0xF2C744, alpha: 0.3), .hex(0xF2C744, alpha: 0.12))
         case .threadRootBar: ColourDefinition(.hex(0x1264A3, alpha: 0.55), .white(0), .hex(0x1264A3), .hex(0x1D9BD1))
-        case .pinnedTint: ColourDefinition(.hex(0xFCFAEF), .hex(0xE28F20, alpha: 0.08), .hex(0xFAF3DA), .hex(0xE28F20, alpha: 0.12))
+        case .pinnedTint: ColourDefinition(.hex(0xFCFAEF), .hex(0xF2C744, alpha: 0.1), .hex(0xFAF3DA), .hex(0xE28F20, alpha: 0.12))
         case .pinnedGlyph: ColourDefinition(.hex(0x946510), .hex(0xE8A23A), .hex(0x7A5300), .hex(0xF0B04C))
         // A mention of you is Slack's yellow highlight with dark ink, the same in the transcript and in Mentions (A149: in
         // light it was blue on a fill so pale it read as a mention of anyone else).
-        case .mentionSelfFill: ColourDefinition(.hex(0xFBE7A6), .hex(0xF2B634, alpha: 0.22), .hex(0xF5D46B), .hex(0xF2B634, alpha: 0.28))
-        case .mentionSelfText: ColourDefinition(.hex(0x5A4300), .hex(0xF2C94C), .hex(0x3D2D00), .hex(0xFFE6A6))
+        case .mentionSelfFill: ColourDefinition(.hex(0xFBE7A6), .hex(0xA07300, alpha: 0.18), .hex(0xF5D46B), .hex(0xF2B634, alpha: 0.28))
+        case .mentionSelfText: ColourDefinition(.hex(0x5A4300), .hex(0xDEA700), .hex(0x3D2D00), .hex(0xFFE6A6))
         case .mentionOtherFill: ColourDefinition(.hex(0xE8F5FA), .hex(0x14303E), .hex(0xD2E5F6), .hex(0x1D9BD1, alpha: 0.2))
         case .mentionOtherText: ColourDefinition(.hex(0x0F5C99), .hex(0x39AACA), .hex(0x0A4778), .hex(0x9AD6F2))
         case .searchMatchFill: ColourDefinition(.hex(0xFBE3A0), .hex(0xA07300, alpha: 0.18), .hex(0xF5D46B), .hex(0xA07300, alpha: 0.18))
@@ -841,17 +846,18 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .editedMarkText: ColourDefinition(.role(.metaText), .hex(0x818385), .role(.metaText), .role(.metaText))
         case .datePillText: ColourDefinition(.role(.bodyText), .hex(0xF8F8F8), .role(.bodyText), .role(.bodyText))
         case .messageRowHover: ColourDefinition(.role(.rowHover), .hex(0xF8F8F8, alpha: 0.03), .role(.rowHover), .role(.rowHover))
-        case .codeBlockFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.04), .white(0.04), .hex(0x1D1C1D, alpha: 0.04), .white(0.04))
-        case .codeBlockEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .white(0.13), .hex(0x8E8794), .white(0.42))
+        case .codeBlockFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.04), .hex(0xE8E8E8, alpha: 0.04), .hex(0x1D1C1D, alpha: 0.04), .white(0.04))
+        case .codeBlockEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .hex(0xE8E8E8, alpha: 0.13), .hex(0x8E8794), .white(0.42))
         case .codeText: ColourDefinition(.hex(0x2A2330), .hex(0xE2E3E4), .hex(0x1D1A20), .hex(0xF0F1F2))
         case .syntaxKeyword: ColourDefinition(.hex(0x9B2393), .hex(0xFD8F3F), .hex(0x7A1C74), .hex(0xFFAE70))
         case .syntaxType: ColourDefinition(.hex(0x3900A0), .hex(0xDABAFF), .hex(0x3900A0), .hex(0xE5CCFF))
         case .syntaxNumber: ColourDefinition(.hex(0x1C00CF), .hex(0xD9C97C), .hex(0x1C00CF), .hex(0xE6D894))
         case .syntaxComment: ColourDefinition(.hex(0x5D6C79), .hex(0x8C98A4), .hex(0x46525C), .hex(0xAAB4BE))
-        case .inlineCodeFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.04), .white(0.04), .hex(0x1D1C1D, alpha: 0.04), .white(0.04))
-        case .inlineCodeEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .white(0.13), .hex(0x8E8794), .white(0.42))
+        case .inlineCodeFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.04), .hex(0xE8E8E8, alpha: 0.04), .hex(0x1D1C1D, alpha: 0.04), .white(0.04))
+        case .inlineCodeEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .hex(0xE8E8E8, alpha: 0.13), .hex(0x8E8794), .white(0.42))
         case .inlineCodeText: ColourDefinition(.hex(0xC01343), .hex(0xE8912D), .hex(0x8E0E3B), .hex(0xFFB878))
-        case .quoteBar: ColourDefinition(.hex(0xD9D3DC), .white(0.22), .hex(0x8E8794), .white(0.5))
+        case .quoteBar: ColourDefinition(.hex(0xD9D3DC), .hex(0xB9BABD), .hex(0x8E8794), .white(0.5))
+        case .spoilerMask: ColourDefinition(.hex(0xD9D3DC), .white(0.22), .hex(0x8E8794), .white(0.5))
         case .pollShareFill: ColourDefinition(.hex(0x1264A3, alpha: 0.12), .hex(0x1D9BD1, alpha: 0.18), .hex(0x1264A3, alpha: 0.16), .hex(0x1D9BD1, alpha: 0.22))
         case .primaryGreen: ColourDefinition(.hex(0x007A5A), .hex(0x007A5A), .hex(0x006249), .hex(0x006249))
         case .primaryDisabledFill: ColourDefinition(.hex(0xD1DFE8), .hex(0x212428), .hex(0xC2D3E0), .hex(0x24485A))

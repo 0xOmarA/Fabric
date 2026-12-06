@@ -17,6 +17,10 @@ struct BuiltContent {
     let runs: [AttributeRun]
     /// Links, pills, spoilers, disclosure summaries and inline decorations, in document order.
     let spans: [Span]
+    /// Space above the first paragraph: the margin of a quote or code block that opens the text.
+    var leadingSpace: Double = 0
+    /// Space below the last paragraph: the margin of a quote or code block that ends the text.
+    var trailingSpace: Double = 0
 }
 
 extension BuiltContent {
@@ -53,7 +57,8 @@ extension BuiltContent {
             let format = paragraph.format
             let cut = ParagraphFormat(
                 role: format.role == .listItem ? .text : format.role, leadingIndent: format.followingIndent,
-                followingIndent: format.followingIndent, quoteBars: format.quoteBars, spacingBefore: format.spacingBefore)
+                followingIndent: format.followingIndent, quoteBars: format.quoteBars, spacingBefore: format.spacingBefore,
+                quotes: format.quotes)
             return ParagraphSpec(range: range, format: cut, direction: paragraph.direction)
         }
         var runs = runs.compactMap { run in moved(run.range).map { AttributeRun(range: $0, attributes: run.attributes) } }
@@ -65,7 +70,7 @@ extension BuiltContent {
         }
         let spans = spans.compactMap { span in moved(span.range).map { Span(range: $0, kind: span.kind) } }
         let kept = String(decoding: units[start...], as: UTF16.self)
-        return BuiltContent(text: Self.leadingEllipsis + kept, paragraphs: paragraphs, runs: runs, spans: spans)
+        return BuiltContent(text: Self.leadingEllipsis + kept, paragraphs: paragraphs, runs: runs, spans: spans, trailingSpace: trailingSpace)
     }
 }
 
@@ -91,6 +96,39 @@ struct ParagraphFormat: Hashable {
     let quoteBars: [Double]
     /// The space above the paragraph when it is not the first.
     let spacingBefore: Double
+    /// How a list item's marker is aligned to its tab stop before the text.
+    var marker: ListMarkerTab = .none
+    /// Which quote each of `quoteBars` belongs to.
+    var quotes: [Int] = []
+}
+
+/// Where a list item's marker stands: a tab stop before the item's text that centres a bullet or ends a number.
+struct ListMarkerTab: Hashable {
+    /// The marker's alignment to its stop.
+    let alignment: TextTabAlignment
+    /// How far before the item's text the stop stands.
+    let distance: Double
+
+    /// No marker stop.
+    static let none = ListMarkerTab(alignment: .natural, distance: 0)
+}
+
+/// How text aligns to a tab stop.
+enum TextTabAlignment: Hashable {
+    /// The text starts at the stop.
+    case natural
+    /// The text is centred on the stop.
+    case center
+    /// The text ends at the stop.
+    case right
+}
+
+/// A tab stop of a paragraph.
+struct TextTab: Hashable {
+    /// The stop's position from the leading edge.
+    let position: Double
+    /// How text aligns to it.
+    let alignment: TextTabAlignment
 }
 
 /// What a paragraph is, which decides its tab stops and decorations.
@@ -130,6 +168,8 @@ struct TextAttributes: Hashable {
     let baseline: BaselineShift
     /// Whether the run is text or a reserved inline object.
     let content: RunContent
+    /// The advance an emoji among words takes, which its glyphs are kerned to; nil for every other run.
+    var emojiAdvance: Double? = nil
 }
 
 /// Where a run's colour comes from.
@@ -209,6 +249,8 @@ enum SpanKind {
     case inlineImage(InlineImage, size: LayoutSize)
     /// A formula (`data-mx-maths`): its LaTeX source and how it shows, typeset or as its fallback (W12.6).
     case maths(MathsSpan)
+    /// A list item's bullet, an object character the view draws the shape over.
+    case listBullet(ListBulletShape)
 }
 
 /// A formula's span: the LaTeX source every formula keeps and how the formula shows.

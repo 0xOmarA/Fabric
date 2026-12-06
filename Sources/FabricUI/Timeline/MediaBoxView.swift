@@ -311,14 +311,14 @@ package final class MediaBoxView: NSView {
     }
 
     /// The tile's fill behind everything but a picture or a preview, and the 1 pt hairline edge (DESIGN C42); a drawn
-    /// picture carries the edge itself and the box around it is clear, so a small picture stands alone.
+    /// picture carries Slack's stronger keyline itself and the box around it is clear, so a small picture stands alone.
     package override func updateLayer() {
         MessageMediaTile.apply(
             to: layer, picture: picture, glyph: glyph, labels: [title, detail], badges: [duration, videoSize],
             showsPicture: showsImage, appearance: effectiveAppearance
         ) {
             MessageMediaTile.Palette(
-                fill: FabricColor.color(.tileFill), border: FabricColor.color(.hairline),
+                fill: FabricColor.color(.tileFill), border: FabricColor.color(showsImage ? .pictureEdge : .hairline),
                 metadata: FabricColor.color(.metaText), badge: FabricColor.color(.mediaDim))
         }
     }

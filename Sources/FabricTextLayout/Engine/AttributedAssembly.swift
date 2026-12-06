@@ -63,14 +63,16 @@ extension ParagraphFormat {
 
     /// The tab stops of the paragraph: the text start after a list marker, the column starts of a table row,
     /// nothing otherwise.
-    func tabStops(within width: Double) -> [Double] {
+    func tabStops(within width: Double) -> [TextTab] {
         let indents = indents(within: width)
         switch role {
+        case .listItem where marker != .none:
+            return [TextTab(position: indents.following - marker.distance, alignment: marker.alignment), TextTab(position: indents.following, alignment: .natural)]
         case .listItem:
-            return [indents.following]
+            return [TextTab(position: indents.following, alignment: .natural)]
         case .tableRow(let columns) where columns > 1:
             let column = max((width - indents.following) / Double(columns), 1)
-            return (1..<columns).map { indents.following + Double($0) * column }
+            return (1..<columns).map { TextTab(position: indents.following + Double($0) * column, alignment: .natural) }
         case .tableRow, .text, .emojiOnly, .code, .rule:
             return []
         }

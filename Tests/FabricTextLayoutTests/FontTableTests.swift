@@ -72,7 +72,7 @@ struct FontTableTests {
         #expect(counts.creationsByName == 0)
     }
 
-    /// Monaco and the emoji face are found by name at most once each in the process; every other size is a copy of that
+    /// The code face and the emoji face are made at most once each in the process; every other size is a copy of that
     /// font, so asking for new sizes finds nothing by name.
     @Test func theSystemFacesAreFoundByNameOnceAndCopiedForOtherSizes() {
         // Arrange
@@ -91,7 +91,7 @@ struct FontTableTests {
         #expect(counts.creationsByName == 0)
     }
 
-    /// Makes Monaco and the emoji face, the only fonts the process finds by name, once each and kept for the life of the
+    /// Makes the code face and the emoji face, the only fonts the process finds by name, once each and kept for the life of the
     /// process: after this no test in the process can find a font by name, so a count of fonts found by name since then
     /// is this test's own even with other tests running beside it.
     static func makeTheSystemFaces() {

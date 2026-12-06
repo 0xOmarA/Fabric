@@ -126,7 +126,7 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
     case symbolNotInTable(name: String)
     /// A symbol does not exist on this Mac.
     case symbolMissing(name: String)
-    /// A text run is drawn in a font that is not Lato, Monaco, an emoji face or a symbol face (principle 19).
+    /// A text run is drawn in a font that is not Lato, Roboto Mono, an emoji face or a symbol face (principle 19).
     case fontNotFabric(font: String, text: String)
     /// A retired padlock (`lock.fill`, `lock.open`, `lock.shield`, `lock.slash`, `lock.circle.dotted`) is drawn.
     case retiredPadlock(name: String)
@@ -190,7 +190,7 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
         case .redOutsideFailure(let className): "systemRed in \(className), which is neither failure nor destructive"
         case .symbolNotInTable(let name): "symbol \(name) is not in DESIGN.md 2.8"
         case .symbolMissing(let name): "symbol \(name) does not exist on this Mac"
-        case .fontNotFabric(let font, let text): "\"\(text)\" is drawn in \(font), which is not Lato, Monaco or an emoji or symbol face"
+        case .fontNotFabric(let font, let text): "\"\(text)\" is drawn in \(font), which is not Lato, Roboto Mono or an emoji or symbol face"
         case .retiredPadlock(let name): "symbol \(name) is a padlock DESIGN.md 2.8 retires"
         case .padlockOnEncryption(let name): "symbol \(name) marks encryption; the padlock is for join rules only"
         case .shieldOnJoinRule(let name): "symbol \(name) marks a join rule; shields are for encryption and trust only"

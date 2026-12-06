@@ -1001,9 +1001,13 @@ package final class TimelineRowView: TranscriptRowChrome {
             accent: FabricColor.color(.accent), focus: FabricColor.color(.focusRing))
     }
 
-    /// Whether hover draws on this row: message rows only, never dividers, the New line, gaps or system rows (C51).
+    /// Whether hover draws on this row: message rows only, never dividers, the New line, gaps or system rows (C51), and
+    /// never a pinned one, whose tint Slack leaves as it is.
     private var rowTakesHover: Bool {
         guard let item = configuration?.item else {
+            return false
+        }
+        if TimelineRowHeader.header(of: item.content)?.pinned == .pinned {
             return false
         }
         switch TimelineRowMetrics.kind(of: item) {
@@ -1668,7 +1672,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         if case .outgoing(let echo) = item.content { echo.pendingLook } else { .notYet }
     }
 
-    /// The pill target naming the account's user on another person's message, which draws amber (DESIGN C41).
+    /// The pill target naming the account's user, which draws amber (DESIGN C41).
     private static func ownMention(in item: TimelineItem) -> MentionTarget? {
         guard case .message(let message) = item.content else { return nil }
         return TimelineText.ownMention(in: message)

@@ -18,12 +18,13 @@ extension DocumentWriter {
     private mutating func inline(_ inline: RichInline, _ attributes: TextAttributes) {
         switch inline {
         case .text(let text):
-            output.append(text.revealForDisplay(), attributes)
+            words(text.revealForDisplay(), attributes)
         case .styled(let style, let children):
             styled(style, children, attributes)
         case .link(let target, let children):
+            // Slack underlines a message's links.
             let start = output.markStart()
-            inlines(children, attributes.colored(.link))
+            inlines(children, attributes.colored(.link).underlined())
             output.addSpan(.link(target), from: start)
         case .mention(let target, let children, let action):
             if MentionShape.of(target, words: MentionShape.words(of: children)) == .wordsAndPill {
@@ -65,6 +66,33 @@ extension DocumentWriter {
         case .lineBreak:
             output.append("\u{2028}", attributes)
         }
+    }
+
+    /// Writes words, each emoji among them in the emoji face at Slack's inline emoji size, lowered to the line's middle and
+    /// kerned to Slack's spacing, so it never makes its line taller.
+    private mutating func words(_ text: String, _ attributes: TextAttributes) {
+        guard attributes.font.family == .text, text.unicodeScalars.contains(where: { $0.value > 0xFF && $0.properties.isEmoji }) else {
+            output.append(text, attributes)
+            return
+        }
+        let scale = attributes.font.size / metrics.base
+        let shift: Double = if case .offset(let points) = attributes.baseline { points } else { 0 }
+        let emoji = TextAttributes(
+            font: FontKey(family: .emoji, weight: .regular, slant: .upright, size: metrics.inlineEmojiSize * scale), color: attributes.color,
+            underline: attributes.underline, baseline: .offset(shift - metrics.inlineEmojiDrop * scale), content: .glyphs,
+            emojiAdvance: metrics.inlineEmojiAdvance * scale)
+        var run = ""
+        var runIsEmoji = false
+        for character in text {
+            let isEmoji = EmojiClassifier.isEmoji(character)
+            if isEmoji != runIsEmoji, !run.isEmpty {
+                output.append(run, runIsEmoji ? emoji : attributes)
+                run = ""
+            }
+            runIsEmoji = isEmoji
+            run.append(character)
+        }
+        output.append(run, runIsEmoji ? emoji : attributes)
     }
 
     /// Writes an inline formula (`span data-mx-maths`, W12.6): typeset in text style in the size and colour of the text
@@ -121,7 +149,7 @@ extension DocumentWriter {
     /// The text a pill shows: the name this Mac knows for its person or room (`names`; for a message, "Message in" and its
     /// conversation, which the window's names say), else the identifier itself,
     /// never the text the sender wrapped the link in, which anyone can make read "#announcements" or "@Alice (IT)"
-    /// (ES 1.7.4; the hostile-input audit's A7). A person's pill reads "@" before the name, as Slack's mentions do.
+    /// (ES 1.7.4; the hostile-input audit's A7). A person's pill reads "@" before the name and a room's "#".
     private func pillText(_ target: MentionTarget, _ children: [RichInline]) -> String {
         if case .known(let name) = names.name(for: target), !name.revealForDisplay().isEmpty {
             return Self.mark(name.revealForDisplay(), for: target)
@@ -133,12 +161,13 @@ extension DocumentWriter {
         }
     }
 
-    /// `text` with "@" before it on a person's pill that does not start with one already.
+    /// `text` with "@" before it on a person's pill and "#" on a room's, as Slack's mentions read, unless it has one.
     private static func mark(_ text: String, for target: MentionTarget) -> String {
-        guard case .user = target, !text.hasPrefix("@") else {
-            return text
+        switch target {
+        case .user where !text.hasPrefix("@"): "@" + text
+        case .room where !text.hasPrefix("#"): "#" + text
+        case .user, .room, .event, .roomNotification: text
         }
-        return "@" + text
     }
 
     /// The space a custom emoji reserves: its declared size scaled down to at most two line heights tall

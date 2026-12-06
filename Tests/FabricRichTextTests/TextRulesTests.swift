@@ -37,12 +37,12 @@ struct TextRulesTests {
         #expect(directions == [.rightToLeft, .leftToRight, .neutral, .leftToRight, .rightToLeft])
     }
 
-    /// Emoji-only messages of up to ten clusters render large; anything else does not (RENDER-08).
+    /// Emoji-only messages of up to 23 clusters, Slack's limit, render large; anything else does not (RENDER-08).
     @Test(arguments: [
         ["\u{1F600}", "1"], ["\u{1F44D}\u{1F3FD} \u{1F44D}\u{1F3FD}", "2"], ["\u{2764}\u{FE0F}", "1"], ["1\u{FE0F}\u{20E3}", "1"],
         ["\u{1F1E9}\u{1F1EA}", "1"], ["\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}", "1"],
-        ["\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", "1"], [String(repeating: "\u{1F600}", count: 10), "10"],
-        [String(repeating: "\u{1F600}", count: 11), "mixed"], ["\u{1F600} a", "mixed"], ["1", "mixed"], ["\u{A9}", "mixed"],
+        ["\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", "1"], [String(repeating: "\u{1F600}", count: 23), "23"],
+        [String(repeating: "\u{1F600}", count: 24), "mixed"], ["\u{1F600} a", "mixed"], ["1", "mixed"], ["\u{A9}", "mixed"],
         ["\u{A9}\u{FE0F}", "1"], ["", "mixed"],
     ])
     func emojiOnlyMessagesAreDetectedByUnicodeProperties(_ pair: [String]) {

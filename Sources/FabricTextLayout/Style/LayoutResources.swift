@@ -52,7 +52,7 @@ enum LayoutResources {
     }
 
     /// The paragraph style of a paragraph with `direction` and `tabStops`.
-    static func paragraphStyle(direction: TextDirection, tabStops: [Double]) -> CTParagraphStyle {
+    static func paragraphStyle(direction: TextDirection, tabStops: [TextTab]) -> CTParagraphStyle {
         let key = ParagraphStyleKey(direction: direction, tabStops: tabStops)
         let table = ThreadResourceTable.current
         if let cached = table.paragraphStyles[key] {
@@ -64,7 +64,7 @@ enum LayoutResources {
     }
 
     /// The font of `key` from `Typeface`'s table, and whether the table made it for this call: Lato in the key's weight
-    /// and slant, Monaco or Apple Color Emoji, at the key's size. Monaco has one weight and no italic, so code keeps its
+    /// and slant, Roboto Mono or Apple Color Emoji, at the key's size. Roboto Mono has one weight and no italic, so code keeps its
     /// face whatever the formatting around it.
     private static func makeFont(_ key: FontKey) -> (font: CTFont, made: Bool) {
         let size = CGFloat(key.size)
@@ -93,8 +93,12 @@ enum LayoutResources {
     /// (`PreparedLine.inkSegments`); its underline takes the same fill.
     private static func makeAttributes(_ attributes: TextAttributes, metrics: StyleMetrics) -> NSDictionary {
         let dictionary = NSMutableDictionary()
-        dictionary[kCTFontAttributeName] = font(for: attributes.font)
+        let font = font(for: attributes.font)
+        dictionary[kCTFontAttributeName] = font
         dictionary[kCTForegroundColorFromContextAttributeName] = true
+        if let advance = attributes.emojiAdvance {
+            dictionary[kCTKernAttributeName] = advance - emojiAdvance(in: font)
+        }
         let role: LineInkRole? = switch attributes.color {
         case .link: .link
         case .mention: .mention
@@ -134,6 +138,12 @@ enum LayoutResources {
                 width: extent.width, ascent: extent.ascent, descent: extent.descent)
         }
         return dictionary
+    }
+
+    /// The advance of an emoji in `font`, which an emoji among words is kerned from.
+    private static func emojiAdvance(in font: CTFont) -> Double {
+        let sample = NSAttributedString(string: "\u{1F600}", attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+        return CoreTextBridge.metrics(of: CTLineCreateWithAttributedString(sample as CFAttributedString)).width
     }
 
     /// The colour `color` draws in: the context's fill colour, the appearance's link colour or a sender's colour.
@@ -212,8 +222,8 @@ private struct AttributeKey: Hashable {
 private struct ParagraphStyleKey: Hashable {
     /// The base writing direction.
     let direction: TextDirection
-    /// Tab stop positions.
-    let tabStops: [Double]
+    /// Tab stops.
+    let tabStops: [TextTab]
 }
 
 /// Everything that selects a font: family, weight, slant and size.
@@ -232,9 +242,9 @@ struct FontKey: Hashable {
 enum FontFamily: Hashable {
     /// Lato (`Typeface`), for body text.
     case text
-    /// Monaco, for code and the source of a formula the typesetter cannot set.
+    /// Roboto Mono, for code and the source of a formula the typesetter cannot set.
     case monospace
-    /// Apple Color Emoji, for emoji-only messages.
+    /// Apple Color Emoji, for emoji-only messages and emoji among words.
     case emoji
 }
 

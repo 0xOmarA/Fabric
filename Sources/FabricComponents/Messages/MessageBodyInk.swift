@@ -45,6 +45,10 @@ package enum MessageBodyInk {
         case codeBlock(edge: NSColor)
         /// An inline code chip using the text engine's measured edge and radius.
         case inlineCode(edge: NSColor, width: CGFloat, radius: CGFloat)
+        /// A filled circle filling the rectangle, a list's bullet.
+        case disc
+        /// A circle stroked inside the rectangle, a nested list's bullet.
+        case ring(width: CGFloat)
 
         /// Paints the decoration without changing the text engine's reservation.
         package func draw(in frame: CGRect, fill: NSColor) {
@@ -69,6 +73,13 @@ package enum MessageBodyInk {
                 paintEdge(edge, width: MessageBodyInk.codeEdge, radius: MessageBodyInk.codeRadius, in: frame)
             case .inlineCode(let edge, let width, let radius):
                 InlineCodeChip.draw(in: frame, border: width, radius: radius, fill: fill, edge: edge)
+            case .disc:
+                NSBezierPath(ovalIn: frame).fill()
+            case .ring(let width):
+                let ring = NSBezierPath(ovalIn: frame.insetBy(dx: width / 2, dy: width / 2))
+                ring.lineWidth = width
+                fill.setStroke()
+                ring.stroke()
             }
         }
 

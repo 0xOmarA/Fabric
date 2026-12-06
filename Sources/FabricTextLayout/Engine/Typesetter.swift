@@ -19,7 +19,8 @@ enum Typesetter {
         let code = InlineCodeTypesetting(attributed, spans: content.spans, boundaries: boundaries)
         /// The typesetter shared by all the paragraphs.
         let typesetter = code?.typesetter ?? CTTypesetterCreateWithAttributedString(attributed as CFAttributedString)
-        var stack = LineStack()
+        var stack = LineStack(emoji: (metrics.inlineEmojiSize, metrics.inlineEmojiAscent, metrics.inlineEmojiDescent))
+        stack.reserve(content.leadingSpace)
         for paragraph in content.paragraphs {
             let direction = alignmentDirection ?? paragraph.direction
             stack.beginParagraph(spacing: paragraph.format.spacingBefore, direction: direction)
@@ -31,16 +32,17 @@ enum Typesetter {
             case .emojiOnly:
                 lines(of: paragraph, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.largeEmojiLineHeight, into: &stack)
             case .code:
-                // Slack's code box: 8 pt of padding inside its edge on every side; the paragraph's indent holds the
-                // leading one, the wrap width leaves the trailing one, and the paragraph's own height the top and bottom.
+                // Slack's code box: the paragraph's indent holds the leading padding, the wrap width leaves the trailing
+                // one with the copy button's room, and the paragraph's own height the top and bottom.
                 stack.reserve(metrics.codePadding)
                 lines(
                     of: paragraph, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.codeLineHeight,
-                    trailingInset: metrics.codeInset, into: &stack)
+                    trailingInset: metrics.codeTrailingInset, into: &stack)
                 stack.reserve(metrics.codePadding)
             }
             stack.endParagraph(paragraph)
         }
+        stack.reserve(content.trailingSpace)
         return stack.finish()
     }
 
@@ -117,6 +119,13 @@ private struct LineStack {
     private var paragraphTop = 0.0
     /// The edge the open paragraph aligns to.
     private(set) var direction: TextDirection = .leftToRight
+    /// The ascent and descent an emoji among words counts with.
+    let emoji: (size: Double, ascent: Double, descent: Double)
+
+    /// An empty stack whose emoji among words count with `emoji`'s extent.
+    init(emoji: (size: Double, ascent: Double, descent: Double)) {
+        self.emoji = emoji
+    }
 
     /// Starts a paragraph, after `spacing` unless it is the first.
     mutating func beginParagraph(spacing: Double, direction: TextDirection) {
@@ -136,15 +145,29 @@ private struct LineStack {
     /// height with the difference split evenly above and below its glyphs, as a CSS line height centres the text in
     /// its line box (Slack's 15 pt body on a 22.5 pt line).
     mutating func add(_ line: CTLine, x: Double, range: TextRange, lineHeight: Double, exactHeight: Bool, offsets: LineTextOffsets?) {
-        let metrics = CoreTextBridge.metrics(of: line)
-        /// Whether the line contains at least one chip edge.
-        let hasCode = offsets?.hasSpacer(in: line) ?? false
+        if exactHeight {
+            // An emoji-only line's box is exactly its height, the emoji's picture, which reaches below the baseline less
+            // than its face's descent, inside it.
+            let face = CoreTextBridge.metrics(of: line)
+            let drop = face.descent * 0.4
+            let box = LineMetrics(ascent: lineHeight - drop, descent: drop, leading: 0, width: face.width)
+            lines.append(PreparedLine(
+                line: line, origin: LayoutPoint(x: x, y: y + lineHeight - drop), range: range, metrics: box, padding: 0, offsets: offsets))
+            y += lineHeight
+            return
+        }
+        let metrics = CoreTextBridge.metrics(of: line, emoji: emoji)
         /// The extra room above and below the line's typographic bounds.
         let reserved = lineHeight - metrics.height
-        let extra = exactHeight ? reserved
-            : max(reserved, hasCode ? 2 * (InlineCodeLayout.topPadding + InlineCodeLayout.border + InlineCodeLayout.lineClearance) : 0)
+        /// The room each side needs for a chip around the line's code, which Slack's line holds without growing.
+        let chip = (offsets?.hasSpacer(in: line) ?? false) ? CoreTextBridge.codeExtent(of: line).map {
+            max($0.ascent + InlineCodeLayout.topPadding + InlineCodeLayout.border - metrics.ascent,
+                $0.descent + InlineCodeLayout.bottomPadding + InlineCodeLayout.border - metrics.descent, 0)
+        } ?? 0 : 0
+        let extra = max(reserved, 2 * chip)
+        let baseline = y + extra / 2 + metrics.ascent
         lines.append(PreparedLine(
-            line: line, origin: LayoutPoint(x: x, y: y + extra / 2 + metrics.ascent), range: range, metrics: metrics, padding: extra, offsets: offsets))
+            line: line, origin: LayoutPoint(x: x, y: baseline), range: range, metrics: metrics, padding: extra, offsets: offsets))
         y += metrics.height + extra
     }
 

@@ -128,12 +128,12 @@ nonisolated package enum FontWeight: String, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// The typeface designs Fabric uses (principle 19): Lato, Slack's face, for text and Monaco, Slack's code face, for
+/// The typeface designs Fabric uses (principle 19): Lato, Slack's face, for text and Roboto Mono, Slack's code face, for
 /// code.
 nonisolated package enum FontDesign: Sendable, Hashable, CaseIterable {
     /// Lato.
     case standard
-    /// Monaco: code, View Source, the recovery key.
+    /// Roboto Mono: code, View Source, the recovery key.
     case monospaced
     /// Lato with tabular digits: times and counts, so columns align and changing digits never jump.
     case monospacedDigits
@@ -185,7 +185,7 @@ nonisolated package enum TextColour: Sendable, Hashable {
     case inherent
 }
 
-/// The fonts of the text roles (DESIGN.md 2.2), as `NSFont`s in Lato and Monaco only (`Typeface`, `fontsAreLatoOrMonaco`).
+/// The fonts of the text roles (DESIGN.md 2.2), as `NSFont`s in Lato and Roboto Mono only (`Typeface`, `fontsAreLatoOrMonaco`).
 ///
 /// ```swift
 /// label.font = FabricFont.font(.listRow, list: listSize)
@@ -276,7 +276,7 @@ nonisolated package enum FabricFont {
     /// A secure field's bullets in Settings: the system font at 13 pt, the size of Lato's 15 pt bullets.
     package static var prefsSecret: NSFont { NSFont.systemFont(ofSize: 13) }
 
-    /// Lato (or Monaco for `.monospaced`) of a size, weight, design and slant. Monaco has one weight and no italic.
+    /// Lato (or Roboto Mono for `.monospaced`) of a size, weight, design and slant. Roboto Mono has one weight and no italic.
     package static func font(size: CGFloat, weight: FontWeight, design: FontDesign, slant: FontSlant = .upright) -> NSFont {
         let font: CTFont =
             switch design {

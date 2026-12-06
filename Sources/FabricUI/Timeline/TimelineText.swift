@@ -13,9 +13,12 @@ internal import Foundation
 /// Cells and accessibility labels both read these, so what VoiceOver says for a row is what the row shows. User text
 /// is only ever an argument of a string, never a format (C98).
 nonisolated package enum TimelineText {
-    /// A visible pill naming the account on a message from someone else.
+    /// The pill target naming the account, drawn amber: on your own messages too, as Slack draws them.
     package static func ownMention(in message: MessageItem) -> MentionTarget? {
-        guard message.header.authorship == .others, case .naming(let user) = message.mentionsOfYou.pills else { return nil }
+        if message.header.authorship == .own {
+            return .user(message.header.sender)
+        }
+        guard case .naming(let user) = message.mentionsOfYou.pills else { return nil }
         return .user(user)
     }
 

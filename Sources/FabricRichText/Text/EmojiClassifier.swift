@@ -8,8 +8,8 @@ internal import FabricCore
 /// modifier), an emoji followed by VS16, a keycap sequence, a flag, a tag sequence, or a ZWJ sequence of
 /// these.
 package enum EmojiClassifier {
-    /// The most clusters an emoji-only message may have.
-    package static let maximumCount = 10
+    /// The most clusters an emoji-only message may have: Slack still shows 23 emoji at display size.
+    package static let maximumCount = 23
 
     /// The classification of a document.
     package static func classify(_ document: RichDocument) -> EmojiClassification {
@@ -67,7 +67,7 @@ package enum EmojiClassifier {
     }
 
     /// Whether one grapheme cluster is an emoji.
-    static func isEmoji(_ character: Character) -> Bool {
+    package static func isEmoji(_ character: Character) -> Bool {
         let scalars = Array(character.unicodeScalars)
         let parts = scalars.split(separator: zeroWidthJoiner, omittingEmptySubsequences: false)
         return !parts.isEmpty && parts.allSatisfy { isEmojiElement(Array($0)) }

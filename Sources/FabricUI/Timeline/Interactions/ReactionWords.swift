@@ -5,12 +5,13 @@ package import Foundation
 
 /// The words that say who reacted with a reaction (DESIGN.md C49, Slack's who-reacted tooltip): "Ava Chen and Ben Ortiz
 /// reacted with Party Popper"; "You" first when the account reacted; three names at most, then "and 4 others". The pill's
-/// tooltip and the message's VoiceOver label say the same sentence. The names are the ones the timeline shows for those
-/// people in the room; only a row read without its reactors falls back to how many reacted.
+/// tooltip says the sentence with the reaction's `:name:`, the message's VoiceOver label with its spoken name. The names
+/// are the ones the timeline shows for those people in the room; only a row read without its reactors falls back to how
+/// many reacted.
 nonisolated package enum ReactionWords {
-    /// The sentence for `reaction`, its names joined as `locale` joins a list.
-    package static func whoReacted(_ reaction: ReactionItem, locale: Locale) -> String {
-        let name = EmojiNames.reaction(reaction.key)
+    /// The sentence for `reaction`, its names joined as `locale` joins a list, the reaction called `name` when given.
+    package static func whoReacted(_ reaction: ReactionItem, locale: Locale, name given: String? = nil) -> String {
+        let name = given ?? EmojiNames.reaction(reaction.key)
         guard let names = names(of: reaction) else {
             if reaction.own != .none, reaction.count <= 1 {
                 return L10n.actionsReactedWith(names: L10n.actionsReactorYou(), reaction: name)

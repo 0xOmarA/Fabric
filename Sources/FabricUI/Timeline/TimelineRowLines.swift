@@ -166,7 +166,7 @@ nonisolated package enum TimelineRowLines {
                 return RowDrawing()
             }
             var drawing = RowDrawing()
-            tint(width: width, height: height, reveal: reveal, thread: thread, into: &drawing)
+            tint(width: width, height: height, pinned: header.pinned, thread: thread, into: &drawing)
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), aside: header.senderAside?.text, user: header.sender.rawValue,
                 photo: header.senderAvatar, time: shownTime(header.time, day: header.day, context: context), textWidth: textWidth, reveal: reveal,
@@ -241,19 +241,20 @@ nonisolated package enum TimelineRowLines {
     // MARK: Message rows
 
     /// The row tint (DESIGN C40): the root of the thread open beside the conversation takes Slack's yellow highlight
-    /// across the row, its 3 pt `threadRootBar` drawn by the row view (`TimelineRowView`); hovered or selected, it draws `rowHover` over the
-    /// tint, which is opaque in light mode and covers the row view's own hover fill (3.8.1). A message that mentions the
+    /// across the row, its 3 pt `threadRootBar` drawn by the row view (`TimelineRowView`); hovered or selected it keeps the
+    /// tint unchanged, as Slack's highlighted row does. A pinned message takes Slack's pinned tint, which hover leaves
+    /// alone too. A message that mentions the
     /// account's user takes no tint: Slack lets the yellow pill carry the mention on a plain row (`messages/023`, `024`),
     /// and the highlight badge says it where no pill does (`badges`).
-    private static func tint(width: CGFloat, height: CGFloat, reveal: RowReveal, thread: ThreadOpening, into drawing: inout RowDrawing) {
-        guard thread == .openBeside else {
-            return
+    private static func tint(width: CGFloat, height: CGFloat, pinned: PinnedMark, thread: ThreadOpening, into drawing: inout RowDrawing) {
+        let fill: ColourRole
+        switch (thread, pinned) {
+        case (.openBeside, _): fill = .threadRootTint
+        case (_, .pinned): fill = .pinnedTint
+        default: return
         }
         let row = NSRect(x: 0, y: 0, width: width, height: height)
-        drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: .threadRootTint, edge: nil)))
-        if reveal == .revealed {
-            drawing.marks.append(RowMark(frame: row, shape: RowMark.hoverFill))
-        }
+        drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: fill, edge: nil)))
     }
 
     /// The name row's badge slot, 6 pt after the time or at `slot` (after a rich reply's context): the highlight badge,

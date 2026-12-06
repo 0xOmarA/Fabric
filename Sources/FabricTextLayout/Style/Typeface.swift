@@ -1,7 +1,7 @@
 package import CoreText
 package import Foundation
 
-/// Fabric's typefaces, Slack's own (DESIGN.md principle 19, 2.2): Lato for every text role, Monaco for code, Apple
+/// Fabric's typefaces, Slack's own (DESIGN.md principle 19, 2.2): Lato for every text role, Roboto Mono for code, Apple
 /// Color Emoji for emoji. SF Symbols stay where Fabric draws symbols, as images.
 ///
 /// Lato 2.0 (SIL Open Font License 1.1, from latofonts.com) ships with Fabric in `Resources/Fonts` beside its `OFL.txt`:
@@ -10,20 +10,23 @@ package import Foundation
 /// once (`CTFontManagerRegisterFontsForURL`, process scope, so nothing is installed for the user), for anything that asks
 /// for Lato by name; the app's launch and the design harness reach it before their first frame. Fabric's own fonts never
 /// ask for Lato by name: each comes from `FontTable`, made once per face and size, every size a copy of the face made
-/// once from its file (`CTFontManagerCreateFontDescriptorsFromURL`); Monaco and the emoji face are found by name once
-/// each in the process and their sizes copied likewise. When no face could be registered the fonts fall back to the
+/// once from its file (`CTFontManagerCreateFontDescriptorsFromURL`), Roboto Mono likewise; the emoji face is found by
+/// name once in the process and their sizes copied likewise. When no face could be registered the fonts fall back to the
 /// system's, which the render audit `fontsAreLatoOrMonaco` reports.
 ///
 /// ```swift
 /// let name = Typeface.font(weight: .black, slant: .upright, size: 15)    // Lato-Black, 15 pt
-/// let code = Typeface.monospaced(size: 13)                                // Monaco, 13 pt
+/// let code = Typeface.monospaced(size: 12)                                // Roboto Mono, 12 pt
 /// ```
 nonisolated package enum Typeface {
     /// Lato's family name, as Core Text reports it.
     package static let latoFamily = "Lato"
 
-    /// The PostScript name of the face Fabric draws code in.
-    package static let monospacedName = "Monaco"
+    /// The PostScript name of the face Fabric draws code in: Slack's Roboto Mono, which ships beside Lato.
+    package static let monospacedName = "RobotoMono-Regular"
+
+    /// The system face code falls back to when Roboto Mono is missing.
+    private static let monospacedFallbackName = "Monaco"
 
     /// The PostScript name of the emoji face.
     package static let emojiName = "AppleColorEmoji"
@@ -69,15 +72,25 @@ nonisolated package enum Typeface {
         }.font
     }
 
-    /// Monaco at `size`, Slack's code face; Monaco has one weight and no italic.
+    /// Roboto Mono at `size`, Slack's code face, in its one regular weight.
     package static func monospaced(size: CGFloat) -> CTFont {
         monospacedFont(size: size).font
     }
 
     /// `monospaced(size:)` and whether this call made it.
     static func monospacedFont(size: CGFloat) -> (font: CTFont, made: Bool) {
-        let base = systemBase(monospacedName)
+        let base = monospacedBase()
         return FontTable.shared.font(.monospaced(size: size)) { CTFontCreateCopyWithAttributes(base, size, nil, nil) }
+    }
+
+    /// Roboto Mono made once from its bundled file, or Monaco when the file is missing.
+    private static func monospacedBase() -> CTFont {
+        guard let folder = registration.folder else {
+            return systemBase(monospacedFallbackName)
+        }
+        return FontTable.shared.font(.monospacedFile) {
+            fromFile(folder.appending(path: monospacedName + ".ttf")) ?? FontTable.shared.named(monospacedFallbackName, size: baseSize)
+        }.font
     }
 
     /// Apple Color Emoji at `size`.
@@ -113,9 +126,9 @@ nonisolated package enum Typeface {
         FontTable.shared.font(.systemBase(name: name)) { FontTable.shared.named(name, size: baseSize) }.font
     }
 
-    /// Whether `postScriptName` is one of Fabric's faces: Lato, Monaco or the emoji face.
+    /// Whether `postScriptName` is one of Fabric's faces: Lato, Roboto Mono (or its Monaco fallback) or the emoji face.
     package static func isFabricFace(_ postScriptName: String) -> Bool {
-        postScriptName.hasPrefix("Lato-") || postScriptName == monospacedName || postScriptName == emojiName
+        postScriptName.hasPrefix("Lato-") || postScriptName == monospacedName || postScriptName == monospacedFallbackName || postScriptName == emojiName
             || postScriptName == ".AppleColorEmojiUI"
     }
 
@@ -143,6 +156,7 @@ nonisolated package enum Typeface {
                 faces.insert(face)
             }
         }
+        _ = CoreTextBridge.registerFontForProcess(at: folder.appending(path: monospacedName + ".ttf"))
         return TypefaceRegistration(faces: faces, folder: folder)
     }
 

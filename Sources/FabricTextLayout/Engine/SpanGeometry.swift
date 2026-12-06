@@ -46,7 +46,7 @@ enum SpanGeometry {
                 case .mention(let mention, let action), .mentionWords(let mention, let action): .mention(mention, action: action)
                 case .spoiler(let id): .spoiler(id)
                 case .disclosure(let id): .disclosure(id)
-                case .inlineCode, .highlight, .strikethrough, .inlineImage, .maths: nil
+                case .inlineCode, .highlight, .strikethrough, .inlineImage, .maths, .listBullet: nil
                 }
             return target.map { target in
                 let range = boundaries.snap(span.range)
@@ -81,6 +81,14 @@ enum SpanGeometry {
                     kind: .inlineImage(image),
                     rects: glyphs.pieces(covering: range).map { piece in
                         LayoutRect(x: piece.x, y: piece.line.origin.y - size.height, width: piece.width, height: size.height)
+                    })
+            case .listBullet(let shape):
+                TextDecoration(
+                    kind: .listBullet(shape),
+                    rects: glyphs.pieces(covering: range).map { piece in
+                        let side = metrics.bulletSize(shape)
+                        return LayoutRect(
+                            x: piece.x + piece.width / 2 - side / 2, y: piece.line.origin.y - metrics.bulletRise - side / 2, width: side, height: side)
                     })
             }
         }
@@ -131,7 +139,8 @@ enum SpanGeometry {
                     min(position, width / 2), width: metrics.quoteBarWidth, direction: frame.direction, in: width
                 ).x
             }
-            runs.continue(with: positions, top: frame.top, bottom: frame.bottom)
+            let quotes = frame.paragraph.format.quotes
+            runs.continue(with: positions.enumerated().map { ($1, quotes.indices.contains($0) ? quotes[$0] : 0) }, top: frame.top, bottom: frame.bottom)
         }
         return bars.finish().map { TextDecoration(kind: .quoteBar, rects: [$0]) }
     }
@@ -157,18 +166,22 @@ private struct HorizontalExtent {
 private struct QuoteBarRuns {
     /// The width of every bar.
     let barWidth: Double
-    /// Bars still open, by their horizontal position.
-    private var open: [LayoutRect] = []
+    /// Bars still open, with the quote each belongs to.
+    private var open: [(rect: LayoutRect, quote: Int)] = []
     /// Bars that ended.
     private var closed: [LayoutRect] = []
 
     /// Extends the open bars at `positions` down to `bottom`, starts new ones at `top`, and closes the bars the
     /// paragraph does not continue.
-    mutating func `continue`(with positions: [Double], top: Double, bottom: Double) {
-        closed += open.filter { bar in !positions.contains(bar.x) }
-        open = positions.map { position in
-            open.first { $0.x == position }.map { LayoutRect(x: $0.x, y: $0.y, width: $0.width, height: bottom - $0.y) }
-                ?? LayoutRect(x: position, y: top, width: barWidth, height: bottom - top)
+    mutating func `continue`(with bars: [(position: Double, quote: Int)], top: Double, bottom: Double) {
+        func continues(_ bar: (rect: LayoutRect, quote: Int), _ next: (position: Double, quote: Int)) -> Bool {
+            bar.rect.x == next.position && bar.quote == next.quote
+        }
+        closed += open.filter { bar in !bars.contains { continues(bar, $0) } }.map(\.rect)
+        open = bars.map { next in
+            let rect = open.first { continues($0, next) }.map { LayoutRect(x: $0.rect.x, y: $0.rect.y, width: $0.rect.width, height: bottom - $0.rect.y) }
+                ?? LayoutRect(x: next.position, y: top, width: barWidth, height: bottom - top)
+            return (rect, next.quote)
         }
     }
 
@@ -179,7 +192,7 @@ private struct QuoteBarRuns {
 
     /// Every bar, closed ones first.
     func finish() -> [LayoutRect] {
-        closed + open
+        closed + open.map(\.rect)
     }
 }
 

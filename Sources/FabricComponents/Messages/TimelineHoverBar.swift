@@ -1,7 +1,7 @@
 package import AppKit
 
 /// The hover bar of a conversation card (DESIGN.md C51, message actions, `message-actions/001`, `006`,
-/// `messages/003`): one 40 pt Liquid Glass bar filled with the card's surface (solid, as Slack's: V2N-21), a rectangle
+/// `messages/003`): one 40 pt bar filled with the card's surface (solid, as Slack's: V2N-21), a rectangle
 /// with Slack's 12 pt corners and a 1 pt edge in its ring's colour (the reference Slack, 2026-12-05), holding
 /// 32 pt cells with 15 pt symbols, floating over the hovered or keyboard-selected message: the recent emoji, a
 /// separator, then cells in reading order, Add Reaction, Reply in Thread and Forward, then Reply (Matrix's
@@ -14,11 +14,11 @@ package import AppKit
 /// row: the pointer over the part above the row's top keeps the bar and its row hovered, as Slack's does. Every cell is also an item of
 /// the message menu and a custom action of the row, so the bar is a shortcut, never the only way.
 ///
-/// The bar is the card's floating-controls view of its glass (DESIGN.md 2.9.2, 5.5): it floats over the rows, outside
-/// the card's document view, and names the `floating-controls` region through its identifier, so its one glass shape
-/// sits in a glass host and never in the card's content.
+/// The bar is the card's floating-controls view (DESIGN.md 2.9.2, 5.5): it floats over the rows, outside the card's
+/// document view, and names the `floating-controls` region through its identifier. It is solid and flat, as Slack's bar
+/// is: no glass, whose rim and sheen Slack's bar has none of.
 package final class TimelineHoverBar: NSView {
-    /// The bar's identifier: the `floating-controls` glass host (`fabric.design.<region>`) and the `hover-bar` part the
+    /// The bar's identifier: the `floating-controls` region (`fabric.design.<region>`) and the `hover-bar` part the
     /// geometry check measures (`fabric.part.<part>`).
     package static let identifier = NSUserInterfaceItemIdentifier("fabric.design.floating-controls fabric.part.hover-bar")
 
@@ -82,9 +82,7 @@ package final class TimelineHoverBar: NSView {
     package var onPointer: (PointerMove, CGPoint) -> Void = { _, _ in }
     /// The bar's tracking area.
     private var tracking: NSTrackingArea?
-    /// The glass bar.
-    private let glass = NSGlassEffectView()
-    /// The cells' container inside the glass.
+    /// The cells' container, which draws the bar's fill and edge.
     private let content: HoverBarContent
     /// Builds the host-specific labels and symbols.
     private let cellContent: (Cell) -> CellContent
@@ -121,12 +119,7 @@ package final class TimelineHoverBar: NSView {
         content = HoverBarContent(edgeInk: edgeInk, surface: surface)
         super.init(frame: .zero)
         identifier = Self.identifier
-        glass.cornerRadius = Self.cornerRadius
-        if #available(macOS 27.0, *) {
-            glass.effectIsInteractive = true
-        }
-        glass.contentView = content
-        addSubview(glass)
+        addSubview(content)
         setAccessibilityElement(true)
         setAccessibilityRole(.toolbar)
         setAccessibilityLabel(title)
@@ -219,8 +212,7 @@ package final class TimelineHoverBar: NSView {
     /// Lays the cells and separators out in the capsule.
     override package func layout() {
         super.layout()
-        glass.frame = bounds
-        content.frame = glass.bounds
+        content.frame = bounds
         let positions = Self.separatorPositions(of: cells)
         var x = Self.inset
         separators = []
@@ -318,31 +310,29 @@ package final class TimelineHoverBar: NSView {
     }
 }
 
-/// The bar's content, on the glass: the cells, the vibrant separators between groups and the bar's 1 pt edge inside
-/// its 12 pt corners (Slack's ring, its low foreground at 13%). The edge is the glass's content, as the cells are, so it
-/// draws over the glass on screen and in a render alike.
+/// The bar's content: its fill, the cells, the separators between groups and the bar's 1 pt edge inside its 12 pt
+/// corners (Slack's ring, its low foreground at 13%).
 final class HoverBarContent: NSView {
     /// The separators' x positions.
     var separators: [CGFloat] = []
 
-    /// The native ink used on the glass edge and separators.
+    /// The ink of the edge and the separators.
     private let edgeInk: NSColor
     /// The card's surface, filling the bar inside its edge so nothing under it shows through (V2N-21).
     private let surface: NSColor
 
-    /// The glass content, its border colour and its fill.
+    /// The content, its border colour and its fill.
     init(edgeInk: NSColor, surface: NSColor) {
         self.edgeInk = edgeInk
         self.surface = surface
         super.init(frame: .zero)
     }
 
-    /// The glass content is built in code.
+    /// The content is built in code.
     required init?(coder: NSCoder) { nil }
 
     /// The fill, the separators and the edge. The bar fills its shape with the card's surface, as Slack's bar is solid:
-    /// over a narrow window it lies on the words of the message above, which showed between its cells through the glass
-    /// alone and left two rows unreadable (V2N-21).
+    /// over a narrow window it lies on the words of the message above, which must not show between its cells (V2N-21).
     override func draw(_ dirtyRect: NSRect) {
         let radius = TimelineHoverBar.cornerRadius
         surface.setFill()

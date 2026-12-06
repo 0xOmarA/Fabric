@@ -15,12 +15,18 @@ struct TextAccumulator {
     private var spans: [Span] = []
     /// Closed paragraphs.
     private var paragraphs: [ParagraphSpec] = []
+    /// How many paragraphs are closed so far.
+    var paragraphCount: Int { paragraphs.count }
     /// Where the open paragraph starts.
     private var paragraphStart = 0
     /// The open paragraph's direction, once a strong character has been appended.
     private var direction: TextDirection?
     /// The separator the next append writes first.
     private var separator: PendingSeparator = .none
+    /// Space above the first paragraph.
+    var leadingSpace = 0.0
+    /// Space below the last paragraph.
+    var trailingSpace = 0.0
 
     /// An empty text.
     init() {}
@@ -74,7 +80,7 @@ struct TextAccumulator {
 
     /// The finished content.
     func finish() -> BuiltContent {
-        BuiltContent(text: text, paragraphs: paragraphs, runs: runs, spans: spans)
+        BuiltContent(text: text, paragraphs: paragraphs, runs: runs, spans: spans, leadingSpace: leadingSpace, trailingSpace: trailingSpace)
     }
 
     /// Writes the pending separator, if any, as the last character of the paragraph it ends.

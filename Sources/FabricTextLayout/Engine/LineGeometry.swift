@@ -124,10 +124,12 @@ struct LinePiece {
 
     /// The piece's rectangle including the chip's vertical padding and border.
     var inlineCodeRect: LayoutRect {
+        /// The code's own extent, which the chip pads as Slack's inline code box does.
+        let code = CoreTextBridge.codeExtent(of: line.line) ?? (line.metrics.ascent, line.metrics.descent)
         /// The distance from the baseline to the top of the chip.
-        let above = line.metrics.ascent + InlineCodeLayout.topPadding + InlineCodeLayout.border
+        let above = code.ascent + InlineCodeLayout.topPadding + InlineCodeLayout.border
         /// The distance from the baseline to the bottom of the chip.
-        let below = line.metrics.descent + InlineCodeLayout.bottomPadding + InlineCodeLayout.border
+        let below = code.descent + InlineCodeLayout.bottomPadding + InlineCodeLayout.border
         return LayoutRect(x: x, y: line.origin.y - above, width: width, height: above + below)
     }
 }

@@ -30,7 +30,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case mentionSelf
     /// searchMatch: 15 semibold; the matched words keep their run's size ([C64]).
     case searchMatch
-    /// inlineCode: 13 regular monospaced ([C41]).
+    /// inlineCode: 12 regular monospaced, Slack's inline code.
     case inlineCode
     /// codeBlock: 12.5 regular monospaced, line height 18 ([C41]).
     case codeBlock
@@ -348,7 +348,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .mentionOther: TextStyle(15, .medium, scaling: .transcript)
         case .mentionSelf: TextStyle(15, .semibold, scaling: .transcript)
         case .searchMatch: TextStyle(15, .semibold, scaling: .transcript)
-        case .inlineCode: TextStyle(13, .regular, design: .monospaced, scaling: .transcript)
+        case .inlineCode: TextStyle(12, .regular, design: .monospaced, scaling: .transcript)
         case .codeBlock: TextStyle(12.5, .regular, design: .monospaced, scaling: .transcript, lineHeight: .exact(18))
         case .systemEvent: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(2), lineHeight: .exact(18))
         case .pinnedLabel: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))

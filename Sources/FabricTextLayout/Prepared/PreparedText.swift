@@ -176,6 +176,8 @@ package enum DecorationKind: Sendable, Hashable {
     case quoteBar
     /// A horizontal rule; each rectangle is the line itself.
     case rule
+    /// A list item's bullet; each rectangle is the shape's box.
+    case listBullet(ListBulletShape)
 }
 
 /// An inline image's source, alt text and kind, everything the view needs to fetch it and name it in a tooltip

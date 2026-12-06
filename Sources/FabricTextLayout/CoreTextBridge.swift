@@ -32,6 +32,48 @@ enum CoreTextBridge {
         return LineMetrics(ascent: Double(ascent), descent: Double(descent), leading: Double(leading), width: Double(width))
     }
 
+    /// The typographic metrics of a line as a CSS line box counts them: emoji among words with `emoji`'s ascent and
+    /// descent, as Slack's inline emoji images sit inside a body line, and runs a fallback face sets not at all.
+    static func metrics(of line: CTLine, emoji: (size: Double, ascent: Double, descent: Double)) -> LineMetrics {
+        let whole = metrics(of: line)
+        var ascent = 0.0
+        var descent = 0.0
+        var leading = 0.0
+        var counted = false
+        for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+            guard let font = font(of: run) else { continue }
+            let name = CTFontCopyPostScriptName(font) as String
+            if name == Typeface.emojiName {
+                if Double(CTFontGetSize(font)) >= emoji.size - 0.01 {
+                    ascent = max(ascent, emoji.ascent)
+                    descent = max(descent, emoji.descent)
+                    counted = true
+                }
+                continue
+            }
+            guard Typeface.isFabricFace(name) else { continue }
+            var runAscent = CGFloat.zero
+            var runDescent = CGFloat.zero
+            var runLeading = CGFloat.zero
+            _ = unsafe CTRunGetTypographicBounds(run, CFRange(location: 0, length: 0), &runAscent, &runDescent, &runLeading)
+            ascent = max(ascent, Double(runAscent))
+            descent = max(descent, Double(runDescent))
+            leading = max(leading, Double(runLeading))
+            counted = true
+        }
+        return counted ? LineMetrics(ascent: ascent, descent: descent, leading: leading, width: whole.width) : whole
+    }
+
+    /// The largest ascent and descent of a line's monospaced runs, which an inline code chip wraps; nil when it has none.
+    static func codeExtent(of line: CTLine) -> (ascent: Double, descent: Double)? {
+        let runs = (CTLineGetGlyphRuns(line) as? [CTRun] ?? []).compactMap(font(of:))
+            .filter { CTFontGetSymbolicTraits($0).contains(.traitMonoSpace) }
+        guard !runs.isEmpty else {
+            return nil
+        }
+        return (runs.map { Double(CTFontGetAscent($0)) }.max() ?? 0, runs.map { Double(CTFontGetDescent($0)) }.max() ?? 0)
+    }
+
     /// The string index, horizontal position and advance of every glyph of a run, read through the buffer
     /// functions `CTRunGetStringIndices`, `CTRunGetPositions` and `CTRunGetAdvances`.
     ///
@@ -81,13 +123,21 @@ enum CoreTextBridge {
     ///
     /// The direction is explicit rather than natural so the bidi algorithm and the alignment the typesetter
     /// applies agree on it (`TextDirection.strongDirection(of:)`).
-    static func paragraphStyle(direction: TextDirection, tabStops: [Double]) -> CTParagraphStyle {
+    static func paragraphStyle(direction: TextDirection, tabStops: [TextTab]) -> CTParagraphStyle {
         var writingDirection: CTWritingDirection =
             switch direction {
             case .leftToRight: .leftToRight
             case .rightToLeft: .rightToLeft
             }
-        var tabs = tabStops.map { CTTextTabCreate(.natural, $0, nil) } as CFArray
+        var tabs = tabStops.map { tab -> CTTextTab in
+            let alignment: CTTextAlignment =
+                switch tab.alignment {
+                case .natural: .natural
+                case .center: .center
+                case .right: .right
+                }
+            return CTTextTabCreate(alignment, tab.position, nil)
+        } as CFArray
         return withUnsafeBytes(of: &writingDirection) { directionBytes in
             withUnsafeBytes(of: &tabs) { tabBytes in
                 guard let directionValue = directionBytes.baseAddress, let tabValue = tabBytes.baseAddress else {

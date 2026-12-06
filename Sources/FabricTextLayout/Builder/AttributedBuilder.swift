@@ -68,6 +68,13 @@ struct DocumentWriter {
             output.closeParagraph(BlockContext.root(metrics).format(.emojiOnly), separatorAttributes: attributes)
         } else {
             blocks(document.blocks, in: .root(metrics), endingWith: trailingMark)
+            let shown = document.blocks.filter { $0 != .paragraph([]) }
+            if let first = shown.first, BlockFlow(first) == .boxed {
+                output.leadingSpace = metrics.blockMargin
+            }
+            if trailingMark == nil, let last = shown.last, BlockFlow(last) == .boxed {
+                output.trailingSpace = metrics.blockMargin
+            }
         }
     }
 
@@ -113,12 +120,21 @@ struct DocumentWriter {
     /// The inherited slant of ordinary text, including headings inside an action.
     private var bodySlant: FontSlant { metrics.sheet.body?.italic == true ? .italic : .upright }
 
-    /// Each explicit empty paragraph reserves one body line in addition to the ordinary block gap.
-    /// The edited mark uses the same positions as the original message.
+    /// Writes blocks spaced as Slack spaces them (`gap(after:empties:before:)`). The edited mark uses the same positions
+    /// as the original message.
     mutating func blocks(_ blocks: [RichBlock], in context: BlockContext, endingWith mark: TrailingTextMark? = nil) {
-        var gap = context.spacing
+        var previous: BlockFlow?
+        var empties = 0
+        func spacing(before flow: BlockFlow) -> Double {
+            previous.map { gap(after: $0, empties: empties, before: flow) } ?? context.spacing
+        }
         for (index, block) in blocks.enumerated() {
-            let placement = context.spaced(gap)
+            if case .paragraph([]) = block {
+                empties += 1
+                continue
+            }
+            let flow = BlockFlow(block)
+            let placement = context.spaced(spacing(before: flow))
             if let mark, index == blocks.count - 1, case .paragraph(let content) = block {
                 textWidth = placement.textWidth(within: width)
                 inlines(content, bodyAttributes)
@@ -126,19 +142,30 @@ struct DocumentWriter {
                 close(placement.format(.text))
                 return
             }
-            if case .paragraph([]) = block {
-                gap += metrics.lineHeight
-            } else {
-                self.block(block, in: placement)
-                gap = metrics.blockSpacing
-            }
+            self.block(block, in: placement)
+            previous = flow
+            empties = 0
         }
         if let mark {
-            let placement = context.spaced(gap)
+            let placement = context.spaced(spacing(before: .text))
             textWidth = placement.textWidth(within: width)
             output.append(mark.text, markAttributes(mark))
             close(placement.format(.text))
         }
+    }
+
+    /// The space between two blocks, as Slack's: a paragraph break between paragraphs and a line for each empty paragraph
+    /// between them; a quote's or a code block's margin, collapsing with the next one; nothing between a list and text.
+    /// Empty paragraphs beside a list, a quote or a code block are paragraph breaks of their own, inside the margins.
+    private func gap(after previous: BlockFlow, empties: Int, before next: BlockFlow) -> Double {
+        if previous == .text, next == .text {
+            return metrics.blockSpacing + Double(empties) * metrics.lineHeight
+        }
+        let margins = [previous, next].map { $0 == .boxed ? metrics.blockMargin : 0 }
+        guard empties > 0 else {
+            return margins.max() ?? 0
+        }
+        return margins.reduce(0, +) + Double(empties) * metrics.blockSpacing
     }
 
     /// Writes one block.
@@ -153,7 +180,7 @@ struct DocumentWriter {
             inlines(content, .plain(font))
             close(context.format(.text))
         case .quote(let inner):
-            blocks(inner, in: context.quoted(metrics))
+            blocks(inner, in: context.quoted(metrics, identity: output.paragraphCount))
         case .codeBlock(_, let code):
             codeParagraph(code.revealForDisplay(), in: context)
         case .maths(let source, let fallback):
@@ -206,7 +233,7 @@ struct DocumentWriter {
     /// Writes a code block, or a maths block whose fallback shows nothing, as one monospace paragraph whose line breaks are hard line breaks, so the
     /// block keeps one background and the typesetter treats it as one unit.
     ///
-    /// The code sits in Slack's box (`rich-content/009`, `messages/046`): Monaco at Slack's 12 pt for a 15 pt body, its
+    /// The code sits in Slack's box (`rich-content/009`, `messages/046`): Roboto Mono at Slack's 12 pt for a 15 pt body, its
     /// text `codeInset` inside the box's edge, which starts at the paragraph's own indent.
     private mutating func codeParagraph(_ code: String, in context: BlockContext) {
         let normalized = code.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
@@ -216,21 +243,33 @@ struct DocumentWriter {
         output.closeParagraph(context.indented(metrics.codeInset).format(.code), separatorAttributes: .plain(font))
     }
 
-    /// Writes a list: each item's first paragraph starts with its marker and a tab, and everything else of the
-    /// item is indented to the text after the marker. Items follow each other at the body's line pitch and a nested list
-    /// follows its item directly, as Slack's compact lists do (A119); other blocks inside an item keep the block spacing.
+    /// Writes a list: each item's first paragraph starts with its marker between two tabs, a bullet centred and a number
+    /// ended on a stop before the text, as Slack's markers stand, and everything else of the item is indented to the text.
+    /// Items follow each other at the body's line pitch and a nested list follows its item directly, as Slack's compact
+    /// lists do (A119); other blocks inside an item keep the block spacing.
     private mutating func list(_ style: ListStyle, items: [[RichBlock]], in context: BlockContext) {
         let nested = context.listed(metrics)
         for (offset, item) in items.enumerated() {
             textWidth = nested.textWidth(within: width)
             let itemContext = offset == 0 ? context : context.spaced(0)
-            let marker: String =
-                switch style {
-                case .bulleted: metrics.bullet(depth: nested.listDepth)
-                case .numbered(let start): "\(start.number(at: offset))."
-                }
-            output.append(marker + "\t", bodyAttributes)
-            let format = itemContext.listItemFormat(contentIndent: nested.indent)
+            let format: ParagraphFormat
+            switch style {
+            case .bulleted:
+                let shape = metrics.bullet(depth: nested.listDepth)
+                output.append("\t", bodyAttributes)
+                let start = output.markStart()
+                output.append(Self.objectReplacement, bodyAttributes.reserving(LayoutSize(width: metrics.bulletSize(shape), height: 0)))
+                output.addSpan(.listBullet(shape), from: start)
+                output.append("\t", bodyAttributes)
+                format = itemContext.listItemFormat(
+                    contentIndent: nested.indent, marker: ListMarkerTab(alignment: .center, distance: metrics.bulletCentre))
+            case .numbered(let start):
+                output.append("\t" + metrics.number(start.number(at: offset), depth: nested.listDepth) + "\t", bodyAttributes)
+                // The line starts a step before the item, so a wide number can end on its stop as Slack's hang into the gutter.
+                format = itemContext.listItemFormat(
+                    contentIndent: nested.indent, marker: ListMarkerTab(alignment: .right, distance: metrics.numberEnd),
+                    leadingIndent: context.indent - metrics.listStep)
+            }
             switch item.first {
             case .paragraph(let content):
                 inlines(content, bodyAttributes)
@@ -320,6 +359,25 @@ struct DocumentWriter {
         }
         return parts.filter { !$0.isEmpty }.enumerated().flatMap { offset, part in
             offset == 0 ? part : [.text(" ")] + part
+        }
+    }
+}
+
+/// How a block meets its neighbours in Slack's spacing.
+enum BlockFlow: Equatable {
+    /// A paragraph, heading, table or `details` block.
+    case text
+    /// A list.
+    case list
+    /// A quote, code block, formula or rule, which keeps a margin.
+    case boxed
+
+    /// The flow of `block`.
+    init(_ block: RichBlock) {
+        switch block {
+        case .paragraph, .heading, .table, .details: self = .text
+        case .list: self = .list
+        case .quote, .codeBlock, .maths, .rule: self = .boxed
         }
     }
 }

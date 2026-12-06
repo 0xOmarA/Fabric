@@ -35,9 +35,9 @@ class JudgeLines(unittest.TestCase):
         self.assertEqual(c.judge_lines(found, NUMBERED), ["“after” reads prefix '3.', not None"])
 
     def test_a_code_font_kept_after_the_block_fails(self) -> None:
-        expected = [("x = 3", {"font": "Monaco"}), ("after", {"nofont": "Monaco"})]
-        self.assertEqual(c.judge_lines([{"text": "x = 3", "fonts": ["Monaco"]}, {"text": "after", "fonts": ["SFNS"]}], expected), [])
-        problems = c.judge_lines([{"text": "x = 3", "fonts": ["Monaco"]}, {"text": "after", "fonts": ["Monaco"]}], expected)
+        expected = [("x = 3", {"font": "RobotoMono"}), ("after", {"nofont": "RobotoMono"})]
+        self.assertEqual(c.judge_lines([{"text": "x = 3", "fonts": ["RobotoMono"]}, {"text": "after", "fonts": ["SFNS"]}], expected), [])
+        problems = c.judge_lines([{"text": "x = 3", "fonts": ["RobotoMono"]}, {"text": "after", "fonts": ["RobotoMono"]}], expected)
         self.assertEqual(len(problems), 1)
         self.assertIn("out of the block", problems[0])
 

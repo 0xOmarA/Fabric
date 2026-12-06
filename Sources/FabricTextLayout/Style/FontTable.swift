@@ -8,8 +8,8 @@ internal import Synchronization
 /// Creating a font by name asks Core Text to find the face (`CTFontCreateWithName`), work the font server may answer,
 /// and the main thread of a test process was seen inside font creation for four minutes (2026-11-13) when every view
 /// made its font by name on every call. Here each Lato face is made once from its bundled file and every size of it is a
-/// copy of that font; only the two system faces Fabric uses besides it (Monaco and Apple Color Emoji) are found by
-/// name, once each per process, and their sizes copied likewise. A font is made inside the table's lock, so no two
+/// copy of that font, as is Roboto Mono; only the system faces Fabric uses besides them (Apple Color Emoji, and Monaco
+/// when Roboto Mono is missing) are found by name, once each per process, and their sizes copied likewise. A font is made inside the table's lock, so no two
 /// threads ever make one at once and none is made twice; a thread that asks meanwhile waits for that one creation.
 ///
 /// Apple documents Core Text's fonts as safe to use from several threads at once, but Swift does not mark `CTFont`
@@ -69,13 +69,15 @@ enum FontTableKey: Hashable, Sendable {
     case lato(LatoFace, size: CGFloat)
     /// Lato of a weight with tabular digits at a size.
     case tabularDigits(LatoWeight, size: CGFloat)
-    /// Monaco at a size.
+    /// The code face at a size.
     case monospaced(size: CGFloat)
+    /// Roboto Mono made from its file, which its sizes copy.
+    case monospacedFile
     /// Apple Color Emoji at a size.
     case emoji(size: CGFloat)
     /// A Lato face made from its file, which its sizes copy.
     case latoFile(LatoFace)
-    /// A system face found by name (Monaco, the emoji face), which its sizes copy.
+    /// A system face found by name (the emoji face, Monaco), which its sizes copy.
     case systemBase(name: String)
     /// The system font standing in for a Lato weight and slant that is not registered, at a size.
     case fallback(LatoWeight, LatoSlant, size: CGFloat)
@@ -83,7 +85,7 @@ enum FontTableKey: Hashable, Sendable {
     /// Whether the key names a face's base, the font its sizes copy, rather than a font something draws with.
     var isBase: Bool {
         switch self {
-        case .latoFile, .systemBase: true
+        case .latoFile, .systemBase, .monospacedFile: true
         case .lato, .tabularDigits, .monospaced, .emoji, .fallback: false
         }
     }

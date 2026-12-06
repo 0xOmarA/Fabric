@@ -40,6 +40,13 @@ nonisolated package enum EmojiTable {
     package static func entry(named shortName: String) -> EmojiEntry? {
         entries.first { $0.shortNames.contains(shortName) }
     }
+
+    /// The entry drawn as `emoji`, in any tone, with or without its variation selector.
+    package static func entry(for emoji: String) -> EmojiEntry? {
+        func bare(_ text: String) -> [Unicode.Scalar] { text.unicodeScalars.filter { $0 != "\u{FE0F}" } }
+        let wanted = bare(emoji)
+        return entries.first { entry in ([entry.emoji] + entry.tones).contains { bare($0) == wanted } }
+    }
 }
 
 /// One emoji of the table.

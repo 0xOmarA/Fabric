@@ -583,12 +583,16 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         let ink = FabricColor.color(textRole).cgColor
         let ownPills = TextDecorationStyle.ownPillRects(in: prepared, ownMention: ownMention)
         let ownInk = FabricColor.color(.mentionSelfText).cgColor
+        let roomPills = TextDecorationStyle.roomPillRects(in: prepared)
         func colour(of segment: LineInkSegment, in line: PreparedLine) -> CGColor {
             switch segment.role {
             case .link: return FabricColor.color(.link).cgColor
             case .mention:
-                return TextDecorationStyle.ink(of: segment, in: line, ownPills: ownPills) == .ownMention
-                    ? ownInk : FabricColor.color(.mentionOtherText).cgColor
+                if TextDecorationStyle.ink(of: segment, in: line, ownPills: ownPills) == .ownMention {
+                    return ownInk
+                }
+                return TextDecorationStyle.ink(of: segment, in: line, ownPills: roomPills) == .ownMention
+                    ? FabricColor.color(.link).cgColor : FabricColor.color(.mentionOtherText).cgColor
             case .roomMention: return FabricColor.color(.bodyText).cgColor
             case .inlineCode: return FabricColor.color(.inlineCodeText).cgColor
             case .searchMatch: return FabricColor.color(.searchMatchText).cgColor
@@ -613,12 +617,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         for decoration in prepared.decorations where !TextDecorationStyle.isBehindText(decoration.kind) {
             draw(decoration, in: context)
         }
-        // The hovered link's underline, in the link's ink (C41).
-        let underlines = underlineFrames
-        if !underlines.isEmpty {
-            let fill = FabricColor.color(.link)
-            underlines.forEach { MessageBodyInk.Decoration.plain.draw(in: $0, fill: fill) }
-        }
+        // Links are drawn underlined, as Slack's are, so the hovered one needs no underline of its own.
     }
 
     /// Draws one decoration in its system colour, skipping revealed spoilers; an inline image that has arrived is
@@ -643,6 +642,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             case .highlight, .inlineImage: .inlinePlate
             case .quoteBar: .quote
             case .strikethrough, .rule: .plain
+            case .listBullet(.disc): .disc
+            case .listBullet(.circle): .ring(width: CGFloat(InlineCodeLayout.bulletStroke))
+            case .listBullet(.square): .plain
             }
         for rect in decoration.rects {
             plate.draw(in: rect.cgRect, fill: fill)
@@ -1026,7 +1028,7 @@ package enum TextDecorationStyle {
     /// Whether a decoration sits behind the lines (backgrounds) rather than over them.
     package static func isBehindText(_ kind: DecorationKind) -> Bool {
         switch kind {
-        case .pill, .inlineCode, .highlight, .codeBlock, .quoteBar, .rule, .inlineImage: true
+        case .pill, .inlineCode, .highlight, .codeBlock, .quoteBar, .rule, .inlineImage, .listBullet: true
         case .spoiler, .strikethrough: false
         }
     }
@@ -1037,8 +1039,11 @@ package enum TextDecorationStyle {
     /// bar, rules the hairline.
     package static func color(of kind: DecorationKind, ownMention: MentionTarget? = nil) -> NSColor {
         switch kind {
-        case .pill(let target): FabricColor.color(target == ownMention || target == .roomNotification ? .mentionSelfFill : .mentionOtherFill)
-        case .spoiler: FabricColor.color(.quoteBar)
+        case .pill(let target) where target == ownMention || target == .roomNotification: FabricColor.color(.mentionSelfFill)
+        // A room's pill is Slack's channel link: its highlight fill.
+        case .pill(.room): FabricColor.color(.activityPillFill)
+        case .pill: FabricColor.color(.mentionOtherFill)
+        case .spoiler: FabricColor.color(.spoilerMask)
         case .inlineCode: FabricColor.color(.inlineCodeFill)
         case .codeBlock: FabricColor.color(.codeBlockFill)
         case .highlight(let color):
@@ -1047,7 +1052,13 @@ package enum TextDecorationStyle {
         case .inlineImage: LegacyStyle.color(.tertiaryLabel)
         case .quoteBar: FabricColor.color(.quoteBar)
         case .rule: FabricColor.color(.hairline)
+        case .listBullet: FabricColor.color(.bodyText)
         }
+    }
+
+    /// The rectangles of the pills naming a room, whose words draw in the link ink as Slack's channel links do.
+    package static func roomPillRects(in prepared: PreparedText) -> [CGRect] {
+        prepared.decorations.filter { if case .pill(.room) = $0.kind { true } else { false } }.flatMap(\.rects).map(\.cgRect)
     }
 
     /// The rectangles of the pills naming `ownMention` (the account's user on another person's message), in the text's
