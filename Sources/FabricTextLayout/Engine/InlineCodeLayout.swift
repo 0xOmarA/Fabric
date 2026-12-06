@@ -22,6 +22,11 @@ package enum InlineCodeLayout {
     /// The width a chip adds on each side of its text: the space between the chip's code and the text beside it is this
     /// and nothing more, in the transcript and in the message box alike.
     package static var advance: Double { horizontalPadding + border }
+
+    /// The space a mention pill keeps on each side of its words, as Slack's pill pads them.
+    package static let pillAdvance = 2.0
+    /// The space a mention pill adds above and below the glyphs' box, as Slack's pill pads them.
+    package static let pillVerticalPadding = 1.0
 }
 
 /// The code block's measures beside body text and where code's glyphs stand, the one definition the transcript's
@@ -77,42 +82,39 @@ struct InlineCodeTypesetting {
     let typesetter: CTTypesetter
     /// The text used by the typesetter.
     private let text: NSAttributedString
+    /// The original characters, which every source offset indexes.
+    private let source: NSString
     /// The layout index at each source boundary, after closing spacers and before opening ones.
     private let layoutOffsets: [Int]
     /// The source positions and owners of the layout-only characters.
     private let offsets: LineTextOffsets
-    /// Boundaries at which a line break splits a code span.
-    private let interiors: Set<Int>
-    /// A blank Core Text run with the chip's horizontal advance.
-    private let spacer: NSAttributedString
+    /// Boundaries at which a line break splits a chip, with the chip's edge advance.
+    private let interiors: [Int: Double]
 
     /// A padded copy of `original`, or nil when it has no inline code.
     init?(_ original: NSAttributedString, spans: [Span], boundaries: GraphemeBoundaries) {
-        /// The code spans in source order, with nested spans encountered after their enclosing span.
-        let ranges = spans.compactMap { span -> Range<Int>? in
-            if case .inlineCode = span.kind { return boundaries.snap(span.range).utf16Range }
-            return nil
-        }.sorted { ($0.lowerBound, -$0.upperBound) < ($1.lowerBound, -$1.upperBound) }
-        guard !ranges.isEmpty else { return nil }
+        /// The code spans and pills in source order, with nested spans encountered after their enclosing span.
+        let chips = spans.compactMap { span -> (range: Range<Int>, advance: Double)? in
+            switch span.kind {
+            case .inlineCode: (boundaries.snap(span.range).utf16Range, InlineCodeLayout.advance)
+            case .mention: (boundaries.snap(span.range).utf16Range, InlineCodeLayout.pillAdvance)
+            default: nil
+            }
+        }.sorted { ($0.range.lowerBound, -$0.range.upperBound) < ($1.range.lowerBound, -$1.range.upperBound) }
+        guard !chips.isEmpty else { return nil }
 
         /// The original characters, for finding explicit line breaks inside a code span.
         let characters = original.string as NSString
-        /// The object character's width comes from its delegate, like an inline image.
-        let blank = NSMutableAttributedString(string: "\u{FFFC}")
-        // CTLineDraw visits blank runs too. Leave the drawing context's fill intact for the following glyphs.
-        blank.addAttribute(NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String), value: true, range: NSRange(location: 0, length: 1))
-        if let delegate = CoreTextBridge.runDelegate(width: InlineCodeLayout.advance, ascent: 0, descent: 0) {
-            CFAttributedStringSetAttribute(blank as CFMutableAttributedString, CFRange(location: 0, length: 1), kCTRunDelegateAttributeName, delegate)
-        }
-        spacer = blank
+        source = characters
 
         /// The growing typesetting string and its offset maps.
         var builder = PaddedTextBuilder()
         /// The end of the last code span written.
         var cursor = 0
-        /// The code boundaries that need continuation padding.
-        var continuations: Set<Int> = []
-        for range in ranges where range.upperBound > cursor {
+        /// The chip boundaries that need continuation padding.
+        var continuations: [Int: Double] = [:]
+        for (range, advance) in chips where range.upperBound > cursor {
+            let blank = Self.spacer(advance)
             /// The start of a chip fragment after any preceding fragment or hard break.
             var start = max(cursor, range.lowerBound)
             while start < range.upperBound {
@@ -126,7 +128,7 @@ struct InlineCodeTypesetting {
                     builder.append(original, range: start..<end)
                     builder.pad(blank, at: end, owner: end - 1, styleFrom: original, index: end - 1)
                     builder.layout[end] = builder.text.length
-                    continuations.formUnion((start + 1)..<end)
+                    for boundary in (start + 1)..<end { continuations[boundary] = advance }
                     cursor = end
                 }
                 start = newline.location == NSNotFound ? range.upperBound : boundaries.ceil(newline.location + newline.length).utf16Offset
@@ -138,6 +140,17 @@ struct InlineCodeTypesetting {
         layoutOffsets = builder.layout
         interiors = continuations
         typesetter = CTTypesetterCreateWithAttributedString(builder.text as CFAttributedString)
+    }
+
+    /// A blank Core Text run `advance` wide; the object character's width comes from its delegate, like an inline image.
+    private static func spacer(_ advance: Double) -> NSAttributedString {
+        let blank = NSMutableAttributedString(string: "\u{FFFC}")
+        // CTLineDraw visits blank runs too. Leave the drawing context's fill intact for the following glyphs.
+        blank.addAttribute(NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String), value: true, range: NSRange(location: 0, length: 1))
+        if let delegate = CoreTextBridge.runDelegate(width: advance, ascent: 0, descent: 0) {
+            CFAttributedStringSetAttribute(blank as CFMutableAttributedString, CFRange(location: 0, length: 1), kCTRunDelegateAttributeName, delegate)
+        }
+        return blank
     }
 
     /// Shapes the next source line. A space inside the chip can no longer hang past the wrap width once the closing
@@ -166,7 +179,7 @@ struct InlineCodeTypesetting {
         /// The layout index where this line starts.
         let first = layoutOffsets[start]
         /// The width after allowing for a chip continued from the preceding line.
-        let available = width - (interiors.contains(start) ? InlineCodeLayout.advance : 0)
+        let available = width - (interiors[start] ?? 0)
         /// The source end Core Text suggests for this width.
         func suggest(_ width: Double) -> (end: Int, includesClosingSpacer: Bool) {
             /// The number of layout units that fit.
@@ -176,11 +189,16 @@ struct InlineCodeTypesetting {
             return (end, layoutOffsets[end] <= first + count || offsets.spacers[layoutOffsets[end] - 1] == nil)
         }
         /// The first break, before allowing for a chip that continues onto the next line.
-        let suggestion = suggest(available)
-        if interiors.contains(suggestion.end) || !suggestion.includesClosingSpacer {
-            return suggest(available - InlineCodeLayout.advance).end
+        var suggestion = suggest(available)
+        if let advance = interiors[suggestion.end] {
+            suggestion = suggest(available - advance)
+        } else if !suggestion.includesClosingSpacer {
+            suggestion = suggest(available - InlineCodeLayout.advance)
         }
-        return suggestion.end
+        return SlashBreaks.end(suggestion.end, start: start, limit: limit, in: source, boundaries: boundaries) {
+            let count = CTTypesetterSuggestClusterBreakWithOffset(typesetter, first, max(available, 1), indent)
+            return offsets.source[first + count] - start
+        }
     }
 
     /// Creates a line with spacers at any chip edges created by wrapping.
@@ -188,21 +206,21 @@ struct InlineCodeTypesetting {
         /// The range including any spacers at the original chip edges.
         let laidOut = layoutOffsets[range.lowerBound]..<layoutOffsets[range.upperBound]
         /// Whether the first chip continues from the preceding line.
-        let opens = interiors.contains(range.lowerBound)
+        let opens = interiors[range.lowerBound]
         /// Whether the last chip continues onto the next line.
-        let closes = interiors.contains(range.upperBound)
-        guard opens || closes else {
+        let closes = interiors[range.upperBound]
+        guard opens != nil || closes != nil else {
             return (CTTypesetterCreateLineWithOffset(typesetter, CFRange(laidOut), indent), offsets)
         }
 
         /// The text and source offsets for this line with its continuation spacers.
         var builder = PaddedTextBuilder()
-        if opens {
-            builder.pad(spacer, at: range.lowerBound, owner: range.lowerBound, styleFrom: text, index: laidOut.lowerBound)
+        if let opens {
+            builder.pad(Self.spacer(opens), at: range.lowerBound, owner: range.lowerBound, styleFrom: text, index: laidOut.lowerBound)
         }
         builder.append(text, range: laidOut, using: offsets)
-        if closes {
-            builder.pad(spacer, at: range.upperBound, owner: range.upperBound - 1, styleFrom: text, index: laidOut.upperBound - 1)
+        if let closes {
+            builder.pad(Self.spacer(closes), at: range.upperBound, owner: range.upperBound - 1, styleFrom: text, index: laidOut.upperBound - 1)
         }
         // Every character from the original slice already carries its paragraph direction and tab stops.
         /// The line's typesetter, made after inserting its continuation spacers.

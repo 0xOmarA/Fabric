@@ -28,15 +28,15 @@ enum Typesetter {
             case .rule:
                 stack.reserve(metrics.ruleHeight)
             case .text, .listItem, .tableRow:
-                lines(of: paragraph, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.lineHeight, into: &stack)
+                lines(of: paragraph, attributed: attributed, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.lineHeight, into: &stack)
             case .emojiOnly:
-                lines(of: paragraph, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.largeEmojiLineHeight, into: &stack)
+                lines(of: paragraph, attributed: attributed, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.largeEmojiLineHeight, into: &stack)
             case .code:
                 // Slack's code box: the paragraph's indent holds the leading padding, the wrap width leaves the trailing
                 // one with the copy button's room, and the paragraph's own height the top and bottom.
                 stack.reserve(metrics.codePadding)
                 lines(
-                    of: paragraph, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.codeLineHeight,
+                    of: paragraph, attributed: attributed, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.codeLineHeight,
                     trailingInset: metrics.codeTrailingInset, into: &stack)
                 stack.reserve(metrics.codePadding)
             }
@@ -49,7 +49,7 @@ enum Typesetter {
     /// Typesets one paragraph's lines onto `stack`, each at least `lineHeight` tall, wrapping `trailingInset` before the
     /// column's trailing edge.
     private static func lines(
-        of paragraph: ParagraphSpec, typesetter: CTTypesetter, code: InlineCodeTypesetting?, boundaries: GraphemeBoundaries, width: Double, lineHeight: Double,
+        of paragraph: ParagraphSpec, attributed: NSAttributedString, typesetter: CTTypesetter, code: InlineCodeTypesetting?, boundaries: GraphemeBoundaries, width: Double, lineHeight: Double,
         trailingInset: Double = 0, into stack: inout LineStack
     ) {
         let indents = paragraph.format.indents(within: width)
@@ -70,7 +70,10 @@ enum Typesetter {
             } else {
                 /// Core Text's suggested length before snapping to a grapheme boundary.
                 let suggested = CTTypesetterSuggestLineBreakWithOffset(typesetter, start, max(available - trailingInset, 1), indent)
-                lineEnd = boundaries.lineEnd(start: start, suggestedCount: suggested, limit: end)
+                let proposed = boundaries.lineEnd(start: start, suggestedCount: suggested, limit: end)
+                lineEnd = SlashBreaks.end(proposed, start: start, limit: end, in: attributed.string as NSString, boundaries: boundaries) {
+                    CTTypesetterSuggestClusterBreakWithOffset(typesetter, start, max(available - trailingInset, 1), indent)
+                }
                 shaped = (CTTypesetterCreateLineWithOffset(typesetter, CFRange(start..<lineEnd), indent), nil)
             }
             let x: Double =
@@ -183,5 +186,26 @@ private struct LineStack {
     func finish() -> TypesetText {
         let bottom = max(y, lines.last?.bottom ?? 0)
         return TypesetText(lines: lines, frames: frames, height: max((bottom * 2 - 1e-6).rounded(.up) / 2, bottom))
+    }
+}
+
+/// Slack's browser never wraps right after a slash inside a word, such as a URL path; a word wider than the line breaks at the edge.
+enum SlashBreaks {
+    /// `proposed`, or else the break after the line's last space, else the cluster break `edge` counts from `start`.
+    static func end(_ proposed: Int, start: Int, limit: Int, in string: NSString, boundaries: GraphemeBoundaries, edge: () -> Int) -> Int {
+        guard proposed < limit, proposed > start, string.character(at: proposed - 1) == 0x2F, !isSpace(string.character(at: proposed)) else {
+            return proposed
+        }
+        var index = proposed - 1
+        while index > start {
+            if isSpace(string.character(at: index - 1)) { return index }
+            index -= 1
+        }
+        return boundaries.lineEnd(start: start, suggestedCount: edge(), limit: limit)
+    }
+
+    /// Whether `unit` is a space or a line break, where a browser may wrap.
+    private static func isSpace(_ unit: unichar) -> Bool {
+        unit == 0x20 || unit == 0x09 || unit == 0x0A || unit == 0x2028 || unit == 0x2029 || unit == 0x3000
     }
 }

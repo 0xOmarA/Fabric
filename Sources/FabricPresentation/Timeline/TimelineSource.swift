@@ -172,6 +172,8 @@ nonisolated package struct SourceEvent: Sendable {
     package var senderAvatar: MxcUri? = nil
     /// What the sender line shows dimmed beside the sender's name (`PersonAsides.inConversation`).
     package var senderAside: PersonAside? = nil
+    /// When the edit that replaces the content was sent, display only; nil when unedited.
+    package var editedAt: ServerInstant? = nil
     /// The first reactors other than the account of each reaction group, by its grouping key, named as the row's sender
     /// is (DESIGN.md C49); a group of a row read without them has no entry.
     package var reactors: [String: [SenderLabel]] = [:]
@@ -1022,10 +1024,11 @@ nonisolated struct SourceEventReader {
         if case .summary = thread {
             repliers = try ThreadRepliersRead.repliers(of: nid.value, in: room, names: &names, snapshot: snapshot)
         }
+        let edited = relational ? try edit(of: columns.id, in: snapshot) : (source: EditSource.unedited, at: nil)
         var event = SourceEvent(
             id: columns.id, sender: columns.sender, senderName: senderName, type: columns.type, timestamp: columns.timestamp,
             decode: columns.decode, redaction: columns.redaction, raw: columns.raw, decryption: decryption.source,
-            edit: relational ? try edit(of: columns.id, in: snapshot) : .unedited,
+            edit: edited.source,
             reactions: rowRelations || (relational && depth.readsReactions) ? try RelationsRead.reactions(on: columns.id, in: snapshot) : [],
             thread: thread,
             assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply,
@@ -1035,6 +1038,7 @@ nonisolated struct SourceEventReader {
             keywords: highlight == .highlighted ? depth.keywords : .none,
             senderAvatar: try names.avatar(of: columns.sender, in: room, snapshot: snapshot))
         event.senderAside = try names.aside(of: columns.sender, in: room, own: own.user, snapshot: snapshot)
+        event.editedAt = edited.at
         if depth.isRow, columns.sender == own.user {
             event.sentAs = try SentTransactions.transaction(of: nid, in: snapshot)
         }
@@ -1246,24 +1250,24 @@ nonisolated struct SourceEventReader {
         }
     }
 
-    /// The confirmed edit of an event with the content it carries and, for an encrypted edit, its authenticity.
-    private func edit(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> EditSource {
+    /// The confirmed edit of an event with its content, its authenticity when encrypted, and when it was sent.
+    private func edit(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> (source: EditSource, at: ServerInstant?) {
         guard case .computed(let effective) = try RelationsRead.effectiveContent(of: event, in: snapshot),
             case .edited(let editing) = effective.edit, case .interned(let reference) = try snapshot.lookup(editing),
             let envelope = try snapshot.query(ReferencedEventQuery.byNid, reference.nid.value).first
         else {
-            return .unedited
+            return (.unedited, nil)
         }
         guard envelope.envelope.type.rawValue == "m.room.encrypted" else {
-            return .edited(.clear(EditEnvelope(raw: envelope.envelope.raw)))
+            return (.edited(.clear(EditEnvelope(raw: envelope.envelope.raw))), envelope.timestamp)
         }
         guard case .decrypted(let decrypted) = try DecryptedPayloadReader().read(reference.nid, in: snapshot),
             let contents = try? decrypted.payload.contents()
         else {
-            return .edited(.notDecrypted)
+            return (.edited(.notDecrypted), envelope.timestamp)
         }
         let authenticity = try TrustReader(device: own).authenticity(of: decrypted, sentBy: envelope.sender, in: snapshot)
-        return .edited(.decrypted(contents, authenticity))
+        return (.edited(.decrypted(contents, authenticity)), envelope.timestamp)
     }
 }
 

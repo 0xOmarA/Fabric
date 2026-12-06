@@ -425,6 +425,10 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     package var day: DayStamp? = nil
     /// Whether an edit replaced the content.
     package let edit: EditMark
+    /// When the replacing edit was sent, which the "(edited)" tooltip names; nil when unedited.
+    package var editedAt: ServerInstant? = nil
+    /// The local day of `editedAt`.
+    package var editedDay: DayStamp? = nil
     /// Reaction groups in first-seen order.
     package var reactions: [ReactionItem]
     /// The thread the event roots.

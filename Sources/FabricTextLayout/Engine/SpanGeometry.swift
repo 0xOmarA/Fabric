@@ -50,7 +50,8 @@ enum SpanGeometry {
                 }
             return target.map { target in
                 let range = boundaries.snap(span.range)
-                return InteractiveRegion(target: target, range: range, rects: glyphs.rects(covering: range, includingPadding: true))
+                let rects = if case .mention = span.kind { pillBoxes(covering: range, glyphs: glyphs) } else { glyphs.rects(covering: range, includingPadding: true) }
+                return InteractiveRegion(target: target, range: range, rects: rects)
             }
         }
     }
@@ -65,7 +66,7 @@ enum SpanGeometry {
             let boxes = { glyphs.rects(covering: range) }
             return switch span.kind {
             case .link, .disclosure, .maths, .mentionWords: nil
-            case .mention(let target, _): TextDecoration(kind: .pill(target), rects: boxes())
+            case .mention(let target, _): TextDecoration(kind: .pill(target), rects: pillBoxes(covering: range, glyphs: glyphs))
             case .spoiler(let id): TextDecoration(kind: .spoiler(id), rects: glyphs.rects(covering: range, includingPadding: true))
             case .inlineCode: TextDecoration(kind: .inlineCode, rects: codeBoxes(covering: range, glyphs: glyphs, width: width))
             case .highlight(let color): TextDecoration(kind: .highlight(color), rects: boxes())
@@ -91,6 +92,14 @@ enum SpanGeometry {
                             x: piece.x + piece.width / 2 - side / 2, y: piece.line.origin.y - metrics.bulletRise - side / 2, width: side, height: side)
                     })
             }
+        }
+    }
+
+    /// Each pill's fragment with its reserved edges, padded above and below the glyphs' line box.
+    private static func pillBoxes(covering range: TextRange, glyphs: GlyphMap) -> [LayoutRect] {
+        let padding = InlineCodeLayout.pillVerticalPadding
+        return glyphs.pieces(covering: range, includingPadding: true).map { piece in
+            LayoutRect(x: piece.x, y: piece.line.glyphTop - padding, width: piece.width, height: piece.line.metrics.height + 2 * padding)
         }
     }
 

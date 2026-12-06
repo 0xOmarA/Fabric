@@ -408,6 +408,8 @@ nonisolated struct EventClassifier {
             reactions: event.reactions.map { Self.reaction($0, reactors: event.reactors[$0.groupKey]) }, thread: thread, authenticity: Self.authenticity(of: event),
             pendingRedaction: event.pendingRedaction, rooting: event.rooting)
         header.day = try? formatter.dayStamp(of: event.timestamp)
+        header.editedAt = event.editedAt
+        header.editedDay = event.editedAt.flatMap { try? formatter.dayStamp(of: $0) }
         header.senderAvatar = event.senderAvatar
         header.senderAside = event.senderAside
         header.pinned = event.pinned

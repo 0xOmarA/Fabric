@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 internal import Synchronization
 
 /// Fields gathered inside a drawing-appearance block.
@@ -43,7 +43,7 @@ extension NSString {
 
 /// The strings drawn while an inventory is being taken, as JSON lines; safe to reach from any thread, since AppKit may
 /// draw strings off the main thread for things other than the window being read.
-nonisolated enum SuiteTextRecording {
+package nonisolated enum SuiteTextRecording {
     private struct State {
         var lines: [String]?
         var depth = 0
@@ -82,6 +82,26 @@ nonisolated enum SuiteTextRecording {
                 if current.lines != nil, current.depth > 0 { current.depth -= 1 }
             }
         }
+    }
+
+    /// Whether an inventory is being taken now, so a view drawing with Core Text can list its runs.
+    package static var isTaking: Bool {
+        state.withLock { $0.lines != nil }
+    }
+
+    /// Records one run a view draws with Core Text: `rect` in the drawing view's coordinates, `colour` its ink.
+    @MainActor
+    package static func record(text: String, in rect: CGRect, fontName: String, fontSize: Double, colour: CGColor) {
+        guard let frame = SuiteInventory.windowFrame(of: rect) else { return }
+        let run: [String: Any] = ["text": text, "font": fontName, "fontSize": fontSize,
+                                  "colour": SuiteDrawnState.colour(colour) as Any]
+        let entry: [String: Any] = ["kind": "text", "call": "CTLineDraw", "text": text, "frame": frame.map(rounded),
+                                    "size": [rounded(Double(rect.width)), rounded(Double(rect.height))], "runs": [run]]
+        guard JSONSerialization.isValidJSONObject(entry), let data = try? JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys]) else {
+            return
+        }
+        let line = String(decoding: data, as: UTF8.self)
+        state.withLock { $0.lines?.append(line) }
     }
 
     private static func line(for text: NSAttributedString, in rect: CGRect, call: String) -> String? {

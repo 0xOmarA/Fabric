@@ -38,6 +38,8 @@ package final class TimelineRowView: TranscriptRowChrome {
     private let timeTip = MessageOverlayTarget(role: .timestamp(afterAnswering: TimelineMessageElement.afterAnswering), tracking: RowClickTarget())
     /// The time's underline while the pointer is on it.
     private let timeUnderline = TimeUnderlineView()
+    /// The place of "(edited)", which names the edit's time in its tooltip.
+    private let editedTip = PassThroughView.tooltip(frame: .zero)
     /// Download and More over a picture while the pointer is on it.
     private let mediaButtons = MediaHoverButtons()
     /// The view over the message's time (its tooltip, and its link where the handler makes times links), for tests that
@@ -175,7 +177,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         for view in [
             lines, avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
             replyQuote, pills, repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
-            timeUnderline, mediaButtons,
+            timeUnderline, mediaButtons, editedTip,
         ] as [NSView] {
             addSubview(view)
         }
@@ -342,6 +344,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         [
             avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
             repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip, timeUnderline, mediaButtons,
+            editedTip,
         ] + previewCards + pollButtons + pollFaceViews + pollFaceTargets
     }
 
@@ -440,6 +443,11 @@ package final class TimelineRowView: TranscriptRowChrome {
             return nil
         }
         return (timeTip.frame, text)
+    }
+
+    /// The place of "(edited)" while the row draws it (tests point at it).
+    package var editedTipFrame: NSRect? {
+        editedTip.isHidden ? nil : editedTip.frame
     }
 
     /// The target over a file's card or a picture's name line while it shows (tests click it).
@@ -963,6 +971,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             timeUnderline.isHidden = true
             timeUnderline.showUnderline(false)
         }
+        placeEditedTip()
         if let opens = drawing.opens, openTarget.onActivate != nil {
             openTarget.frame = opens
             openTarget.isHidden = false
@@ -2176,9 +2185,37 @@ private enum DrawnPicture: Equatable {
 extension TimelineRowView: DrawnTooltips {
     /// The time's target and tooltip while `point` (window coordinates) is on the time.
     package func drawnTooltip(at point: CGPoint) -> (NSView, SlackTooltip)? {
-        guard !timeTip.isHidden, let tip = timeTip.slackTooltip, timeTip.frame.contains(convert(point, from: nil)) else {
+        let local = convert(point, from: nil)
+        if !editedTip.isHidden, let tip = editedTooltip, editedTip.frame.contains(local) {
+            return (editedTip, tip)
+        }
+        guard !timeTip.isHidden, let tip = timeTip.slackTooltip, timeTip.frame.contains(local) else {
             return nil
         }
         return (timeTip, tip)
+    }
+
+    /// Slack's tooltip over "(edited)": the edit's day and time to the minute, after the time tooltip's wait.
+    private var editedTooltip: SlackTooltip? {
+        guard let configuration, let header = TimelineRowHeader.header(of: configuration.item.content), header.edit == .edited,
+            let at = header.editedAt
+        else {
+            return nil
+        }
+        let context = configuration.context
+        return SlackTooltip(
+            ThreadTimeLabel.tooltip(of: at, day: header.editedDay, today: context.today, locale: context.locale, seconds: false),
+            placement: .above, delay: MotionToken.timeTooltipDelay.seconds)
+    }
+
+    /// Lays the tooltip's place over the drawn "(edited)", hidden when the row draws none.
+    func placeEditedTip() {
+        let marks = messageText.isHidden ? [] : messageText.metaFrames
+        guard let mark = marks.last, editedTooltip != nil else {
+            editedTip.isHidden = true
+            return
+        }
+        editedTip.frame = messageText.convert(mark, to: self)
+        editedTip.isHidden = false
     }
 }

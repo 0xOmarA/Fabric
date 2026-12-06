@@ -45,10 +45,11 @@ nonisolated package enum ThreadTimeLabel {
 
     /// Slack's tooltip over a message's time (`slack-time-tooltip`): today, yesterday, else the short month and day
     /// ("Dec 4th"), at the time with its seconds, "Dec 4th at 4:14:13 PM"; without a known day, the time alone.
-    package static func tooltip(of instant: ServerInstant, day: DayStamp?, today: TranscriptToday, locale: Locale) -> String {
+    /// Without `seconds`, the time stops at the minute, as Slack's "(edited)" tooltip names the edit.
+    package static func tooltip(of instant: ServerInstant, day: DayStamp?, today: TranscriptToday, locale: Locale, seconds: Bool = true) -> String {
         let calendar = Calendar.autoupdatingCurrent
-        let time = TimeFormatter.date(of: instant).formatted(
-            Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute().second())
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute()
+        let time = TimeFormatter.date(of: instant).formatted(seconds ? style.second() : style)
         guard case .known(let current) = today, let day, let days = DayDividerLabel.days(from: day, to: current), days >= 0,
             let date = DayDividerLabel.date(of: day), let now = DayDividerLabel.date(of: current)
         else {

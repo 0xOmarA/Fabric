@@ -404,6 +404,16 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
     }
 
+    /// The quiet mark after the last word ("(edited)"), its glyphs' box, in the view's coordinates.
+    package var metaFrames: [CGRect] {
+        (prepared?.lines ?? []).flatMap { line in
+            line.inkSegments.filter { $0.role == .meta }.map { segment in
+                CGRect(x: line.origin.x + segment.start, y: line.glyphTop, width: segment.end - segment.start,
+                       height: line.metrics.ascent + line.metrics.descent)
+            }
+        }
+    }
+
     /// Each line's words, as wide as they are, in the view's coordinates.
     package var lineFrames: [CGRect] {
         prepared?.lines.map { CGRect(x: $0.origin.x, y: $0.top, width: $0.metrics.width, height: $0.bottom - $0.top) } ?? []
@@ -672,6 +682,17 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             }
             let baseline = CGPoint(x: line.origin.x, y: line.origin.y)
             MessageBodyInk.draw(line.line, baseline: baseline, segments: segments, fallback: ink, bounds: bounds, in: context)
+            if SuiteTextRecording.isTaking {
+                // The inventory lists each run with the ink of the stretch it starts in.
+                for run in line.drawnRuns(in: prepared) {
+                    let stretch = line.inkSegments.last { $0.start <= run.start + 0.5 }
+                    let shade = stretch.map { colour(of: $0, in: line) } ?? ink
+                    // The box is the run's font's content area on the line's baseline, as a browser reports an inline box.
+                    let box = CGRect(x: line.origin.x + run.start, y: line.origin.y - run.fontSize * 0.987, width: run.end - run.start,
+                                     height: run.fontSize * 1.2)
+                    SuiteTextRecording.record(text: run.text, in: box, fontName: run.fontName, fontSize: run.fontSize, colour: shade)
+                }
+            }
         }
         // A formula without a colour of its own takes the body's ink, as the words around it do.
         MessageBodyInk.drawMaths(with: ink, in: context) { prepared.drawMaths(in: context) }
