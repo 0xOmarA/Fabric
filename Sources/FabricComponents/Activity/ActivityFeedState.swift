@@ -41,6 +41,8 @@ package struct ActivityFeedRow {
     package var sender: String
     package var context: String
     package var preview: String
+    /// Where `preview` draws its person and room pills.
+    package var pills: [NSRange]
     package var time: String
     package var unread: Int
     package var total: Int
@@ -54,7 +56,7 @@ package struct ActivityFeedRow {
     package var heading: String?
 
     package init(
-        id: String, sender: String, context: String, preview: String, time: String, unread: Int = 0, total: Int = 1,
+        id: String, sender: String, context: String, preview: String, pills: [NSRange] = [], time: String, unread: Int = 0, total: Int = 1,
         opened: Bool = false, checked: Bool = false, avatar: NSImage? = nil, reason: NSImage? = nil,
         absoluteTime: String? = nil, status: String? = nil, heading: String? = nil
     ) {
@@ -63,6 +65,7 @@ package struct ActivityFeedRow {
         self.sender = sender
         self.context = context
         self.preview = preview
+        self.pills = pills
         self.time = time
         self.unread = unread
         self.total = total

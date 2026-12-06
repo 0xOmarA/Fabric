@@ -5,6 +5,7 @@ import FabricCore
 import FabricPresentation
 import FabricStore
 import FabricStrings
+import FabricSync
 import FabricTestTime
 import FabricTextLayout
 import FabricUI
@@ -116,25 +117,25 @@ struct ThreadListLookTests {
         #expect(person == nil)
     }
 
-    /// A card's time as Slack's Threads view says it: "now" within the minute, then minutes, hours, days, months of 30
-    /// days and years ago, each counted down to the whole unit ("7 days ago", never "1 week ago").
-    @Test func aCardsTimeSaysHowLongAgoInTheLargestWholeUnit() {
+    /// A card's time by the thread pane's rule, as Slack's Threads view says it: "Just now", minutes within the hour,
+    /// then the day and the time, never hours ago.
+    @Test func aCardsTimeSaysMinutesWithinTheHourThenTheDay() throws {
         // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
-        let now = MacClock.reference
-        let ago: (Int64) -> ServerInstant = { seconds in ServerInstant(milliseconds: now.milliseconds - seconds * 1_000) }
-        let minute: Int64 = 60
-        let hour: Int64 = 3_600
-        let day: Int64 = 86_400
-        let spans: [Int64] = [30, minute, 8 * minute, 3 * hour, 7 * day, 65 * day, 800 * day]
+        let now = ServerInstant(milliseconds: 1_765_000_020_000 / 60_000 * 60_000 + 40_000)
+        let today = try DayStamp(year: 2026, month: 12, day: 6)
+        let yesterday = try DayStamp(year: 2026, month: 12, day: 5)
+        let cases: [(Int64, DayStamp)] = [(30, today), (8 * 60, today), (59 * 60, today), (60 * 60, today), (5 * 3_600, yesterday)]
 
         // Act
-        let words: [String] = spans.map { span in ThreadListViewController.cardTime(of: ago(span), now: now, locale: locale) }
-        let future = ThreadListViewController.cardTime(of: ago(-90), now: now, locale: locale)
+        let words: [String] = cases.map { seconds, day in
+            let instant = ServerInstant(milliseconds: now.milliseconds - seconds * 1_000)
+            let shown = ThreadListViewController.cardTime(of: instant, time: "4:03 AM", day: day, now: now, today: .known(today), locale: locale)
+            return shown.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+        }
 
         // Assert
-        #expect(words == ["now", "1 minute ago", "8 minutes ago", "3 hours ago", "7 days ago", "2 months ago", "2 years ago"], "\(words)")
-        #expect(future == "now")
+        #expect(words == ["Just now", "8 minutes ago", "59 minutes ago", "Today at 4:03 AM", "Yesterday at 4:03 AM"], "\(words)")
     }
 }
 

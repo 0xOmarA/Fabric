@@ -69,12 +69,15 @@ package struct TextInks: Sendable, Hashable {
     package let mention: InkColour
     /// The appearance's inline code ink, when supplied by the transcript.
     package let inlineCode: InkColour?
+    /// The appearance's code block ink, when supplied by the transcript; the body's otherwise.
+    package let codeBlock: InkColour?
 
     /// Inks from their colours.
-    package init(link: InkColour, mention: InkColour, inlineCode: InkColour? = nil) {
+    package init(link: InkColour, mention: InkColour, inlineCode: InkColour? = nil, codeBlock: InkColour? = nil) {
         self.link = link
         self.mention = mention
         self.inlineCode = inlineCode
+        self.codeBlock = codeBlock
     }
 
     /// The colour roles' values for `appearance` (DESIGN.md 2.6.7, 2.6.9): `link` #1264A3 and #2BA5CE, `mentionOtherText`

@@ -126,7 +126,8 @@ extension DocumentWriter {
     private mutating func styled(_ style: InlineStyle, _ children: [RichInline], _ attributes: TextAttributes) {
         switch style {
         case .bold:
-            inlines(children, attributes.weight(.bold))
+            // Bold inside a black heading keeps the heading's weight.
+            inlines(children, attributes.font.weight == .black ? attributes : attributes.weight(.bold))
         case .italic:
             inlines(children, attributes.slant(.italic))
         case .underline:

@@ -73,6 +73,8 @@ package struct ActivityPreview: Sendable, Equatable {
     package let time: ServerInstant
     package let reasons: ActivityReasons
     package let message: MessagePreview
+    /// Where the message's text draws its person and room pills, in UTF-16 offsets.
+    package let pills: [Range<Int>]
     package let reaction: String?
     /// Changes only after this invitation was accepted or declined.
     package let invitation: ActivityInvitationOutcome
@@ -402,19 +404,19 @@ package struct ActivityInbox: Sendable {
             case .notNamed: label = .userId(user)
             }
         }
-        let message = try message(target, builder: builder, in: snapshot)
+        let (message, pills) = try message(target, builder: builder, in: snapshot)
         return ActivityPreview(target: target, actor: actor, actorLabel: label, roomLabel: name, avatar: avatar,
-                               time: ServerInstant(milliseconds: row.time), reasons: row.reasons, message: message, reaction: row.reaction,
-                               invitation: row.invitation)
+                               time: ServerInstant(milliseconds: row.time), reasons: row.reasons, message: message, pills: pills,
+                               reaction: row.reaction, invitation: row.invitation)
     }
 
     private func message(
         _ target: ActivityTarget, builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
-    ) throws(StoreFailure) -> MessagePreview {
+    ) throws(StoreFailure) -> (message: MessagePreview, pills: [Range<Int>]) {
         guard case .message(let room, let event, _) = target,
             case .interned(let reference) = try snapshot.lookup(event),
             let original = try snapshot.query(StoredEventQuery.byNid, reference.nid).first
-        else { return .hidden }
+        else { return (.hidden, []) }
         let used: EventNid
         let edited: Bool
         if let edit = try snapshot.query(EffectiveEditQuery.ofEvent, reference.nid).first?.edit {
@@ -425,15 +427,15 @@ package struct ActivityInbox: Sendable {
             edited = false
         }
         let raw = if edited { try snapshot.query(StoredEventQuery.byNid, used).first } else { Optional(original) }
-        guard let raw, raw.redaction != .redacted else { return .hidden }
+        guard let raw, raw.redaction != .redacted else { return (.hidden, []) }
         if original.type == "m.room.encrypted" || raw.type == "m.room.encrypted" {
             let trust = try SenderDeviceTrust.read(account: account, in: snapshot)
-            guard try trust.latest(event, in: snapshot)?.unverifiedDevice == false else { return .hidden }
+            guard try trust.latest(event, in: snapshot)?.unverifiedDevice == false else { return (.hidden, []) }
         }
         let content: JSONView?
         let type: String
         if raw.type == "m.room.encrypted" {
-            guard case .decrypted(let decoded) = try plaintext.plaintext(of: used, in: snapshot) else { return .hidden }
+            guard case .decrypted(let decoded) = try plaintext.plaintext(of: used, in: snapshot) else { return (.hidden, []) }
             type = decoded.type
             content = try? decoded.content.document().root
         } else {
@@ -444,7 +446,8 @@ package struct ActivityInbox: Sendable {
         // The pills read the names the conversation's rows give their people, as a notification's do; a person this Mac
         // holds nothing of reads as their user ID.
         var mentioned: [String: UserText] = [:]
-        for person in NotificationContentBuilder.mentionedPeople(type: type, content: shown).prefix(16) {
+        let people = Array(NotificationContentBuilder.mentionedPeople(type: type, content: shown).prefix(16))
+        for person in people {
             if case .named(let name) = try RoomSummaryRead.memberName(of: person, in: room, snapshot: snapshot), name != UserText(person.rawValue) {
                 mentioned[person.rawValue] = name
             }
@@ -458,7 +461,9 @@ package struct ActivityInbox: Sendable {
             default: continue
             }
         }
-        return builder.preview(type: type, content: shown, names: MentionedNames(people: mentioned, rooms: rooms))
+        // Slack's Activity draws a person as an "@Name" pill and a room as a "#room" one; the row is told where they are.
+        let names = ActivityPills.Names(people: mentioned, rooms: rooms)
+        return ActivityPills.split(builder.preview(type: type, content: shown, names: names), words: names.words(mentioned: people))
     }
 }
 

@@ -22,16 +22,23 @@ struct StyleMetrics {
     /// The least height of a line of text: Slack's 1.5 times its body, rounded to the nearest half point.
     var lineHeight: Double { sheet.body?.lineHeight ?? (base * 1.5 * 2).rounded() / 2 }
 
-    /// The C41 heading sizes in proportion to the chosen transcript scale.
+    /// Slack's heading sizes in proportion to the chosen transcript scale: big 18, medium and small 15.
     func headingSize(_ level: HeadingLevel) -> Double {
         let standard: Double =
             switch level {
             case .one: 18
-            case .two: 16
-            case .three: 15
+            case .two, .three: 15
             case .four, .five, .six: 14
             }
         return scaled(standard)
+    }
+
+    /// Slack's heading weights: black for big and medium, bold for small and below.
+    func headingWeight(_ level: HeadingLevel) -> FontWeight {
+        switch level {
+        case .one, .two: .black
+        case .three, .four, .five, .six: .bold
+        }
     }
 
     /// The size of an emoji-only message's emoji, as large as Slack's display-size emoji images.
@@ -139,6 +146,9 @@ struct StyleMetrics {
 
     /// The space between two paragraphs, Slack's paragraph break.
     var blockSpacing: Double { base * 8 / 15 }
+
+    /// The space under a heading, Slack's heading margin.
+    var headingBelow: Double { base * 4 / 15 }
 
     /// The space a quote or a code block keeps above and below itself, Slack's block margin.
     var blockMargin: Double { base * 4 / 15 }

@@ -26,6 +26,13 @@ nonisolated package enum ActivityFeedCopy {
         }
     }
 
+    /// `pills` of the message's `body` where `text` shows it, whole or inside a reaction's line; none when it does not.
+    package static func pills(_ pills: [Range<Int>], of body: String, in text: String) -> [NSRange] {
+        let shown = (text as NSString).range(of: body, options: .backwards)
+        guard !body.isEmpty, shown.location != NSNotFound else { return [] }
+        return pills.map { NSRange(location: shown.location + $0.lowerBound, length: $0.count) }
+    }
+
     /// Matches complete input terms against visible room, sender and preview text within the account's local reader.
     package static func search(_ input: String, locale: Locale) -> ActivitySearchPredicate? {
         let terms = input.split(whereSeparator: \.isWhitespace).map(String.init)

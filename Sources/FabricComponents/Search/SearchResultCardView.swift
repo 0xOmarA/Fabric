@@ -113,6 +113,8 @@ open class SearchResultCardView: NSView {
     private let metrics: Metrics
     /// The parts placed.
     private let parts: Parts
+    /// Words before the conversation's mark ("Thread in"), in the conversation's font and ink.
+    private let lead = NSTextField(labelWithString: "")
     /// The message's view, once given.
     package private(set) var message: NSView?
     /// The message's height.
@@ -154,6 +156,9 @@ open class SearchResultCardView: NSView {
         for part in [parts.glyph, parts.context, parts.date, parts.pills] + parts.badges as [NSView] {
             addSubview(part)
         }
+        lead.isHidden = true
+        lead.setAccessibilityElement(false)
+        addSubview(lead)
         parts.fold.isHidden = true
         parts.fold.target = self
         parts.fold.action = #selector(foldPressed(_:))
@@ -171,8 +176,12 @@ open class SearchResultCardView: NSView {
         nil
     }
 
-    /// Shows the conversation line: its mark, its words and the badges that have words.
-    package func showContext(glyph: NSImage?, text: String, badges: [String]) {
+    /// Shows the conversation line: `lead`'s words, its mark, its words and the badges that have words.
+    package func showContext(lead words: String = "", glyph: NSImage?, text: String, badges: [String]) {
+        lead.stringValue = words
+        lead.font = parts.context.font
+        lead.textColor = parts.context.textColor
+        lead.isHidden = words.isEmpty
         parts.glyph.image = glyph
         parts.context.stringValue = text
         for (index, badge) in parts.badges.enumerated() {
@@ -255,6 +264,10 @@ open class SearchResultCardView: NSView {
         let dateFont = parts.date.font ?? font
         parts.date.frame = CGRect(
             x: end - dateWidth + metrics.labelPadding, y: (baseline - dateFont.ascender).rounded(.down), width: dateWidth, height: metrics.labelHeight)
+        if !lead.isHidden {
+            lead.frame = CGRect(x: x - metrics.labelPadding, y: top, width: ceil(lead.fittingSize.width), height: metrics.labelHeight)
+            x = lead.frame.maxX - metrics.labelPadding + metrics.glyphGap
+        }
         if parts.glyph.image != nil {
             parts.glyph.isHidden = false
             parts.glyph.frame = CGRect(x: x, y: (baseline - font.capHeight / 2 - metrics.glyphSide / 2).rounded(), width: metrics.glyphSide, height: metrics.glyphSide)

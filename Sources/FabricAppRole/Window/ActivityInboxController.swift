@@ -760,6 +760,7 @@ final class ActivityInboxController: NSViewController {
         let time = Date(timeIntervalSince1970: Double(preview.time.milliseconds) / 1000)
         let body = ActivityFeedCopy.snippet(preview.message)
         let text = preview.reaction.map { body.isEmpty ? L10n.activityInboxReacted(emoji: $0) : L10n.activityInboxReactionPreview(emoji: $0, message: body) } ?? body
+        let pills = ActivityFeedCopy.pills(preview.pills, of: body, in: text)
         let status: String? = switch preview.invitation {
         case .pending: group.replied ? L10n.activityInboxReplied() : nil
         case .joined: L10n.detailsGroupJoined()
@@ -767,7 +768,7 @@ final class ActivityInboxController: NSViewController {
         }
         let now = TimeFormatter.date(of: timeSource.mac.now())
         return ActivityFeedRow(
-            id: group.id, sender: sender, context: context, preview: text,
+            id: group.id, sender: sender, context: context, preview: text, pills: pills,
             time: timeText(time, now: now),
             unread: group.unread, total: group.members.count, opened: opened == group.id,
             checked: checked[group.id] != nil,

@@ -24,6 +24,8 @@ package enum LineInkRole: String, Sendable {
     case roomMention
     /// Inline code text.
     case inlineCode
+    /// A code block's text.
+    case codeBlock
     /// A word the search result matched.
     case searchMatch
     /// A quiet mark after the last word, such as "(edited)".

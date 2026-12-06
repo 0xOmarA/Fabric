@@ -309,8 +309,8 @@ struct ActivityInboxTests {
         await owner.release()
     }
 
-    /// An Activity row's pills read the people's names in the conversation, as a notification's do; a person this Mac
-    /// holds nothing of reads as their user ID.
+    /// An Activity row's pills read the people's names in the conversation as Slack's "@Name" pills, and say where they
+    /// stand; a person this Mac holds nothing of reads as their user ID.
     @Test func pillsReadThePeoplesNamesInTheConversation() async throws {
         // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
@@ -332,11 +332,12 @@ struct ActivityInboxTests {
 
         // Act
         let page = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
-        let preview = page.groups.first { $0.members == ["$pills"] }?.preview.message
+        let shown = page.groups.first { $0.members == ["$pills"] }?.preview
 
         // Assert
-        let text: String? = if case .text(let words) = preview { words.revealForDisplay() } else { nil }
-        #expect(text == "Ben Okafor and @zed:example.org, please look")
+        let text: String? = if case .text(let words) = shown?.message { words.revealForDisplay() } else { nil }
+        #expect(text == "@Ben Okafor and @zed:example.org, please look")
+        #expect(shown?.pills == [0..<11, 16..<32])
         await owner.release()
     }
 

@@ -5190,6 +5190,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Context line of a message result posted in a thread.
     case searchThreadIn
 
+    /// The words before a search result card's room mark and name when the message is in a thread of that room, as Slack's "Thread in # design".
+    case searchThreadInLead
+
     /// A search result card's conversation for a direct message, after the sender's name.
     case searchDirectMessageWith
 
@@ -5247,7 +5250,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Filter chip of the results page with several conversations chosen.
     case searchPageInMany
 
-    /// Quick toggle of the results page: messages that mention the person searching (mentions:me).
+    /// Quick toggle of the results page, Slack's "Includes me": messages that mention the person searching (mentions:me).
     case searchPageMentionsMe
 
     /// Quick toggle of the results page: messages holding a link (has:link).
@@ -16846,6 +16849,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Thread in "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
+        case .searchThreadInLead:
+            return L10nTemplate(segments: [
+                .literal("Thread in"),
+            ])
         case .searchDirectMessageWith:
             return L10nTemplate(segments: [
                 .literal("Direct Message with "),
@@ -16933,7 +16940,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageMentionsMe:
             return L10nTemplate(segments: [
-                .literal("Mentions me"),
+                .literal("Includes me"),
             ])
         case .searchPageHasLink:
             return L10nTemplate(segments: [
@@ -37565,6 +37572,14 @@ package enum L10n {
         resolver.render(.searchThreadIn, arguments: [.user(conversation)])
     }
 
+    /// The words before a search result card's room mark and name when the message is in a thread of that room, as Slack's "Thread in # design".
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchThreadInLead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchThreadInLead, arguments: [])
+    }
+
     /// A search result card's conversation for a direct message, after the sender's name.
     ///
     /// - Parameters:
@@ -37724,7 +37739,7 @@ package enum L10n {
         resolver.render(.searchPageInMany, arguments: [.integer(count)])
     }
 
-    /// Quick toggle of the results page: messages that mention the person searching (mentions:me).
+    /// Quick toggle of the results page, Slack's "Includes me": messages that mention the person searching (mentions:me).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.

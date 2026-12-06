@@ -942,7 +942,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .messageRowHover: ColourDefinition(.role(.rowHover), .hex(0xF8F8F8, alpha: 0.03), .role(.rowHover), .role(.rowHover))
         case .codeBlockFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.04), .hex(0xE8E8E8, alpha: 0.04), .hex(0x1D1C1D, alpha: 0.04), .white(0.04))
         case .codeBlockEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .hex(0xE8E8E8, alpha: 0.13), .hex(0x8E8794), .white(0.42))
-        case .codeText: ColourDefinition(.hex(0x2A2330), .hex(0xD1D2D3), .hex(0x1D1A20), .hex(0xF0F1F2))
+        case .codeText: ColourDefinition(.hex(0x2A2330), .hex(0xB9BABD), .hex(0x1D1A20), .hex(0xF0F1F2))
         case .syntaxKeyword: ColourDefinition(.hex(0x9B2393), .hex(0xFD8F3F), .hex(0x7A1C74), .hex(0xFFAE70))
         case .syntaxType: ColourDefinition(.hex(0x3900A0), .hex(0xDABAFF), .hex(0x3900A0), .hex(0xE5CCFF))
         case .syntaxNumber: ColourDefinition(.hex(0x1C00CF), .hex(0xD9C97C), .hex(0x1C00CF), .hex(0xE6D894))

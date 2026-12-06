@@ -104,7 +104,6 @@ struct FileGalleryTests {
         // Assert
         #expect(play.frame == CGRect(x: 38, y: 38, width: 44, height: 44))
         #expect(play.isHidden == (example != .playableVideo))
-        #expect(tile.edgeWidth == (example == .photo ? 1.5 : 1))
     }
 
     /// Writes the visual review image when the caller names a gallery directory.

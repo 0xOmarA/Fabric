@@ -5573,6 +5573,9 @@
 /* @args conversation:user */
 "searchThreadIn" = "Thread in %1$@";
 
+/* The words before a search result card's room mark and name when the message is in a thread of that room, as Slack's "Thread in # design". */
+"searchThreadInLead" = "Thread in";
+
 /* A search result card's conversation for a direct message, after the sender's name. */
 /* @args person:user */
 "searchDirectMessageWith" = "Direct Message with %1$@";
@@ -5636,8 +5639,8 @@
 /* @args count:int */
 "searchPageInMany" = "In %1$d Conversations";
 
-/* Quick toggle of the results page: messages that mention the person searching (mentions:me). */
-"searchPageMentionsMe" = "Mentions me";
+/* Quick toggle of the results page, Slack's "Includes me": messages that mention the person searching (mentions:me). */
+"searchPageMentionsMe" = "Includes me";
 
 /* Quick toggle of the results page: messages holding a link (has:link). */
 "searchPageHasLink" = "Has a link";

@@ -156,8 +156,13 @@ struct DocumentWriter {
 
     /// The space between two blocks, as Slack's: a paragraph break between paragraphs and a line for each empty paragraph
     /// between them; a quote's or a code block's margin, collapsing with the next one; nothing between a list and text.
-    /// Empty paragraphs beside a list, a quote or a code block are paragraph breaks of their own, inside the margins.
-    private func gap(after previous: BlockFlow, empties: Int, before next: BlockFlow) -> Double {
+    /// Empty paragraphs beside a list, a quote or a code block are paragraph breaks of their own, inside the margins. A
+    /// heading keeps Slack's small space under it, and meets what is above it as a paragraph does.
+    private func gap(after previous: BlockFlow, empties: Int, before following: BlockFlow) -> Double {
+        if previous == .heading {
+            return max(metrics.headingBelow, following == .boxed ? metrics.blockMargin : 0) + Double(empties) * metrics.lineHeight
+        }
+        let next: BlockFlow = following == .heading ? .text : following
         if previous == .text, next == .text {
             return metrics.blockSpacing + Double(empties) * metrics.lineHeight
         }
@@ -176,7 +181,7 @@ struct DocumentWriter {
             inlines(content, bodyAttributes)
             close(context.format(.text))
         case .heading(let level, let content):
-            let font = FontKey(family: .text, weight: .bold, slant: bodySlant, size: metrics.headingSize(level))
+            let font = FontKey(family: .text, weight: metrics.headingWeight(level), slant: bodySlant, size: metrics.headingSize(level))
             inlines(content, .plain(font))
             close(context.format(.text))
         case .quote(let inner):
@@ -238,7 +243,8 @@ struct DocumentWriter {
     private mutating func codeParagraph(_ code: String, in context: BlockContext) {
         let normalized = code.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
         let font = FontKey(family: .monospace, weight: .regular, slant: .upright, size: metrics.codeSize)
-        output.append(normalized.replacing("\n", with: "\u{2028}"), .plain(font))
+        let text = metrics.sheet.inks.codeBlock.map { TextAttributes.plain(font).colored(.codeBlock($0)) } ?? .plain(font)
+        output.append(normalized.replacing("\n", with: "\u{2028}"), text)
         // The separator after the block is in the code's face too, so the body's taller face never stretches its last line.
         output.closeParagraph(context.indented(metrics.codeInset).format(.code), separatorAttributes: .plain(font))
     }
@@ -365,8 +371,10 @@ struct DocumentWriter {
 
 /// How a block meets its neighbours in Slack's spacing.
 enum BlockFlow: Equatable {
-    /// A paragraph, heading, table or `details` block.
+    /// A paragraph, table or `details` block.
     case text
+    /// A heading.
+    case heading
     /// A list.
     case list
     /// A quote, code block, formula or rule, which keeps a margin.
@@ -375,7 +383,8 @@ enum BlockFlow: Equatable {
     /// The flow of `block`.
     init(_ block: RichBlock) {
         switch block {
-        case .paragraph, .heading, .table, .details: self = .text
+        case .heading: self = .heading
+        case .paragraph, .table, .details: self = .text
         case .list: self = .list
         case .quote, .codeBlock, .maths, .rule: self = .boxed
         }

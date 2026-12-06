@@ -74,7 +74,8 @@ package final class SearchPageCardView: SearchResultCardView {
         case .notJoined: L10n.searchPageNotJoinedChip()
         }
         showContext(
-            glyph: SearchWords.contextGlyph(result.context).map { $0.image(side: card.glyph) }, text: SearchWords.context(result.context),
+            lead: SearchWords.contextLead(result.context), glyph: SearchWords.contextGlyph(result.context).map { $0.image(side: card.glyph) },
+            text: SearchWords.contextShown(result.context),
             badges: [result.found == .serverOnly ? L10n.searchOnServerChip() : "", left])
         showDate(date)
         showPills(Self.pills(replies: result.replies?.count ?? 0, reactions: []))

@@ -133,6 +133,11 @@ package final class ThreadListModel: Observable {
         return storedThreads
     }
 
+    /// The formatter the list's times are written with.
+    package var formatter: TimeFormatter {
+        query.parameters.formatter
+    }
+
     /// The query's counts (tests and diagnostics).
     package var statistics: LiveQueryStatistics {
         query.statistics

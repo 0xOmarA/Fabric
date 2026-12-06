@@ -55,7 +55,7 @@ struct HoverBarRulesTests {
         await store.release()
 
         // Assert
-        #expect(before.count == 4, "three emoji and Add Reaction: \(before)")
+        #expect(before == [.addReaction], "no recent emoji yet, so Add Reaction alone: \(before)")
         #expect(closed.shows && closed.over == id, "the bar stays over the message: \(closed)")
         #expect(closed.cells.isEmpty, "no reaction offered once the rules forbid it: \(closed.cells)")
         #expect(reopened == before, "\(reopened)")

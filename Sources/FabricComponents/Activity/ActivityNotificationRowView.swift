@@ -79,7 +79,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     static func height(for row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, width: CGFloat, selecting: Bool = false) -> CGFloat {
         let top = row.heading == nil ? 0 : headingHeight(density)
         guard density == .detailed else { return top + denseHeight }
-        let words = ActivityRowWords(row.preview, style: style, unread: row.unread > 0, lines: 2)
+        let words = ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: 2)
         let textWidth = max(1, width - 52 - 20 - (selecting ? selectionShift : 0))
         return top + detailedChrome + words.height(width: textWidth)
     }
@@ -203,7 +203,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     // MARK: Layout
 
     private var words: ActivityRowWords {
-        ActivityRowWords(row?.preview ?? "", style: style, unread: (row?.unread ?? 0) > 0, lines: density == .detailed ? 2 : 1)
+        ActivityRowWords(row?.preview ?? "", pills: row?.pills ?? [], style: style, unread: (row?.unread ?? 0) > 0, lines: density == .detailed ? 2 : 1)
     }
 
     /// Where the words draw.
@@ -334,7 +334,8 @@ struct ActivityRowWords {
     private let pills: [NSRange]
     private let pillFill: NSColor
 
-    init(_ text: String, style: ActivityFeedStyle, unread: Bool, lines: Int) {
+    /// `text` with the person and room pills at `pills`.
+    init(_ text: String, pills found: [NSRange], style: ActivityFeedStyle, unread: Bool, lines: Int) {
         self.lines = lines
         line = 22.5 * style.scale
         pillFill = style.pillFill
@@ -350,19 +351,17 @@ struct ActivityRowWords {
         ])
         var pills: [NSRange] = []
         let ns = flat as NSString
-        if let pattern = try? NSRegularExpression(pattern: "(?<![\\w@#])[@#][\\w.\\-]+[\\w]") {
-            for match in pattern.matches(in: flat, range: NSRange(location: 0, length: ns.length)) {
-                let range = match.range
-                string.addAttribute(.foregroundColor, value: style.link, range: range)
-                if ns.character(at: range.location) == 35 {
-                    string.addAttribute(.font, value: style.font(15, emphasized: true), range: range)
-                }
-                string.addAttribute(.kern, value: 2, range: NSRange(location: range.location + range.length - 1, length: 1))
-                if range.location > 0 {
-                    string.addAttribute(.kern, value: 2, range: NSRange(location: range.location - 1, length: 1))
-                }
-                pills.append(range)
+        // Joining lines can move the words, so the pills only stand where the text kept its length.
+        for range in ns.length == (text as NSString).length ? found : [] where range.length > 0 && NSMaxRange(range) <= ns.length {
+            string.addAttribute(.foregroundColor, value: style.link, range: range)
+            if ns.character(at: range.location) == 35 {
+                string.addAttribute(.font, value: style.font(15, emphasized: true), range: range)
             }
+            string.addAttribute(.kern, value: 2, range: NSRange(location: range.location + range.length - 1, length: 1))
+            if range.location > 0 {
+                string.addAttribute(.kern, value: 2, range: NSRange(location: range.location - 1, length: 1))
+            }
+            pills.append(range)
         }
         if pills.first?.location == 0 {
             paragraph.firstLineHeadIndent = 2

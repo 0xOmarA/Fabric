@@ -4,7 +4,7 @@ package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
 internal import FabricStrings
-internal import FabricSync
+package import FabricSync
 package import FabricTextLayout
 package import FabricUI
 
@@ -336,9 +336,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         let items = output?.items ?? []
         let now = services.now()
         let locale = locale
+        let today = (try? model.formatter.dayStamp(of: now)).map(TranscriptToday.known) ?? .unknown
         let unique = ThreadsTabRow.firstOfEach(
             ThreadsTabRow.rows(of: output?.cards ?? []) { item in
-                item.withHeader { $0.time = Self.cardTime(of: $0.timestamp, now: now, locale: locale) }
+                item.withHeader { $0.time = Self.cardTime(of: $0.timestamp, time: $0.time, day: $0.day, now: now, today: today, locale: locale) }
             })
         if unique.dropped > 0 {
             // A repeated row would take another row's height and view (as `UniqueRows` guards the conversation's).
@@ -698,26 +699,12 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         return root.flatMap(room(of:))
     }
 
-    /// A card's message time as Slack's Threads view says it (`threads/028`: "8 minutes ago", `032`: "7 days ago"): "now"
-    /// within the minute, then minutes, hours, days, months (of 30 days) and years ago, in `locale`'s words; the row's
-    /// tooltip keeps the full date and time.
-    package static func cardTime(of instant: ServerInstant, now: ServerInstant, locale: Locale) -> String {
-        let seconds = max(instant.duration(to: now).components.seconds, 0)
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = locale
-        formatter.unitsStyle = .full
-        let ago: DateComponents
-        switch seconds {
-        case ..<60:
-            formatter.dateTimeStyle = .named
-            ago = DateComponents(second: 0)
-        case ..<3_600: ago = DateComponents(minute: -Int(seconds / 60))
-        case ..<86_400: ago = DateComponents(hour: -Int(seconds / 3_600))
-        case ..<(30 * 86_400): ago = DateComponents(day: -Int(seconds / 86_400))
-        case ..<(365 * 86_400): ago = DateComponents(month: -Int(seconds / (30 * 86_400)))
-        default: ago = DateComponents(year: -Int(seconds / (365 * 86_400)))
-        }
-        return formatter.localizedString(from: ago)
+    /// A card's message time by the thread pane's rule (`ThreadTimeLabel`), as Slack's Threads view says it: "Just now",
+    /// "8 minutes ago" within the hour, then "Today at 4:03 AM", "Yesterday at", the weekday and the date; never hours ago.
+    package static func cardTime(
+        of instant: ServerInstant, time: String, day: DayStamp?, now: ServerInstant, today: TranscriptToday, locale: Locale
+    ) -> String {
+        ThreadTimeLabel.text(time: time, day: day, today: today, locale: locale, instant: instant, now: now)
     }
 
     /// What a card's top says to VoiceOver: the thread's `text(of:)` as the list reads it now; nil while it is not listed.

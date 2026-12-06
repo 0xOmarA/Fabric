@@ -41,13 +41,29 @@ nonisolated package enum SearchWords {
         }
     }
 
-    /// Slack's glyph before a card's conversation: a channel's number sign or a private room's lock; none for a thread
-    /// or a direct message, whose words say what they are.
+    /// Slack's glyph before a card's conversation: a channel's number sign or a private room's lock, a room's thread's
+    /// too after its words; none for a person's thread or a direct message, whose words say what they are.
     package static func contextGlyph(_ context: SearchCardContext) -> SlackComposerGlyph? {
         switch context {
-        case .room(_, .privateRoom): .inlineLock
-        case .room: .channelFilled
+        case .room(_, .privateRoom), .thread(_, .privateRoom): .inlineLock
+        case .room, .thread(_, .publicRoom): .channelFilled
         case .thread, .direct: nil
+        }
+    }
+
+    /// The words a card draws before its glyph: "Thread in" for a room's thread, as Slack's "Thread in # design".
+    package static func contextLead(_ context: SearchCardContext) -> String {
+        switch context {
+        case .thread(_, .publicRoom), .thread(_, .privateRoom): L10n.searchThreadInLead()
+        case .room, .thread, .direct: ""
+        }
+    }
+
+    /// The words a card draws after its glyph: a room's thread names its room as the room's own line does.
+    package static func contextShown(_ context: SearchCardContext) -> String {
+        switch context {
+        case .thread(let room, .publicRoom), .thread(let room, .privateRoom): room.hasPrefix("#") ? String(room.dropFirst()) : room
+        case .room, .thread, .direct: self.context(context)
         }
     }
 }

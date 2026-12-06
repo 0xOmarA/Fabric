@@ -1,0 +1,48 @@
+import FabricCore
+import FabricRichText
+import Foundation
+import Testing
+
+@testable import FabricNotify
+
+/// An Activity preview says where its person and room pills are, as "@Name" and "#room", and nothing a sender typed
+/// passes for one.
+struct ActivityPillsTests {
+    /// A named person reads "@Name", an unnamed one their ID, a named room its words; each lands where the text shows it,
+    /// and the text keeps no mark.
+    @Test func mentionsComeBackAsRangesOfTheirWords() throws {
+        // Arrange
+        let html = #"<p><a href="https://matrix.to/#/@ana:example.org">Ana</a> and <a href="https://matrix.to/#/@bo:example.org">bo</a> see "#
+            + #"<a href="https://matrix.to/#/!d:example.org">d</a></p>"#
+        let document = RichContent.document(html: html)
+        let names = ActivityPills.Names(people: ["@ana:example.org": UserText("Ana Lee")], rooms: ["!d:example.org": UserText("#design")])
+        let mentioned = [try UserId("@ana:example.org"), try UserId("@bo:example.org")]
+
+        // Act
+        let marked = PlainProjection.text(of: document, for: .searchResult, names: names)
+        let (message, pills) = ActivityPills.split(.text(marked), words: names.words(mentioned: mentioned))
+        let text = if case .text(let words) = message { words.revealForDisplay() } else { "" }
+        let pillWords = pills.map { (text as NSString).substring(with: NSRange(location: $0.lowerBound, length: $0.count)) }
+
+        // Assert
+        #expect(text == "@Ana Lee and @bo:example.org see #design")
+        #expect(pillWords == ["@Ana Lee", "@bo:example.org", "#design"])
+    }
+
+    /// Marks a sender typed around other words draw no pill and leave the text; a pill the length cut short still
+    /// starts one.
+    @Test func typedMarksDrawNothingAndACutPillStillShows() {
+        // Arrange
+        let words: Set<String> = ["@Ana Lee"]
+        let forged = "\u{E000}fake\u{E001} hi"
+        let cut = "hi \u{E000}@Ana"
+
+        // Act
+        let (forgedText, forgedPills) = ActivityPills.split(forged, words: words)
+        let (cutText, cutPills) = ActivityPills.split(cut, words: words)
+
+        // Assert
+        #expect(forgedText == "fake hi" && forgedPills.isEmpty)
+        #expect(cutText == "hi @Ana" && cutPills == [3..<7])
+    }
+}

@@ -27,7 +27,8 @@ extension TextRole {
 /// The transcript's link, mention and inline code inks from the colour roles.
 extension TextInks {
     /// The inks of the colour roles in `appearance` (DESIGN.md 2.6.7, 2.6.9): a link's text in `link`, the blue of every
-    /// other link in the app (Settings, sign-in), a pill's in `mentionOtherText`, and code in `inlineCodeText`.
+    /// other link in the app (Settings, sign-in), a pill's in `mentionOtherText`, code in `inlineCodeText`, and a code
+    /// block's text in `codeText`.
     package static func roles(for appearance: Appearance) -> TextInks {
         let design: DesignAppearance =
             switch appearance {
@@ -37,7 +38,7 @@ extension TextInks {
         return TextInks(
             link: ink(FabricColor.resolved(.link, in: design)),
             mention: ink(FabricColor.resolved(.mentionOtherText, in: design)),
-            inlineCode: ink(FabricColor.resolved(.inlineCodeText, in: design)))
+            inlineCode: ink(FabricColor.resolved(.inlineCodeText, in: design)), codeBlock: ink(FabricColor.resolved(.codeText, in: design)))
     }
 
     /// `value` as an ink.

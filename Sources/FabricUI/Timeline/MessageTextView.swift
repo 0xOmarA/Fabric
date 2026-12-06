@@ -655,6 +655,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
                     ? FabricColor.color(.link).cgColor : FabricColor.color(.mentionOtherText).cgColor
             case .roomMention: return FabricColor.color(.bodyText).cgColor
             case .inlineCode: return FabricColor.color(.inlineCodeText).cgColor
+            case .codeBlock: return FabricColor.color(.codeText).cgColor
             case .searchMatch: return FabricColor.color(.searchMatchText).cgColor
             case .meta: return FabricColor.color(.editedMarkText).cgColor
             case nil: break

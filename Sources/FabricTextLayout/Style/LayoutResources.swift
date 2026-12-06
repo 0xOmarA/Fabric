@@ -75,6 +75,7 @@ enum LayoutResources {
             case .regular: .regular
             case .semibold: .semibold
             case .bold: .bold
+            case .black: .black
             }
             return Typeface.latoFont(weight: weight, slant: key.slant == .italic ? .italic : .upright, size: size)
         case .monospace:
@@ -105,6 +106,7 @@ enum LayoutResources {
         case .mention: .mention
         case .roomMention: .roomMention
         case .inlineCode: .inlineCode
+        case .codeBlock: .codeBlock
         case .meta: .meta
         case .context, .declared: nil
         }
@@ -157,7 +159,7 @@ enum LayoutResources {
             .explicit(metrics.linkColor)
         case .mention:
             .explicit(metrics.mentionColor)
-        case .inlineCode(let ink):
+        case .inlineCode(let ink), .codeBlock(let ink):
             .explicit(StyleMetrics.color(ink))
         case .declared(let color):
             .explicit(CGColor(srgbRed: Double(color.red) / 255, green: Double(color.green) / 255, blue: Double(color.blue) / 255, alpha: 1))
@@ -257,8 +259,10 @@ enum FontWeight: Hashable {
     case regular
     /// Search matches.
     case semibold
-    /// Bold, for `b`, `strong`, headings and table headers.
+    /// Bold, for `b`, `strong`, small headings and table headers.
     case bold
+    /// Black, for Slack's big and medium headings.
+    case black
 }
 
 /// Font slant.

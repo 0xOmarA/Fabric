@@ -185,6 +185,8 @@ enum TextColor: Hashable {
     case roomMention
     /// Inline code, with the sheet's ink for readers of the attributed string.
     case inlineCode(InkColour)
+    /// A code block's text, with the sheet's ink for readers of the attributed string.
+    case codeBlock(InkColour)
     /// A `data-mx-color` the sender declared.
     case declared(RGBColor)
     /// The quiet ink of a mark after the last word (`TrailingTextMark`), resolved by the drawer.
