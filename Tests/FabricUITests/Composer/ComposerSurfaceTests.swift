@@ -138,7 +138,7 @@ struct ComposerLayoutTests {
 /// Where the autocomplete panel sits (DESIGN.md 3.11.9).
 struct SuggestionPlacementTests {
     /// For a trigger at the start, the middle and the end of a long line, in the conversation's composer and the
-    /// thread's narrow one, the panel's bottom edge is 6 pt above the glass, it stays inside the composer's width, and
+    /// thread's narrow one, the panel's bottom edge is on the glass's drawn edge, it stays inside the composer's width, and
     /// it is never wider than the composer.
     @Test func autocompletePanelNeverCoversComposer() {
         // Arrange
@@ -153,10 +153,10 @@ struct SuggestionPlacementTests {
 
                 // Assert
                 for frame in [people, commands] {
-                    #expect(frame.map { $0.minY >= composer.maxY + 6 } == true, "\(composer) \(caretX)")
+                    #expect(frame.map { $0.minY >= composer.maxY + SuggestionPlacement.gap } == true, "\(composer) \(caretX)")
                     #expect(frame.map { $0.minX >= composer.minX && $0.maxX <= composer.maxX } == true, "\(composer) \(caretX)")
                 }
-                #expect(people?.height == 8 * 32 as CGFloat)
+                #expect(people?.height == SuggestionPlacement.maximumListHeight)
                 #expect(people?.width == min(498, composer.width))
                 #expect(commands?.width == min(480, composer.width))
             }

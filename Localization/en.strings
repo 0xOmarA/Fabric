@@ -3155,6 +3155,10 @@
 /* What the @room row of the mention list does, as Slack describes its @channel row. */
 "composerMentionRoomDetail" = "Notify everyone in this room.";
 
+/* The writer's own row in the mention list, as Slack lists the writer first. */
+/* @args name:user */
+"composerMentionOwnName" = "%1$@ (you)";
+
 /* The keycap on the completion list's default row, Slack's word for the key that accepts it. */
 "composerSuggestionKeycap" = "Enter";
 

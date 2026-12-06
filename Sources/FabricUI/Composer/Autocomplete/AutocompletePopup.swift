@@ -1,4 +1,5 @@
 internal import FabricRichText
+internal import FabricPresentation
 package import FabricComponents
 internal import FabricStrings
 internal import FabricTextLayout
@@ -517,7 +518,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
         let avatar: AvatarView?
         switch suggestion.leading {
         case .person, .room: avatar = AvatarView(side: Self.picture, surface: .card)
-        case .none, .emoji, .packImage: avatar = nil
+        case .none, .emoji, .packImage, .roomAccess, .megaphone: avatar = nil
         }
         let glyph: String
         if case .emoji(let value) = suggestion.leading { glyph = value } else { glyph = "" }
@@ -527,12 +528,16 @@ package final class SuggestionCell: NSView, PointerHoverable {
         case .person, .room: avatar
         case .packImage: packImage
         case .emoji: emoji
+        case .roomAccess(let access): Self.glyph(FabricSymbol.image(SymbolUse(access.sidebarSymbol, Self.roomGlyphSize, .regular)))
+        case .megaphone: Self.glyph(SlackMentionGlyph.megaphone.image(side: Self.megaphoneSide))
         case .none: nil
         }
         self.avatar = avatar
         self.packImage = packImage
         self.emoji = emoji
-        content = CompactListRowView(variant: .completion, leading: leading)
+        // Slack's megaphone stands in a slot its own width, so `@room`'s name starts closer than a person's.
+        let narrow: CGFloat? = if case .megaphone = suggestion.leading { Self.megaphoneSide } else { nil }
+        content = CompactListRowView(variant: .completion, leading: leading, leadingWidth: narrow)
         super.init(frame: .zero)
         addSubview(plate)
         addSubview(content)
@@ -543,7 +548,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
                 avatar?.show(person: user, in: room, from: avatars)
             }
         case .room(let roomID, let name): avatar?.show(.roomMonogram(roomID: roomID, name: name))
-        case .none, .emoji, .packImage: break
+        case .none, .emoji, .packImage, .roomAccess, .megaphone: break
         }
         packImage?.hideFromVoiceOver()
         if case .person(let id) = suggestion.leading {
@@ -574,6 +579,45 @@ package final class SuggestionCell: NSView, PointerHoverable {
         addSubview(keycapPlate)
         refresh()
         hover.install(on: self)
+    }
+
+    /// The # or lock's point size in a room's row.
+    private static let roomGlyphSize: CGFloat = 18
+    /// The megaphone's canvas in `@room`'s row.
+    private static let megaphoneSide: CGFloat = 15
+    /// The presence dot's diameter after a person's name.
+    private static let presenceSide: CGFloat = 9
+    /// The name to the presence dot.
+    private static let presenceGap: CGFloat = 10
+
+    /// A template glyph in the row's text colour, centred in its slot.
+    private static func glyph(_ image: NSImage?) -> NSImageView {
+        let view = NSImageView()
+        view.image = image
+        view.contentTintColor = FabricColor.color(.composerText)
+        view.imageScaling = .scaleNone
+        view.imageAlignment = .alignCenter
+        view.hideFromVoiceOver()
+        return view
+    }
+
+    /// The presence dot after a name: `online` filled, `away` a ring, in the colours a card's avatar marks use.
+    private static func presenceImage(_ mark: PresenceMark) -> NSImage {
+        let side = presenceSide
+        let ink = FabricColor.color(mark == .online ? .presenceOnline : .presenceAway)
+        return NSImage(size: CGSize(width: presenceGap + side, height: side), flipped: false) { _ in
+            let dot = CGRect(x: presenceGap, y: 0, width: side, height: side)
+            if mark == .online {
+                ink.setFill()
+                NSBezierPath(ovalIn: dot).fill()
+            } else {
+                let ring = NSBezierPath(ovalIn: dot.insetBy(dx: 1, dy: 1))
+                ring.lineWidth = 2
+                ink.setStroke()
+                ring.stroke()
+            }
+            return true
+        }
     }
 
     /// The keycap's text size, Slack's.
@@ -658,10 +702,10 @@ package final class SuggestionCell: NSView, PointerHoverable {
         chosen && !soft ? .onPrimary : .metaText
     }
 
-    /// The title's font: bold for a member or `@room`, as Slack sets a mention's name.
+    /// The title's font: bold for a member, a room or `@room`, as Slack sets a mention's name.
     package var titleFont: NSFont {
         switch suggestion.insertion {
-        case .pill(.user, _), .pill(.roomNotification, _): Self.mentionTitleFont
+        case .pill(.user, _), .pill(.roomNotification, _), .pill(.room, _): Self.mentionTitleFont
         default: Self.titleFont
         }
     }
@@ -675,6 +719,12 @@ package final class SuggestionCell: NSView, PointerHoverable {
             } else {
                 title.addAttributes([.foregroundColor: FabricColor.color(.suggestionMatchText), .backgroundColor: FabricColor.color(.suggestionMatch)], range: range)
             }
+        }
+        if let presence = suggestion.presence {
+            let dot = NSTextAttachment()
+            dot.image = Self.presenceImage(presence)
+            dot.bounds = CGRect(x: 0, y: ((titleFont.capHeight - Self.presenceSide) / 2).rounded(), width: Self.presenceGap + Self.presenceSide, height: Self.presenceSide)
+            title.append(NSAttributedString(attachment: dot))
         }
         return title
     }

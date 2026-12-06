@@ -75,9 +75,10 @@ package final class ComposerReplyRow: ComposerBandView {
 /// Add Link, Numbered List, Bulleted List | Quote, Inline Code, Code Block. Paragraph is Slack's 44 pt pilcrow and
 /// chevron, whose menu (`paragraphMenu()`) gives the selected paragraphs a heading or makes them plain. While the field
 /// has the keyboard focus the glyphs are `composerFormatGlyph` and a format covering the selection shows its cell pressed
-/// in Slack's bright ink; without the focus the other glyphs grey to `composerFormatQuietGlyph` and show no hover, as
+/// in Slack's bright ink; without the focus the other glyphs grey to `composerFormatQuietGlyph`, as
 /// Slack dims its bar, an applied format stays bright, and the rules stay as they are. Cells that don't fit the box's
 /// width go into a "More Formatting" menu at the bar's end, Paragraph as a submenu. The edit box (C61, `message-actions/033`) shows the same bar along its top.
+/// The pointer never lights a cell, focused or not, as Slack's bar draws no hover.
 package final class ComposerFormattingRow: ComposerBandView {
     /// How a row draws and orders its cells.
     package struct Style: Sendable {
@@ -234,13 +235,13 @@ package final class ComposerFormattingRow: ComposerBandView {
             // Slack keeps an applied format's glyph bright, its plate only while the editor has the focus.
             cell.isOn = on && focused
             cell.tint = on ? .iconButtonGlyphHover : focused ? .composerFormatGlyph : .composerFormatQuietGlyph
-            cell.ignoresHover = !focused
+            cell.ignoresHover = true
             cell.setVoiceOverValue(on ? "on" : "off")
         }
         more.tint = focused ? .composerFormatGlyph : .composerFormatQuietGlyph
-        more.ignoresHover = !focused
+        more.ignoresHover = true
         self.paragraph?.tint = focused ? .composerFormatGlyph : .composerFormatQuietGlyph
-        self.paragraph?.ignoresHover = !focused
+        self.paragraph?.ignoresHover = true
         self.paragraph?.setVoiceOverValue(paragraph.title)
     }
 

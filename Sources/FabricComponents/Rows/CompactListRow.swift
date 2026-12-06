@@ -81,12 +81,14 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
     }
 
     /// Measures the labels and their picture with one clearance calculation for each variant.
-    package func frames(in bounds: CGRect, role: Role, hasLeading: Bool, titleWidth: CGFloat, detailWidth: CGFloat?, rtl: Bool) -> Frames {
+    package func frames(
+        in bounds: CGRect, role: Role, hasLeading: Bool, titleWidth: CGFloat, detailWidth: CGFloat?, rtl: Bool, leadingWidth: CGFloat? = nil
+    ) -> Frames {
         let left = bounds.minX + insets.left
         let right = bounds.maxX - insets.right
         let pictureSide = leadingSide
         let pictureGap: CGFloat = if case .receipt = self { 10 } else { Self.completionGap }
-        let picture = CGRect(x: left, y: bounds.midY - pictureSide / 2, width: pictureSide, height: pictureSide)
+        let picture = CGRect(x: left, y: bounds.midY - pictureSide / 2, width: leadingWidth ?? pictureSide, height: pictureSide)
         let leading = hasLeading ? picture.maxX + pictureGap : left
         let available = max(right - leading, 0)
         let (title, detail) = textFrames(leading: leading, width: available, centre: bounds.midY, role: role,
@@ -174,6 +176,8 @@ package final class CompactListRowView: NSView {
     private let role: CompactListRowVariant.Role
     /// The optional decorative picture or glyph, supplied by the caller.
     private let leading: NSView?
+    /// The leading slot's width when narrower than the variant's picture; nil keeps the variant's.
+    private let leadingWidth: CGFloat?
     /// The single-line text cell leaves two points on either side of its ink.
     private static let labelPadding: CGFloat = 4
     /// The main line. Existing match highlighting can supply attributed text.
@@ -192,11 +196,12 @@ package final class CompactListRowView: NSView {
     /// A row with optional decoration. A passive row can expose one spoken name for all its contents.
     package init(
         variant: CompactListRowVariant, role: CompactListRowVariant.Role = .entry,
-        leading: NSView? = nil, spoken: String? = nil
+        leading: NSView? = nil, leadingWidth: CGFloat? = nil, spoken: String? = nil
     ) {
         self.variant = variant
         self.role = role
         self.leading = leading
+        self.leadingWidth = leadingWidth
         super.init(frame: .zero)
         if let leading {
             leading.setAccessibilityElement(false)
@@ -258,7 +263,7 @@ package final class CompactListRowView: NSView {
         let sizes = variant.frames(
             in: bounds, role: role, hasLeading: leading != nil,
             titleWidth: titleWidth, detailWidth: detail.isHidden ? nil : detailWidth,
-            rtl: userInterfaceLayoutDirection == .rightToLeft)
+            rtl: userInterfaceLayoutDirection == .rightToLeft, leadingWidth: leadingWidth)
         if let leading { leading.frame = variant.leadingFrame(sizes.leading, for: leading) }
         title.frame = sizes.title
         detail.frame = sizes.detail

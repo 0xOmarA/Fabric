@@ -236,11 +236,11 @@ extension TimelineViewController {
         // scroll view can differ by a scrollbar's width and would rewrap the live field during measurement.
         let rows = table.bounds.width
         let editor = inlineEdit.cover.editor.height(cardHeight: max(scrollView.frame.height, 1), width: Self.inlineEditorFrame(inRowWidth: rows).width)
-        return TimelineRowMetrics.runTop - Self.inlineEditRaise + editor + Self.inlineEditBottom
+        return TimelineRowMetrics.avatarTop - Self.inlineEditRaise + editor + Self.inlineEditBottom
     }
 
     /// The editor's leading edge and width in a row `width` wide: its box's edge on the text column, as Slack's stands
-    /// (`message-actions/033`), to Slack's 24 pt trailing margin.
+    /// (`message-actions/033`), to the text column's end.
     static func inlineEditorFrame(inRowWidth width: CGFloat) -> (x: CGFloat, width: CGFloat) {
         let leading = TimelineRowMetrics.textLeading
         return (leading, max(width - leading - InlineEditorView.trailingMargin, 1))
@@ -282,7 +282,7 @@ extension TimelineViewController {
         let neighbor = [index - 1, index + 1].first { displayed.indices.contains($0) && displayed[$0].id == .readMarker }
         cover.unreadLabel = neighbor.map { unreadLabelFrame(at: $0, in: cover) } ?? .null
         let place = Self.inlineEditorFrame(inRowWidth: row.width)
-        let top = TimelineRowMetrics.runTop - Self.inlineEditRaise
+        let top = TimelineRowMetrics.avatarTop - Self.inlineEditRaise
         let height = max(0, row.height - top - Self.inlineEditBottom)
         inlineEdit.cover.editor.frame = LayoutMirror(width: row.width, direction: inlineEdit.cover.userInterfaceLayoutDirection)(
             CGRect(x: place.x, y: top, width: place.width, height: height))

@@ -103,4 +103,59 @@ struct MentionCandidatesTests {
         // Assert
         #expect(names == ["Alice", "Alice"])
     }
+
+    /// `#` offers every joined room that has a name, aliased or not, but never a direct conversation or a space: "pl"
+    /// finds Planning, which has no alias and links by its ID through its servers, and Plaza by its alias, which it links
+    /// by; the direct room named Plato and the space named Plans are left out.
+    @Test func roomsWithoutAnAliasAreOfferedByNameAndDirectRoomsAndSpacesAreNot() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let planning = try RoomId("!planning:example.org")
+        let plaza = try RoomId("!plaza:example.org")
+        let plato = try RoomId("!plato:example.org")
+        let alias = try RoomAlias("#plaza:example.org")
+        try await store.join(planning, name: "Planning", members: [PresentationStore.alice], state: [
+            #"{"event_id":"$planning-rules","type":"m.room.join_rules","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"join_rule":"invite"}}"#,
+        ])
+        try await store.join(plaza, name: "Plaza", state: [
+            ##"{"event_id":"$plaza-alias","type":"m.room.canonical_alias","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"alias":"#plaza:example.org"}}"##,
+            #"{"event_id":"$plaza-rules","type":"m.room.join_rules","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"join_rule":"public"}}"#,
+        ])
+        try await store.join(plato, name: "Plato", members: [PresentationStore.bob])
+        try await store.join(try RoomId("!plans:example.org"), name: "Plans", state: [
+            #"{"event_id":"$plans-space","type":"m.room.create","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000001,"content":{"room_version":"11","type":"m.space"}}"#,
+        ])
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@bob:example.org":["!plato:example.org"]}"#)
+
+        // Act
+        let rooms = await MentionCandidates(readers: store.readers, own: PresentationStore.me).rooms(matching: "pl", limit: 10)
+        await store.release()
+
+        // Assert
+        #expect(rooms.map(\.name) == ["Planning", "Plaza"])
+        #expect(rooms.first?.alias == nil)
+        #expect(rooms.first?.access == .closed)
+        #expect(rooms.first?.via.isEmpty == false)
+        #expect(rooms.last?.alias == alias)
+        #expect(rooms.last?.access == .open)
+        #expect(rooms.last?.via.isEmpty == true)
+    }
+
+    /// The account's own member is found by its name for the list's first row, though `members` never offers it.
+    @Test func theOwnMemberIsFoundByName() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Own", members: [PresentationStore.alice])
+        let candidates = MentionCandidates(readers: store.readers, own: PresentationStore.me)
+
+        // Act
+        let me = await candidates.ownMember(of: Self.room, matching: "m")
+        let none = await candidates.ownMember(of: Self.room, matching: "ali")
+        await store.release()
+
+        // Assert
+        #expect(me?.user == PresentationStore.me)
+        #expect(me?.name == "Me")
+        #expect(none == nil)
+    }
 }

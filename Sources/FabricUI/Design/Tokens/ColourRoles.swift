@@ -428,7 +428,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// 2.6.10; used by C56 fill rows, a pressed icon button, and the message box's + circle in light (`composerAddFill`)
     case glassFill
     /// 2.6.10; used by C55: the message box's 1 pt edge while its field doesn't have the keyboard focus (Slack's); opaque,
-    /// so the glass's rim never shows through it and all four sides read Slack's #E2E2E2 in light and `otl-pry` in dark
+    /// so the glass's rim never shows through it and all four sides read Slack's resting edge
     case composerEdge
     /// 2.6.10; used by C55: the formatting bar's band and the fill rows' band at the top of the message box (Slack's)
     case composerBand
@@ -971,7 +971,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .placeholder: ColourDefinition(.system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel))
         case .disabledGlyph: ColourDefinition(.system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel))
         case .glassFill: ColourDefinition(.system(.quaternarySystemFill), .system(.quaternarySystemFill), .system(.tertiarySystemFill), .system(.tertiarySystemFill))
-        case .composerEdge: ColourDefinition(.hex(0xE2E2E2), .hex(0x797C81), .hex(0x1D1C1D, alpha: 0.4), .hex(0xE8E8E8, alpha: 0.45))
+        case .composerEdge: ColourDefinition(.hex(0xE2E2E2), .hex(0x565759), .hex(0x1D1C1D, alpha: 0.4), .hex(0xE8E8E8, alpha: 0.45))
         case .composerBand: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0), .hex(0x1D1C1D, alpha: 0.06), .white(0))
         case .composerRule: ColourDefinition(.role(.composerEdge), .hex(0x3C3F43), .role(.composerEdge), .role(.composerEdge))
         case .composerAddFill: ColourDefinition(.role(.glassFill), .hex(0xE8E8E8, alpha: 0.06), .role(.glassFill), .role(.glassFill))

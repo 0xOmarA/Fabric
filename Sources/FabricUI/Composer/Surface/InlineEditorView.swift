@@ -3,15 +3,15 @@ package import FabricComponents
 internal import FabricStrings
 
 /// Slack's edit in place (DESIGN.md C61, `message-actions/033`, `messages/049`): a message box in the edited row, its
-/// edge on the text column, running to Slack's 24 pt trailing margin. Top to bottom inside the box: the message box's own
-/// formatting bar (Slack's band and cells, shown while Aa is on), the message's text, and a 44 pt row with Aa and Emoji
+/// edge on the text column, running to the column's end as Slack's does. Top to bottom inside the box: the message box's own
+/// formatting bar (Slack's band and cells, shown while Aa is on), the message's text, and a row with Aa and Emoji
 /// at its leading end and Cancel and Save at its trailing end, as Slack's current editor lays them out. The conversation's
 /// box stays live under the list.
 ///
 /// The box is Slack's: `composerEditFill` at its 4 pt radius, tighter than the message box's, with an opaque 1 pt
 /// `composerEditEdge` that darkens to `composerEdgeFocused` while its text has the focus, so all four sides always read
 /// one colour. The text sits
-/// the message box's 13 pt in, 8 pt under the bar (9 pt from the top without it) and 4 pt above the row. The bar's glyphs
+/// as far in and under the bar as the message box's, with Slack's padding above the row. The bar's glyphs
 /// are dark while the text has the focus and grey without it, as the message box's bar is. A save that fails shows its
 /// reason under the box, as the message box's notice row would.
 ///
@@ -38,7 +38,7 @@ package final class InlineEditorView: ComposerFlippedView {
     package static let radius: CGFloat = 4
     /// The formatting bar along the box's top, the message box's.
     package static let barHeight: CGFloat = ComposerLayout.formattingBarHeight
-    /// The row along the box's bottom: Aa and Emoji leading, Cancel and Save trailing, each 8 pt from the box's edges.
+    /// The row along the box's bottom: Aa and Emoji leading, Cancel and Save trailing, inset as Slack's.
     package static let toolRowHeight = ComposerInlineMetrics.toolRowHeight
     /// Aa's and Emoji's cells, the message box's.
     package static let cell = CGSize(width: ComposerLayout.cell, height: ComposerLayout.cell)
@@ -65,9 +65,6 @@ package final class InlineEditorView: ComposerFlippedView {
     package let edge = ComposerFieldEdge(colour: ComposerFieldPalette.inlineOutline)
     /// The text area.
     private let textScroll = NSScrollView()
-    /// The edit stays identifiable when the room composer is underneath it.
-    private let heading = FormKit.label("Editing message", font: FabricFont.font(.senderName), ink: .nameText)
-    private static let headingHeight = FabricMetric[.space24]
     /// The formatting bar along the box's top: the message box's own bar, its band and its cells.
     package private(set) lazy var formattingRow = ComposerFormattingRow(
         target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)))
@@ -136,8 +133,6 @@ package final class InlineEditorView: ComposerFlippedView {
     private func build() {
         box.layer?.masksToBounds = true
         addSubview(box)
-        heading.setVoiceOverHeading()
-        addSubview(heading)
         textScroll.drawsBackground = false
         textScroll.hasVerticalScroller = true
         textScroll.autohidesScrollers = true
@@ -224,16 +219,15 @@ package final class InlineEditorView: ComposerFlippedView {
     /// The view's height in a view `width` wide (the width the host is about to give it), for a card `cardHeight` tall.
     package func height(cardHeight: CGFloat, width: CGFloat) -> CGFloat {
         self.cardHeight = cardHeight
-        return Self.headingHeight + boxHeight(cardHeight: cardHeight, width: width) + noticeHeight(width: width)
+        return boxHeight(cardHeight: cardHeight, width: width) + noticeHeight(width: width)
     }
 
     /// Places the box, its bar, the text, the tool row and a failed save's reason.
     override package func layout() {
         super.layout()
         let width = bounds.width
-        let boxHeight = max(0, bounds.height - Self.headingHeight - noticeHeight(width: width))
-        heading.frame = CGRect(x: Self.textInset, y: 0, width: max(0, width - 2 * Self.textInset), height: Self.headingHeight)
-        box.frame = CGRect(x: 0, y: Self.headingHeight, width: width, height: boxHeight)
+        let boxHeight = max(0, bounds.height - noticeHeight(width: width))
+        box.frame = CGRect(x: 0, y: 0, width: width, height: boxHeight)
         edge.frame = box.frame
         formattingRow.isHidden = !formatting.shown
         formattingRow.frame = CGRect(x: 0, y: 0, width: width, height: Self.barHeight)

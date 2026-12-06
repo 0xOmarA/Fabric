@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricPresentation
 package import FabricProtocol
 package import FabricRichText
 package import Foundation
@@ -107,14 +108,20 @@ nonisolated package struct AutocompleteSuggestion: Sendable, Equatable {
     package let detail: String?
     /// The label of the section the suggestion is listed under (a command's kind, C-424), or nil for an unsectioned list.
     package let section: String?
+    /// A person's presence, drawn after their name as Slack's list draws it; nil draws none.
+    package let presence: PresenceMark?
 
     /// A suggestion from its parts.
-    package init(title: String, insertion: AutocompleteInsertion, leading: SuggestionLeading = .none, detail: String? = nil, section: String? = nil) {
+    package init(
+        title: String, insertion: AutocompleteInsertion, leading: SuggestionLeading = .none, detail: String? = nil, section: String? = nil,
+        presence: PresenceMark? = nil
+    ) {
         self.title = title
         self.insertion = insertion
         self.leading = leading
         self.detail = detail
         self.section = section
+        self.presence = presence
     }
 }
 
@@ -130,6 +137,10 @@ nonisolated package enum SuggestionLeading: Sendable, Equatable {
     case room(roomID: String, name: String?)
     /// A custom emoji's image from an image pack, fitted into the picture.
     case packImage(MxcUri)
+    /// A room's # or lock, as the sidebar draws it.
+    case roomAccess(RoomAccessGlyph)
+    /// Slack's megaphone, for `@room`.
+    case megaphone
 }
 
 /// What an accepted suggestion inserts in place of the query.

@@ -45,15 +45,15 @@ nonisolated package enum ComposerFieldMetrics {
 /// The inline editor's narrower footprint and small action row (DESIGN C61).
 nonisolated package enum ComposerInlineMetrics {
     /// The gap before the action row under the editor's last line.
-    package static let textBottom: CGFloat = 4
+    package static let textBottom: CGFloat = 8
     /// The inline field's clearance from the conversation edge.
-    package static let trailingMargin: CGFloat = 24
-    /// The compact tool and action band.
-    package static let toolRowHeight: CGFloat = 44
+    package static let trailingMargin: CGFloat = 16
+    /// The compact tool and action band, with the box's bottom edge.
+    package static let toolRowHeight: CGFloat = 41
     /// The first icon's inset in the toolbar.
-    package static let toolsLeading: CGFloat = 8
+    package static let toolsLeading: CGFloat = 7
     /// The bottom and trailing clearance for Save.
-    package static let buttonsInset: CGFloat = 8
+    package static let buttonsInset: CGFloat = 7
     /// AppKit's Cancel and Save actions keep a fixed gap.
     package static let buttonSpacing: CGFloat = 8
     /// Initial size before the view receives its position beside the message.

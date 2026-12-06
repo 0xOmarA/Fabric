@@ -46,7 +46,7 @@ struct CommandListSectionsTests {
         #expect(popup.lines.prefix(2) == [.section("Message"), .suggestion(0)])
         #expect(popup.row(ofSuggestion: 4).map { popup.lines[$0 - 1] } == .section("Conversation"))
         #expect(heading.label.stringValue == "Message" && heading.label.frame.minX == CompactListRowVariant.completionInset)
-        #expect(popup.panel.frame.height == CGFloat(SuggestionPlacement.visibleRows) * SuggestionPlacement.rowHeight)
+        #expect(popup.panel.frame.height == SuggestionPlacement.maximumListHeight)
         #expect(fadedAtFirst, "the list's foot does not say that more lies below")
         #expect(problems.isEmpty, "\(problems)")
         #expect(popup.moreBelow.isHidden, "the fade stays at the list's end")

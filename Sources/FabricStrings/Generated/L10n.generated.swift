@@ -2998,6 +2998,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// What the @room row of the mention list does, as Slack describes its @channel row.
     case composerMentionRoomDetail
 
+    /// The writer's own row in the mention list, as Slack lists the writer first.
+    case composerMentionOwnName
+
     /// The keycap on the completion list's default row, Slack's word for the key that accepts it.
     case composerSuggestionKeycap
 
@@ -13492,6 +13495,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerMentionRoomDetail:
             return L10nTemplate(segments: [
                 .literal("Notify everyone in this room."),
+            ])
+        case .composerMentionOwnName:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" (you)"),
             ])
         case .composerSuggestionKeycap:
             return L10nTemplate(segments: [
@@ -31278,6 +31286,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerMentionRoomDetail(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerMentionRoomDetail, arguments: [])
+    }
+
+    /// The writer's own row in the mention list, as Slack lists the writer first.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerMentionOwnName(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerMentionOwnName, arguments: [.user(name)])
     }
 
     /// The keycap on the completion list's default row, Slack's word for the key that accepts it.

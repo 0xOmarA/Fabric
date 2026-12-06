@@ -4,6 +4,7 @@ package import FabricUI
 package import Foundation
 internal import FabricProtocol
 internal import FabricRichText
+internal import FabricRuntime
 internal import FabricSearch
 internal import FabricStore
 internal import FabricStrings
@@ -11,7 +12,9 @@ internal import FabricSync
 internal import Synchronization
 
 /// The composer's suggestions of one room (ES 1.8.6 rule 4; R027): `/` commands from `SlashCommandSuggestions`; `@` the
-/// room's members, invitees, directory matches and exact user IDs, and `@room` when the account may notify the room; `#` the account's joined rooms by alias; `:` the
+/// writer first as "Name (you)", then the room's members, invitees, directory matches and exact user IDs, each with their
+/// presence, and `@room` with Slack's megaphone when the account may notify the room; `#` the account's joined rooms that
+/// are not direct conversations, by name with the sidebar's # or lock; `:` the
 /// emoji whose short names hold the typed text (`EmojiTable`), inserted as the emoji itself, and the custom emoji of the
 /// image packs the room offers whose shortcode starts with it (`ImagePackSuggestions`, DESIGN.md C58), each with its
 /// pack's name, inserted as an emote attachment; an equal name comes first, a custom emoji before an emoji. Choosing
@@ -49,11 +52,17 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
     private let packs: ImagePackPreferences?
     /// The locale a pack named after its room is named in.
     private let locale: Locale
+    /// The presence dot a member's row draws.
+    private let presence: @Sendable (UserId) async -> PresenceMark?
 
     /// The suggestions of a composer in `room`, asking `loading` for its members when a mention completion starts and
     /// offering what `candidates` read.
-    package init(room: RoomId, loading: any MemberListLoading, candidates: MentionCandidates, people: (any PeopleFinding)? = nil, packs: ImagePackPreferences? = nil, locale: Locale = .current) {
+    package init(
+        room: RoomId, loading: any MemberListLoading, candidates: MentionCandidates, people: (any PeopleFinding)? = nil, packs: ImagePackPreferences? = nil,
+        locale: Locale = .current, presence: @escaping @Sendable (UserId) async -> PresenceMark? = { _ in nil }
+    ) {
         self.room = room
+        self.presence = presence
         self.loading = loading
         self.candidates = candidates
         self.people = people
@@ -74,9 +83,9 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
             return await memberSuggestions(matching: query.text, limit: limit)
         case .room:
             return await candidates.rooms(matching: query.text, limit: limit).map { room in
-                AutocompleteSuggestion(
-                    title: room.alias.rawValue, insertion: .pill(.room(.alias(room.alias), via: []), displayText: room.alias.rawValue),
-                    leading: .room(roomID: room.room.rawValue, name: room.alias.rawValue))
+                let target: RoomOrAlias = room.alias.map(RoomOrAlias.alias) ?? .id(room.room)
+                return AutocompleteSuggestion(
+                    title: room.name, insertion: .pill(.room(target, via: room.via), displayText: "#" + room.name), leading: .roomAccess(room.access))
             }
         case .emoji:
             let emoji = EmojiTable.search(query.text, limit: limit, byName: false).map { entry in
@@ -94,17 +103,23 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
         guard limit > 0 else { return [] }
         let local = await candidates.members(of: room, matching: text, limit: limit)
         var result: [AutocompleteSuggestion] = []
+        // Slack lists the writer first, as "Name (you)".
+        if let own = await candidates.ownMember(of: room, matching: text) {
+            result.append(AutocompleteSuggestion(
+                title: L10n.composerMentionOwnName(name: UserText(own.name)), insertion: .pill(.user(own.user), displayText: own.name),
+                leading: .person(userID: own.user.rawValue), presence: await presence(own.user)))
+        }
         let exact = text.contains(":") ? try? UserId("@" + text) : nil
         if let exact, exact != candidates.own {
-            result.append(Self.mention(exact, name: local.first { $0.user == exact }?.name ?? exact.rawValue))
+            result.append(Self.mention(exact, name: local.first { $0.user == exact }?.name ?? exact.rawValue, presence: await presence(exact)))
         }
         for member in local where member.user != exact && result.count < limit {
-            result.append(Self.mention(member.user, name: member.name))
+            result.append(Self.mention(member.user, name: member.name, presence: await presence(member.user)))
         }
         if result.count < limit, await candidates.offersRoomMention(in: room, matching: text) {
             result.append(AutocompleteSuggestion(
                 title: MentionTarget.roomNotificationText, insertion: .pill(.roomNotification, displayText: MentionTarget.roomNotificationText),
-                detail: L10n.composerMentionRoomDetail()))
+                leading: .megaphone, detail: L10n.composerMentionRoomDetail()))
         }
         return result
     }
@@ -127,8 +142,9 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
     }
 
     /// The row and its eventual message pill share the selected Matrix identity.
-    private static func mention(_ id: UserId, name: String) -> AutocompleteSuggestion {
-        AutocompleteSuggestion(title: name, insertion: .pill(.user(id), displayText: name), leading: .person(userID: id.rawValue), detail: id.rawValue)
+    private static func mention(_ id: UserId, name: String, presence: PresenceMark? = nil) -> AutocompleteSuggestion {
+        AutocompleteSuggestion(
+            title: name, insertion: .pill(.user(id), displayText: name), leading: .person(userID: id.rawValue), detail: id.rawValue, presence: presence)
     }
 
     /// The custom emoji of the room's packs whose shortcode starts with `text`, in the packs' order, each marked whether
@@ -175,5 +191,16 @@ nonisolated final class MentionStart: Sendable {
             claimed = true
             return true
         }
+    }
+}
+
+extension AccountSession {
+    /// The presence dot a mention suggestion draws for `user`: the account's own as its avatar draws it, another
+    /// person's as last reported.
+    func suggestionPresence(of user: UserId) -> PresenceMark? {
+        if user == surface.account.userId {
+            return MainWindowController.ownPresence(of: self)
+        }
+        return PresenceMark(.person(surface.ephemeral.snapshot().presence[user]?.state.map(PresenceState.init(wireValue:))))
     }
 }
