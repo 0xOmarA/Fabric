@@ -1,0 +1,1160 @@
+package import AppKit
+package import FabricComponents
+package import FabricCore
+package import FabricPresentation
+internal import FabricStrings
+internal import FabricSync
+package import FabricTextLayout
+package import FabricAPI
+
+/// What Forward…'s modal answers.
+nonisolated package enum ForwardModalAnswer: Sendable, Equatable {
+    /// Forward to this conversation, after the comment typed (empty for none).
+    case forward(RoomId, comment: String)
+    /// The user forwarded nothing.
+    case cancelled
+}
+
+/// Slack's "Forward this message" modal, drawn in the window over a `modalScrim` as Slack draws it: the heading with ✕,
+/// a search field for the conversation with its results under it, a comment box, the message's card (its sender, time,
+/// where it was sent and its body as the transcript draws it), then Copy Link and Forward.
+///
+/// The search field has the keyboard at first. Typing, ↓ or a click opens the results; ↑ and ↓ move the highlight and
+/// Return or a click chooses it, which shows it as a chip in the field. Backspace in the empty field removes the chip.
+/// Forward waits for a conversation; Return in the field or the comment box forwards once there is one (Shift-Return
+/// starts a new line in the comment). Escape closes the results, then the modal; ✕ and a click on the scrim cancel.
+///
+/// ```swift
+/// ForwardMessageModal.show(recipients, subject: subject, in: window) { answer in … }
+/// ```
+@MainActor
+package final class ForwardMessageModal {
+    /// The modal showing in each window.
+    private static var shown: [ObjectIdentifier: ForwardMessageModal] = [:]
+
+    /// The dimmed window behind the card.
+    package let scrim: ModalScrimView
+    /// The card.
+    package let card: ForwardMessageCardView
+    /// The window it shows in.
+    private weak var window: NSWindow?
+    /// The keyboard monitor.
+    private var monitor: Any?
+    /// Hears the answer, once.
+    private var answer: ((ForwardModalAnswer) -> Void)?
+    /// The responder that had the keyboard before the modal took it, given back when it closes.
+    private weak var previousResponder: NSResponder?
+    /// Whether the modal still shows.
+    package private(set) var isShown = false
+
+    /// A modal in `window`.
+    private init(recipients: [ForwardRecipient], subject: ForwardSubject, window: NSWindow, answer: @escaping (ForwardModalAnswer) -> Void) {
+        scrim = ModalScrimView()
+        card = ForwardMessageCardView(recipients: recipients, subject: subject)
+        self.window = window
+        self.answer = answer
+    }
+
+    /// The modal showing in `window`, if one shows.
+    package static func showing(in window: NSWindow?) -> ForwardMessageModal? {
+        window.flatMap { shown[ObjectIdentifier($0)] }
+    }
+
+    /// Shows the modal offering `recipients` for `subject` centred over `window`'s content. Nil without a content view.
+    @discardableResult
+    package static func show(
+        _ recipients: [ForwardRecipient], subject: ForwardSubject, in window: NSWindow, answer: @escaping (ForwardModalAnswer) -> Void
+    ) -> ForwardMessageModal? {
+        guard let content = window.contentView else {
+            return nil
+        }
+        showing(in: window)?.close(.cancelled)
+        let modal = ForwardMessageModal(recipients: recipients, subject: subject, window: window, answer: answer)
+        modal.scrim.frame = content.bounds
+        modal.scrim.autoresizingMask = [.width, .height]
+        content.addSubview(modal.scrim, positioned: .above, relativeTo: nil)
+        modal.isShown = true
+        modal.scrim.addSubview(modal.card)
+        modal.card.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
+        modal.card.onAnswer = { [weak modal] answer in modal?.close(answer) }
+        modal.card.onHeightChange = { [weak modal] in modal?.place() }
+        modal.scrim.onClick = { [weak modal] in modal?.close(.cancelled) }
+        modal.place()
+        modal.monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak modal] event in
+            guard let modal, event.windowNumber == window.windowNumber else {
+                return event
+            }
+            return modal.card.key(event) ? nil : event
+        }
+        shown[ObjectIdentifier(window)] = modal
+        modal.previousResponder = Self.owner(of: window.firstResponder)
+        window.makeFirstResponder(modal.card.search)
+        AccessibilityNotificationIsland.post(.created, for: modal.card)
+        return modal
+    }
+
+    /// Sizes the card to its content within the window and centres it.
+    private func place() {
+        let bounds = scrim.bounds
+        let height = card.fittedHeight(within: bounds.height - 2 * ForwardModalLayout.windowMargin)
+        card.frame = NSRect(
+            x: ((bounds.width - ForwardModalLayout.width) / 2).rounded(), y: ((bounds.height - height) / 2).rounded(),
+            width: ForwardModalLayout.width, height: height)
+        card.layoutSubtreeIfNeeded()
+        scrim.ringAround = card.frame
+    }
+
+    /// The responder to give the keyboard back to for `responder`: a text field's, not the field editor it edits through.
+    private static func owner(of responder: NSResponder?) -> NSResponder? {
+        if let editor = responder as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSResponder {
+            return field
+        }
+        return responder
+    }
+
+    /// Takes the modal down, answering `answer`.
+    package func close(_ result: ForwardModalAnswer) {
+        guard isShown else {
+            return
+        }
+        isShown = false
+        scrim.removeFromSuperview()
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        monitor = nil
+        if let window {
+            if Self.shown[ObjectIdentifier(window)] === self {
+                Self.shown[ObjectIdentifier(window)] = nil
+            }
+            let gone = (previousResponder as? NSView).map { view in window.contentView.map { !view.isDescendant(of: $0) } ?? true } ?? false
+            window.makeFirstResponder(gone ? nil : previousResponder)
+        }
+        let listener = answer
+        answer = nil
+        listener?(result)
+    }
+}
+
+/// The modal's measures, from Slack's dialog.
+nonisolated enum ForwardModalLayout {
+    /// The card's width.
+    static let width = AppKitConfirmationLayout.width
+    /// The side inset of every part.
+    static let inset = AppKitConfirmationLayout.inset
+    /// The tallest the card grows.
+    static let tallest: CGFloat = 640
+    /// The least room kept between the card and the window's edges.
+    static let windowMargin: CGFloat = 32
+    /// The heading's band.
+    static let header: CGFloat = 70
+    /// The heading's top.
+    static let titleTop: CGFloat = 21
+    /// The ✕'s frame.
+    static let close = NSRect(x: 464, y: 20, width: 36, height: 36)
+    /// The buttons' band.
+    static let footer: CGFloat = 84
+    /// The buttons' top in their band.
+    static let footerTop: CGFloat = 24
+    /// The search field's top in the scrolling part.
+    static let fieldTop: CGFloat = 8
+    /// The search field's height.
+    static let fieldHeight: CGFloat = 36
+    /// The gap between the parts of the scrolling part.
+    static let gap: CGFloat = 16
+    /// The comment box's height.
+    static let commentHeight: CGFloat = 163.5
+    /// The space under the message's card.
+    static let bottom: CGFloat = 8
+    /// The width of the parts.
+    static var contentWidth: CGFloat { width - 2 * inset }
+}
+
+/// The modal's card: the heading, the scrolling search field, comment box and message, and the buttons.
+@MainActor
+package final class ForwardMessageCardView: NSView, NSTextFieldDelegate, NSTextViewDelegate {
+    /// The conversations offered.
+    package let recipients: [ForwardRecipient]
+    /// The message forwarded.
+    package let subject: ForwardSubject
+    /// The conversation chosen.
+    package private(set) var chosen: ForwardRecipient?
+    /// The search field's box.
+    package let box: ForwardRecipientBox
+    /// The results under the search field.
+    package let list: ForwardRecipientList
+    /// The comment box.
+    package let comment: ForwardCommentBox
+    /// The message's card.
+    package let preview: ForwardPreviewCard
+    /// Copy Link.
+    package let copyLinkButton: SlackModalButton
+    /// Forward.
+    package let forwardButton: SlackModalButton
+    /// ✕.
+    package let closeButton = IconButton(
+        symbol: SymbolUse(.xmark, AppKitConfirmationLayout.closeGlyphSize), tint: .quietIconGlyph, label: L10n.forwardModalClose(),
+        shape: .header, hover: .pointer(.activeInActiveApp), keyLoop: .always)
+    /// The scrolling part.
+    private let scroll = NSScrollView()
+    /// The scrolling part's content.
+    private let content = ForwardFlippedView()
+    /// The rule over the buttons.
+    private let rule = ForwardFlippedView()
+    /// Hears the answer.
+    var onAnswer: (ForwardModalAnswer) -> Void = { _ in }
+    /// Hears the content's height change.
+    var onHeightChange: () -> Void = {}
+
+    /// The search field.
+    package var search: NSTextField { box.input.field }
+
+    /// A card offering `recipients` for `subject`.
+    package init(recipients: [ForwardRecipient], subject: ForwardSubject) {
+        self.recipients = recipients
+        self.subject = subject
+        box = ForwardRecipientBox()
+        list = ForwardRecipientList(avatars: subject.avatars)
+        comment = ForwardCommentBox()
+        preview = ForwardPreviewCard(subject: subject)
+        copyLinkButton = SlackModalButton(title: L10n.forwardModalCopyLink(), style: .outlined)
+        forwardButton = SlackModalButton(title: L10n.forwardModalConfirm(), style: .primary)
+        super.init(frame: NSRect(x: 0, y: 0, width: ForwardModalLayout.width, height: ForwardModalLayout.tallest))
+        identifier = NSUserInterfaceItemIdentifier("fabric.forward-modal")
+        wantsLayer = true
+        layer?.cornerRadius = AppKitConfirmationLayout.radius
+        layer?.masksToBounds = true
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        scroll.borderType = .noBorder
+        scroll.documentView = content
+        rule.wantsLayer = true
+        for view in [box, comment, preview, list] as [NSView] {
+            content.addSubview(view)
+        }
+        for view in [scroll, rule, copyLinkButton, forwardButton, closeButton] as [NSView] {
+            addSubview(view)
+        }
+        list.isHidden = true
+        search.delegate = self
+        comment.text.delegate = self
+        comment.onFocus = { [weak self] focused in self?.box.showsHalo = !focused }
+        box.showsHalo = true
+        box.input.onClick = { [weak self] in self?.openList() }
+        box.input.onRemove = { [weak self] in self?.choose(nil) }
+        list.onChoose = { [weak self] recipient in self?.choose(recipient) }
+        preview.body?.onHeightChange = { [weak self] in
+            self?.needsLayout = true
+            self?.onHeightChange()
+        }
+        forwardButton.setColours { native, state, enabled in
+            let appearance = DesignAppearance(native)
+            guard enabled else {
+                return ContentButtonColours(
+                    fill: FabricColor.resolved(.primaryDisabledFill, in: appearance).color,
+                    ink: FabricColor.resolved(.primaryDisabledText, in: appearance).color)
+            }
+            return ContentButtonColours(
+                fill: ContentButtonLook.fill(of: .green, in: ContentButtonState(state), appearance: appearance),
+                ink: FabricColor.resolved(.onPrimary, in: appearance).color)
+        }
+        forwardButton.isEnabled = false
+        forwardButton.target = self
+        forwardButton.action = #selector(forward(_:))
+        copyLinkButton.target = self
+        copyLinkButton.action = #selector(copyLink(_:))
+        copyLinkButton.isHidden = subject.copyLink == nil
+        closeButton.target = self
+        closeButton.action = #selector(cancel(_:))
+        let loop: [NSView] = [search, comment.text, copyLinkButton, forwardButton, closeButton].filter { !$0.isHidden }
+        for (index, view) in loop.enumerated() {
+            KeyViewLinkIsland.link(view, to: loop[(index + 1) % loop.count])
+        }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilitySubrole(.dialog)
+        setAccessibilityLabel(title)
+        setAccessibilityModal(true)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Drawn from the top.
+    package override var isFlipped: Bool { true }
+
+    /// The heading: Slack's private wording for a direct or invite-only conversation.
+    package var title: String {
+        subject.isPrivate ? L10n.forwardModalPrivateTitle() : L10n.forwardModalTitle()
+    }
+
+    /// The heading's font.
+    private static var titleFont: NSFont { FabricFont.font(size: AppKitConfirmationLayout.headingSize, weight: .black, design: .standard) }
+
+    /// The scrolling part's height: the field, the comment box and the message's card.
+    private var contentHeight: CGFloat {
+        let width = ForwardModalLayout.contentWidth
+        return ForwardModalLayout.fieldTop + ForwardModalLayout.fieldHeight + ForwardModalLayout.gap + ForwardModalLayout.commentHeight
+            + ForwardModalLayout.gap + preview.height(for: width) + ForwardModalLayout.bottom
+    }
+
+    /// The card's height within `room`: its content's, no taller than Slack's.
+    package func fittedHeight(within room: CGFloat) -> CGFloat {
+        let natural = ForwardModalLayout.header + contentHeight + ForwardModalLayout.footer
+        return max(min(natural, ForwardModalLayout.tallest, room), ForwardModalLayout.header + ForwardModalLayout.footer + ForwardModalLayout.fieldHeight)
+    }
+
+    /// Places the parts.
+    package override func layout() {
+        super.layout()
+        let inset = ForwardModalLayout.inset
+        let width = ForwardModalLayout.contentWidth
+        closeButton.frame = ForwardModalLayout.close
+        let footerTop = bounds.height - ForwardModalLayout.footer
+        scroll.frame = NSRect(x: 0, y: ForwardModalLayout.header, width: bounds.width, height: max(footerTop - ForwardModalLayout.header, 0))
+        rule.frame = NSRect(x: 0, y: footerTop, width: bounds.width, height: 1)
+        rule.layer?.backgroundColor = FabricColor.resolved(.threadsCardEdge, in: DesignAppearance(effectiveAppearance)).color.cgColor
+        let buttons = footerTop + ForwardModalLayout.footerTop
+        let copy = copyLinkButton.intrinsicContentSize
+        copyLinkButton.frame = NSRect(x: inset, y: buttons, width: copy.width, height: copy.height)
+        let send = forwardButton.intrinsicContentSize
+        forwardButton.frame = NSRect(x: inset + width - send.width, y: buttons, width: send.width, height: send.height)
+        let halo = ComposerFieldMetrics.halo
+        let face = NSRect(x: inset, y: ForwardModalLayout.fieldTop, width: width, height: ForwardModalLayout.fieldHeight)
+        box.frame = face.insetBy(dx: -halo, dy: -halo)
+        let commentTop = face.maxY + ForwardModalLayout.gap
+        comment.frame = NSRect(x: inset, y: commentTop, width: width, height: ForwardModalLayout.commentHeight)
+        let previewTop = commentTop + ForwardModalLayout.commentHeight + ForwardModalLayout.gap
+        preview.frame = NSRect(x: inset, y: previewTop, width: width, height: preview.height(for: width))
+        content.frame = NSRect(x: 0, y: 0, width: bounds.width, height: contentHeight)
+        list.frame = list.frame(under: face)
+    }
+
+    /// Draws the card and its heading.
+    package override func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.cardBackground).setFill()
+        bounds.fill()
+        let attributes: [NSAttributedString.Key: Any] = [.font: Self.titleFont, .foregroundColor: FabricColor.color(.nameText)]
+        (title as NSString).draw(at: NSPoint(x: ForwardModalLayout.inset, y: ForwardModalLayout.titleTop), withAttributes: attributes)
+    }
+
+    /// The card takes its own clicks, so a click on it never reaches the scrim.
+    package override func mouseDown(with event: NSEvent) {}
+
+    /// The modal's own keys, before the responder: Escape closes the results, then the modal; Return presses a button
+    /// that has the keyboard. Every other key goes to the part with the keyboard.
+    package func key(_ event: NSEvent) -> Bool {
+        if event.modifierFlags.contains(.command) {
+            return false
+        }
+        switch event.keyCode {
+        case 53:
+            escape()
+            return true
+        case 36, 76:
+            let responder = FormKit.window(of: self)?.firstResponder
+            let focused: NSButton? = [copyLinkButton, forwardButton, closeButton].first { $0 === responder }
+            guard let focused else { return false }
+            focused.performClick(nil)
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Escape: closes the results, or the modal when none show.
+    private func escape() {
+        if !list.isHidden {
+            closeList()
+        } else {
+            onAnswer(.cancelled)
+        }
+    }
+
+    /// The results for the search field's text, highlighting the first.
+    private func openList() {
+        let found = ForwardRecipientSearch.matching(search.stringValue, in: recipients)
+        list.show(found)
+        list.isHidden = false
+        needsLayout = true
+    }
+
+    /// Hides the results.
+    private func closeList() {
+        list.isHidden = true
+    }
+
+    /// Shows `recipient` as the field's chip (none: removes it), and lets Forward act once there is one.
+    private func choose(_ recipient: ForwardRecipient?) {
+        chosen = recipient
+        box.input.show(recipient, avatars: subject.avatars)
+        search.stringValue = ""
+        closeList()
+        forwardButton.isEnabled = recipient != nil
+        FormKit.window(of: self)?.makeFirstResponder(search)
+    }
+
+    /// The search text changed: the results follow it.
+    package func controlTextDidChange(_ obj: Notification) {
+        openList()
+    }
+
+    /// The search field's keys: ↑ and ↓ move the highlight, Return chooses it (or forwards with no results open),
+    /// Escape closes the results then the modal, Backspace in the empty field removes the chip.
+    package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.moveDown(_:)):
+            if list.isHidden { openList() } else { list.moveHighlight(1) }
+            return true
+        case #selector(NSResponder.moveUp(_:)):
+            if !list.isHidden { list.moveHighlight(-1) }
+            return true
+        case #selector(NSResponder.insertNewline(_:)):
+            if !list.isHidden, let current = list.current {
+                choose(current)
+            } else if chosen != nil {
+                forward(nil)
+            }
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            escape()
+            return true
+        case #selector(NSResponder.deleteBackward(_:)):
+            guard textView.string.isEmpty, chosen != nil else { return false }
+            choose(nil)
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// The comment's Return forwards once there is a conversation; Shift-Return starts a new line.
+    package func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)):
+            if NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
+                textView.insertNewlineIgnoringFieldEditor(nil)
+            } else if chosen != nil {
+                forward(nil)
+            }
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            escape()
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Forward was pressed.
+    @objc private func forward(_ sender: Any?) {
+        guard let chosen else { return }
+        onAnswer(.forward(chosen.room, comment: comment.text.string.trimmingCharacters(in: .whitespacesAndNewlines)))
+    }
+
+    /// Copy Link was pressed: the link is copied and the modal stays.
+    @objc private func copyLink(_ sender: Any?) {
+        subject.copyLink?()
+    }
+
+    /// ✕ was pressed.
+    @objc private func cancel(_ sender: Any?) {
+        onAnswer(.cancelled)
+    }
+}
+
+/// A view drawn from the top, holding the modal's scrolling content and rows.
+@MainActor
+final class ForwardFlippedView: NSView {
+    /// Drawn from the top.
+    override var isFlipped: Bool { true }
+}
+
+/// The search field's box: Slack's dialog field with its focus halo, holding the chosen conversation's chip and the
+/// text being typed.
+@MainActor
+package final class ForwardRecipientBox: RecipientFieldChrome {
+    /// The chip and text.
+    package let input = ForwardRecipientInput()
+
+    /// An empty box.
+    init() {
+        super.init(
+            input: input, minimumHeight: ForwardModalLayout.fieldHeight + 2 * ComposerFieldMetrics.halo,
+            palette: { focused in (FabricColor.color(.cardBackground), FabricColor.color(focused ? .link : .dialogFieldEdge)) },
+            haloInk: { FabricColor.color(.link).withAlphaComponent(SlackFocus.haloOpacity) })
+        translatesAutoresizingMaskIntoConstraints = true
+    }
+
+    /// Boxes are built in code only.
+    package required init?(coder: NSCoder) { nil }
+}
+
+/// The inside of the search field's box: the chosen conversation's chip, then the text being typed.
+@MainActor
+package final class ForwardRecipientInput: NSView {
+    /// The text being typed.
+    package let field = NSTextField(string: "")
+    /// The chosen conversation's chip.
+    package private(set) var chip: ForwardRecipientChip?
+    /// Hears a click in the box.
+    var onClick: () -> Void = {}
+    /// Hears the chip's Remove.
+    var onRemove: () -> Void = {}
+
+    /// An empty input.
+    init() {
+        super.init(frame: .zero)
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard)
+        field.textColor = FabricColor.color(.nameText)
+        field.cell?.isScrollable = true
+        field.cell?.wraps = false
+        field.setAccessibilityLabel(L10n.forwardModalSearch())
+        showPlaceholder(true)
+        addSubview(field)
+    }
+
+    /// Inputs are built in code only.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Drawn from the top.
+    package override var isFlipped: Bool { true }
+
+    /// Shows Slack's placeholder while no conversation is chosen.
+    private func showPlaceholder(_ shown: Bool) {
+        field.placeholderAttributedString = NSAttributedString(
+            string: shown ? L10n.forwardModalSearch() : "",
+            attributes: [.font: field.font as Any, .foregroundColor: FabricColor.color(.directoryPlaceholder)])
+    }
+
+    /// Shows `recipient`'s chip, or none.
+    func show(_ recipient: ForwardRecipient?, avatars: (any RoomAvatarImages)?) {
+        chip?.removeFromSuperview()
+        chip = recipient.map { ForwardRecipientChip($0, avatars: avatars) }
+        if let chip {
+            chip.onRemove = { [weak self] in self?.onRemove() }
+            addSubview(chip)
+        }
+        showPlaceholder(recipient == nil)
+        needsLayout = true
+    }
+
+    /// The chip at the leading edge, the text after it.
+    package override func layout() {
+        super.layout()
+        var x = ForwardRecipientInput.textInset
+        if let chip {
+            let size = chip.fittingSize
+            chip.frame = NSRect(x: ForwardRecipientInput.chipInset, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+            x = chip.frame.maxX + ForwardRecipientInput.chipInset
+        }
+        let height = field.intrinsicContentSize.height
+        field.frame = NSRect(x: x, y: ((bounds.height - height) / 2).rounded(), width: max(bounds.width - x - ForwardRecipientInput.textInset, 0), height: height)
+    }
+
+    /// The text's inset from the box's edge.
+    private static let textInset: CGFloat = 11
+    /// The chip's inset from the box's edge.
+    private static let chipInset: CGFloat = 8
+
+    /// A click in the box opens the results and gives the field the keyboard.
+    package override func mouseDown(with event: NSEvent) {
+        FormKit.window(of: self)?.makeFirstResponder(field)
+        onClick()
+    }
+}
+
+/// The chosen conversation's chip, as Slack's: its avatar or glyph, its name in bold and ✕.
+@MainActor
+package final class ForwardRecipientChip: RecipientTokenView {
+    /// The chip's height.
+    static let height: CGFloat = 28
+
+    /// The chip of `recipient`, its person's picture read from `avatars`.
+    init(_ recipient: ForwardRecipient, avatars: (any RoomAvatarImages)?) {
+        let leading = ForwardRecipientRow.face(of: recipient, side: Self.height - 2, glyph: 16, avatars: avatars)
+        let person: Bool = if case .person = recipient.face { true } else { false }
+        super.init(
+            title: recipient.name, spokenName: recipient.name, help: nil,
+            font: FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .bold, design: .standard), ink: FabricColor.color(.nameText),
+            leading: leading, flushLeading: person,
+            removeImage: FabricSymbol.image(SymbolUse(.xmark, 15, .regular)), removeLabel: L10n.forwardModalRemoveRecipient(),
+            maximumTitleWidth: 320, height: Self.height
+        ) {
+            (FabricColor.color(.mentionOtherFill), nil)
+        }
+        translatesAutoresizingMaskIntoConstraints = true
+    }
+
+    /// Chips are built in code only.
+    package required init?(coder: NSCoder) { nil }
+}
+
+/// The results under the search field, as Slack's: the conversations the text finds, 32 pt rows each with its avatar
+/// or glyph and its name, the highlighted one with Slack's "Enter" keycap; about seven show, the rest scroll.
+@MainActor
+package final class ForwardRecipientList: RecipientSuggestionsSurface {
+    /// The results shown.
+    package private(set) var shown: [ForwardRecipient] = []
+    /// The highlighted result.
+    package private(set) var highlighted = 0
+    /// The rows.
+    package private(set) var rows: [ForwardRecipientRow] = []
+    /// Hears a row chosen.
+    var onChoose: (ForwardRecipient) -> Void = { _ in }
+    /// The rows' scroll view.
+    private let scroll = NSScrollView()
+    /// The rows' column.
+    private let rowColumn = ForwardFlippedView()
+    /// Where the people's pictures come from.
+    private let avatars: (any RoomAvatarImages)?
+
+    /// The row height.
+    static let rowHeight: CGFloat = 32
+    /// The space above the first row.
+    private static let top: CGFloat = 12.5
+    /// The space under the last row when every row shows.
+    private static let bottom: CGFloat = 12
+    /// The most rows' height shown before scrolling.
+    private static let tallest: CGFloat = 212
+    /// How far the panel overlaps the field's lower edge.
+    private static let overlap: CGFloat = 4.5
+
+    /// An empty panel, with people's pictures read from `avatars`.
+    init(avatars: (any RoomAvatarImages)?) {
+        self.avatars = avatars
+        super.init(palette: { (FabricColor.color(.cardBackground), FabricColor.color(.hairline)) }) { appearance in
+            CardShadow.shadows(in: DesignAppearance(appearance)).last.map { ($0.colour.color, $0.blur, $0.offsetY) }
+        }
+        translatesAutoresizingMaskIntoConstraints = true
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        scroll.documentView = rowColumn
+        addSubview(scroll)
+    }
+
+    /// Panels are built in code only.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Shows `recipients`, highlighting the first.
+    func show(_ recipients: [ForwardRecipient]) {
+        shown = recipients
+        highlighted = 0
+        rows.forEach { $0.removeFromSuperview() }
+        rows = recipients.enumerated().map { index, recipient in
+            let row = ForwardRecipientRow(recipient, avatars: avatars)
+            row.isHighlighted = index == 0
+            row.onClick = { [weak self] in self?.onChoose(recipient) }
+            row.onHover = { [weak self] in self?.highlight(index, reveal: false) }
+            rowColumn.addSubview(row)
+            return row
+        }
+        scroll.contentView.scroll(to: .zero)
+        needsLayout = true
+    }
+
+    /// The highlighted result.
+    var current: ForwardRecipient? {
+        shown.indices.contains(highlighted) ? shown[highlighted] : nil
+    }
+
+    /// Moves the highlight by `step`, wrapping, and scrolls it into view.
+    func moveHighlight(_ step: Int) {
+        guard !shown.isEmpty else { return }
+        highlight((highlighted + step + shown.count) % shown.count, reveal: true)
+    }
+
+    /// Highlights row `index`, scrolled into view when `reveal`.
+    private func highlight(_ index: Int, reveal: Bool) {
+        guard rows.indices.contains(index), index != highlighted || reveal else { return }
+        if rows.indices.contains(highlighted) {
+            rows[highlighted].isHighlighted = false
+        }
+        highlighted = index
+        rows[index].isHighlighted = true
+        if reveal {
+            rowColumn.scrollToVisible(rows[index].frame)
+        }
+    }
+
+    /// The panel's frame for a field whose face is `face`, in the same coordinates.
+    func frame(under face: NSRect) -> NSRect {
+        let rowsHeight = CGFloat(rows.count) * Self.rowHeight
+        let visible = min(rowsHeight, Self.tallest)
+        let height = Self.top + visible + (rowsHeight > Self.tallest ? 0 : Self.bottom)
+        let overhang = RecipientSuggestionsSurface.overhang
+        return NSRect(x: face.minX - overhang, y: face.maxY - Self.overlap, width: face.width + 2 * overhang, height: rows.isEmpty ? 0 : height)
+    }
+
+    /// Lays the rows out.
+    package override func layout() {
+        super.layout()
+        scroll.frame = NSRect(x: 0, y: Self.top, width: bounds.width, height: max(bounds.height - Self.top, 0))
+        rowColumn.frame = NSRect(x: 0, y: 0, width: bounds.width, height: CGFloat(rows.count) * Self.rowHeight)
+        for (index, row) in rows.enumerated() {
+            row.frame = NSRect(x: 0, y: CGFloat(index) * Self.rowHeight, width: bounds.width, height: Self.rowHeight)
+        }
+    }
+}
+
+/// One result: the conversation's avatar or glyph and its name in bold; highlighted, Slack's lighter fill and the
+/// "Enter" keycap at the trailing edge.
+@MainActor
+package final class ForwardRecipientRow: NSView {
+    /// The conversation.
+    package let recipient: ForwardRecipient
+    /// The avatar or glyph.
+    private let face: NSView
+    /// The name.
+    private let name: NSTextField
+    /// Whether the row is highlighted.
+    package var isHighlighted = false {
+        didSet { if isHighlighted != oldValue { needsDisplay = true } }
+    }
+    /// Hears a click.
+    var onClick: () -> Void = {}
+    /// Hears the pointer arrive.
+    var onHover: () -> Void = {}
+
+    /// The face's centre from the leading edge.
+    private static let faceCentre: CGFloat = 33
+    /// The name's leading edge.
+    private static let nameLeading: CGFloat = 50.5
+    /// The keycap's trailing inset.
+    private static let keyTrailing: CGFloat = 39
+    /// The face's side.
+    static let faceSide: CGFloat = 20
+    /// The keycap's font.
+    private static var keyFont: NSFont { FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard) }
+
+    /// The row of `recipient`, its person's picture read from `avatars`.
+    init(_ recipient: ForwardRecipient, avatars: (any RoomAvatarImages)?) {
+        self.recipient = recipient
+        face = Self.face(of: recipient, side: Self.faceSide, glyph: 18, avatars: avatars)
+        name = NSTextField(labelWithString: recipient.name)
+        name.font = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .bold, design: .standard)
+        name.textColor = FabricColor.color(.nameText)
+        name.lineBreakMode = .byTruncatingTail
+        super.init(frame: .zero)
+        face.translatesAutoresizingMaskIntoConstraints = true
+        addSubview(face)
+        addSubview(name)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(recipient.name)
+    }
+
+    /// Rows are built in code only.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Drawn from the top.
+    package override var isFlipped: Bool { true }
+
+    /// The avatar of `recipient`'s person, or its room's # or lock, `side` wide; the glyph `glyph` points.
+    static func face(of recipient: ForwardRecipient, side: CGFloat, glyph: CGFloat, avatars: (any RoomAvatarImages)?) -> NSView {
+        let view: NSView
+        switch recipient.face {
+        case .person(let user, let photo):
+            let avatar = AvatarView(side: side, surface: .card)
+            avatar.show(person: user, photo: photo, in: recipient.room, from: avatars)
+            view = avatar
+        case .room(let access):
+            let image = NSImageView()
+            image.image = FabricSymbol.image(SymbolUse(access.sidebarSymbol, glyph, .regular))
+            image.contentTintColor = FabricColor.color(.nameText)
+            image.imageScaling = .scaleNone
+            view = image
+        }
+        view.hideFromVoiceOver()
+        view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([view.widthAnchor.constraint(equalToConstant: side), view.heightAnchor.constraint(equalToConstant: side)])
+        return view
+    }
+
+    /// The face, then the name, short of the keycap.
+    package override func layout() {
+        super.layout()
+        let side = Self.faceSide
+        face.frame = NSRect(x: Self.faceCentre - side / 2, y: (bounds.height - side) / 2, width: side, height: side)
+        let height = name.intrinsicContentSize.height
+        let keyWidth = keycap.width + Self.keyTrailing + 8
+        name.frame = NSRect(x: Self.nameLeading, y: ((bounds.height - height) / 2).rounded(), width: max(bounds.width - Self.nameLeading - keyWidth, 0), height: height)
+    }
+
+    /// The keycap's size and words.
+    private var keycap: (width: CGFloat, text: NSAttributedString) {
+        let text = NSAttributedString(string: L10n.forwardModalEnter(), attributes: [.font: Self.keyFont, .foregroundColor: FabricColor.color(.bodyText)])
+        return (text.size().width + 12, text)
+    }
+
+    /// Slack's highlight and keycap.
+    package override func draw(_ dirtyRect: NSRect) {
+        guard isHighlighted else { return }
+        FabricColor.color(.cardHighlight).setFill()
+        bounds.fill()
+        let key = keycap
+        let height: CGFloat = 22
+        let cap = NSRect(x: bounds.width - Self.keyTrailing - key.width, y: ((bounds.height - height) / 2).rounded(), width: key.width, height: height)
+        FabricColor.color(.threadsField).setFill()
+        NSBezierPath(roundedRect: cap, xRadius: 4, yRadius: 4).fill()
+        let size = key.text.size()
+        key.text.draw(at: NSPoint(x: cap.midX - size.width / 2, y: cap.midY - size.height / 2))
+    }
+
+    /// The pointer moved in: the highlight follows it.
+    package override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    /// The highlight follows the pointer.
+    package override func mouseEntered(with event: NSEvent) { onHover() }
+
+    /// A click chooses the row.
+    package override func mouseDown(with event: NSEvent) { onClick() }
+
+    /// VoiceOver chooses the row.
+    package override func accessibilityPerformPress() -> Bool {
+        onClick()
+        return true
+    }
+}
+
+/// The comment box: Slack's "Add a message, if you'd like." field, a filled, edged box that scrolls a long comment.
+@MainActor
+package final class ForwardCommentBox: NSView {
+    /// The comment.
+    package let text = ForwardCommentTextView()
+    /// The comment's scroll view.
+    private let scroll = NSScrollView()
+    /// Hears the comment take or give up the keyboard.
+    var onFocus: (Bool) -> Void = { _ in }
+    /// Whether the comment has the keyboard.
+    private var focused = false
+
+    /// An empty box.
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        scroll.documentView = text
+        text.isRichText = false
+        text.drawsBackground = false
+        text.allowsUndo = true
+        text.font = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard)
+        text.textColor = FabricColor.color(.bodyText)
+        text.insertionPointColor = FabricColor.color(.bodyText)
+        text.textContainerInset = NSSize(width: 7, height: 8)
+        text.isVerticallyResizable = true
+        text.autoresizingMask = [.width]
+        unsafe text.textContainer?.widthTracksTextView = true
+        text.setAccessibilityLabel(L10n.forwardModalComment())
+        text.onFocus = { [weak self] focused in
+            self?.focused = focused
+            self?.needsDisplay = true
+            self?.onFocus(focused)
+        }
+        addSubview(scroll)
+    }
+
+    /// Boxes are built in code only.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Drawn from the top.
+    package override var isFlipped: Bool { true }
+
+    /// The comment fills the box inside its edge.
+    package override func layout() {
+        super.layout()
+        scroll.frame = bounds.insetBy(dx: 1, dy: 1)
+        text.frame.size.width = scroll.contentSize.width
+        text.minSize = NSSize(width: 0, height: scroll.contentSize.height)
+    }
+
+    /// Slack's fill and edge, the edge in `link` while the comment has the keyboard.
+    package override func draw(_ dirtyRect: NSRect) {
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+        FabricColor.color(.threadsField).setFill()
+        shape.fill()
+        FabricColor.color(focused ? .link : .dialogFieldEdge).setStroke()
+        shape.lineWidth = 1
+        shape.stroke()
+    }
+}
+
+/// The comment's text, with Slack's placeholder while empty.
+@MainActor
+package final class ForwardCommentTextView: NSTextView {
+    /// Hears the text take or give up the keyboard.
+    var onFocus: (Bool) -> Void = { _ in }
+
+    /// Takes the keyboard.
+    package override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { onFocus(true) }
+        return accepted
+    }
+
+    /// Gives up the keyboard.
+    package override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { onFocus(false) }
+        return resigned
+    }
+
+    /// Redraws the placeholder as the text empties or fills.
+    package override func didChangeText() {
+        super.didChangeText()
+        needsDisplay = true
+    }
+
+    /// The placeholder while empty.
+    package override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard string.isEmpty else { return }
+        let padding = unsafe textContainer?.lineFragmentPadding ?? 0
+        let origin = NSPoint(x: textContainerInset.width + padding, y: textContainerInset.height)
+        NSAttributedString(
+            string: L10n.forwardModalComment(),
+            attributes: [.font: font as Any, .foregroundColor: FabricColor.color(.directoryPlaceholder)]
+        ).draw(at: origin)
+    }
+}
+
+/// The message's card, as Slack's: an edged card with the sender's avatar, name and time, where it was sent, and the
+/// body as the transcript draws it.
+@MainActor
+package final class ForwardPreviewCard: NSView {
+    /// The body, as the transcript draws it; nil draws the message's words as one paragraph.
+    package let body: ForwardPreviewBody?
+    /// The words, when no body is given.
+    private let words: NSTextField?
+    /// The sender's avatar.
+    private let avatar = AvatarView(side: ForwardPreviewCard.avatarSide, surface: .card)
+    /// The sender's name.
+    private let name: NSTextField
+    /// The time.
+    private let time: NSTextField
+    /// Where it was sent.
+    private let source: NSTextField
+
+    /// The inset inside the edge.
+    private static let padding: CGFloat = 13
+    /// The avatar's side.
+    static let avatarSide: CGFloat = 36
+    /// The body's top.
+    private static let bodyTop: CGFloat = 61
+    /// The name's top.
+    private static let nameTop: CGFloat = 9
+    /// The source line's top.
+    private static let sourceTop: CGFloat = 31
+
+    /// The card of `subject`.
+    init(subject: ForwardSubject) {
+        body = subject.body
+        name = NSTextField(labelWithString: subject.preview.sender)
+        name.font = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .black, design: .standard)
+        name.textColor = FabricColor.color(.nameText)
+        time = NSTextField(labelWithString: subject.preview.time)
+        time.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
+        time.textColor = FabricColor.color(.searchSecondaryText)
+        source = NSTextField(labelWithString: subject.source)
+        source.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
+        source.textColor = FabricColor.color(.searchSecondaryText)
+        if subject.body == nil {
+            let label = NSTextField(wrappingLabelWithString: subject.preview.text)
+            label.font = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard)
+            label.textColor = FabricColor.color(.bodyText)
+            words = label
+        } else {
+            words = nil
+        }
+        super.init(frame: .zero)
+        wantsLayer = true
+        avatar.hideFromVoiceOver()
+        if let user = try? UserId(subject.preview.senderID) {
+            avatar.show(person: user, in: subject.room, from: subject.avatars)
+        }
+        for view in [avatar, name, time, source, body, words].compactMap(\.self) as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = true
+            addSubview(view)
+        }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel([subject.preview.sender, subject.preview.time, subject.source, subject.preview.text].filter { !$0.isEmpty }.joined(separator: ", "))
+    }
+
+    /// Cards are built in code only.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Drawn from the top.
+    package override var isFlipped: Bool { true }
+
+    /// The body's width in a card `width` wide.
+    private static func bodyWidth(in width: CGFloat) -> CGFloat { width - 2 * padding }
+
+    /// The card's height when `width` wide.
+    func height(for width: CGFloat) -> CGFloat {
+        let inner = Self.bodyWidth(in: width)
+        let content = body?.height(for: inner) ?? words.map { $0.sizeThatFits(NSSize(width: inner, height: .greatestFiniteMagnitude)).height } ?? 0
+        return Self.bodyTop + content.rounded(.up) + Self.padding
+    }
+
+    /// The avatar, the name, time and source beside it, the body under them.
+    package override func layout() {
+        super.layout()
+        let padding = Self.padding
+        avatar.frame = NSRect(x: padding, y: padding, width: Self.avatarSide, height: Self.avatarSide)
+        let textLeading = padding + Self.avatarSide + 8
+        let nameSize = name.intrinsicContentSize
+        let nameWidth = min(nameSize.width.rounded(.up) + 2, bounds.width - textLeading - padding - 60)
+        name.frame = NSRect(x: textLeading, y: Self.nameTop, width: nameWidth, height: nameSize.height)
+        let timeSize = time.intrinsicContentSize
+        let nameBaseline = name.frame.minY + name.firstBaselineOffsetFromTop
+        time.frame = NSRect(x: name.frame.maxX + 8, y: nameBaseline - time.firstBaselineOffsetFromTop, width: timeSize.width.rounded(.up) + 2, height: timeSize.height)
+        let sourceSize = source.intrinsicContentSize
+        source.frame = NSRect(x: textLeading, y: Self.sourceTop, width: min(sourceSize.width.rounded(.up) + 2, bounds.width - textLeading - padding), height: sourceSize.height)
+        let inner = Self.bodyWidth(in: bounds.width)
+        if let body {
+            body.frame = NSRect(x: padding, y: Self.bodyTop, width: inner, height: body.height(for: inner))
+        }
+        if let words {
+            let height = words.sizeThatFits(NSSize(width: inner, height: .greatestFiniteMagnitude)).height
+            words.frame = NSRect(x: padding, y: Self.bodyTop, width: inner, height: height)
+        }
+    }
+
+    /// The card's edge, as Slack's 12 pt rounded card.
+    package override func draw(_ dirtyRect: NSRect) {
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 12, yRadius: 12)
+        FabricColor.color(.cardBackground).setFill()
+        shape.fill()
+        FabricColor.color(.threadsCardEdge).setStroke()
+        shape.lineWidth = 1
+        shape.stroke()
+    }
+}
+
+/// A message's body as the transcript draws it, for Forward…'s card: the message's row as a continuation (its body
+/// only), its text column at the view's leading edge, measured and typeset with the transcript's own parts. It takes no
+/// click, hover or menu.
+@MainActor
+package final class ForwardPreviewBody: NSView, TimelineRowHandling {
+    /// The row drawn.
+    private let row = TimelineRowView()
+    /// The message, as a continuation.
+    private let item: TimelineItem
+    /// The transcript's parts.
+    private let rows: PinsTabRows
+    /// The width the row was last configured for.
+    private var configuredWidth: CGFloat?
+    /// The row's height at that width.
+    private var rowHeight: CGFloat = 0
+    /// Whether text layout is running.
+    private var layoutRunning = false
+    /// Hears the body's height change once its text is measured.
+    var onHeightChange: (() -> Void)?
+
+    /// The body of `item`, drawn with `rows`.
+    package init(item: TimelineItem, rows: PinsTabRows) {
+        var continuation = item.withoutThreadMark
+        continuation.placement.run = .continuation
+        self.item = continuation
+        self.rows = rows
+        super.init(frame: .zero)
+        clipsToBounds = true
+        addSubview(row)
+        row.hideFromVoiceOver()
+    }
+
+    /// Bodies are built in code only.
+    package required init?(coder: NSCoder) { nil }
+
+    /// Drawn from the top.
+    package override var isFlipped: Bool { true }
+
+    /// The body takes no click: the card is a picture of the message.
+    package override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// The body's height when its text column is `width` wide.
+    func height(for width: CGFloat) -> CGFloat {
+        configure(width: width)
+        return max(rowHeight - TimelineRowMetrics.continuationTop, 0)
+    }
+
+    /// Configures and measures the row for a text column `width` wide, and starts typesetting it.
+    private func configure(width: CGFloat) {
+        guard let layoutWidth = try? LayoutWidth(points: Double(width)) else { return }
+        let layout = rows.textLayout
+        let prepared = layout.preparedText(of: item, in: rows.timeline, width: layoutWidth)
+        let text = prepared?.size.height ?? layout.textHeight(of: item, in: rows.timeline, width: layoutWidth) ?? 0
+        if configuredWidth != width || prepared != nil {
+            let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: layout.mentionNames, locale: rows.locale)
+            row.configure(TimelineRowConfiguration(
+                item: item, prepared: prepared, textHeight: text, image: rows.media.image(for: item.id), context: context, handler: self,
+                photos: rows.people?.images ?? [:]))
+            let measurement = TimelineRowMetrics.measure(of: item, textHeight: text, textWidth: width, locale: rows.locale)
+            row.setMeasurement(measurement)
+            rowHeight = measurement.height
+            configuredWidth = width
+        }
+        startTextLayout(width: layoutWidth)
+    }
+
+    /// Measures and typesets the text off the main actor, then reports the new height.
+    private func startTextLayout(width: LayoutWidth) {
+        guard !layoutRunning else { return }
+        let layout = rows.textLayout
+        let key = rows.timeline
+        let unmeasured = layout.unmeasured([item], in: key, width: width)
+        let unprepared = layout.unprepared([item], in: key, width: width)
+        guard !unmeasured.isEmpty || !unprepared.isEmpty else { return }
+        layoutRunning = true
+        Task { @MainActor [weak self] in
+            await layout.measure(unmeasured, in: key)
+            await layout.prepare(unprepared, in: key)
+            guard let self else { return }
+            self.layoutRunning = false
+            self.configuredWidth = nil
+            self.onHeightChange?()
+        }
+    }
+
+    /// The row's text column at the leading edge.
+    package override func layout() {
+        super.layout()
+        let width = bounds.width
+        _ = height(for: width)
+        row.frame = NSRect(
+            x: -TimelineRowMetrics.textLeading, y: -TimelineRowMetrics.continuationTop,
+            width: TimelineRowMetrics.textLeading + width + TimelineRowMetrics.trailingInset, height: rowHeight)
+    }
+
+    /// Nothing is done from the picture of the message.
+    package func perform(_ action: TimelineRowAction, on item: TimelineItem) {}
+    /// Links are not followed from the picture.
+    package func open(_ target: RegionTarget) {}
+    /// Preview cards are not offered in the picture.
+    package func openPreview(_ url: PreviewURL, on item: TimelineItem) {}
+    /// Preview cards are not offered in the picture.
+    package func hidePreview(_ url: PreviewURL, on item: TimelineItem) {}
+    /// The card, not the row, is what VoiceOver reads.
+    package func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}
+    /// The picture has no hover bar.
+    package func pointerEntered(_ row: TimelineRowView, at point: CGPoint) {}
+    /// The picture has no hover bar.
+    package func pointerLeft(_ row: TimelineRowView, at point: CGPoint) {}
+    /// The picture has no hover bar.
+    package func pointerMoved(in row: TimelineRowView, to point: CGPoint) {}
+}

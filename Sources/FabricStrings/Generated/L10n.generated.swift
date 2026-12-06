@@ -9201,6 +9201,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The profile menu header's presence line while the user's presence is hidden.
     case profileMenuAway
 
+    /// Forward…'s modal heading, Slack's words.
+    case forwardModalTitle
+
+    /// Forward…'s modal heading for a message from a direct or invite-only conversation, Slack's words.
+    case forwardModalPrivateTitle
+
+    /// Forward…'s search field placeholder, Slack's words in Fabric's room wording.
+    case forwardModalSearch
+
+    /// Forward…'s comment box placeholder, Slack's words.
+    case forwardModalComment
+
+    /// Forward…'s confirming button.
+    case forwardModalConfirm
+
+    /// Forward…'s button that copies a link to the message, Slack's words.
+    case forwardModalCopyLink
+
+    /// The keycap at the end of Forward…'s highlighted result, Slack's words.
+    case forwardModalEnter
+
+    /// The source line of Forward…'s message preview for a direct conversation, Slack's words.
+    case forwardModalDirectMessage
+
+    /// Forward…'s close button's VoiceOver label.
+    case forwardModalClose
+
+    /// VoiceOver label of the Remove button on Forward…'s chosen conversation.
+    case forwardModalRemoveRecipient
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -22451,6 +22481,46 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .profileMenuAway:
             return L10nTemplate(segments: [
                 .literal("Away"),
+            ])
+        case .forwardModalTitle:
+            return L10nTemplate(segments: [
+                .literal("Forward this message"),
+            ])
+        case .forwardModalPrivateTitle:
+            return L10nTemplate(segments: [
+                .literal("Forward this private message"),
+            ])
+        case .forwardModalSearch:
+            return L10nTemplate(segments: [
+                .literal("Search for room or person"),
+            ])
+        case .forwardModalComment:
+            return L10nTemplate(segments: [
+                .literal("Add a message, if you’d like."),
+            ])
+        case .forwardModalConfirm:
+            return L10nTemplate(segments: [
+                .literal("Forward"),
+            ])
+        case .forwardModalCopyLink:
+            return L10nTemplate(segments: [
+                .literal("Copy Link"),
+            ])
+        case .forwardModalEnter:
+            return L10nTemplate(segments: [
+                .literal("Enter"),
+            ])
+        case .forwardModalDirectMessage:
+            return L10nTemplate(segments: [
+                .literal("Direct Message"),
+            ])
+        case .forwardModalClose:
+            return L10nTemplate(segments: [
+                .literal("Close"),
+            ])
+        case .forwardModalRemoveRecipient:
+            return L10nTemplate(segments: [
+                .literal("Remove"),
             ])
         }
     }
@@ -48268,5 +48338,85 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func profileMenuAway(resolver: L10nResolver = .main) -> String {
         resolver.render(.profileMenuAway, arguments: [])
+    }
+
+    /// Forward…'s modal heading, Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardModalTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardModalTitle, arguments: [])
+    }
+
+    /// Forward…'s modal heading for a message from a direct or invite-only conversation, Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardModalPrivateTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardModalPrivateTitle, arguments: [])
+    }
+
+    /// Forward…'s search field placeholder, Slack's words in Fabric's room wording.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardModalSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardModalSearch, arguments: [])
+    }
+
+    /// Forward…'s comment box placeholder, Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardModalComment(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardModalComment, arguments: [])
+    }
+
+    /// Forward…'s confirming button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardModalConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardModalConfirm, arguments: [])
+    }
+
+    /// Forward…'s button that copies a link to the message, Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardModalCopyLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardModalCopyLink, arguments: [])
+    }
+
+    /// The keycap at the end of Forward…'s highlighted result, Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardModalEnter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardModalEnter, arguments: [])
+    }
+
+    /// The source line of Forward…'s message preview for a direct conversation, Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardModalDirectMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardModalDirectMessage, arguments: [])
+    }
+
+    /// Forward…'s close button's VoiceOver label.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardModalClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardModalClose, arguments: [])
+    }
+
+    /// VoiceOver label of the Remove button on Forward…'s chosen conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardModalRemoveRecipient(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardModalRemoveRecipient, arguments: [])
     }
 }

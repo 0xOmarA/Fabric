@@ -52,6 +52,8 @@ extension TimelineRowHandling {
     package func addReceipts(to menu: NSMenu, for item: TimelineItem) {}
     /// A secondary click on `row`; a handler that shows no card leaves the system's menu.
     package func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool { false }
+    /// A handler with no card lets the row's context menu show as the system's.
+    package func openContextMenu(_ menu: NSMenu, of row: TimelineRowView, at point: NSPoint) -> Bool { false }
     /// A row's system context menu opened; a handler that follows no room's rules lets it stay as it opened.
     package func messageMenuOpened(_ growth: MessageMenuGrowth) {}
     /// That menu closed.

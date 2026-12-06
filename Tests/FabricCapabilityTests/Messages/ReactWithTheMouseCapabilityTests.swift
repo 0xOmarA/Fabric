@@ -72,7 +72,7 @@ struct ReactWithTheMouseCapabilityTests {
                 NSEvent.mouseEvent(
                     with: .rightMouseDown, location: row.convert(NSPoint(x: row.bounds.maxX - 24, y: row.bounds.midY), to: nil), modifierFlags: [],
                     timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-            let menu = try #require(row.menu(for: event))
+            let menu = try #require(row.contextMenu(for: event))
             let react = try #require(menu.items.firstIndex { $0.title == L10n.actionsMenuAddReaction() }, "\(menu.items.map(\.title))")
             await app.act { menu.performActionForItem(at: react) }
             let second = try Self.clickEmoji(at: 1, in: app)

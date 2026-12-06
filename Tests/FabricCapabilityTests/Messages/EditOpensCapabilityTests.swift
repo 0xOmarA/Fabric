@@ -249,7 +249,7 @@ struct EditOpensCapabilityTests {
                 with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0,
                 windowNumber: window.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
             ))
-            let menu = try #require(row.menu(for: click), "the right-click on the message opens no menu")
+            let menu = try #require(row.contextMenu(for: click), "the right-click on the message opens no menu")
             let titles = menu.items.map(\.title)
             let edit = try #require(titles.firstIndex { $0.lowercased() == "edit message" }, "the context menu lists \(titles)")
             await app.act { menu.performActionForItem(at: edit) }

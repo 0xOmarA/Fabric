@@ -14,6 +14,8 @@ nonisolated package enum MessageShortcuts {
     package static let thread = rowCommand(.replyInThread, keys: [MenuKeyEquivalent("t", []), MenuKeyEquivalent("\u{f703}", [])], slackRows: [56])
     /// Forward the selected message.
     package static let forward = rowCommand(.forward, keys: [MenuKeyEquivalent("f", [])], slackRows: [57])
+    /// Mark the conversation unread from the selected message, as Slack's U.
+    package static let markUnreadFromHere = rowCommand(.markUnreadFromHere, keys: [MenuKeyEquivalent("u", [])])
     /// Pin or unpin the selected message according to the room's current pin list.
     package static let pin = rowCommand(.pin, title: .shortcutMessageTogglePin, keys: [MenuKeyEquivalent("p", [])], slackRows: [58])
     /// React to the selected message. macOS owns Command-Shift-backtick for backwards window cycling.
@@ -34,6 +36,7 @@ nonisolated package enum MessageShortcuts {
             case .replyInThread: command = thread
             case .forward: command = forward
             case .pin: command = pin
+            case .markUnreadFromHere: command = markUnreadFromHere
             case .react: command = react
             default: command = rowCommand(action)
             }

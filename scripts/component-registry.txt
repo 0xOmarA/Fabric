@@ -566,6 +566,17 @@ FieldView legacy
 FloatingCardView legacy
 FocusHaloLayer legacy
 FormSheet legacy
+ForwardCommentBox part:ForwardMessageCardView
+ForwardCommentTextView part:ForwardMessageCardView
+ForwardFlippedView part:ForwardMessageCardView
+ForwardMessageCardView surface
+ForwardPreviewBody part:ForwardMessageCardView
+ForwardPreviewCard part:ForwardMessageCardView
+ForwardRecipientBox part:ForwardMessageCardView
+ForwardRecipientChip part:ForwardMessageCardView
+ForwardRecipientInput part:ForwardMessageCardView
+ForwardRecipientList part:ForwardMessageCardView
+ForwardRecipientRow part:ForwardMessageCardView
 FullPageStateView legacy
 IconButton part:IconButtonView
 InsideEdgeLayer legacy

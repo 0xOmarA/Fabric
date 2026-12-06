@@ -6,7 +6,7 @@ internal import FabricPresentation
 internal import FabricRichText
 package import FabricStore
 package import FabricSync
-internal import FabricUI
+package import FabricUI
 package import FabricWork
 package import Foundation
 internal import os
@@ -84,8 +84,9 @@ nonisolated package struct MessageForwarding: Sendable {
         }
     }
 
-    /// Sends a copy of `event`'s content to `destination` (see the type's documentation).
-    package func forward(_ event: EventId, to destination: RoomId) async -> ForwardOutcome {
+    /// Sends a copy of `event`'s content to `destination` (see the type's documentation), after `comment` as a message
+    /// of its own when one was typed, as Slack sends a forward's comment.
+    package func forward(_ event: EventId, to destination: RoomId, comment: String = "") async -> ForwardOutcome {
         let content: JSONObject?
         do {
             content = try await readers.read { snapshot throws(StoreFailure) in try Self.forwardedContent(of: event, in: snapshot) }.value
@@ -95,6 +96,16 @@ nonisolated package struct MessageForwarding: Sendable {
         }
         guard let content, let type = ForwardDestinations.messageType else {
             return .notForwardable
+        }
+        if !comment.isEmpty {
+            let note: JSONObject = ["msgtype": .string("m.text"), "body": .string(comment), "m.mentions": .object(JSONObject())]
+            do {
+                _ = try await sends.submit(
+                    SendRoomEventCommand(room: destination, transaction: .generate(), eventType: type, content: note, kind: .message, target: .none), origin: .ui)
+            } catch {
+                Log.ui.error("a forward's comment could not be recorded: \(cases: error)")
+                return .failed(error)
+            }
         }
         let send = SendRoomEventCommand(room: destination, transaction: .generate(), eventType: type, content: content, kind: .message, target: .none)
         do {
@@ -224,6 +235,8 @@ nonisolated package struct ConversationChoice: Sendable, Equatable {
     package let topic: String?
     /// How many people have joined it, read when another conversation shares its name.
     package let members: Int?
+    /// What leads its row in Forward…'s search: the person's avatar, or the room's # or lock, as the sidebar shows it.
+    package var face: ForwardRecipient.Face = .room(.open)
 
     /// A choice from its parts.
     package init(room: RoomId, name: String, alias: RoomAlias? = nil, topic: String? = nil, members: Int? = nil) {

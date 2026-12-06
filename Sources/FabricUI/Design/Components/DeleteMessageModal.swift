@@ -32,12 +32,28 @@ package struct ForwardSubject {
     package let room: RoomId?
     /// The account's picture source.
     package let avatars: (any RoomAvatarImages)?
+    /// The message's body as the transcript draws it; nil shows its words.
+    package let body: ForwardPreviewBody?
+    /// Where it was sent, as Slack's card names it: the conversation, or "Direct Message".
+    package let source: String
+    /// Whether it comes from a direct or invite-only conversation, which Slack's heading calls private.
+    package let isPrivate: Bool
+    /// Copies a link to the message; nil offers no Copy Link.
+    package let copyLink: (() -> Void)?
 
-    /// The subject `preview` of `room`, its sender's picture read from `avatars`.
-    package init(preview: MessagePreview, room: RoomId?, avatars: (any RoomAvatarImages)?) {
+    /// The subject `preview` of `room`, its sender's picture read from `avatars`, its `body` drawn as the transcript
+    /// draws it, sent in `source`.
+    package init(
+        preview: MessagePreview, room: RoomId?, avatars: (any RoomAvatarImages)?, body: ForwardPreviewBody? = nil, source: String = "",
+        isPrivate: Bool = false, copyLink: (() -> Void)? = nil
+    ) {
         self.preview = preview
         self.room = room
         self.avatars = avatars
+        self.body = body
+        self.source = source
+        self.isPrivate = isPrivate
+        self.copyLink = copyLink
     }
 }
 
@@ -548,8 +564,9 @@ package final class SlackModalButton: AppKitConfirmationButton, PointerHoverable
             let appearance = DesignAppearance(native)
             let face = ContentButtonState(state)
             if outlined {
+                // Slack's secondary button keeps its fill under the pointer; only a press darkens it.
                 let base = FabricColor.resolved(.menuCardFill, in: appearance).color
-                let overlay = ContentButtonLook.fill(of: .outlined, in: face, appearance: appearance)
+                let overlay = face == .pressed ? ContentButtonLook.fill(of: .outlined, in: face, appearance: appearance) : nil
                 let fill = overlay.flatMap { base.blended(withFraction: $0.alphaComponent, of: $0.withAlphaComponent(1)) } ?? base
                 return ContentButtonColours(
                     fill: fill, ink: FabricColor.resolved(.bodyText, in: appearance).color,

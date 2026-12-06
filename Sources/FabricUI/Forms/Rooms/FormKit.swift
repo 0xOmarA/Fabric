@@ -337,7 +337,9 @@ package class FormButton: ContentButtonView, PointerHoverable {
             let appearance = DesignAppearance(native)
             let drawn = drawnStyle(style, rowLit: litByRow, enabled: enabled)
             let disabledPrimary = !enabled && style == .green
-            let look = ContentButtonState(state)
+            // A dialog footer's outlined button keeps its fill under the pointer, as Slack's secondary button does.
+            let keepsFill = edge == .dialogButtonEdge && drawn == style && state == .hovered
+            let look = keepsFill ? .rest : ContentButtonState(state)
             let fill = disabledPrimary
                 ? FabricColor.resolved(.primaryDisabledFill, in: appearance).color
                 : ContentButtonLook.fill(of: drawn, in: enabled ? look : .rest, appearance: appearance)
@@ -612,7 +614,44 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
 
     /// Reports the edit.
     package func controlTextDidChange(_ notification: Notification) {
+        updateRemaining()
         onChange?(field.stringValue)
+    }
+
+    /// The remaining-character count at the trailing edge and the length it counts down from, once shown.
+    private var remaining: (label: NSTextField, limit: Int)?
+
+    /// Shows Slack's remaining-character count at the field's trailing edge while it holds text: `limit` less the text's
+    /// length, in Slack's quiet ink, the text kept clear of it.
+    package func showRemaining(of limit: Int) {
+        let label = FormKit.label("", font: field.font ?? FormKit.inputFont, ink: .searchQuietText)
+        label.alignment = .right
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        NSLayoutConstraint.activate([
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.remainingInset),
+            label.centerYAnchor.constraint(equalTo: field.centerYAnchor),
+        ])
+        for constraint in constraints where constraint.firstAttribute == .trailing && (unsafe constraint.firstItem as? NSView) === field {
+            constraint.constant -= Self.remainingWidth
+        }
+        for constraint in constraints where constraint.secondAttribute == .trailing && (unsafe constraint.secondItem as? NSView) === field {
+            constraint.constant += Self.remainingWidth
+        }
+        remaining = (label, limit)
+        updateRemaining()
+    }
+
+    /// The count's inset from the trailing edge.
+    private static let remainingInset: CGFloat = 12
+    /// The room kept for the count after the text.
+    private static let remainingWidth: CGFloat = 34
+
+    /// Counts the text down from the limit; hidden while the field is empty.
+    private func updateRemaining() {
+        guard let remaining else { return }
+        remaining.label.stringValue = String(remaining.limit - field.stringValue.count)
+        remaining.label.isHidden = field.stringValue.isEmpty
     }
 
     /// The field's action, which an Accessibility confirm sends: what Return does.

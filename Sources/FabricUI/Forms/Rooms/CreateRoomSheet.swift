@@ -335,6 +335,9 @@ package final class CreateRoomSheetController: FormSheetController {
         return stack
     }
 
+    /// The longest name Slack takes, which the name field counts down from: Matrix sets no limit of its own.
+    static let nameLimit = 80
+
     /// Step 1: Name (a room's led by its hash) with Slack's help line, Topic, and Next.
     private func stepOne() -> (sheet: FormSheetView, first: NSView) {
         let prefix = context.isSpace ? nil : SlackDialogGlyph.hashLarge.image(side: Self.prefixSide)
@@ -342,6 +345,7 @@ package final class CreateRoomSheetController: FormSheetController {
             dialogText: draft.name, placeholder: context.isSpace ? FormsCopy.spaceNamePlaceholder : FormsCopy.namePlaceholder, prefix: prefix)
         let topic = FormTextBox(dialogText: draft.topic, placeholder: FormsCopy.topicPlaceholder)
         name.onReturn = { [weak self] in self?.next() }
+        name.showRemaining(of: Self.nameLimit)
         nameBox = name
         topicBox = topic
         let next = FormKit.dialogButton(FormsCopy.next, style: .green)

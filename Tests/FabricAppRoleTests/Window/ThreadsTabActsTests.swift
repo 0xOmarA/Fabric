@@ -98,7 +98,7 @@ struct ThreadsTabActsTests {
             NSEvent.mouseEvent(
                 with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1,
                 clickCount: 1, pressure: 1))
-        return try #require(row.menu(for: click))
+        return try #require(row.contextMenu(for: click))
     }
 
     /// The item of `action` in `menu`, by the menu's own title for it.

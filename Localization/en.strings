@@ -9704,3 +9704,32 @@
 
 /* The profile menu header's presence line while the user's presence is hidden. */
 "profileMenuAway" = "Away";
+/* Forward…'s modal heading, Slack's words. */
+"forwardModalTitle" = "Forward this message";
+
+/* Forward…'s modal heading for a message from a direct or invite-only conversation, Slack's words. */
+"forwardModalPrivateTitle" = "Forward this private message";
+
+/* Forward…'s search field placeholder, Slack's words in Fabric's room wording. */
+"forwardModalSearch" = "Search for room or person";
+
+/* Forward…'s comment box placeholder, Slack's words. */
+"forwardModalComment" = "Add a message, if you’d like.";
+
+/* Forward…'s confirming button. */
+"forwardModalConfirm" = "Forward";
+
+/* Forward…'s button that copies a link to the message, Slack's words. */
+"forwardModalCopyLink" = "Copy Link";
+
+/* The keycap at the end of Forward…'s highlighted result, Slack's words. */
+"forwardModalEnter" = "Enter";
+
+/* The source line of Forward…'s message preview for a direct conversation, Slack's words. */
+"forwardModalDirectMessage" = "Direct Message";
+
+/* Forward…'s close button's VoiceOver label. */
+"forwardModalClose" = "Close";
+
+/* VoiceOver label of the Remove button on Forward…'s chosen conversation. */
+"forwardModalRemoveRecipient" = "Remove";

@@ -79,7 +79,7 @@ struct MessageContextMenuTests {
         if hit !== table {
             chain.append(table)
         }
-        return (String(describing: Swift.type(of: hit)), chain.lazy.compactMap { $0.menu(for: event) }.first)
+        return (String(describing: Swift.type(of: hit)), chain.lazy.compactMap { ($0 as? TimelineRowView)?.contextMenu(for: event) ?? $0.menu(for: event) }.first)
     }
 
     /// A secondary click on a message's text, its empty area, its avatar, its link, its reaction, on a picture and on one's

@@ -4,6 +4,7 @@ internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
+internal import FabricSync
 internal import FabricUI
 internal import FabricWork
 internal import os
@@ -26,6 +27,8 @@ extension MainWindowController {
         let destination: RoomId
         /// The destination as it appeared in its chooser, with a distinguishing address when needed.
         let name: String
+        /// The comment typed to go before the copy; empty for none.
+        var comment = ""
     }
 
     /// Forward… on `event` of `timeline`: the chooser offers the conversations the account may send the copy to, and a
@@ -55,18 +58,58 @@ extension MainWindowController {
                 return
             }
             guard self.session === session else { return }
-            let message = ForwardSubject(preview: self.deletePreview(of: event), room: timeline.room, avatars: session.avatars)
-            ui.chooseConversation(from: destinations, about: message, on: self.window) { [weak self, weak session] choice in
-                guard let self, let session, case .chosen(let destination) = choice,
-                    let index = destinations.firstIndex(where: { $0.room == destination })
-                else {
+            let items = Dictionary(session.listModel.content.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let choices = destinations.map { destination in
+                var choice = destination
+                if let item = items[destination.room] {
+                    choice.face = Self.forwardFace(of: item)
+                }
+                return choice
+            }
+            let message = self.forwardSubject(of: event, in: timeline, listed: items[timeline.room], session: session)
+            ui.chooseConversation(from: choices, about: message, on: self.window) { [weak self, weak session] choice in
+                let picked: (room: RoomId, comment: String)? =
+                    switch choice {
+                    case .chosen(let room): (room, "")
+                    case .chosenWithComment(let room, let comment): (room, comment)
+                    case .cancelled: nil
+                    }
+                guard let self, let session, let picked, let index = choices.firstIndex(where: { $0.room == picked.room }) else {
                     return
                 }
-                let name = ConversationChoice.display(destinations)[index].menuTitle
-                let attempt = ForwardAttempt(event: event, source: timeline, destination: destination, name: name)
+                let name = ConversationChoice.display(choices)[index].menuTitle
+                var attempt = ForwardAttempt(event: event, source: timeline, destination: picked.room, name: name)
+                attempt.comment = picked.comment
                 self.submitForward(attempt, in: session, through: forwarding)
             }
         }
+    }
+
+    /// What Forward…'s modal shows of `event` of `timeline`: its sender, time and body as the transcript draws it, where
+    /// it was sent ("Direct Message" for a person's conversation), whether Slack calls it private, and Copy Link.
+    private func forwardSubject(of event: EventId, in timeline: TimelineKey, listed: RoomListItem?, session: AccountSession) -> ForwardSubject {
+        let person = listed?.face.person != nil
+        let room = listed?.face == .room
+        let source = person ? L10n.forwardModalDirectMessage() : listed.map { RoomListText.title($0.title, locale: parts.locale) } ?? ""
+        let item = [messageTimeline, self.timeline, threadCard.timeline].lazy.compactMap { $0?.displayedItem(of: event) }.first
+        let body = item.map { item in
+            ForwardPreviewBody(item: item, rows: PinsTabRows(
+                timeline: timeline, textLayout: textLayout, media: TimelineMediaInterest(source: mediaInterest),
+                people: TimelinePeoplePhotos(source: peoplePhotos), locale: parts.locale))
+        }
+        return ForwardSubject(
+            preview: deletePreview(of: event), room: timeline.room, avatars: session.avatars, body: body, source: source,
+            isPrivate: listed.map { !room || $0.access == .closed } ?? false,
+            copyLink: { [weak self] in self?.pane.copyLink(to: event, in: timeline.room) })
+    }
+
+    /// What leads `item`'s row in Forward…'s search: a person's avatar for their conversation, the sidebar's # or lock
+    /// for any other.
+    private static func forwardFace(of item: RoomListItem) -> ForwardRecipient.Face {
+        if let user = item.face.person {
+            return .person(user, photo: item.personAvatar)
+        }
+        return .room(item.access)
     }
 
     /// Reports a copy's result to its originating account. A retry rechecks the exact destination before submitting.
@@ -89,7 +132,8 @@ extension MainWindowController {
                     return
                 }
             }
-            switch await forwarding.forward(attempt.event, to: attempt.destination) {
+            // A retry sends the copy only: the comment went, or was said not to, with the first attempt.
+            switch await forwarding.forward(attempt.event, to: attempt.destination, comment: retry ? "" : attempt.comment) {
             case .sent:
                 if ui.isLive, self.session === session { self.showToast(.forwarded(destination: attempt.name)) }
             case .notForwardable:

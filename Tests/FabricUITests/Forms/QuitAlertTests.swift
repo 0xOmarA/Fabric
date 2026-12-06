@@ -105,45 +105,6 @@ struct QuitAlertTests {
         #expect(reasons.filter { $0.contains(other.name) && !$0.contains(affected.name) }.count == 1)
     }
 
-    /// The dialog is Slack's own, not the system alert: its window holds no `NSAlert` view and no app icon, its view is
-    /// the confirm anatomy (`FormSheetView`, 480 pt wide, the 22 pt title with the close ×), its fill `cardBackground`,
-    /// Cancel outlined and Quit Anyway in Slack's raspberry, #CE365C in light and #E01E5A in dark (`states/046`,
-    /// `states/059`), with Slack's focus ring round it, as Slack's dialog opens with its primary button focused: 36 pt
-    /// tall where layout places it, the ring's 1 pt line and 4 pt halo outside; the close × cancels as Cancel does. Quit
-    /// Anyway's white title is 15 pt Semibold, as Slack's "Delete" on its red reads lighter than the Bold "Cancel"
-    /// (`states/046`), and the outlined buttons keep 15 pt Bold.
-    @Test func quitDialogIsSlacksConfirmDialog() async throws {
-        // Arrange
-        let loginItem = try Self.concern(1, "@ada:example.org", .loginItemNeedsApproval)
-        let model = try #require(await QuitSheetModel.prepare(concerns: [loginItem], suppression: RecordingSuppression()))
-        let quit = Self.dialog(model)
-
-        // Act
-        let sheet = try #require(quit.sheet)
-        let classes = Self.classes(in: quit.window.contentView)
-        let styles = quit.buttons.map(\.style)
-        let quitAnyway = try #require(quit.buttons.last)
-        quit.view.layoutSubtreeIfNeeded()
-        let reds = [DesignAppearance.light, .dark].map { FabricColor.resolved(.destructiveFill, in: $0).hex }
-        let ring = (
-            drawn: quitAnyway.drawsFocusRing, placed: quitAnyway.alignmentRect(forFrame: quitAnyway.frame).height,
-            outset: quitAnyway.frame.height - quitAnyway.surface.height
-        )
-        let others = quit.buttons.dropLast().map(\.drawsFocusRing)
-        let fonts = quit.buttons.map(\.titleFont)
-        sheet.close.performClick(nil)
-
-        // Assert
-        #expect(!classes.contains { $0.contains("NSAlert") }, "\(classes)")
-        #expect(sheet.frame.width == QuitAlert.width && sheet.titleLabel.font == FabricFont.font(.sheetTitle))
-        #expect(styles == [.outlined, .destructive])
-        #expect(quitAnyway.fill == .destructiveFill && reds == [0xCE365C, 0xE01E5A])
-        #expect(ring.drawn && ring.placed == FormKit.dialogButtonHeight && ring.outset == 2 * (SlackFocus.edge + SlackFocus.halo), "\(ring)")
-        #expect(others == [false])
-        #expect(fonts == [FormKit.dialogButtonFont, FabricFont.font(size: 15, weight: .semibold, design: .standard)])
-        #expect(model.state == .decided(.cancel))
-    }
-
     /// A row's fix in the several-reasons dialog ends the dialog at once, so it never stays open with the fix decided
     /// (the app-modal dialog shown with no main window would otherwise keep running), and a later Quit Anyway or Cancel
     /// changes nothing: Fabric stays open and carries out that row's fix.

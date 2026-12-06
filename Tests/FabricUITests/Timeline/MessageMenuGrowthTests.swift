@@ -188,11 +188,9 @@ struct MessageMenuGrowthTests {
 }
 
 extension MessageMenuGrowthTests {
-    /// The system's context menu of the own message (what a secondary click shows where no card opens), built while the
-    /// room's rules are not read and open as AppKit tells its delegate, ends with Delete message… once the timeline
-    /// takes the rules; once it closed, the timeline no longer holds it. The menu is built and its delegate told, as
-    /// AppKit does around its tracking; no menu pops up.
-    @Test func theSystemContextMenuOpenWhenTheRulesArriveGainsDelete() async throws {
+    /// A secondary click on the own message opens the More card at the pointer, not the system's menu (H14); the card,
+    /// built while the room's rules are not read, ends with Delete message… once the timeline takes the rules.
+    @Test func aSecondaryClickOpensTheCardAtThePointerAndItGainsDelete() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!growctx:example.org")
@@ -204,27 +202,29 @@ extension MessageMenuGrowthTests {
         let read = window.timeline.rowContext
         window.timeline.refreshContext(read.with(room: .notRead))
         let row = try #require(window.rowViews().values.first { $0.item?.id == .item(.event(try EventId("$m1"))) })
+        let point = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
         let event = try #require(
             NSEvent.mouseEvent(
-                with: .rightMouseDown, location: row.convert(NSPoint(x: row.bounds.maxX - 24, y: row.bounds.midY), to: nil), modifierFlags: [],
-                timestamp: 0, windowNumber: window.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        let menu = try #require(row.menu(for: event))
-        row.menuWillOpen(menu)
-        let before = Self.rows(menu)
+                with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1))
 
         // Act
+        let systemMenu = row.menu(for: event)
+        let card = try #require(MenuCard.showing(in: window.window))
+        let frame = card.view.convert(card.view.bounds, to: nil)
+        let before = Self.rows(card.view.cardMenu)
         window.timeline.refreshContext(read)
-        let after = Self.rows(menu)
-        row.menuDidClose(menu)
-        let heldAfterClose = window.timeline.contextMenuGrowth != nil
+        let after = Self.rows(card.view.cardMenu)
+        card.close(.cancelled)
         window.close()
         await store.release()
 
         // Assert
+        #expect(systemMenu == nil)
+        #expect(min(abs(frame.minX - point.x), abs(frame.maxX - point.x)) < 2, "card \(frame) for a click at \(point)")
         #expect(!before.contains(L10n.messageMenuDelete()))
         #expect(Array(after.prefix(before.count)) == before)
         #expect(after.last == L10n.messageMenuDelete())
-        #expect(!heldAfterClose)
     }
 }
 

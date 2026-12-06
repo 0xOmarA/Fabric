@@ -1227,15 +1227,28 @@ package final class TimelineRowView: TranscriptRowChrome {
     }
 
     /// A secondary click (a right click, a two-finger tap, a control-click) anywhere on the message opens its context
-    /// menu, an ordinary menu at the pointer as Slack's is (owner, 2026-11-13): the message menu's items (`messageMenu`),
-    /// led by Open Link and Copy Link Address when the click was on a link (Open Link alone on a pill). AppKit shows the
-    /// menu; the row keeps its hover look while it is open. An unsent message's is its fix menu (DESIGN 3.12.3). The
-    /// More button of the hover bar keeps opening the same items as Slack's card.
+    /// menu (`contextMenu(for:)`) as Slack's card at the pointer, the card More opens (H14). A handler that shows no card
+    /// (search results, the Pins and Threads tabs) gets the system's menu instead, and the row keeps its hover look while
+    /// it is open.
     package override func menu(for event: NSEvent) -> NSMenu? {
-        guard let menu = messageMenu() else {
+        guard let menu = contextMenu(for: event) else {
+            return nil
+        }
+        if configuration?.handler?.openContextMenu(menu, of: self, at: event.locationInWindow) == true {
             return nil
         }
         contextGrowth = messageMenuGrowth(of: menu)
+        menu.delegate = self
+        return menu
+    }
+
+    /// The context menu of a secondary click `event`: the message menu's items (`messageMenu`), led by Open Link and Copy
+    /// Link Address when the click was on a link (Open Link alone on a pill). An unsent message's is its fix menu
+    /// (DESIGN 3.12.3).
+    package func contextMenu(for event: NSEvent) -> NSMenu? {
+        guard let menu = messageMenu() else {
+            return nil
+        }
         if fixMenu == nil, !messageText.isHidden, let target = messageText.linkTarget(at: event.locationInWindow) {
             var leading: [NSMenuItem] = []
             let open = NSMenuItem(title: L10n.actionOpenLink(), action: #selector(openLink(_:)), keyEquivalent: "")
@@ -1253,7 +1266,6 @@ package final class TimelineRowView: TranscriptRowChrome {
                 menu.insertItem(item, at: index)
             }
         }
-        menu.delegate = self
         return menu
     }
 
@@ -1929,6 +1941,9 @@ package protocol TimelineRowHandling: AnyObject {
     /// A secondary click at `point` (window coordinates) on `row`: its message menu opens as Slack's card there (C65);
     /// false when the handler shows no card, so the row's menu shows as the system's.
     func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool
+    /// A secondary click at `point` (window coordinates) on `row` opens `menu`, its context menu, as Slack's card there;
+    /// false when the handler shows no card, so the menu shows as the system's.
+    func openContextMenu(_ menu: NSMenu, of row: TimelineRowView, at point: NSPoint) -> Bool
     /// The pointer entered `row` at `point` (window coordinates): the handler decides which row it hovers, as the
     /// timeline's hover bar over the row's top belongs to the row below (DESIGN.md C51).
     func pointerEntered(_ row: TimelineRowView, at point: CGPoint)

@@ -1,0 +1,64 @@
+package import FabricCore
+package import FabricPresentation
+internal import Foundation
+
+/// A conversation Forward… can send its copy to, as its search lists it: the room, the name the room list shows (told
+/// apart from a namesake where one shares it), and what leads its row and its chip.
+nonisolated package struct ForwardRecipient: Sendable, Equatable {
+    /// What leads the recipient's row and chip.
+    package enum Face: Sendable, Equatable {
+        /// A person's conversation: their avatar.
+        case person(UserId, photo: MxcUri?)
+        /// A room: the sidebar's # or lock.
+        case room(RoomAccessGlyph)
+    }
+
+    /// The conversation.
+    package let room: RoomId
+    /// Its name as the search lists it.
+    package let name: String
+    /// What leads its row and chip.
+    package let face: Face
+
+    /// A recipient from its parts.
+    package init(room: RoomId, name: String, face: Face) {
+        self.room = room
+        self.name = name
+        self.face = face
+    }
+}
+
+/// Forward…'s search: which recipients a typed text finds, in the order the list shows them.
+nonisolated package enum ForwardRecipientSearch {
+    /// The recipients `text` finds among `recipients`: every one, in its order, for no text; otherwise those whose name
+    /// starts with the text, then those with a word that starts with it, then those that hold it anywhere, each group in
+    /// `recipients`' order, ignoring case and accents.
+    package static func matching(_ text: String, in recipients: [ForwardRecipient]) -> [ForwardRecipient] {
+        let wanted = fold(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !wanted.isEmpty else {
+            return recipients
+        }
+        var ranked: [[ForwardRecipient]] = [[], [], []]
+        for recipient in recipients {
+            let name = fold(recipient.name)
+            if name.hasPrefix(wanted) {
+                ranked[0].append(recipient)
+            } else if words(of: name).contains(where: { $0.hasPrefix(wanted) }) {
+                ranked[1].append(recipient)
+            } else if name.contains(wanted) {
+                ranked[2].append(recipient)
+            }
+        }
+        return ranked.flatMap(\.self)
+    }
+
+    /// `text` with case and accents folded away.
+    private static func fold(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+    }
+
+    /// The words of `name`, split at anything that is not a letter or a digit.
+    private static func words(of name: String) -> [Substring] {
+        name.split { !$0.isLetter && !$0.isNumber }
+    }
+}

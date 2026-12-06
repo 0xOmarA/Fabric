@@ -302,19 +302,21 @@ extension TimelineViewController {
         return table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
     }
 
-    /// Opens `row`'s message menu as Slack's card (C65) from `anchor`: the row keeps its hover look and the bar shows with
-    /// More pressed for as long as the card shows, as Slack's do (`message-actions/015`, `001`). False when the row has no
-    /// menu.
+    /// Opens `row`'s message menu, or `supplied` (a secondary click's, `TimelineRowView.contextMenu(for:)`), as Slack's
+    /// card (C65) from `anchor`: the row keeps its hover look for as long as the card shows, and the bar shows with More
+    /// pressed when `pressingMore`, as Slack's do (`message-actions/015`, `001`). False when the row has no menu.
     @discardableResult
-    package func openMessageMenu(of row: TimelineRowView, from anchor: NSView, placement: MenuCard.Placement) -> Bool {
-        guard let item = row.item, let menu = row.messageMenu() else {
+    package func openMessageMenu(
+        of row: TimelineRowView, from anchor: NSView, placement: MenuCard.Placement, menu supplied: NSMenu? = nil, pressingMore: Bool = true
+    ) -> Bool {
+        guard let item = row.item, let menu = supplied ?? row.messageMenu() else {
             return false
         }
         if !row.hovering {
             row.setHovering(true)
         }
         menuItem = item.id
-        hoverBar.pressMore(true)
+        hoverBar.pressMore(pressingMore)
         guard let card = MenuCard.show(menu, from: anchor, placement: placement, onClose: { [weak self] _ in self?.messageMenuClosed() }) else {
             messageMenuClosed()
             return false
@@ -362,6 +364,11 @@ extension TimelineViewController {
     /// A secondary click on `row` at `point`: its message menu opens there.
     package func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool {
         openMessageMenu(of: row, from: row, placement: .at(point))
+    }
+
+    /// A secondary click's menu opens as the More card at the pointer, More itself not pressed (H14).
+    package func openContextMenu(_ menu: NSMenu, of row: TimelineRowView, at point: NSPoint) -> Bool {
+        openMessageMenu(of: row, from: row, placement: .at(point), menu: menu, pressingMore: false)
     }
 
     /// The message menu card closed: More is no longer pressed, and the hover is decided again where the pointer was last
@@ -784,6 +791,11 @@ private final class ItemMenuChoice: NSObject {
 }
 
 extension TimelineViewController {
+    /// The row of `event` as this card shows it; nil when it does not.
+    package func displayedItem(of event: EventId) -> TimelineItem? {
+        TimelineItem.row(.item(.event(event)), in: displayed)
+    }
+
     /// What Slack's "Delete message" modal shows of `event` (C68): its row's sender, time and one line of its words, in
     /// the rows' locale; nil when this card does not show it.
     package func messagePreview(of event: EventId) -> MessagePreview? {

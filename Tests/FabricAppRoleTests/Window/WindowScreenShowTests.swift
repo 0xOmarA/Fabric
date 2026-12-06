@@ -393,7 +393,6 @@ struct WindowScreenShowTests {
         let window = Self.recorder()
         let prompts = Self.prompts()
         let option = ConfirmationOption(title: "Leave conversations", line: "", isOn: false)
-        let choices = [ConversationChoice(room: try RoomId("!plans:fabric.test"), name: "Plans")]
         var answers: [String] = []
 
         // Act
@@ -401,11 +400,10 @@ struct WindowScreenShowTests {
         prompts.confirm(AccountSheetEndingTests.question, option: option, on: window) { answer, _ in answers.append("\(answer)") }
         prompts.inform("The file was not sent.", on: window)
         prompts.askForLink(text: "", on: window) { answers.append("\($0)") }
-        prompts.chooseConversation(from: choices, on: window) { answers.append("\($0)") }
 
         // Assert
-        #expect(window.orderedAt == Array(repeating: Self.farOnBuiltin, count: 5))
-        #expect(window.sheetsBegun == [1, 2, 3, 4, 5])
+        #expect(window.orderedAt == Array(repeating: Self.farOnBuiltin, count: 4))
+        #expect(window.sheetsBegun == [1, 2, 3, 4])
         #expect(answers.isEmpty)
     }
 

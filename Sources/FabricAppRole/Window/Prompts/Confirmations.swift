@@ -416,6 +416,8 @@ nonisolated package enum ReactionChoice: Sendable, Equatable {
 nonisolated package enum ConversationAnswer: Sendable, Equatable {
     /// This conversation.
     case chosen(RoomId)
+    /// This conversation, after the comment typed.
+    case chosenWithComment(RoomId, comment: String)
     /// The user chose none.
     case cancelled
 }
@@ -659,8 +661,9 @@ package final class SheetPrompts: WindowPrompting {
         return shown
     }
 
-    /// A sheet asking which conversation the copy goes to: the message forwarded (its sender, time and words, B-80), the
-    /// conversations in a menu under it, then Cancel and Forward; without a window or a conversation nothing is chosen.
+    /// Slack's "Forward this message" modal over the window: a search for the conversation, a comment, the message
+    /// forwarded, then Copy Link and Forward; without a window or a conversation nothing is chosen. Dismissing the prompt
+    /// cancels it.
     @discardableResult
     package func chooseConversation(
         from choices: [ConversationChoice], about message: ForwardSubject?, on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void
@@ -669,41 +672,31 @@ package final class SheetPrompts: WindowPrompting {
             answer(.cancelled)
             return .gone
         }
-        // Nothing is chosen until the user picks a conversation; Forward waits for it (B-76).
-        let picker = AppKitPromptPicker(
-            ConversationChoice.display(choices), placeholder: AppCopy.forwardChoose, label: AppCopy.forwardQuestion, font: FormKit.bodyFont,
-            caption: FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 0))
-        let control: NSView
-        if let message {
-            // The message spans the column, whole above the pop-up (B-76: unsized, it drew its words over the pop-up).
-            let card = MessagePreviewCard.make(message)
-            let column = FormKit.column([card, picker], spacing: FormKit.titleGap)
-            card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
-            control = column
-        } else {
-            control = picker
+        windows.bringForward(toAskOn: window)
+        let names = ConversationChoice.display(choices)
+        let recipients = choices.indices.map { index in
+            ForwardRecipient(room: choices[index].room, name: names[index].menuTitle, face: choices[index].face)
         }
-        let sheet = PromptSheet(
-            question: PromptQuestion(title: AppCopy.forwardQuestion, detail: AppCopy.forwardDetail, confirm: AppCopy.forwardConfirm, cancel: AppCopy.cancel),
-            control: control, focus: picker.popUp)
-        _ = sheet.view
-        // Forward is the default button only once it can act: disabled, it takes no Return and wears no default ring (B-76).
-        let confirmKey = sheet.confirmButton?.keyEquivalent ?? "\r"
-        sheet.confirmButton?.isEnabled = false
-        sheet.confirmButton?.keyEquivalent = ""
-        picker.onSelection = { [weak sheet] index in
-            let chosen = choices.indices.contains(index)
-            sheet?.confirmButton?.isEnabled = chosen
-            sheet?.confirmButton?.keyEquivalent = chosen ? confirmKey : ""
+        let subject = message ?? ForwardSubject(preview: MessagePreview(sender: "", senderID: "", time: "", text: ""), room: nil, avatars: nil)
+        let slot = PromptSlot()
+        guard
+            let modal = ForwardMessageModal.show(recipients, subject: subject, in: window, answer: { result in
+                slot.shown?.answered()
+                switch result {
+                case .forward(let room, let comment) where comment.isEmpty: answer(.chosen(room))
+                case .forward(let room, let comment): answer(.chosenWithComment(room, comment: comment))
+                case .cancelled: answer(.cancelled)
+                }
+            })
+        else {
+            answer(.cancelled)
+            return .gone
         }
-        return begin(sheet, on: window) { response in
-            let index = picker.selectedIndex
-            guard response == .alertFirstButtonReturn, choices.indices.contains(index) else {
-                answer(.cancelled)
-                return
-            }
-            answer(.chosen(choices[index].room))
+        let shown = ShownPrompt { [weak modal] in
+            modal?.close(.cancelled)
         }
+        slot.shown = shown
+        return shown
     }
 
     /// The restriction alert as Slack's one-button alert: Contact Server Support… before OK when the alert offers it.

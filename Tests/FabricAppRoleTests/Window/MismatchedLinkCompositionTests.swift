@@ -111,7 +111,7 @@ struct MismatchedLinkCompositionTests {
         let shown = try await Self.show(Self.mismatched)
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
         shown.row.linkPasteboard = pasteboard
-        let menu = try #require(shown.row.menu(for: try Self.rightClick(on: shown)))
+        let menu = try #require(shown.row.contextMenu(for: try Self.rightClick(on: shown)))
         let copy = try #require(menu.items.first { $0.title == L10n.actionCopyLinkAddress() })
 
         // Act
@@ -176,7 +176,7 @@ struct MismatchedLinkCompositionTests {
         case .click:
             shown.text.activate(shown.target)
         case .menu:
-            let menu = try #require(shown.row.menu(for: try rightClick(on: shown)))
+            let menu = try #require(shown.row.contextMenu(for: try rightClick(on: shown)))
             let open = try #require(menu.items.first { $0.title == L10n.actionOpenLink() })
             invoke(open)
         case .voiceOver:
