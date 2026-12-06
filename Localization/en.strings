@@ -2533,7 +2533,7 @@
 "headerTabPins" = "Pins";
 
 /* The conversation header's Files tab. */
-"headerTabFiles" = "Files";
+"headerTabFiles" = "Files & links";
 
 /* VoiceOver name of the Files tab's switch between Photos & Videos and Documents. */
 "filesTabKinds" = "File Types";
@@ -5214,7 +5214,7 @@
 "listSectionInvitations" = "Invitations";
 
 /* Room list section of the conversations carrying the Favourites tag. */
-"listSectionFavourites" = "Favourites";
+"listSectionFavourites" = "Starred";
 
 /* Room list section of joined rooms that are not direct conversations and carry no tag. */
 "listSectionRooms" = "Rooms";
@@ -9581,3 +9581,84 @@
 
 /* Activity filter popover: Create Custom View */
 "activityInboxCreateView" = "Create Custom View";
+
+/* Slack's tooltip over the list header's New Message button. */
+"tooltipNewMessage" = "New message";
+
+/* Slack's tooltip over the title bar's Back button; its shortcut's keys show under it. */
+"tooltipBackInHistory" = "Back in history";
+
+/* Slack's tooltip over the title bar's Forward button; its shortcut's keys show under it. */
+"tooltipForwardInHistory" = "Forward in history";
+
+/* Slack's tooltip over the title bar's Help button. */
+"tooltipHelp" = "Help";
+
+/* Slack's tooltip over the rail's Create button. */
+"tooltipCreateNew" = "Create new";
+
+/* Slack's tooltip over the conversation header's star while the conversation is not starred. */
+"tooltipStarRoom" = "Star room";
+
+/* Slack's tooltip over the conversation header's star while the conversation is starred. */
+"tooltipUnstarRoom" = "Unstar room";
+
+/* Slack's tooltip over the conversation header's member faces. */
+"tooltipViewMembers" = "View all members of this room";
+
+/* The quieter line of the member faces' tooltip: the account is a member. */
+"tooltipIncludesYou" = "Includes you";
+
+/* Slack's tooltip over the conversation header's bell. */
+"tooltipEditNotifications" = "Edit notifications";
+
+/* The quieter line of the bell's tooltip: the conversation's notification level now. */
+/* @args level:text */
+"tooltipCurrentLevel" = "Current: %1$@";
+
+/* Slack's tooltip over the conversation header's find button, its shortcut in brackets. */
+/* @args keys:text */
+"tooltipSearchInRoom" = "Search in room (%1$@)";
+
+/* Slack's tooltip over the conversation header's More button and a message's More button. */
+"tooltipMoreActions" = "More actions";
+
+/* Slack's tooltip over Activity's add-view button. */
+"tooltipAddNewView" = "Add new view";
+
+/* Slack's tooltip over the sidebar header's gear. */
+"tooltipManageSidebar" = "Manage my sidebar";
+
+/* Tooltip of the composer's Send button, with its key as a keycap, as Slack's. */
+"tooltipSendNow" = "Send now";
+
+/* Tooltip of the composer formatting row's overflow button, as Slack's. */
+"tooltipMoreFormatting" = "More formatting";
+
+/* The workspace menu's invite row, as Slack names the destination: the space's name. */
+/* @args space:text */
+"spaceMenuInviteTo" = "Invite people to %1$@";
+
+/* The workspace and profile menus' row that opens Fabric's settings window, in Slack's word. */
+"menuPreferences" = "Preferences";
+
+/* The profile menu's status row, which opens Account Information with the status field focused. */
+"profileMenuUpdateStatus" = "Update your status";
+
+/* The profile menu's presence row while the user shows as online: hides their presence. */
+"profileMenuSetAway" = "Set yourself as away";
+
+/* The profile menu's presence row while the user's presence is hidden: shows it again. */
+"profileMenuSetActive" = "Set yourself as active";
+
+/* The word of "Set yourself as away" that Slack sets in bold; it must appear in that row's text. */
+"profileMenuAwayWord" = "away";
+
+/* The word of "Set yourself as active" that Slack sets in bold; it must appear in that row's text. */
+"profileMenuActiveWord" = "active";
+
+/* The profile menu header's presence line while the user shows as online, after a green dot. */
+"profileMenuActive" = "Active";
+
+/* The profile menu header's presence line while the user's presence is hidden. */
+"profileMenuAway" = "Away";

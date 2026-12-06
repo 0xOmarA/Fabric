@@ -28,6 +28,8 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     private let addButton: IconButton
     /// More actions, which opens the section's menu.
     private let moreButton: IconButton
+    /// Browse, between the + and More actions on the rooms heading, which opens the public room directory.
+    private let browseButton: IconButton
     /// The header shown.
     package private(set) var header: SidebarHeader?
     /// Collapses or expands the section: VoiceOver's press on the header (3.4.10), as a click on it does.
@@ -80,15 +82,18 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     package override init(frame frameRect: NSRect) {
         addButton = Self.button(SlackGlyph.plus, label: L10n.sidebarSectionNewRoom())
         moreButton = Self.button(SlackGlyph.verticalEllipsis, label: L10n.sidebarSectionMoreActions())
+        browseButton = Self.button(image: SlackComposerGlyph.quickSwitch.image(side: SlackGlyph.plusSize.width), label: L10n.sidebarAddRoomsBrowse())
         super.init(frame: frameRect)
         wantsLayer = true
-        for part in [icon, chevron, label, addButton, moreButton] as [NSView] {
+        for part in [icon, chevron, label, addButton, browseButton, moreButton] as [NSView] {
             addSubview(part)
         }
         addButton.target = self
         addButton.action = #selector(addClicked(_:))
         moreButton.target = self
         moreButton.action = #selector(moreClicked(_:))
+        browseButton.target = self
+        browseButton.action = #selector(browseClicked(_:))
         identifier = Self.reuseIdentifier
         // VoiceOver reads and presses the header through its target (`RowPressTarget`): a press on the cell AppKit
         // makes of the row view answers failure out of process although it acts.
@@ -109,7 +114,13 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     /// A section button: Slack's glyph at its 15 pt scale in `listText`, `listTextUnread` (Slack's #F8F8F8 in dark) on
     /// a `listHover` plate under the pointer, which come and go at once; hidden until the heading is hovered.
     private static func button(_ glyph: SlackGlyph, label: String) -> IconButton {
-        let button = IconButton(image: glyph.image(scale: SlackGlyph.sectionButtonScale, label: ""), label: label, shape: .sectionHeading)
+        // Slack's own outlines span their whole canvas at the button's glyph size; the drawn ones are scaled to it.
+        button(image: glyph.outline == nil ? glyph.image(scale: SlackGlyph.sectionButtonScale, label: "") : glyph.image(label: ""), label: label)
+    }
+
+    /// A section button showing `image`.
+    private static func button(image: NSImage, label: String) -> IconButton {
+        let button = IconButton(image: image, label: label, shape: .sectionHeading)
         let colour = { (role: ThemeColourRole) in
             NSColor(name: nil) { FabricColor.resolved(role, in: DesignAppearance($0, contrast: .standard)).color }
         }
@@ -191,7 +202,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
 
     /// The buttons shown, leading first (tests read them back).
     package var shownButtons: [IconButton] {
-        [addButton, moreButton].filter { !$0.isHidden }
+        [addButton, browseButton, moreButton].filter { !$0.isHidden }
     }
 
     /// The name's font as drawn (tests read it back).
@@ -206,7 +217,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
 
     /// Whether `view` is one of the heading's buttons, or inside one, which take their own clicks.
     package func takesOwnClick(_ view: NSView) -> Bool {
-        [addButton, moreButton].contains { view === $0 || view.isDescendant(of: $0) }
+        [addButton, browseButton, moreButton].contains { view === $0 || view.isDescendant(of: $0) }
     }
 
     /// Shows `header`; a person's fold of the same section turns its caret over `caretTurn` seconds (B-24), every other
@@ -264,6 +275,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
             hasMenu = sectionMenu(header) != nil
         }
         addButton.isHidden = !(showsButtons && header.section.headingAdd != nil)
+        browseButton.isHidden = !(showsButtons && header.section == .rooms)
         moreButton.isHidden = !(showsButtons && hasMenu)
         let caretShows = icon.glyph == nil || hovered || keyboardFocused
         fade(chevron, to: caretShows ? 1 : 0, animated: animated)
@@ -310,7 +322,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         guard let header else {
             return
         }
-        let parts: [NSView] = [chevron, icon, label, addButton, moreButton]
+        let parts: [NSView] = [chevron, icon, label, addButton, browseButton, moreButton]
         mirrored.begin(parts)
         defer { mirrored.end(parts, LayoutMirror(self)) }
         let gap = header.first ? 0 : FabricMetric[.listSectionGap]
@@ -325,7 +337,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         // count pill would, 8 inside the plate, as Slack's do.
         let buttonSide = IconButtonShape.sectionHeading.side
         var trailing = bounds.maxX - FabricMetric[.listTrailingInset]
-        for button in [moreButton, addButton] where !button.isHidden {
+        for button in [moreButton, browseButton, addButton] where !button.isHidden {
             button.frame = NSRect(x: trailing - buttonSide, y: centreY - buttonSide / 2, width: buttonSide, height: buttonSide)
             trailing = button.frame.minX - FabricMetric[.listTrailingGap]
         }
@@ -377,7 +389,12 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         guard let action = header?.section.headingAdd else {
             return
         }
-        NSApplication.shared.sendAction(action.selector, to: nil, from: sender)
+        action.send(from: sender)
+    }
+
+    /// Browse: the public room directory, as the Add rooms row's Browse sends it.
+    @objc private func browseClicked(_ sender: NSButton) {
+        FabricMenuAction.browsePublicRooms.send(from: sender)
     }
 
     /// More actions: the section's menu as Slack's menu card beside the button, top edges aligned; the buttons stay
@@ -405,6 +422,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         onToggle = { _ in }
         sectionMenu = { _ in nil }
         addButton.isHidden = true
+        browseButton.isHidden = true
         moreButton.isHidden = true
     }
 }
@@ -567,7 +585,7 @@ package final class ListHeaderView: NSView {
         name.setVoiceOverElement(true)
         name.setVoiceOverRole(.staticText)
         topic.setVoiceOverElement(true)
-        newMessage.toolTip = L10n.menuNewMessage()
+        newMessage.slackTooltip = SlackTooltip(L10n.tooltipNewMessage())
         newMessage.setVoiceOverLabel(L10n.menuNewMessage())
         restyle()
     }
@@ -649,7 +667,7 @@ package final class ListHeaderView: NSView {
         unreadSwitch.state = content.unread ? .on : .off
         filterOn = content.filter != nil
         let label = content.filter.map { L10n.listFilterOn(filter: $0) } ?? L10n.listFilter()
-        filter.toolTip = label
+        filter.slackTooltip = SlackTooltip(L10n.tooltipManageSidebar(), subtitle: content.filter.map { L10n.listFilterOn(filter: $0) })
         filter.setVoiceOverLabel(label)
         restyle()
     }
@@ -817,6 +835,13 @@ package final class ListScopeButton: NSView, PointerHoverable {
         _ = accessibilityPerformPress()
     }
 
+    /// The scope menu's width, Slack's workspace menu's.
+    static let menuWidth: CGFloat = 320
+    /// How far the menu's leading edge stands out before the button's.
+    static let menuLead: CGFloat = 18.5
+    /// The menu's gap under the button.
+    static let menuDrop: CGFloat = 10.75
+
     /// Takes keyboard focus from Tab and the key-view loop (3.4.10, C32), as the header's other buttons do.
     package override var acceptsFirstResponder: Bool {
         true
@@ -850,9 +875,11 @@ package final class ListScopeButton: NSView, PointerHoverable {
         guard menu.items.contains(where: { !$0.isHidden && !$0.isSeparatorItem }) else {
             return false
         }
-        // Slack's opaque menu card under the name, leading edges aligned (A67: the system's glass menu showed the list's
-        // names through its rows).
-        return MenuCard.show(menu, from: self, placement: .belowLeading) != nil
+        // Slack's opaque, wider menu card, opening out past the name's leading edge (A67: the system's glass menu showed
+        // the list's names through its rows).
+        let frame = convert(bounds, to: nil)
+        let corner = NSPoint(x: frame.minX - Self.menuLead, y: frame.minY - Self.menuDrop)
+        return MenuCard.show(menu, from: self, placement: .at(corner), least: Self.menuWidth) != nil
     }
 
     /// Tracks the pointer for the hover fill.
@@ -1021,9 +1048,12 @@ extension ListHeaderView {
         newMessage.image = SlackGlyph.compose.image(label: "")
         for button in [filter, newMessage] {
             let emphasised = button === filter && filterOn
-            button.colours = IconButton.colours(
+            var colours = IconButton.colours(
                 ink: { palette.color(emphasised ? .listTextUnread : .listText, in: palette.appearance($0)) },
                 hover: { palette.color(.listHover, in: palette.appearance($0)) })
+            // Slack's header glyphs brighten to its near-white under the pointer.
+            colours.hoverInk = NSColor(name: nil) { palette.color(.listTextUnread, in: palette.appearance($0)) }
+            button.colours = colours
         }
     }
 

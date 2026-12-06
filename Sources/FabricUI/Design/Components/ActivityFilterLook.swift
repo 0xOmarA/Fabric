@@ -23,6 +23,14 @@ package enum ActivityFilterLook {
     package static let rule: CGFloat = 1
     /// Point size of a leading notification-type symbol.
     package static let glyphSize: CGFloat = 16
+    /// The panel's corner radius, squarer than other cards as Slack's menu is.
+    package static let cornerRadius: CGFloat = 4
+    /// The close button's square.
+    package static let closeSide: CGFloat = 32
+    /// The close glyph's square.
+    package static let closeGlyph: CGFloat = 18
+    /// The close button's distance from the panel's top and trailing edges.
+    package static let closeInset: CGFloat = 8
 
     /// The line art and dot grid share one stroke weight in both appearances.
     package enum Glyph: CaseIterable {

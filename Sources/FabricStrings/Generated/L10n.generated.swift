@@ -9081,6 +9081,84 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Activity filter popover: Create Custom View
     case activityInboxCreateView
 
+    /// Slack's tooltip over the list header's New Message button.
+    case tooltipNewMessage
+
+    /// Slack's tooltip over the title bar's Back button; its shortcut's keys show under it.
+    case tooltipBackInHistory
+
+    /// Slack's tooltip over the title bar's Forward button; its shortcut's keys show under it.
+    case tooltipForwardInHistory
+
+    /// Slack's tooltip over the title bar's Help button.
+    case tooltipHelp
+
+    /// Slack's tooltip over the rail's Create button.
+    case tooltipCreateNew
+
+    /// Slack's tooltip over the conversation header's star while the conversation is not starred.
+    case tooltipStarRoom
+
+    /// Slack's tooltip over the conversation header's star while the conversation is starred.
+    case tooltipUnstarRoom
+
+    /// Slack's tooltip over the conversation header's member faces.
+    case tooltipViewMembers
+
+    /// The quieter line of the member faces' tooltip: the account is a member.
+    case tooltipIncludesYou
+
+    /// Slack's tooltip over the conversation header's bell.
+    case tooltipEditNotifications
+
+    /// The quieter line of the bell's tooltip: the conversation's notification level now.
+    case tooltipCurrentLevel
+
+    /// Slack's tooltip over the conversation header's find button, its shortcut in brackets.
+    case tooltipSearchInRoom
+
+    /// Slack's tooltip over the conversation header's More button and a message's More button.
+    case tooltipMoreActions
+
+    /// Slack's tooltip over Activity's add-view button.
+    case tooltipAddNewView
+
+    /// Slack's tooltip over the sidebar header's gear.
+    case tooltipManageSidebar
+
+    /// Tooltip of the composer's Send button, with its key as a keycap, as Slack's.
+    case tooltipSendNow
+
+    /// Tooltip of the composer formatting row's overflow button, as Slack's.
+    case tooltipMoreFormatting
+
+    /// The workspace menu's invite row, as Slack names the destination: the space's name.
+    case spaceMenuInviteTo
+
+    /// The workspace and profile menus' row that opens Fabric's settings window, in Slack's word.
+    case menuPreferences
+
+    /// The profile menu's status row, which opens Account Information with the status field focused.
+    case profileMenuUpdateStatus
+
+    /// The profile menu's presence row while the user shows as online: hides their presence.
+    case profileMenuSetAway
+
+    /// The profile menu's presence row while the user's presence is hidden: shows it again.
+    case profileMenuSetActive
+
+    /// The word of "Set yourself as away" that Slack sets in bold; it must appear in that row's text.
+    case profileMenuAwayWord
+
+    /// The word of "Set yourself as active" that Slack sets in bold; it must appear in that row's text.
+    case profileMenuActiveWord
+
+    /// The profile menu header's presence line while the user shows as online, after a green dot.
+    case profileMenuActive
+
+    /// The profile menu header's presence line while the user's presence is hidden.
+    case profileMenuAway
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -12502,7 +12580,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .headerTabFiles:
             return L10nTemplate(segments: [
-                .literal("Files"),
+                .literal("Files & links"),
             ])
         case .filesTabKinds:
             return L10nTemplate(segments: [
@@ -16150,7 +16228,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .listSectionFavourites:
             return L10nTemplate(segments: [
-                .literal("Favourites"),
+                .literal("Starred"),
             ])
         case .listSectionRooms:
             return L10nTemplate(segments: [
@@ -22165,6 +22243,114 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .activityInboxCreateView:
             return L10nTemplate(segments: [
                 .literal("Create Custom View"),
+            ])
+        case .tooltipNewMessage:
+            return L10nTemplate(segments: [
+                .literal("New message"),
+            ])
+        case .tooltipBackInHistory:
+            return L10nTemplate(segments: [
+                .literal("Back in history"),
+            ])
+        case .tooltipForwardInHistory:
+            return L10nTemplate(segments: [
+                .literal("Forward in history"),
+            ])
+        case .tooltipHelp:
+            return L10nTemplate(segments: [
+                .literal("Help"),
+            ])
+        case .tooltipCreateNew:
+            return L10nTemplate(segments: [
+                .literal("Create new"),
+            ])
+        case .tooltipStarRoom:
+            return L10nTemplate(segments: [
+                .literal("Star room"),
+            ])
+        case .tooltipUnstarRoom:
+            return L10nTemplate(segments: [
+                .literal("Unstar room"),
+            ])
+        case .tooltipViewMembers:
+            return L10nTemplate(segments: [
+                .literal("View all members of this room"),
+            ])
+        case .tooltipIncludesYou:
+            return L10nTemplate(segments: [
+                .literal("Includes you"),
+            ])
+        case .tooltipEditNotifications:
+            return L10nTemplate(segments: [
+                .literal("Edit notifications"),
+            ])
+        case .tooltipCurrentLevel:
+            return L10nTemplate(segments: [
+                .literal("Current: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .tooltipSearchInRoom:
+            return L10nTemplate(segments: [
+                .literal("Search in room ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(")"),
+            ])
+        case .tooltipMoreActions:
+            return L10nTemplate(segments: [
+                .literal("More actions"),
+            ])
+        case .tooltipAddNewView:
+            return L10nTemplate(segments: [
+                .literal("Add new view"),
+            ])
+        case .tooltipManageSidebar:
+            return L10nTemplate(segments: [
+                .literal("Manage my sidebar"),
+            ])
+        case .tooltipSendNow:
+            return L10nTemplate(segments: [
+                .literal("Send now"),
+            ])
+        case .tooltipMoreFormatting:
+            return L10nTemplate(segments: [
+                .literal("More formatting"),
+            ])
+        case .spaceMenuInviteTo:
+            return L10nTemplate(segments: [
+                .literal("Invite people to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .menuPreferences:
+            return L10nTemplate(segments: [
+                .literal("Preferences"),
+            ])
+        case .profileMenuUpdateStatus:
+            return L10nTemplate(segments: [
+                .literal("Update your status"),
+            ])
+        case .profileMenuSetAway:
+            return L10nTemplate(segments: [
+                .literal("Set yourself as away"),
+            ])
+        case .profileMenuSetActive:
+            return L10nTemplate(segments: [
+                .literal("Set yourself as active"),
+            ])
+        case .profileMenuAwayWord:
+            return L10nTemplate(segments: [
+                .literal("away"),
+            ])
+        case .profileMenuActiveWord:
+            return L10nTemplate(segments: [
+                .literal("active"),
+            ])
+        case .profileMenuActive:
+            return L10nTemplate(segments: [
+                .literal("Active"),
+            ])
+        case .profileMenuAway:
+            return L10nTemplate(segments: [
+                .literal("Away"),
             ])
         }
     }
@@ -47657,5 +47843,216 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func activityInboxCreateView(resolver: L10nResolver = .main) -> String {
         resolver.render(.activityInboxCreateView, arguments: [])
+    }
+
+    /// Slack's tooltip over the list header's New Message button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipNewMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipNewMessage, arguments: [])
+    }
+
+    /// Slack's tooltip over the title bar's Back button; its shortcut's keys show under it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipBackInHistory(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipBackInHistory, arguments: [])
+    }
+
+    /// Slack's tooltip over the title bar's Forward button; its shortcut's keys show under it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipForwardInHistory(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipForwardInHistory, arguments: [])
+    }
+
+    /// Slack's tooltip over the title bar's Help button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipHelp, arguments: [])
+    }
+
+    /// Slack's tooltip over the rail's Create button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipCreateNew(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipCreateNew, arguments: [])
+    }
+
+    /// Slack's tooltip over the conversation header's star while the conversation is not starred.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipStarRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipStarRoom, arguments: [])
+    }
+
+    /// Slack's tooltip over the conversation header's star while the conversation is starred.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipUnstarRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipUnstarRoom, arguments: [])
+    }
+
+    /// Slack's tooltip over the conversation header's member faces.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipViewMembers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipViewMembers, arguments: [])
+    }
+
+    /// The quieter line of the member faces' tooltip: the account is a member.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipIncludesYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipIncludesYou, arguments: [])
+    }
+
+    /// Slack's tooltip over the conversation header's bell.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipEditNotifications(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipEditNotifications, arguments: [])
+    }
+
+    /// The quieter line of the bell's tooltip: the conversation's notification level now.
+    ///
+    /// - Parameters:
+    ///   - level: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipCurrentLevel(level: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipCurrentLevel, arguments: [.plain(level)])
+    }
+
+    /// Slack's tooltip over the conversation header's find button, its shortcut in brackets.
+    ///
+    /// - Parameters:
+    ///   - keys: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipSearchInRoom(keys: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipSearchInRoom, arguments: [.plain(keys)])
+    }
+
+    /// Slack's tooltip over the conversation header's More button and a message's More button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipMoreActions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipMoreActions, arguments: [])
+    }
+
+    /// Slack's tooltip over Activity's add-view button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipAddNewView(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipAddNewView, arguments: [])
+    }
+
+    /// Slack's tooltip over the sidebar header's gear.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipManageSidebar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipManageSidebar, arguments: [])
+    }
+
+    /// Tooltip of the composer's Send button, with its key as a keycap, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipSendNow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipSendNow, arguments: [])
+    }
+
+    /// Tooltip of the composer formatting row's overflow button, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipMoreFormatting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipMoreFormatting, arguments: [])
+    }
+
+    /// The workspace menu's invite row, as Slack names the destination: the space's name.
+    ///
+    /// - Parameters:
+    ///   - space: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func spaceMenuInviteTo(space: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.spaceMenuInviteTo, arguments: [.plain(space)])
+    }
+
+    /// The workspace and profile menus' row that opens Fabric's settings window, in Slack's word.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuPreferences(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuPreferences, arguments: [])
+    }
+
+    /// The profile menu's status row, which opens Account Information with the status field focused.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuUpdateStatus(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuUpdateStatus, arguments: [])
+    }
+
+    /// The profile menu's presence row while the user shows as online: hides their presence.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuSetAway(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuSetAway, arguments: [])
+    }
+
+    /// The profile menu's presence row while the user's presence is hidden: shows it again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuSetActive(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuSetActive, arguments: [])
+    }
+
+    /// The word of "Set yourself as away" that Slack sets in bold; it must appear in that row's text.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuAwayWord(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuAwayWord, arguments: [])
+    }
+
+    /// The word of "Set yourself as active" that Slack sets in bold; it must appear in that row's text.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuActiveWord(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuActiveWord, arguments: [])
+    }
+
+    /// The profile menu header's presence line while the user shows as online, after a green dot.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuActive(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuActive, arguments: [])
+    }
+
+    /// The profile menu header's presence line while the user's presence is hidden.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func profileMenuAway(resolver: L10nResolver = .main) -> String {
+        resolver.render(.profileMenuAway, arguments: [])
     }
 }

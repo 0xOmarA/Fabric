@@ -74,6 +74,16 @@ nonisolated package struct MenuKeyEquivalent: Sendable, Hashable, Codable, Custo
         return String(description.dropLast(key.count)) + keyLabel
     }
 
+    /// The keys as Slack's tooltip caps them, one cap each: ⌘ first, then the other modifiers by name, then the key.
+    package var caps: [String] {
+        var caps: [String] = modifiers.contains(.command) ? ["⌘"] : []
+        if modifiers.contains(.control) { caps.append("Ctrl") }
+        if modifiers.contains(.option) { caps.append("Option") }
+        if modifiers.contains(.shift) { caps.append("Shift") }
+        let glyphs = description.prefix { "⌃⌥⇧⌘".contains($0) }.count
+        return caps + [String(display.dropFirst(glyphs))]
+    }
+
     /// Whether a search matches the key glyphs or typed names such as Command or Ctrl.
     package func matchesSearch(_ query: String) -> Bool {
         if display.localizedCaseInsensitiveContains(query) { return true }

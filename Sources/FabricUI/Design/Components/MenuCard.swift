@@ -698,7 +698,7 @@ package final class MenuCardView: NSView {
             nameFont: FabricFont.font(size: 15, weight: .black, design: .standard), name: FabricColor.color(.bodyText),
             fieldFill: FabricColor.color(.cardBackground), placeholder: FabricColor.color(.menuCardPlaceholder),
             fieldGlyph: SlackComposerGlyph.statusSmile.image(side: 20), fieldEdge: FabricColor.color(.draftCardEdge),
-            fieldEdgeLit: FabricColor.color(.menuCardFieldEdgeLit))
+            fieldEdgeLit: FabricColor.color(.menuCardFieldEdgeLit), presence: FabricColor.color(.directoryPresence))
         let tiles: AppKitMenuCardTiles.Look? =
             MenuCardLayout.isTiles(cardMenu)
             ? AppKitMenuCardTiles.Look(
@@ -713,12 +713,12 @@ package final class MenuCardView: NSView {
             let words = MenuCardLayout.words(of: item)
             return AppKitMenuCardSurface.Item(
                 title: words.title, subtitle: item.subtitle, trailing: MenuCardLayout.trailing(of: item), image: item.image,
-                isEnabled: item.isEnabled, isHighlighted: highlighted == index, isDestructive: item.identifier == MenuCard.destructive,
+                isEnabled: item.isEnabled, isHighlighted: highlighted == index, isDestructive: item.isDrawnAsDestructive,
                 hasSubmenu: item.submenu != nil, isInformation: item.identifier == MenuCard.information,
                 isHeading: item.identifier == MenuCard.heading, isChosen: (item.identifier == MenuCard.option || item.identifier == MenuCard.level) && item.state == .on,
                 tile: (item as? MenuCardTileItem)?.tile.resolved(), isPerson: item.identifier == MenuCard.person,
                 isField: item.identifier == MenuCard.statusField, isLevel: item.identifier == MenuCard.level,
-                indent: item.indentationLevel)
+                indent: item.indentationLevel, emphasis: item.cardEmphasis)
         }
     }
 

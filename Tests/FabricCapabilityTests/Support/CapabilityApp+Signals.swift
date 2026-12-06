@@ -63,8 +63,7 @@ extension CapabilityApp {
         await act { window.publisher.windowChanged(.keyAndVisible) }
     }
 
-    /// Chooses Show When I'm Online in the own avatar's profile menu once the menu knows the choice, as a click on it
-    /// does; returns whether the item was checked when chosen.
+    /// Chooses the profile menu's away or active row once the menu knows the choice; returns whether presence was shown.
     @discardableResult
     func chooseShowOnline() async throws -> Bool {
         let window = try window
@@ -76,7 +75,8 @@ extension CapabilityApp {
         guard let index = menu.items.firstIndex(where: { $0.action == action }) else {
             throw CapabilityFailure.rested("the profile menu's Show When I'm Online", report: "no such item")
         }
-        let checked = menu.items[index].state == .on
+        // "Set yourself as away" carries the choice it makes: hiding presence while it is shown.
+        let checked = menu.items[index].representedObject as? Bool == false
         await act { menu.performActionForItem(at: index) }
         return checked
     }

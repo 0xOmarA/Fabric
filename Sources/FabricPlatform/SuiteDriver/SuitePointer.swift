@@ -105,7 +105,7 @@ package enum SuitePointer {
             event = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                        windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 0, pressure: 0)
         } else {
-            event = SuiteDriverIsland.enterExitEvent(type, at: point, in: window, number: eventNumber, timestamp: ProcessInfo.processInfo.systemUptime)
+            event = SuiteDriverIsland.enterExitEvent(type, for: area, at: point, in: window, number: eventNumber, timestamp: ProcessInfo.processInfo.systemUptime)
         }
         guard let event, let owner = area.owner as? NSResponder else { return }
         switch type {

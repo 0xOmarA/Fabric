@@ -154,7 +154,7 @@ package final class ActivityFacetChecklist: NSView {
             let expanded = item.expanded == true
             disclosure.setAccessibilityLabel(expanded ? "Collapse \(item.title)" : "Expand \(item.title)")
             disclosure.state = expanded ? .on : .off
-            disclosure.contentTintColor = style.ink
+            disclosure.contentTintColor = style.metadata
             let symbol = NSImage(systemSymbolName: expanded ? "chevron.up" : "chevron.down", accessibilityDescription: nil)
             disclosure.image = symbol?.withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
             invalidateIntrinsicContentSize()
@@ -242,7 +242,7 @@ private final class FacetButton: ActionButtonView {
                                 width: width, height: height)
         }
         place(mark, leading: 16, width: 13, height: 13)
-        place(glyph, leading: 42, width: 18, height: 18)
+        place(glyph, leading: 41, width: 20, height: 20)
         let start: CGFloat = glyph.image == nil ? 42 : 69
         place(label, leading: start, width: max(0, bounds.width - start - 8), height: label.intrinsicContentSize.height)
     }

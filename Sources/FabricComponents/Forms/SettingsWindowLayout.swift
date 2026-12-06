@@ -163,6 +163,8 @@ package struct SettingsPaneLayout<Identity: Hashable, Header: View, Notice: View
                     .padding(.bottom, SettingsWindowMetrics.top)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // Slack's Preferences keeps the system's classic bar showing at rest.
+            .scrollIndicators(.visible)
             .id(identity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

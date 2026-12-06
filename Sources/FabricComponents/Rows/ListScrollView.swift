@@ -7,6 +7,7 @@ package final class ListScrollView: NSScrollView {
     package func show(_ document: NSView, endInset: CGFloat = 0) {
         if endInset > 0 { contentView = ListEndClipView(frame: contentView.frame, endInset: endInset) }
         hasVerticalScroller = true
+        verticalScroller = SlackScroller(frame: .zero)
         autohidesScrollers = true
         scrollerStyle = .overlay
         drawsBackground = false

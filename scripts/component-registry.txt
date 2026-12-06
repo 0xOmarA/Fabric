@@ -117,6 +117,7 @@ RecipientTokenView legacy
 TabDocument legacy
 
 # Sources/FabricComponents/Controls
+SlackScroller kit:scroller
 AccessibleSearchCell legacy
 AccessibleSecureFieldView legacy
 AccessibleTextFieldCell legacy
@@ -334,7 +335,7 @@ InlineEditCover legacy
 MessageAccessibilityCell legacy
 MessageCellView legacy
 MessageExplanationView legacy
-MessageHoverCardView legacy
+MessageHoverCardView kit:tooltip
 MessageLinkPreview legacy
 MessageOverlayTarget legacy
 MessagePicturePlayButton legacy
@@ -955,7 +956,7 @@ UnreadableWhyController legacy
 
 # Sources/FabricUI/Timeline/Interactions
 AddReactionPill legacy
-HoverCardPanel legacy
+HoverCardPanel part:MessageHoverCardView
 ReactionPill legacy
 ReactionPillsView legacy
 ReactionsListController legacy

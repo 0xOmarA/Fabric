@@ -25,11 +25,14 @@ enum SuiteDriverIsland {
         unsafe method_exchangeImplementations(a, b)
     }
 
-    /// An entered or exited event of `type` at `point` in `window`, with no user data.
-    static func enterExitEvent(_ type: NSEvent.EventType, at point: CGPoint, in window: NSWindow, number: Int, timestamp: TimeInterval) -> NSEvent? {
+    /// An entered or exited event of `type` for `area` at `point` in `window`, with no user data.
+    static func enterExitEvent(
+        _ type: NSEvent.EventType, for area: NSTrackingArea, at point: CGPoint, in window: NSWindow, number: Int, timestamp: TimeInterval
+    ) -> NSEvent? {
+        // AppKit's own events carry their area this way, so `trackingArea` reads it back.
         unsafe NSEvent.enterExitEvent(
             with: type, location: point, modifierFlags: [], timestamp: timestamp, windowNumber: window.windowNumber, context: nil, eventNumber: number,
-            trackingNumber: 0, userData: nil)
+            trackingNumber: Int(bitPattern: ObjectIdentifier(area)), userData: nil)
     }
 
     /// The attributes of `text` at `index` and the longest range from `index` to its end that they run over.

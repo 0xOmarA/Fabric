@@ -368,3 +368,21 @@ nonisolated package enum FabricMenuPresence: Sendable, Hashable {
     /// Whether `action`'s item is drawn now.
     func menuPresence(of action: FabricMenuAction) -> FabricMenuPresence
 }
+
+/// Sending an action from a control.
+extension FabricMenuAction {
+    /// Sends the action from `view` through its own window's chain and delegate, so a press reaches it while not key.
+    @MainActor
+    @discardableResult
+    package func send(from view: NSView) -> Bool {
+        let app = NSApplication.shared
+        guard let window = unsafe view.window else { return app.sendAction(selector, to: nil, from: view) }
+        var responder: NSResponder? = window.firstResponder ?? window
+        while let current = responder {
+            if current.responds(to: selector) { return app.sendAction(selector, to: current, from: view) }
+            responder = unsafe current.nextResponder
+        }
+        if let delegate = window.delegate, delegate.responds(to: selector) { return app.sendAction(selector, to: delegate, from: view) }
+        return app.sendAction(selector, to: nil, from: view)
+    }
+}

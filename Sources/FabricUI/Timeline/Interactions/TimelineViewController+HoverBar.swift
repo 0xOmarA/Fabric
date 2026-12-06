@@ -26,6 +26,8 @@ extension TimelineViewController {
         hoverBar.onPointer = { [weak self] crossing, point in
             self?.pointerCrossed(crossing == .entered ? .enteredBar : .leftBar, at: point)
         }
+        // Slack sets the hover bar's tooltips above it.
+        hoverBar.tooltipPlacement = .above
         container.addSubview(hoverBar)
     }
 

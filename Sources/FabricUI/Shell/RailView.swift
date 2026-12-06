@@ -392,7 +392,8 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// Shows the account's letter and tooltip.
     package func show(account: RailAccount) {
         letter.stringValue = account.serverInitial
-        toolTip = account.user
+        // Slack's workspace tile shows no tooltip.
+        toolTip = nil
         setVoiceOverLabel(account.user)
         needsLayout = true
     }
@@ -408,7 +409,8 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         letter.stringValue = ""
         avatar?.show(.personNotKnown)
         avatar?.mark = .none
-        toolTip = nil
+        ownName = nil
+        slackTooltip = nil
         setVoiceOverLabel(nil)
         needsLayout = true
     }
@@ -439,13 +441,24 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// Shows the user's avatar.
     package func show(avatar content: AvatarContent, label: String) {
         avatar?.show(content)
-        toolTip = label
+        ownName = label
+        refreshOwnTooltip()
         setVoiceOverLabel(label)
     }
+
+    /// The own avatar's name, which its tooltip shows.
+    private var ownName: String?
 
     /// Shows the own avatar's presence dot (C29), or none.
     package func show(presence: PresenceMark?) {
         avatar?.mark = presence.map(AvatarMark.presence) ?? .none
+        refreshOwnTooltip()
+    }
+
+    /// Slack's tooltip over the own avatar: the name and the presence dot after it.
+    private func refreshOwnTooltip() {
+        guard let ownName else { return }
+        slackTooltip = SlackTooltip(ownName, dot: presence.map { $0 == .online ? .active : .away })
     }
 
     /// The presence dot the own avatar shows.
@@ -468,7 +481,8 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
         letter.stringValue = initials.text
         letter.font = Self.initialsFont(initials)
-        toolTip = label
+        // Slack's workspace switcher shows no tooltip; VoiceOver still reads the name.
+        setAccessibilityLabel(label)
         spaceName = label
         applyMark()
         refresh()
@@ -634,6 +648,27 @@ package enum SpaceTileFace: Equatable {
 /// "Space 4", "Space 10" and "Space 11" read "S4", "S10" and "S11" and neighbouring tiles never read alike; an emoji the
 /// name starts with alone; a name with no letter or digit takes C28's room rule.
 nonisolated package enum SpaceTileInitials {
+    /// The space's face as an image `side` points square, as its rail tile draws it (Slack's workspace icon in a menu).
+    @MainActor
+    package static func image(name: String, roomID: String, locale: Locale, side: CGFloat) -> NSImage {
+        let face = face(name: name, roomID: roomID, locale: locale)
+        let font = RailTileButton.initialsFont(face)
+        let scaled = NSFontManager.shared.convert(font, toSize: font.pointSize * side / FabricMetric[.railSpaceTile])
+        let fill = FabricColor.color(.accountTile)
+        let ink = FabricColor.color(.accountTileText)
+        return NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
+            fill.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: side * iconRadius, yRadius: side * iconRadius).fill()
+            let text = NSAttributedString(string: face.text, attributes: [.font: scaled, .foregroundColor: ink])
+            let size = text.size()
+            text.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
+            return true
+        }
+    }
+
+    /// The icon's corner radius as a share of its side.
+    private static let iconRadius: CGFloat = 0.22
+
     /// The face of the space `name`, whose room ID is `roomID`.
     package static func face(name: String, roomID: String, locale: Locale) -> MonogramFace {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -829,13 +864,14 @@ package final class RailView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(L10n.railNavigation())
+        tooltipPlacement = .after
         accountTile.target = self
         accountTile.action = #selector(accountClicked(_:))
         addSubview(accountTile)
         for (tile, label) in zip(tabTiles, tabLabels) {
             tile.target = self
             tile.action = #selector(tabClicked(_:))
-            tile.toolTip = label.stringValue
+            // Slack's rail tabs show no tooltip: their names are under them.
             tile.setVoiceOverLabel(label.stringValue)
             tile.setVoiceOverRole(.radioButton)
             addSubview(tile)
@@ -851,7 +887,7 @@ package final class RailView: NSView {
         addSubview(spaceRegion)
         createTile.target = self
         createTile.action = #selector(createClicked(_:))
-        createTile.toolTip = L10n.railCreate()
+        createTile.slackTooltip = SlackTooltip(L10n.tooltipCreateNew())
         createTile.setVoiceOverLabel(L10n.railCreate())
         addSubview(createTile)
         profileTile.target = self

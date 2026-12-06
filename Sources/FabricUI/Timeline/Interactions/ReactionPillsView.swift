@@ -178,7 +178,7 @@ package final class ReactionPillsView: NSView {
 /// `ownReactionEdge` round the account's own, and asks for Slack's dark hover card with the emoji and who reacted
 /// (`HoverCard`). AppKit's own tooltip is not set: the card says the same words (`toolTip` answers them), so two never
 /// show. A hover never sends, marks or opens anything.
-final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress {
+final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress, OwnsHoverCard {
     /// The reaction.
     private(set) var reaction: ReactionItem
     /// What the hover card says over it.
@@ -397,7 +397,7 @@ final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress {
 /// The pill that opens the reaction picker. While the pointer rests on it, it shows Slack's hover look (no fill, a
 /// `reactionHoverEdge` ring, the face filled in light, the symbol brightened) and Slack's dark tip "Add reaction…" (`HoverCard`); AppKit's own
 /// tooltip is not set, so two never show.
-final class AddReactionPill: KeyStopButton, PointerFollowing {
+final class AddReactionPill: KeyStopButton, PointerFollowing, OwnsHoverCard {
     /// Whether the pointer is on it now.
     private(set) var isHovered = false
     /// Asks for its tip, or withdraws it (nil): the row's handler shows it after the tooltip delay.

@@ -2,6 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPlatform
 internal import FabricRuntime
+internal import FabricComponents
 internal import FabricSearch
 internal import FabricUI
 internal import Foundation
@@ -135,6 +136,8 @@ package enum AppRole {
             environmentSet: ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"] != nil,
             screenWatch: WindowScreenWatch.isInstalled, time: time)
         TooltipDelay.register(in: .standard)
+        Tooltips.shared.start()
+        SlackScroller.useFabricInks()
         let presenter: UserNotificationPresenter
         do {
             presenter = try UserNotificationPresenter(bundle: .main, time: time)

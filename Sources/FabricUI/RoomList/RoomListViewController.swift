@@ -2082,7 +2082,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// New Message does what ⌘N does. Its name is not the menu's `newMessage(_:)`: with focus in the list this controller
     /// is in the responder chain, so an action of that name sent up the chain would come back here for ever.
     @objc private func newMessageClicked(_ sender: Any?) {
-        NSApplication.shared.sendAction(FabricMenuAction.newMessage.selector, to: nil, from: sender)
+        FabricMenuAction.newMessage.send(from: (sender as? NSView) ?? header.newMessage)
     }
 
     /// The DMs view's Unread switch turns the Unread filter on or off.

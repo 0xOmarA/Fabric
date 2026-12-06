@@ -1,51 +1,69 @@
 package import AppKit
 package import FabricPlatform
+internal import FabricComponents
 
 /// The transcript's scroller (DECISIONS "Motion" rule 3; the owner's recording of 2026-11-24, a scroller flashing at every
-/// conversation switch): drawn only while the person scrolls the transcript or rests the pointer on its strip, as
+/// conversation switch): drawn only while the person scrolls the transcript or the pointer is in its pane, as
 /// Slack's; a scroll the app makes itself (a conversation's opening place, the list following new messages) never shows
 /// it. It stays in its place, in the Accessibility tree and under the pointer (VoiceOver and the window checks press its
 /// page areas); only its drawing waits for the person: its opacity is held at zero and its knob and slot are not drawn.
 package final class TimelineScroller: NSScroller {
-    /// Whether the person is scrolling or resting the pointer on the strip, which the transcript sets.
+    /// Whether the person is scrolling or the pointer is in the pane, which the transcript sets.
     package var showsForPerson = false {
         didSet {
             guard showsForPerson != oldValue else {
                 return
             }
-            super.alphaValue = showsForPerson ? wantedAlpha : 0
-            needsDisplay = true
+            super.alphaValue = showsForPerson ? 1 : 0
+            placeThumb()
         }
     }
+    /// Slack's thumb.
+    private let thumb = ScrollerThumb()
 
-    /// The opacity AppKit gives the scroller, applied while the person scrolls.
-    private var wantedAlpha: CGFloat = 1
-
-    /// AppKit's opacity, held at zero while the person is not scrolling.
+    /// AppKit's own overlay fading is ignored: the person's scrolling and the pointer decide.
     override package var alphaValue: CGFloat {
         get {
             super.alphaValue
         }
         set {
-            wantedAlpha = newValue
-            super.alphaValue = showsForPerson ? newValue : 0
+            super.alphaValue = showsForPerson ? 1 : 0
         }
     }
 
-    /// The knob, only for the person.
-    override package func drawKnob() {
-        guard showsForPerson else {
-            return
-        }
-        super.drawKnob()
+    /// The knob moved: the thumb follows.
+    override package var doubleValue: Double {
+        didSet { placeThumb() }
     }
 
-    /// The slot, only for the person.
+    /// The knob's length changed: the thumb follows.
+    override package var knobProportion: CGFloat {
+        didSet { placeThumb() }
+    }
+
+    /// The bar was laid out: the thumb follows.
+    override package func layout() {
+        super.layout()
+        placeThumb()
+    }
+
+    /// The appearance changed: the thumb takes its ink in it.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        placeThumb()
+    }
+
+    /// Slack's thumb over the knob, only for the person.
+    private func placeThumb() {
+        thumb.place(on: self, shown: showsForPerson, ink: FabricColor.color(.scrollerThumb))
+    }
+
+    /// AppKit's knob is not drawn: the thumb layer is Slack's.
+    override package func drawKnob() {}
+
+    /// No slot: Slack's track is clear.
     override package func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {
-        guard showsForPerson else {
-            return
-        }
-        super.drawKnobSlot(in: slotRect, highlight: flag)
+        // Slack's track is clear.
     }
 
     /// Overlay scrollers stay available: AppKit gives a subclass that draws its own knob or slot the legacy scroller,
@@ -85,19 +103,16 @@ extension TimelineScroller: SuiteDrawnRow {
 }
 
 /// The transcript's scroll view: tells the transcript when the person scrolls (wheel or trackpad, not the app) and when
-/// the pointer enters or leaves the scroller's strip along the trailing edge.
+/// the pointer enters or leaves the pane.
 package final class TimelineScrollView: NSScrollView {
     /// The person scrolled.
     package var personScrolled: () -> Void = {}
-    /// The pointer entered (true) or left (false) the scroller's strip.
+    /// The pointer entered (true) or left (false) the pane.
     package var pointerOnStrip: (Bool) -> Void = { _ in }
     /// The strip's tracking area.
     private var stripArea: NSTrackingArea?
-    /// The strip's width along the trailing edge: the width AppKit gives a scroller that takes its own room, which an
-    /// overlay scroller grows to under the pointer.
-    private static var stripWidth: CGFloat {
-        NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
-    }
+    /// How far below the pane's top the scroller's track starts, as Slack's.
+    package static let trackTop: CGFloat = 48
 
     /// The scroller floats over the rows whatever the system setting, so rows and their hover fill reach the trailing
     /// edge as Slack's, which lays its scrollbar over them.
@@ -112,15 +127,14 @@ package final class TimelineScrollView: NSScrollView {
         super.scrollWheel(with: event)
     }
 
-    /// Follows the strip along the trailing edge.
+    /// Follows the pointer over the whole pane.
     override package func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let stripArea {
             removeTrackingArea(stripArea)
         }
-        let leading = userInterfaceLayoutDirection == .rightToLeft
-        let strip = NSRect(x: leading ? bounds.minX : bounds.maxX - Self.stripWidth, y: bounds.minY, width: Self.stripWidth, height: bounds.height)
-        let area = NSTrackingArea(rect: strip, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self)
+        // Slack shows the thumb while the pointer is anywhere in the pane.
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self)
         addTrackingArea(area)
         stripArea = area
     }

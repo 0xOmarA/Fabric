@@ -22,8 +22,8 @@ nonisolated extension SlackGlyph {
     static let starSectionSize = CGSize(width: 17.15, height: 16.55)
     /// The +'s ink.
     static let plusSize = CGSize(width: 15, height: 15)
-    /// The Add rooms tile's +'s ink, in points.
-    static let addPlusSize = CGSize(width: 8.4, height: 8.4)
+    /// The Add rooms tile's +'s canvas, centred on the tile.
+    static let addPlusSize = CGSize(width: 20, height: 20)
     /// The More actions dots' ink.
     static let verticalEllipsisSize = CGSize(width: 3.5, height: 16)
     /// The find field glyph's square, in points: the glyph is drawn into the whole square, so its image lands on whole

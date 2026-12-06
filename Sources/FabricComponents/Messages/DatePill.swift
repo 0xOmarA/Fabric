@@ -11,11 +11,11 @@ nonisolated package struct DatePillMetrics {
     /// The width of the divider rule and pill edge.
     static let ruleHeight: CGFloat = 1
     /// The distance from the leading edge to the label.
-    static let labelInset: CGFloat = 17
+    static let labelInset: CGFloat = 16
     /// The space between the label and chevron.
-    static let labelToChevron: CGFloat = 3
+    static let labelToChevron: CGFloat = 4
     /// The distance from the chevron to the trailing edge.
-    static let endInset: CGFloat = 9
+    static let endInset: CGFloat = 8
     /// The allowance beyond the measured label width.
     static let labelWidthAllowance: CGFloat = 1
     /// The allowance beyond the font's typographic height.

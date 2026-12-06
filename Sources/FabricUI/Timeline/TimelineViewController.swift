@@ -536,6 +536,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         scrollView.hasVerticalScroller = true
         scrollView.verticalScroller = scroller
         scrollView.autohidesScrollers = true
+        scrollView.scrollerInsets.top = TimelineScrollView.trackTop
         if let personal = scrollView as? TimelineScrollView {
             personal.personScrolled = { [weak self] in
                 self?.showScrollerForPerson()
@@ -1824,8 +1825,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
-    /// How long the scroller stays after the person's last scroll: past AppKit's overlay fade.
-    static let scrollerRest = Duration.milliseconds(1_500)
+    /// How long the scroller stays once the pointer leaves the pane, as Slack's.
+    static let scrollerRest = Duration.milliseconds(160)
 
     /// A changed conversation releases the old pill, its action and its clock.
     private func resetStickyDate() {

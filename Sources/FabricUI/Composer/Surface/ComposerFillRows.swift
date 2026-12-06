@@ -202,6 +202,7 @@ package final class ComposerFormattingRow: ComposerBandView {
         }
         more.target = self
         more.action = #selector(openMore(_:))
+        more.slackTooltip = SlackTooltip(L10n.tooltipMoreFormatting(), placement: .above)
         more.isHidden = true
         moreRule.isHidden = true
         addSubview(moreRule)

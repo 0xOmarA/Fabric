@@ -19,7 +19,9 @@ package enum SidebarHeaderLayout {
     /// Keeps the name and its menu affordance apart from adjacent commands.
     private nonisolated static let titleClearance: CGFloat = 8
     /// The menu hit rectangle extends around both its name and chevron.
-    private nonisolated static let menuPadding: CGFloat = 4
+    private nonisolated static let menuPadding: CGFloat = 9.5
+    /// How much taller the menu hit rectangle, and its hover patch, stands than the header's buttons, as Slack's.
+    private nonisolated static let menuGrowth: CGFloat = 2
     /// The topic's baseline below the name.
     private nonisolated static let topicBaseline: CGFloat = 20
     /// The space at the trailing edge of a space topic.
@@ -171,7 +173,9 @@ package enum SidebarHeaderLayout {
             CGRect(x: nameFrame.maxX + chevronGap, y: (centre - size.height / 2).rounded(), width: size.width, height: size.height)
         }
         let menu = arrow.map { frame in
-            CGRect(x: metrics.leading - menuPadding, y: buttonTop, width: frame.maxX + 2 * menuPadding - metrics.leading, height: metrics.button.height)
+            CGRect(
+                x: metrics.leading - menuPadding, y: buttonTop - menuGrowth / 2, width: frame.maxX + 2 * menuPadding - metrics.leading,
+                height: metrics.button.height + menuGrowth)
         }
         let topicFrame = CGRect(x: metrics.leading - labelPadding, y: (metrics.baseline + topicBaseline - topic.ascent).rounded(),
                                 width: min(topic.size.width, max(width - metrics.leading - topicTrailing, 0)), height: topic.size.height)

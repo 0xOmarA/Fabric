@@ -5,6 +5,8 @@ package struct ActivityFeedLabels {
     package var views = "Activity views"
     package var settings = "Activity settings"
     package var manageViews = "Add or manage Activity views"
+    /// The add-view button's tooltip, shorter than its spoken name.
+    package var addViewTip = "Add new view"
     package var allViews = "All Activity views"
     package var unreadOnly = "Unread only"
     package var filters = "Filters"

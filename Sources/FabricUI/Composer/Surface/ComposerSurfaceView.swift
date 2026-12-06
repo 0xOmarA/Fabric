@@ -725,7 +725,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 shifted: ComposerShortcuts.keyName(for: ComposerShortcuts.newLine))
             let text = reason ? Self.reasonText() : Self.hintText(hint)
             returnHint.attributedStringValue = text
-            sendButton.toolTip = hint.sendKey.isEmpty ? L10n.composerSend() : L10n.composerSendTooltip(key: hint.sendKey)
+            sendButton.slackTooltip = SlackTooltip(L10n.tooltipSendNow(), keys: hint.sendKey.isEmpty ? [] : [hint.sendKey], placement: .above)
             composer.textView.setAccessibilityHelp(reason ? L10n.moderationReasonNotEncrypted() : hint.text)
             shownHint = (setting, reason, stripWidth(of: text))
         }

@@ -1,0 +1,224 @@
+package import AppKit
+package import FabricComponents
+
+/// A control's Slack tooltip: its name, an optional quieter line and its shortcut's keys, and where the card stands.
+nonisolated package struct SlackTooltip: Sendable, Equatable {
+    /// The name, in bold.
+    package var title: String
+    /// The quieter line under it.
+    package var subtitle: String?
+    /// The shortcut's keys, one cap each.
+    package var keys: [String]
+    /// Where the card stands; nil takes the nearest placement an enclosing view sets, else under the control.
+    package var placement: TooltipPlacement?
+    /// A presence dot after the name.
+    package var dot: TooltipDot?
+
+    /// A tooltip of `title`, `subtitle` and `keys`.
+    package init(
+        _ title: String, subtitle: String? = nil, keys: [String] = [], placement: TooltipPlacement? = nil, dot: TooltipDot? = nil
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.keys = keys
+        self.placement = placement
+        self.dot = dot
+    }
+
+    /// A tooltip read from AppKit's tooltip text: its first line the name, the rest the quieter line.
+    package init(text: String) {
+        let lines = text.split(separator: "\n", maxSplits: 1).map(String.init)
+        self.init(lines.first ?? text, subtitle: lines.count > 1 ? lines[1] : nil)
+    }
+
+    /// What the card shows.
+    var content: HoverCardContent {
+        subtitle == nil && keys.isEmpty && dot == nil ? .tip(title) : .control(title: title, subtitle: subtitle, keys: keys, dot: dot)
+    }
+}
+
+/// A view that shows its own hover card (a reaction pill): the tooltips leave it and everything inside it alone.
+@MainActor
+package protocol OwnsHoverCard: NSView {}
+
+/// The tooltip a view carries and the placement it gives the views inside it.
+extension NSView {
+    /// Slack's tooltip for this control, over its `toolTip`, which takes the name so assistive help still reads it.
+    package var slackTooltip: SlackTooltip? {
+        get { TooltipMarks.tooltips.object(forKey: self)?.tooltip }
+        set {
+            if let newValue {
+                TooltipMarks.tooltips.setObject(TooltipBox(newValue), forKey: self)
+            } else {
+                TooltipMarks.tooltips.removeObject(forKey: self)
+            }
+            toolTip = newValue?.title
+        }
+    }
+
+    /// Where the tooltips of the controls inside this view stand, unless a control says otherwise.
+    package var tooltipPlacement: TooltipPlacement? {
+        get { TooltipMarks.placements.object(forKey: self)?.placement }
+        set {
+            if let newValue {
+                TooltipMarks.placements.setObject(PlacementBox(newValue), forKey: self)
+            } else {
+                TooltipMarks.placements.removeObject(forKey: self)
+            }
+        }
+    }
+}
+
+/// The tooltips and placements views carry, held only as long as their views.
+@MainActor
+private enum TooltipMarks {
+    static let tooltips = NSMapTable<NSView, TooltipBox>.weakToStrongObjects()
+    static let placements = NSMapTable<NSView, PlacementBox>.weakToStrongObjects()
+}
+
+/// Holds a tooltip in a map table.
+private final class TooltipBox: NSObject {
+    let tooltip: SlackTooltip
+    init(_ tooltip: SlackTooltip) { self.tooltip = tooltip }
+}
+
+/// Holds a placement in a map table.
+private final class PlacementBox: NSObject {
+    let placement: TooltipPlacement
+    init(_ placement: TooltipPlacement) { self.placement = placement }
+}
+
+/// Slack's tooltips across the app: the card (`HoverCard`) for the control the pointer rests on, after the tooltip delay.
+@MainActor
+package final class Tooltips: NSResponder {
+    /// The app's tooltips.
+    package static let shared = Tooltips()
+
+    /// Runs `action` after `delay` seconds; tests replace it.
+    package var schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, action in
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { action() } }
+    }
+    /// The control the card is for, waiting or shown.
+    package private(set) weak var target: NSView?
+    /// The windows that carry the tracking areas.
+    private let windows = NSHashTable<NSWindow>.weakObjects()
+    /// The views that carry one.
+    private let tracked = NSHashTable<NSView>.weakObjects()
+    /// The event monitor that hides the card on a click, a key or a scroll.
+    private var monitor: Any?
+    /// Whether `start` ran.
+    private var started = false
+
+    /// Tooltips that track nothing yet.
+    override init() {
+        super.init()
+    }
+
+    /// Built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Starts tracking every window as it comes on screen or becomes key or main, and hides the card on a click, a key or a scroll.
+    package func start() {
+        guard !started else { return }
+        started = true
+        let center = NotificationCenter.default
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification, NSWindow.didChangeOcclusionStateNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { note in
+                let window = note.object as? NSWindow
+                MainActor.assumeIsolated { window.map { Tooltips.shared.install(in: $0) } }
+            }
+        }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]) { event in
+            MainActor.assumeIsolated { Tooltips.shared.dismiss() }
+            return event
+        }
+        for window in NSApp.windows { install(in: window) }
+    }
+
+    /// Tracks each view straight under `window`'s frame view, which itself drops areas it did not make.
+    package func install(in window: NSWindow) {
+        guard !(window is HoverCardPanel), let content = window.contentView else { return }
+        windows.add(window)
+        for view in unsafe content.superview?.subviews ?? [content] where !tracked.contains(view) {
+            tracked.add(view)
+            view.addTrackingArea(NSTrackingArea(
+                rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        }
+    }
+
+    /// The pointer moved in a tracked window.
+    override package func mouseMoved(with event: NSEvent) {
+        guard let window = event.window ?? windows.allObjects.first(where: { $0.windowNumber == event.windowNumber }) else { return }
+        pointer(at: event.locationInWindow, in: window)
+    }
+
+    /// The pointer came into a tracked window.
+    override package func mouseEntered(with event: NSEvent) {
+        mouseMoved(with: event)
+    }
+
+    /// The pointer left a tracked window.
+    override package func mouseExited(with event: NSEvent) {
+        dismiss()
+    }
+
+    /// The pointer is at `point` (window coordinates) in `window`: the card follows the control under it.
+    package func pointer(at point: CGPoint, in window: NSWindow) {
+        guard let (view, tooltip) = Self.tooltip(at: point, in: window) else {
+            dismiss()
+            return
+        }
+        guard view !== target else { return }
+        let card = HoverCard.shared
+        let wasShown = card.isShown && card.owner === target
+        dismiss()
+        target = view
+        let placement = tooltip.placement ?? Self.placement(around: view)
+        guard let number = card.request(tooltip.content, for: view, placement: placement) else { return }
+        // Slack moves a shown tip straight to the next control.
+        if wasShown {
+            card.showPending(number)
+            return
+        }
+        schedule(MotionToken.tooltipDelay.seconds) { [weak self] in
+            guard self?.target === view else { return }
+            card.showPending(number)
+        }
+    }
+
+    /// Hides the card of the tracked control, waiting or shown.
+    package func dismiss() {
+        if let target { HoverCard.shared.withdraw(for: target) }
+        target = nil
+    }
+
+    /// The control with a tooltip under `point` in `window`, unless none or a view that shows its own card is there.
+    package static func tooltip(at point: CGPoint, in window: NSWindow) -> (NSView, SlackTooltip)? {
+        // The frame view holds the title bar's controls too; window coordinates are its own.
+        guard let content = window.contentView, let hit = (unsafe content.superview ?? content).hitTest(point) else { return nil }
+        var view: NSView? = hit
+        var found: (NSView, SlackTooltip)?
+        while let current = view {
+            if current is any OwnsHoverCard { return nil }
+            if found == nil, let tooltip = current.slackTooltip {
+                found = (current, tooltip)
+            } else if found == nil, let text = current.toolTip, !text.isEmpty {
+                found = (current, SlackTooltip(text: text))
+            }
+            view = unsafe current.superview
+        }
+        return found
+    }
+
+    /// The placement the nearest enclosing view gives `view`'s tooltip, else under it.
+    static func placement(around view: NSView) -> TooltipPlacement {
+        var current: NSView? = view
+        while let next = current {
+            if let placement = next.tooltipPlacement { return placement }
+            current = unsafe next.superview
+        }
+        return .below
+    }
+}

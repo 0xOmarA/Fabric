@@ -76,6 +76,7 @@ final class ActivityInboxController: NSViewController {
                               plaintext: DecryptedRelationPlaintext(), vocabulary: AppProcess.vocabulary)
         super.init(nibName: nil, bundle: nil)
         feed.onAction = { [weak self] action in self?.perform(action) }
+        feed.addViewAnchor.tooltipPlacement = .above
     }
 
     required init?(coder: NSCoder) { nil }
@@ -811,8 +812,9 @@ extension ActivityInboxController {
             ("personal", L10n.activityInboxFilterYou(), .personalMention), ("broadcast", L10n.activityInboxFilterEveryone(), .roomMention),
             ("keyword", L10n.activityInboxFilterKeywords(), .keyword), ("highlight", L10n.activityInboxFilterOtherHighlights(), .otherHighlight),
         ]
-        let symbols = ["mentions": "at", "posts": "number", "invitations": "paperplane"]
-        let glyphs: [String: ActivityFilterLook.Glyph] = ["threads": .thread, "reactions": .reaction, "apps": .apps, "reminders": .reminder]
+        let symbols = ["posts": "number"]
+        let glyphs: [String: ActivityFilterLook.Glyph] = ["reactions": .reaction, "apps": .apps, "reminders": .reminder]
+        let slack: [String: SlackComposerGlyph] = ["direct": .directMessages, "mentions": .mentions, "threads": .threads, "invitations": .paperPlane]
         /// Applies the filter menu’s optical size to a template symbol.
         func icon(_ name: String) -> NSImage? {
             NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: ActivityFilterLook.glyphSize, weight: .regular))
@@ -826,7 +828,7 @@ extension ActivityInboxController {
                 let checks = query.types.intersection(mask)
                 let state: NSControl.StateValue = checks.isEmpty ? .off : checks == mask ? .on : .mixed
                 values.append(ActivityFacetOption(id: key, title: label, state: state, expanded: key == "mentions" ? expanded : nil,
-                                                  icon: key == "direct" ? SlackGlyph.directMessages.image(label: "") : (glyphs[key]?.image ?? symbols[key].flatMap(icon))))
+                                                  icon: slack[key]?.image(side: 20) ?? glyphs[key]?.image ?? symbols[key].flatMap(icon)))
                 if key == "mentions", expanded {
                     for (id, title, leaf) in leaves where baseline.isEmpty || baseline.contains(leaf) {
                         values.append(ActivityFacetOption(id: id, title: title, state: query.types.contains(leaf) ? .on : .off, indentation: 1))
@@ -836,7 +838,7 @@ extension ActivityInboxController {
             let extras = [
                 ActivityFacetOption(id: "vip", title: L10n.activityInboxVIP(), state: query.vipOnly ? .on : .off,
                                     icon: ActivityFilterLook.vipGlyph, help: L10n.activityInboxVIPHelp()),
-                ActivityFacetOption(id: "cleared", title: L10n.activityInboxCleared(), state: query.cleared ? .on : .off, icon: ActivityFilterLook.Glyph.cleared.image),
+                ActivityFacetOption(id: "cleared", title: L10n.activityInboxCleared(), state: query.cleared ? .on : .off, icon: SlackComposerGlyph.eraser.image(side: 20)),
             ]
             controller.show(values, extras: extras, senders: Int(query.senders.rawValue), canCreate: query != ActivityQuery() || !baseline.isEmpty)
         }
@@ -1020,6 +1022,7 @@ extension ActivityInboxController {
         if let filters = content as? ActivityFiltersController {
             feed.filtersPresented = true
             popup.togglesFromAnchor = true
+            popup.cornerRadius = ActivityFilterLook.cornerRadius
             filters.onResize = { [weak popup] size in popup?.resizeContent(to: size) }
             filters.onClose = { [weak popup] in popup?.close() }
         }

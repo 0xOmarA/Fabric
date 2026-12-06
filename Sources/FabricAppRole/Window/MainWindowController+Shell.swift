@@ -779,9 +779,9 @@ extension MainWindowController: MenuBarFacts {
         add.target = self
         Self.applyShortcut(NavigationShortcuts.addAccount, to: add)
         menu.addItem(add)
-        let settings = NSMenuItem(title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
-        settings.target = self
-        Self.applyShortcut(NavigationShortcuts.accountSettings, to: settings)
+        // Slack's Preferences with its keys, the window's Settings command.
+        let settings = NSMenuItem(title: L10n.menuPreferences(), action: FabricMenuAction.openSettings.selector, keyEquivalent: "")
+        Self.applyShortcut(WindowShortcuts.settings, to: settings)
         menu.addItem(settings)
         return menu
     }
@@ -964,11 +964,11 @@ extension MainWindowController: MenuBarFacts {
         openSettings(.account(account, tab: .accountInformation))
     }
 
-    /// The own avatar's profile menu (3.3.4): a disabled header with the display name (or the user ID), the user ID as
-    /// subtitle and the presence line; Status… (full accounts only: a guest has no Status field, 3.24.1), Show When I'm
-    /// Online (a checkmark item sending what the Settings checkbox
-    /// sends), View Profile, Settings… ⌘,, a separator, and Sign Out… (Remove Guest Account… for a guest), which opens
-    /// Settings > Accounts, where 3.24's departure flow starts.
+    /// The own avatar's profile menu (3.3.4), in Slack's words: a disabled header with the display name (or the user ID),
+    /// the presence line and the user ID; Update your status (full accounts only: a guest has no Status field, 3.24.1),
+    /// Set yourself as away or active (sending what the Settings checkbox sends), View Profile, Preferences ⌘,, a
+    /// separator, and Sign Out… (Remove Guest Account… for a guest), which opens Settings > Accounts, where 3.24's
+    /// departure flow starts.
     package func profileMenu() -> NSMenu {
         let menu = NSMenu()
         guard let session else {
@@ -981,7 +981,8 @@ extension MainWindowController: MenuBarFacts {
         let presence = Self.profilePresence(session.settings.presence.showOnline)
         let name = session.ownName.map(MenuText.name)
         let head = AccountPhotoMenuItem(title: name ?? user, action: nil, keyEquivalent: "")
-        let lines = [name == nil ? nil : user, presence.line].compactMap(\.self)
+        // Slack's presence line straight under the name; the Matrix ID follows.
+        let lines = [presence.line, name == nil ? nil : user].compactMap(\.self)
         head.subtitle = lines.isEmpty ? nil : lines.joined(separator: "\n")
         head.isEnabled = false
         // Slack's account header, every line of it shown (A67: one line cut the presence line off).
@@ -990,17 +991,20 @@ extension MainWindowController: MenuBarFacts {
         menu.addItem(head)
         let guest = session.capabilities.current.tokenAccess == .guest
         if !guest, presence.offered {
-            let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
+            // Slack's status field shows no keys.
+            let status = NSMenuItem(title: L10n.profileMenuUpdateStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
             status.target = self
             status.identifier = MenuCard.statusField
-            Self.applyShortcut(NavigationShortcuts.status, to: status)
             menu.addItem(status)
         }
         if presence.offered {
+            // Slack's sentence for the toggle, naming what it does rather than checking a state.
             let show = NSMenuItem(
-                title: L10n.profileMenuShowOnline(), action: presence.isKnown ? #selector(MainWindowController.toggleShowOnline(_:)) : nil, keyEquivalent: "")
+                title: presence.checked ? L10n.profileMenuSetAway() : L10n.profileMenuSetActive(),
+                action: presence.isKnown ? #selector(MainWindowController.toggleShowOnline(_:)) : nil, keyEquivalent: "")
             show.target = self
-            show.state = presence.checked ? .on : .off
+            show.representedObject = !presence.checked
+            show.cardEmphasis = presence.checked ? L10n.profileMenuAwayWord() : L10n.profileMenuActiveWord()
             show.isEnabled = presence.isKnown
             Self.applyShortcut(NavigationShortcuts.onlineVisibility, to: show)
             menu.addItem(show)
@@ -1009,9 +1013,9 @@ extension MainWindowController: MenuBarFacts {
         profile.target = self
         Self.applyShortcut(NavigationShortcuts.ownProfile, to: profile)
         menu.addItem(profile)
-        let settings = NSMenuItem(title: L10n.menuSettings(), action: #selector(MainWindowController.openAccountsSettings(_:)), keyEquivalent: "")
-        settings.target = self
-        Self.applyShortcut(NavigationShortcuts.accountSettings, to: settings)
+        // Slack's Preferences with its keys, the window's Settings command.
+        let settings = NSMenuItem(title: L10n.menuPreferences(), action: FabricMenuAction.openSettings.selector, keyEquivalent: "")
+        Self.applyShortcut(WindowShortcuts.settings, to: settings)
         menu.addItem(settings)
         menu.addItem(.separator())
         let leave = NSMenuItem(
@@ -1030,28 +1034,28 @@ extension MainWindowController: MenuBarFacts {
         item.keyEquivalentModifierMask = key?.modifiers.mask ?? []
     }
 
-    /// What the profile menu shows of the Show When I'm Online choice as last read: shown is "Online" and checked,
-    /// hidden "Offline" and unchecked; a choice not read yet or unreadable claims neither, and its item is disabled (a
+    /// What the profile menu shows of the Show When I'm Online choice as last read: shown is a green dot and "Active",
+    /// hidden "Away"; a choice not read yet or unreadable claims neither, and its item is disabled (a
     /// fact not yet known, 3.29.2) and unchecked, an unreadable one saying so in the presence line in Settings' words
     /// (C-287). On a server that has presence switched off the menu has no presence line, no Status… and no Show When
     /// I'm Online.
     package static func profilePresence(_ visibility: OnlineVisibility) -> ProfileMenuPresence {
         switch visibility {
-        case .shown: ProfileMenuPresence(line: L10n.profileMenuOnline(), checked: true, isKnown: true)
-        case .hidden: ProfileMenuPresence(line: L10n.profileMenuOffline(), checked: false, isKnown: true)
+        case .shown: ProfileMenuPresence(line: AppKitMenuCardSurface.presenceMark + " " + L10n.profileMenuActive(), checked: true, isKnown: true)
+        case .hidden: ProfileMenuPresence(line: L10n.profileMenuAway(), checked: false, isKnown: true)
         case .notRead: ProfileMenuPresence(line: nil, checked: false, isKnown: false)
         case .unreadable: ProfileMenuPresence(line: AccountFormCopy.presenceUnreadable, checked: false, isKnown: false)
         case .notKeptByServer: ProfileMenuPresence(line: nil, checked: false, isKnown: false, offered: false)
         }
     }
 
-    /// Show When I'm Online uses the checkmark shown by the menu, or the current reading for a keyboard shortcut.
+    /// Show When I'm Online takes the choice the menu's row offers, or flips the current reading for a keyboard shortcut.
     @objc func toggleShowOnline(_ sender: Any?) {
         guard let session else { return }
         let presence = session.settings.presence
         let show: Bool
-        if let item = sender as? NSMenuItem {
-            show = item.state != .on
+        if let item = sender as? NSMenuItem, let wanted = item.representedObject as? Bool {
+            show = wanted
         } else {
             let reading = Self.profilePresence(presence.showOnline)
             guard reading.isKnown else { return }

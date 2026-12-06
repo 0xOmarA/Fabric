@@ -33,7 +33,10 @@ extension MainWindowController {
     /// The normal shell keeps the inbox query on the session while its conversation is open or Home is chosen.
     func showActivityFeed(_ shown: Bool) {
         guard shown, let session, lockedSlots.state == .active else {
+            let wasShown = activityInbox.map { pane.tabContent === $0 } ?? false
             leaveActivityInbox()
+            // The conversation Activity covered gets its header back.
+            if wasShown { refreshShell() }
             return
         }
         let controller = session.activityPage ?? makeActivityInbox(in: session)

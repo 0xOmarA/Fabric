@@ -60,13 +60,17 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
         view.addSubview(scroll)
         let title = label(seeksScopes ? L10n.activityInboxScopePicker() : L10n.activityInboxFilterBy(), size: ActivityFilterLook.headingSize, bold: true)
         title.setVoiceOverRole(.headingRole)
-        let close = FormButton(symbol: SymbolUse(.xmark, 14, .regular), label: L10n.settingsClose(), ink: .metaText)
+        let close = FormButton(image: SlackComposerGlyph.close.image(side: ActivityFilterLook.closeGlyph), label: L10n.settingsClose(), ink: .searchQuietText, radius: 8)
         close.target = self
         close.action = #selector(closeMenu)
         let heading = NSStackView(views: [title, NSView(), close])
         heading.alignment = .centerY
-        close.widthAnchor.constraint(equalToConstant: ActivityFilterLook.headerControl).isActive = true
-        document.append(heading, inset: ActivityFilterLook.edge, gap: 12, height: max(ActivityFilterLook.headerControl, title.intrinsicContentSize.height))
+        // Slack's close sits nearer the edge than the title does.
+        heading.edgeInsets = NSEdgeInsets(top: 0, left: ActivityFilterLook.edge - ActivityFilterLook.closeInset, bottom: 0, right: 0)
+        close.widthAnchor.constraint(equalToConstant: ActivityFilterLook.closeSide).isActive = true
+        close.heightAnchor.constraint(equalToConstant: ActivityFilterLook.closeSide).isActive = true
+        document.append(heading, inset: ActivityFilterLook.closeInset, gap: ActivityFilterLook.closeInset,
+                        height: max(ActivityFilterLook.closeSide, title.intrinsicContentSize.height))
         if seeksScopes {
             search.placeholderString = L10n.activityInboxScopeSearch()
             search.setVoiceOverLabel(L10n.activityInboxScopeSearch())
@@ -78,7 +82,7 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
             explanation.textColor = style.metadata
             explanation.font = style.font(ActivityFilterLook.captionSize)
             explanation.isHidden = true
-            document.append(search, inset: ActivityFilterLook.edge, gap: 10)
+            document.append(search, inset: ActivityFilterLook.edge, gap: 6)
             document.append(explanation, inset: ActivityFilterLook.edge, gap: 8)
             checklist.setAccessibilityLabel(L10n.activityInboxScopePicker())
             scopeList.drawsBackground = false
@@ -91,7 +95,7 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
             document.append(scopeButton(), inset: ActivityFilterLook.edge, gap: 4, height: ActivityFilterLook.rowHeight)
         } else {
             let caption = label(L10n.activityInboxFrom(), size: ActivityFilterLook.captionSize)
-            document.append(caption, inset: ActivityFilterLook.edge, gap: 14)
+            document.append(caption, inset: ActivityFilterLook.edge, gap: 10)
             source.addItems(withTitles: [L10n.activityInboxAllSenders(), L10n.activityInboxPeople(), L10n.activityInboxAutomated()])
             source.setVoiceOverLabel(L10n.activityInboxFrom())
             source.target = self
@@ -108,7 +112,7 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
             create.setColours { native, state, enabled in
                 let appearance = DesignAppearance(native)
                 let fill = enabled ? ContentButtonLook.fill(of: .green, in: ContentButtonState(state), appearance: appearance)
-                    : FabricColor.resolved(.prefsEmptyFill, in: appearance).color
+                    : FabricColor.resolved(.primaryDisabledFill, in: appearance).color
                 return ContentButtonColours(fill: fill, ink: FabricColor.resolved(enabled ? .onPrimary : .primaryDisabledText, in: appearance).color,
                                            keepsInkWhenDisabled: true)
             }
@@ -117,6 +121,13 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
             document.append(create, inset: ActivityFilterLook.edge, gap: 11, height: ActivityFilterLook.footerHeight)
         }
         document.finish(bottom: ActivityFilterLook.edge)
+    }
+
+    /// The rows' look: Slack draws their words and icons in the bright ink, not the heading's grey.
+    private var rowStyle: ActivityFeedStyle {
+        var rows = style
+        rows.ink = style.unreadText
+        return rows
     }
 
     /// Applies the feed typeface and text-size preference to menu headings and captions.
@@ -139,8 +150,8 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
         button.image = NSImage(systemSymbolName: seeksScopes ? "chevron.backward" : "number", accessibilityDescription: nil)
         button.imagePosition = .imageLeading
         button.imageHugsTitle = true
-        button.contentTintColor = style.ink
-        let text = NSAttributedString(string: " " + title, attributes: [.font: style.font(ActivityFilterLook.headingSize), .foregroundColor: style.ink])
+        button.contentTintColor = rowStyle.ink
+        let text = NSAttributedString(string: " " + title, attributes: [.font: style.font(ActivityFilterLook.headingSize), .foregroundColor: rowStyle.ink])
         button.attributedTitle = text
         button.reach = .local
         button.target = self
@@ -151,8 +162,8 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
     /// Reconciles both groups and sender selection without replacing the controls being tracked.
     func show(_ values: [ActivityFacetOption], extras: [ActivityFacetOption] = [], senders: Int = 0, canCreate: Bool = false, emptyMessage: String = "") {
         _ = view
-        checklist.show(values, style: style)
-        additional.show(extras, style: style)
+        checklist.show(values, style: rowStyle)
+        additional.show(extras, style: rowStyle)
         create.isEnabled = canCreate
         source.selectItem(at: senders)
         explanation.stringValue = emptyMessage

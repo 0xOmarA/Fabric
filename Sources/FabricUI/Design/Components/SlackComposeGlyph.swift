@@ -11,7 +11,7 @@ internal import AppKit
 /// ```
 nonisolated extension SlackGlyph {
     /// The compose glyph's ink.
-    static let composeSize = CGSize(width: 17, height: 17)
+    static let composeSize = CGSize(width: 20, height: 20)
 
     /// The compose glyph, y growing down from the ink's top, every stroke on its centre. The square runs from 0.75 to
     /// 15.25 across and 1.75 to 16.25 down with 3 pt corners: from (8.25, 1.75) on its top, round its leading corners

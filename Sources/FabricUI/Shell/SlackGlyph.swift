@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 
 /// The frame's glyphs that SF Symbols has no match for, drawn as vectors to Slack's measurements (DESIGN.md 2.8): the
 /// header's padlock and headphones, the tab row's Messages bubble and push-pin, the rail's Home and DMs, the sidebar's
@@ -108,6 +109,17 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
         }
     }
 
+    /// Slack's own converted outline for the glyphs drawn from it, on a 20-unit canvas the glyph's size spans.
+    package var outline: SlackComposerGlyph? {
+        switch self {
+        case .compose: .compose
+        case .draftsLink: .draftsSent
+        case .plus: .sectionPlus
+        case .addPlus: .plusSmall
+        default: nil
+        }
+    }
+
     /// The stroke of the outlined glyphs.
     package static let stroke: CGFloat = 1.5
 
@@ -159,6 +171,10 @@ nonisolated package enum SlackGlyph: Sendable, Hashable, CaseIterable {
     package func draw(in context: CGContext, rect: CGRect) {
         context.saveGState()
         defer { context.restoreGState() }
+        if let outline {
+            outline.fill(in: context, rect: rect)
+            return
+        }
         context.translateBy(x: rect.minX, y: rect.minY)
         context.scaleBy(x: rect.width / size.width, y: rect.height / size.height)
         context.setLineWidth(Self.stroke)

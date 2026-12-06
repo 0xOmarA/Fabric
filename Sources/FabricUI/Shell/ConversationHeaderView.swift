@@ -173,7 +173,7 @@ nonisolated package enum HeaderTab: Sendable, Hashable, CaseIterable {
     case files
 
     /// The tab's glyph, filled when selected where a filled form exists: Slack's own round Messages bubble and tilted
-    /// push-pin (channel-header/001), which SF Symbols has no match for, and SF's threads bubbles and stacked Files.
+    /// push-pin (channel-header/001), which SF Symbols has no match for, SF's threads bubbles, and Slack's Files & links.
     package func glyph(selected: Bool) -> TabGlyph {
         switch (self, selected) {
         case (.messages, false): .slack(.messages)
@@ -182,7 +182,8 @@ nonisolated package enum HeaderTab: Sendable, Hashable, CaseIterable {
         case (.threads, true): .symbol(SymbolUse(.bubbleLeftAndTextBubbleRightFill, 12.5))
         case (.pins, false): .slack(.pin)
         case (.pins, true): .slack(.pinFilled)
-        case (.files, _): .symbol(SymbolUse(.square3Layers3d, 14))
+        case (.files, false): .outline(.canvasBrowser, side: 16)
+        case (.files, true): .outline(.canvasBrowserFilled, side: 16)
         }
     }
 
@@ -203,6 +204,8 @@ nonisolated package enum TabGlyph: Sendable, Hashable {
     case symbol(SymbolUse)
     /// One of Slack's glyphs, drawn as a vector.
     case slack(SlackGlyph)
+    /// One of Slack's converted outlines, `side` points square.
+    case outline(SlackComposerGlyph, side: CGFloat)
 }
 
 /// The conversation header (DESIGN.md C35) as Slack's channel header draws it: the card's 88 pt header, a 50 pt title
@@ -217,7 +220,7 @@ nonisolated package enum TabGlyph: Sendable, Hashable {
 /// 28 pt tall with no edge, as Slack's current header draws them (`p-avatar_stack--no-outline`,
 /// `p-huddle_channel_header_button__container--polish`), each filling 8 pt corners while hovered and keeping a 1 pt
 /// `headerButtonEdge` edge only under Increase Contrast; then the bell and
-/// Find as bare 28 pt glyph buttons, and More as a bare vertical ellipsis whose glyph is centred 25 pt from the trailing
+/// Find as bare 28 pt glyph buttons, and More as a bare vertical ellipsis whose glyph is centred 26 pt from the trailing
 /// edge. The
 /// buttons' glyphs are Slack's 17 pt (the bell, Find and Slack's outlined headphones) in `headerGlyph`, Slack's grey, as
 /// are the member count, More and the unselected tabs. The bell is the one Slack's header gives the level
@@ -253,18 +256,8 @@ package final class ConversationHeaderView: NSView {
     package static let callMain: CGFloat = 28
     /// The call split button's chevron segment: Slack's 20 pt More Huddles options button.
     package static let callChevronWidth: CGFloat = 20
-    /// Slack's ringing bell in an image 1 pt taller than its ink, at the image's foot: the ink sits 0.5 pt under the
-    /// button's centre, where Slack's button, at a half point, puts it.
-    static func ringingBellImage() -> NSImage {
-        let glyph = SlackGlyph.ringingBell
-        let bell = glyph.image(label: "")
-        let image = NSImage(size: CGSize(width: glyph.size.width, height: glyph.size.height + 1), flipped: false) { _ in
-            bell.draw(in: CGRect(origin: .zero, size: glyph.size))
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
+    /// The canvas of the title row's Slack glyphs (search and the bell).
+    package static let headerGlyph: CGFloat = 20
     /// A tab's underline reaches this far past its symbol's ink and its label's, as Slack's does (channel-header/009).
     package static let underlineOverhang: CGFloat = 8.5
     /// The first tab's symbol ink from the leading edge.
@@ -371,6 +364,19 @@ package final class ConversationHeaderView: NSView {
     /// by what they show.
     package private(set) var shownPinCount: Int?
 
+    /// Puts Slack's hover cap behind the hovered tab, over the tab row down to the hairline, or hides it.
+    private func showTabHover() {
+        guard let hovered = tabs.first(where: { ($0 as? HeaderTabButton)?.isHovered == true && !$0.isHidden }) else {
+            tabHover.isHidden = true
+            return
+        }
+        let row = Self.height - 1 - 2 * Self.tabCentreAboveHairline - 1
+        tabHover.frame = CGRect(
+            x: hovered.frame.minX - Self.underlineOverhang, y: row, width: hovered.frame.width + 2 * Self.underlineOverhang,
+            height: Self.height - 1 - row)
+        tabHover.isHidden = false
+    }
+
     /// Draws `pinCount` now, unless the pointer rests on a tab whose place it would move.
     private func showPinCountUnlessHovered() {
         guard shownPinCount != pinCount, !tabs.contains(where: { ($0 as? HeaderTabButton)?.isHovered == true }) else {
@@ -457,6 +463,8 @@ package final class ConversationHeaderView: NSView {
     package let tabs: [NSButton] = HeaderTab.allCases.map { _ in HeaderTabButton() }
     /// The selected tab's underline: a view, so it draws over the hairline in every rendering, offscreen included.
     package let underline = HeaderUnderline(radius: MetricToken.tabUnderlineRadius.numbers[0])
+    /// Slack's hover cap behind a hovered tab: the tab row's height, its top corners round.
+    private let tabHover = HeaderUnderline(radius: 8)
     /// The hairline.
     private let hairline = ConversationHeaderChrome()
     /// The header menu `more` opens: the window gives it, mirroring the Conversation menu ([D54]).
@@ -579,7 +587,8 @@ package final class ConversationHeaderView: NSView {
     /// Keeps the header's tooltips on the current key assignments.
     private func updateShortcutHints() {
         titleButton.toolTip = ShortcutCatalog.hint(for: NavigationShortcuts.details, title: L10n.headerDetailsTooltip())
-        find.toolTip = ShortcutCatalog.hint(for: SearchCallFileShortcuts.findInConversation, title: L10n.headerFind())
+        let keys = ShortcutBindings.shared.shownKeys(for: SearchCallFileShortcuts.findInConversation).first?.display
+        find.slackTooltip = SlackTooltip(keys.map { L10n.tooltipSearchInRoom(keys: $0) } ?? L10n.headerFind())
     }
 
     /// An empty header.
@@ -617,8 +626,9 @@ package final class ConversationHeaderView: NSView {
         memberCount.hideFromVoiceOver()
         chevron.hideFromVoiceOver()
         // The bell opens the notification level menu (3.7.2); Hide Alerts is one of its levels, never a press of its own.
-        bell.toolTip = L10n.headerAlerts()
         bell.setVoiceOverLabel(L10n.headerAlerts())
+        // Slack's bell only brightens under the pointer, with no plate.
+        bell.drawsPlate = false
         bell.target = self
         bell.action = #selector(bellClicked(_:))
         facepileButton.isBordered = false
@@ -626,11 +636,11 @@ package final class ConversationHeaderView: NSView {
         facepileButton.title = ""
         facepileButton.target = self
         facepileButton.action = #selector(facepileClicked(_:))
-        find.image = FabricSymbol.image(SymbolUse(.magnifyingglass, 17.5))
+        find.image = SlackComposerGlyph.search.image(side: Self.headerGlyph)
         find.setVoiceOverLabel(L10n.menuFindInConversation())
         find.action = FabricMenuAction.findInConversation.selector
         more.image = Self.verticalEllipsis()
-        more.toolTip = L10n.headerMore()
+        more.slackTooltip = SlackTooltip(L10n.tooltipMoreActions())
         more.setVoiceOverLabel(L10n.headerMore())
         more.target = self
         more.action = #selector(moreClicked(_:))
@@ -708,9 +718,15 @@ package final class ConversationHeaderView: NSView {
             button.setVoiceOverLabel(tab.label)
             button.target = self
             button.action = #selector(tabClicked(_:))
-            (button as? HeaderTabButton)?.onHoverChange = { [weak self] in self?.showPinCountUnlessHovered() }
+            (button as? HeaderTabButton)?.onHoverChange = { [weak self] in
+                self?.showPinCountUnlessHovered()
+                self?.showTabHover()
+            }
             addSubview(button)
         }
+        tabHover.isHidden = true
+        tabHover.layer?.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        addSubview(tabHover, positioned: .below, relativeTo: tabs.first)
         hairline.identifier = ShellIdentifier.headerHairline
         addSubview(hairline)
         // Over the hairline, which it covers where the tab is selected.
@@ -797,8 +813,9 @@ package final class ConversationHeaderView: NSView {
             onTab(.messages)
         }
         name.stringValue = content.name
-        topic.stringValue = content.topic.map(Self.oneLine) ?? ""
-        topic.toolTip = content.topic
+        // Slack's header shows no topic; the room's intro says it.
+        topic.stringValue = ""
+        topic.toolTip = nil
         setAccessibilityValue(content.name)
         let kind: String
         switch content.kind {
@@ -836,20 +853,29 @@ package final class ConversationHeaderView: NSView {
         switch content.star {
         case .absent:
             star.image = nil
+            star.slackTooltip = nil
         case .off:
             star.image = SlackComposerGlyph.star.image(side: 20)
-            star.toolTip = L10n.headerAddToFavourites()
+            star.slackTooltip = SlackTooltip(L10n.tooltipStarRoom())
         case .on:
             star.image = FabricSymbol.image(SymbolUse(.starFill, 16))
-            star.toolTip = L10n.headerRemoveFromFavourites()
+            star.slackTooltip = SlackTooltip(L10n.tooltipUnstarRoom())
         }
-        star.setVoiceOverLabel(star.toolTip)
+        star.setVoiceOverLabel(content.star == .on ? L10n.headerRemoveFromFavourites() : L10n.headerAddToFavourites())
         switch content.alerts {
         case .absent, .loading: bell.image = nil
-        case .ringing: bell.image = Self.ringingBellImage()
-        case .alerting: bell.image = FabricSymbol.image(SymbolUse(.bell, 17))
-        case .hidden: bell.image = FabricSymbol.image(SymbolUse(.bellSlash, 17))
+        case .ringing: bell.image = SlackComposerGlyph.allNewPosts.image(side: Self.headerGlyph)
+        case .alerting: bell.image = SlackComposerGlyph.prefsNotifications.image(side: Self.headerGlyph)
+        case .hidden: bell.image = SlackComposerGlyph.levelOff.image(side: Self.headerGlyph)
         }
+        let level: String? =
+            switch content.alerts {
+            case .absent, .loading: nil
+            case .ringing: L10n.detailsLevelEveryMessage()
+            case .alerting: L10n.detailsLevelMentions()
+            case .hidden: L10n.detailsLevelHidden()
+            }
+        bell.slackTooltip = SlackTooltip(L10n.tooltipEditNotifications(), subtitle: level.map { L10n.tooltipCurrentLevel(level: $0) })
         if previous?.members != content.members {
             facepile?.removeFromSuperview()
             facepile = nil
@@ -864,7 +890,7 @@ package final class ConversationHeaderView: NSView {
                     ? L10n.headerMemberCountWithRequests(count: members.count, asked: members.asked) : L10n.headerMemberCount(count: members.count)
                 facepileBox.setAccessibilityLabel(label)
                 facepileButton.setVoiceOverLabel(label)
-                facepileButton.toolTip = label
+                facepileButton.slackTooltip = SlackTooltip(L10n.tooltipViewMembers(), subtitle: L10n.tooltipIncludesYou())
             }
         }
         showCall(content)
@@ -1009,10 +1035,9 @@ package final class ConversationHeaderView: NSView {
         let titleStart = kindView.frame.minX
         x = kindView.frame.maxX + nameGap
         let offersDetails = content.details == .offered
-        // Slack's DM header names its person with no chevron; the name still opens the details.
-        let showsChevron = offersDetails && !isPerson
+        // Slack's header names a room or a person with no chevron; the name still opens the details.
         name.sizeToFit()
-        let chevronRoom = showsChevron ? Self.nameToChevron + chevronInk.width : 0
+        let chevronRoom: CGFloat = 0
         // The name keeps its whole width or the floor before the trailing controls do (A148): each level drops one
         // more control that has another place, the first level that leaves the name its room is the one drawn.
         let wanted = min(name.frame.width, ConversationHeaderChrome.nameFloor)
@@ -1036,15 +1061,8 @@ package final class ConversationHeaderView: NSView {
         let nameWidth = min(name.frame.width, max(nameRoom, 0))
         name.frame = CGRect(x: x, y: (centre - name.frame.height / 2).rounded(), width: nameWidth, height: name.frame.height)
         let nameInkEnd = nameInkEnd()
-        chevron.isHidden = !showsChevron
-        if let image = chevron.image {
-            // The ink's left edge `nameToChevron` after the name's ink (on a pixel), its middle 1 pt under the title row's.
-            let inkTop = image.size.height - chevronInk.maxY
-            chevron.frame = CGRect(
-                x: ((nameInkEnd + Self.nameToChevron - chevronInk.minX) * 2).rounded() / 2, y: (centre + 0.75 - chevronInk.height / 2 - inkTop).rounded(),
-                width: image.size.width, height: image.size.height)
-        }
-        x = showsChevron ? chevron.frame.minX + chevronInk.maxX : nameInkEnd
+        chevron.isHidden = true
+        x = nameInkEnd
         titleButton.isHidden = !offersDetails
         readTitle(asHeading: !offersDetails)
         titleButton.frame = CGRect(x: titleStart - 4, y: centre - 15, width: x - titleStart + 8, height: 30)
@@ -1130,7 +1148,7 @@ package final class ConversationHeaderView: NSView {
             height: topic.frame.height)
     }
 
-    /// Lays the trailing buttons out from the trailing edge: More's glyph centred 25 pt from it, Find 6 pt before More,
+    /// Lays the trailing buttons out from the trailing edge: More's glyph centred 26 pt from it, Find 6 pt before More,
     /// then the bell, the call split button and the facepile 6 pt apart, each centred on the title row; returns the
     /// leading edge of the first one. Every button is a whole number of points wide at a whole point.
     /// How many trailing controls can step aside for the name: the people capsule's portraits, then the find button.
@@ -1305,11 +1323,12 @@ package final class ConversationHeaderView: NSView {
     /// Every colour in the header's appearance, resolved now.
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            name.textColor = roleColour(.nameText)
+            name.textColor = roleColour(.bodyText)
             topic.textColor = roleColour(.headerSecondary)
-            kindMark.textColor = roleColour(.nameText)
-            kindGlyph.contentTintColor = roleColour(.nameText)
-            chevron.contentTintColor = roleColour(.nameText)
+            tabHover.show(roleColour(.headerTabHover))
+            kindMark.textColor = roleColour(.bodyText)
+            kindGlyph.contentTintColor = roleColour(.bodyText)
+            chevron.contentTintColor = roleColour(.bodyText)
             star.tint = content?.star == .on ? .favouriteStar : .bodyText
             memberCount.textColor = roleColour(.headerGlyph)
             callChevron.contentTintColor = roleColour(.headerGlyph)
@@ -1704,6 +1723,7 @@ package final class HeaderTabButton: KeyStopButton, PointerHoverable {
             switch glyph {
             case .symbol(let symbol): FabricSymbol.image(symbol)
             case .slack(let slack): slack.image(label: "")
+            case .outline(let outline, let side): outline.image(side: side)
             }
         let ink = Self.inks[glyph] ?? picture.flatMap(SymbolInk.bounds(of:)).map { InkSpan(start: $0.minX, width: $0.width) }
             ?? InkSpan(start: 0, width: picture?.size.width ?? 0)

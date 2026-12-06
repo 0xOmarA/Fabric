@@ -52,7 +52,21 @@ package final class ToolbarBandView: ToolbarBand {
         back.action = FabricMenuAction.goBack.selector
         forward.action = FabricMenuAction.goForward.selector
         help.action = FabricMenuAction.showFabricHelp.selector
+        showTooltips()
+        ShortcutBindings.shared.observe(self) { [weak self] in self?.showTooltips() }
     }
+
+    /// Slack's title-bar tooltips: their names over the current shortcuts' caps, further under the bar's buttons.
+    private func showTooltips() {
+        back.slackTooltip = ShortcutCatalog.tooltip(for: WindowShortcuts.back, title: L10n.tooltipBackInHistory(), placement: Self.tooltipBelow)
+        forward.slackTooltip = ShortcutCatalog.tooltip(
+            for: WindowShortcuts.forward, title: L10n.tooltipForwardInHistory(), placement: Self.tooltipBelow)
+        help.slackTooltip = ShortcutCatalog.tooltip(
+            for: NavigationShortcuts.help, title: L10n.tooltipHelp(), placement: TooltipPlacement(.belowTrailing, distance: Self.tooltipBelow.distance))
+    }
+
+    /// Slack hangs the title bar's tooltips from the bar's band rather than from its buttons.
+    private static let tooltipBelow = TooltipPlacement(.below, distance: 8)
 
     /// Bands are composed with the window's actions.
     package required init?(coder: NSCoder) { nil }

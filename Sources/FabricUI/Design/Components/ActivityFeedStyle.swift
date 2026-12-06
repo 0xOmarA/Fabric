@@ -73,6 +73,7 @@ extension ActivityFeedLabels {
         labels.views = L10n.activityFeedViews()
         labels.settings = L10n.activityFeedSettings()
         labels.manageViews = L10n.activityFeedManageViews()
+        labels.addViewTip = L10n.tooltipAddNewView()
         labels.allViews = L10n.activityFeedAllViews()
         labels.unreadOnly = L10n.a11yUnreadOnly()
         labels.filters = L10n.searchFiltersHeader()

@@ -50,7 +50,7 @@ struct ReactionHoverCardTests {
         // Assert
         #expect(scene.pills[0].isHovered)
         #expect(!beforeDelay, "the card showed before the delay")
-        #expect(content == .reaction(emoji: "🎉", sentence: "Ava Chen and Ben Ortiz reacted with Party Popper", names: "Ava Chen and Ben Ortiz", note: nil))
+        #expect(content == .reaction(emoji: "🎉", sentence: "Ava Chen and Ben Ortiz reacted with :tada:", names: "Ava Chen and Ben Ortiz", note: nil))
         #expect(frame.map { abs($0.midX - anchor.midX) < 1 } == true, "\(String(describing: frame)) over \(anchor)")
     }
 
@@ -69,7 +69,7 @@ struct ReactionHoverCardTests {
         #expect(
             content
                 == .reaction(
-                    emoji: "🔥", sentence: "You (click to remove), Ava Chen, and Ben Ortiz reacted with Fire",
+                    emoji: "🔥", sentence: "You (click to remove), Ava Chen, and Ben Ortiz reacted with :fire:",
                     names: "You (click to remove), Ava Chen, and Ben Ortiz", note: nil))
     }
 
@@ -267,7 +267,7 @@ struct ReactionHoverCardTests {
             .reaction(
                 emoji: emoji, sentence: WhoReactedTests.withoutIsolates(sentence), names: names.map(WhoReactedTests.withoutIsolates),
                 note: note.map(WhoReactedTests.withoutIsolates))
-        case .tip(let tip): .tip(tip)
+        case .tip, .control: content
         }
     }
 
@@ -302,6 +302,8 @@ struct ReactionHoverCardTests {
     final class Scene {
         let window: NSWindow
         let row: TimelineRowView
+        /// The window's room before the row.
+        static let leadingRoom: CGFloat = 200
         fileprivate let handler = HoverRecordingRowHandler()
         let context: TimelineRowContext
 
@@ -311,14 +313,17 @@ struct ReactionHoverCardTests {
             let width = WhoReactedTests.width
             let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
             let height = TimelineRowMetrics.height(of: item, textHeight: 0, textWidth: textWidth)
-            window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height + 100), styleMask: [.titled], backing: .buffered, defer: true)
+            // Room on the leading side, so the card is judged centred and not kept inside the window's edge.
+            let margin = Self.leadingRoom
+            window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: width + margin, height: height + 100), styleMask: [.titled], backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
             // Away from the screen's corner, as a conversation is, so the card is judged centred and not pushed inside
             // the screen's edge.
             window.setFrameOrigin(NSPoint(x: 400, y: 300))
-            let content = HoverFlippedContent(frame: NSRect(x: 0, y: 0, width: width, height: height + 100))
+            let content = HoverFlippedContent(frame: NSRect(x: 0, y: 0, width: width + margin, height: height + 100))
             window.contentView = content
-            row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+            row = TimelineRowView(frame: NSRect(x: margin, y: 0, width: width, height: height))
             content.addSubview(row)
             show(reactions)
         }

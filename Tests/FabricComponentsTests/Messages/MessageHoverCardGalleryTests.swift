@@ -36,7 +36,8 @@ struct MessageHoverCardGalleryTests {
         colour: { role in
             switch role {
             case .fill: .black
-            case .edge, .tile, .title, .secondary: .white
+            case .edge, .tile, .title, .secondary, .subtitle, .presenceActive, .presenceAway: .white
+            case .key: .darkGray
             }
         })
 }

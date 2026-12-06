@@ -21,7 +21,7 @@ nonisolated package enum MotionToken: String, CaseIterable, Sendable {
     case newLineLinger
     /// 0.1 s: the hover bar goes this long after the pointer leaves.
     case hoverBarLinger
-    /// 0.5 s: hover bar and rail tooltips.
+    /// 0.15 s: Slack's tooltip shows this long after the pointer stops over its control.
     case tooltipDelay
     /// 0.15 s: nothing is drawn, then skeletons.
     case loadingDelay
@@ -38,13 +38,13 @@ nonisolated package enum MotionToken: String, CaseIterable, Sendable {
     /// The token's duration or delay in seconds, as the table states it.
     package var seconds: CFTimeInterval {
         switch self {
-        case .quick, .reactionAdd, .loadingDelay: 0.15
+        case .quick, .reactionAdd, .loadingDelay, .tooltipDelay: 0.15
         case .standard: 0.25
         case .typingCycle: 1.2
         case .jumpFlash, .newLineLinger: 1
         case .datePillLinger: 1.5
         case .hoverBarLinger: 0.1
-        case .tooltipDelay, .threadRepliesWait: 0.5
+        case .threadRepliesWait: 0.5
         case .pendingDelay: 2
         case .offlineDelay, .controlsHide: 3
         }
@@ -116,9 +116,9 @@ nonisolated package enum FabricMotion {
     }
 }
 
-/// The tooltip delay of the whole app (DESIGN 2.10 `tooltipDelay`): every tooltip shows 0.5 s after the pointer stops
-/// over its control, the hover bar's and the rail's as DESIGN names them and every other's with them, set once at start-up
-/// in the process's registration defaults, which AppKit reads and nothing writes to the person's preferences.
+/// The tooltip delay of the whole app: Slack's tooltip card (`Tooltips`) shows `MotionToken.tooltipDelay` after the
+/// pointer stops over its control. AppKit's own tooltip, which the card replaces, is put off for good in the process's
+/// registration defaults, which AppKit reads and nothing writes to the person's preferences.
 nonisolated package enum TooltipDelay {
     /// AppKit's default that holds the initial tooltip delay, in milliseconds.
     package static let defaultsKey = "NSInitialToolTipDelay"
@@ -128,8 +128,11 @@ nonisolated package enum TooltipDelay {
         Int((MotionToken.tooltipDelay.seconds * 1000).rounded())
     }
 
-    /// Registers the delay in `defaults`' registration domain (the app's standard defaults at start-up).
+    /// AppKit's delay: long enough that its tooltip never shows beside the card.
+    package static let nativeMilliseconds = 100_000_000
+
+    /// Registers AppKit's delay in `defaults`' registration domain (the app's standard defaults at start-up).
     package static func register(in defaults: UserDefaults) {
-        defaults.register(defaults: [defaultsKey: milliseconds])
+        defaults.register(defaults: [defaultsKey: nativeMilliseconds])
     }
 }

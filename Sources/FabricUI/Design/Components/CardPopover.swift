@@ -85,6 +85,12 @@ package final class CardPopover {
         }
     }
 
+    /// The card's corner radius.
+    package var cornerRadius: CGFloat {
+        get { frame.cornerRadius }
+        set { frame.cornerRadius = newValue }
+    }
+
     /// The card's size on screen, its shadow's margin included.
     package var size: CGSize {
         frame.frame.size

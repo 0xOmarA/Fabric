@@ -38,25 +38,25 @@ struct WhoReactedCapabilityTests {
             // Act
             _ = try await bob.react(to: message, with: "🎉", in: room)
             let carols = try await carol.react(to: message, with: "🎉", in: room)
-            let both = "Bob Rivera and Carol Diaz reacted with Party Popper"
+            let both = "Bob Rivera and Carol Diaz reacted with :tada:"
             try await app.settle("both reactors named") { (try? Self.tooltip(on: message, in: app)) == both }
             let mark = try await app.listener.logMark()
             let named = try Self.tooltip(on: message, in: app)
             let namedAgain = try Self.tooltip(on: message, in: app)
             let asked = try await app.listener.log(since: mark).filter { !$0.path.hasPrefix("/_matrix/client/v3/sync") }
             _ = try await carol.redact(carols, in: room)
-            try await app.settle("Carol's reaction gone") { (try? Self.tooltip(on: message, in: app)) == "Bob Rivera reacted with Party Popper" }
+            try await app.settle("Carol's reaction gone") { (try? Self.tooltip(on: message, in: app)) == "Bob Rivera reacted with :tada:" }
             let afterRemoval = try Self.tooltip(on: message, in: app)
             try await bob.setDisplayName("Robert")
-            try await app.settle("Bob's new name") { (try? Self.tooltip(on: message, in: app)) == "Robert reacted with Party Popper" }
+            try await app.settle("Bob's new name") { (try? Self.tooltip(on: message, in: app)) == "Robert reacted with :tada:" }
             let afterRename = try Self.tooltip(on: message, in: app)
 
             // Assert
             #expect(named == both)
             #expect(namedAgain == both)
             #expect(asked.isEmpty, "requests while the tooltip was read: \(asked.map { "\($0.method) \($0.path)" })")
-            #expect(afterRemoval == "Bob Rivera reacted with Party Popper")
-            #expect(afterRename == "Robert reacted with Party Popper")
+            #expect(afterRemoval == "Bob Rivera reacted with :tada:")
+            #expect(afterRename == "Robert reacted with :tada:")
         }
     }
 

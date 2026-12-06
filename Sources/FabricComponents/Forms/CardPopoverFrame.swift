@@ -9,6 +9,13 @@ package final class CardPopoverFrame: NSView {
     /// The ring's width outside the card's fill, as Slack's box-shadow ring.
     package static let ring: CGFloat = 1
 
+    /// This card's corner radius, `radius` unless a host's panel is squarer.
+    package var cornerRadius: CGFloat = CardPopoverFrame.radius {
+        didSet {
+            card.layer?.cornerRadius = cornerRadius
+            needsLayout = true
+        }
+    }
     /// The content, filling the card.
     package private(set) var content: NSView
     /// The card: its fill, its edge, and the clip of the content to its corners.
@@ -103,13 +110,13 @@ package final class CardPopoverFrame: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         card.layer?.backgroundColor = palette.fill.cgColor
-        edge.placeEdge(in: rect.insetBy(dx: -Self.ring, dy: -Self.ring), radius: Self.radius + Self.ring, width: Self.ring, colour: palette.edge.cgColor)
+        edge.placeEdge(in: rect.insetBy(dx: -Self.ring, dy: -Self.ring), radius: cornerRadius + Self.ring, width: Self.ring, colour: palette.edge.cgColor)
         if let soft = palette.shadow {
             layer?.shadowOpacity = 1
             layer?.shadowColor = soft.ink.cgColor
             layer?.shadowRadius = soft.radius
             layer?.shadowOffset = soft.offset
-            layer?.shadowPath = ComponentShapes.continuousRoundedRect(rect, radius: Self.radius)
+            layer?.shadowPath = ComponentShapes.continuousRoundedRect(rect, radius: cornerRadius)
         } else {
             layer?.shadowOpacity = 0
         }

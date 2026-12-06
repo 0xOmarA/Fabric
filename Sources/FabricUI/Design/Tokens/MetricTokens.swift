@@ -130,7 +130,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case introInsets
     /// 2.3: the card header's title row (the star button at 18) and tab row; the More button ends 11 before the trailing edge
     case headerLeading
-    /// 2.3: the card header's title row (the star button at 18) and tab row; the More button ends 11 before the trailing edge
+    /// 2.3: the card header's title row (the star button at 18) and tab row; the More button ends 12 before the trailing edge
     case headerTrailing
     /// 2.3: the star to the kind glyph or avatar; the kind to the name (an avatar to the name 8); the name to the chevron
     case headerKindGap
@@ -490,7 +490,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .systemRowGap: [4, 4, 24]
         case .introInsets: [20, 12]
         case .headerLeading: [18]
-        case .headerTrailing: [11]
+        case .headerTrailing: [12]
         case .headerKindGap: [10]
         case .headerNameGap: [6, 8]
         case .headerChevronGap: [4]

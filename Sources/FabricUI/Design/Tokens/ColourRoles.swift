@@ -651,6 +651,14 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case hoverCardSecondaryText
     /// 2.6.10; used by C49: the white tile the hover card shows the emoji on
     case hoverCardTile
+    /// Slack's hover cap behind a conversation header tab
+    case headerTabHover
+    /// Slack's scroll thumb
+    case scrollerThumb
+    /// Slack's tooltip subtitle (`tooltip-subtitle`): a control tip's quieter second line
+    case hoverCardSubtitle
+    /// Slack's tooltip key cap: the black cap each shortcut key sits on
+    case hoverCardKey
     /// 2.6.10; used by C71: the media viewer's surround over the whole window, Slack's near-black (`rich-content/066`),
     /// opaque and dark in both appearances
     case viewerBackdrop
@@ -1006,11 +1014,15 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .createMenuWash: ColourDefinition(.hex(0x454447, alpha: 0.059), .hex(0xF8F8F8, alpha: 0.078), .hex(0x454447, alpha: 0.12), .hex(0xF8F8F8, alpha: 0.14))
         case .modalScrim: ColourDefinition(.hex(0x000000, alpha: 0.5), .hex(0x101214, alpha: 0.6), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.7))
         case .destructiveButton: ColourDefinition(.hex(0xE01E5A), .hex(0xE01E5A), .hex(0xB5123F), .hex(0xB5123F))
-        case .hoverCardFill: ColourDefinition(.hex(0x1D1C1D), .hex(0x222529), .hex(0x000000), .hex(0x1A1D21))
-        case .hoverCardEdge: ColourDefinition(nil, .white(0.13), nil, .white(0.42))
-        case .hoverCardText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
+        case .hoverCardFill: ColourDefinition(.hex(0x1D1C1D), .hex(0x212428), .hex(0x000000), .hex(0x1A1D21))
+        case .hoverCardEdge: ColourDefinition(nil, .hex(0x797C81), nil, .white(0.42))
+        case .hoverCardText: ColourDefinition(.hex(0xFFFFFF), .hex(0xF8F8F8), .hex(0xFFFFFF), .hex(0xFFFFFF))
         case .hoverCardSecondaryText: ColourDefinition(.hex(0xD1D2D3), .hex(0xD1D2D3), .hex(0xE3E4E5), .hex(0xE3E4E5))
         case .hoverCardTile: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
+        case .headerTabHover: ColourDefinition(.role(.rowHover), .hex(0xF8F8F8, alpha: 0.08), .role(.rowHover), .hex(0xF8F8F8, alpha: 0.08))
+        case .scrollerThumb: ColourDefinition(.role(.metaText), .hex(0xD1D2D3, alpha: 0.52), .role(.metaText), .hex(0xD1D2D3, alpha: 0.52))
+        case .hoverCardSubtitle: ColourDefinition(.role(.hoverCardSecondaryText), .hex(0xB9BABD), .role(.hoverCardSecondaryText), .role(.hoverCardSecondaryText))
+        case .hoverCardKey: ColourDefinition(.hex(0x000000), .hex(0x000000), .hex(0x000000), .hex(0x000000))
         case .viewerBackdrop: ColourDefinition(.hex(0x1D1C1D), .hex(0x1D1C1D), .hex(0x1D1C1D), .hex(0x1D1C1D))
         case .viewerText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
         case .viewerSecondaryText: ColourDefinition(.white(0.7), .white(0.7), .white(0.85), .white(0.85))

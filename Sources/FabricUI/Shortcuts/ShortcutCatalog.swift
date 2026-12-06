@@ -121,6 +121,14 @@ package enum ShortcutCatalog {
         return keys.isEmpty ? name : name + " " + keyLabels(keys)
     }
 
+    /// Slack's tooltip for a control that runs `command`: `title`, an optional quieter line and its shortcut's keys.
+    package static func tooltip(
+        for command: ShortcutCommand, title: String, subtitle: String? = nil, placement: TooltipPlacement? = nil,
+        bindings: ShortcutBindings = .shared
+    ) -> SlackTooltip {
+        SlackTooltip(title, subtitle: subtitle, keys: bindings.shownKeys(for: command).first?.caps ?? [], placement: placement)
+    }
+
     /// The current assignments as visible keys.
     package static func keyLabels(_ keys: [MenuKeyEquivalent], pointer: ShortcutPointerGesture? = nil) -> String {
         var labels = keys.map(\.display)

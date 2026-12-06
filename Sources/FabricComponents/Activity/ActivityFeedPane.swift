@@ -23,7 +23,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private let heading = NSTextField(labelWithString: "Activity")
     private let settings = ActivityFeedPane.iconButton()
     private let density: ActivityDensityToggle
-    private let addView = IconButtonView(image: nil, label: "", shape: IconButtonShape(side: 16, radius: 8), colours: ActivityFeedStyle.system.icon)
+    private let addView = IconButtonView(image: nil, label: "", shape: IconButtonShape(side: ActivityFeedPane.addViewSide, radius: ActivityFeedPane.addViewSide / 2), colours: ActivityFeedStyle.system.icon)
     private let viewOverflow = ActivityFeedPane.iconButton()
     private let tabs: TabStripView
     private let select = ActivitySelectSplit(frame: .zero)
@@ -70,6 +70,8 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private static let titleLineTop: CGFloat = 16
     private static let controlsTop: CGFloat = 11.25
     private static let tabsTop: CGFloat = 53
+    /// The add-view button's round hover, as Slack's.
+    private static let addViewSide: CGFloat = 28
     /// The header's height, its bottom rule included.
     package static let headerHeight: CGFloat = 87
     /// The toolbar's top and the list's top under it.
@@ -139,6 +141,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         addView.reach = .local
         addView.setAccessibilityIdentifier("activity-manage-views")
         icon(addView, ActivityFeedGlyphs.addTab(), labels.manageViews, #selector(createView))
+        addView.toolTip = labels.addViewTip
         icon(viewOverflow, NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil), labels.allViews, #selector(showViews))
         bind(density.detailed, #selector(detailed))
         bind(density.dense, #selector(dense))
@@ -730,7 +733,9 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
             hostingWindow?.makeFirstResponder(viewOverflow)
         }
         let shown = tabs.buttons.filter { !$0.isHidden }.reduce(CGFloat(0)) { $0 + $1.intrinsicContentSize.width }
-        place(addView, x: 16 + shown + 8, y: Self.tabsTop + 8.5, w: 16, h: 16)
+        // The hover circle is wider than the plus, centred where the plus stands.
+        let addInset = (Self.addViewSide - 16) / 2
+        place(addView, x: 16 + shown + 8 - addInset, y: Self.tabsTop + 8.5 - addInset, w: Self.addViewSide, h: Self.addViewSide)
         if !viewOverflow.isHidden {
             place(viewOverflow, x: width - 16 - 28, y: Self.tabsTop + 2.5, w: 28, h: 28)
         }

@@ -6,8 +6,9 @@ internal import FabricStrings
 internal import FabricUI
 
 /// The space menu (DESIGN.md 3.5.2): one menu for a space tile's secondary click and the list header's name and chevron
-/// in a space scope. Space Details…; Browse Conversations; Invite People…; Add Conversations…; Space Settings…;
-/// separator; Leave Space…; each item under the gate of the same item in [S13]'s Space Info.
+/// in a space scope. Slack's header of the space's picture, name and address; Space Details…; Browse Conversations;
+/// Invite people to the space; Add Conversations…; Preferences; Space Settings…; separator; Leave Space…; each gated
+/// item under the gate of the same item in [S13]'s Space Info.
 ///
 /// The gates come from the space's details facts, which are read from the store, so the menu shows its ungated items at
 /// once and the gated ones when the read lands (fast enough that the menu is still opening); a menu opened again shows
@@ -20,7 +21,10 @@ extension MainWindowController {
         }
         let details = DetailsMenuItem(title: L10n.menuSpaceDetails()) { [weak self] in self?.showSpaceDetails(space) }
         let browse = DetailsMenuItem(title: L10n.spaceMenuBrowse()) { [weak self] in self?.presentSpaceExplorer(of: space) }
-        let invite = DetailsMenuItem(title: L10n.detailsInvitePeople()) { [weak self] in self?.presentInvite(to: space) }
+        let name = session.flatMap { spaceName(of: space, in: $0) }
+        let invite = DetailsMenuItem(title: name.map { L10n.spaceMenuInviteTo(space: $0) } ?? L10n.detailsInvitePeople()) { [weak self] in
+            self?.presentInvite(to: space)
+        }
         let add = DetailsMenuItem(title: L10n.detailsAddConversations()) { [weak self] in self?.openSpaceDetails(space, then: .addConversations) }
         let settings = DetailsMenuItem(title: L10n.spaceMenuSettings()) { [weak self] in self?.openSpaceDetails(space, tab: .settings) }
         let leave = DetailsMenuItem(title: L10n.detailsLeaveSpace()) { [weak self] in
@@ -37,7 +41,18 @@ extension MainWindowController {
             item.identifier = NSUserInterfaceItemIdentifier(action.command.id)
             Self.applyShortcut(action.command, to: item)
         }
-        menu.install(details: details, browse: browse, invite: invite, add: add, settings: settings, leave: leave)
+        // Slack's workspace menu: the space's picture, name and address over the actions, and Preferences with its keys.
+        if let name {
+            let head = NSMenuItem(title: name, action: nil, keyEquivalent: "")
+            head.identifier = MenuCard.person
+            head.isEnabled = false
+            head.image = SpaceTileInitials.image(name: name, roomID: space.rawValue, locale: parts.locale, side: MenuCard.personAvatar)
+            head.subtitle = session.map { Self.spaceAddress(alias: nil, session: $0) }
+            menu.header = head
+        }
+        let preferences = NSMenuItem(title: L10n.menuPreferences(), action: FabricMenuAction.openSettings.selector, keyEquivalent: "")
+        Self.applyShortcut(WindowShortcuts.settings, to: preferences)
+        menu.install(details: details, browse: browse, invite: invite, add: add, preferences: preferences, settings: settings, leave: leave)
         menu.apply(SpaceMenuGates(facts: nil, account: session?.capabilities.current))
         return menu
     }
@@ -81,7 +96,13 @@ extension MainWindowController {
                 return
             }
             menu.apply(SpaceMenuGates(facts: facts, account: session.capabilities.current))
+            menu.header?.subtitle = Self.spaceAddress(alias: facts?.alias, session: session)
         }
+    }
+
+    /// The address the workspace menu's header shows under the space's name: its alias, else its server's name.
+    private static func spaceAddress(alias: String?, session: AccountSession) -> String {
+        alias ?? String(session.surface.account.userId.rawValue.split(separator: ":", maxSplits: 1).last ?? "")
     }
 
     /// Opens the details sheet of `space` on `tab`, then runs `command` on it (Add Conversations… pushes its page).
@@ -134,6 +155,8 @@ nonisolated package final class SpaceMenu: NSMenu, NSMenuDelegate {
     private var gated: [(item: NSMenuItem, gate: KeyPath<SpaceMenuGates, Bool>)] = []
     /// The separator before Leave Space….
     private let separator = NSMenuItem.separator()
+    /// The space's picture, name and address over the actions, when the rail names the space.
+    @MainActor package var header: NSMenuItem?
     /// The gates applied last.
     package private(set) var gates: SpaceMenuGates?
 
@@ -153,9 +176,15 @@ nonisolated package final class SpaceMenu: NSMenu, NSMenuDelegate {
     }
 
     /// Adds the items in the menu's order.
-    @MainActor func install(details: NSMenuItem, browse: NSMenuItem, invite: NSMenuItem, add: NSMenuItem, settings: NSMenuItem, leave: NSMenuItem) {
+    @MainActor func install(
+        details: NSMenuItem, browse: NSMenuItem, invite: NSMenuItem, add: NSMenuItem, preferences: NSMenuItem, settings: NSMenuItem, leave: NSMenuItem
+    ) {
         gated = [(browse, \.browse), (invite, \.invite), (add, \.add), (settings, \.settings), (leave, \.leave)]
-        for item in [details, browse, invite, add, settings, separator, leave] {
+        if let header {
+            addItem(header)
+            addItem(.separator())
+        }
+        for item in [details, browse, invite, add, preferences, settings, separator, leave] {
             addItem(item)
         }
     }

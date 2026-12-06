@@ -14,6 +14,7 @@ open class DetailsScrollView: NSScrollView {
         super.init(frame: .zero)
         hasVerticalScroller = true
         if alwaysOverlay {
+            verticalScroller = SlackScroller(frame: .zero)
             autohidesScrollers = true
             scrollerStyle = .overlay
         }

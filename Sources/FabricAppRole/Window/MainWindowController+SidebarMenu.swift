@@ -220,7 +220,12 @@ extension MainWindowController {
             case .invitations, .favourites, .userTag, .subspace, .lowPriority: []
             }
         let items = creating.compactMap { fileMenuItem($0) }.filter { !$0.isHidden }
-        return Self.menu(of: [items, markAllAsRead(in: section, session: session)])
+        var marking = markAllAsRead(in: section, session: session)
+        // Starred has no other row, and Slack's heading always offers its menu: the item shows, dimmed.
+        if section == .favourites, marking.isEmpty {
+            marking = [identify(NSMenuItem(title: L10n.sidebarMarkAllAsRead(), action: nil, keyEquivalent: ""), as: .readSection)]
+        }
+        return Self.menu(of: [items, marking])
     }
 
     /// The menu of a section's Add row, as Slack's Add channels opens it (the reference Slack, 2026-12-05): for the rooms

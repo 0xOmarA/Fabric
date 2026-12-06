@@ -83,6 +83,9 @@ package enum AppKitMenuCardSurface {
     /// The square the status field's glyph is centred in, after its border.
     private static let fieldGlyphSlot: CGFloat = 40
 
+    /// A header line starting with this mark draws it as Slack's presence dot, in `Look.presence`.
+    package static let presenceMark = "\u{25CF}"
+
     /// The height of Slack's account header with `lines` lines under the name.
     package static func personHeight(lines: Int) -> CGFloat {
         let text = lines == 0 ? personNameLine + personBottom : personFirstLine + CGFloat(lines - 1) * personLine + personFoot
@@ -137,6 +140,8 @@ package enum AppKitMenuCardSurface {
         package let fieldEdge: NSColor?
         /// The status field's border while lit; its rest border without one.
         package let fieldEdgeLit: NSColor?
+        /// The account header's presence dot.
+        package let presence: NSColor?
 
         /// Supplies the current type and colour roles when the card is drawn.
         package init(
@@ -144,8 +149,9 @@ package enum AppKitMenuCardSurface {
             highlight: NSColor, selected: NSColor, body: NSColor, subtle: NSColor, destructive: NSColor,
             heading: NSColor, chosen: NSColor, check: NSImage?, submenuArrow: NSImage? = nil, nameFont: NSFont? = nil,
             name: NSColor? = nil, fieldFill: NSColor? = nil, placeholder: NSColor? = nil, fieldGlyph: NSImage? = nil,
-            fieldEdge: NSColor? = nil, fieldEdgeLit: NSColor? = nil
+            fieldEdge: NSColor? = nil, fieldEdgeLit: NSColor? = nil, presence: NSColor? = nil
         ) {
+            self.presence = presence
             self.fieldEdge = fieldEdge
             self.fieldEdgeLit = fieldEdgeLit
             self.nameFont = nameFont
@@ -206,14 +212,17 @@ package enum AppKitMenuCardSurface {
         package let isLevel: Bool
         /// The steps of indentation before its title.
         package let indent: Int
+        /// The part of the title drawn in bold.
+        package let emphasis: String?
 
         /// Creates the visible part of a native menu item.
         package init(
             title: String, subtitle: String?, trailing: String?, image: NSImage?,
             isEnabled: Bool, isHighlighted: Bool, isDestructive: Bool, hasSubmenu: Bool, isInformation: Bool = false,
             isHeading: Bool = false, isChosen: Bool = false, tile: AppKitMenuCardTiles.Tile? = nil, isPerson: Bool = false,
-            isField: Bool = false, isLevel: Bool = false, indent: Int = 0
+            isField: Bool = false, isLevel: Bool = false, indent: Int = 0, emphasis: String? = nil
         ) {
+            self.emphasis = emphasis
             self.isLevel = isLevel
             self.indent = indent
             self.isPerson = isPerson
@@ -405,8 +414,11 @@ package enum AppKitMenuCardSurface {
         let lineText = ceil(look.hintFont.ascender - look.hintFont.descender)
         for (index, line) in (item.subtitle ?? "").split(separator: "\n").enumerated() {
             let middle = top + personFirstLine + CGFloat(index) * personLine
-            NSAttributedString(string: String(line), attributes: [.font: look.hintFont, .foregroundColor: look.heading, .paragraphStyle: paragraph])
-                .draw(with: NSRect(x: personTextInset, y: middle - lineText / 2, width: width, height: lineText + 1),
+            let text = NSMutableAttributedString(string: String(line), attributes: [.font: look.hintFont, .foregroundColor: look.heading, .paragraphStyle: paragraph])
+            if line.hasPrefix(presenceMark), let presence = look.presence {
+                text.addAttribute(.foregroundColor, value: presence, range: NSRange(location: 0, length: (presenceMark as NSString).length))
+            }
+            text.draw(with: NSRect(x: personTextInset, y: middle - lineText / 2, width: width, height: lineText + 1),
                       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         }
     }
@@ -509,12 +521,22 @@ package enum AppKitMenuCardSurface {
         }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
-        let title = NSAttributedString(string: item.title, attributes: [.font: look.font, .foregroundColor: ink, .paragraphStyle: paragraph])
+        let title = NSMutableAttributedString(string: item.title, attributes: [.font: look.font, .foregroundColor: ink, .paragraphStyle: paragraph])
+        if let emphasis = item.emphasis, let range = item.title.range(of: emphasis, options: .backwards) {
+            title.addAttribute(.font, value: Self.bold(look.font), range: NSRange(range, in: item.title))
+        }
         title.draw(with: NSRect(x: leading, y: lineTop, width: max(titleRight - leading, 0), height: ceil(look.font.ascender - look.font.descender) + 1), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         if let subtitle = item.subtitle, !subtitle.isEmpty {
             let under = NSAttributedString(string: subtitle, attributes: [.font: look.hintFont, .foregroundColor: quiet, .paragraphStyle: paragraph])
             under.draw(with: NSRect(x: leading, y: rect.minY + 24, width: max(rect.maxX - trailingInset - leading, 0), height: 18), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         }
+    }
+
+    /// `font` in its family's bold face.
+    private static func bold(_ font: NSFont) -> NSFont {
+        if let family = font.familyName, let face = NSFont(name: family + "-Bold", size: font.pointSize) { return face }
+        let descriptor = font.fontDescriptor.addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: NSFont.Weight.bold]])
+        return NSFont(descriptor: descriptor, size: font.pointSize) ?? font
     }
 
     /// Draws a notification level: the check before a chosen one, its 20 pt glyph, its title and its subtitle wrapped
