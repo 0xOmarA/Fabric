@@ -2696,6 +2696,15 @@
 /* The button on a hovered draft's row that deletes the draft at once, and its VoiceOver name. */
 "draftsPageDelete" = "Delete draft";
 
+/* The VoiceOver name and tooltip of a hovered draft card's button that opens its conversation with the draft in the message box, as Slack's Edit draft. */
+"draftsPageEditDraft" = "Edit draft";
+
+/* The VoiceOver name and tooltip of a hovered draft card's button that sends the draft as it stands, as Slack's Send message. */
+"draftsPageSendDraft" = "Send message";
+
+/* The VoiceOver name of the framed group of a hovered draft card's buttons, as Slack's Draft actions. */
+"draftsPageDraftActions" = "Draft actions";
+
 /* The Drafts & sent page's header button that turns on choosing drafts to delete, as Slack's Edit. */
 "draftsPageEdit" = "Edit";
 

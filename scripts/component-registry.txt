@@ -24,6 +24,7 @@ DirectoriesPersonCardView part:DirectoriesPageController
 DirectoriesPersonRingView part:DirectoriesPageController
 DirectoriesRoomRowView part:DirectoriesPageController
 DirectoriesRoomsBanner part:DirectoriesPageController
+DraftsPageActionGroup part:DraftsPageController
 DraftsPageController surface
 DraftsPageDayRowView part:DraftsPageController
 DraftsPageRowView part:DraftsPageController

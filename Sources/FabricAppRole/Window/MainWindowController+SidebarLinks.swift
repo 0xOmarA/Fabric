@@ -2,6 +2,7 @@ internal import AppKit
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
+internal import FabricRichText
 internal import FabricUI
 
 /// The links atop the Home list (DESIGN.md 3.4.3), Slack's sidebar links to its account pages: each opens its page in
@@ -108,7 +109,8 @@ extension MainWindowController {
             newMessage: { [weak self] in
                 guard let self, let session = self.session else { return }
                 showNewMessage(in: session)
-            })
+            },
+            sendDraft: { [weak self] key, document in self?.sendDraftFromPage(key, document: document) })
         mountRoomBrowser(.drafts(DraftsPageController(sources: sources, actions: actions)), in: session)
     }
 
@@ -123,6 +125,29 @@ extension MainWindowController {
         case .thread(let root):
             _ = startNavigation()
             openThread(root, in: TimelineKey(account: key.account, room: key.room, thread: .main))
+        }
+    }
+
+    /// Send on a Drafts & sent card: `document`, the draft of `key`, goes as its conversation's message box would send it
+    /// while the page stays, and the draft is deleted once the send is recorded. A draft the box would not send as it
+    /// stands (a room command, an unknown command, a refused or failed send) opens in its conversation instead, where
+    /// the box says why.
+    private func sendDraftFromPage(_ key: DraftKey, document: RichDocument) {
+        guard let session, session.surface.key == key.account, let keeper = draftKeeper else { return }
+        let surface = session.surface
+        let model = ComposerModel(
+            room: key.room, own: surface.account.userId, timeline: key.thread, sender: surface.sends,
+            fallback: StoredThreadFallback(readers: surface.readers), names: mentionNames, capabilities: session.capabilities)
+        model.beforeSubmitting = { transaction in
+            try? await keeper.markSending(document, as: transaction, for: key)
+        }
+        session.ui.spawn { [weak self] _ in
+            let outcome = await model.send(document)
+            if case .sent = outcome {
+                try? await keeper.delete(key)
+                return
+            }
+            self?.openDraftFromPage(key)
         }
     }
 

@@ -2563,6 +2563,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button on a hovered draft's row that deletes the draft at once, and its VoiceOver name.
     case draftsPageDelete
 
+    /// The VoiceOver name and tooltip of a hovered draft card's button that opens its conversation with the draft in the message box, as Slack's Edit draft.
+    case draftsPageEditDraft
+
+    /// The VoiceOver name and tooltip of a hovered draft card's button that sends the draft as it stands, as Slack's Send message.
+    case draftsPageSendDraft
+
+    /// The VoiceOver name of the framed group of a hovered draft card's buttons, as Slack's Draft actions.
+    case draftsPageDraftActions
+
     /// The Drafts & sent page's header button that turns on choosing drafts to delete, as Slack's Edit.
     case draftsPageEdit
 
@@ -13000,6 +13009,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .draftsPageDelete:
             return L10nTemplate(segments: [
                 .literal("Delete draft"),
+            ])
+        case .draftsPageEditDraft:
+            return L10nTemplate(segments: [
+                .literal("Edit draft"),
+            ])
+        case .draftsPageSendDraft:
+            return L10nTemplate(segments: [
+                .literal("Send message"),
+            ])
+        case .draftsPageDraftActions:
+            return L10nTemplate(segments: [
+                .literal("Draft actions"),
             ])
         case .draftsPageEdit:
             return L10nTemplate(segments: [
@@ -30395,6 +30416,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func draftsPageDelete(resolver: L10nResolver = .main) -> String {
         resolver.render(.draftsPageDelete, arguments: [])
+    }
+
+    /// The VoiceOver name and tooltip of a hovered draft card's button that opens its conversation with the draft in the message box, as Slack's Edit draft.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageEditDraft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageEditDraft, arguments: [])
+    }
+
+    /// The VoiceOver name and tooltip of a hovered draft card's button that sends the draft as it stands, as Slack's Send message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageSendDraft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageSendDraft, arguments: [])
+    }
+
+    /// The VoiceOver name of the framed group of a hovered draft card's buttons, as Slack's Draft actions.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageDraftActions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageDraftActions, arguments: [])
     }
 
     /// The Drafts & sent page's header button that turns on choosing drafts to delete, as Slack's Edit.

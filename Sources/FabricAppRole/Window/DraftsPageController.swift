@@ -80,9 +80,15 @@ package final class DraftsPageController: NSViewController {
         let openSent: (SentMessage) -> Void
         /// Starts a new message.
         let newMessage: () -> Void
+        /// Sends a draft's words as they stand.
+        let sendDraft: (DraftKey, RichDocument) -> Void
 
         /// Actions from their parts.
-        package init(openDraft: @escaping (DraftKey) -> Void, openSent: @escaping (SentMessage) -> Void, newMessage: @escaping () -> Void) {
+        package init(
+            openDraft: @escaping (DraftKey) -> Void, openSent: @escaping (SentMessage) -> Void, newMessage: @escaping () -> Void,
+            sendDraft: @escaping (DraftKey, RichDocument) -> Void = { _, _ in }
+        ) {
+            self.sendDraft = sendDraft
             self.openDraft = openDraft
             self.openSent = openSent
             self.newMessage = newMessage
@@ -114,6 +120,8 @@ package final class DraftsPageController: NSViewController {
     package private(set) var tab = Tab.drafts
     /// The drafts listed, which the Drafts tab counts.
     private var draftCount = 0
+    /// The words of each listed draft, which Send sends.
+    private var documents: [DraftKey: RichDocument] = [:]
     /// The drafts Edit has chosen.
     package private(set) var selection = DraftsPageSelection<DraftKey>()
     /// Edit, over a Drafts tab that lists drafts.
@@ -215,6 +223,12 @@ package final class DraftsPageController: NSViewController {
         drafts.delete = { [weak self] row in
             if case .draft(let key) = row.target { self?.deleteDraft(key) }
         }
+        drafts.edit = { [weak self] row in
+            if case .draft(let key) = row.target { self?.actions.openDraft(key) }
+        }
+        drafts.send = { [weak self] row in
+            if case .draft(let key) = row.target { self?.sendDraft(key) }
+        }
         sent.open = { [weak self] row in
             if case .sent(let message) = row.target { self?.actions.openSent(message) }
         }
@@ -297,6 +311,7 @@ package final class DraftsPageController: NSViewController {
                 text: Self.oneLine(VisibleText.shown(of: draft.document)),
                 time: sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)), place: .alone, target: .draft(draft.key)))
         }
+        documents = Dictionary((listed ?? []).map { ($0.key, $0.document) }, uniquingKeysWith: { first, _ in first })
         drafts.show(rows, failed: listed == nil)
         selection.list(rows.compactMap { row in
             if case .card(let card) = row, case .draft(let key) = card.target { key } else { nil }
@@ -375,6 +390,20 @@ package final class DraftsPageController: NSViewController {
     /// `text` with its line breaks as spaces.
     private static func oneLine(_ text: String) -> String {
         text.split(whereSeparator: \.isNewline).joined(separator: " ")
+    }
+
+    /// Send on a card: the draft of `key` goes as it stands.
+    private func sendDraft(_ key: DraftKey) {
+        guard let document = documents[key] else { return }
+        actions.sendDraft(key, document)
+    }
+
+    /// Sends the listed draft of `key` as a card's Send does; false when none is listed.
+    @discardableResult
+    package func sendDraftNow(_ key: DraftKey) -> Bool {
+        guard documents[key] != nil else { return false }
+        sendDraft(key)
+        return true
     }
 
     /// Deletes the draft of `key` at once.
@@ -624,6 +653,10 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     var open: (DraftsPageCard) -> Void = { _ in }
     /// Deletes a card's draft.
     var delete: (DraftsPageCard) -> Void = { _ in }
+    /// Opens a card's draft in its conversation's message box.
+    var edit: (DraftsPageCard) -> Void = { _ in }
+    /// Sends a card's draft as it stands.
+    var send: (DraftsPageCard) -> Void = { _ in }
     /// Asks for more rows.
     var loadMore: () -> Void = {}
     /// The people's pictures.
@@ -760,6 +793,8 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
             view.showHover(hover.current == card.id)
             view.onPress = { [weak self] in self?.open(card) }
             view.onDelete = { [weak self] in self?.delete(card) }
+            view.onEdit = { [weak self] in self?.edit(card) }
+            view.onSend = { [weak self] in self?.send(card) }
             return view
         }
     }
@@ -1069,8 +1104,8 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
     private let words = NSTextField(labelWithString: "")
     /// The time.
     private let time = NSTextField(labelWithString: "")
-    /// Delete, under the pointer.
-    private let deleteButton = IconButton(symbol: SymbolUse(.trash, 16), tint: .messageActionGlyph, label: L10n.draftsPageDelete(), shape: .messageAction)
+    /// Delete, Edit and Send, framed, under the pointer.
+    private let actions = DraftsPageActionGroup()
     /// The element VoiceOver reads and presses.
     private let pressTarget = RowPressTarget()
     /// The checkbox before the card while drafts are chosen.
@@ -1090,6 +1125,10 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
     var onPress: () -> Void = {}
     /// Deletes the card's draft.
     var onDelete: () -> Void = {}
+    /// Opens the card's draft in its conversation's message box.
+    var onEdit: () -> Void = {}
+    /// Sends the card's draft.
+    var onSend: () -> Void = {}
 
     /// An empty row.
     init() {
@@ -1114,14 +1153,12 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
             glyph.imageScaling = .scaleNone
             glyph.setAccessibilityElement(false)
         }
-        deleteButton.colours = IconButtonColours(
-            ink: FabricColor.color(.messageActionGlyph), hoverInk: FabricColor.color(.messageActionGlyphHover),
-            hover: FabricColor.color(.messageActionHover), pressed: FabricColor.color(.messageActionHover))
-        deleteButton.target = self
-        deleteButton.action = #selector(deletePressed(_:))
-        deleteButton.isHidden = true
+        actions.onDelete = { [weak self] in self?.onDelete() }
+        actions.onEdit = { [weak self] in self?.onEdit() }
+        actions.onSend = { [weak self] in self?.onSend() }
+        actions.isHidden = true
         checkbox.isHidden = true
-        for view in [checkbox, avatar, tileGlyph, threadIn, nameGlyph, name, words, time, deleteButton] as [NSView] {
+        for view in [checkbox, avatar, tileGlyph, threadIn, nameGlyph, name, words, time, actions] as [NSView] {
             addSubview(view)
         }
         pressTarget.install(in: self)
@@ -1232,12 +1269,12 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         needsDisplay = true
     }
 
-    /// Delete in the time's place while hovered, for a draft.
+    /// The draft's actions in the time's place while hovered.
     private func updateHover() {
         let offers = hovered && deletes && !choosing
-        deleteButton.isHidden = !offers
+        actions.isHidden = !offers
         time.isHidden = offers
-        if !offers { deleteButton.resetHover() }
+        if !offers { actions.resetHover() }
     }
 
     /// The picture, the lines and the time where Slack's stand on the card.
@@ -1274,8 +1311,9 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         name.frame = centred(name, x: x, width: min(name.frame.width, max(end - x, 0)), line: lineOne)
         words.sizeToFit()
         words.frame = centred(words, x: content - 2, width: max(card.maxX - pad - content + 4, 0), line: lineOne + 22.5, half: .down)
-        let deleteSide = deleteButton.shape.side
-        deleteButton.frame = NSRect(x: card.maxX - 12 - deleteSide, y: (card.midY - deleteSide / 2).rounded(), width: deleteSide, height: deleteSide)
+        let size = DraftsPageActionGroup.size
+        actions.frame = NSRect(
+            x: card.maxX - DraftsPageActionGroup.inset - size.width, y: card.minY + DraftsPageActionGroup.inset, width: size.width, height: size.height)
     }
 
     /// `label`'s frame on Slack's 22.5 pt line at `line`, `width` wide from `x`.
@@ -1292,7 +1330,8 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         let top: CGFloat = card.place == .alone || card.place == .first ? Self.radius : 0
         let bottom: CGFloat = card.place == .alone || card.place == .last ? Self.radius : 0
         let outer = PageCardPath.make(frame, top: top, bottom: bottom)
-        FabricColor.color(hovered ? .listCardHover : .cardBackground).setFill()
+        // Slack keeps a draft card's fill on hover, where its action group shows instead.
+        FabricColor.color(hovered && !deletes ? .listCardHover : .cardBackground).setFill()
         outer.fill()
         if deletes {
             // Slack rings a draft's card outside its edge, light, where a sent card's rows draw dark lines inside.
@@ -1334,9 +1373,116 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         needsDisplay = true
     }
 
+}
+
+/// Slack's framed Draft actions on a hovered draft card: Delete, Edit and Send in a ringed box at the card's top trailing
+/// corner, in the time's place.
+private final class DraftsPageActionGroup: NSView {
+    /// Space between the box's edge and its buttons.
+    static let padding: CGFloat = 2
+    /// The box's corners.
+    static let radius: CGFloat = 4
+    /// The glyphs' side.
+    static let glyph: CGFloat = 18
+    /// The box's inset from the card's top and trailing edges.
+    static let inset: CGFloat = 12
+    /// The ring drawn outside the box.
+    static let ring: CGFloat = 1
+    /// The box's size, the ring outside it.
+    static var size: CGSize {
+        let side = IconButtonShape.messageAction.side
+        return CGSize(width: 2 * padding + 3 * side, height: 2 * padding + side)
+    }
+
+    /// Delete, Edit and Send, in Slack's order.
+    private let buttons: [IconButton]
+    /// Deletes the draft.
+    var onDelete: () -> Void = {}
+    /// Opens the draft in its conversation's message box.
+    var onEdit: () -> Void = {}
+    /// Sends the draft.
+    var onSend: () -> Void = {}
+
+    /// The three buttons in their box.
+    init() {
+        let colours = IconButtonColours(
+            ink: FabricColor.color(.directoryDetail), hoverInk: FabricColor.color(.messageActionGlyphHover),
+            hover: FabricColor.color(.messageActionHover), pressed: FabricColor.color(.messageActionHover))
+        buttons = [
+            (SlackComposerGlyph.trash, L10n.draftsPageDelete()), (SlackComposerGlyph.edit, L10n.draftsPageEditDraft()),
+            (SlackComposerGlyph.sendOutline, L10n.draftsPageSendDraft()),
+        ].map { glyph, label in
+            let button = IconButton(image: glyph.image(side: Self.glyph), tint: .directoryDetail, label: label, shape: .messageAction)
+            button.colours = colours
+            return button
+        }
+        super.init(frame: .zero)
+        for (button, action) in zip(buttons, [#selector(deletePressed(_:)), #selector(editPressed(_:)), #selector(sendPressed(_:))]) {
+            button.target = self
+            button.action = action
+            addSubview(button)
+        }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(L10n.draftsPageDraftActions())
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Drops the buttons' hover as the box hides.
+    func resetHover() {
+        buttons.forEach { $0.resetHover() }
+    }
+
+    /// The buttons side by side inside the padding.
+    override func layout() {
+        super.layout()
+        let side = IconButtonShape.messageAction.side
+        for (index, button) in buttons.enumerated() {
+            button.frame = NSRect(x: Self.padding + CGFloat(index) * side, y: Self.padding, width: side, height: side)
+        }
+    }
+
+    /// The box's fill inside its ring.
+    override func draw(_ dirtyRect: NSRect) {
+        let box = NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius)
+        let ring = NSBezierPath(
+            roundedRect: bounds.insetBy(dx: -Self.ring, dy: -Self.ring), xRadius: Self.radius + Self.ring, yRadius: Self.radius + Self.ring)
+        ring.append(box)
+        ring.windingRule = .evenOdd
+        FabricColor.color(.draftCardEdge).setFill()
+        ring.fill()
+        FabricColor.color(.cardBackground).setFill()
+        box.fill()
+    }
+
+    /// The ring reaches outside the box.
+    override var isOpaque: Bool {
+        false
+    }
+
+    /// Redraws in the new appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
     /// Delete.
     @objc private func deletePressed(_ sender: Any?) {
         onDelete()
+    }
+
+    /// Edit.
+    @objc private func editPressed(_ sender: Any?) {
+        onEdit()
+    }
+
+    /// Send.
+    @objc private func sendPressed(_ sender: Any?) {
+        onSend()
     }
 }
 

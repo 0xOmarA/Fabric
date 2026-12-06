@@ -1,6 +1,6 @@
 import AppKit
 import FabricAccount
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricPlatform
 import FabricRichText
@@ -166,6 +166,32 @@ struct DraftsNeverLostCompositionTests {
         #expect(!quits)
         #expect(sessionEnds)
         #expect(asked == ["A draft couldn't be saved on your Mac"])
+    }
+
+    /// Send on a draft's card sends the draft as it stands into its conversation and drops it from the drafts.
+    @Test func aDraftCardsSendSendsTheDraftAndDropsIt() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = open.window
+        let room = open.rooms[0]
+        let key = DraftKey(account: open.account.key, room: room, thread: .main)
+        let keeper = try #require(window.draftKeeper)
+        try await keeper.save(Self.document("sent from the drafts page"), for: key)
+        window.presentDraftsPage()
+        _ = await open.scene.rest()
+        let page = try #require(window.draftsPage)
+
+        // Act
+        let listed = page.sendDraftNow(key)
+        let write = await open.scene.transport.firstWrite(under: "/_matrix/client/v3/rooms/\(room.rawValue)/send/")
+        _ = await open.scene.rest()
+        let left = try await keeper.draft(for: key)
+        await open.close()
+
+        // Assert
+        #expect(listed)
+        #expect(write != nil)
+        #expect(left == DraftRead.none)
     }
 
     /// One paragraph of `text`.
