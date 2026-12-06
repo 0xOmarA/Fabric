@@ -48,6 +48,14 @@ open class AccessibleTextFieldView: NSTextField {
         keyboardChanged(currentEditor() != nil)
     }
 
+    /// Redraws a cell that paints its own placeholder under the field editor, so the placeholder leaves with the first key.
+    override open func textDidChange(_ notification: Notification) {
+        super.textDidChange(notification)
+        if cell is SetupLineTextCell {
+            needsDisplay = true
+        }
+    }
+
     /// The cell an assistive application reaches.
     override open class var cellClass: AnyClass? {
         get { AccessibleTextFieldCell.self }

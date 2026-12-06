@@ -96,6 +96,27 @@ package struct ComposerTypography {
         (pointSize * 22 / 15).rounded()
     }
 
+    /// The indent each level of a list inside a quote adds, the message list's `listStep`, so a quoted list stands as
+    /// the sent quote draws it.
+    var quotedListStep: Double {
+        (pointSize * 28 / 15).rounded()
+    }
+
+    /// Where a quoted list's number ends before its item's text, the message list's `numberEnd`.
+    var quotedNumberEnd: Double {
+        pointSize * 12 / 15
+    }
+
+    /// Where a quoted list's bullet centres before its item's text, the message list's `bulletCentre`.
+    var quotedBulletCentre: Double {
+        pointSize * 17 / 15
+    }
+
+    /// The space above a code block inside a quote, as the sent quote leaves it after the line before.
+    var quotedCodeMargin: Double {
+        pointSize * 5 / 15
+    }
+
     /// How far a quote's text sits from its bar's leading edge (the message list's `quoteStep`: the bar and a 10 pt
     /// gap at 15 pt).
     var quoteStep: Double {
@@ -115,9 +136,10 @@ package struct ComposerTypography {
     /// Where the text of `paragraph` starts: after its marker for a list item, after the bar for a quote, inside the
     /// box for code.
     func textIndent(of paragraph: ComposerParagraph?) -> Double {
-        let quote = paragraph?.quoted == true ? quoteStep : 0
+        let quoted = paragraph?.quoted == true
+        let quote = quoted ? quoteStep : 0
         return switch paragraph?.block {
-        case .bulletedItem, .numberedItem: quote + listStep * Double((paragraph?.depth ?? 0) + 1)
+        case .bulletedItem, .numberedItem: quote + (quoted ? quotedListStep : listStep) * Double((paragraph?.depth ?? 0) + 1)
         case .quote: quoteStep * Double((paragraph?.depth ?? 0) + 1)
         case .codeBlock: quote + codeInset
         case .heading, .divider, .none: 0

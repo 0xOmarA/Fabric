@@ -13,9 +13,46 @@ extension ComposerTextView {
 
     /// The text or a block changed: the marks are drawn again and VoiceOver hears of a new block at the caret.
     func blocksChanged() {
+        syncQuotedCodeSpacing()
         marksValid = false
         needsDisplay = true
         speakCaretBlock()
+    }
+
+    /// A code block inside a quote keeps the message list's block margin above it when the quote's text comes first, as
+    /// the sent quote draws it: the block's first line takes that space before its paragraph, every other line none.
+    func syncQuotedCodeSpacing() {
+        guard let storage, storage.length > 0, !hasMarkedText() else {
+            return
+        }
+        let isQuotedCode = { (paragraph: ComposerParagraph?) in
+            paragraph.map { $0.quoted && $0.block.isSameKind(as: .codeBlock(.unspecified)) } ?? false
+        }
+        let lines = blockLines()
+        var changes: [(NSRange, NSParagraphStyle)] = []
+        for (index, line) in lines.enumerated() {
+            let range = NSRange(location: line.range.location, length: min(line.range.length + 1, storage.length - line.range.location))
+            guard range.length > 0 else {
+                continue
+            }
+            let previous = index > 0 ? lines[index - 1].paragraph : nil
+            let wanted = isQuotedCode(line.paragraph) && previous?.isInQuote == true && !isQuotedCode(previous) ? typography.quotedCodeMargin : 0
+            guard let style = storage.rulerAttributes(in: NSRange(location: range.location, length: 1))[.paragraphStyle] as? NSParagraphStyle,
+                style.paragraphSpacingBefore != wanted, let changed = style.mutableCopy() as? NSMutableParagraphStyle
+            else {
+                continue
+            }
+            changed.paragraphSpacingBefore = wanted
+            changes.append((range, changed))
+        }
+        guard !changes.isEmpty else {
+            return
+        }
+        storage.beginEditing()
+        for (range, style) in changes {
+            storage.addAttribute(.paragraphStyle, value: style, range: range)
+        }
+        storage.endEditing()
     }
 
     /// The marks as they are drawn now, laid out afresh: what a test reads as drawn.

@@ -103,8 +103,8 @@ package final class NewMessagePaneController: NSViewController {
         to.hideFromVoiceOver()
         cancelButton.target = self
         cancelButton.action = #selector(cancelPressed)
-        let edge = FormSurfaceView(fill: .hairline, edge: nil, radius: 0)
-        let titleRule = FormSurfaceView(fill: .hairline, edge: nil, radius: 0)
+        let edge = FormSurfaceView(fill: .newMessageRule, edge: nil, radius: 0)
+        let titleRule = FormSurfaceView(fill: .newMessageRule, edge: nil, radius: 0)
         noticeHeight = NewMessageHeader.attach(
             header: header, to: pane, title: title, titleRule: titleRule, cancel: cancelButton, recipientLabel: to, recipients: field, divider: edge, notice: notice, suggestions: picker.panel,
             suggestionsGap: PeopleSuggestionsView.attachGap, suggestionsOverhang: PeopleSuggestionsView.overhang)

@@ -235,12 +235,10 @@ enum ComposerMarkPainter {
             }
             switch line.paragraph?.block {
             case .bulletedItem, .numberedItem:
-                if let list = line.list, let first = lineRows.first {
-                    let x = left + inset + typography.listStep * Double(list.depth)
-                    marks.append(ComposerDrawnMark(kind: .marker(list.marker), rect: CGRect(x: x, y: first.minY, width: typography.listStep, height: first.maxY - first.minY)))
-                } else if let list = line.list {
-                    let x = left + inset + typography.listStep * Double(list.depth)
-                    marks.append(ComposerDrawnMark(kind: .marker(list.marker), rect: CGRect(x: x, y: top, width: typography.listStep, height: bottom - top)))
+                if let list = line.list {
+                    let rows = lineRows.first.map { (top: $0.minY, bottom: $0.maxY) } ?? (top: top, bottom: bottom)
+                    let x = markerX(of: list, paragraph: line.paragraph, left: left, typography: typography)
+                    marks.append(ComposerDrawnMark(kind: .marker(list.marker), rect: CGRect(x: x, y: rows.top, width: typography.listStep, height: rows.bottom - rows.top)))
                 }
             case .codeBlock:
                 if line.startsBlock { openBox = top }
@@ -257,6 +255,19 @@ enum ComposerMarkPainter {
             }
         }
         return marks + inlineCode(of: view, blocks: blocks)
+    }
+
+    /// Where a list item's marker starts: at its level's leading edge, or, inside a quote, placed as the sent quote places
+    /// it, a number ending and a bullet centred a set distance before the item's text.
+    private static func markerX(of list: ComposerListPlace, paragraph: ComposerParagraph?, left: CGFloat, typography: ComposerTypography) -> CGFloat {
+        guard let paragraph, paragraph.quoted else {
+            return left + typography.listStep * Double(list.depth)
+        }
+        let text = left + typography.textIndent(of: paragraph)
+        let width = NSAttributedString(string: list.marker, attributes: [.font: typography.font(for: .plain, in: nil)]).size().width
+        return paragraph.block.isSameKind(as: .bulletedItem)
+            ? text - typography.quotedBulletCentre - width / 2
+            : text - typography.quotedNumberEnd - width
     }
 
     /// The chips behind inline code: one per row a run of inline code covers, outside code blocks.
