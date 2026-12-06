@@ -185,6 +185,7 @@ package struct InterfaceParts {
         self.appActivity = appActivity
         self.poster = poster
         self.screenReader = screenReader
+        (prompts as? SheetPrompts)?.emojiPreferences = formatting
     }
 
     /// How call windows and ring panels go on screen when the windows do (`AppDevices.callSurfaces`).

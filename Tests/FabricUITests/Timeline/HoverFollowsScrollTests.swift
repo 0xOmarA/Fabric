@@ -73,11 +73,11 @@ struct HoverFollowsScrollTests {
     /// is the one under the pointer now, and none while the pointer lies over a section's title.
     @Test func theHoveredEmojiIsTheOneUnderAStillPointerAfterEachScroll() throws {
         // Arrange
-        let picker = EmojiPickerView(frequentlyUsed: ["👍", "🎉"])
-        let window = NSWindow(contentRect: CGRect(origin: .zero, size: picker.fittingSize), styleMask: [.titled], backing: .buffered, defer: true)
+        let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()), frequentlyUsed: ["👍", "🎉"]).pickerView
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: EmojiPickerController.size), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = picker
-        picker.frame = CGRect(origin: .zero, size: picker.fittingSize)
+        picker.frame = CGRect(origin: .zero, size: EmojiPickerController.size)
         picker.layoutSubtreeIfNeeded()
         let grid = picker.grid
         let clip = picker.scroll.contentView
@@ -93,7 +93,8 @@ struct HoverFollowsScrollTests {
         for _ in 0..<150 {
             clip.scroll(to: CGPoint(x: 0, y: clip.bounds.minY + 13))
             picker.scroll.reflectScrolledClipView(clip)
-            steps.append((grid.hovered?.key, grid.emoji(at: grid.convert(resting, from: nil))?.key))
+            let under = grid.layout.index(at: grid.convert(resting, from: nil)).map { grid.layout.items[$0].entry.emoji }
+            steps.append((grid.hoveredEntry?.emoji, under))
         }
         window.close()
 

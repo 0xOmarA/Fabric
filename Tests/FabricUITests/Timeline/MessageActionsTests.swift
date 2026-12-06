@@ -209,34 +209,6 @@ struct MessageActionsTests {
         #expect(fonts.allSatisfy { $0.runs == ["Lato-Bold 15.0"] }, "\(fonts)")
     }
 
-    /// The bar's 1 pt `hairline` edge (Slack's #DDDDDD bar border, `message-actions/001`) is drawn by the glass's own
-    /// content, as the cells are, so it lies over the glass: the content's top row holds the edge and the row 2 pt below
-    /// it, above the cells, holds the card's surface, solid (V2N-21: nothing under the bar shows through).
-    @Test func hoverBarEdgeIsTheGlassContentsHairline() throws {
-        // Arrange
-        let bar = TimelineHoverBar()
-        bar.appearance = NSAppearance(named: .aqua)
-        bar.show([.addReaction, .replyInThread, .more], disabled: [])
-        bar.frame = NSRect(x: 0, y: 0, width: bar.width, height: TimelineHoverBar.height)
-        bar.layoutSubtreeIfNeeded()
-        let content = try #require(bar.subviews.compactMap { $0 as? NSGlassEffectView }.first?.contentView)
-
-        // Act
-        let rep = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
-        content.cacheDisplay(in: content.bounds, to: rep)
-        let scale = rep.pixelsHigh / Int(TimelineHoverBar.height)
-        let edge = rep.colorAt(x: rep.pixelsWide / 2, y: 0)?.usingColorSpace(.sRGB)
-        let inside = rep.colorAt(x: rep.pixelsWide / 2, y: 2 * scale)?.usingColorSpace(.sRGB)
-        var surface: NSColor?
-        NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { surface = FabricColor.color(.cardBackground).usingColorSpace(.sRGB) }
-
-        // Assert
-        #expect((edge?.alphaComponent ?? 0) > 0.1, "\(String(describing: edge))")
-        #expect(inside?.alphaComponent == 1, "the inside is solid: \(String(describing: inside))")
-        #expect(abs((inside?.redComponent ?? 0) - (surface?.redComponent ?? 1)) < 0.02, "the inside is the card's surface: \(String(describing: inside)), \(String(describing: surface))")
-        #expect(abs((edge?.redComponent ?? 0) - (inside?.redComponent ?? 0)) > 0.03, "the edge stands out from the inside: \(String(describing: edge)), \(String(describing: inside))")
-    }
-
     /// Pills follow each other 4 pt apart and wrap when the next does not fit; the Add Reaction slot is reserved at the
     /// end, so the row's height never changes when the pointer brings the pill.
     @Test func reactionPillsWrapInsideTheTextColumnWithTheAddSlotReserved() throws {

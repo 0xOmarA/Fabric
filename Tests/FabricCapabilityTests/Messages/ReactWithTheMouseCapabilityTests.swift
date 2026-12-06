@@ -24,14 +24,14 @@ struct ReactWithTheMouseCapabilityTests {
     /// press and chooses on release. Returns the emoji's key and what the hit test found there.
     static func clickEmoji(at index: Int, in app: CapabilityApp) throws -> (key: String, hit: String) {
         let window = try #require(app.window.window)
-        let picker = try #require(EmojiPicker.showing(in: window), "no emoji picker shows")
-        picker.view.layoutSubtreeIfNeeded()
-        let grid = picker.view.grid
-        let cells = (grid.accessibilityChildren() ?? []).compactMap { $0 as? EmojiCellElement }
+        let picker = try #require(EmojiPickerController.showing(in: window), "no emoji picker shows")
+        picker.pickerView.layoutSubtreeIfNeeded()
+        let grid = picker.pickerView.grid
+        let cells = (grid.accessibilityChildren() ?? []).compactMap { $0 as? PressableElement }
         let cell = try #require(cells.dropFirst(index).first, "the picker shows \(cells.count) emoji")
         let frame = window.convertFromScreen(cell.accessibilityFrame())
         let point = NSPoint(x: frame.midX, y: frame.midY)
-        let key = try #require(grid.sections.flatMap(\.emoji).dropFirst(index).first).key
+        let key = try #require(grid.layout.items.dropFirst(index).first).entry.emoji
         let hit = try #require(window.contentView?.hitTest(point), "the window hits nothing under the emoji")
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try #require(
@@ -80,7 +80,7 @@ struct ReactWithTheMouseCapabilityTests {
 
             // Assert
             let atTuwunel = try await scenario.server.messageEvents(of: room, as: bob.account).filter { $0.type == "m.reaction" }
-            #expect(first.hit == "EmojiGridView" && second.hit == "EmojiGridView", "\(first.hit), \(second.hit)")
+            #expect(first.hit == "ComposerEmojiGridView" && second.hit == "ComposerEmojiGridView", "\(first.hit), \(second.hit)")
             #expect(first.key != second.key)
             #expect(atTuwunel.map(\.sender) == [alice.userID, alice.userID])
             let relations = atTuwunel.compactMap(\.relation)

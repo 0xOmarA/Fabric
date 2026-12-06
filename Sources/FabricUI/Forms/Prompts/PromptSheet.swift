@@ -44,6 +44,10 @@ package final class PromptSheet: FormSheetController {
     package private(set) var control: NSView?
     /// The labelled fields of a question that asks for several values (Add Link's Text and Link), top to bottom.
     package private(set) var fields: [FormTextBox] = []
+    /// A labelled value shown above the fields that the sheet does not edit (Add Link's selected text), and its line.
+    private var preview: (label: String, text: String)?
+    /// The muted, unboxed line showing `preview`'s text.
+    package private(set) var previewLine: NSTextField?
     /// The line under the fields that says why the values can't be used, hidden until it has something to say.
     package private(set) var errorLabel: NSTextField?
     /// Ends the sheet with a response; the asker sets it before the sheet begins.
@@ -85,11 +89,12 @@ package final class PromptSheet: FormSheetController {
     }
 
     /// A sheet asking `question` with `fields` under its detail, each under its label, the first that `focused` names
-    /// taking the focus (Add Link: Text, then Link).
-    package init(question: PromptQuestion, fields: [(label: String, box: FormTextBox)], focused: Int = 0) {
+    /// taking the focus (Add Link: Text, then Link); `preview`, when given, shows a value above them as a muted line.
+    package init(question: PromptQuestion, preview: (label: String, text: String)? = nil, fields: [(label: String, box: FormTextBox)], focused: Int = 0) {
         kind = .fields(question, labels: fields.map(\.label), focused: focused)
         inputRule = nil
         super.init()
+        self.preview = preview
         self.fields = fields.map(\.box)
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
@@ -191,7 +196,7 @@ package final class PromptSheet: FormSheetController {
         case .fields(let question, let labels, _):
             title = question.title
             closeLabel = FormsCopy.close
-            body = detail(question.detail) + zip(labels, fields).map { FormKit.labelled($0, $1) } + [makeErrorLine()]
+            body = detail(question.detail) + previewGroup() + zip(labels, fields).map { FormKit.labelled($0, $1) } + [makeErrorLine()]
             footer(question)
         case .alert(let alertTitle, let text, let ok, let other):
             title = alertTitle
@@ -326,6 +331,21 @@ package final class PromptSheet: FormSheetController {
         errorLabel.isHidden = false
         SystemAccessibilityPoster().announce(text, priority: .medium, from: errorLabel)
         view.layoutSubtreeIfNeeded()
+    }
+
+    /// The preview's label over its text in `metaText`, unboxed as Slack shows Add link's selection; nothing without one.
+    private func previewGroup() -> [NSView] {
+        guard let preview else {
+            return []
+        }
+        let line = FormKit.label(preview.text, font: FormKit.bodyFont, ink: .metaText)
+        line.setAccessibilityLabel(preview.label)
+        previewLine = line
+        // The line sits nearer its label and further from the field under it than a field does, as in Slack.
+        let group = FormKit.labelled(preview.label, line, after: [FormKit.gap(0)])
+        group.setCustomSpacing(FormKit.labelGap - 9, after: group.arrangedSubviews[0])
+        group.setCustomSpacing(6, after: line)
+        return [group]
     }
 
     /// The detail in 15 pt `bodyText`, or nothing for an empty one.

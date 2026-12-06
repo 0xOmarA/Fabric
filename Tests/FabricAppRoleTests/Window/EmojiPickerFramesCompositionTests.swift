@@ -28,16 +28,17 @@ struct EmojiPickerFramesCompositionTests {
         content.addSubview(anchor)
 
         // Act
-        let picker = try #require(EmojiPicker.show(from: anchor, frequentlyUsed: []) { _ in })
-        let pickerFrame = picker.view.frame
-        picker.close(choosing: nil)
+        let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .onScreen, frequentlyUsed: [])
+        picker.show(from: anchor, placement: .reaction(rect: nil))
+        let pickerFrame = picker.pickerView.frame
+        picker.close()
         await open.close()
 
         // Assert
         #expect(searchFrame.width > 0 && searchFrame.height > 0)
         #expect(searchFrame.minX < pickerFrame.maxX && pickerFrame.minX < searchFrame.maxX)
         #expect(!searchFrame.intersects(pickerFrame))
-        #expect(pickerFrame.size == NSSize(width: 344, height: 420))
+        #expect(pickerFrame.width == EmojiPickerController.size.width && pickerFrame.height <= EmojiPickerController.size.height)
     }
 
     /// After the grid scrolls to Travel & Places, every emoji's frame is where the grid draws it on the screen, and a

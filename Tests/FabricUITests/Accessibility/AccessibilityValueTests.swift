@@ -295,20 +295,25 @@ struct TableCellAuditTests {
     }
 }
 
-/// The reaction picker's grid lists its emoji as kept, named buttons, and is an element itself, so the parent each
+/// The emoji picker's grid lists its emoji as kept, named buttons, and is an element itself, so the parent each
 /// emoji names is the element that lists it (out of process a grid that was no element had its emoji listed by the
 /// scroll area around it).
 @MainActor
 struct ReactionGridAccessibilityTests {
-    /// Every `EmojiGridView` under `view`.
-    static func grids(under view: NSView) -> [EmojiGridView] {
-        view.subviews.flatMap { subview in [subview as? EmojiGridView].compactMap(\.self) + grids(under: subview) }
+    /// Every `ComposerEmojiGridView` under `view`.
+    static func grids(under view: NSView) -> [ComposerEmojiGridView] {
+        view.subviews.flatMap { subview in [subview as? ComposerEmojiGridView].compactMap(\.self) + grids(under: subview) }
+    }
+
+    /// A picker offering `frequentlyUsed`, not on screen.
+    static func picker(_ frequentlyUsed: [String]) -> NSView {
+        EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()), frequentlyUsed: frequentlyUsed).pickerView
     }
 
     /// The grid is a named group whose emoji are the same buttons on every listing, each naming the grid as its parent.
     @Test func gridIsTheParentItsEmojiName() throws {
         // Arrange
-        let picker = EmojiPickerView(frequentlyUsed: ["👍"])
+        let picker = ReactionGridAccessibilityTests.picker(["👍"])
         let grid = try #require(Self.grids(under: picker).first)
 
         // Act
@@ -328,7 +333,7 @@ struct ReactionGridAccessibilityTests {
 /// default, which VoiceOver reads as "dimmed" around controls that work (the rail's tab group "Views").
 @MainActor
 struct OwnElementsEnabledTests {
-    /// A group, a pressable part and an emoji of the reaction grid are enabled.
+    /// A group, a pressable part and an emoji of the emoji grid are enabled.
     @Test func ownElementsAreEnabled() throws {
         // Arrange
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
@@ -336,7 +341,7 @@ struct OwnElementsEnabledTests {
         host.addSubview(member)
         let group = VoiceOverGroup(role: .tabGroup, label: "Views", host: host, members: [member])
         let part = PressableElement(label: "Grinning face", frame: NSRect(x: 0, y: 0, width: 10, height: 10), in: host) {}
-        let picker = EmojiPickerView(frequentlyUsed: ["👍"])
+        let picker = ReactionGridAccessibilityTests.picker(["👍"])
         let emoji = try #require(ReactionGridAccessibilityTests.grids(under: picker).first?.accessibilityChildren()?.first as? NSAccessibilityElement)
 
         // Act

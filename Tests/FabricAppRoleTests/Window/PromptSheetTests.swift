@@ -102,8 +102,8 @@ struct PromptSheetTests {
         #expect(sheets.sheets.isEmpty && !message.isShown)
     }
 
-    /// Add Link is Slack's Add link sheet: Text holding the selection and Link, labelled for VoiceOver, the focus in
-    /// Link since the text is there; an address Fabric can't link to keeps the sheet open and says why under the
+    /// Add Link is Slack's Add link sheet: the selection as a muted line under Text, then Link, labelled for VoiceOver,
+    /// the focus in Link; an address Fabric can't link to keeps the sheet open and says why under the
     /// fields; a usable one answers the words and the address once and ends the sheet.
     @Test func addLinkAsksForTheWordsAndTheAddress() throws {
         // Arrange
@@ -113,25 +113,23 @@ struct PromptSheetTests {
         var links: [LinkAnswer] = []
         _ = prompts.askForLink(text: "release notes", on: window) { links.append($0) }
         let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
-        let words = try #require(sheet.fields.first)
         let address = try #require(sheet.fields.last)
 
         // Act
-        let labels = sheet.fields.map { $0.field.accessibilityLabel() }
+        let labels = [sheet.previewLine?.accessibilityLabel()] + sheet.fields.map { $0.field.accessibilityLabel() }
         let focused = sheet.window.initialFirstResponder === address.field
         address.field.stringValue = "javascript:alert(1)"
         address.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: address.field))
         sheet.confirmButton?.performClick(nil)
         let afterInvalid = (held: sheets.sheets.count, error: sheet.errorLabel?.isHidden == false ? sheet.errorLabel?.stringValue : nil, links: links)
-        words.field.stringValue = "notes"
         address.field.stringValue = "https://example.org/notes"
         address.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: address.field))
         let afterCorrection = (hidden: sheet.errorLabel?.isHidden, held: sheets.sheets.count, focus: sheet.window.initialFirstResponder)
         sheet.confirmButton?.performClick(nil)
 
         // Assert
-        #expect(sheet.fields.count == 2)
-        #expect(words.field.stringValue == "notes")
+        #expect(sheet.fields.count == 1)
+        #expect(sheet.previewLine?.stringValue == "release notes")
         #expect(labels == [L10n.composerLinkText(), L10n.composerLinkAddress()])
         #expect(focused)
         #expect(sheet.confirmButton?.title == L10n.composerLinkSave())
@@ -140,7 +138,7 @@ struct PromptSheetTests {
         #expect(afterInvalid.links.isEmpty)
         #expect(afterCorrection.hidden == true && afterCorrection.held == 1)
         #expect(afterCorrection.focus === address.field)
-        #expect(links == [.link(try LinkURL("https://example.org/notes"), text: "notes")])
+        #expect(links == [.link(try LinkURL("https://example.org/notes"), text: "release notes")])
         #expect(sheets.sheets.isEmpty)
     }
 

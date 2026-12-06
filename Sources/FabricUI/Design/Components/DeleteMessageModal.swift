@@ -80,6 +80,28 @@ package enum MessagePreviewCard {
     }
 }
 
+/// The words and confirming button of a message confirmation: Delete's, or Unpin from Room's "Remove pinned item".
+nonisolated package struct MessageConfirmationWords: Sendable, Equatable {
+    /// The heading.
+    package let title: String
+    /// The question under it.
+    package let question: String
+    /// The confirming button's title.
+    package let confirm: String
+    /// The confirming button's look.
+    package let confirmStyle: SlackModalButton.Style
+
+    /// Slack's "Delete message", confirmed by its red Delete.
+    package static var delete: Self {
+        Self(title: L10n.deleteModalTitle(), question: L10n.deleteModalSentence(), confirm: L10n.deleteModalConfirm(), confirmStyle: .destructive)
+    }
+
+    /// Slack's "Remove pinned item", confirmed by its green Remove Pinned Item.
+    package static var unpin: Self {
+        Self(title: L10n.unpinModalTitle(), question: L10n.unpinModalSentence(), confirm: L10n.unpinModalConfirm(), confirmStyle: .primary)
+    }
+}
+
 /// Slack's "Delete message" modal (DESIGN.md C68, `states/046`, `message-actions/036`, `038`), drawn in the window over
 /// a `modalScrim` as Slack draws it, not a system alert: a 520 pt `menuCardFill` card with 8 pt corners; "Delete
 /// message" in Lato Black 22 with Slack's ✕ at the trailing edge; "Are you sure you want to delete this message? This
@@ -99,6 +121,9 @@ package enum MessagePreviewCard {
 /// ```swift
 /// DeleteMessageModal.show(preview, in: window) { confirmed in if confirmed { redact() } }
 /// ```
+///
+/// Unpin from Room asks the same way with `MessageConfirmationWords.unpin`: Slack's "Remove pinned item" and its green
+/// Remove Pinned Item, which has the keyboard at first as Delete does.
 @MainActor
 package final class DeleteMessageModal {
     /// The modal showing in each window.
@@ -118,9 +143,9 @@ package final class DeleteMessageModal {
     private weak var previousResponder: NSResponder?
 
     /// A modal of `preview` in `window`.
-    private init(preview: MessagePreview, window: NSWindow, answer: @escaping (Bool) -> Void) {
+    private init(preview: MessagePreview, words: MessageConfirmationWords, window: NSWindow, answer: @escaping (Bool) -> Void) {
         scrim = ModalScrimView()
-        card = DeleteMessageCardView(preview: preview)
+        card = DeleteMessageCardView(preview: preview, words: words)
         self.window = window
         self.answer = answer
     }
@@ -130,15 +155,17 @@ package final class DeleteMessageModal {
         window.flatMap { shown[ObjectIdentifier($0)] }
     }
 
-    /// Shows the modal for `preview` centred over `window`'s content; `answer` hears true for Delete. Nil without a
-    /// content view.
+    /// Shows the modal asking `words` about `preview` centred over `window`'s content; `answer` hears true for the
+    /// confirming button. Nil without a content view.
     @discardableResult
-    package static func show(_ preview: MessagePreview, in window: NSWindow, answer: @escaping (Bool) -> Void) -> DeleteMessageModal? {
+    package static func show(
+        _ preview: MessagePreview, words: MessageConfirmationWords = .delete, in window: NSWindow, answer: @escaping (Bool) -> Void
+    ) -> DeleteMessageModal? {
         guard let content = window.contentView else {
             return nil
         }
         showing(in: window)?.close(confirmed: false)
-        let modal = DeleteMessageModal(preview: preview, window: window, answer: answer)
+        let modal = DeleteMessageModal(preview: preview, words: words, window: window, answer: answer)
         modal.scrim.frame = content.bounds
         modal.scrim.autoresizingMask = [.width, .height]
         content.addSubview(modal.scrim, positioned: .above, relativeTo: nil)
@@ -157,8 +184,8 @@ package final class DeleteMessageModal {
         }
         shown[ObjectIdentifier(window)] = modal
         modal.previousResponder = Self.owner(of: window.firstResponder)
-        // The card itself holds the keyboard at first, so no button wears a focus ring until Tab (C-407).
-        window.makeFirstResponder(modal.card)
+        // The confirming button has the keyboard at first, with Slack's focus ring, so Return confirms as in Slack.
+        window.makeFirstResponder(modal.card.deleteButton)
         AccessibilityNotificationIsland.post(.created, for: modal.card)
         return modal
     }
@@ -298,7 +325,9 @@ package final class DeleteMessageCardView: NSView {
 
     /// The preview shown.
     package let preview: MessagePreview
-    /// Delete.
+    /// The heading, question and confirming button.
+    package let words: MessageConfirmationWords
+    /// Delete, or the words' confirming button.
     package let deleteButton: SlackModalButton
     /// Cancel.
     package let cancelButton: SlackModalButton
@@ -315,13 +344,14 @@ package final class DeleteMessageCardView: NSView {
     /// The question, as VoiceOver reads it.
     package private(set) var sentenceElement: NSAccessibilityElement?
 
-    /// A card for `preview`.
-    package init(preview: MessagePreview) {
+    /// A card asking `words` about `preview`.
+    package init(preview: MessagePreview, words: MessageConfirmationWords = .delete) {
         self.preview = preview
+        self.words = words
         let portrait = MessagePreviewCard.portrait()
         avatar = portrait
         previewCard = MessagePreviewCard.make(preview, portrait: portrait)
-        deleteButton = SlackModalButton(title: L10n.deleteModalConfirm(), style: .destructive)
+        deleteButton = SlackModalButton(title: words.confirm, style: words.confirmStyle)
         cancelButton = SlackModalButton(title: L10n.deleteModalCancel(), style: .outlined)
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 0))
         identifier = NSUserInterfaceItemIdentifier("fabric.delete-modal")
@@ -340,9 +370,9 @@ package final class DeleteMessageCardView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilitySubrole(.dialog)
-        setAccessibilityLabel(L10n.deleteModalTitle())
+        setAccessibilityLabel(words.title)
         setAccessibilityModal(true)
-        sentenceElement = CardTextElement(text: L10n.deleteModalSentence(), card: self) { $0.parts.sentence }
+        sentenceElement = CardTextElement(text: words.question, card: self) { $0.parts.sentence }
         setFrameSize(fittingSize)
     }
 
@@ -370,7 +400,7 @@ package final class DeleteMessageCardView: NSView {
     /// The measured geometry used by drawing, controls and VoiceOver.
     package var parts: AppKitConfirmationLayout {
         AppKitConfirmationLayout(
-            titleFont: Self.titleFont, question: L10n.deleteModalSentence(), questionFont: Self.bodyFont,
+            titleFont: Self.titleFont, question: words.question, questionFont: Self.bodyFont,
             previewHeight: previewCard.measuredHeight(for: AppKitConfirmationLayout.contentWidth),
             cancellation: cancelButton.intrinsicContentSize, confirmation: deleteButton.intrinsicContentSize
         )
@@ -394,7 +424,7 @@ package final class DeleteMessageCardView: NSView {
     /// Draws the card, title and question.
     package override func draw(_ dirtyRect: NSRect) {
         parts.draw(
-            in: bounds, heading: L10n.deleteModalTitle(), question: L10n.deleteModalSentence(),
+            in: bounds, heading: words.title, question: words.question,
             fonts: (Self.titleFont, Self.bodyFont), fill: FabricColor.color(.menuCardFill), ink: FabricColor.color(.bodyText))
     }
 
@@ -410,7 +440,7 @@ package final class DeleteMessageCardView: NSView {
     }
 
     /// The modal's keys, which never reach the window behind: Return and Space press the button with the keyboard (Return
-    /// presses Cancel when none has it, as every destructive question does), Escape cancels, Tab and Shift-Tab move the keyboard round the buttons; every
+    /// presses Delete when none has it, as Slack's focused Delete does), Escape cancels, Tab and Shift-Tab move the keyboard round the buttons; every
     /// other key is taken, apart from menu shortcuts (Command keys), which go on to the menus.
     package func key(_ event: NSEvent) -> Bool {
         if event.modifierFlags.contains(.command) {
@@ -420,7 +450,7 @@ package final class DeleteMessageCardView: NSView {
         let focused = focusOrder.first { $0 === window?.firstResponder }
         switch event.keyCode {
         case 36, 76:
-            (focused ?? cancelButton).performClick(nil)
+            (focused ?? deleteButton).performClick(nil)
         case 49:
             focused?.performClick(nil)
         case 53:
@@ -436,7 +466,7 @@ package final class DeleteMessageCardView: NSView {
         return true
     }
 
-    /// Delete was pressed.
+    /// Delete, or the confirming button, was pressed.
     @objc private func confirm(_ sender: Any?) {
         onAnswer(true)
     }
@@ -492,11 +522,13 @@ private nonisolated final class CardTextElement: NSAccessibilityElement {
 /// The C68 confirmation actions use the shared native title face.
 package final class SlackModalButton: AppKitConfirmationButton, PointerHoverable {
     /// The action's role in the dialog.
-    package enum Style: Sendable {
+    nonisolated package enum Style: Sendable {
         /// Cancels the confirmation.
         case outlined
         /// Confirms deletion.
         case destructive
+        /// Confirms an undoable change, in Slack's green.
+        case primary
     }
 
     /// The action's role also controls its reach in an inactive window.
@@ -505,7 +537,7 @@ package final class SlackModalButton: AppKitConfirmationButton, PointerHoverable
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
     /// Supplies the pointing hand for the button's native hit target.
     package let pointerHand = PointerHand()
-    /// Creates a fitted cancellation or destructive action.
+    /// Creates a fitted cancellation, destructive or primary action.
     package init(title: String, style: Style) {
         self.style = style
         let font = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .bold, design: .standard)
@@ -524,7 +556,7 @@ package final class SlackModalButton: AppKitConfirmationButton, PointerHoverable
                     edge: FabricColor.resolved(.controlEdge, in: appearance).color)
             }
             return ContentButtonColours(
-                fill: ContentButtonLook.fill(of: .destructive, in: face, appearance: appearance),
+                fill: ContentButtonLook.fill(of: style == .primary ? .green : .destructive, in: face, appearance: appearance),
                 ink: FabricColor.resolved(.onPrimary, in: appearance).color)
         }
         setVoiceOverLabel(title)

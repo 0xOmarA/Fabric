@@ -416,6 +416,16 @@ package final class AccountUIScope {
         }
     }
 
+    /// Asks on `window` for the account whether to unpin the message `preview` shows (Slack's modal); as `confirm`.
+    @discardableResult
+    package func confirmUnpin(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
+            prompts.confirmUnpin(preview, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
     /// Offers the conversations of `choices` on `window` for the account (Forward…) under `message`; as `confirm`.
     @discardableResult
     package func chooseConversation(

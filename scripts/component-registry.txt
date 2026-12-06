@@ -11,7 +11,7 @@
 # component, a part, or a surface, never legacy. The cleanup classifies the legacy types, merges the duplicates into
 # kit types, and lowers the cap below as it goes. The cap never goes up.
 #
-# legacy-cap: 813
+# legacy-cap: 806
 
 # Sources/FabricAppRole/Window
 ActivityFiltersController legacy
@@ -349,12 +349,7 @@ PollFacesTarget legacy
 PollKeyButton legacy
 PollOptionButton legacy
 ReactionCountView legacy
-ReactionEmojiGrid legacy
-ReactionPickerCategories legacy
-ReactionPickerChrome legacy
-ReactionPickerFooter legacy
 ReactionPillView legacy
-ReactionSearchField legacy
 ReactionsPopoverDocument legacy
 ReactionsPopoverView legacy
 ReplySummaryView legacy
@@ -960,8 +955,6 @@ UnreadableWhyController legacy
 
 # Sources/FabricUI/Timeline/Interactions
 AddReactionPill legacy
-EmojiGridView legacy
-EmojiPickerView legacy
 HoverCardPanel legacy
 ReactionPill legacy
 ReactionPillsView legacy

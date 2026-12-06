@@ -251,6 +251,16 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: rows.textLayout.mentionNames, locale: rows.locale)
     }
 
+    /// What Unpin's confirmation shows of `event`: as the transcript's `messagePreview(of:)`; nil while it resolves.
+    package func messagePreview(of event: EventId) -> MessagePreview? {
+        guard let item = shownPins.first(where: { $0.event == event }).flatMap(Self.item(of:)), let header = TimelineRowHeader.header(of: item.content) else {
+            return nil
+        }
+        return MessagePreview(
+            sender: TimelineText.sender(header.senderLabel).revealForDisplay(), senderID: header.sender.rawValue, time: header.time,
+            text: TimelineText.summary(of: item.content, context: rowContext))
+    }
+
     /// The row of a shown pin; nil for one still resolving.
     static func item(of pin: PinnedListItem) -> TimelineItem? {
         if case .shown(_, let item) = pin { item } else { nil }

@@ -35,6 +35,9 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` whether to delete the message `preview` shows: Slack's "Delete message" modal (DESIGN.md C68).
     @discardableResult
     func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt
+    /// Asks on `window` whether to unpin the message `preview` shows: Slack's "Remove pinned item" modal.
+    @discardableResult
+    func confirmUnpin(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt
     /// Shows on `window` the position Location is about to send, with a field for its description, and calls `answer`
     /// once: nothing is sent unless the user confirms.
     @discardableResult
@@ -181,6 +184,12 @@ extension WindowPrompting {
     @discardableResult
     package func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
         confirm(Confirmation(message: AppCopy.deleteQuestion, detail: AppCopy.deleteDetail, confirmTitle: AppCopy.deleteConfirm, destructive: true), on: window, answer: answer)
+    }
+
+    /// Asks the unpin question as any other (askers that draw no modal of their own).
+    @discardableResult
+    package func confirmUnpin(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
+        confirm(Confirmation(message: L10n.unpinModalTitle(), detail: L10n.unpinModalSentence(), confirmTitle: L10n.unpinModalConfirm()), on: window, answer: answer)
     }
 
     /// Asks the question without a field (askers that draw none): no reason.
@@ -444,7 +453,7 @@ nonisolated package enum DateRangeAnswer: Sendable, Equatable {
 }
 
 /// The running app's questions: Slack's own confirm dialogs (`PromptSheet`) as sheets on the window, never the system's
-/// alert; the reaction choice as Slack's emoji picker anchored to the control it came from (`EmojiPicker`); the delete
+/// alert; the reaction choice as Slack's emoji picker anchored to the control it came from (`EmojiPickerController`); the delete
 /// question as Slack's "Delete message" modal (`DeleteMessageModal`), Escape cancelling each. Without a window nothing
 /// can be asked, so the command is cancelled. Before a prompt begins, its window is brought forward where it must be
 /// (`windows`, `PromptWindows`): while the run asks for the built-in display beside another one, a closed or never-shown
@@ -462,6 +471,8 @@ package final class SheetPrompts: WindowPrompting {
     private let sheets: any WindowSheets
     /// What brings an ordered-out window forward before a prompt begins on it.
     private let windows: PromptWindows
+    /// The skin tone the reaction picker draws in and keeps, the message boxes' own.
+    package var emojiPreferences = ComposerFormattingPreference()
 
     /// The asker, beginning its sheets through `sheets` once `windows` brought their window forward where it must.
     package init(sheets: any WindowSheets = AppKitSheets(), windows: PromptWindows) {
@@ -573,8 +584,8 @@ package final class SheetPrompts: WindowPrompting {
         chooseReaction(from: choices, anchor: nil, on: window, answer: answer)
     }
 
-    /// Slack's emoji picker anchored to `anchor`, `choices` as Frequently used (DESIGN.md C50, `message-actions/053`);
-    /// choosing none, Escape or a click outside, answers cancelled. Dismissing the prompt takes the picker down.
+    /// Slack's emoji picker anchored to `anchor`, the message boxes' picker, `choices` as Frequently Used; choosing none,
+    /// Escape or a click outside, answers cancelled. Dismissing the prompt takes the picker down.
     @discardableResult
     package func chooseReaction(
         from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void
@@ -585,19 +596,24 @@ package final class SheetPrompts: WindowPrompting {
         }
         windows.bringForward(toAskOn: window)
         let slot = PromptSlot()
-        let from = anchor ?? content
-        let rect = anchor == nil ? NSRect(x: content.bounds.midX - EmojiPickerView.width / 2, y: content.bounds.midY, width: 0, height: 0) : nil
-        guard
-            let picker = EmojiPicker.show(from: from, rect: rect, frequentlyUsed: choices, answer: { key in
-                slot.shown?.answered()
-                answer(key.map(ReactionChoice.chosen) ?? .cancelled)
-            })
-        else {
+        let picker = EmojiPickerController(preferences: emojiPreferences, presentation: .onScreen, frequentlyUsed: choices)
+        picker.onChoose = { emoji in
+            slot.shown?.answered()
+            answer(.chosen(emoji))
+        }
+        picker.onCancel = {
+            slot.shown?.answered()
+            answer(.cancelled)
+        }
+        let size = EmojiPickerController.size
+        let rect = anchor == nil ? NSRect(x: content.bounds.midX - size.width / 2, y: content.bounds.midY, width: 0, height: 0) : nil
+        picker.show(from: anchor ?? content, placement: .reaction(rect: rect))
+        guard picker.isShown else {
             answer(.cancelled)
             return .gone
         }
         let shown = ShownPrompt { [weak picker] in
-            picker?.close(choosing: nil)
+            picker?.close()
         }
         slot.shown = shown
         return shown
@@ -607,6 +623,20 @@ package final class SheetPrompts: WindowPrompting {
     /// cancels it.
     @discardableResult
     package func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
+        confirmMessage(preview, words: .delete, on: window, answer: answer)
+    }
+
+    /// Slack's "Remove pinned item" modal over the window, drawn as the delete modal with a green confirming button;
+    /// dismissing the prompt cancels it.
+    @discardableResult
+    package func confirmUnpin(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
+        confirmMessage(preview, words: .unpin, on: window, answer: answer)
+    }
+
+    /// The delete modal asking `words` about `preview` over `window`.
+    private func confirmMessage(
+        _ preview: MessagePreview, words: MessageConfirmationWords, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void
+    ) -> ShownPrompt {
         guard let window else {
             answer(.cancelled)
             return .gone
@@ -614,7 +644,7 @@ package final class SheetPrompts: WindowPrompting {
         windows.bringForward(toAskOn: window)
         let slot = PromptSlot()
         guard
-            let modal = DeleteMessageModal.show(preview, in: window, answer: { confirmed in
+            let modal = DeleteMessageModal.show(preview, words: words, in: window, answer: { confirmed in
                 slot.shown?.answered()
                 answer(confirmed ? .confirmed : .cancelled)
             })
@@ -740,11 +770,16 @@ extension SheetPrompts {
             answer(.cancelled)
             return .gone
         }
-        let words = FormTextBox(text: text, placeholder: L10n.composerLinkText())
+        // Selected text shows as Slack's muted, unboxed line above Link; with none, Text is a field to type the words in.
+        let words = text.isEmpty ? FormTextBox(text: text, placeholder: L10n.composerLinkText()) : nil
         let address = FormTextBox(placeholder: "")
-        let sheet = PromptSheet(
-            question: PromptQuestion(title: L10n.composerLinkTitle(), detail: "", confirm: L10n.composerLinkSave(), cancel: AppCopy.cancel, reach: .onlyHere),
-            fields: [(L10n.composerLinkText(), words), (L10n.composerLinkAddress(), address)], focused: text.isEmpty ? 0 : 1)
+        let question = PromptQuestion(title: L10n.composerLinkTitle(), detail: "", confirm: L10n.composerLinkSave(), cancel: AppCopy.cancel, reach: .onlyHere)
+        let sheet =
+            if let words {
+                PromptSheet(question: question, fields: [(L10n.composerLinkText(), words), (L10n.composerLinkAddress(), address)], focused: 0)
+            } else {
+                PromptSheet(question: question, preview: (L10n.composerLinkText(), text), fields: [(L10n.composerLinkAddress(), address)])
+            }
         _ = sheet.view
         let validate = { (text: String) in (try? LinkURL(text)) == nil ? L10n.composerLinkInvalid() : nil }
         var rejectedAddress = false
@@ -764,7 +799,7 @@ extension SheetPrompts {
                 sheet?.updateFieldError(validate(text))
             }
         }
-        for box in [words, address] {
+        for box in [words, address].compactMap(\.self) {
             box.onReturn = { [weak sheet] in
                 sheet?.confirmButton?.performClick(nil)
             }
@@ -774,7 +809,7 @@ extension SheetPrompts {
                 answer(.cancelled)
                 return
             }
-            answer(.link(url, text: words.field.stringValue))
+            answer(.link(url, text: words?.field.stringValue ?? text))
         }
     }
 }

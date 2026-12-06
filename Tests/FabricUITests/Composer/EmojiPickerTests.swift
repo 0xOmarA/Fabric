@@ -1,4 +1,5 @@
 import AppKit
+import FabricStrings
 import FabricUI
 import Testing
 import FabricTestScratchTesting
@@ -114,6 +115,31 @@ struct EmojiPickerTests {
         #expect(opened == [true, true])
         #expect(pickers.allSatisfy { !$0.isShown })
         #expect(fixture.controller.emojiPicker == nil && editor.composer.emojiPicker == nil)
+    }
+
+    /// The picker is Slack's: a search tab then a tab per section in Slack's order, each section's heading over its
+    /// cells; a tab scrolls the grid to its section and takes the underline; hovering an emoji previews it in the footer
+    /// with its name and `:name:`.
+    @Test func pickerHasSlacksSectionsGridAndFooter() throws {
+        // Arrange
+        let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()))
+        let view = picker.pickerView
+        view.layoutSubtreeIfNeeded()
+        let grid = view.grid
+
+        // Act
+        view.scrollTo(.flags)
+        view.layoutSubtreeIfNeeded()
+        let flagged = view.activeSection
+        let first = try #require(grid.layout.items.first)
+        grid.hover(at: CGPoint(x: first.frame.midX, y: first.frame.midY))
+
+        // Assert
+        #expect(grid.layout.headings.compactMap(\.section) == EmojiSection.allCases)
+        #expect(view.tabs.map { $0.toolTip ?? "" } == [L10n.emojiPickerSearch()] + EmojiSection.allCases.map(\.title))
+        #expect(flagged == .flags && view.tabUnderline.frame.minX == view.tabs[EmojiSection.flags.rawValue + 1].frame.minX)
+        #expect(view.previewGlyph.stringValue == first.entry.emoji)
+        #expect(view.previewName.stringValue == "grinning" && view.previewShortcode.stringValue == ":grinning:")
     }
 
     /// Typing filters the grid to one "Search Results" section with its first emoji chosen; Return inserts it; a text

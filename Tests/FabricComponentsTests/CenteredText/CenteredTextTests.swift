@@ -390,17 +390,6 @@ struct FieldSpecimen: CustomTestStringConvertible, Sendable {
                 }
                 return ToolbarSearchField(style: style, height: 28, identifier: nil)
             },
-            FieldSpecimen(name: "reaction-search", size: ReactionPickerChromeLayout.size, box: { _ in ReactionPickerChromeLayout(bounds: CGRect(origin: .zero, size: ReactionPickerChromeLayout.size)).searchBox }) { ink in
-                let search = ReactionSearchField(string: "")
-                search.style(placeholder: CenteredTextProbe.sample, font: CenteredTextProbe.lato(15), ink: ink, placeholderInk: ink)
-                return search
-            } host: { field in
-                let layout = ReactionPickerChromeLayout(bounds: CGRect(origin: .zero, size: ReactionPickerChromeLayout.size))
-                let root = FlippedProbeView(frame: CGRect(origin: .zero, size: ReactionPickerChromeLayout.size))
-                root.addSubview(field)
-                (field as? ReactionSearchField)?.place(in: layout.search, box: layout.searchBox)
-                return root
-            },
             FieldSpecimen(name: "sheet-field", size: sheetFieldSize, box: { root in root.subviews.first?.frame ?? root.bounds }) { ink in
                 let surface = AppKitFormSurface(radius: 6) { _ in (nil, nil, nil) }
                 let field = SetupProbeTextField(string: "")

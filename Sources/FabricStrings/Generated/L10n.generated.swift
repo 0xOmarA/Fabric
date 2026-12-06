@@ -4719,45 +4719,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message menu's item that lists everyone who reacted to the message, with every reaction, in Slack's sentence case (DESIGN.md C65, C66).
     case messageMenuViewReactions
 
-    /// The emoji picker's VoiceOver label (DESIGN.md C50).
-    case reactionPickerLabel
-
-    /// The emoji picker's search field placeholder, Slack's words (DESIGN.md C50, `message-actions/056`).
-    case reactionPickerSearch
-
-    /// The emoji picker's section of the emoji a search found (DESIGN.md C50).
-    case reactionPickerResults
-
-    /// The reaction picker's heading over its grid when a search finds no emoji, Slack's words.
-    case reactionPickerNoResults
-
-    /// The emoji picker's first section: the account's recent reactions, Slack's words (DESIGN.md C50).
-    case reactionPickerFrequentlyUsed
-
-    /// The emoji picker's section of faces and people, Slack's words (DESIGN.md C50).
-    case reactionPickerSmileys
-
-    /// The emoji picker's section of animals and plants, Slack's words (DESIGN.md C50).
-    case reactionPickerNature
-
-    /// The emoji picker's section of food and drink, Slack's words (DESIGN.md C50).
-    case reactionPickerFood
-
-    /// The emoji picker's section of sports and events, Slack's words (DESIGN.md C50).
-    case reactionPickerActivity
-
-    /// The emoji picker's section of vehicles and places, Slack's words (DESIGN.md C50).
-    case reactionPickerTravel
-
-    /// The emoji picker's section of objects, Slack's words (DESIGN.md C50).
-    case reactionPickerObjects
-
-    /// The emoji picker's section of symbols, Slack's words (DESIGN.md C50).
-    case reactionPickerSymbols
-
-    /// The emoji picker's section of flags, Slack's words (DESIGN.md C50).
-    case reactionPickerFlags
-
     /// The delete confirmation's title, Slack's words (DESIGN.md C68, `message-actions/036`).
     case deleteModalTitle
 
@@ -4772,6 +4733,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The delete confirmation's close button's VoiceOver label (DESIGN.md C68).
     case deleteModalClose
+
+    /// Unpin from Room's confirmation heading, as Slack's.
+    case unpinModalTitle
+
+    /// Unpin from Room's confirmation question, above the pinned message.
+    case unpinModalSentence
+
+    /// Unpin from Room's confirming button.
+    case unpinModalConfirm
 
     /// The message menu's item that sends a copy of the message to a conversation the user chooses (DESIGN.md 3.8.5, C65).
     case actionsMenuForward
@@ -13382,7 +13352,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .emojiPickerNoMatch:
             return L10nTemplate(segments: [
-                .literal("No emoji match your search"),
+                .literal("No Results"),
             ])
         case .emojiPickerSkinTone:
             return L10nTemplate(segments: [
@@ -15974,58 +15944,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("View reactions"),
             ])
-        case .reactionPickerLabel:
-            return L10nTemplate(segments: [
-                .literal("Emoji picker"),
-            ])
-        case .reactionPickerSearch:
-            return L10nTemplate(segments: [
-                .literal("Search all emoji"),
-            ])
-        case .reactionPickerResults:
-            return L10nTemplate(segments: [
-                .literal("Search results"),
-            ])
-        case .reactionPickerNoResults:
-            return L10nTemplate(segments: [
-                .literal("No Results"),
-            ])
-        case .reactionPickerFrequentlyUsed:
-            return L10nTemplate(segments: [
-                .literal("Frequently used"),
-            ])
-        case .reactionPickerSmileys:
-            return L10nTemplate(segments: [
-                .literal("Smileys & people"),
-            ])
-        case .reactionPickerNature:
-            return L10nTemplate(segments: [
-                .literal("Nature"),
-            ])
-        case .reactionPickerFood:
-            return L10nTemplate(segments: [
-                .literal("Food & drink"),
-            ])
-        case .reactionPickerActivity:
-            return L10nTemplate(segments: [
-                .literal("Activity"),
-            ])
-        case .reactionPickerTravel:
-            return L10nTemplate(segments: [
-                .literal("Travel & places"),
-            ])
-        case .reactionPickerObjects:
-            return L10nTemplate(segments: [
-                .literal("Objects"),
-            ])
-        case .reactionPickerSymbols:
-            return L10nTemplate(segments: [
-                .literal("Symbols"),
-            ])
-        case .reactionPickerFlags:
-            return L10nTemplate(segments: [
-                .literal("Flags"),
-            ])
         case .deleteModalTitle:
             return L10nTemplate(segments: [
                 .literal("Delete message"),
@@ -16045,6 +15963,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .deleteModalClose:
             return L10nTemplate(segments: [
                 .literal("Close"),
+            ])
+        case .unpinModalTitle:
+            return L10nTemplate(segments: [
+                .literal("Remove pinned item"),
+            ])
+        case .unpinModalSentence:
+            return L10nTemplate(segments: [
+                .literal("Are you sure you want to remove this pinned item?"),
+            ])
+        case .unpinModalConfirm:
+            return L10nTemplate(segments: [
+                .literal("Remove Pinned Item"),
             ])
         case .actionsMenuForward:
             return L10nTemplate(segments: [
@@ -35799,110 +35729,6 @@ package enum L10n {
         resolver.render(.messageMenuViewReactions, arguments: [])
     }
 
-    /// The emoji picker's VoiceOver label (DESIGN.md C50).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func reactionPickerLabel(resolver: L10nResolver = .main) -> String {
-        resolver.render(.reactionPickerLabel, arguments: [])
-    }
-
-    /// The emoji picker's search field placeholder, Slack's words (DESIGN.md C50, `message-actions/056`).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func reactionPickerSearch(resolver: L10nResolver = .main) -> String {
-        resolver.render(.reactionPickerSearch, arguments: [])
-    }
-
-    /// The emoji picker's section of the emoji a search found (DESIGN.md C50).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func reactionPickerResults(resolver: L10nResolver = .main) -> String {
-        resolver.render(.reactionPickerResults, arguments: [])
-    }
-
-    /// The reaction picker's heading over its grid when a search finds no emoji, Slack's words.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func reactionPickerNoResults(resolver: L10nResolver = .main) -> String {
-        resolver.render(.reactionPickerNoResults, arguments: [])
-    }
-
-    /// The emoji picker's first section: the account's recent reactions, Slack's words (DESIGN.md C50).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func reactionPickerFrequentlyUsed(resolver: L10nResolver = .main) -> String {
-        resolver.render(.reactionPickerFrequentlyUsed, arguments: [])
-    }
-
-    /// The emoji picker's section of faces and people, Slack's words (DESIGN.md C50).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func reactionPickerSmileys(resolver: L10nResolver = .main) -> String {
-        resolver.render(.reactionPickerSmileys, arguments: [])
-    }
-
-    /// The emoji picker's section of animals and plants, Slack's words (DESIGN.md C50).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func reactionPickerNature(resolver: L10nResolver = .main) -> String {
-        resolver.render(.reactionPickerNature, arguments: [])
-    }
-
-    /// The emoji picker's section of food and drink, Slack's words (DESIGN.md C50).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func reactionPickerFood(resolver: L10nResolver = .main) -> String {
-        resolver.render(.reactionPickerFood, arguments: [])
-    }
-
-    /// The emoji picker's section of sports and events, Slack's words (DESIGN.md C50).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func reactionPickerActivity(resolver: L10nResolver = .main) -> String {
-        resolver.render(.reactionPickerActivity, arguments: [])
-    }
-
-    /// The emoji picker's section of vehicles and places, Slack's words (DESIGN.md C50).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func reactionPickerTravel(resolver: L10nResolver = .main) -> String {
-        resolver.render(.reactionPickerTravel, arguments: [])
-    }
-
-    /// The emoji picker's section of objects, Slack's words (DESIGN.md C50).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func reactionPickerObjects(resolver: L10nResolver = .main) -> String {
-        resolver.render(.reactionPickerObjects, arguments: [])
-    }
-
-    /// The emoji picker's section of symbols, Slack's words (DESIGN.md C50).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func reactionPickerSymbols(resolver: L10nResolver = .main) -> String {
-        resolver.render(.reactionPickerSymbols, arguments: [])
-    }
-
-    /// The emoji picker's section of flags, Slack's words (DESIGN.md C50).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func reactionPickerFlags(resolver: L10nResolver = .main) -> String {
-        resolver.render(.reactionPickerFlags, arguments: [])
-    }
-
     /// The delete confirmation's title, Slack's words (DESIGN.md C68, `message-actions/036`).
     ///
     /// - Parameters:
@@ -35941,6 +35767,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func deleteModalClose(resolver: L10nResolver = .main) -> String {
         resolver.render(.deleteModalClose, arguments: [])
+    }
+
+    /// Unpin from Room's confirmation heading, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unpinModalTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unpinModalTitle, arguments: [])
+    }
+
+    /// Unpin from Room's confirmation question, above the pinned message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unpinModalSentence(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unpinModalSentence, arguments: [])
+    }
+
+    /// Unpin from Room's confirming button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func unpinModalConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.unpinModalConfirm, arguments: [])
     }
 
     /// The message menu's item that sends a copy of the message to a conversation the user chooses (DESIGN.md 3.8.5, C65).

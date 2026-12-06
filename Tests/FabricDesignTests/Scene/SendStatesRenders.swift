@@ -171,19 +171,22 @@ struct SendStatesRenders {
             }
             try await scene.settle("the reactions the app offered") { scene.prompts.reactionChoices.count > asked }
             let offered = try #require(scene.prompts.reactionChoices.last)
+            let shownPicker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .onScreen, frequentlyUsed: offered)
             await scene.operate("scene.openEmojiPicker") {
                 if let add = window.timeline.hoverBar.cellButtons.first(where: { $0.accessibilityLabel() == L10n.actionsAddReaction() }) {
-                    EmojiPicker.show(from: add, frequentlyUsed: offered) { _ in }
+                    shownPicker.show(from: add, placement: .reaction(rect: nil))
                 }
             }
-            let picker = try #require(EmojiPicker.showing(in: scene.window))
-            let frequentlyUsed = picker.view.shownSections.first.map { section in section.emoji.map(\.key) } ?? []
+            let picker = try #require(EmojiPickerController.showing(in: scene.window))
+            let layout = picker.pickerView.grid.layout
+            let recentEnd = layout.headings.dropFirst().first?.frame.minY ?? .infinity
+            let frequentlyUsed = layout.items.filter { $0.frame.minY < recentEnd }.map(\.entry.emoji)
             for appearance in RenderSet.a.appearances {
                 try await ShellRenders.appear(appearance, in: scene)
                 outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "emoji-picker", appearance: appearance)), into: folder))
             }
             await scene.operate("scene.closeEmojiPicker") {
-                picker.close(choosing: nil)
+                picker.close()
                 ActionsRenders.row(of: sent, in: window.timeline)?.setHovering(false)
             }
             let shownWindow = try #require(scene.window)

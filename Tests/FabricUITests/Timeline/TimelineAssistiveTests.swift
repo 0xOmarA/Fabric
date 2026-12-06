@@ -340,21 +340,27 @@ struct TimelineAssistiveTests {
         var shownAfter: [Bool] = []
 
         // Act
-        let first = try #require(EmojiPicker.show(from: row, frequentlyUsed: []) { chosen.append($0) })
-        let field = try #require(AccessibilityElement(first.view.searchField))
-        first.view.searchField.setAccessibilityValue("thumbs")
-        let set = first.view.searchField.stringValue
-        let found = first.view.sections(for: "thumbs").first?.emoji.first?.key
+        func show() -> EmojiPickerController {
+            let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .onScreen)
+            picker.onChoose = { chosen.append($0) }
+            picker.show(from: row, placement: .reaction(rect: nil))
+            return picker
+        }
+        let first = show()
+        let field = try #require(AccessibilityElement(first.pickerView.search))
+        first.pickerView.search.setAccessibilityValue("thumbs")
+        let set = first.pickerView.search.stringValue
+        let found = first.pickerView.grid.chosenEntry?.emoji
         let confirmed = field.perform("AXConfirm")
         await Task { @MainActor in }.value
         shownAfter.append(first.isShown)
-        let second = try #require(EmojiPicker.show(from: row, frequentlyUsed: []) { chosen.append($0) })
-        second.view.searchField.setAccessibilityValue("thumbs")
-        (second.view.searchField as AnyObject).clientPerform?("AXConfirm")
+        let second = show()
+        second.pickerView.search.setAccessibilityValue("thumbs")
+        (second.pickerView.search as AnyObject).clientPerform?("AXConfirm")
         await Task { @MainActor in }.value
         shownAfter.append(second.isShown)
-        let third = try #require(EmojiPicker.show(from: row, frequentlyUsed: []) { chosen.append($0) })
-        let picker = try #require(AccessibilityElement(third.view))
+        let third = show()
+        let picker = try #require(AccessibilityElement(third.pickerView))
         let thumbs = Self.descendants(of: picker).first { $0.role == "AXButton" && $0.label == "thumbs up sign" }
         let pressed = thumbs?.perform("AXPress") ?? false
         await Task { @MainActor in }.value

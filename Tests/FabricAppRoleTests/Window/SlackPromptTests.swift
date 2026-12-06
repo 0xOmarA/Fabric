@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricStrings
 import FabricUI
 import Testing
 
@@ -25,19 +26,23 @@ struct SlackPromptTests {
 
         // Act
         let shown = prompts.chooseReaction(from: ["🎉"], anchor: button, on: window) { answers.append($0) }
-        let picker = try #require(EmojiPicker.showing(in: window))
-        let frame = picker.view.frame
-        let frequent = picker.view.shownSections.first.map { ($0.title, $0.emoji.map(\.key)) }
-        picker.view.search("thumbs")
-        let found = picker.view.shownSections.first.map { ($0.title, $0.emoji.map(\.key)) }
-        picker.view.choose("👍")
+        let picker = try #require(EmojiPickerController.showing(in: window))
+        let frame = picker.pickerView.frame
+        let listed = { (layout: EmojiGridLayout) in
+            (layout.headings.first?.title, layout.items.filter { $0.frame.minY < (layout.headings.dropFirst().first?.frame.minY ?? .infinity) }.map(\.entry.emoji))
+        }
+        let frequent = listed(picker.pickerView.grid.layout)
+        picker.pickerView.filter("thumbs")
+        let found = listed(picker.pickerView.grid.layout)
+        let thumbs = try #require(picker.pickerView.grid.layout.items.first { $0.entry.emoji == "👍" }?.entry)
+        picker.choose(thumbs)
 
         // Assert
         #expect(frame.minX == button.frame.minX)
         #expect(frame.maxY == button.frame.minY - 4)
-        #expect(frame.size == NSSize(width: 344, height: 420))
-        #expect(frequent?.0 == "Frequently used" && frequent?.1 == ["🎉"])
-        #expect(found?.0 == "Search results" && found?.1.contains("👍") == true && found?.1.contains("👎") == true)
+        #expect(frame.size == EmojiPickerController.size)
+        #expect(frequent.0 == L10n.emojiPickerFrequentlyUsed() && frequent.1.first == "🎉")
+        #expect(found.0 == L10n.emojiPickerResults() && found.1.contains("👍") && found.1.contains("👎"))
         #expect(answers == [.chosen("👍")])
         #expect(!picker.isShown && !shown.isShown)
         window.close()
@@ -52,13 +57,13 @@ struct SlackPromptTests {
         let prompts = SheetPrompts(sheets: QueuedSheets(), windows: .unrequested)
         var answers: [ReactionChoice] = []
         let shown = prompts.chooseReaction(from: [], anchor: button, on: window) { answers.append($0) }
-        let picker = try #require(EmojiPicker.showing(in: window))
+        let picker = try #require(EmojiPickerController.showing(in: window))
 
         // Act
         shown.dismiss()
 
         // Assert
-        #expect(!picker.isShown && EmojiPicker.showing(in: window) == nil)
+        #expect(!picker.isShown && EmojiPickerController.showing(in: window) == nil)
         #expect(answers == [.cancelled])
         window.close()
     }
@@ -95,10 +100,10 @@ struct SlackPromptTests {
         window.close()
     }
 
-    /// The modal holds the keyboard while it shows and gives it back when it closes, as the sheet it replaced did: the card
-    /// has it first, with no button ringed (C-407); Tab and Shift-Tab move it round ✕, Cancel and Delete, never to the
-    /// composer behind; a typed letter is the modal's; Return with no button chosen presses Cancel, never Delete. After
-    /// Cancel, and after Delete, the composer has the keyboard again.
+    /// The modal holds the keyboard while it shows and gives it back when it closes, as the sheet it replaced did: Delete
+    /// has it first, as in Slack; Tab and Shift-Tab move it round ✕, Cancel and Delete, never to the composer behind; a
+    /// typed letter is the modal's; Return presses the button with the keyboard, so Return at open deletes. After Cancel,
+    /// and after Delete, the composer has the keyboard again.
     @Test func deleteModalHoldsTheKeyboardAndGivesItBack() throws {
         // Arrange
         let (window, content) = Self.window()
@@ -121,20 +126,47 @@ struct SlackPromptTests {
         _ = card.key(try Self.key(48, "\t", in: window))
         _ = card.key(try Self.key(48, "\t", in: window))
         let onCancel = window.firstResponder
-        window.makeFirstResponder(card)
         _ = card.key(try Self.key(36, "\r", in: window))
         let afterCancel = window.firstResponder
         prompts.confirmDelete(preview, on: window) { answers.append($0) }
-        try #require(DeleteMessageModal.showing(in: window)).card.deleteButton.performClick(nil)
+        let second = try #require(DeleteMessageModal.showing(in: window)).card
+        _ = second.key(try Self.key(36, "\r", in: window))
         let afterDelete = window.firstResponder
 
         // Assert
-        #expect(first === card)
+        #expect(first === card.deleteButton)
         #expect(typed && composer.string.isEmpty)
         #expect(afterTab === card.closeButton && afterBackTab === card.deleteButton && onCancel === card.cancelButton)
         #expect(answers == [.cancelled, .confirmed])
         #expect(afterCancel === composer, "\(String(describing: afterCancel))")
         #expect(afterDelete === composer, "\(String(describing: afterDelete))")
+        window.close()
+    }
+
+    /// Unpin asks with Slack's "Remove pinned item" modal: its words, a green Remove Pinned Item with the keyboard at
+    /// open, so Return confirms; Escape cancels.
+    @Test func unpinAsksWithSlacksRemovePinnedItemModal() throws {
+        // Arrange
+        let (window, _) = Self.window()
+        let prompts = SheetPrompts(sheets: QueuedSheets(), windows: .unrequested)
+        let preview = MessagePreview(sender: "Noor Haddad", senderID: "@noor:example.org", time: "9:23 AM", text: "Padding.")
+        var answers: [PromptAnswer] = []
+
+        // Act
+        prompts.confirmUnpin(preview, on: window) { answers.append($0) }
+        let card = try #require(DeleteMessageModal.showing(in: window)).card
+        let first = window.firstResponder
+        _ = card.key(try Self.key(53, "\u{1b}", in: window))
+        prompts.confirmUnpin(preview, on: window) { answers.append($0) }
+        let second = try #require(DeleteMessageModal.showing(in: window)).card
+        _ = second.key(try Self.key(36, "\r", in: window))
+
+        // Assert
+        #expect(card.words == .unpin)
+        #expect(card.accessibilityLabel() == L10n.unpinModalTitle())
+        #expect(card.deleteButton.title == L10n.unpinModalConfirm() && card.deleteButton.style == .primary)
+        #expect(first === card.deleteButton)
+        #expect(answers == [.cancelled, .confirmed])
         window.close()
     }
 

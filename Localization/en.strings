@@ -3172,7 +3172,7 @@
 "emojiPickerFrequentlyUsed" = "Frequently Used";
 
 /* Shown in the emoji picker's grid when no emoji matches the search. */
-"emojiPickerNoMatch" = "No emoji match your search";
+"emojiPickerNoMatch" = "No Results";
 
 /* Title of the emoji picker's button that chooses the default skin tone. */
 "emojiPickerSkinTone" = "Skin Tone";
@@ -5065,45 +5065,6 @@
 /* The message menu's item that lists everyone who reacted to the message, with every reaction, in Slack's sentence case (DESIGN.md C65, C66). */
 "messageMenuViewReactions" = "View reactions";
 
-/* The emoji picker's VoiceOver label (DESIGN.md C50). */
-"reactionPickerLabel" = "Emoji picker";
-
-/* The emoji picker's search field placeholder, Slack's words (DESIGN.md C50, `message-actions/056`). */
-"reactionPickerSearch" = "Search all emoji";
-
-/* The emoji picker's section of the emoji a search found (DESIGN.md C50). */
-"reactionPickerResults" = "Search results";
-
-/* The reaction picker's heading over its grid when a search finds no emoji, Slack's words. */
-"reactionPickerNoResults" = "No Results";
-
-/* The emoji picker's first section: the account's recent reactions, Slack's words (DESIGN.md C50). */
-"reactionPickerFrequentlyUsed" = "Frequently used";
-
-/* The emoji picker's section of faces and people, Slack's words (DESIGN.md C50). */
-"reactionPickerSmileys" = "Smileys & people";
-
-/* The emoji picker's section of animals and plants, Slack's words (DESIGN.md C50). */
-"reactionPickerNature" = "Nature";
-
-/* The emoji picker's section of food and drink, Slack's words (DESIGN.md C50). */
-"reactionPickerFood" = "Food & drink";
-
-/* The emoji picker's section of sports and events, Slack's words (DESIGN.md C50). */
-"reactionPickerActivity" = "Activity";
-
-/* The emoji picker's section of vehicles and places, Slack's words (DESIGN.md C50). */
-"reactionPickerTravel" = "Travel & places";
-
-/* The emoji picker's section of objects, Slack's words (DESIGN.md C50). */
-"reactionPickerObjects" = "Objects";
-
-/* The emoji picker's section of symbols, Slack's words (DESIGN.md C50). */
-"reactionPickerSymbols" = "Symbols";
-
-/* The emoji picker's section of flags, Slack's words (DESIGN.md C50). */
-"reactionPickerFlags" = "Flags";
-
 /* The delete confirmation's title, Slack's words (DESIGN.md C68, `message-actions/036`). */
 "deleteModalTitle" = "Delete message";
 
@@ -5118,6 +5079,15 @@
 
 /* The delete confirmation's close button's VoiceOver label (DESIGN.md C68). */
 "deleteModalClose" = "Close";
+
+/* Unpin from Room's confirmation heading, as Slack's. */
+"unpinModalTitle" = "Remove pinned item";
+
+/* Unpin from Room's confirmation question, above the pinned message. */
+"unpinModalSentence" = "Are you sure you want to remove this pinned item?";
+
+/* Unpin from Room's confirming button. */
+"unpinModalConfirm" = "Remove Pinned Item";
 
 /* The message menu's item that sends a copy of the message to a conversation the user chooses (DESIGN.md 3.8.5, C65). */
 "actionsMenuForward" = "Forward…";

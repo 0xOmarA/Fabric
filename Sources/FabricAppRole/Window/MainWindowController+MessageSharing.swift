@@ -168,8 +168,31 @@ extension MainWindowController {
     }
 
     /// Pin to Conversation or Unpin from Conversation on `event` of `timeline`; a refusal by the room's power levels, or a
-    /// store that cannot record the edit, is said.
+    /// store that cannot record the edit, is said. Unpin asks first with Slack's "Remove pinned item" modal.
     func editPins(_ event: EventId, _ choice: PinChoice, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        if case .unpin = choice {
+            let preview = pinsTab?.messagePreview(of: event) ?? deletePreview(of: event)
+            ask(about: timeline.room, of: timeline.account) { reply in
+                let prompt = session.ui.confirmUnpin(preview, on: window, answer: reply)
+                if prompt != nil {
+                    DeleteMessageModal.showing(in: window)?.card.showSender(in: timeline.room, from: session.avatars)
+                }
+                return prompt
+            } answer: { [weak self] answer in
+                if case .confirmed = answer {
+                    self?.writePins(event, .unpin, in: timeline)
+                }
+            }
+            return
+        }
+        writePins(event, choice, in: timeline)
+    }
+
+    /// Records the pin edit and says a refusal.
+    private func writePins(_ event: EventId, _ choice: PinChoice, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
         }

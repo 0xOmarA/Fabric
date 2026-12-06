@@ -4,7 +4,8 @@ internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
 
-/// Slack's emoji picker, opened by the message box's and the edit's Emoji as a card drawn in the window: a strip of tabs
+/// Slack's emoji picker, opened by the message box's and the edit's Emoji, and for a reaction by the control it came from
+/// (`Placement.reaction`), as a card drawn in the window, one at a time in each window: a strip of tabs
 /// (search, then each section), a search field with the focus, Frequently Used (the account's recent emoji) and every
 /// emoji under its section headings, and a footer previewing the hovered or keyboard-chosen emoji with its `:name:` beside
 /// Skin Tone. Typing filters the grid to the emoji whose short names (or Unicode names) hold the text; ↓ and ↑ move the
@@ -19,8 +20,18 @@ internal import FabricStrings
 /// picker.show(from: emojiButton)
 /// ```
 package final class EmojiPickerController: NSViewController, NSTextFieldDelegate {
+    /// Where the card goes.
+    package enum Placement {
+        /// Above the message box's Emoji, as Slack places it by its Emoji button.
+        case composer
+        /// By the reaction control it came from, or `rect` in its coordinates, below the window's toolbar.
+        case reaction(rect: NSRect?)
+    }
+
     /// The picker's size, Slack's.
     package static let size = ComposerEmojiFrames.size
+    /// The picker showing on screen in each window.
+    private static var shown: [ObjectIdentifier: EmojiPickerController] = [:]
 
     /// Where the skin tone is kept.
     package let preferences: ComposerFormattingPreference
@@ -30,6 +41,10 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
     package var onChoose: @MainActor (String) -> Void = { _ in }
     /// Called once the picker closed.
     package var onClose: @MainActor () -> Void = {}
+    /// Called after `onClose` when the picker closed with nothing chosen.
+    package var onCancel: @MainActor () -> Void = {}
+    /// Whether the close under way is a choice's.
+    private var choosing = false
     /// The click monitor that closes the card on a click outside it, while it shows on screen.
     private var outsideClicks: Any?
     /// What had the keyboard before the card took it, which gets it back when the card closes.
@@ -46,6 +61,10 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
         pickerView = ComposerEmojiPickerView(tone: preferences.skinTone, frequentlyUsed: EmojiGridLayout.entries(of: frequentlyUsed))
         super.init(nibName: nil, bundle: nil)
         pickerView.search.delegate = self
+        pickerView.search.target = self
+        pickerView.search.action = #selector(searchConfirmed(_:))
+        // Only Return or AXConfirm chooses; the field ending its editing as the picker closes does not.
+        pickerView.search.cell?.sendsActionOnEndEditing = false
         pickerView.onChoose = { [weak self] entry in
             self?.choose(entry)
         }
@@ -64,8 +83,14 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
         view = pickerView
     }
 
-    /// Shows the picker by `anchor`, as Slack places its picker by the Emoji button, with the focus in its search field.
-    package func show(from anchor: NSView) {
+    /// The picker showing on screen in `window`, if one shows.
+    package static func showing(in window: NSWindow?) -> EmojiPickerController? {
+        window.flatMap { shown[ObjectIdentifier($0)] }
+    }
+
+    /// Shows the picker by `anchor` as `placement` places it, with the focus in its search field; another picker showing
+    /// in the window closes first.
+    package func show(from anchor: NSView, placement: Placement = .composer) {
         loadViewIfNeeded()
         isShown = true
         pickerView.shortcutAction = { [weak self] command in self?.action(for: command) }
@@ -76,10 +101,22 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
                 onClose()
                 return
             }
-            let area = content.convert(content.bounds, to: nil)
-            let frame = ComposerEmojiFrames.placement(anchor: anchor.convert(anchor.bounds, to: nil), in: area)
-            pickerView.frame = content.convert(frame, from: nil)
+            if let other = Self.showing(in: window), other !== self {
+                other.close()
+            }
+            switch placement {
+            case .composer:
+                let area = content.convert(content.bounds, to: nil)
+                let frame = ComposerEmojiFrames.placement(anchor: anchor.convert(anchor.bounds, to: nil), in: area)
+                pickerView.frame = content.convert(frame, from: nil)
+            case .reaction(let rect):
+                let toolbarHeight = window is ShellWindow ? FabricMetric[.toolbarBand] : 0
+                pickerView.frame = ReactionPickerPlacement.frame(
+                    of: Self.size, from: content.convert(rect ?? anchor.bounds, from: anchor), in: content.bounds, toolbarHeight: toolbarHeight,
+                    flipped: content.isFlipped)
+            }
             content.addSubview(pickerView, positioned: .above, relativeTo: nil)
+            Self.shown[ObjectIdentifier(window)] = self
             previousResponder = window.firstResponder
             window.makeFirstResponder(pickerView.search)
             (pickerView.search.currentEditor() as? NSTextView)?.insertionPointColor = FabricColor.color(.pickerSearchText)
@@ -130,8 +167,13 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
 
     /// Chooses `entry`: closes, then hands it on in the skin tone kept.
     package func choose(_ entry: EmojiEntry) {
+        guard isShown else {
+            return
+        }
         let emoji = entry.drawn(in: preferences.skinTone)
+        choosing = true
         close()
+        choosing = false
         onChoose(emoji)
     }
 
@@ -144,6 +186,9 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
         switch presentation {
         case .onScreen:
             let window = FormKit.window(of: pickerView)
+            if let window, Self.shown[ObjectIdentifier(window)] === self {
+                Self.shown[ObjectIdentifier(window)] = nil
+            }
             pickerView.removeFromSuperview()
             if let outsideClicks {
                 NSEvent.removeMonitor(outsideClicks)
@@ -156,6 +201,16 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
             }
         }
         onClose()
+        if !choosing {
+            onCancel()
+        }
+    }
+
+    /// An Accessibility confirm in the search field does what Return does: chooses the emoji chosen.
+    @objc private func searchConfirmed(_ sender: Any?) {
+        if let entry = pickerView.grid.chosenEntry {
+            choose(entry)
+        }
     }
 
     /// Each keystroke in the search field filters the grid.
@@ -215,7 +270,9 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
     /// Whether the search field has the focus.
     private var searchHasFocus = false
     /// The grid's scroll view.
-    private let scroll = NSScrollView()
+    package let scroll = NSScrollView()
+    /// Where the pointer is in the window; nil reads the window's.
+    package var pointerSource: (() -> CGPoint)?
     /// The grid's scrolling, which moves the tab underline and the pinned heading to the section at its top.
     private var scrollObservation: NotificationObservation?
     /// The grid.
@@ -249,9 +306,8 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         text: L10n.emojiPickerChooseSkinTone())
     /// The chooser's six hands, the default first.
     package private(set) var toneButtons: [NSButton] = []
-    /// Shown in the grid's place when no emoji matches the search.
-    package let noMatch = ComposerPickerText.label(
-        font: FabricFont.font(.pickerFooterShortcode), ink: FabricColor.color(.metaText), centered: true, text: L10n.emojiPickerNoMatch())
+    /// Shown in the grid's place when no emoji matches the search, as Slack's heading over the empty results.
+    package let noMatch = ComposerPickerText.label(font: FabricFont.font(.pickerSection), ink: FabricColor.color(.bodyText), text: L10n.emojiPickerNoMatch())
     /// Sends an assigned key through the picker's controller.
     var shortcutAction: (ShortcutCommand) -> (() -> Void)? = { _ in nil }
     /// The emoji Frequently Used offers.
@@ -339,6 +395,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
             center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
         ) { [weak self] in
             self?.refreshActiveSection()
+            self?.hoverUnderPointer()
         }
         addSubview(scroll)
         stickyHeading.addSubview(stickyTitle)
@@ -411,7 +468,10 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         grid.frame = CGRect(x: 0, y: 0, width: scroll.contentSize.width, height: max(grid.layout.height, scroll.contentSize.height))
         stickyHeading.frame = frames.stickyHeading
         stickyTitle.frame = frames.stickyTitle
-        noMatch.frame = frames.empty
+        let headingInk = noMatch.intrinsicContentSize.height
+        noMatch.frame = CGRect(
+            x: frames.grid.minX + EmojiGridLayout.inset + ComposerEmojiGridView.headingText.x - 2, y: frames.grid.minY + EmojiGridLayout.top + ComposerEmojiGridView.headingText.y,
+            width: frames.grid.width - 2 * EmojiGridLayout.inset, height: headingInk)
         footer.frame = frames.footer
         previewGlyph.frame = frames.glyph
         previewName.frame = frames.name
@@ -461,7 +521,8 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         if wanted.isEmpty {
             grid.show(EmojiGridLayout.sections(frequentlyUsed: frequentlyUsed))
         } else {
-            grid.show([EmojiGridSection(title: L10n.emojiPickerResults(), section: nil, entries: EmojiTable.search(wanted, limit: EmojiTable.entries.count))])
+            let found = EmojiTable.search(wanted, limit: EmojiTable.entries.count)
+            grid.show(found.isEmpty ? [] : [EmojiGridSection(title: L10n.emojiPickerResults(), section: nil, entries: found)])
             grid.choose(index: grid.layout.items.isEmpty ? nil : 0)
         }
         noMatch.isHidden = !grid.layout.items.isEmpty
@@ -526,6 +587,21 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         scroll.reflectScrolledClipView(scroll.contentView)
         activeSection = section
         needsLayout = true
+    }
+
+    /// A scroll under a resting pointer hovers the emoji now under it, unless the keyboard holds the choice.
+    private func hoverUnderPointer() {
+        guard grid.chosen == nil, let window = FormKit.window(of: self) else {
+            return
+        }
+        let point: CGPoint
+        if let pointerSource {
+            point = pointerSource()
+        } else {
+            point = window.mouseLocationOutsideOfEventStream
+        }
+        let clip = scroll.contentView
+        grid.hover(at: clip.bounds.contains(clip.convert(point, from: nil)) ? grid.convert(point, from: nil) : nil)
     }
 
     /// The underline and the pinned heading follow the section at the grid's top.
@@ -692,7 +768,7 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
     /// A cell fill's corner radius.
     private static let fillRadius: CGFloat = 6
     /// Where a heading's words start in its row.
-    private static let headingText = CGPoint(x: 6, y: 5.8)
+    static let headingText = CGPoint(x: 6, y: 5.8)
     /// What the grid shows.
     package private(set) var layout = EmojiGridLayout([])
     /// The tone emoji are drawn in.
