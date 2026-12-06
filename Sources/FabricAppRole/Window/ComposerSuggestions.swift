@@ -99,9 +99,9 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
                     title: room.name, insertion: .pill(.room(target, via: room.via), displayText: "#" + room.name), leading: .roomAccess(room.access))
             }
         case .emoji:
-            let emoji = EmojiTable.search(query.text, limit: limit, byName: false).map { entry in
-                (equal: entry.shortNames.contains(query.text.lowercased()),
-                 suggestion: AutocompleteSuggestion(title: entry.shortcode, insertion: .text(entry.emoji), leading: .emoji(entry.emoji)))
+            let emoji = EmojiTable.suggestions(for: query.text, limit: limit).map { match in
+                (equal: match.name == query.text.lowercased(),
+                 suggestion: AutocompleteSuggestion(title: match.shortcode, insertion: .text(match.entry.emoji), leading: .emoji(match.entry.emoji)))
             }
             let emotes = await emotes(matching: query.text, limit: limit)
             let ranked = emotes.filter(\.equal) + emoji.filter(\.equal) + emotes.filter { !$0.equal } + emoji.filter { !$0.equal }

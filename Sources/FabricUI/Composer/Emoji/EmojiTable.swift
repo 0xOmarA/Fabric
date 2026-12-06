@@ -18,27 +18,52 @@ nonisolated package enum EmojiTable {
     /// (`:wa` gives `:wave:`, `:watch:`, `:waffle:`); then, `byName`, those whose Unicode name holds it, in the table's
     /// order. Letters are compared without case; an empty text matches nothing.
     package static func search(_ text: String, limit: Int, byName: Bool = true) -> [EmojiEntry] {
+        ranked(text, limit: limit, byName: byName, scattered: false).map(\.entry)
+    }
+
+    /// The `:` list's emoji for `text`, each with the short name it was found by: those `search` finds, then those with
+    /// a short name holding its letters in order with others between, as Slack's list adds them (`:thu` finds
+    /// `:beach_with_umbrella:`), the tightest spread first.
+    package static func suggestions(for text: String, limit: Int) -> [EmojiMatch] {
+        ranked(text, limit: limit, byName: false, scattered: true)
+    }
+
+    /// The ranked groups behind `search` and `suggestions`.
+    private static func ranked(_ text: String, limit: Int, byName: Bool, scattered: Bool) -> [EmojiMatch] {
         let wanted = text.lowercased()
         guard !wanted.isEmpty, limit > 0 else {
             return []
         }
-        var groups: [[(entry: EmojiEntry, length: Int)]] = [[], [], [], []]
+        func best(_ entry: EmojiEntry, _ rank: (String) -> Int?) -> (name: String, rank: Int)? {
+            entry.shortNames.compactMap { name in rank(name).map { (name, $0) } }.min { $0.rank < $1.rank }
+        }
+        var groups: [[(match: EmojiMatch, rank: Int)]] = [[], [], [], [], []]
         for entry in entries {
             if entry.shortNames.contains(wanted) {
-                groups[0].append((entry, wanted.count))
-            } else if let length = entry.shortNames.filter({ $0.hasPrefix(wanted) }).map(\.count).min() {
-                groups[1].append((entry, length))
-            } else if let length = entry.shortNames.filter({ $0.contains(wanted) }).map(\.count).min() {
-                groups[2].append((entry, length))
+                groups[0].append((EmojiMatch(entry: entry, name: wanted), 0))
+            } else if let found = best(entry, { $0.hasPrefix(wanted) ? $0.count : nil }) {
+                groups[1].append((EmojiMatch(entry: entry, name: found.name), found.rank))
+            } else if let found = best(entry, { $0.contains(wanted) ? $0.count : nil }) {
+                groups[2].append((EmojiMatch(entry: entry, name: found.name), found.rank))
             } else if byName, entry.name.contains(wanted) {
-                groups[3].append((entry, 0))
+                groups[3].append((EmojiMatch(entry: entry, name: entry.shortNames.first ?? entry.name), 0))
+            } else if scattered, let found = best(entry, { name in spread(of: wanted, in: name).map { $0 * 1000 + name.count } }) {
+                groups[4].append((EmojiMatch(entry: entry, name: found.name), found.rank))
             }
         }
-        // Sorting the indices keeps the table's order among names of one length.
+        // Sorting the indices keeps the table's order among matches of one rank.
         let ordered = groups.map { group in
-            group.indices.sorted { (group[$0].length, $0) < (group[$1].length, $1) }.map { group[$0].entry }
+            group.indices.sorted { (group[$0].rank, $0) < (group[$1].rank, $1) }.map { group[$0].match }
         }
         return Array(ordered.joined().prefix(limit))
+    }
+
+    /// The characters `name` spans from the first to the last of `wanted`'s letters, taking each at its first place after
+    /// the one before; nil when they are not all there in order.
+    private static func spread(of wanted: String, in name: String) -> Int? {
+        let offsets = EmojiMatch.scatteredOffsets(of: Array(wanted), in: Array(name))
+        guard let first = offsets.first, let last = offsets.last else { return nil }
+        return last - first
     }
 
     /// The emoji one of whose short names is `shortName`.
@@ -75,6 +100,30 @@ nonisolated package enum EmojiTable {
         func bare(_ text: String) -> [Unicode.Scalar] { text.unicodeScalars.filter { $0 != "\u{FE0F}" } }
         let wanted = bare(emoji)
         return entries.first { entry in ([entry.emoji] + entry.tones).contains { bare($0) == wanted } }
+    }
+}
+
+/// One `:` list emoji and the short name it was found by, which its row shows.
+nonisolated package struct EmojiMatch: Sendable, Hashable {
+    /// The emoji.
+    package let entry: EmojiEntry
+    /// The short name that matched.
+    package let name: String
+
+    /// The matched name as Slack's row shows it.
+    package var shortcode: String { ":\(name):" }
+
+    /// The offsets in `name` of `wanted`'s letters, each at its first place after the one before, without case; empty
+    /// when they are not all there in order.
+    package static func scatteredOffsets(of wanted: [Character], in name: [Character]) -> [Int] {
+        var offsets: [Int] = []
+        var next = 0
+        for letter in wanted {
+            guard let found = name[next...].firstIndex(where: { $0.lowercased() == letter.lowercased() }) else { return [] }
+            offsets.append(found)
+            next = found + 1
+        }
+        return offsets
     }
 }
 

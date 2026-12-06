@@ -105,8 +105,9 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         column.resizingMask = .autoresizingMask
         list.documentView = table
-        list.hasVerticalScroller = true
-        list.autohidesScrollers = true
+        // Slack's list keeps a track beside its rows whenever they overflow.
+        SlackScroller.install(in: list, tracked: true)
+        list.scrollerStyle = .legacy
         list.drawsBackground = false
         list.autoresizingMask = [.width, .height]
         // Slack's space above the first row and below the last scrolls with the rows.
@@ -448,6 +449,8 @@ package final class SuggestionCell: NSView, PointerHoverable {
     package static let picture = CompactListRowVariant.pictureSide
     /// The picture to the title.
     package static let pictureGap = CompactListRowVariant.completionGap
+    /// Slack's emoji row holds its keycap further from the trailing edge than a person's row.
+    package static let emojiKeycapTrailing: CGFloat = 32
     /// The title to the detail.
     package static let detailGap = CompactListRowVariant.completionGap
     /// The title's font.
@@ -680,6 +683,27 @@ package final class SuggestionCell: NSView, PointerHoverable {
         return found.location == NSNotFound ? nil : found
     }
 
+    /// The runs of `title` to mark for `typed`: its first match without case, else, when `scattered`, its letters at their
+    /// first places in order, as Slack marks an emoji found that way; none when neither is there.
+    package static func matches(of typed: String, in title: String, scattered: Bool) -> [NSRange] {
+        if let whole = match(of: typed, in: title) {
+            return [whole]
+        }
+        guard scattered, !typed.isEmpty else { return [] }
+        let letters = Array(title)
+        let indices = Array(title.indices)
+        var runs: [NSRange] = []
+        for offset in EmojiMatch.scatteredOffsets(of: Array(typed), in: letters) {
+            let range = NSRange(indices[offset]..<title.index(after: indices[offset]), in: title)
+            if let last = runs.last, NSMaxRange(last) == range.location {
+                runs[runs.count - 1].length += range.length
+            } else {
+                runs.append(range)
+            }
+        }
+        return runs
+    }
+
     /// The title's colour: white on the chosen row's bar, the message text's otherwise.
     package var titleInk: ColourRole {
         chosen && !soft ? .onPrimary : .composerText
@@ -702,7 +726,8 @@ package final class SuggestionCell: NSView, PointerHoverable {
     /// The title with its typed part marked, in the colours of the row's state.
     package func attributedTitle() -> NSAttributedString {
         let title = NSMutableAttributedString(string: suggestion.title, attributes: [.font: titleFont, .foregroundColor: FabricColor.color(titleInk)])
-        if let range = Self.match(of: typed, in: suggestion.title) {
+        let scattered = if case .emoji = suggestion.leading { true } else { false }
+        for range in Self.matches(of: typed, in: suggestion.title, scattered: scattered) {
             if chosen && !soft {
                 title.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
             } else {
@@ -751,8 +776,12 @@ package final class SuggestionCell: NSView, PointerHoverable {
         plate.frame = bounds
         content.frame = bounds
         let width = keycap.width
+        let trailing = switch suggestion.leading {
+        case .emoji, .packImage: Self.emojiKeycapTrailing
+        default: EnterKeycapView.trailing
+        }
         keycap.frame = CGRect(
-            x: bounds.width - EnterKeycapView.trailing - width, y: ((bounds.height - keycap.height) / 2).rounded(), width: width, height: keycap.height)
+            x: bounds.width - trailing - width, y: ((bounds.height - keycap.height) / 2).rounded(), width: width, height: keycap.height)
     }
 }
 

@@ -75,4 +75,35 @@ struct SuggestionRowsTests {
         #expect(found[2].allSatisfy { $0.contains("circle") } && found[2].count == 5, "\(found[2])")
         #expect(EmojiTable.search("", limit: 5).isEmpty)
     }
+
+    /// The `:` list names each emoji by the short name it was found by, and after the names holding the text it adds those
+    /// holding its letters in order, the tightest spread first, as Slack's list adds `:beach_with_umbrella:` for "thu".
+    @Test func emojiSuggestionsAddScatteredMatchesByTheirMatchedName() {
+        // Act
+        let found = EmojiTable.suggestions(for: "thu", limit: 200)
+        let names = found.map(\.name)
+        let direct = EmojiTable.search("thu", limit: 200, byName: false)
+
+        // Assert
+        #expect(found.first?.shortcode == ":thumbsup:", "\(names.prefix(3))")
+        #expect(found.prefix(direct.count).map(\.entry) == direct)
+        #expect(found.dropFirst(direct.count).allSatisfy { !$0.name.contains("thu") })
+        #expect(names.contains("beach_with_umbrella") && names.contains("bathtub"))
+        #expect(names.firstIndex(of: "bathtub") ?? .max < names.firstIndex(of: "beach_with_umbrella") ?? .max)
+        #expect(EmojiTable.suggestions(for: "zqx", limit: 5).isEmpty)
+    }
+
+    /// A row marks the typed text where it stands whole; an emoji row found by scattered letters marks each run of them,
+    /// and other rows mark nothing.
+    @Test func scatteredMatchesAreMarkedRunByRun() {
+        // Act
+        let whole = SuggestionCell.matches(of: "thu", in: ":thumbsup:", scattered: true)
+        let runs = SuggestionCell.matches(of: "thu", in: ":beach_with_umbrella:", scattered: true)
+        let person = SuggestionCell.matches(of: "thu", in: ":beach_with_umbrella:", scattered: false)
+
+        // Assert
+        #expect(whole == [NSRange(location: 1, length: 3)])
+        #expect(runs == [NSRange(location: 9, length: 2), NSRange(location: 12, length: 1)])
+        #expect(person.isEmpty)
+    }
 }

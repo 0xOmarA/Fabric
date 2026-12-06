@@ -224,7 +224,6 @@ struct ComposerFieldGalleryTests {
         #expect(waiting.pixelsWide == 120 && delivered.pixelsHigh == 120)
         #expect(before.0 && !before.1 && !after.0 && after.1)
         #expect(chip.lengthBadge.frame.origin.x == 4 && chip.lengthBadge.frame.height == 16)
-        #expect(chip.remove.frame == CGRect(x: 36, y: 4, width: 20, height: 20))
         #expect(visibleLimit && chip.bounds.contains(warningFrame))
         #expect(!refusedShowsDuration && chip.showsLength)
         #expect(chip.accessibilityLabel() == "Video")

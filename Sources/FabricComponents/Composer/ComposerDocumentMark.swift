@@ -100,9 +100,6 @@ nonisolated package enum ComposerLinkChipGlyph {
     private static let iconDrop: CGFloat = 1.875
     /// The tile's corner radius.
     private static let radius: CGFloat = 2
-    /// The widest the address is drawn before it is shortened in the middle.
-    private static let longestLabel: CGFloat = 420
-
     /// `address` as the chip reads it: without its scheme.
     package static func label(of address: String) -> String {
         if let separator = address.range(of: "://") {
@@ -114,12 +111,15 @@ nonisolated package enum ComposerLinkChipGlyph {
         return address
     }
 
-    /// The chip's image and its placement on the text baseline.
-    package static func render(_ label: String, font: NSFont, ink: NSColor, fill: NSColor) -> (image: NSImage, bounds: CGRect) {
+    /// The chip's image and its placement on the text baseline, at most `widest` across, its address cut at the end to fit.
+    package static func render(
+        _ label: String, font: NSFont, ink: NSColor, fill: NSColor, widest: CGFloat = .greatestFiniteMagnitude
+    ) -> (image: NSImage, bounds: CGRect) {
         let style = NSMutableParagraphStyle()
-        style.lineBreakMode = .byTruncatingMiddle
+        style.lineBreakMode = .byTruncatingTail
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink, .paragraphStyle: style]
-        let textWidth = min(ceil((label as NSString).size(withAttributes: attributes).width), longestLabel)
+        let room = max(widest - 2 * horizontalInset - iconSide - iconGap, 0)
+        let textWidth = min(ceil((label as NSString).size(withAttributes: attributes).width), floor(room))
         let height = ceil(font.ascender - font.descender + 2 * verticalInset)
         let size = NSSize(width: ceil(2 * horizontalInset + iconSide + iconGap + textWidth), height: height)
         let descender = font.descender

@@ -42,12 +42,51 @@ nonisolated final class LinkChipAttachment: NSTextAttachment {
     /// The key the address archives under.
     private static let addressKey = "address"
 
+    /// The chip cut to the last line width it was laid out in, kept while that width holds.
+    private var fitted: (width: CGFloat, image: NSImage, bounds: CGRect)?
+
     /// Draws the icon and the address without its scheme.
     private func configureGlyph() {
-        let glyph = ComposerLinkChipGlyph.render(
-            ComposerLinkChipGlyph.label(of: url.rawValue), font: FabricFont.font(.composerText), ink: FabricColor.color(.link),
-            fill: FabricColor.color(.activityPillFill))
+        let glyph = glyph(widest: .greatestFiniteMagnitude)
         image = glyph.image
         bounds = glyph.bounds
+    }
+
+    /// The chip at most `widest` across.
+    private func glyph(widest: CGFloat) -> (image: NSImage, bounds: CGRect) {
+        ComposerLinkChipGlyph.render(
+            ComposerLinkChipGlyph.label(of: url.rawValue), font: FabricFont.font(.composerText), ink: FabricColor.color(.link),
+            fill: FabricColor.color(.activityPillFill), widest: widest)
+    }
+
+    /// The chip as wide as its line allows, as Slack cuts a long one at the window's edge.
+    private func fit(to line: CGFloat) -> (image: NSImage, bounds: CGRect) {
+        guard line > 0, line < bounds.width else {
+            return (image ?? NSImage(), bounds)
+        }
+        if let fitted, fitted.width == line {
+            return (fitted.image, fitted.bounds)
+        }
+        let cut = glyph(widest: line)
+        fitted = (line, cut.image, cut.bounds)
+        return cut
+    }
+
+    /// A chip wider than its line is cut to the line.
+    override func attachmentBounds(
+        for attributes: [NSAttributedString.Key: Any], location: any NSTextLocation, textContainer: NSTextContainer?,
+        proposedLineFragment: CGRect, position: CGPoint
+    ) -> CGRect {
+        fit(to: proposedLineFragment.width).bounds
+    }
+
+    /// The chip drawn at the width its bounds were given.
+    override func image(
+        for bounds: CGRect, attributes: [NSAttributedString.Key: Any], location: any NSTextLocation, textContainer: NSTextContainer?
+    ) -> NSImage? {
+        if let fitted, fitted.bounds.width == bounds.width {
+            return fitted.image
+        }
+        return image
     }
 }

@@ -237,6 +237,11 @@ package final class SlackScroller: NSScroller {
         scroll.scrollerStyle = .overlay
     }
 
+    /// A bar that takes room beside its pane is as wide as the tracked style's track and the edge beyond it.
+    override package class func scrollerWidth(for controlSize: NSControl.ControlSize, scrollerStyle: NSScroller.Style) -> CGFloat {
+        scrollerStyle == .legacy ? trackWidth + trackedEdge : super.scrollerWidth(for: controlSize, scrollerStyle: scrollerStyle)
+    }
+
     /// Stays an overlay scroller although it draws its own parts.
     override package class var isCompatibleWithOverlayScrollers: Bool {
         true
