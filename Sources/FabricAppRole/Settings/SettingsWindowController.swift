@@ -333,50 +333,66 @@ package final class SettingsPanes {
         tasks.spawn { work() }
     }
 
-    /// The longest Preferences waits to open for the chosen account's first reading of its notification settings.
+    /// The longest Preferences waits to open for the chosen account's first reading of its pane's settings.
     static let firstReadWait = Duration.milliseconds(150)
     /// The open waiting for its pane's first reading, if any; a newer open replaces it.
     private var waitingOpen: (@MainActor () -> Void)?
+    /// The number of the latest open, so an earlier open's wait never ends a later one's.
+    private var opens = 0
 
-    /// Calls `show` once `pane` has what its first frame needs: at once for every pane but Notifications, which waits
-    /// for the chosen account's first reading of its settings, at most `firstReadWait`, so Preferences never opens on the
-    /// reading line for a read about to land. Storage's figures start reading here too, for the accounts already open,
-    /// so that pane shows them when it is first chosen. A newer call replaces one still waiting.
+    /// Calls `show` once `pane`'s first reading landed (at most `firstReadWait`), starting the panes' reads for the open accounts.
     package func whenReady(_ pane: SettingsPane, _ show: @escaping @MainActor () -> Void) {
         for session in openSessions() { _ = figure(of: session.surface.key) }
         waitingOpen = nil
-        guard case .notifications = pane, let account = settings.chosenAccount, case .ready(let models) = paneState(of: account.key),
-            Self.isReading(models.notificationState)
+        opens += 1
+        let number = opens
+        let key: AccountKey? = if case .account(let key, _) = pane { key } else { settings.chosenAccount?.key }
+        guard let key, openSessions().contains(where: { $0.surface.key == key }),
+            case .ready(let models) = paneState(of: key), let reading = firstRead(of: pane, in: models), reading()
         else {
             show()
             return
         }
         waitingOpen = show
-        followFirstRead(of: models)
+        followFirstRead(reading, open: number)
         let clock = OpenedClock.continuous(of: window.time)
         tasks.spawn { [weak self] in
             try? await clock.sleep(for: Self.firstReadWait)
-            self?.openWaiting()
+            self?.openWaiting(number)
         }
     }
 
-    /// Opens the waiting Preferences once `models`' notification settings were read (or could not be).
-    private func followFirstRead(of models: SettingsAccountModels) {
-        let state = withObservationTracking {
-            models.notificationState
-        } onChange: { [weak self, weak models] in
+    /// Whether `pane`'s rows of `models` still wait for their first reading; nil for a pane drawn whole at once.
+    private func firstRead(of pane: SettingsPane, in models: SettingsAccountModels) -> (@MainActor () -> Bool)? {
+        switch pane {
+        case .account(_, .accountInformation):
+            { [weak models] in models?.formReading ?? false }
+        case .notifications:
+            { [weak models] in models.map { Self.isReading($0.notificationState) } ?? false }
+        case .messagesAndMedia where window.activityLinesOffered:
+            { [weak models] in models?.activityLines.facts == .reading }
+        default: nil
+        }
+    }
+
+    /// Opens the waiting Preferences of open `number` once `reading` says the first reading ended (or could not).
+    private func followFirstRead(_ reading: @escaping @MainActor () -> Bool, open number: Int) {
+        let pending = withObservationTracking {
+            reading()
+        } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.later {
-                    guard let self, let models, self.waitingOpen != nil else { return }
-                    self.followFirstRead(of: models)
+                    guard let self, self.opens == number, self.waitingOpen != nil else { return }
+                    self.followFirstRead(reading, open: number)
                 }
             }
         }
-        if !Self.isReading(state) { openWaiting() }
+        if !pending { openWaiting(number) }
     }
 
-    /// Opens the Preferences waiting, once.
-    private func openWaiting() {
+    /// Opens the Preferences waiting, once, if it is still open `number`'s.
+    private func openWaiting(_ number: Int) {
+        guard opens == number else { return }
         let open = waitingOpen
         waitingOpen = nil
         open?()
@@ -862,6 +878,9 @@ package final class SettingsPanes {
         }
         accounts[key] = made
         made.start { [weak self] in self?.publishAccounts() }
+        // Devices' list and Messages & media's activity rows start reading now, so each has them when first chosen.
+        _ = session.settings.sessions
+        if window.activityLinesOffered { _ = made.activityLines }
         return .ready(made)
     }
 

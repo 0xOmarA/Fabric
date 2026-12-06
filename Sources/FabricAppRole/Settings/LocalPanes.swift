@@ -174,6 +174,16 @@ package final class SettingsAccountModels {
         tasks = ModelTasks(census: session.surface.feed.census)
     }
 
+    /// Whether Account Information still waits for a first reading; reads the form's facts so a tracker follows it.
+    package var formReading: Bool {
+        _ = form.facts
+        let settings = session.settings
+        if case .unknown = settings.profile.editability.displayName { return true }
+        if settings.presence.showOnline == .notRead { return true }
+        if !isGuest, case .notLoaded = settings.contacts.contacts { return true }
+        return settings.accountSecurity.actions == .unknown
+    }
+
     /// The notification pane, once read.
     package var notifications: NotificationSettingsModel? {
         if case .ready(let model) = storedNotifications.value { return model }
