@@ -1573,6 +1573,15 @@ extension ComposerSurfaceView: ComposerStateObserving {
         }
         return window.convertToScreen(glass.convert(glass.bounds, to: nil))
     }
+
+    /// The text's first line on screen while the formatting bar shows.
+    package func composerTextTopOnScreen() -> CGFloat? {
+        guard let window = composer?.window, !glass.isHiddenOrHasHiddenAncestor, !formattingRow.isHidden else {
+            return nil
+        }
+        let top = formattingRow.convert(CGPoint(x: 0, y: formattingRow.isFlipped ? formattingRow.bounds.maxY : 0), to: nil).y
+        return window.convertToScreen(CGRect(x: 0, y: top - ComposerLayout.textUnderBand, width: 0, height: 0)).minY
+    }
 }
 
 /// Photos…'s filter: only photos, videos and the folders that hold them can be chosen.

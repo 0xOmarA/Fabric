@@ -192,4 +192,12 @@ private final class InlineEditorRelay: ComposerHost, ComposerStateObserving {
         }
         return window.convertToScreen(view.convert(view.bounds, to: nil))
     }
+
+    /// The edit's first text line on screen while its formatting bar shows.
+    func composerTextTopOnScreen() -> CGFloat? {
+        guard let view = editor?.view, let window = editor?.composer.window, !view.isHiddenOrHasHiddenAncestor, view.formatting.shown else {
+            return nil
+        }
+        return window.convertToScreen(CGRect(origin: view.convert(CGPoint(x: 0, y: view.textTopInView), to: nil), size: .zero)).minY
+    }
 }

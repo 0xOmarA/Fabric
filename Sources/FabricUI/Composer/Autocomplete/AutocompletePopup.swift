@@ -109,6 +109,10 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         list.autohidesScrollers = true
         list.drawsBackground = false
         list.autoresizingMask = [.width, .height]
+        // Slack's space above the first row and below the last scrolls with the rows.
+        list.automaticallyAdjustsContentInsets = false
+        list.contentInsets = NSEdgeInsets(top: SuggestionPlacement.padding, left: 0, bottom: SuggestionPlacement.padding, right: 0)
+        list.scrollerInsets = NSEdgeInsets(top: -SuggestionPlacement.padding, left: 0, bottom: -SuggestionPlacement.padding, right: 0)
         surface.layer?.masksToBounds = true
         surface.addSubview(list)
         footer.isHidden = true

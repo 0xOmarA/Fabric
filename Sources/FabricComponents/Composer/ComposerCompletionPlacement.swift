@@ -31,11 +31,13 @@ nonisolated package struct ComposerCompletionPlacement: Sendable, Equatable {
     package static let maximumListHeight: CGFloat = 220
     /// The panel's corner radius, Slack's.
     package static let radius: CGFloat = 6
-    /// The list's inset at the panel's top and bottom: none, Slack's rows run edge to edge.
-    package static let padding: CGFloat = 0
+    /// The space above the first row and below the last, Slack's, which scrolls with the rows.
+    package static let padding: CGFloat = 8
     /// The panel's bottom edge above the composer's frame, which lies just outside its drawn edge: Slack's list sits on
     /// the edge.
     package static let gap: CGFloat = 0.5
+    /// The panel's bottom edge above the text's first line while the formatting bar shows: Slack's list covers the bar.
+    package static let textClearance: CGFloat = 4
     /// The encryption line under the list, `footer`'s text wrapped at the panel's width, its hairline included (C58);
     /// zero without one.
     package let footerHeight: CGFloat
@@ -48,18 +50,22 @@ nonisolated package struct ComposerCompletionPlacement: Sendable, Equatable {
 
     /// The placement for `rows` results under `sections` section labels (C-424) with the caret at `caret` over a
     /// composer at `composer` (screen coordinates, y up), ending with an encryption line `footerHeight` tall, measured at
-    /// the panel's width. The list is never taller than Slack's; what does not fit scrolls.
-    package init(caret: CGRect?, composer: CGRect?, rows: Int, sections: Int = 0, commands: Bool, emoji: Bool = false, footerHeight: CGFloat = 0) {
+    /// the panel's width. The list is never taller than Slack's; what does not fit scrolls. With `textTop`, the top of the
+    /// text's first line while the formatting bar shows, the list ends just above the text, over the bar, as Slack's does.
+    package init(
+        caret: CGRect?, composer: CGRect?, textTop: CGFloat? = nil, rows: Int, sections: Int = 0, commands: Bool, emoji: Bool = false,
+        footerHeight: CGFloat = 0
+    ) {
         let panelWidth = Self.panelWidth(commands: commands, emoji: emoji, composer: composer)
         let wanted = commands ? Self.commandWidth : emoji ? Self.emojiWidth : Self.width
         self.footerHeight = footerHeight
         let content = CGFloat(max(rows, 1)) * Self.rowHeight + CGFloat(max(sections, 0)) * ComposerCompletionSectionHeader.height
-        let height = min(content, Self.maximumListHeight) + 2 * Self.padding + footerHeight
+        let height = min(content + 2 * Self.padding, Self.maximumListHeight) + footerHeight
         if let composer {
             let width = panelWidth
             let leading = (caret?.minX ?? composer.minX + Self.caretInset) - Self.caretInset
             let x = min(max(leading, composer.minX), composer.maxX - width)
-            let bottom = composer.maxY + Self.gap
+            let bottom = textTop.map { $0 + Self.textClearance } ?? composer.maxY + Self.gap
             frame = CGRect(x: x, y: bottom, width: width, height: height)
         } else if let caret {
             frame = CGRect(x: caret.minX, y: caret.minY - height, width: wanted, height: height)

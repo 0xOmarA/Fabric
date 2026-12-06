@@ -185,6 +185,11 @@ package final class InlineEditorView: ComposerFlippedView {
         return bottoms
     }
 
+    /// The text's first line from the view's top.
+    package var textTopInView: CGFloat {
+        box.frame.minY + textTopInBox
+    }
+
     /// The space above the text: the bar and the gap under it while the bar shows, the plain top inset otherwise.
     private var textTopInBox: CGFloat {
         formatting.shown ? Self.barHeight + Self.textUnderBar : Self.textTop

@@ -96,9 +96,10 @@ struct ComposerSurfaceBehaviourTests {
 
         // Assert
         #expect(panel.frame.minX >= glass.minX && panel.frame.maxX <= glass.maxX)
-        #expect(panel.frame.size == CGSize(width: ComposerCompletionPlacement.width, height: 2 * 32))
-        #expect(content.bounds.size == CGSize(width: ComposerCompletionPlacement.width, height: 64))
-        #expect(list.frame == CGRect(x: 0, y: 0, width: ComposerCompletionPlacement.width, height: 64))
+        let height = 2 * 32 + 2 * ComposerCompletionPlacement.padding
+        #expect(panel.frame.size == CGSize(width: ComposerCompletionPlacement.width, height: height))
+        #expect(content.bounds.size == CGSize(width: ComposerCompletionPlacement.width, height: height))
+        #expect(list.frame == CGRect(x: 0, y: 0, width: ComposerCompletionPlacement.width, height: height))
         #expect(table.numberOfRows == 2)
         #expect(visible.contains(table.rect(ofRow: 0)) && visible.contains(table.rect(ofRow: 1)))
         #expect(table.tableColumns.first.map { $0.width >= 300 } == true)

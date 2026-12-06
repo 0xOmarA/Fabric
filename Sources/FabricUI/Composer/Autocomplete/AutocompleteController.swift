@@ -42,6 +42,8 @@ final class AutocompleteController {
     var anchor: () -> NSRect? = { nil }
     /// The composer's glass on screen, which the panel sits above (DESIGN.md 3.11.9), once the composer is drawn.
     var composerFrame: () -> NSRect? = { nil }
+    /// The top of the composer's first text line on screen while its formatting bar shows, which the panel covers.
+    var textTop: () -> CGFloat? = { nil }
     /// Whether the composer's conversation is encrypted, which adds the line saying custom emoji are not (C58).
     var encrypted: () -> Bool = { false }
     /// Requests whose answer has not been applied or dropped yet.
@@ -188,7 +190,7 @@ final class AutocompleteController {
         let emoji = query?.kind == .emoji
         let footerHeight = footer.map { SuggestionFooter.height(of: $0, width: SuggestionPlacement.panelWidth(commands: commands, emoji: emoji, composer: composer)) } ?? 0
         let placement = SuggestionPlacement(
-            caret: anchor(), composer: composer, rows: results.count, sections: AutocompletePopup.sectionCount(in: results), commands: commands,
+            caret: anchor(), composer: composer, textTop: textTop(), rows: results.count, sections: AutocompletePopup.sectionCount(in: results), commands: commands,
             emoji: emoji, footerHeight: footerHeight)
         popup.images = view.emoteImages
         popup.show(results, typed: query?.text ?? "", selected: selection, at: placement, footer: footer, kind: query?.kind, engaged: engaged)

@@ -187,6 +187,7 @@ package final class ComposerController: NSObject {
         autocomplete.anchor = { [weak self] in self?.queryStartOnScreen() ?? self?.caretOnScreen() }
         autocomplete.encrypted = { [weak self] in self?.conversationEncrypted ?? false }
         autocomplete.composerFrame = { [weak self] in self?.observer?.composerFrameOnScreen() }
+        autocomplete.textTop = { [weak self] in self?.observer?.composerTextTopOnScreen() }
     }
 
     /// A composer let go with text its drafts do not have yet hands it over on its way out, whichever path let it go; its
@@ -637,11 +638,18 @@ package protocol ComposerStateObserving: AnyObject {
     func composerStateChanged(_ composer: ComposerController)
     /// The composer's glass on screen, which the autocomplete panel sits above; `nil` while it is not in a window.
     func composerFrameOnScreen() -> NSRect?
+    /// The top of the first text line on screen while the formatting bar shows, which the panel covers; `nil` otherwise.
+    func composerTextTopOnScreen() -> CGFloat?
     /// Return or Send in the poll editor asked to start `poll`; the composer stays the editor until `pollStarted()`.
     func composer(_ composer: ComposerController, startsPoll poll: PollStartDraft)
 }
 
 extension ComposerStateObserving {
+    /// An observer without a formatting bar keeps the panel on the composer's edge.
+    package func composerTextTopOnScreen() -> CGFloat? {
+        nil
+    }
+
     /// An observer that starts no polls ends the attempt at once, leaving the editor as it is.
     package func composer(_ composer: ComposerController, startsPoll poll: PollStartDraft) {
         composer.pollNotStarted()
