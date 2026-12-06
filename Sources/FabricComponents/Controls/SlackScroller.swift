@@ -99,11 +99,39 @@ package final class SlackScroller: NSScroller {
         super.viewDidMoveToSuperview()
         if let paneArea, let trackedPane { trackedPane.removeTrackingArea(paneArea) }
         paneArea = nil
-        guard let pane = unsafe superview else { return }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        trackedPane = unsafe superview
+        trackPane()
+    }
+
+    /// A pane out of a window has no visible part: the area follows it into one.
+    override package func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        trackPane()
+    }
+
+    /// A new size can follow a new pane size: the area follows.
+    override package func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        trackPane()
+    }
+
+    /// A new place can follow a new pane width: the area follows.
+    override package func setFrameOrigin(_ newOrigin: NSPoint) {
+        super.setFrameOrigin(newOrigin)
+        trackPane()
+    }
+
+    /// Fits the pane's area to the pane's own visible bounds, as a scroll view's visible rect reaches past them.
+    private func trackPane() {
+        guard let pane = trackedPane else { return }
+        let rect = pane.visibleRect.intersection(pane.bounds)
+        if let paneArea {
+            guard paneArea.rect != rect else { return }
+            pane.removeTrackingArea(paneArea)
+        }
+        let area = NSTrackingArea(rect: rect, options: [.mouseEnteredAndExited, .activeAlways], owner: self, userInfo: nil)
         pane.addTrackingArea(area)
         paneArea = area
-        trackedPane = pane
     }
 
     /// The pointer entered the pane: the thumb shows.

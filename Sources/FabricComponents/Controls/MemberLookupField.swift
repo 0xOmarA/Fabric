@@ -3,13 +3,13 @@ public import AppKit
 /// The Find members search field in DESIGN §3.13.5 and channel-header/041.
 nonisolated package enum MemberLookupFieldMetrics {
     /// Gap below the sheet tabs.
-    package static let top: CGFloat = 16
+    package static let top: CGFloat = 14.75
     /// Slack's Find people field's height.
     package static let height: CGFloat = 38
     /// How far the field reaches past its host's side inset, as Slack's.
     package static let outset: CGFloat = 1
     /// Gap between the field and the table.
-    package static let gap: CGFloat = 8.5
+    package static let gap: CGFloat = 8
     /// The measured plate radius.
     package static let radius = TextFieldChromeVariant.radius
     /// The initial text measure before the sheet sets its actual width.
