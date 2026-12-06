@@ -133,4 +133,54 @@ struct RowActionsTests {
         #expect(closedAway == nil)
         #expect(closedOnRow)
     }
+
+    /// A right click opens a row's card at the click and Show Menu opens it under the row, never the system's menu.
+    @Test func rightClickAndShowMenuOpenTheRowsCard() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let design = try RoomId("!design:example.org")
+        try await store.joinAll([ListsRoom(room: design, name: "design-reference")])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        list.rowMenu = { _ in
+            let menu = NSMenu()
+            menu.addItem(withTitle: "Room details", action: nil, keyEquivalent: "")
+            return menu
+        }
+        window.window.setContentSize(NSSize(width: 720, height: 600))
+        await window.run { list.displayed.count == 1 && window.scheduler.state == .paused }
+        let index = try #require(list.row(of: design))
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: false) as? RoomListRowView)
+        let click = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        let event = try #require(
+            NSEvent.mouseEvent(
+                with: .rightMouseDown, location: click, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+
+        // Act
+        let system = list.table.menu(for: event)
+        let clicked = MenuCard.showing(in: window.window)
+        let clickedFrame = clicked.map { $0.view.convert($0.view.bounds, to: nil) }
+        let clickedTitles = clicked?.view.cardMenu.items.map(\.title)
+        clicked?.close(.cancelled)
+        let offered = row.pressTarget.isAccessibilitySelectorAllowed(#selector(NSView.accessibilityPerformShowMenu))
+        let performed = row.pressTarget.accessibilityPerformShowMenu()
+        // The card opens on the main queue's next turn, which this hop waits behind.
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        let shown = MenuCard.showing(in: window.window)
+        let shownTitles = shown?.view.cardMenu.items.map(\.title)
+        let shownFrame = shown.map { $0.view.convert($0.view.bounds, to: nil) }
+        let rowFrame = row.convert(row.bounds, to: nil)
+        shown?.close(.cancelled)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(system == nil)
+        #expect(clickedTitles == ["Room details"])
+        #expect(clickedFrame.map { $0.minX == click.x && $0.maxY == click.y } == true, "\(String(describing: clickedFrame)) \(click)")
+        #expect(offered && performed)
+        #expect(shownTitles == ["Room details"])
+        #expect(shownFrame.map { $0.maxY <= rowFrame.minY && (rowFrame.minX...rowFrame.midX).contains($0.minX) } == true, "\(String(describing: shownFrame)) \(rowFrame)")
+    }
 }

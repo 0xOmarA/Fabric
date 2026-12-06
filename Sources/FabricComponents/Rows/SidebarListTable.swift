@@ -26,6 +26,8 @@ open class SidebarListTable: NSTableView {
     /// The context menu of the row at an index (DESIGN.md 3.4.5): a secondary click, a Control-click or a two-finger
     /// click on a row opens it; nil where the row has none.
     package var rowMenu: (Int) -> NSMenu? = { _ in nil }
+    /// Opens row `index`'s menu as the app's card with its corner at a window point; true when a card opened.
+    package var showRowMenu: ((Int, NSPoint) -> Bool)?
     /// Told when a drag leaves the table, so the list's drop look goes with it (DESIGN.md 3.4.7).
     package var onDragExit: () -> Void = {}
     /// Whether the table holds keyboard focus, tracked from its own responder calls.
@@ -96,11 +98,14 @@ open class SidebarListTable: NSTableView {
         return window.makeFirstResponder(self)
     }
 
-    /// The menu of the row under `event`, which AppKit opens at the pointer for a secondary click (and a Control-click);
-    /// nothing outside the rows.
+    /// The menu of the row under `event` for a secondary click (and a Control-click): the app's card at the pointer where
+    /// one opens, leaving AppKit nothing to show, else AppKit's menu; nothing outside the rows.
     public override func menu(for event: NSEvent) -> NSMenu? {
         let row = row(at: convert(event.locationInWindow, from: nil))
         guard row >= 0 else {
+            return nil
+        }
+        if let showRowMenu, showRowMenu(row, event.locationInWindow) {
             return nil
         }
         return rowMenu(row)

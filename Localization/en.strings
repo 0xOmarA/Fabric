@@ -1742,6 +1742,12 @@
 /* A sidebar row's menu item and swipe, in Slack's sentence case: marks the conversation read. */
 "cardMarkAsRead" = "Mark as read";
 
+/* The conversation header's ⋯ card item, in Slack's sentence case: finds words in the shown conversation. */
+"cardFindInConversation" = "Find in conversation";
+
+/* The conversation header's ⋯ card item, in Slack's sentence case: asks for a date and goes to it. */
+"cardJumpToDate" = "Jump to date…";
+
 /* A sidebar row's menu item and swipe, in Slack's sentence case: marks the conversation unread. */
 "cardMarkAsUnread" = "Mark as unread";
 

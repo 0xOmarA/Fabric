@@ -60,8 +60,8 @@ class User:
         return self.call("GET", "/_matrix/client/v3/devices").get("devices", [])
 
     def create_room(self, name: str, invite: Optional[List[str]] = None, direct: bool = False,
-                    encrypted: bool = False) -> str:
-        body: Dict[str, Any] = {"name": name, "preset": "private_chat", "invite": invite or [], "is_direct": direct}
+                    encrypted: bool = False, preset: str = "private_chat") -> str:
+        body: Dict[str, Any] = {"name": name, "preset": preset, "invite": invite or [], "is_direct": direct}
         if encrypted:
             body["initial_state"] = [{"type": "m.room.encryption", "state_key": "",
                                       "content": {"algorithm": "m.megolm.v1.aes-sha2"}}]

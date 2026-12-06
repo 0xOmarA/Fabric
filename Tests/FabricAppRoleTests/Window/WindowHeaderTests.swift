@@ -246,9 +246,9 @@ struct WindowHeaderTests {
         #expect(second.room == open.rooms[0])
     }
 
-    /// The header's ⋯ menu holds the Conversation menu's row items, Copy Link (under Copy ›), Jump to Date…, Verify… and
-    /// the leave or held item, each shown exactly when the menu bar shows it with its title, key and action, for a member and a guest,
-    /// over a joined and a held conversation; it adds exactly Conversation Details… and Find in Conversation.
+    /// The header's ⋯ card holds the Conversation menu's row items, Copy link (under Copy ›), Jump to date…, Verify… and
+    /// the leave or held item, each shown exactly when the menu bar shows it with its key and action, for a member and a guest,
+    /// over a joined and a held conversation; it adds exactly Room details and Find in conversation, in sentence case.
     @Test(arguments: [TokenAccess.member, .guest])
     func headerMenuMatchesTheConversationMenu(_ access: TokenAccess) async throws {
         // Arrange
@@ -260,7 +260,8 @@ struct WindowHeaderTests {
             .forgetConversation, .removeFromList,
         ].map(\.selector)
         func describe(_ items: [NSMenuItem]) -> [String] {
-            items.filter { !$0.isHidden && $0.action.map(subset.contains) == true }.map { "\($0.title) \($0.keyEquivalent) \($0.action.map(NSStringFromSelector) ?? "")" }
+            // The card words its items in sentence case and the menu bar in Title Case, so the commands are compared.
+            items.filter { !$0.isHidden && $0.action.map(subset.contains) == true }.map { "\($0.keyEquivalent) \($0.action.map(NSStringFromSelector) ?? "")" }
                 .sorted()
         }
 
@@ -282,7 +283,7 @@ struct WindowHeaderTests {
         // Assert
         for reading in readings {
             #expect(reading.header == reading.bar)
-            #expect(reading.extras == ["Conversation Details…", "Find in Conversation"])
+            #expect(reading.extras == ["Room details", "Find in conversation"])
             #expect(reading.tags == reading.barTags)
         }
         #expect(readings.first?.header.isEmpty == false)

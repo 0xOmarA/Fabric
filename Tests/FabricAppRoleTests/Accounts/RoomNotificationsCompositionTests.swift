@@ -271,7 +271,7 @@ struct RoomNotificationsCompositionTests {
         #expect(Array(titles.drop { $0 != L10n.headerNotifyHeading() }.dropFirst().prefix(levels.count)) == levels)
         #expect(levels.count == 3 && levels.last == "Hide alerts")
         #expect(titles.filter { $0 == L10n.cardHideAlerts() }.count == 1)
-        #expect(more == ["Edit default preferences"])
+        #expect(more == ["Edit default preferences", "Move to low priority"])
         #expect(titles.last == "Leave room")
         #expect(after?.alertsHidden == true)
     }

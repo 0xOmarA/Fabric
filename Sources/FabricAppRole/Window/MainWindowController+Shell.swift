@@ -606,10 +606,10 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// The header's ⋯ menu (3.7.2, 3.29.3), grouped as Slack's channel menu and drawn as its card without leading glyphs:
-    /// Conversation Details… ⌥⌘I, Copy › (Copy Link to Conversation), Add to Favourites | Mark as Read, Move to Low
-    /// Priority, Tags › | Find in Conversation ⌥⌘F, Jump to Date… | Verify… | Leave Conversation…, Forget Conversation… or
-    /// Remove from List…, in `destructive`. Each item borrowed from the
+    /// The header's ⋯ menu (3.7.2, 3.29.3), grouped as Slack's channel menu and drawn as its card without leading glyphs,
+    /// in the row card's sentence case: Room details ⌥⌘I, Copy › (Copy link), Star room | Mark as read, Move to low
+    /// priority, Tags › | Find in conversation ⌥⌘F, Jump to date… | Verify… | Leave room, Forget conversation… or
+    /// Remove from list…, in `destructive`. Each item borrowed from the
     /// Conversation menu is shown exactly when that menu shows it, with its title, key, symbol and action, so its gate is
     /// the menu's; it adds only View › Show Details, titled Conversation Details… since it only opens (it opens what the
     /// header's title opens, and never closes the right card), and Edit › Find › Find in Conversation. Over an invite or a
@@ -645,7 +645,7 @@ extension MainWindowController: MenuBarFacts {
         var tags: NSMenuItem?
         if let holder = source.first(where: { $0.identifier == FabricMenuBar.tagsIdentifier }) {
             let copy = NSMenuItem(title: holder.title, action: nil, keyEquivalent: "")
-            copy.submenu = shownTagsMenu() ?? (holder.submenu?.copy() as? NSMenu)
+            copy.submenu = shownTagsMenu(newTag: L10n.cardNewTag()) ?? (holder.submenu?.copy() as? NSMenu)
             copy.isHidden = holder.isHidden
             copy.image = holder.image
             tags = copy
@@ -681,7 +681,35 @@ extension MainWindowController: MenuBarFacts {
             group.forEach(menu.addItem)
         }
         menu.items.forEach { $0.image = nil }
+        retitleForCard(menu)
         return menu
+    }
+
+    /// The header card's items in the row card's sentence-case words, the menu bar's Title Case words replaced.
+    private func retitleForCard(_ menu: NSMenu) {
+        let direct = session.map { session in session.list.displayed.first { $0.id == session.shownRoom }?.face != .room } ?? false
+        let words: [String: String] = [
+            L10n.headerConversationDetails(): direct ? L10n.sidebarMenuConversationDetails() : L10n.sidebarMenuRoomDetails(),
+            L10n.menuCopyConversationLink(): L10n.sidebarMenuCopyLink(),
+            L10n.menuPin(): direct ? L10n.sidebarMenuStarConversation() : L10n.sidebarMenuStarRoom(),
+            L10n.menuUnpin(): direct ? L10n.sidebarMenuUnstarConversation() : L10n.sidebarMenuUnstarRoom(),
+            L10n.menuMarkAsRead(): L10n.cardMarkAsRead(), L10n.menuMarkAsUnread(): L10n.cardMarkAsUnread(),
+            L10n.menuMoveToLowPriority(): L10n.cardMoveToLowPriority(), L10n.menuRemoveFromLowPriority(): L10n.cardRemoveFromLowPriority(),
+            L10n.menuFindInConversation(): L10n.cardFindInConversation(), L10n.menuJumpToDate(): L10n.cardJumpToDate(),
+            L10n.menuLeaveConversation(): direct ? L10n.sidebarMenuLeaveConversation() : L10n.sidebarMenuLeaveRoom(),
+            L10n.menuForgetConversation(): L10n.cardForgetConversation(), L10n.menuRemoveFromList(): L10n.cardRemoveFromList(),
+        ]
+        // The Tags submenu holds the account's own tag names, which are left as they are.
+        for item in menu.items + (menu.items.first { $0.title == L10n.headerCopyMenu() }?.submenu?.items ?? []) {
+            guard let word = words[item.title] else { continue }
+            // A destructive item draws its attributed title, so that takes the new words in its own ink.
+            let styled = item.attributedTitle.flatMap { $0.length > 0 ? NSMutableAttributedString(attributedString: $0) : nil }
+            item.title = word
+            if let styled {
+                styled.replaceCharacters(in: NSRange(location: 0, length: styled.length), with: word)
+                item.attributedTitle = styled
+            }
+        }
     }
 
     /// The header call chevron's menu (3.25.1): Video Call, Voice Call, a separator and Share My Screen…, sending the

@@ -5,8 +5,10 @@ package import AppKit
 package enum AppKitMenuCardSurface {
     /// The card's width, and the least a submenu's takes.
     package static let width: CGFloat = 300
-    /// The least width of a submenu's card (the Seen by list).
+    /// The least width of a submenu's card (the Seen by list); a submenu's own `minimumWidth` widens it.
     package static let submenuWidth: CGFloat = 220
+    /// How far a submenu's card covers the edge of the card it opens from, as Slack's More options › does.
+    package static let submenuOverlap: CGFloat = 4
     /// A row's height.
     package static let rowHeight: CGFloat = 28
     /// A row's height with a subtitle under its title.
@@ -566,14 +568,17 @@ package enum AppKitMenuCardSurface {
             let side = symbolSide
             Self.draw(image, in: NSRect(x: symbolInset, y: rect.midY - side / 2, width: side, height: side), tint: image.isTemplate ? ink : nil)
         }
-        let width = max(rect.maxX - trailingInset - levelTitleInset, 1)
+        let subtitled = item.subtitle?.isEmpty == false
+        // A level with no subtitle starts its title where the card's other rows with symbols do.
+        let leading = subtitled ? levelTitleInset : titleInset
+        let width = max(rect.maxX - trailingInset - leading, 1)
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
         let titleLine = ceil(look.font.ascender - look.font.descender)
         NSAttributedString(string: item.title, attributes: [.font: look.font, .foregroundColor: ink, .paragraphStyle: paragraph])
-            .draw(with: NSRect(x: levelTitleInset, y: rect.minY - 1 + (rowHeight - titleLine) / 2, width: width, height: titleLine + 1),
+            .draw(with: NSRect(x: leading, y: rect.minY - 1 + (rowHeight - titleLine) / 2, width: width, height: titleLine + 1),
                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-        if let subtitle = item.subtitle, !subtitle.isEmpty {
+        if subtitled, let subtitle = item.subtitle {
             let wrap = NSMutableParagraphStyle()
             wrap.lineBreakMode = .byWordWrapping
             wrap.minimumLineHeight = 16.25

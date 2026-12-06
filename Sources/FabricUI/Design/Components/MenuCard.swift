@@ -52,7 +52,7 @@ package final class MenuCard {
     package static let option = NSUserInterfaceItemIdentifier("fabric.menu.option")
 
     /// Marks one of Slack's notification levels: an option (its state on when chosen) drawn with its 20 pt glyph, its
-    /// subtitle under its title over two lines where it needs them.
+    /// subtitle under its title over two lines where it needs them; without one, a plain row as a row card's levels.
     package static let level = NSUserInterfaceItemIdentifier("fabric.menu.level")
 
     /// The template `glyph` at the leading edge of a symbol-wide box as tall as it, so a card draws it at its own size
@@ -504,6 +504,8 @@ package enum MenuCardLayout {
                     AppKitMenuCardSurface.personHeight(lines: item.subtitle.map { $0.split(separator: "\n").count } ?? 0)
                 } else if item.identifier == MenuCard.statusField {
                     AppKitMenuCardSurface.fieldRowHeight
+                } else if item.identifier == MenuCard.level, item.subtitle?.isEmpty != false {
+                    AppKitMenuCardSurface.rowHeight
                 } else if item.identifier == MenuCard.level {
                     AppKitMenuCardSurface.levelSubtitleWraps(item.subtitle, width: width ?? AppKitMenuCardSurface.width, hintFont: hintFont)
                         ? AppKitMenuCardSurface.levelTallRowHeight : AppKitMenuCardSurface.levelRowHeight
@@ -874,7 +876,8 @@ package final class MenuCardView: NSView {
             return
         }
         let bounds = rootCard.owner?.placementBounds ?? content.bounds
-        let width = MenuCardLayout.width(of: submenu, least: AppKitMenuCardSurface.submenuWidth)
+        let least = max(AppKitMenuCardSurface.submenuWidth, submenu.minimumWidth)
+        let width = MenuCardLayout.width(of: submenu, least: least)
         guard Self.besideRoom(for: width, beside: frame, in: bounds) != nil else {
             closeSubmenu()
             if inPlaceWithoutRoom {
@@ -883,7 +886,7 @@ package final class MenuCardView: NSView {
             return
         }
         closeSubmenu()
-        let card = MenuCardView(menu: submenu, least: AppKitMenuCardSurface.submenuWidth)
+        let card = MenuCardView(menu: submenu, least: least)
         card.parentCard = self
         card.parentIndex = index
         card.host = content
@@ -913,11 +916,11 @@ package final class MenuCardView: NSView {
     /// The x of a submenu card `width` wide beside a card at `frame`: after its trailing edge where that fits in `bounds`,
     /// else before its leading edge where that fits; nil where neither does without covering the card.
     static func besideRoom(for width: CGFloat, beside frame: CGRect, in bounds: CGRect) -> CGFloat? {
-        let after = frame.maxX - 2
+        let after = frame.maxX - AppKitMenuCardSurface.submenuOverlap
         if after + width <= bounds.maxX - MenuCardViewport.margin {
             return after
         }
-        let before = frame.minX - width + 2
+        let before = frame.minX - width + AppKitMenuCardSurface.submenuOverlap
         return before >= bounds.minX + MenuCardViewport.margin ? before : nil
     }
 

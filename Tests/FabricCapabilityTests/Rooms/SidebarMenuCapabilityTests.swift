@@ -55,7 +55,7 @@ struct SidebarMenuCapabilityTests {
             // Assert
             let served = try await scenario.server.served(room, as: alice)
             let fullyRead = try await AccountStateCapabilityTests.roomData("m.fully_read", of: alice, in: room, through: app)
-            #expect(Array(titles.prefix(6)) == ["Room details", "Copy", "Star room", "Mark as read", "Move to low priority", "Tags"])
+            #expect(Array(titles.prefix(5)) == ["Room details", "Copy", "Star room", "Mark as read", "Tags"])
             #expect(titles.last == "Leave room")
             #expect(served.receipts.filter { $0.user == alice.userID } == [CapabilityReceipt(user: alice.userID, event: reply, thread: nil)])
             #expect(served.notifications == 0)
@@ -219,7 +219,8 @@ struct SidebarMenuCapabilityTests {
 
             // Assert
             let names = actions.map(\.name)
-            #expect(Array(names.prefix(5)) == ["Room details", "Copy: Copy link", "Star room", "Mark as read", "Move to low priority"])
+            #expect(Array(names.prefix(4)) == ["Room details", "Copy: Copy link", "Star room", "Mark as read"])
+            #expect(names.contains("More options: Move to low priority"))
             #expect(names.last == menu.items.last?.title)
             #expect(!names.contains("Notify you about…"))
             #expect(names.contains("Tags: New tag…"))
@@ -354,7 +355,7 @@ extension CapabilityApp {
     /// The menu AppKit opens for a right mouse down (or, with `control`, a Control-click) at `point` of `view`, found
     /// the way AppKit routes the event: the main window's content view hit-tests the event's point, and the view hit,
     /// then each next responder, is asked `menu(for:)` until one answers, as `NSView.rightMouseDown(with:)` passes the
-    /// event up. The menu is not popped: AppKit's tracking loop never returns in a test.
+    /// event up, or the card a view opened in its place. The menu is not popped: AppKit's tracking loop never returns in a test.
     private func contextMenu(at point: NSPoint, in view: NSView, control: Bool) async throws -> NSMenu {
         guard let window = try self.window.window, let content = window.contentView else {
             throw CapabilityFailure.noForm("the main window")
@@ -377,9 +378,15 @@ extension CapabilityApp {
         // holding it, as `rightMouseDown(with:)` hands the event to the next responder.
         let chain = ([content] + content.descendants(of: NSView.self)).filter { hit.isDescendant(of: $0) }
             .sorted { $0.isDescendant(of: $1) && $0 !== $1 }
+        // A sidebar row opens Slack's card in the window and answers nil; its menu is the card's, closed again here.
+        MenuCard.showing(in: window)?.close(.cancelled)
         for viewHit in chain {
             if let menu = viewHit.menu(for: event) {
                 return menu
+            }
+            if let card = MenuCard.showing(in: window) {
+                card.close(.cancelled)
+                return card.view.cardMenu
             }
         }
         throw CapabilityFailure.notShown("a context menu for a \(control ? "Control-click" : "right-click") on \(String(describing: Swift.type(of: hit)))")

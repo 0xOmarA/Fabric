@@ -74,7 +74,8 @@ struct ConversationMenuTests {
         let lowPriority = try #require(list.rows.first { $0.id == .room(open.rooms[1], .lowPriority) })
         let taggedLow = try #require(list.rows.first { $0.id == .room(open.rooms[1], .userTag("Reading")) })
         let favouriteTitles = [list.rowMenu(favourite), list.rowMenu(taggedFavourite)].map { $0?.items.map(\.title) }
-        let lowTitles = [list.rowMenu(lowPriority), list.rowMenu(taggedLow)].map { $0?.items.map(\.title) }
+        // A room's low priority item sits in its notification section's More options ›.
+        let lowTitles = [list.rowMenu(lowPriority), list.rowMenu(taggedLow)].map { $0?.items.flatMap { [$0] + ($0.submenu?.items ?? []) }.map(\.title) }
         let taggedMenu = try #require(list.rowMenu(taggedFavourite))
         let action = try #require(taggedMenu.items.firstIndex { $0.title == "Unstar room" })
         taggedMenu.performActionForItem(at: action)

@@ -384,6 +384,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
             }
             return self.rowMenu(self.rows[index])
         }
+        table.showRowMenu = { [weak self] index, point in
+            guard let self, self.rows.indices.contains(index), case .room = self.rows[index] else {
+                return false
+            }
+            return self.showRowCard(self.rows[index].id, from: self.table, placement: .at(point))
+        }
         // Rows move between sections by a drag inside the list only (3.4.7); the table draws no drop look of its own.
         table.registerForDraggedTypes([SidebarDragType.row])
         table.setDraggingSourceOperationMask(.move, forLocal: true)
@@ -2238,6 +2244,11 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
                 guard let self, let view else { return }
                 openRowMenu(rowID, from: button, on: view)
             }
+            // VoiceOver's Show Menu opens the card a right click opens, under the row.
+            view.pressTarget.showMenu = { [weak self, weak view] in
+                guard let self, let view else { return false }
+                return self.showRowCard(rowID, from: view, placement: .belowLeading)
+            }
             view.showHover(rows[row].id == hover.current)
             view.keyboardFocused = holdsKeyboardCursor(row)
             view.alphaValue = dragAlpha(of: rows[row])
@@ -2368,6 +2379,14 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             view?.holdsActions = false
         }
         view.holdsActions = card != nil
+    }
+
+    /// Opens row `rowID`'s context menu as Slack's card from `anchor`; false where the row has no menu.
+    private func showRowCard(_ rowID: SidebarRowID, from anchor: NSView, placement: MenuCard.Placement) -> Bool {
+        guard let index = rows.firstIndex(where: { $0.id == rowID }), let menu = rowMenu(rows[index]) else {
+            return false
+        }
+        return MenuCard.show(menu, from: anchor, placement: placement) != nil
     }
 
     /// The VoiceOver actions of a row's context menu: each item that acts, by its title, never a section heading; a

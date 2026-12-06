@@ -28,6 +28,8 @@ open class RowAccessibilityTarget: NSView {
     package var press: () -> Bool = { false }
     /// The row's custom actions (a context menu's items, as VoiceOver's Actions rotor offers them).
     package var actions: () -> [NSAccessibilityCustomAction]? = { nil }
+    /// Opens the row's menu as the right click's card; nil for a row with no menu, where Show Menu is not offered.
+    package var showMenu: (() -> Bool)?
     /// Whether the row is expanded, for a role that expands (a section header); nil for one that does not.
     package var expanded: () -> Bool? = { nil }
     /// Whether accessibility focus sits on the row, as the host keeps it.
@@ -78,6 +80,44 @@ open class RowAccessibilityTarget: NSView {
     /// The row's press.
     override public func accessibilityPerformPress() -> Bool {
         press()
+    }
+
+    /// A stand-in menu while the row has one, so AppKit lists Show Menu among the element's actions; never shown.
+    override public var menu: NSMenu? {
+        get { showMenu == nil ? nil : Self.listsShowMenu }
+        set { _ = newValue }
+    }
+
+    /// The stand-in `menu` answers while the row has a menu.
+    private static let listsShowMenu = NSMenu()
+
+    /// AppKit's own Show Menu asks for a menu with a right mouse-down of its own making: the card opens instead.
+    override public func menu(for event: NSEvent) -> NSMenu? {
+        _ = showMenu?()
+        return nil
+    }
+
+    /// Show Menu from an assistive application opens the row's card once the request has been answered.
+    override public func accessibilityPerformShowMenu() -> Bool {
+        guard let showMenu else {
+            return false
+        }
+        MessageAccessibilityCell.afterResponding { _ = showMenu() }
+        return true
+    }
+
+    /// Show Menu goes to the element itself, so the card opens on the next turn of the main queue.
+    @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's request; overridden, never called")
+    nonisolated override public func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        let performed = MainActor.assumeIsolated { action == .showMenu && accessibilityPerformShowMenu() }
+        if !performed {
+            super.accessibilityPerformAction(action)
+        }
+    }
+
+    /// Show Menu only on a row with a menu.
+    override public func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        selector == #selector(accessibilityPerformShowMenu) ? showMenu != nil : super.isAccessibilitySelectorAllowed(selector)
     }
 
     /// Whether the row is expanded.

@@ -220,7 +220,8 @@ def slack_sandbox(t):
     users['alex'].join(channel)
     owner.invite(private, users['alex'].user_id)
     users['alex'].join(private)
-    dm = users['alex'].create_room('Alex Rivera', invite=[owner.user_id], direct=True)
+    # A DM as other clients make one: both people at the creator's power, so either can pin.
+    dm = users['alex'].create_room('Alex Rivera', invite=[owner.user_id], direct=True, preset='trusted_private_chat')
     owner.join(dm)
     owner.call('PUT', f'/_matrix/client/v3/user/{matrix.quote(owner.user_id)}/account_data/m.direct', {users['alex'].user_id: [dm]})
     rooms = {'all-omars-workspace': channel, 'design-reference': private, 'Alex Rivera': dm}

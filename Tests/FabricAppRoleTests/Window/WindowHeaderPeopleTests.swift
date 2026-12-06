@@ -40,7 +40,7 @@ struct WindowHeaderPeopleTests {
         }
         let window = open.window
         func details() throws -> NSMenuItem {
-            try #require(window.headerMenu()?.items.first { $0.title == "Conversation Details…" })
+            try #require(window.headerMenu()?.items.first { ["Room details", "Conversation details"].contains($0.title) })
         }
         func choose(_ item: NSMenuItem) throws {
             _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
@@ -71,7 +71,7 @@ struct WindowHeaderPeopleTests {
         await open.commandsSettled()
         let afterKey = (form: window.details.form, inspector: window.inspector.content)
         let inviteMenu = try #require(window.headerMenu())
-        let shownOverInvite = inviteMenu.items.filter { !$0.isHidden && !$0.isSeparatorItem }.map(\.title)
+        let shownOverInvite = inviteMenu.items.filter { !$0.isHidden && !$0.isSeparatorItem }.flatMap { [$0] + ($0.submenu?.items ?? []) }.map(\.title)
         window.openConversationDetails(nil)
         await open.commandsSettled()
         let afterInvite = window.details.form
@@ -91,9 +91,9 @@ struct WindowHeaderPeopleTests {
         #expect(!keyOverInvite)
         #expect(afterKey.form == DetailsForm.none)
         #expect(afterKey.inspector != .roomInfo(invite))
-        #expect(!shownOverInvite.contains("Conversation Details…"))
-        #expect(!shownOverInvite.contains("Find in Conversation"))
-        #expect(shownOverInvite.contains("Copy Link to Conversation"))
+        #expect(!shownOverInvite.contains("Room details") && !shownOverInvite.contains("Conversation details"))
+        #expect(!shownOverInvite.contains("Find in conversation"))
+        #expect(shownOverInvite.contains("Copy link"))
         #expect(afterInvite == DetailsForm.none)
     }
 

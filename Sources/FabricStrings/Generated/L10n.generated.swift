@@ -1660,6 +1660,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A sidebar row's menu item and swipe, in Slack's sentence case: marks the conversation read.
     case cardMarkAsRead
 
+    /// The conversation header's ⋯ card item, in Slack's sentence case: finds words in the shown conversation.
+    case cardFindInConversation
+
+    /// The conversation header's ⋯ card item, in Slack's sentence case: asks for a date and goes to it.
+    case cardJumpToDate
+
     /// A sidebar row's menu item and swipe, in Slack's sentence case: marks the conversation unread.
     case cardMarkAsUnread
 
@@ -11812,6 +11818,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .cardMarkAsRead:
             return L10nTemplate(segments: [
                 .literal("Mark as read"),
+            ])
+        case .cardFindInConversation:
+            return L10nTemplate(segments: [
+                .literal("Find in conversation"),
+            ])
+        case .cardJumpToDate:
+            return L10nTemplate(segments: [
+                .literal("Jump to date…"),
             ])
         case .cardMarkAsUnread:
             return L10nTemplate(segments: [
@@ -28217,6 +28231,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func cardMarkAsRead(resolver: L10nResolver = .main) -> String {
         resolver.render(.cardMarkAsRead, arguments: [])
+    }
+
+    /// The conversation header's ⋯ card item, in Slack's sentence case: finds words in the shown conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardFindInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardFindInConversation, arguments: [])
+    }
+
+    /// The conversation header's ⋯ card item, in Slack's sentence case: asks for a date and goes to it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardJumpToDate(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardJumpToDate, arguments: [])
     }
 
     /// A sidebar row's menu item and swipe, in Slack's sentence case: marks the conversation unread.
