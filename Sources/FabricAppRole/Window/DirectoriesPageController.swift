@@ -37,14 +37,17 @@ package final class DirectoriesPageController: NSViewController {
         let sleep: (Duration) async throws -> Void
         /// The window's tasks.
         let tasks: ModelTasks
+        /// Whether the person closed Rooms' banner.
+        let bannerClosed: Bool
 
         /// Sources from their parts.
         package init(
             own: UserId, ownPerson: @escaping () -> SearchPerson, knownPeople: @escaping (String) async -> [SearchPerson]?,
             directoryPeople: @escaping (String) async -> [SearchPerson]?, joinedRooms: @escaping () async -> [PublicRoomSummary],
             presence: @escaping @MainActor () -> (UserId) -> DetailsMemberPresence?,
-            photos: any RoomAvatarImages, sleep: @escaping (Duration) async throws -> Void, tasks: ModelTasks
+            photos: any RoomAvatarImages, sleep: @escaping (Duration) async throws -> Void, tasks: ModelTasks, bannerClosed: Bool = false
         ) {
+            self.bannerClosed = bannerClosed
             self.own = own
             self.ownPerson = ownPerson
             self.knownPeople = knownPeople
@@ -71,12 +74,15 @@ package final class DirectoriesPageController: NSViewController {
         let createAccount: (() -> Void)?
         /// Leaves the page.
         let close: () -> Void
+        /// Keeps Rooms' banner closed.
+        let closeBanner: () -> Void
 
         /// Actions from their parts.
         package init(
             openRoom: @escaping (RoomLink) -> Void, previewRoom: ((PublicRoomSummary) -> Void)?, openPerson: @escaping (UserId) -> Void,
-            createRoom: (() -> Void)?, createAccount: (() -> Void)?, close: @escaping () -> Void
+            createRoom: (() -> Void)?, createAccount: (() -> Void)?, close: @escaping () -> Void, closeBanner: @escaping () -> Void = {}
         ) {
+            self.closeBanner = closeBanner
             self.openRoom = openRoom
             self.previewRoom = previewRoom
             self.openPerson = openPerson
@@ -115,6 +121,16 @@ package final class DirectoriesPageController: NSViewController {
     package let people = DirectoriesPeopleGrid()
     /// The tab shown.
     package private(set) var tab = Tab.people
+    /// Rooms' menu choices.
+    package private(set) var roomFilter = DirectoriesRoomFilter()
+    /// Rooms' membership menu.
+    package private(set) lazy var membershipSelect = Self.filterSelect(
+        choice: Self.title(of: roomFilter.membership), label: L10n.directoriesPageMembershipFilter(), metrics: .directoryFilter, sort: false)
+    /// Rooms' room type menu.
+    package private(set) lazy var typeSelect = Self.filterSelect(
+        choice: Self.title(of: roomFilter.kind), label: L10n.directoriesPageTypeFilter(), metrics: .directoryFilter, sort: false)
+    /// Rooms' sort menu.
+    package private(set) lazy var sortSelect = Self.filterSelect(choice: "", label: L10n.directoriesPageSort(), metrics: .directorySort, sort: true)
 
     /// Where the page reads.
     private let sources: Sources
@@ -162,7 +178,17 @@ package final class DirectoriesPageController: NSViewController {
     /// The header over the tabs over the field and the list.
     override package func loadView() {
         let root = DirectoriesPageView(
-            header: header, tabs: tabs, fields: [peopleField, roomsField], button: createButton, lists: [people.scroll, rooms.scroll])
+            header: header, tabs: tabs, fields: [peopleField, roomsField], button: createButton, lists: [people.scroll, rooms.scroll],
+            filters: [membershipSelect, typeSelect], sort: sortSelect)
+        if !sources.bannerClosed {
+            let banner = DirectoriesRoomsBanner(creates: actions.createRoom != nil)
+            banner.button?.target = self
+            banner.button?.action = #selector(createRoomPressed(_:))
+            banner.close.target = self
+            banner.close.action = #selector(closeBannerPressed(_:))
+            root.banner = banner
+        }
+        refreshMenus()
         root.joinedWindow = { [weak self] in self?.rooms.installHover() }
         root.laidOut = { [weak self] in self?.people.fit() }
         root.setAccessibilityElement(true)
@@ -310,7 +336,7 @@ package final class DirectoriesPageController: NSViewController {
         if let link = DirectoryAddress.link(typed) {
             items.append(.address(link, typed))
         }
-        items += DirectoriesRoomText.merged(joined: joined, directory: directory).map { .room($0) }
+        items += roomFilter.apply(to: DirectoriesRoomText.merged(joined: joined, directory: directory), joined: isJoined).map { .room($0) }
         if !items.isEmpty, let notice = listingNotice(state) {
             items.append(.notice(notice.text, retries: notice.retries))
         }
@@ -372,7 +398,7 @@ package final class DirectoriesPageController: NSViewController {
             title = RoomCopy.notice(notice)
         } else if state.query != nil, state.activity == .idle {
             title = FormsCopy.noResults
-            detail = typed.isEmpty ? nil : FormsCopy.noResultsBody
+            detail = typed.isEmpty && !roomFilter.narrows ? nil : FormsCopy.noResultsBody
         } else {
             return nil
         }
@@ -448,9 +474,70 @@ package final class DirectoriesPageController: NSViewController {
         actions.createAccount?()
     }
 
-    /// Create Room.
+    /// Create Room, and the banner's Create a room.
     @objc private func createRoomPressed(_ sender: Any?) {
         actions.createRoom?()
+    }
+
+    /// The banner's ×: the banner goes, for good.
+    @objc private func closeBannerPressed(_ sender: Any?) {
+        actions.closeBanner()
+        (view as? DirectoriesPageView)?.banner = nil
+    }
+
+    /// Whether Rooms shows its banner.
+    package var showsBanner: Bool {
+        (view as? DirectoriesPageView)?.banner != nil
+    }
+
+    /// Closes Rooms' banner as its × does.
+    package func closeBanner() {
+        closeBannerPressed(nil)
+    }
+
+    /// Narrows or orders Rooms' list as a menu choice does.
+    package func choose(_ filter: DirectoriesRoomFilter) {
+        roomFilter = filter
+        refreshMenus()
+        drawRooms()
+    }
+
+    /// A membership, room type or sort choice from a menu.
+    @objc private func menuChosen(_ item: NSMenuItem) {
+        guard let choice = item.representedObject as? MenuChoice else { return }
+        var filter = roomFilter
+        switch choice {
+        case .membership(let membership): filter.membership = membership
+        case .kind(let kind): filter.kind = kind
+        case .order(let order): filter.order = order
+        }
+        choose(filter)
+    }
+
+    /// The menus' titles and ticks after a choice.
+    private func refreshMenus() {
+        membershipSelect.committedChoice = Self.title(of: roomFilter.membership)
+        membershipSelect.commandMenu = menu(DirectoriesRoomFilter.Membership.allCases.map { (Self.title(of: $0), .membership($0), $0 == roomFilter.membership) })
+        membershipSelect.setAccessibilityValue(membershipSelect.committedChoice)
+        typeSelect.committedChoice = Self.title(of: roomFilter.kind)
+        typeSelect.commandMenu = menu(DirectoriesRoomFilter.Kind.allCases.map { (Self.title(of: $0), .kind($0), $0 == roomFilter.kind) })
+        typeSelect.setAccessibilityValue(typeSelect.committedChoice)
+        sortSelect.commandMenu = menu(DirectoriesRoomFilter.Order.allCases.map { (Self.title(of: $0), .order($0), $0 == roomFilter.order) })
+        sortSelect.setAccessibilityValue(Self.title(of: roomFilter.order))
+        viewIfLoaded?.needsLayout = true
+    }
+
+    /// A menu of `choices`, the chosen one ticked.
+    private func menu(_ choices: [(title: String, choice: MenuChoice, on: Bool)]) -> NSMenu {
+        let menu = NSMenu()
+        for choice in choices {
+            let item = NSMenuItem(title: choice.title, action: #selector(menuChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = choice.choice
+            item.state = choice.on ? .on : .off
+            menu.addItem(item)
+        }
+        return menu
     }
 
     // MARK: People
@@ -491,6 +578,68 @@ package final class DirectoriesPageController: NSViewController {
     }
 
     // MARK: Parts
+
+    /// What a menu item chooses.
+    private enum MenuChoice {
+        /// A membership.
+        case membership(DirectoriesRoomFilter.Membership)
+        /// A room type.
+        case kind(DirectoriesRoomFilter.Kind)
+        /// An order.
+        case order(DirectoriesRoomFilter.Order)
+    }
+
+    /// One of Rooms' menus, as Slack's: the bold choice before the caret on the page's fill, or the caret alone on the
+    /// raised fill for the sort.
+    private static func filterSelect(choice: String, label: String, metrics: SelectMetrics, sort: Bool) -> CommandSelectView {
+        let edge = InsideEdgeLayer()
+        let words = NSTextField(labelWithString: "")
+        words.font = FabricFont.font(size: 13, weight: .bold, design: .standard)
+        let select = CommandSelectView(
+            choice: choice, choices: NSMenu(), label: label, title: words, glyph: SlackComposerGlyph.caretDown.image(side: 16), metrics: metrics,
+            edgeLayer: edge,
+            placeEdge: { bounds, radius, colour in
+                edge.place(in: bounds, radius: radius, width: SelectMetrics.outlineWidth, colour: colour.cgColor)
+            },
+            colours: { native, _ in
+                let appearance = DesignAppearance(native)
+                return SelectColours(
+                    fill: FabricColor.resolved(sort ? .filterPillFill : .cardBackground, in: appearance).color,
+                    edge: FabricColor.resolved(sort ? .listButtonEdge : .directoryFieldEdge, in: appearance).color,
+                    ink: FabricColor.resolved(.listButtonText, in: appearance).color)
+            })
+        if sort { select.toolTip = label }
+        return select
+    }
+
+    /// A membership choice's words.
+    private static func title(of membership: DirectoriesRoomFilter.Membership) -> String {
+        switch membership {
+        case .all: L10n.directoriesPageFilterAllRooms()
+        case .joined: L10n.directoriesPageFilterJoined()
+        case .notJoined: L10n.directoriesPageFilterNotJoined()
+        }
+    }
+
+    /// A room type choice's words.
+    private static func title(of kind: DirectoriesRoomFilter.Kind) -> String {
+        switch kind {
+        case .any: L10n.directoriesPageFilterAnyType()
+        case .publicRooms: L10n.directoriesPageFilterPublic()
+        case .privateRooms: L10n.directoriesPageFilterPrivate()
+        }
+    }
+
+    /// An order's words.
+    private static func title(of order: DirectoriesRoomFilter.Order) -> String {
+        switch order {
+        case .recommended: L10n.directoriesPageSortRecommended()
+        case .aToZ: L10n.directoriesPageSortAToZ()
+        case .zToA: L10n.directoriesPageSortZToA()
+        case .mostMembers: L10n.directoriesPageSortMostMembers()
+        case .fewestMembers: L10n.directoriesPageSortFewestMembers()
+        }
+    }
 
     /// A tab's search field, as Slack's: its magnifier, edge and placeholder.
     private static func searchField(_ placeholder: String) -> FormTextBox {
@@ -556,6 +705,102 @@ nonisolated package enum DirectoriesRoomText {
             let haystack = SearchPanelRules.fold(
                 [room.name?.revealForDisplay(), room.alias?.rawValue, room.topic?.revealForDisplay()].compactMap { $0 }.joined(separator: "\n"))
             return words.allSatisfy { haystack.contains($0) }
+        }
+    }
+}
+
+/// The Rooms tab's membership and room type menus and its sort, as Slack's Channels tab narrows and orders its list.
+nonisolated package struct DirectoriesRoomFilter: Equatable, Sendable {
+    /// Which rooms by the account's membership.
+    package enum Membership: CaseIterable, Sendable {
+        /// Every room.
+        case all
+        /// The rooms the account is in.
+        case joined
+        /// The rooms the account is not in.
+        case notJoined
+    }
+
+    /// Which rooms by how they are joined.
+    package enum Kind: CaseIterable, Sendable {
+        /// Every room.
+        case any
+        /// The rooms anyone can join.
+        case publicRooms
+        /// The rooms that need an invitation or a request.
+        case privateRooms
+    }
+
+    /// The list's order.
+    package enum Order: CaseIterable, Sendable {
+        /// The joined rooms first, then the server's order.
+        case recommended
+        /// By name.
+        case aToZ
+        /// By name, backwards.
+        case zToA
+        /// By member count, largest first.
+        case mostMembers
+        /// By member count, smallest first.
+        case fewestMembers
+    }
+
+    /// The membership menu's choice.
+    package var membership = Membership.all
+    /// The room type menu's choice.
+    package var kind = Kind.any
+    /// The sort menu's choice.
+    package var order = Order.recommended
+
+    /// Every room, in the recommended order.
+    package init() {}
+
+    /// Whether any choice narrows the list.
+    package var narrows: Bool {
+        membership != .all || kind != .any
+    }
+
+    /// `rooms`, given in the recommended order, narrowed to the menus' choices and put in the sort's order; equal ones
+    /// keep their order.
+    package func apply(to rooms: [PublicRoomSummary], joined: (PublicRoomSummary) -> Bool) -> [PublicRoomSummary] {
+        let kept = rooms.filter { room in
+            let locked = JoinRuleGlyph.of(room.joinRule) != .number
+            let member =
+                switch membership {
+                case .all: true
+                case .joined: joined(room)
+                case .notJoined: !joined(room)
+                }
+            let type =
+                switch kind {
+                case .any: true
+                case .publicRooms: !locked
+                case .privateRooms: locked
+                }
+            return member && type
+        }
+        let ranked = Array(kept.enumerated())
+        let name = { (room: PublicRoomSummary) in DirectoriesRoomText.name(of: room) }
+        let before: (PublicRoomSummary, PublicRoomSummary) -> Bool? =
+            switch order {
+            case .recommended: { _, _ in nil }
+            case .aToZ: { name($0).localizedStandardCompare(name($1)).ordered(ascending: true) }
+            case .zToA: { name($0).localizedStandardCompare(name($1)).ordered(ascending: false) }
+            case .mostMembers: { $0.memberCount == $1.memberCount ? nil : $0.memberCount > $1.memberCount }
+            case .fewestMembers: { $0.memberCount == $1.memberCount ? nil : $0.memberCount < $1.memberCount }
+            }
+        return ranked.sorted { before($0.element, $1.element) ?? ($0.offset < $1.offset) }.map(\.element)
+    }
+}
+
+/// A comparison as an order between two items.
+nonisolated extension ComparisonResult {
+    /// Whether the first item goes first, nil when the two are equal.
+    fileprivate func ordered(ascending: Bool) -> Bool? {
+        switch self {
+        case .orderedSame: nil
+        case .orderedAscending: ascending
+        case .orderedDescending: !ascending
         }
     }
 }
@@ -820,6 +1065,14 @@ private final class DirectoriesPageView: NSView {
     static let bandGap: CGFloat = 16
     /// The field's height.
     static let fieldHeight: CGFloat = 36
+    /// Space between the banner and the filter row.
+    static let bannerGap: CGFloat = 20
+    /// The filter row's height.
+    static let filterHeight: CGFloat = 28
+    /// Space between the filters, and under their row.
+    static let filterGap: CGFloat = 8
+    /// The sort button's width.
+    static let sortWidth: CGFloat = 42
 
     /// The page's header.
     private let header: PageHeaderView
@@ -831,8 +1084,21 @@ private final class DirectoriesPageView: NSView {
     private let button: NSView?
     /// People's and Rooms' scroll views.
     private let lists: [NSView]
+    /// Rooms' membership and room type menus, in their order.
+    private let filters: [CommandSelectView]
+    /// Rooms' sort menu.
+    private let sort: CommandSelectView
     /// Whether Rooms shows.
     private var showsRooms = false
+    /// Rooms' closable banner, nil once closed.
+    var banner: DirectoriesRoomsBanner? {
+        didSet {
+            guard banner !== oldValue else { return }
+            oldValue?.removeFromSuperview()
+            if let banner { addSubview(banner) }
+            showRooms(showsRooms)
+        }
+    }
     /// Hears the page join a window.
     var joinedWindow: () -> Void = {}
     /// Hears the page lay out its parts.
@@ -847,14 +1113,19 @@ private final class DirectoriesPageView: NSView {
     }
 
     /// A page of these parts.
-    init(header: PageHeaderView, tabs: TabStripView, fields: [FormTextBox], button: NSView?, lists: [NSView]) {
+    init(
+        header: PageHeaderView, tabs: TabStripView, fields: [FormTextBox], button: NSView?, lists: [NSView], filters: [CommandSelectView],
+        sort: CommandSelectView
+    ) {
         self.header = header
         self.tabs = tabs
         self.fields = fields
         self.button = button
         self.lists = lists
+        self.filters = filters
+        self.sort = sort
         super.init(frame: .zero)
-        for view in lists + fields + [header, tabs] + [button].compactMap({ $0 }) {
+        for view in lists + fields + filters + [sort, header, tabs] + [button].compactMap({ $0 }) {
             addSubview(view)
         }
     }
@@ -881,6 +1152,10 @@ private final class DirectoriesPageView: NSView {
         fields[0].isHidden = rooms
         fields[1].isHidden = !rooms
         button?.isHidden = !rooms
+        banner?.isHidden = !rooms
+        for filter in filters + [sort] {
+            filter.isHidden = !rooms
+        }
         lists[0].isHidden = rooms || peopleEmpty != nil
         lists[1].isHidden = !rooms || roomsEmpty != nil
         peopleEmpty?.isHidden = rooms
@@ -914,10 +1189,27 @@ private final class DirectoriesPageView: NSView {
         fields[0].frame = fields[0].frame(forAlignmentRect: NSRect(x: column.x, y: band, width: column.width, height: Self.fieldHeight))
         fields[1].frame = fields[1].frame(forAlignmentRect: NSRect(x: column.x, y: band, width: fieldWidth, height: Self.fieldHeight))
         let listTop = band + Self.fieldHeight + Self.bandGap
-        let field = NSRect(x: 0, y: listTop, width: bounds.width, height: max(bounds.height - listTop, 0))
-        for view in lists + [peopleEmpty, roomsEmpty].compactMap({ $0 }) {
-            view.frame = field
+        let people = NSRect(x: 0, y: listTop, width: bounds.width, height: max(bounds.height - listTop, 0))
+        var filterTop = listTop
+        if let banner {
+            let height = banner.height(in: bounds.width, column: column)
+            banner.frame = NSRect(x: 0, y: listTop, width: bounds.width, height: height)
+            banner.column = column
+            filterTop = listTop + height + Self.bannerGap
         }
+        var x = column.x
+        for filter in filters {
+            let width = filter.measuredWidth
+            filter.frame = NSRect(x: x, y: filterTop, width: width, height: Self.filterHeight)
+            x += width + Self.filterGap
+        }
+        sort.frame = NSRect(x: column.x + column.width - Self.sortWidth, y: filterTop, width: Self.sortWidth, height: Self.filterHeight)
+        let roomsTop = filterTop + Self.filterHeight + Self.filterGap
+        let rooms = NSRect(x: 0, y: roomsTop, width: bounds.width, height: max(bounds.height - roomsTop, 0))
+        lists[0].frame = people
+        lists[1].frame = rooms
+        peopleEmpty?.frame = people
+        roomsEmpty?.frame = rooms
         laidOut()
     }
 
@@ -933,6 +1225,163 @@ private final class DirectoriesPageView: NSView {
     /// Redraws in the new appearance.
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// Slack's closable Channels banner over Rooms' list: a navy band across the page with its title, paragraph and button,
+/// and the × that closes it for good.
+private final class DirectoriesRoomsBanner: NSView {
+    /// Slack's banner measurements.
+    enum Metrics {
+        /// The words' inset from the column's leading edge.
+        static let textInset: CGFloat = 32
+        /// The title's baseline from the band's top.
+        static let titleBaseline: CGFloat = 83
+        /// The paragraph's first baseline from the band's top.
+        static let bodyBaseline: CGFloat = 113.5
+        /// The paragraph's line.
+        static let bodyLine: CGFloat = 22.5
+        /// The paragraph's widest.
+        static let bodyWidth: CGFloat = 500
+        /// Space between the paragraph's last baseline and the button.
+        static let buttonGap: CGFloat = 21.5
+        /// Space under the button.
+        static let bottom: CGFloat = 61
+        /// The close button's side.
+        static let closeSide: CGFloat = 36
+        /// The close button's inset from the band's top and trailing edge.
+        static let closeInset: CGFloat = 16
+        /// The close glyph's side.
+        static let closeGlyph: CGFloat = 22
+        /// The lines over and under the band.
+        static let edge: CGFloat = 1
+        /// The room a label leaves before its words.
+        static let labelInset: CGFloat = 2
+    }
+
+    /// The title.
+    private let title = NSTextField(labelWithString: "")
+    /// The paragraph.
+    private let body = NSTextField(wrappingLabelWithString: "")
+    /// Create a room, where the account may make one.
+    let button: SidebarOutlinedButton?
+    /// The ×.
+    let close = FormButton(
+        image: SlackComposerGlyph.close.image(side: Metrics.closeGlyph), label: L10n.directoriesPageBannerClose(), ink: .directoryDetail, radius: 8)
+    /// The page's content column, which the words follow.
+    var column: (x: CGFloat, width: CGFloat) = (0, 0) {
+        didSet { needsLayout = true }
+    }
+
+    /// A banner with Create a room where `creates`.
+    init(creates: Bool) {
+        button = creates ? SidebarOutlinedButton(title: L10n.directoriesPageBannerCreate(), size: .medium) : nil
+        super.init(frame: .zero)
+        title.attributedStringValue = Self.heading()
+        title.maximumNumberOfLines = 1
+        title.lineBreakMode = .byTruncatingTail
+        title.cell?.wraps = false
+        body.attributedStringValue = Self.paragraph()
+        body.isSelectable = false
+        close.toolTip = L10n.directoriesPageBannerClose()
+        for view in [title, body, close] + [button].compactMap({ $0 }) {
+            addSubview(view)
+        }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(L10n.directoriesPageBannerTitle())
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// The title in its ink.
+    private static func heading() -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        return NSAttributedString(string: L10n.directoriesPageBannerTitle(), attributes: [
+            .font: FabricFont.font(size: 22, weight: .black, design: .standard), .foregroundColor: FabricColor.color(.bodyText),
+            .paragraphStyle: style,
+        ])
+    }
+
+    /// The paragraph in its ink on Slack's lines.
+    private static func paragraph() -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = Metrics.bodyLine
+        style.maximumLineHeight = Metrics.bodyLine
+        return NSAttributedString(string: L10n.directoriesPageBannerBody(), attributes: [
+            .font: FabricFont.font(size: 15, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.directoryBannerText),
+            .paragraphStyle: style,
+        ])
+    }
+
+    /// The paragraph's width in `column`.
+    private func bodyWidth(column: (x: CGFloat, width: CGFloat)) -> CGFloat {
+        max(min(Metrics.bodyWidth, column.width - 2 * Metrics.textInset), 0)
+    }
+
+    /// The paragraph's lines at `width`.
+    private func lines(at width: CGFloat) -> Int {
+        body.preferredMaxLayoutWidth = width
+        let height = body.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height ?? Metrics.bodyLine
+        return max(Int((height / Metrics.bodyLine).rounded()), 1)
+    }
+
+    /// The paragraph's last baseline from the band's top.
+    private func lastBaseline(width: CGFloat) -> CGFloat {
+        Metrics.bodyBaseline + CGFloat(lines(at: width) - 1) * Metrics.bodyLine
+    }
+
+    /// The band's height in a page `width` wide.
+    func height(in width: CGFloat, column: (x: CGFloat, width: CGFloat)) -> CGFloat {
+        let text = bodyWidth(column: column) + 2 * Metrics.labelInset
+        let buttonHeight = button?.intrinsicContentSize.height ?? 0
+        return lastBaseline(width: text) + (button == nil ? 0 : Metrics.buttonGap) + buttonHeight + Metrics.bottom
+    }
+
+    /// The words from the column's leading edge, the × at the trailing corner.
+    override func layout() {
+        super.layout()
+        let x = column.x + Metrics.textInset - Metrics.labelInset
+        let width = bodyWidth(column: column) + 2 * Metrics.labelInset
+        let titleSize = title.intrinsicContentSize
+        title.frame = NSRect(
+            x: x, y: Metrics.titleBaseline - title.firstBaselineOffsetFromTop, width: min(titleSize.width.rounded(.up) + 1, max(bounds.width - x, 0)),
+            height: titleSize.height)
+        let lineCount = lines(at: width)
+        body.frame = NSRect(
+            x: x, y: Metrics.bodyBaseline - body.firstBaselineOffsetFromTop, width: width, height: CGFloat(lineCount) * Metrics.bodyLine + 2)
+        if let button {
+            let size = button.intrinsicContentSize
+            button.frame = NSRect(x: x + Metrics.labelInset, y: lastBaseline(width: width) + Metrics.buttonGap, width: size.width, height: size.height)
+        }
+        close.frame = NSRect(
+            x: bounds.width - Metrics.closeInset - Metrics.closeSide, y: Metrics.closeInset, width: Metrics.closeSide, height: Metrics.closeSide)
+    }
+
+    /// The navy fill between its lines.
+    override func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.directoryBannerFill).setFill()
+        bounds.fill()
+        FabricColor.color(.directoryBannerEdge).setFill()
+        NSRect(x: 0, y: 0, width: bounds.width, height: Metrics.edge).fill()
+        NSRect(x: 0, y: bounds.height - Metrics.edge, width: bounds.width, height: Metrics.edge).fill()
+    }
+
+    /// Redraws in the new appearance.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        body.attributedStringValue = Self.paragraph()
+        title.attributedStringValue = Self.heading()
         needsDisplay = true
     }
 }

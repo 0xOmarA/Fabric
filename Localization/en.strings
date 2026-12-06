@@ -2733,6 +2733,60 @@
 /* The Rooms tab's button beside its search field that starts a new room, Slack's Create Channel. */
 "directoriesPageCreateRoom" = "Create Room";
 
+/* The title of the Rooms tab's closable banner, Slack's Channels banner title. */
+"directoriesPageBannerTitle" = "Organize your team’s conversations";
+
+/* The paragraph of the Rooms tab's closable banner, Slack's Channels banner words with rooms for channels. */
+"directoriesPageBannerBody" = "Rooms are spaces for gathering all the right people, messages, files and tools. Organize them by any project, group, initiative or topic of your choosing.";
+
+/* The button of the Rooms tab's banner that starts a new room, Slack's Create a channel. */
+"directoriesPageBannerCreate" = "Create a room";
+
+/* The VoiceOver name and tooltip of the × that closes the Rooms tab's banner for good. */
+"directoriesPageBannerClose" = "Close";
+
+/* The VoiceOver name of the Rooms tab's menu that narrows the rooms to the joined or unjoined ones. */
+"directoriesPageMembershipFilter" = "Membership";
+
+/* The Rooms tab's membership menu choice that lists every room, Slack's All channels. */
+"directoriesPageFilterAllRooms" = "All rooms";
+
+/* The Rooms tab's membership menu choice that lists the rooms the person is in. */
+"directoriesPageFilterJoined" = "Joined rooms";
+
+/* The Rooms tab's membership menu choice that lists the rooms the person is not in. */
+"directoriesPageFilterNotJoined" = "Rooms not joined";
+
+/* The VoiceOver name of the Rooms tab's menu that narrows the rooms to public or private ones. */
+"directoriesPageTypeFilter" = "Room type";
+
+/* The Rooms tab's room type menu choice that lists every room, Slack's Any channel type. */
+"directoriesPageFilterAnyType" = "Any room type";
+
+/* The Rooms tab's room type menu choice that lists the rooms anyone can join. */
+"directoriesPageFilterPublic" = "Public rooms";
+
+/* The Rooms tab's room type menu choice that lists the rooms that need an invitation or a request. */
+"directoriesPageFilterPrivate" = "Private rooms";
+
+/* The VoiceOver name and tooltip of the Rooms tab's sort menu. */
+"directoriesPageSort" = "Sort";
+
+/* The Rooms tab's sort choice that lists the joined rooms first, then the server's order, Slack's Most recommended. */
+"directoriesPageSortRecommended" = "Most recommended";
+
+/* The Rooms tab's sort choice by name, Slack's A to Z. */
+"directoriesPageSortAToZ" = "A to Z";
+
+/* The Rooms tab's sort choice by name backwards, Slack's Z to A. */
+"directoriesPageSortZToA" = "Z to A";
+
+/* The Rooms tab's sort choice by member count, largest first, Slack's Most members. */
+"directoriesPageSortMostMembers" = "Most members";
+
+/* The Rooms tab's sort choice by member count, smallest first, Slack's Fewest members. */
+"directoriesPageSortFewestMembers" = "Fewest members";
+
 /* The words after the person's own name on their People card, as Slack's. */
 "directoriesPageYou" = "(you)";
 

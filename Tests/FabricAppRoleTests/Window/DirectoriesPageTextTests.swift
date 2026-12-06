@@ -1,6 +1,7 @@
 @testable import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricProtocol
 import FabricUI
 import Testing
 
@@ -88,12 +89,53 @@ struct DirectoriesPageTextTests {
         #expect(merged[1].memberCount == 9)
     }
 
+    /// The membership and room type menus narrow the rooms, and the sort orders them by name or members, equal ones
+    /// keeping their order; the recommended order is the given one.
+    @Test func roomsNarrowByMembershipAndTypeAndSortByNameOrMembers() throws {
+        // Arrange
+        let lounge = try Self.room("!a:fabric.test", name: "lounge", members: 5)
+        let bunker = try Self.room("!b:fabric.test", name: "Bunker", members: 12, rule: .invite)
+        let attic = try Self.room("!c:fabric.test", name: "attic", members: 5)
+        let rooms = [lounge, bunker, attic]
+        let joined: (PublicRoomSummary) -> Bool = { $0.id == lounge.id || $0.id == bunker.id }
+        func ids(_ change: (inout DirectoriesRoomFilter) -> Void) -> [String] {
+            var filter = DirectoriesRoomFilter()
+            change(&filter)
+            return filter.apply(to: rooms, joined: joined).map(\.id.rawValue)
+        }
+
+        // Act
+        let all = ids { _ in }
+        let member = ids { $0.membership = .joined }
+        let other = ids { $0.membership = .notJoined }
+        let open = ids { $0.kind = .publicRooms }
+        let locked = ids { $0.kind = .privateRooms }
+        let lockedOther = ids { $0.kind = .privateRooms; $0.membership = .notJoined }
+        let aToZ = ids { $0.order = .aToZ }
+        let zToA = ids { $0.order = .zToA }
+        let most = ids { $0.order = .mostMembers }
+        let fewest = ids { $0.order = .fewestMembers }
+
+        // Assert
+        #expect(all == ["!a:fabric.test", "!b:fabric.test", "!c:fabric.test"])
+        #expect(member == ["!a:fabric.test", "!b:fabric.test"])
+        #expect(other == ["!c:fabric.test"])
+        #expect(open == ["!a:fabric.test", "!c:fabric.test"])
+        #expect(locked == ["!b:fabric.test"])
+        #expect(lockedOther.isEmpty)
+        #expect(aToZ == ["!c:fabric.test", "!b:fabric.test", "!a:fabric.test"])
+        #expect(zToA == ["!a:fabric.test", "!b:fabric.test", "!c:fabric.test"])
+        #expect(most == ["!b:fabric.test", "!a:fabric.test", "!c:fabric.test"])
+        #expect(fewest == ["!a:fabric.test", "!c:fabric.test", "!b:fabric.test"])
+        #expect(!DirectoriesRoomFilter().narrows)
+    }
+
     /// A public room of these parts.
     private static func room(
-        _ id: String, name: String?, alias: String? = nil, topic: String? = nil, members: Int = 3
+        _ id: String, name: String?, alias: String? = nil, topic: String? = nil, members: Int = 3, rule: JoinRule? = nil
     ) throws -> PublicRoomSummary {
         PublicRoomSummary(
             id: try RoomId(id), name: name.map { UserText($0) }, topic: topic.map { UserText($0) }, alias: try alias.map { try RoomAlias($0) },
-            memberCount: members, worldReadable: false, joinRule: nil)
+            memberCount: members, worldReadable: false, joinRule: rule)
     }
 }

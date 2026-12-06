@@ -711,6 +711,12 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case scrollerTrackThumb
     /// The rules under the shortcuts panel's search field, headings and rows
     case shortcutRule
+    /// The Directories Rooms tab's banner fill
+    case directoryBannerFill
+    /// The lines over and under that banner
+    case directoryBannerEdge
+    /// That banner's paragraph
+    case directoryBannerText
     /// Slack's tooltip subtitle (`tooltip-subtitle`): a control tip's quieter second line
     case hoverCardSubtitle
     /// Slack's tooltip key cap: the black cap each shortcut key sits on
@@ -1015,6 +1021,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .scrollerTrackEdge: ColourDefinition(.hex(0xE8E8E8), .hex(0x3D3D3D), .hex(0x8A8A8A), .hex(0x8A8A8A))
         case .scrollerTrackThumb: ColourDefinition(.hex(0xC1C1C1), .hex(0x6B6B6B), .hex(0x5E5E5E), .hex(0xBDBDBD))
         case .shortcutRule: ColourDefinition(.role(.hairline), .hex(0x35373B), .role(.hairline), .role(.hairline))
+        case .directoryBannerFill: ColourDefinition(.role(.selectedCardTint), .hex(0x001A2D), .role(.selectedCardTint), .hex(0x001A2D))
+        case .directoryBannerEdge: ColourDefinition(.role(.hairline), .hex(0x253846), .role(.hairline), .hex(0x253846))
+        case .directoryBannerText: ColourDefinition(.role(.metaText), .hex(0xA3ABB0), .role(.metaText), .hex(0xC4C5C7))
         case .filesSectionText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xD1D2D3))
         case .headerIconGlyph: ColourDefinition(.role(.headerGlyph), .role(.iconButtonGlyph), .role(.headerGlyph), .role(.headerGlyph))
         case .threadHeaderIconHover: ColourDefinition(.role(.iconButtonHover), .white(0.18), .role(.iconButtonHover), .role(.iconButtonHover))

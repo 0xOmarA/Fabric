@@ -79,6 +79,9 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     /// Settings › Messages & Media › Show one-click reactions on messages (`RecentReactions.oneClick`): off until the
     /// person turns it on, as Slack ships it; one choice for every account, kept across launches.
     var showsOneClickReactions: Bool { get set }
+    /// Whether the person closed the Directories Rooms tab's banner, as Slack keeps its Channels banner closed; one choice
+    /// for every account, kept across launches.
+    var roomsBannerDismissed: Bool { get set }
     /// The emoji picker's default skin tone (DESIGN.md C50), `EmojiSkinTone`'s raw value: 0, no tone, until the person
     /// picks one, as Slack starts; one choice for every box, kept across launches.
     var emojiSkinTone: Int { get set }
@@ -186,6 +189,15 @@ package final class DefaultsWindowPreferences: WindowPreferences {
     package var showsOneClickReactions: Bool {
         get { defaults.bool(forKey: Self.oneClickReactionsKey) }
         set { defaults.set(newValue, forKey: Self.oneClickReactionsKey) }
+    }
+
+    /// The key of the Rooms tab's closed banner.
+    private static let roomsBannerKey = "FabricRoomsBannerDismissed"
+
+    /// Whether the Rooms tab's banner was closed, shown when nothing is stored.
+    package var roomsBannerDismissed: Bool {
+        get { defaults.bool(forKey: Self.roomsBannerKey) }
+        set { defaults.set(newValue, forKey: Self.roomsBannerKey) }
     }
 
     /// The key of the emoji picker's default skin tone.
@@ -388,6 +400,8 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var formattingBarShown = true
     /// Whether the hover bar draws one-click reactions.
     package var showsOneClickReactions = false
+    /// Whether the Rooms tab's banner was closed.
+    package var roomsBannerDismissed = false
     /// The emoji picker's default skin tone.
     package var emojiSkinTone = 0
     /// The message boxes' spelling choices.

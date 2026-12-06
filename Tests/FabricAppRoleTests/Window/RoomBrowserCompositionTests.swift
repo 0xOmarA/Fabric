@@ -1,6 +1,6 @@
 import AppKit
 import FabricAPI
-import FabricAppRole
+@testable import FabricAppRole
 import FabricComponents
 import FabricCore
 import FabricPresentation
@@ -374,6 +374,48 @@ struct RoomBrowserCompositionTests {
         // Assert
         #expect(kept)
         #expect(offered == retries, "\(status): Try Again \(offered ? "offered" : "not offered")")
+    }
+
+    /// Rooms shows Slack's banner until its × closes it, which the window's preferences keep for the next page; the
+    /// membership menu's choices narrow the list and the menus name the choice.
+    @Test func roomsBannerClosesForGoodAndTheMenusNarrowTheList() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
+        #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
+        let directory = try #require(open.window.directoryPage)
+        directory.show(.rooms)
+        _ = try await Self.firstResult(in: directory, open: open)
+        await open.scene.settle { directory.rooms.rows.count == 3 }
+        let shownFirst = directory.showsBanner
+
+        // Act
+        var other = DirectoriesRoomFilter()
+        other.membership = .notJoined
+        directory.choose(other)
+        let unjoined = directory.rooms.rows.map(\.name)
+        let otherTitle = directory.membershipSelect.committedChoice
+        var mine = DirectoriesRoomFilter()
+        mine.membership = .joined
+        directory.choose(mine)
+        let joined = directory.rooms.rows.map(\.name)
+        directory.closeBanner()
+        let shownAfter = directory.showsBanner
+        let kept = open.window.parts.preferences.roomsBannerDismissed
+        _ = open.window.leaveRoomBrowserPage()
+        #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
+        let reopened = try #require(open.window.directoryPage)
+        reopened.show(.rooms)
+        let shownAgain = reopened.showsBanner
+        open.window.parts.preferences.roomsBannerDismissed = false
+        await open.close()
+
+        // Assert
+        #expect(shownFirst)
+        #expect(unjoined == ["Directory Room"])
+        #expect(otherTitle == L10n.directoriesPageFilterNotJoined())
+        #expect(joined.count == 2 && !joined.contains("Directory Room"))
+        #expect(!shownAfter && kept && !shownAgain)
     }
 
     /// Sends Escape through the shell’s ordinary event handler.

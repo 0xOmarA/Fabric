@@ -10,6 +10,10 @@ nonisolated package struct SelectMetrics: Sendable {
     package static let preferences = SelectMetrics(radius: 8, leading: 13, trailing: 13, gap: 12, glyphSide: 20, focusRoom: 4)
     /// The channel-details command menu uses a native exterior focus ring.
     package static let details = SelectMetrics(radius: 4, leading: 13, trailing: 16, gap: 12, glyphSide: 10, focusRoom: 0)
+    /// Slack's directory filter menus ("All channels ⌄"), the chevron close against the title.
+    package static let directoryFilter = SelectMetrics(radius: 8, leading: 13, trailing: 5, gap: 0, glyphSide: 16, focusRoom: 0)
+    /// Slack's directory sort button: the chevron alone, centred.
+    package static let directorySort = SelectMetrics(radius: 4, leading: 0, trailing: 13, gap: 0, glyphSide: 16, focusRoom: 0)
 
     /// The boxed outline's radius.
     package let radius: CGFloat
@@ -271,7 +275,7 @@ open class CommandSelectView: NSButton {
         didSet { needsLayout = true }
     }
     /// Slot geometry shared with the native popup.
-    private let metrics = SelectMetrics.details
+    private let metrics: SelectMetrics
     /// The passive title and chevron.
     private let words: NSTextField
     /// The chevron is decorative. Menu value and actions belong to this button.
@@ -301,10 +305,11 @@ open class CommandSelectView: NSButton {
 
     /// Creates the menu trigger and its announced choice and label.
     package init(
-        choice: String, choices: NSMenu, label: String, title: NSTextField, glyph: NSImage?,
+        choice: String, choices: NSMenu, label: String, title: NSTextField, glyph: NSImage?, metrics: SelectMetrics = .details,
         edgeLayer: CALayer? = nil, placeEdge: @escaping (CGRect, CGFloat, NSColor) -> Void = { _, _, _ in },
         colours: @escaping (NSAppearance, ButtonFaceState) -> SelectColours
     ) {
+        self.metrics = metrics
         committedChoice = choice
         commandMenu = choices
         words = title

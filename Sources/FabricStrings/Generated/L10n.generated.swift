@@ -2599,6 +2599,60 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Rooms tab's button beside its search field that starts a new room, Slack's Create Channel.
     case directoriesPageCreateRoom
 
+    /// The title of the Rooms tab's closable banner, Slack's Channels banner title.
+    case directoriesPageBannerTitle
+
+    /// The paragraph of the Rooms tab's closable banner, Slack's Channels banner words with rooms for channels.
+    case directoriesPageBannerBody
+
+    /// The button of the Rooms tab's banner that starts a new room, Slack's Create a channel.
+    case directoriesPageBannerCreate
+
+    /// The VoiceOver name and tooltip of the × that closes the Rooms tab's banner for good.
+    case directoriesPageBannerClose
+
+    /// The VoiceOver name of the Rooms tab's menu that narrows the rooms to the joined or unjoined ones.
+    case directoriesPageMembershipFilter
+
+    /// The Rooms tab's membership menu choice that lists every room, Slack's All channels.
+    case directoriesPageFilterAllRooms
+
+    /// The Rooms tab's membership menu choice that lists the rooms the person is in.
+    case directoriesPageFilterJoined
+
+    /// The Rooms tab's membership menu choice that lists the rooms the person is not in.
+    case directoriesPageFilterNotJoined
+
+    /// The VoiceOver name of the Rooms tab's menu that narrows the rooms to public or private ones.
+    case directoriesPageTypeFilter
+
+    /// The Rooms tab's room type menu choice that lists every room, Slack's Any channel type.
+    case directoriesPageFilterAnyType
+
+    /// The Rooms tab's room type menu choice that lists the rooms anyone can join.
+    case directoriesPageFilterPublic
+
+    /// The Rooms tab's room type menu choice that lists the rooms that need an invitation or a request.
+    case directoriesPageFilterPrivate
+
+    /// The VoiceOver name and tooltip of the Rooms tab's sort menu.
+    case directoriesPageSort
+
+    /// The Rooms tab's sort choice that lists the joined rooms first, then the server's order, Slack's Most recommended.
+    case directoriesPageSortRecommended
+
+    /// The Rooms tab's sort choice by name, Slack's A to Z.
+    case directoriesPageSortAToZ
+
+    /// The Rooms tab's sort choice by name backwards, Slack's Z to A.
+    case directoriesPageSortZToA
+
+    /// The Rooms tab's sort choice by member count, largest first, Slack's Most members.
+    case directoriesPageSortMostMembers
+
+    /// The Rooms tab's sort choice by member count, smallest first, Slack's Fewest members.
+    case directoriesPageSortFewestMembers
+
     /// The words after the person's own name on their People card, as Slack's.
     case directoriesPageYou
 
@@ -12987,6 +13041,78 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .directoriesPageCreateRoom:
             return L10nTemplate(segments: [
                 .literal("Create Room"),
+            ])
+        case .directoriesPageBannerTitle:
+            return L10nTemplate(segments: [
+                .literal("Organize your team’s conversations"),
+            ])
+        case .directoriesPageBannerBody:
+            return L10nTemplate(segments: [
+                .literal("Rooms are spaces for gathering all the right people, messages, files and tools. Organize them by any project, group, initiative or topic of your choosing."),
+            ])
+        case .directoriesPageBannerCreate:
+            return L10nTemplate(segments: [
+                .literal("Create a room"),
+            ])
+        case .directoriesPageBannerClose:
+            return L10nTemplate(segments: [
+                .literal("Close"),
+            ])
+        case .directoriesPageMembershipFilter:
+            return L10nTemplate(segments: [
+                .literal("Membership"),
+            ])
+        case .directoriesPageFilterAllRooms:
+            return L10nTemplate(segments: [
+                .literal("All rooms"),
+            ])
+        case .directoriesPageFilterJoined:
+            return L10nTemplate(segments: [
+                .literal("Joined rooms"),
+            ])
+        case .directoriesPageFilterNotJoined:
+            return L10nTemplate(segments: [
+                .literal("Rooms not joined"),
+            ])
+        case .directoriesPageTypeFilter:
+            return L10nTemplate(segments: [
+                .literal("Room type"),
+            ])
+        case .directoriesPageFilterAnyType:
+            return L10nTemplate(segments: [
+                .literal("Any room type"),
+            ])
+        case .directoriesPageFilterPublic:
+            return L10nTemplate(segments: [
+                .literal("Public rooms"),
+            ])
+        case .directoriesPageFilterPrivate:
+            return L10nTemplate(segments: [
+                .literal("Private rooms"),
+            ])
+        case .directoriesPageSort:
+            return L10nTemplate(segments: [
+                .literal("Sort"),
+            ])
+        case .directoriesPageSortRecommended:
+            return L10nTemplate(segments: [
+                .literal("Most recommended"),
+            ])
+        case .directoriesPageSortAToZ:
+            return L10nTemplate(segments: [
+                .literal("A to Z"),
+            ])
+        case .directoriesPageSortZToA:
+            return L10nTemplate(segments: [
+                .literal("Z to A"),
+            ])
+        case .directoriesPageSortMostMembers:
+            return L10nTemplate(segments: [
+                .literal("Most members"),
+            ])
+        case .directoriesPageSortFewestMembers:
+            return L10nTemplate(segments: [
+                .literal("Fewest members"),
             ])
         case .directoriesPageYou:
             return L10nTemplate(segments: [
@@ -30345,6 +30471,150 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func directoriesPageCreateRoom(resolver: L10nResolver = .main) -> String {
         resolver.render(.directoriesPageCreateRoom, arguments: [])
+    }
+
+    /// The title of the Rooms tab's closable banner, Slack's Channels banner title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageBannerTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageBannerTitle, arguments: [])
+    }
+
+    /// The paragraph of the Rooms tab's closable banner, Slack's Channels banner words with rooms for channels.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageBannerBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageBannerBody, arguments: [])
+    }
+
+    /// The button of the Rooms tab's banner that starts a new room, Slack's Create a channel.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageBannerCreate(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageBannerCreate, arguments: [])
+    }
+
+    /// The VoiceOver name and tooltip of the × that closes the Rooms tab's banner for good.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageBannerClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageBannerClose, arguments: [])
+    }
+
+    /// The VoiceOver name of the Rooms tab's menu that narrows the rooms to the joined or unjoined ones.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageMembershipFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageMembershipFilter, arguments: [])
+    }
+
+    /// The Rooms tab's membership menu choice that lists every room, Slack's All channels.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageFilterAllRooms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageFilterAllRooms, arguments: [])
+    }
+
+    /// The Rooms tab's membership menu choice that lists the rooms the person is in.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageFilterJoined(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageFilterJoined, arguments: [])
+    }
+
+    /// The Rooms tab's membership menu choice that lists the rooms the person is not in.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageFilterNotJoined(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageFilterNotJoined, arguments: [])
+    }
+
+    /// The VoiceOver name of the Rooms tab's menu that narrows the rooms to public or private ones.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageTypeFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageTypeFilter, arguments: [])
+    }
+
+    /// The Rooms tab's room type menu choice that lists every room, Slack's Any channel type.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageFilterAnyType(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageFilterAnyType, arguments: [])
+    }
+
+    /// The Rooms tab's room type menu choice that lists the rooms anyone can join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageFilterPublic(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageFilterPublic, arguments: [])
+    }
+
+    /// The Rooms tab's room type menu choice that lists the rooms that need an invitation or a request.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageFilterPrivate(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageFilterPrivate, arguments: [])
+    }
+
+    /// The VoiceOver name and tooltip of the Rooms tab's sort menu.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageSort(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageSort, arguments: [])
+    }
+
+    /// The Rooms tab's sort choice that lists the joined rooms first, then the server's order, Slack's Most recommended.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageSortRecommended(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageSortRecommended, arguments: [])
+    }
+
+    /// The Rooms tab's sort choice by name, Slack's A to Z.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageSortAToZ(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageSortAToZ, arguments: [])
+    }
+
+    /// The Rooms tab's sort choice by name backwards, Slack's Z to A.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageSortZToA(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageSortZToA, arguments: [])
+    }
+
+    /// The Rooms tab's sort choice by member count, largest first, Slack's Most members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageSortMostMembers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageSortMostMembers, arguments: [])
+    }
+
+    /// The Rooms tab's sort choice by member count, smallest first, Slack's Fewest members.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func directoriesPageSortFewestMembers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.directoriesPageSortFewestMembers, arguments: [])
     }
 
     /// The words after the person's own name on their People card, as Slack's.
