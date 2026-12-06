@@ -22,8 +22,8 @@ nonisolated package struct ComposerCompletionPlacement: Sendable, Equatable {
     package static let width: CGFloat = 498
     /// The panel's width for emoji, Slack's `:` list.
     package static let emojiWidth: CGFloat = 420
-    /// The panel's width for commands.
-    package static let commandWidth: CGFloat = 480
+    /// The panel's width for commands, Slack's command menu.
+    package static let commandWidth: CGFloat = 516
     /// A row's height, Slack's: `composer/030` (2x) measures 64 px a row, and `message-actions/060` 57.6 px at the 1.76x
     /// its 15 pt `:large_blue_circle:` (204 px) gives.
     package static let rowHeight = CompactListRowVariant.completion.height
@@ -59,7 +59,8 @@ nonisolated package struct ComposerCompletionPlacement: Sendable, Equatable {
         let panelWidth = Self.panelWidth(commands: commands, emoji: emoji, composer: composer)
         let wanted = commands ? Self.commandWidth : emoji ? Self.emojiWidth : Self.width
         self.footerHeight = footerHeight
-        let content = CGFloat(max(rows, 1)) * Self.rowHeight + CGFloat(max(sections, 0)) * ComposerCompletionSectionHeader.height
+        let row = commands ? CompactListRowVariant.command.height : Self.rowHeight
+        let content = CGFloat(max(rows, 1)) * row + CGFloat(max(sections, 0)) * ComposerCompletionSectionHeader.height
         let height = min(content + 2 * Self.padding, Self.maximumListHeight) + footerHeight
         if let composer {
             let width = panelWidth

@@ -320,12 +320,14 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         lines.count
     }
 
-    /// A suggestion's row is Slack's 32 pt; a section's label is 24 pt.
+    /// A suggestion's row is Slack's 32 pt, a command's its two-line row; a section's label is 24 pt.
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        if lines.indices.contains(row), case .section = lines[row] {
-            return ComposerCompletionSectionHeader.height
+        guard lines.indices.contains(row) else { return SuggestionPlacement.rowHeight }
+        switch lines[row] {
+        case .section: return ComposerCompletionSectionHeader.height
+        case .suggestion(let index):
+            return suggestions.indices.contains(index) && suggestions[index].leading == .app ? CompactListRowVariant.command.height : SuggestionPlacement.rowHeight
         }
-        return SuggestionPlacement.rowHeight
     }
 
     /// A row's view, which draws Slack's bar while the row is chosen.
@@ -450,6 +452,8 @@ package final class SuggestionCell: NSView, PointerHoverable {
     package static let detailGap = CompactListRowVariant.completionGap
     /// The title's font.
     package static let titleFont = FabricFont.font(size: SuggestionPlacement.titleSize, weight: .regular, design: .standard)
+    /// A command's app name on its second line, bold as Slack sets it.
+    package static let appNameFont = FabricFont.font(size: SuggestionPlacement.detailSize, weight: .bold, design: .standard)
     /// A mention's name, bold as Slack sets a member's or `@here`'s.
     package static let mentionTitleFont = FabricFont.font(size: SuggestionPlacement.titleSize, weight: .bold, design: .standard)
     /// The detail's font.
@@ -521,7 +525,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
         let avatar: AvatarView?
         switch suggestion.leading {
         case .person, .room: avatar = AvatarView(side: Self.picture, surface: .card)
-        case .none, .emoji, .packImage, .roomAccess, .megaphone: avatar = nil
+        case .none, .emoji, .packImage, .roomAccess, .megaphone, .app: avatar = nil
         }
         let glyph: String
         if case .emoji(let value) = suggestion.leading { glyph = value } else { glyph = "" }
@@ -533,6 +537,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
         case .emoji: emoji
         case .roomAccess(let access): Self.glyph(FabricSymbol.image(SymbolUse(access.sidebarSymbol, Self.roomGlyphSize, .regular)))
         case .megaphone: Self.glyph(SlackMentionGlyph.megaphone.image(side: Self.megaphoneSide))
+        case .app: Self.appIcon()
         case .none: nil
         }
         self.avatar = avatar
@@ -540,7 +545,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
         self.emoji = emoji
         // Slack's megaphone stands in a slot its own width, so `@room`'s name starts closer than a person's.
         let narrow: CGFloat? = if case .megaphone = suggestion.leading { Self.megaphoneSide } else { nil }
-        content = CompactListRowView(variant: .completion, leading: leading, leadingWidth: narrow)
+        content = CompactListRowView(variant: suggestion.leading == .app ? .command : .completion, leading: leading, leadingWidth: narrow)
         super.init(frame: .zero)
         addSubview(plate)
         addSubview(content)
@@ -551,7 +556,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
                 avatar?.show(person: user, in: room, from: avatars)
             }
         case .room(let roomID, let name): avatar?.show(.roomMonogram(roomID: roomID, name: name))
-        case .none, .emoji, .packImage, .roomAccess, .megaphone: break
+        case .none, .emoji, .packImage, .roomAccess, .megaphone, .app: break
         }
         packImage?.hideFromVoiceOver()
         if case .person(let id) = suggestion.leading {
@@ -586,6 +591,26 @@ package final class SuggestionCell: NSView, PointerHoverable {
     private static let presenceSide: CGFloat = 9
     /// The name to the presence dot.
     private static let presenceGap: CGFloat = 10
+
+    /// The app's own icon in a command's picture slot, filling it as Slack's app icon does.
+    private static func appIcon() -> NSImageView {
+        let view = NSImageView()
+        view.image = trimmedAppIcon
+        view.imageScaling = .scaleProportionallyUpOrDown
+        view.hideFromVoiceOver()
+        return view
+    }
+
+    /// The app icon without the clear margin macOS icons carry around their art (824 of the canvas's 1024 points).
+    private static let trimmedAppIcon: NSImage? = {
+        guard let icon = NSApplication.shared.applicationIconImage else { return nil }
+        let side = CompactListRowVariant.pictureSide
+        let canvas = side * 1024 / 824
+        return NSImage(size: CGSize(width: side, height: side), flipped: false) { _ in
+            icon.draw(in: CGRect(x: (side - canvas) / 2, y: (side - canvas) / 2, width: canvas, height: canvas))
+            return true
+        }
+    }()
 
     /// A template glyph in the row's text colour, centred in its slot.
     private static func glyph(_ image: NSImage?) -> NSImageView {
@@ -688,9 +713,10 @@ package final class SuggestionCell: NSView, PointerHoverable {
         chosen && !soft ? .onPrimary : .metaText
     }
 
-    /// The title's font: bold for a member, a room or `@room`, as Slack sets a mention's name.
+    /// The title's font: bold for a member, a room, `@room` or a command, as Slack sets a mention's name and a command.
     package var titleFont: NSFont {
         switch suggestion.insertion {
+        case _ where suggestion.leading == .app: Self.mentionTitleFont
         case .pill(.user, _), .pill(.roomNotification, _), .pill(.room, _): Self.mentionTitleFont
         default: Self.titleFont
         }
@@ -715,6 +741,18 @@ package final class SuggestionCell: NSView, PointerHoverable {
         return title
     }
 
+    /// The detail in the row's state's colour; a command's names the app first in bold, as Slack's second line does.
+    package func attributedDetail() -> NSAttributedString {
+        let ink = FabricColor.color(detailInk)
+        let words = suggestion.detail ?? ""
+        guard suggestion.leading == .app else {
+            return NSAttributedString(string: words, attributes: [.font: Self.detailFont, .foregroundColor: ink])
+        }
+        let line = NSMutableAttributedString(string: L10n.composerCommandApp(), attributes: [.font: Self.appNameFont, .foregroundColor: ink])
+        line.append(NSAttributedString(string: " \u{00B7} " + words, attributes: [.font: Self.detailFont, .foregroundColor: ink]))
+        return line
+    }
+
     /// A query edit changes match ink without recreating the row or its leading picture.
     package func showMatch(_ typed: String) {
         guard typed != self.typed else { return }
@@ -727,7 +765,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
         keycap.isHidden = !(chosen && soft)
         keycap.colours = (FabricColor.color(.suggestionKeycap), FabricColor.color(.composerText), nil)
         label.attributedStringValue = attributedTitle()
-        detail.stringValue = suggestion.detail ?? ""
+        detail.attributedStringValue = attributedDetail()
         detail.textColor = FabricColor.color(detailInk)
         content.needsLayout = true
         needsLayout = true

@@ -3001,6 +3001,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The writer's own row in the mention list, as Slack lists the writer first.
     case composerMentionOwnName
 
+    /// The app's name before a slash command's description in the composer's command list, where Slack names the command's app.
+    case composerCommandApp
+
     /// The keycap on the completion list's default row, Slack's word for the key that accepts it.
     case composerSuggestionKeycap
 
@@ -13506,6 +13509,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" (you)"),
+            ])
+        case .composerCommandApp:
+            return L10nTemplate(segments: [
+                .literal("Fabric"),
             ])
         case .composerSuggestionKeycap:
             return L10nTemplate(segments: [
@@ -31319,6 +31326,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerMentionOwnName(name: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.composerMentionOwnName, arguments: [.user(name)])
+    }
+
+    /// The app's name before a slash command's description in the composer's command list, where Slack names the command's app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerCommandApp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerCommandApp, arguments: [])
     }
 
     /// The keycap on the completion list's default row, Slack's word for the key that accepts it.

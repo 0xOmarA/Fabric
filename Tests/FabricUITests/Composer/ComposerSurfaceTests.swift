@@ -158,7 +158,7 @@ struct SuggestionPlacementTests {
                 }
                 #expect(people?.height == SuggestionPlacement.maximumListHeight)
                 #expect(people?.width == min(498, composer.width))
-                #expect(commands?.width == min(480, composer.width))
+                #expect(commands?.width == min(SuggestionPlacement.commandWidth, composer.width))
             }
         }
     }

@@ -127,6 +127,8 @@ nonisolated package struct AutocompleteSuggestion: Sendable, Equatable {
 
 /// The picture a suggestion row shows before its title, 24 pt (C58, Slack's `message-actions/060`, `composer/005`).
 nonisolated package enum SuggestionLeading: Sendable, Equatable {
+    /// The app's own icon, before a slash command, where Slack shows the command's app.
+    case app
     /// No picture: the title starts at the row's inset.
     case none
     /// An emoji, drawn as text.

@@ -269,28 +269,26 @@ nonisolated package enum AppCopy {
     package static let acceptInvite = "Accept"
     /// The standing bar's button that declines an invite.
     package static let declineInvite = "Decline"
-    /// The grey detail after each command in the composer's `/` list (C-424): what it takes, then what it does, as
-    /// Slack's command menu lists them.
-    package static let slashCommandDetails: [String: String] = [
-        "me": "action \u{00B7} Show your message as an action",
-        "shrug": "message \u{00B7} Add \u{00AF}\\_(\u{30C4})_/\u{00AF} to your message",
-        "plain": "message \u{00B7} Send as plain text, without formatting",
-        "spoiler": "message \u{00B7} Hide your message until someone clicks it",
-        "myroomnick": "name \u{00B7} Change your name in this conversation only",
-        "topic": "topic \u{00B7} Set this conversation\u{2019}s topic",
-        "invite": "@person \u{00B7} Invite someone to this conversation",
-        "join": "#address \u{00B7} Join a room by its address",
-        "leave": "Leave this conversation",
-        "ban": "@person reason \u{00B7} Ban someone from this conversation",
-        "unban": "@person \u{00B7} Let a banned person join again",
-        "kick": "@person reason \u{00B7} Remove someone from this conversation",
+    /// What each command in the composer's `/` list takes, after the command on its first line, bracketed as Slack's
+    /// command menu writes arguments; a command that takes nothing has none.
+    package static let slashCommandArguments: [String: String] = [
+        "me": "[action]", "shrug": "[message]", "plain": "[message]", "spoiler": "[message]", "myroomnick": "[name]", "topic": "[topic]",
+        "invite": "[@person]", "join": "[#address]", "ban": "[@person] [reason]", "unban": "[@person]", "kick": "[@person] [reason]",
     ]
-    /// The label each command is listed under in the composer's command list, in the list's order (C-424): what changes
-    /// the message, what acts on a conversation, and what acts on a person in it.
-    package static let slashCommandSections: [String: String] = [
-        "me": "Message", "shrug": "Message", "plain": "Message", "spoiler": "Message",
-        "myroomnick": "Conversation", "topic": "Conversation", "invite": "Conversation", "join": "Conversation", "leave": "Conversation",
-        "ban": "Moderation", "unban": "Moderation", "kick": "Moderation",
+    /// What each command does, on the second line of its row in the composer's `/` list.
+    package static let slashCommandDescriptions: [String: String] = [
+        "me": "Show your message as an action",
+        "shrug": "Add \u{00AF}\\_(\u{30C4})_/\u{00AF} to your message",
+        "plain": "Send as plain text, without formatting",
+        "spoiler": "Hide your message until someone clicks it",
+        "myroomnick": "Change your name in this conversation only",
+        "topic": "Set this conversation\u{2019}s topic",
+        "invite": "Invite someone to this conversation",
+        "join": "Join a room by its address",
+        "leave": "Leave this conversation",
+        "ban": "Ban someone from this conversation",
+        "unban": "Let a banned person join again",
+        "kick": "Remove someone from this conversation",
     ]
     /// `/invite` names someone already in the room or already invited.
     package static let alreadyInRoom = "That person is already in the room or invited."

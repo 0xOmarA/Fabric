@@ -3159,6 +3159,9 @@
 /* @args name:user */
 "composerMentionOwnName" = "%1$@ (you)";
 
+/* The app's name before a slash command's description in the composer's command list, where Slack names the command's app. */
+"composerCommandApp" = "Fabric";
+
 /* The keycap on the completion list's default row, Slack's word for the key that accepts it. */
 "composerSuggestionKeycap" = "Enter";
 

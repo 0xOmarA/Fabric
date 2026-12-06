@@ -14,16 +14,17 @@ nonisolated package struct SlashCommandSuggestions: AutocompleteSource {
     /// The source.
     package init() {}
 
-    /// The commands starting with the typed text, at most `limit`, each with what it takes and does, under the label
-    /// of its kind (C-424).
+    /// The commands starting with the typed text, at most `limit`, each with what it takes on its first line and what it
+    /// does on its second, as Slack's command menu lists them, with no headings.
     @concurrent package func suggestions(for query: AutocompleteQuery, limit: Int) async -> [AutocompleteSuggestion] {
         guard case .command = query.kind else {
             return []
         }
         let typed = query.text.lowercased()
-        return Self.commands.filter { $0.hasPrefix(typed) }.prefix(limit).map {
-            AutocompleteSuggestion(
-                title: "/" + $0, insertion: .text("/" + $0 + " "), detail: AppCopy.slashCommandDetails[$0], section: AppCopy.slashCommandSections[$0])
+        return Self.commands.filter { $0.hasPrefix(typed) }.prefix(limit).map { command in
+            let usage = (["/" + command] + [AppCopy.slashCommandArguments[command]].compactMap(\.self)).joined(separator: " ")
+            return AutocompleteSuggestion(
+                title: usage, insertion: .text("/" + command + " "), leading: .app, detail: AppCopy.slashCommandDescriptions[command])
         }
     }
 }

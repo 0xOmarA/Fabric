@@ -12,6 +12,8 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
     case recipient
     /// The composer completion's 32 pt row, with the match in the title.
     case completion
+    /// The composer's two-line command row, Slack's: the command over what it does, its app's picture at the top.
+    case command
     /// The 28 pt shared conversation on a profile's pushed page.
     case sharedConversation
 
@@ -21,6 +23,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         case .poll, .reaction, .sharedConversation: 28
         case .receipt: 40
         case .recipient, .completion: 32
+        case .command: 60
         }
     }
 
@@ -40,6 +43,12 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
     package static let completionGap: CGFloat = 8
     /// The native label cell's space outside the measured title ink.
     private static let completionLabelClearance: CGFloat = 4
+    /// A command row's picture below the row's top.
+    private static let commandPictureTop: CGFloat = 14
+    /// A command row's first line below the row's top.
+    private static let commandTitleTop: CGFloat = 12
+    /// A command row's second line below the row's top.
+    private static let commandDetailTop: CGFloat = 33.5
     /// The emoji glyph can extend beyond the standard picture slot.
     private static let completionGlyphOverhang = CGSize(width: 4, height: 3)
 
@@ -55,7 +64,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         case .reaction(let scroller): (14, 14 + scroller)
         case .receipt(let scroller): (4, 8 + scroller)
         case .recipient: (Self.recipientInset, Self.recipientInset)
-        case .completion: (Self.completionInset, Self.completionInset)
+        case .completion, .command: (Self.completionInset, Self.completionInset)
         case .sharedConversation: (DetailsRowMetrics.rowInset, DetailsRowMetrics.rowInset)
         }
     }
@@ -88,9 +97,19 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
         let right = bounds.maxX - insets.right
         let pictureSide = leadingSide
         let pictureGap: CGFloat = if case .receipt = self { 10 } else { Self.completionGap }
-        let picture = CGRect(x: left, y: bounds.midY - pictureSide / 2, width: leadingWidth ?? pictureSide, height: pictureSide)
+        let pictureY = self == .command ? bounds.minY + Self.commandPictureTop : bounds.midY - pictureSide / 2
+        let picture = CGRect(x: left, y: pictureY, width: leadingWidth ?? pictureSide, height: pictureSide)
         let leading = hasLeading ? picture.maxX + pictureGap : left
         let available = max(right - leading, 0)
+        if self == .command {
+            let title = CGRect(x: leading, y: bounds.minY + Self.commandTitleTop, width: available, height: 20)
+            let detail = CGRect(x: leading, y: bounds.minY + Self.commandDetailTop, width: available, height: 17)
+            if rtl {
+                let right = bounds.minX + bounds.maxX
+                return Frames(leading: Self.mirror(picture, about: right), title: Self.mirror(title, about: right), detail: Self.mirror(detail, about: right))
+            }
+            return Frames(leading: picture, title: title, detail: detail)
+        }
         let (title, detail) = textFrames(leading: leading, width: available, centre: bounds.midY, role: role,
                                          titleWidth: titleWidth, detailWidth: detailWidth)
         if rtl {
@@ -133,7 +152,7 @@ nonisolated package enum CompactListRowVariant: Sendable, Equatable {
             detailMeasure = min(detailWidth ?? 0, width)
             titleMeasure = detailWidth == nil ? width : max(width - gap - detailMeasure, 0)
             detailX = leading + width - detailMeasure
-        case .recipient, .completion:
+        case .recipient, .completion, .command:
             titleHeight = 20
             detailHeight = 17
             gap = self == .recipient ? Self.recipientGap : Self.completionGap
