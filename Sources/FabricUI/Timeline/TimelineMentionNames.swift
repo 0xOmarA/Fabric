@@ -9,8 +9,8 @@ internal import Synchronization
 ///
 /// A person is known by the name their messages in a shown conversation carry (the member's disambiguated name), or by
 /// the name the store holds for a person a shown message mentions (`TimelineOutput.mentionedNames`), a room by its name
-/// in the account's room list; a pill whose target this Mac does not know shows the identifier itself
-/// (`InlineWriter.pillText`). Layout reads it on its own executor, so the table is guarded.
+/// in the account's room list, learned again whenever the list changes; a person this Mac does not know shows their
+/// identifier and a room its link's words (`InlineWriter.pillText`). Layout reads it on its own executor, so the table is guarded.
 ///
 /// ```swift
 /// let names = TimelineMentionNames()
@@ -60,18 +60,26 @@ package final class TimelineMentionNames: MentionNameLookup {
         }
     }
 
-    /// Learns rooms' names (the account's room list), by ID and by canonical alias.
-    package func learn(rooms: [(id: RoomId, alias: RoomAlias?, name: UserText)]) {
+    /// Learns rooms' names (the account's room list), by ID and by canonical alias; returns the rooms whose name it did
+    /// not know or knew otherwise, whose pills read anew.
+    @discardableResult
+    package func learn(rooms: [(id: RoomId, alias: RoomAlias?, name: UserText)]) -> Set<FabricRichText.RoomOrAlias> {
         guard !rooms.isEmpty else {
-            return
+            return []
         }
-        known.withLock { table in
+        return known.withLock { table in
+            var changed: Set<FabricRichText.RoomOrAlias> = []
             for room in rooms where !room.name.revealForDisplay().isEmpty {
-                table[room.id.rawValue] = room.name
-                if let alias = room.alias {
+                if table[room.id.rawValue] != room.name {
+                    table[room.id.rawValue] = room.name
+                    changed.insert(.id(room.id))
+                }
+                if let alias = room.alias, table[alias.rawValue] != room.name {
                     table[alias.rawValue] = room.name
+                    changed.insert(.alias(alias))
                 }
             }
+            return changed
         }
     }
 

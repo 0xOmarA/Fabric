@@ -2,6 +2,7 @@ package import AppKit
 package import FabricComponents
 package import FabricCore
 package import FabricPresentation
+package import FabricRichText
 internal import FabricStrings
 internal import FabricSync
 package import FabricRuntime
@@ -290,8 +291,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var inlineSaveDeadline: ModelTask?
     /// The table height and footer geometry of each shown row.
     var rowMeasurements: [TimelineRowID: TimelineRowMeasurement] = [:]
-    /// The people whose name the pills learned since the rows were last applied: the rows naming them read anew.
-    var renamedPending: Set<UserId> = []
+    /// The people and rooms whose name the pills learned since the rows were last applied: the rows naming them read anew.
+    var renamedPending: Set<PillName> = []
     /// The width heights were computed for.
     var heightsWidth = MeasuredWidth.none
     /// The rows laid out on the main actor at a width the heights were not computed for (the rows on screen during a
@@ -975,7 +976,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         // changes a row's layout key, so a renamed row is measured and typeset off the main actor before it is shown,
         // and then read anew in place (owner report R14).
         renamedPending.formUnion(
-            environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender }))
+            environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender })
+                .map(PillName.person))
         typesetAThreadsHeldRootNow(target, width: width, model: model)
         typesetBoxSendsNow(target, width: width, model: model)
         if place != nil || firstScreenNow {
@@ -1145,6 +1147,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
+    /// Reads anew the rows whose pills name `rooms`, whose names the pills just learned (the room list arrived or renamed
+    /// them), so a room pill shows its name once it is known.
+    package func roomsRenamed(_ rooms: Set<FabricRichText.RoomOrAlias>) {
+        guard !rooms.isEmpty else {
+            return
+        }
+        renamedPending.formUnion(rooms.map(PillName.room))
+        requestFrame()
+    }
+
     /// Asks for one frame unless one is asked for.
     func requestFrame() {
         guard case .idle = frameRequest else {
@@ -1282,7 +1294,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         !displayed.isEmpty && shownStyle != environment.textLayout.style.revision
     }
 
-    /// The shown rows on screen and a screen around it whose pills name a person whose name the pills just learned.
+    /// The shown rows on screen and a screen around it whose pills name a person or room whose name the pills just learned.
     private func renamedVisibleRows() -> [TimelineItem] {
         guard !renamedPending.isEmpty, !displayed.isEmpty else {
             return []

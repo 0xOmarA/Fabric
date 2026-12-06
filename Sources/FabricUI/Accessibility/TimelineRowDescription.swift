@@ -126,6 +126,10 @@ package struct TimelineRowDescription {
             parts.append(words.line)
         }
         parts.append(text(of: item.content, context: context, spoilers: spoilers))
+        // A mention of you that no pill in the body shows is said, since the row draws nothing for it.
+        if header.authorship == .others, mentionsOfYou(in: item.content).badge == .shown {
+            parts.append(L10n.a11yMentionsYou())
+        }
         // The line under the newest message from before this Mac, as drawn; its fix is the row's Encryption Settings….
         if let history = context.historyKeys, history.row == item.id {
             parts.append(history.words)
@@ -158,6 +162,15 @@ package struct TimelineRowDescription {
             parts.append(held)
         }
         return parts
+    }
+
+    /// The mention facts of a message or media row.
+    private static func mentionsOfYou(in content: TimelineItemContent) -> MentionsOfYou {
+        switch content {
+        case .message(let message): message.mentionsOfYou
+        case .media(let media): media.mentionsOfYou
+        default: .unmentioned
+        }
     }
 
     /// An echo's label: the account's name, the time the timeline first showed it, its text, and its state at the end

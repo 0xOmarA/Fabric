@@ -27,6 +27,14 @@ extension DocumentWriter {
             inlines(children, attributes.colored(.link).underlined())
             output.addSpan(.link(target), from: start)
         case .mention(let target, let children, let action):
+            if case .room(.id, _) = target, case .unknown = names.name(for: target), MentionShape.words(of: children).contains(where: { !$0.isWhitespace }) {
+                // A room by ID whose name this Mac does not know yet reads as the link's own words, never its ID and
+                // never as a pill; the pill shows once the name is known. An alias pill shows the alias.
+                let words = output.markStart()
+                inlines(children, attributes.colored(.link))
+                output.addSpan(.mentionWords(target, action: action), from: words)
+                return
+            }
             if MentionShape.of(target, words: MentionShape.words(of: children)) == .wordsAndPill {
                 // Words the sender wrote over a link to a message stay theirs, as ordinary link text that opens the
                 // message, and the message's pill follows them (owner's decision, 2026-11-18): the pill, which never
@@ -148,8 +156,8 @@ extension DocumentWriter {
     }
 
     /// The text a pill shows: the name this Mac knows for its person or room (`names`; for a message, "Message in" and its
-    /// conversation, which the window's names say), else the identifier itself,
-    /// never the text the sender wrapped the link in, which anyone can make read "#announcements" or "@Alice (IT)"
+    /// conversation, which the window's names say), else the identifier itself (a room ID not known yet is written as the
+    /// link's words instead, not as a pill, `inline`), never the text the sender wrapped the link in, which anyone can make read "#announcements" or "@Alice (IT)"
     /// (ES 1.7.4; the hostile-input audit's A7). A person's pill reads "@" before the name and a room's "#".
     private func pillText(_ target: MentionTarget, _ children: [RichInline]) -> String {
         if case .known(let name) = names.name(for: target), !name.revealForDisplay().isEmpty {

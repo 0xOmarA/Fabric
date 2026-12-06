@@ -108,7 +108,7 @@ nonisolated package enum ContrastRules {
             ContrastPair(.fixed(.syntaxComment), on: [.fixed(.codeBlockFill)], base: .card, .text, "a comment"),
             ContrastPair(.fixed(.inlineCodeText), on: [.fixed(.inlineCodeFill)], base: .card, .text, "inline code"),
             ContrastPair(.fixed(.mentionSelfText), on: [.fixed(.mentionSelfFill)], base: .card, .text, "a mention of you"),
-            ContrastPair(.fixed(.bodyText), on: [.fixed(.mentionSelfFill)], base: .card, .text, "an @room pill, and the highlight badge"),
+            ContrastPair(.fixed(.bodyText), on: [.fixed(.mentionSelfFill)], base: .card, .text, "an @room pill"),
             ContrastPair(.fixed(.mentionOtherText), on: [.fixed(.mentionOtherFill)], base: .card, .text, "a mention of someone else"),
             ContrastPair(.fixed(.searchMatchText), on: [.fixed(.searchMatchFill)], base: .card, .text, "a search match"),
             ContrastPair(.fixed(.searchMatchText), on: [.fixed(.searchMatchFill), .fixed(.resultCard)], base: .card, .text, "a match on a result card"),

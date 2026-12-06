@@ -10,12 +10,21 @@ package enum MentionExtractor {
         return DocumentMentions(users: collector.users, room: collector.room)
     }
 
+    /// The rooms `document`'s room and message pills name, in order of first appearance without duplicates.
+    package static func rooms(in document: RichDocument) -> [RoomOrAlias] {
+        var collector = Collector()
+        collector.visit(document.blocks)
+        return collector.rooms
+    }
+
     /// Walks a document collecting mentions.
     private struct Collector {
         /// Users found so far, in order.
         var users: [UserId] = []
         /// Whether `@room` was found.
         var room = RoomMention.absent
+        /// Rooms named by room or message pills so far, in order.
+        var rooms: [RoomOrAlias] = []
 
         /// Visits blocks.
         mutating func visit(_ blocks: [RichBlock]) {
@@ -51,7 +60,11 @@ package enum MentionExtractor {
                     }
                 case .mention(.roomNotification, _, _):
                     room = .present
-                case .mention(.room, _, _), .mention(.event, _, _), .text, .inlineImage, .lineBreak:
+                case .mention(.room(let named, _), _, _), .mention(.event(let named, _, _), _, _):
+                    if !rooms.contains(named) {
+                        rooms.append(named)
+                    }
+                case .text, .inlineImage, .lineBreak:
                     break
                 case .styled(_, let children), .link(_, let children), .colored(_, let children),
                     .spoiler(_, let children), .maths(_, let children):

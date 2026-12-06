@@ -28,4 +28,20 @@ struct MessagePillNameTests {
         #expect(L10n.messagePillName(conversation: UserText("Big Room")).hasPrefix("Message in "))
         #expect(room == .known(UserText("Big Room")))
     }
+
+    /// Learning a room's name says which rooms it named anew, so the rows whose pills name them lay out again; learning
+    /// the same name again names none.
+    @Test func learningARoomsNameSaysWhichRoomsChanged() throws {
+        // Arrange
+        let big = try RoomId("!big:example.org")
+        let names = TimelineMentionNames()
+
+        // Act
+        let first = names.learn(rooms: [(id: big, alias: nil, name: UserText("Big Room"))])
+        let again = names.learn(rooms: [(id: big, alias: nil, name: UserText("Big Room"))])
+        let renamed = names.learn(rooms: [(id: big, alias: nil, name: UserText("Bigger Room"))])
+
+        // Assert
+        #expect(first == [.id(big)] && again.isEmpty && renamed == [.id(big)])
+    }
 }

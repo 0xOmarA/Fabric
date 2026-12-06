@@ -208,8 +208,9 @@ struct InteractionTests {
     }
 
     /// A pill shows the name this Mac knows for its person, else the identifier, never the sender's link text (the
-    /// hostile-input audit's A7): a room pill reading "#announcements" shows its room's ID, a person pill reading
-    /// "@Alice (IT)" its user ID; `@room` is drawn but is no interactive region (DESIGN C41).
+    /// hostile-input audit's A7): a person pill reading "@Alice (IT)" shows its user ID; a room not known yet is never
+    /// its ID, but the link's words as plain link text with no pill; `@room` is drawn but is no interactive region
+    /// (DESIGN C41).
     @Test func aPillShowsTheKnownNameOrTheIdentifierNeverTheLinkText() throws {
         // Arrange
         let html = "<a href='https://matrix.to/#/!x:evil.org'>#announcements</a> <a href='https://matrix.to/#/@mallory:evil.org'>@Alice (IT)</a>"
@@ -220,10 +221,12 @@ struct InteractionTests {
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, names: names))
         let pills = prepared.interactiveRegions.map { prepared.text(in: $0.range) }
         let text = prepared.text(in: prepared.fullRange)
+        let drawnPills = prepared.decorations.filter { if case .pill = $0.kind { true } else { false } }
 
         // Assert
-        #expect(pills == ["!x:evil.org", "@mallory:evil.org", "@Alice Liddell"])
-        #expect(!text.contains("announcements") && !text.contains("(IT)") && !text.contains("someone else"), "\(text)")
+        #expect(pills == ["#announcements", "@mallory:evil.org", "@Alice Liddell"])
+        #expect(drawnPills.count == 3, "the two person pills and @room; the unknown room draws none")
+        #expect(!text.contains("!x:evil.org") && !text.contains("(IT)") && !text.contains("someone else"), "\(text)")
         #expect(text.hasSuffix("@room"), "\(text)")
     }
 

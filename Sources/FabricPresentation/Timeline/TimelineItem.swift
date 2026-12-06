@@ -660,7 +660,7 @@ nonisolated package struct MessageItem: Sendable, Equatable {
 /// that name the user decide the yellow pill; whether the push rules highlighted the message decides "mentions you",
 /// the "@" jump pill and the Mentions list's highlight records, which hold the same messages. A pill alone highlights
 /// nothing since v1.17, and a bridged message whose `m.mentions` leaves the user out keeps its yellow pill; an
-/// `m.mentions`-only message the rules highlighted shows no pill, so its row draws the highlight badge (`badge`).
+/// `m.mentions`-only message the rules highlighted shows no pill, so VoiceOver says it mentions you (`badge`).
 nonisolated package struct MentionsOfYou: Sendable, Equatable {
     /// The pills that name the account's user.
     package let pills: OwnPills
@@ -682,11 +682,10 @@ nonisolated package struct MentionsOfYou: Sendable, Equatable {
         self.keywords = keywords
     }
 
-    /// Whether the row draws the highlight badge: the rules highlighted the message and its body shows nothing yellow
-    /// that says so, neither a pill (of the user or `@room`) nor a keyword's marked words. Slack lets the yellow pill or
-    /// the marked words alone carry a mention, keeping the message in its run (`messages/023` to `025`); a Matrix message
-    /// can mention the user through `m.mentions` or another highlight rule with nothing in its body (`mentions.md`), and
-    /// the badge is Slack's yellow pill for it, in the name row.
+    /// Whether the mention needs saying apart from the body: the rules highlighted the message and its body shows nothing
+    /// yellow that says so, neither a pill (of the user or `@room`) nor a keyword's marked words. A Matrix message can
+    /// mention the user through `m.mentions` or another highlight rule with nothing in its body (`mentions.md`); Slack's
+    /// rows draw nothing for it, so only VoiceOver says it.
     package var badge: HighlightBadge {
         switch (highlight, pills, roomPill) {
         case (.notHighlighted, _, _), (.highlighted, .naming, _), (.highlighted, .none, .present): .hidden
@@ -707,11 +706,11 @@ nonisolated package struct MentionsOfYou: Sendable, Equatable {
     }
 }
 
-/// Whether a highlighted message's row shows the highlight badge.
+/// Whether a highlighted message's mention is said apart from its body.
 nonisolated package enum HighlightBadge: Sendable, Hashable {
-    /// It shows none: the message was not highlighted, or a yellow pill in its body says it mentions the user.
+    /// Not said: the message was not highlighted, or a yellow pill in its body says it mentions the user.
     case hidden
-    /// It shows the badge: the rules highlighted it and nothing in its body says so.
+    /// Said: the rules highlighted it and nothing in its body says so.
     case shown
 }
 

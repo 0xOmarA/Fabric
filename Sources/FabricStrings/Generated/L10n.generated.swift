@@ -4631,6 +4631,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Part of a message's VoiceOver label when the message was edited.
     case a11yEdited
 
+    /// Part of a message's VoiceOver label when the message mentions the user but no name pill in its text shows it.
+    case a11yMentionsYou
+
     /// The end of a picture message's VoiceOver label while its picture has not arrived and the row shows the placeholder: "bob, 4:34 PM, Photo, loading".
     case a11yPictureLoading
 
@@ -16081,6 +16084,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .a11yEdited:
             return L10nTemplate(segments: [
                 .literal("edited"),
+            ])
+        case .a11yMentionsYou:
+            return L10nTemplate(segments: [
+                .literal("mentions you"),
             ])
         case .a11yPictureLoading:
             return L10nTemplate(segments: [
@@ -36148,6 +36155,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yEdited(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yEdited, arguments: [])
+    }
+
+    /// Part of a message's VoiceOver label when the message mentions the user but no name pill in its text shows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yMentionsYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yMentionsYou, arguments: [])
     }
 
     /// The end of a picture message's VoiceOver label while its picture has not arrived and the row shows the placeholder: "bob, 4:34 PM, Photo, loading".

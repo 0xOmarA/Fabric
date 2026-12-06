@@ -253,7 +253,7 @@ nonisolated package enum TimelineRowLines {
     /// tint unchanged, as Slack's highlighted row does. A pinned message takes Slack's pinned tint, which hover leaves
     /// alone too. A message that mentions the
     /// account's user takes no tint: Slack lets the yellow pill carry the mention on a plain row (`messages/023`, `024`),
-    /// and the highlight badge says it where no pill does (`badges`).
+    /// and VoiceOver says it where no pill does.
     private static func tint(width: CGFloat, height: CGFloat, pinned: PinnedMark, thread: ThreadOpening, into drawing: inout RowDrawing) {
         let fill: ColourRole
         switch (thread, pinned) {
@@ -308,24 +308,21 @@ nonisolated package enum TimelineRowLines {
     /// The label's line, Slack's line height for its words.
     private static let pinnedLineHeight: CGFloat = 19.5
 
-    /// The name row's badge slot, 6 pt after the time or at `slot` (after a rich reply's context): the highlight badge,
-    /// then the authenticity shield 4 pt after it. A continuation has no name row; a message that draws either starts a
-    /// run (`TranscriptRuns`).
+    /// The name row's badge slot, 6 pt after the time or at `slot` (after a rich reply's context): the authenticity
+    /// shield. A continuation has no name row; a message that draws it starts a run (`TranscriptRuns`). A mention of you
+    /// with no pill in its body draws nothing here, as Slack's rows draw nothing; VoiceOver still says it.
     private static func badges(of item: TimelineItem, header: EventHeader, at slot: CGFloat?, scale: TranscriptScale = .standard, into drawing: inout RowDrawing) {
         guard let time = drawing.lines.last(where: { $0.style == .secondary || $0.style == .sender }) else {
             return
         }
         let baseline = nameBaseline(at: scale, lead: TimelineRowMetrics.lead(of: item, scale: scale))
         let timeFont = FabricFont.font(.messageTime, scale: scale)
-        var x = slot ?? (time.style == .secondary ? time.frame.minX + measure(time.text, font: time.font) + 6 : time.frame.maxX + 6)
-        if header.authorship == .others, mentions(of: item.content).badge == .shown {
-            x = highlightBadge(at: x, baseline: baseline, into: &drawing) + 4
-        }
+        let x = slot ?? (time.style == .secondary ? time.frame.minX + measure(time.text, font: time.font) + 6 : time.frame.maxX + 6)
         shield(of: header, at: x, baseline: baseline, timeFont: timeFont, into: &drawing)
     }
 
-    /// The width the name row's badge slot takes for `item`: the highlight badge and the shield, 4 pt apart; zero when
-    /// the row draws neither, so a rich reply's context may run to the column's end.
+    /// The width the name row's badge slot takes for `item`: the shield; zero when the row draws none, so a rich reply's
+    /// context may run to the column's end.
     package static func badgeSlotWidth(of item: TimelineItem) -> CGFloat {
         guard let header = TimelineRowHeader.header(of: item.content), item.placement.run == .first else {
             return 0
@@ -337,29 +334,6 @@ nonisolated package enum TimelineRowLines {
         return (drawing.marks.map(\.frame.maxX) + drawing.lines.dropFirst().map(\.frame.maxX)).max() ?? 0
     }
 
-    /// The mention facts of a message or media row.
-    private static func mentions(of content: TimelineItemContent) -> MentionsOfYou {
-        switch content {
-        case .message(let message): message.mentionsOfYou
-        case .media(let media): media.mentionsOfYou
-        default: .unmentioned
-        }
-    }
-
-    /// The highlight badge at `x` (`MentionsOfYou.badge`, never on the account's own messages): Slack's yellow mention
-    /// pill as `@room`'s (`messages/023`, `024`), "@" in `bodyText` on `mentionSelfFill` with 2 pt of fill either side
-    /// and 3 pt corners, at the time's size on the name row's baseline, from the line's ascender to its descender.
-    /// Returns the pill's trailing edge.
-    private static func highlightBadge(at x: CGFloat, baseline: CGFloat, into drawing: inout RowDrawing) -> CGFloat {
-        let font = RowLineStyle.highlightBadge.font
-        let text = "@"
-        let width = ceil(measure(text, font: font)) + 1
-        let top = top(of: font, onBaseline: baseline)
-        let height = ceil(font.ascender - font.descender)
-        drawing.marks.append(RowMark(frame: NSRect(x: x, y: top, width: width + 4, height: height), shape: .rounded(radius: 3, fill: .mentionSelfFill, edge: nil)))
-        drawing.lines.append(RowLine(text: text, frame: NSRect(x: x + 2, y: top, width: width, height: height + 1), style: .highlightBadge))
-        return x + width + 4
-    }
 
     /// The authenticity shield at `x` in the name row's badge slot (DESIGN 3.8.3): `exclamationmark.shield` in
     /// `metaText`, in `failure` for a message another user's device encrypted. Trusted messages draw nothing.

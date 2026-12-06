@@ -54,9 +54,8 @@ nonisolated package struct RowPlacement: Sendable, Hashable {
 
 /// Groups a list of rows into runs (DESIGN C40): consecutive messages from one sender (by user ID), each sent less than
 /// `interval` after the previous one, with nothing between them. Day dividers, the New line, system rows, gaps and every
-/// other non-message row break a run; so do a rich reply, a message whose authenticity draws a shield (3.8.1), a
-/// message that draws the highlight badge and a pinned message, whose "Pinned by" line heads its own name row, which
-/// always start one. An echo runs by the instant the timeline first showed
+/// other non-message row break a run; so do a rich reply, a message whose authenticity draws a shield (3.8.1) and a
+/// pinned message, whose "Pinned by" line heads its own name row, which always start one. An echo runs by the instant the timeline first showed
 /// it, which stands in for its `origin_server_ts`, so it groups as its placed event will.
 ///
 /// ```swift
@@ -126,7 +125,7 @@ nonisolated private struct RunMember {
             }
             sender = header.authorship == .own ? .own : .user(header.sender)
             timestamp = header.timestamp
-            startsRun = Self.drawsShield(header.authenticity) || item.content.reply != .none || Self.drawsBadge(item.content) || header.pinned.isPinned
+            startsRun = Self.drawsShield(header.authenticity) || item.content.reply != .none || header.pinned.isPinned
         case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .gap, .windowEdge, .boundary, .daySeparator, .readMarker:
             return nil
         }
@@ -142,15 +141,6 @@ nonisolated private struct RunMember {
         let (apart, overflow) = timestamp.milliseconds.subtractingReportingOverflow(earlier.milliseconds)
         let limit = interval.components.seconds * 1_000
         return !overflow && apart >= 0 && apart < limit
-    }
-
-    /// Whether `content`'s name row draws the highlight badge (`MentionsOfYou.badge`), which needs the name row.
-    private static func drawsBadge(_ content: TimelineItemContent) -> Bool {
-        switch content {
-        case .message(let message): message.header.authorship == .others && message.mentionsOfYou.badge == .shown
-        case .media(let media): media.header.authorship == .others && media.mentionsOfYou.badge == .shown
-        default: false
-        }
     }
 
     /// Whether an authenticity draws the name row's shield (3.8.3): every case but the trusted ones and shared

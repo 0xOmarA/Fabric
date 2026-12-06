@@ -375,7 +375,10 @@ package final class AccountSession {
             return Self.firstConversationActions(through: router)
         }
         list.emptyAccountChanged = { [weak self] in self?.updateFirstConversationCard() }
-        list.displayedChanged = { [weak self] in self?.updateFirstConversationCard() }
+        list.displayedChanged = { [weak self] in
+            self?.updateFirstConversationCard()
+            self?.learnRoomNames()
+        }
         list.exploreUnjoined = { [weak self] space in
             guard let self, self.drawsInWindow, let owner = self.services.pane.hostWindow?.windowController as? MainWindowController,
                   owner.offered(.browseSpace, in: self) else { return nil }
@@ -933,6 +936,18 @@ package final class AccountSession {
         ownNameChanged()
     }
 
+    /// Room pills show the rooms' names as the account's list holds them, never the text a sender wrapped them in; a
+    /// name the list gives after the rows were laid out (at launch, or a rename) reads the rows naming it anew.
+    private func learnRoomNames() {
+        let renamed = services.timeline.environment.textLayout.names.learn(rooms: listModel.content.items.compactMap { item in
+            guard case .plain(let name) = item.title else {
+                return nil
+            }
+            return (id: item.id, alias: nil, name: name)
+        })
+        services.timeline.roomsRenamed(renamed)
+    }
+
     /// Whether the window shows the account's launch content (ES 1.9 steps 3 and 4): the first page of rooms applied to
     /// the list (or the account's empty or unreadable list) and, when a room was selected at launch, its cached window
     /// applied to the timeline.
@@ -1207,13 +1222,7 @@ package final class AccountSession {
         }
         shownTyping?.end()
         shown = .room(room, model, composer)
-        // Room pills show the rooms' names as the account's list holds them, never the text a sender wrapped them in.
-        services.timeline.environment.textLayout.names.learn(rooms: listModel.content.items.compactMap { item in
-            guard case .plain(let name) = item.title else {
-                return nil
-            }
-            return (id: item.id, alias: nil, name: name)
-        })
+        learnRoomNames()
         services.timeline.show(model, history: surface.pagination)
         let pane = services.pane
         let bar = standingBar(for: room)

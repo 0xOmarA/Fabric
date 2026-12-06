@@ -10,7 +10,7 @@ internal import FabricCore
 /// partial word at that edge, because whether that word ends there is only known once the row has drawn it. A word a
 /// keyword rule matches inside a piece is therefore drawn whole, at the push rules' word boundaries, in the row's text,
 /// where the body marks it; a keyword found only in what is left out (the fallback above a reply, a pill, a spoiler)
-/// gives no word, and the row draws the highlight badge instead (`MentionsOfYou.badge`).
+/// gives no word, and VoiceOver says the mention instead (`MentionsOfYou.badge`).
 ///
 /// ```swift
 /// let pieces = MarkableText.pieces(of: RichContent.document(for: reply)) // ["ok"], the fallback "> <@x> deploy" gone

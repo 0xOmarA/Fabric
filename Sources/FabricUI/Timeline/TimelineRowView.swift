@@ -866,7 +866,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, scale: scale)
         let nameRowEnd = drawing.lines.filter { $0.style == .sender || $0.style == .secondary }.map(\.frame.maxX).max() ?? TimelineRowMetrics.textLeading
         // A rich reply's context follows the time, and the badge slot follows the context (`contextToBadge`), so the
-        // highlight badge and the shield are never drawn under it.
+        // shield is never drawn under it.
         let badgeRoom = replyContext.isHidden ? 0 : TimelineRowLines.badgeSlotWidth(of: item)
         let contextWidth = replyContextWidth(after: nameRowEnd, textWidth: textWidth, badgeRoom: badgeRoom)
         if badgeRoom > 0 {

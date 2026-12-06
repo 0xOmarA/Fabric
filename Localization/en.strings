@@ -4954,6 +4954,9 @@
 /* Part of a message's VoiceOver label when the message was edited. */
 "a11yEdited" = "edited";
 
+/* Part of a message's VoiceOver label when the message mentions the user but no name pill in its text shows it. */
+"a11yMentionsYou" = "mentions you";
+
 /* The end of a picture message's VoiceOver label while its picture has not arrived and the row shows the placeholder: "bob, 4:34 PM, Photo, loading". */
 "a11yPictureLoading" = "loading";
 

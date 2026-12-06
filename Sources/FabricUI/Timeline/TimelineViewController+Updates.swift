@@ -22,9 +22,9 @@ extension TimelineViewController {
         return names
     }
 
-    /// Measures and configures again, in place, the shown rows whose pills name one of `renamed`, people whose name
-    /// the pills just learned.
-    func relayRenamed(_ renamed: Set<UserId>, width: LayoutWidth, model: TimelineModel) {
+    /// Measures and configures again, in place, the shown rows whose pills name one of `renamed`, people or rooms whose
+    /// name the pills just learned.
+    func relayRenamed(_ renamed: Set<PillName>, width: LayoutWidth, model: TimelineModel) {
         guard !renamed.isEmpty, !displayed.isEmpty else {
             return
         }
@@ -41,11 +41,11 @@ extension TimelineViewController {
         restore(before, keeping: .unchangedRow)
     }
 
-    /// The positions among `items` of the messages whose pills name one of `people`.
-    static func rows(mentioning people: Set<UserId>, in items: [TimelineItem]) -> IndexSet {
+    /// The positions among `items` of the messages whose pills name one of `named`.
+    static func rows(mentioning named: Set<PillName>, in items: [TimelineItem]) -> IndexSet {
         IndexSet(
             items.indices.filter { index in
-                TimelineTextLayout.pillUsers(of: items[index].content).contains(where: people.contains)
+                TimelineTextLayout.pillNames(of: items[index].content).contains(where: named.contains)
             })
     }
 

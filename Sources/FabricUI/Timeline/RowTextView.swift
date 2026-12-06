@@ -98,8 +98,6 @@ nonisolated package enum RowLineStyle: Equatable {
     case fileTitle
     /// A removed message's sentence, in the body's size and `metaText` (Slack's tombstone, `messages/020`).
     case tombstone
-    /// The highlight badge's "@", at the time's size in the body's colour on the yellow pill, as `@room`'s (`messages/024`).
-    case highlightBadge
     /// A live call row's LIVE badge: 11 pt Bold white on `callLiveBadge` (`huddles/038`).
     case liveBadge
     /// A poll's question (`pollQuestion`, C44).
@@ -145,7 +143,6 @@ nonisolated package enum RowLineStyle: Equatable {
         case .roomIntroName: FabricFont.font(.roomIntroName)
         case .fileTitle: FabricFont.font(.fileCardTitle)
         case .tombstone: FabricFont.font(.messageBody)
-        case .highlightBadge: FabricFont.font(.messageTime)
         case .liveBadge: FabricFont.font(size: 11, weight: .bold, design: .standard)
         case .pollQuestion: FabricFont.font(.pollQuestion)
         case .pollHint, .pollFailure: FabricFont.font(.pollHint)
@@ -161,7 +158,7 @@ nonisolated package enum RowLineStyle: Equatable {
     package var color: NSColor {
         switch self {
         case .sender: FabricColor.color(.nameText)
-        case .notice, .introPersonTitle, .highlightBadge: FabricColor.color(.bodyText)
+        case .notice, .introPersonTitle: FabricColor.color(.bodyText)
         case .introSentence: FabricColor.color(.introSentenceText)
         case .introButton: FabricColor.color(.nameText)
         case .roomIntroTitle: FabricColor.color(.bodyText)

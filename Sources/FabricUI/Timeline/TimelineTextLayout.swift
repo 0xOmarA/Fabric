@@ -138,11 +138,31 @@ package final class TimelineTextLayout {
         return TrailingTextMark(text: L10n.timelineEdited(), pointSize: (style.textSize.points * share * 2).rounded() / 2)
     }
 
-    /// What the person pills read now (`names`), in the order they appear.
+    /// What the person and room pills read now (`names`), in the order they appear, so a name learned late lays the row
+    /// out again.
     private func pillTexts(of content: TimelineItemContent) -> [String] {
-        Self.pillUsers(of: content).map { user in
-            if case .known(let name) = names.name(for: .user(user)) { name.revealForDisplay() } else { "" }
+        Self.pillNames(of: content).map { named in
+            let target: MentionTarget =
+                switch named {
+                case .person(let user): .user(user)
+                case .room(let room): .room(room, via: [])
+                }
+            return if case .known(let name) = names.name(for: target) { name.revealForDisplay() } else { "" }
         }
+    }
+
+    /// The people and rooms named by pills in a message or its local echo, people first, each in order of appearance.
+    package static func pillNames(of content: TimelineItemContent) -> [PillName] {
+        let document: RichDocument? =
+            switch content {
+            case .message(let message): message.document
+            case .outgoing(let echo): echo.document
+            default: nil
+            }
+        guard let document else {
+            return []
+        }
+        return MentionExtractor.mentions(in: document).users.map(PillName.person) + MentionExtractor.rooms(in: document).map(PillName.room)
     }
 
     /// The people named by pills in a message or its local echo, in order of appearance.
@@ -296,4 +316,12 @@ nonisolated package struct TextRow: Sendable {
     package let style: StyleSheet
     /// The quiet mark after the last word ("(edited)"), if any.
     package var mark: TrailingTextMark? = nil
+}
+
+/// What a pill names whose words come from the names this Mac knows: a person or a room.
+package enum PillName: Sendable, Hashable {
+    /// A person's pill.
+    case person(UserId)
+    /// A room's pill, or a message pill's conversation.
+    case room(RoomOrAlias)
 }
