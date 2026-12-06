@@ -164,7 +164,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         replySurface = ComposerSurfaceView(formatting: formatting)
         let table = ThreadsTabTable()
         self.table = table
-        scrollView = DetailsScrollView(rows: table)
+        scrollView = DetailsScrollView(rows: table, alwaysOverlay: true)
         super.init(nibName: nil, bundle: nil)
     }
 

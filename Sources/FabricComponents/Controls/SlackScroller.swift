@@ -148,10 +148,21 @@ package final class SlackScroller: NSScroller {
         placeThumb()
     }
 
-    /// Puts the thumb where the knob is.
+    /// Whether the content runs past the pane, which alone gives the thumb a place.
+    package var overflows: Bool {
+        isEnabled && knobProportion > 0 && knobProportion < 1
+    }
+
+    /// The scroll view enabled or disabled the bar as its content outgrew the pane or fit it: the thumb follows.
+    override package var isEnabled: Bool {
+        didSet { placeThumb() }
+    }
+
+    /// Puts the thumb where the knob is, only while the bar shows and the content overflows, whatever alpha AppKit's
+    /// overlay animation gives the bar.
     private func placeThumb() {
         placeTrack()
-        thumb.place(on: self, shown: true, ink: tracked ? Self.trackInks.thumb : knobInk)
+        thumb.place(on: self, shown: shows && overflows, ink: tracked ? Self.trackInks.thumb : knobInk)
     }
 
     /// Lays the tracked style's track and its leading line under the thumb; hidden otherwise.

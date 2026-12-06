@@ -156,6 +156,17 @@ package final class ShellRootController: NSViewController {
         field.needsLayout = true
         viewIfLoaded?.needsLayout = true
     }
+    /// Whether the right card docks full height as its own card after a gap, the conversation header narrowed to the
+    /// conversation card, as Slack's Keyboard Shortcuts pane does.
+    package var rightCardDocks = false {
+        didSet {
+            guard rightCardDocks != oldValue else {
+                return
+            }
+            viewIfLoaded?.needsLayout = true
+        }
+    }
+
     /// Whether the window is in full screen, which the window controller sets from the window's notifications.
     package var isFullScreen = false {
         didSet {
@@ -257,17 +268,22 @@ package final class ShellRootController: NSViewController {
         let listShown = !split.listItem.isCollapsed
         // A card the split holds between the list pane and the conversation (search's results) comes before it.
         let afterCard = split.splitViewItems.prefix { $0 !== split.conversationItem }.dropFirst().contains { !$0.isCollapsed }
+        let stacked = split.rightCardStacked
+        let docked = rightShown && !stacked && rightCardDocks
+        // Docked in Slack's container, the right card floats alone after the gutter, and the conversation card closes.
+        let apart = docked && floating
         listPane.corners = floating ? .floating : .edgeToEdge
-        conversationCard.insets = CardInsets(leading: shared, trailing: rightShown ? shared : gutter)
+        conversationCard.insets = CardInsets(leading: shared, trailing: rightShown && !apart ? shared : gutter)
         conversationCard.card.placement = CardPlacement(
-            layout: layout, isLeadingPane: !listShown && !afterCard, isTrailingPane: !rightShown, follows: afterCard ? .card : listShown ? .listPane : .field)
+            layout: layout, isLeadingPane: !listShown && !afterCard, isTrailingPane: !rightShown || apart,
+            follows: afterCard ? .card : listShown ? .listPane : .field)
         rightCard.insets = CardInsets(leading: shared, trailing: gutter)
         // Stacked in the conversation card's place (a window too narrow for both), the right card follows what the
         // conversation card followed.
-        let stacked = split.rightCardStacked
         rightCard.card.placement = CardPlacement(
-            layout: layout, isLeadingPane: stacked && !listShown, isTrailingPane: true, follows: stacked ? (listShown ? .listPane : .field) : .card)
-        placeConversationHeader(besideRightCard: rightShown && !stacked)
+            layout: layout, isLeadingPane: stacked && !listShown || apart, isTrailingPane: true,
+            follows: stacked ? (listShown ? .listPane : .field) : apart ? .field : .card, standsApart: apart)
+        placeConversationHeader(besideRightCard: rightShown && !stacked && !docked)
         placeSidebarDivider(shown: listShown)
     }
 

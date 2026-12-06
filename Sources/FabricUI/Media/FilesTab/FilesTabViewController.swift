@@ -187,7 +187,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             return header
         }
         scroll.documentView = grid
-        scroll.hasVerticalScroller = true
+        SlackScroller.install(in: scroll)
         scroll.drawsBackground = false
         scroll.contentView.postsBoundsChangedNotifications = true
         scrolling = NotificationObservation(

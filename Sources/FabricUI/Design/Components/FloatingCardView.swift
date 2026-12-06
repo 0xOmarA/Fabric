@@ -11,14 +11,20 @@ nonisolated package struct CardPlacement: Sendable, Hashable {
     package var isTrailingPane: Bool
     /// What lies before the card's leading edge, which decides the edge-to-edge seam there.
     package var follows: CardNeighbour
+    /// Whether the card stands apart from the container, as Slack's docked panes do, its rim over its own fill.
+    package var standsApart: Bool
 
     /// A placement; the conversation card alone is the trailing card in the floating layout by default, after the
     /// list pane.
-    package init(layout: CardLayout = .floating, isLeadingPane: Bool = false, isTrailingPane: Bool = true, follows: CardNeighbour = .listPane) {
+    package init(
+        layout: CardLayout = .floating, isLeadingPane: Bool = false, isTrailingPane: Bool = true, follows: CardNeighbour = .listPane,
+        standsApart: Bool = false
+    ) {
         self.layout = layout
         self.isLeadingPane = isLeadingPane
         self.isTrailingPane = isTrailingPane
         self.follows = follows
+        self.standsApart = standsApart
     }
 
     /// The separation 2.9.12 gives the card in this placement. Above the narrow width the list pane and the cards are
@@ -241,6 +247,8 @@ package final class FloatingCardView: FloatingCardSurface {
         case .floating, .rim, .rimAfterNeighbour, .rimAfterCard: FabricColor.draws(.containerRim, in: appearance) ? .containerRim : nil
         case .none, .leadingHairline: nil
         }
+        let fill = FabricColor.resolved(.cardBackground, in: appearance)
+        let edge = role.map { FabricColor.resolved($0, in: appearance) }.map { placement.standsApart ? $0.over(fill) : $0 }
         let seamRole: ColourRole? = switch separation {
         case .leadingHairline: .hairline
         case .rimAfterCard: .paneDivider
@@ -254,8 +262,7 @@ package final class FloatingCardView: FloatingCardSurface {
                 colour: value.colour.withAlpha(1).color.cgColor, opacity: Float(value.colour.alpha), radius: value.blur / 2, offsetY: value.offsetY)
         } : []
         applyPaint(FloatingCardPaint(
-            fill: FabricColor.resolved(.cardBackground, in: appearance).color.cgColor, radii: resolvedRadii,
-            edge: role.map { FabricColor.resolved($0, in: appearance).color.cgColor },
+            fill: fill.color.cgColor, radii: resolvedRadii, edge: edge?.color.cgColor,
             edgeWidth: role.flatMap { $0.strokeWidth(in: appearance) } ?? 0,
             openLeadingEdge: separation == .rimAfterNeighbour || separation == .rimAfterCard, openTrailingEdge: placement.opensTrailingEdge(in: appearance),
             seam: seam, highlight: highlight, lineWidth: ShellCardMetrics.overlayLineWidth, shadows: shadows, seamTop: seamTop))

@@ -121,7 +121,7 @@ package final class PinnedMessagesPane: TabContentFocusView {
         document.setAccessibilityRole(.list)
         document.setAccessibilityLabel(listLabel)
         scroll.documentView = document
-        scroll.hasVerticalScroller = true
+        SlackScroller.install(in: scroll)
         scroll.drawsBackground = false
         scroll.backgroundColor = .clear
         addSubview(scroll)

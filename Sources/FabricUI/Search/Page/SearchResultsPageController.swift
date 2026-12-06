@@ -214,8 +214,7 @@ package final class SearchResultsPageController: NSViewController {
     /// The scroll view holding the page.
     override package func loadView() {
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
+        SlackScroller.install(in: scroll)
         document.identifier = SearchIdentifier.resultsCard
         document.setAccessibilityElement(true)
         document.setAccessibilityRole(.group)
