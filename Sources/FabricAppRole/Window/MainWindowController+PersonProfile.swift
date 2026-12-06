@@ -120,9 +120,7 @@ extension MainWindowController {
         peopleTrust?.follow(user)
         prepareSharedConversations(with: user, in: session)
         let panel = ProfilePanelController(
-            content: personPanelContent(of: user, name: firstName, in: session), embedsHeader: false,
-            origin: conversation.flatMap { profileContext(in: $0) },
-            focusConversation: conversation.flatMap { profileConversationFocus(in: $0, session: session) }
+            content: personPanelContent(of: user, name: firstName, in: session), embedsHeader: false
         ) {
             [weak self, weak session] command in
             guard let self, let session else {

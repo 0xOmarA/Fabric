@@ -3,9 +3,6 @@ package import AppKit
 /// Preferred sizes of Fabric's read-only utilities.
 @MainActor
 package enum ReferenceWindow {
-    /// The Help window's initial content size.
-    package static let helpSize = CGSize(width: 480, height: 560)
-
     /// The event source viewer's initial content size.
     package static let sourceSize = CGSize(width: 560, height: 480)
 }

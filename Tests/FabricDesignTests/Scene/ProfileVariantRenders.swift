@@ -23,11 +23,11 @@ struct ProfileVariantRenders {
         let user = try UserId("@mara-avery-montgomery-mara-avery-montgomery:example.org")
         let buttons: [ProfileButton] = offersMessage ? [.message, .overflow] : [.overflow]
         let content = ProfileContent(
-            context: .room(name: "Design Review", isPublic: true), photo: .defaultAvatar(userID: user),
+            photo: .defaultAvatar(userID: user),
             name: "Mara Avery Montgomery Mara Avery Montgomery", userID: user.rawValue, isVerified: false, presence: .online,
             status: "Reviewing the next release with two teams. Free after the final review.",
             localTime: ProfileLocalTime(time: "4:25 PM"), buttons: buttons, cards: [])
-        let panel = ProfilePanelController(content: content, focusConversation: {}) { _ in }
+        let panel = ProfilePanelController(content: content) { _ in }
         let window = Self.window(size: size)
         window.contentView = panel.view
         defer { window.close() }

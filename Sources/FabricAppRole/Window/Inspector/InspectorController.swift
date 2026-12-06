@@ -82,12 +82,14 @@ nonisolated package enum InspectorContent: Sendable, Equatable {
     case profile(UserId)
     /// The thread of this root in this room, in the thread card (DESIGN.md C54).
     case thread(RoomId, root: EventId)
+    /// Help › Keyboard Shortcuts: Slack's shortcuts pane.
+    case shortcuts
 
     /// The room the content belongs to, if it belongs to one.
     package var room: RoomId? {
         switch self {
         case .members(let room), .roomInfo(let room), .thread(let room, _): room
-        case .empty, .search, .profile: nil
+        case .empty, .search, .profile, .shortcuts: nil
         }
     }
 }

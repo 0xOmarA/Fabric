@@ -31,7 +31,7 @@ struct ProfileIdentityChangeRenders {
                 of: user, name: "Mara Avery", own: own, account: account, presence: .online,
                 status: "Reviewing the release", localTime: ProfileLocalTime(time: "4:25 PM"), trust: PersonTrust(standing: standing))
         }
-        let panel = ProfilePanelController(content: page(.verified), focusConversation: {}) { _ in }
+        let panel = ProfilePanelController(content: page(.verified)) { _ in }
         let window = Self.window(size: size)
         window.contentView = panel.view
         defer { window.close() }

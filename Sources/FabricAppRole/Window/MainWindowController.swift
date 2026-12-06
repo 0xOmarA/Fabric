@@ -226,8 +226,6 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var newMessage: NewMessagePresence?
     /// The room directory or preview mounted in the conversation card.
     var roomBrowser: RoomBrowserPresence?
-    /// The Help window, once opened.
-    package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
     package internal(set) var sources: [SourceWindowController] = []
     /// The quit question's model while it asks.

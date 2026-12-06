@@ -147,8 +147,6 @@ enum DetailsType {
     static var groupHeader: NSFont { FabricFont.font(size: 13, weight: .bold, design: .standard) }
     /// The profile panel's title in DESIGN §3.13.3.
     static var panelTitle: NSFont { FabricFont.font(size: 17, weight: .bold, design: .standard) }
-    /// The conversation link or label below the profile title.
-    static var panelContext: NSFont { FabricFont.font(size: 12.5, weight: .regular, design: .standard) }
     /// The profile's identity lines: 15 pt.
     static var identity: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
 }

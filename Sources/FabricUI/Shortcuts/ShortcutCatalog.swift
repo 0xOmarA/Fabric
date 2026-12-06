@@ -49,13 +49,11 @@ package enum ShortcutCatalog {
         return published + further
     }
 
-    /// `keys` and `pointer` as key caps: each shortcut its modifier glyphs, one cap each, then its key.
+    /// `keys` and `pointer` as key caps, as Slack's panel caps them: ⌘, then the other modifiers by name, then the key.
     package static func keyCaps(_ keys: [MenuKeyEquivalent], pointer: ShortcutPointerGesture? = nil) -> [[String]] {
-        let glyphs: [(MenuModifiers, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
-        let modifiers = { (held: MenuModifiers) in glyphs.filter { held.contains($0.0) }.map(\.1) }
-        var caps = keys.map { key in modifiers(key.modifiers) + [String(key.display.dropFirst(modifiers(key.modifiers).joined().count))] }
+        var caps = keys.map(\.caps)
         if let pointer {
-            caps.append(modifiers(pointer.modifiers) + [L10n.shortcutPointerClick()])
+            caps.append(Array(MenuKeyEquivalent("x", pointer.modifiers).caps.dropLast()) + [L10n.shortcutPointerClick()])
         }
         return caps
     }

@@ -360,23 +360,63 @@ package struct PrefsQuietLink: NSViewRepresentable {
     }
 }
 
-/// Key caps inside help text (C69): 12 pt text on a radius-4 rectangle of `reactionFill` with a 1 pt `hairline`.
+/// Key caps inside help text (C69), and the shortcuts panel's larger caps on Slack's keycap fill.
 package struct PrefsKeyCap: View {
+    /// Where the cap sits.
+    package enum Size: Sendable {
+        /// Inside help text: 12 pt on `reactionFill` with a `hairline` edge.
+        case pill
+        /// Beside a shortcuts panel row.
+        case panel
+        /// In the panel's toggle line.
+        case hint
+    }
+
     /// The key's name.
     let key: String
+    /// Where the cap sits.
+    let size: Size
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
     /// A key cap.
-    package init(_ key: String) {
+    package init(_ key: String, size: Size = .pill) {
         self.key = key
+        self.size = size
     }
 
     /// The cap.
     package var body: some View {
-        FormShortcutKey(
-            key, font: FabricFont.font(size: FormShortcutKey.fontSize, weight: .regular, design: .standard),
-            colours: (colour(.bodyText), colour(.reactionFill), colour(.hairline)))
+        switch size {
+        case .pill:
+            FormShortcutKey(
+                key, font: FabricFont.font(size: FormShortcutKey.fontSize, weight: .regular, design: .standard),
+                colours: (colour(.bodyText), colour(.reactionFill), colour(.hairline)))
+        case .panel:
+            FormShortcutKey(
+                Self.panelName(key), font: FabricFont.font(size: Self.panelPoints(key), weight: .regular, design: .standard),
+                colours: (colour(.nameText), colour(.suggestionKeycap), .clear),
+                shape: FormShortcutKey.Shape(horizontalInset: 8, verticalInset: 0, radius: 4, minWidth: 28, minHeight: 28, edged: false))
+        case .hint:
+            FormShortcutKey(
+                key, font: FabricFont.font(size: 13, weight: .regular, design: .standard),
+                colours: (colour(.nameText), colour(.suggestionKeycap), .clear),
+                shape: FormShortcutKey.Shape(horizontalInset: 6, verticalInset: 0, radius: 4, minWidth: 20, minHeight: 19, edged: false))
+        }
+    }
+
+    /// Slack draws arrow keys as solid triangles.
+    private static func panelName(_ key: String) -> String {
+        ["↑": "▲", "↓": "▼", "←": "◀", "→": "▶"][key] ?? key
+    }
+
+    /// Slack's command glyph is drawn larger than the letters and its triangles smaller.
+    private static func panelPoints(_ key: String) -> CGFloat {
+        switch panelName(key) {
+        case "⌘": 22
+        case "▲", "▼", "◀", "▶": 9
+        default: 15
+        }
     }
 
     /// `role` in the display options' contrast.

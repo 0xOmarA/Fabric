@@ -7659,6 +7659,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings and help.
     case shortcutsSearch
 
+    /// Placeholder of the search field over the keyboard shortcuts panel in the right card.
+    case shortcutsPanelSearch
+
+    /// Line under the keyboard shortcuts panel's search field, after the key caps of the shortcut that opens and closes it.
+    case shortcutsToggleHint
+
     /// Keyboard shortcut settings and help.
     case shortcutsReset
 
@@ -20391,6 +20397,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutsSearch:
             return L10nTemplate(segments: [
                 .literal("Search commands or keys"),
+            ])
+        case .shortcutsPanelSearch:
+            return L10nTemplate(segments: [
+                .literal("Search keyboard shortcuts"),
+            ])
+        case .shortcutsToggleHint:
+            return L10nTemplate(segments: [
+                .literal("to toggle this panel"),
             ])
         case .shortcutsReset:
             return L10nTemplate(segments: [
@@ -44241,6 +44255,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutsSearch(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutsSearch, arguments: [])
+    }
+
+    /// Placeholder of the search field over the keyboard shortcuts panel in the right card.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsPanelSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsPanelSearch, arguments: [])
+    }
+
+    /// Line under the keyboard shortcuts panel's search field, after the key caps of the shortcut that opens and closes it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsToggleHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsToggleHint, arguments: [])
     }
 
     /// Keyboard shortcut settings and help.

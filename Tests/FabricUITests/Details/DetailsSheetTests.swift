@@ -331,7 +331,7 @@ struct DetailsSheetTests {
         graphics.flush()
         let photo = try #require(bitmap.cgImage)
         let content = ProfileContent(
-            context: .person("River Lamp"), photo: .photo(photo), name: "River Lamp",
+            photo: .photo(photo), name: "River Lamp",
             userID: "@river:example.org", isVerified: false, presence: .online, status: nil, localTime: nil,
             buttons: [.message, .call(.menu(.enabled)), .overflow], cards: [])
         let short = ProfilePanelController(content: content) { _ in }
@@ -361,7 +361,7 @@ struct DetailsSheetTests {
         let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 8, pixelsHigh: 8))
         let picture = try #require(bitmap.cgImage)
         let content = ProfileContent(
-            context: .person("Alice Chen"), photo: .photo(picture), name: "Alice Chen",
+            photo: .photo(picture), name: "Alice Chen",
             userID: "@alice:example.org", isVerified: false, presence: .online, status: "In a meeting", localTime: nil, buttons: [.call(.menu(.enabled)), .overflow], cards: [])
         let wide = ProfilePanelController(content: content) { _ in }
         let narrow = ProfileBodyView(content: content, inset: 20) { _ in }
@@ -377,8 +377,6 @@ struct DetailsSheetTests {
 
         // Assert
         #expect(wide.scrollView.frame.minY == 78)
-        #expect(wide.header.conversationLink.isHidden)
-        #expect(wide.header.contextRule.isHidden, "Slack's profile pane draws no conversation line or rule under its header")
         #expect(abs(wide.titleLabel.frame.midY - 22) <= 1)
         #expect(photo?.frame.size == CGSize(width: 240, height: 240))
         #expect(photo?.layer?.sublayers?.first?.cornerRadius == 12)
@@ -395,7 +393,7 @@ struct DetailsSheetTests {
         // Arrange
         let profile = ProfileBodyView(
             content: ProfileContent(
-                context: nil, photo: .person("@mara:example.org"), name: "Mara", userID: "@mara:example.org",
+                photo: .person("@mara:example.org"), name: "Mara", userID: "@mara:example.org",
                 isVerified: false, presence: .online, status: nil, localTime: ProfileLocalTime(time: "4:25 PM"), buttons: [], cards: []),
             inset: CGFloat(inset)) { _ in }
         let size = CGSize(width: 370, height: profile.height(forWidth: 370))
@@ -424,7 +422,7 @@ struct DetailsSheetTests {
         let user = "@marina.profile.with.a.long.user.id:example.org"
         let status = "Away from this conversation for the morning and back later in the afternoon."
         let content = ProfileContent(
-            context: nil, photo: .person(user), name: name, userID: user, isVerified: false, presence: .online, status: status,
+            photo: .person(user), name: name, userID: user, isVerified: false, presence: .online, status: status,
             localTime: ProfileLocalTime(time: "4:25 PM"), buttons: offersMessage ? [.message, .overflow] : [.overflow],
             cards: [DetailsCard(rows: [.disclosure(DetailsDisclosureRow(title: "Shared conversations", command: .sharedConversations))])])
         let profile = ProfileBodyView(content: content, inset: 14) { _ in }
@@ -453,7 +451,7 @@ struct DetailsSheetTests {
     @Test func profilePanelBodyFollowsItsClipView() {
         // Arrange
         let content = ProfileContent(
-            context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
+            photo: .person("@alice:example.org"), name: "Alice Chen",
             userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: [.overflow], cards: [])
         let panel = ProfilePanelController(content: content) { _ in }
         panel.view.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
@@ -482,7 +480,7 @@ struct DetailsSheetTests {
         var menus = 0
         let content = { (call: CallToolbarItem) in
             ProfileContent(
-                context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
+                photo: .person("@alice:example.org"), name: "Alice Chen",
                 userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: [.call(call), .overflow], cards: [])
         }
         let body = ProfileBodyView(content: content(.menu(.enabled)), inset: 20) { commands.append($0) }
@@ -561,7 +559,7 @@ struct DetailsSheetTests {
             (330, "4:12 PM local time, 5.5 hours ahead"), (0, "4:12 PM local time"),
         ]
         let content = ProfileContent(
-            context: nil, photo: .person("@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org", isVerified: false,
+            photo: .person("@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org", isVerified: false,
             presence: nil, status: nil, localTime: ProfileLocalTime(time: "4:12 PM", minutesAhead: 540), buttons: [], cards: [])
 
         // Act

@@ -28,16 +28,39 @@ package struct FormReadingText: View {
     }
 }
 
-/// The C69 shortcut pill shown within the form's help copy.
+/// The C69 shortcut pill shown within the form's help copy, or a larger cap of the shortcuts panel.
 package struct FormShortcutKey: View {
     /// The size of the visible shortcut.
     package static let fontSize: CGFloat = 12
-    /// The shortcut's horizontal padding.
-    private static let horizontalInset: CGFloat = 4
-    /// The shortcut's vertical padding.
-    private static let verticalInset: CGFloat = 1
-    /// The cap's corner radius.
-    private static let radius: CGFloat = 4
+
+    /// A cap's insets, corner and least size.
+    package struct Shape: Sendable {
+        /// Space either side of the key's name.
+        package let horizontalInset: CGFloat
+        /// Space over and under the key's name.
+        package let verticalInset: CGFloat
+        /// The corner radius.
+        package let radius: CGFloat
+        /// The least width.
+        package let minWidth: CGFloat
+        /// The least height.
+        package let minHeight: CGFloat
+        /// Whether the plate has an inside edge.
+        package let edged: Bool
+
+        /// A cap of these measurements.
+        package init(horizontalInset: CGFloat, verticalInset: CGFloat, radius: CGFloat, minWidth: CGFloat = 0, minHeight: CGFloat = 0, edged: Bool = true) {
+            self.horizontalInset = horizontalInset
+            self.verticalInset = verticalInset
+            self.radius = radius
+            self.minWidth = minWidth
+            self.minHeight = minHeight
+            self.edged = edged
+        }
+
+        /// The pill within help copy.
+        package static let pill = Shape(horizontalInset: 4, verticalInset: 1, radius: 4)
+    }
 
     /// The shortcut's displayed title.
     private let key: String
@@ -45,19 +68,23 @@ package struct FormShortcutKey: View {
     private let font: NSFont
     /// Resolved title, plate and edge colours.
     private let colours: (ink: Color, fill: Color, edge: Color)
+    /// The cap's measurements.
+    private let shape: Shape
 
     /// Creates the cap in the host's theme.
-    package init(_ key: String, font: NSFont, colours: (ink: Color, fill: Color, edge: Color)) {
+    package init(_ key: String, font: NSFont, colours: (ink: Color, fill: Color, edge: Color), shape: Shape = .pill) {
         self.key = key
         self.font = font
         self.colours = colours
+        self.shape = shape
     }
 
     /// The plate and its inside edge share one continuous inset.
     package var body: some View {
-        Text(key).font(Font(font)).foregroundStyle(colours.ink)
-            .padding(.horizontal, Self.horizontalInset).padding(.vertical, Self.verticalInset)
-            .background(RoundedRectangle(cornerRadius: Self.radius).fill(colours.fill))
-            .overlay(RoundedRectangle(cornerRadius: Self.radius).strokeBorder(colours.edge, lineWidth: FormSectionMetrics.ruleHeight))
+        Text(key).font(Font(font)).foregroundStyle(colours.ink).lineLimit(1)
+            .padding(.horizontal, shape.horizontalInset).padding(.vertical, shape.verticalInset)
+            .frame(minWidth: shape.minWidth, minHeight: shape.minHeight)
+            .background(RoundedRectangle(cornerRadius: shape.radius).fill(colours.fill))
+            .overlay(RoundedRectangle(cornerRadius: shape.radius).strokeBorder(shape.edged ? colours.edge : .clear, lineWidth: FormSectionMetrics.ruleHeight))
     }
 }

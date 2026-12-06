@@ -8181,6 +8181,12 @@
 /* Keyboard shortcut settings and help. */
 "shortcutsSearch" = "Search commands or keys";
 
+/* Placeholder of the search field over the keyboard shortcuts panel in the right card. */
+"shortcutsPanelSearch" = "Search keyboard shortcuts";
+
+/* Line under the keyboard shortcuts panel's search field, after the key caps of the shortcut that opens and closes it. */
+"shortcutsToggleHint" = "to toggle this panel";
+
 /* Keyboard shortcut settings and help. */
 "shortcutsReset" = "Reset";
 

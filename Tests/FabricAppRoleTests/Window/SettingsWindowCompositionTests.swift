@@ -1,7 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAccount
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricNotify
 import FabricPlatform
@@ -42,7 +42,7 @@ struct SettingsWindowCompositionTests {
         settings.layoutIfNeeded()
         let fits = main.frame.contains(settings.frame.insetBy(dx: -15, dy: -15))
         let compact = open.window.settings?.columns.list.view.isHidden == true
-        open.window.perform(.help)
+        _ = open.window.showUtility(ReferenceDialog.make(title: "Child", content: NSView(), size: CGSize(width: 300, height: 200)))
         let child = try #require(settings.presentedSheet)
         settings.performClose(nil)
         let held = main.presentedSheet === settings && SheetWindow.exposedDialog(settings) === child && settings.alphaValue == 0

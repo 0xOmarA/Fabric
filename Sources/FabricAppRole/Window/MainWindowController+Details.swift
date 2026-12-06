@@ -557,8 +557,7 @@ extension MainWindowController {
         details.presentation = presentation
         prepareSharedConversations(with: peer, in: session)
         let panel = ProfilePanelController(
-            content: panelContent(of: peer, in: room, facts: facts, session: session), embedsHeader: false,
-            focusConversation: profileConversationFocus(in: room, session: session)
+            content: panelContent(of: peer, in: room, facts: facts, session: session), embedsHeader: false
         ) {
             [weak self] command in
             self?.handleDetails(command, room: room)
@@ -585,39 +584,12 @@ extension MainWindowController {
         }
     }
 
-    /// Names a profile's source conversation using the same name and kind as the conversation header.
-    func profileContext(in room: RoomId) -> ProfileContext? {
-        guard let shown = header.content, shown.conversation == room.rawValue else {
-            return nil
-        }
-        switch shown.kind {
-        case .person: return .person(shown.name)
-        case .publicRoom: return .room(name: shown.name, isPublic: true)
-        case .privateRoom: return .room(name: shown.name, isPublic: false)
-        }
-    }
-
-    /// A context link can return to the composer only while its conversation and account still own the panel.
-    func profileConversationFocus(in room: RoomId, session: AccountSession) -> (@MainActor () -> Void)? {
-        guard session.shownRoom == room, pane.composer != nil else {
-            return nil
-        }
-        return { [weak self, weak session] in
-            guard let self, let session, self.session === session, session.shownRoom == room else {
-                return
-            }
-            self.showMessagesTab()
-            self.focus.focus(.mainComposer(room))
-        }
-    }
-
-    /// The panel's content for `facts`, with the person's photo once it arrived: the person by their own name, the
-    /// conversation by its name in the context row.
+    /// The panel's content for `facts`, with the person's photo once it arrived and the person by their own name.
     private func panelContent(of peer: UserId, in room: RoomId, facts: DetailsRoomFacts, session: AccountSession) -> ProfileContent {
         let photo = facts.peer?.avatar.flatMap { details.images[DetailsPhotoKey(uri: $0, size: .full)] }
         let presence = Self.profilePresence(of: peer, in: session)
         return DetailsPlan.profile(
-            of: peer, name: facts.peer?.name ?? peer.rawValue, conversation: detailsName(of: room, facts: facts, in: session), facts: facts,
+            of: peer, name: facts.peer?.name ?? peer.rawValue, facts: facts,
             account: session.capabilities.current, photo: photo, switches: switches(of: room, facts: facts, in: session),
             call: profileCall(of: room, in: session), presence: presence.line, status: presence.status, localTime: localTime(of: peer),
             trust: trust(of: peer)).with(sharedConversationsCount: sharedConversationsCount(for: peer))
@@ -1605,12 +1577,12 @@ package enum DetailsPlan {
         return versions.advertises(atLeast: MatrixVersion(major: 1, minor: 14))
     }
 
-    /// The profile panel of the one-to-one conversation with `peer` named `name` (3.13.3, the Person kind), the
-    /// conversation named `conversation` in its context row, their full `photo` once it arrived. Its call split button
+    /// The profile panel of the one-to-one conversation with `peer` named `name` (3.13.3, the Person kind), their full
+    /// `photo` once it arrived. Its call split button
     /// is the header's, in the header's state `call` (3.7.2's call facts): absent where the header has none. The seal
     /// follows the name, and Verified stands where Verify… was, while `trust` says the account verified them (3.14.5).
     package static func profile(
-        of peer: UserId, name: String, conversation: String? = nil, facts: DetailsRoomFacts, account: AccountCapabilities, photo: CGImage? = nil,
+        of peer: UserId, name: String, facts: DetailsRoomFacts, account: AccountCapabilities, photo: CGImage? = nil,
         switches: DetailsSwitches = .standard, call: CallToolbarItem = .hidden, presence: DetailsPresence? = nil, status: String? = nil,
         localTime: ProfileLocalTime? = nil, trust: PersonTrust = .unverified
     ) -> ProfileContent {
@@ -1645,7 +1617,7 @@ package enum DetailsPlan {
         }
         buttons.append(.overflow)
         return ProfileContent(
-            context: .person(conversation ?? name), photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: peer), name: name,
+            photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: peer), name: name,
             userID: peer.rawValue, isVerified: trust.isVerified, presence: presence, status: status, localTime: localTime, buttons: buttons, cards: cards)
     }
 
@@ -1694,7 +1666,7 @@ package enum DetailsPlan {
         // The user's own page offers what the profile menu and Account Information already change.
         let ownButtons: [ProfileButton] = (statusOffered && account.tokenAccess != .guest ? [.setStatus] : []) + [.overflow]
         var page = ProfileContent(
-            context: nil, photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user), name: name, userID: user.rawValue,
+            photo: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: user), name: name, userID: user.rawValue,
             isVerified: !isOwn && trust.isVerified, presence: presence, status: status, localTime: localTime,
             buttons: isOwn ? ownButtons : (offersMessage ? [.message] : []) + [.overflow],
             cards: isOwn ? [] : personCards(name: name, account: account, trust: trust, serverUnavailable: serverUnavailable),

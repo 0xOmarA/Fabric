@@ -1,4 +1,5 @@
 import FabricUI
+import Foundation
 import Testing
 
 /// Help › Keyboard Shortcuts lists what Fabric does, each shortcut once (V3N-12: Slack features Fabric lacks listed as
@@ -37,10 +38,29 @@ struct ShortcutListRowsTests {
         let helpRow = try #require(rows.first { $0.id == "slack.98" })
 
         // Assert
-        #expect(reactRow.caps == [["R"], ["⇧", "⌘", "#"]], "\(reactRow.caps)")
+        #expect(reactRow.caps == [["R"], ["⌘", "Shift", "#"]], "\(reactRow.caps)")
         #expect(helpRow.caps == [["⌘", "/"]], "\(helpRow.caps)")
         #expect(!rows.contains { row in ["¡", "À", "、", "Ö", "・"].contains { row.keys.contains($0) } })
         #expect(bindings.keys(for: react).contains(MenuKeyEquivalent("¡", [.command, .shift])))
         #expect(bindings.keys(for: help).contains(MenuKeyEquivalent("ö", [.command])))
+    }
+
+    /// Mistake: the panel's search field narrowing nothing, matching only the title's case, or dropping a section's
+    /// matching rows; an empty field lists every row.
+    @Test func theSearchNarrowsRowsByTitleWhateverTheCase() {
+        // Arrange
+        let rows = ShortcutCatalog.panelRows(bindings: ShortcutBindings())
+
+        // Act
+        let all = ShortcutHelpView.rows(matching: "", in: rows)
+        let threads = ShortcutHelpView.rows(matching: "THREAD", in: rows)
+        let none = ShortcutHelpView.rows(matching: "zzzz-no-such-shortcut", in: rows)
+
+        // Assert
+        #expect(all == rows)
+        #expect(!threads.isEmpty && threads.count < rows.count)
+        #expect(threads.allSatisfy { $0.title.localizedCaseInsensitiveContains("thread") || $0.keys.localizedCaseInsensitiveContains("thread") })
+        #expect(threads == rows.filter { $0.title.localizedCaseInsensitiveContains("thread") || $0.keys.localizedCaseInsensitiveContains("thread") })
+        #expect(none.isEmpty)
     }
 }

@@ -94,7 +94,7 @@ struct FirstClickNeverSendsTests {
     static func profile(_ buttons: [ProfileButton]) -> ProfileBodyView {
         ProfileBodyView(
             content: ProfileContent(
-                context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org",
+                photo: .person("@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org",
                 isVerified: false, presence: nil, status: nil, localTime: nil, buttons: buttons, cards: []),
             inset: 14
         ) { _ in }

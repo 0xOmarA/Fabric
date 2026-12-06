@@ -283,18 +283,10 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
     package let back: IconButton
     /// Close dismisses the panel.
     package let close: IconButton
-    /// The conversation link, when a composer is available.
-    package let conversationLink: ContentLinkButton
-    /// The room name when the conversation has no composer.
-    private let conversationLabel: NSTextField
-    /// The conversation kind.
-    private let conversationKind: NSImageView
     /// What Close does.
     var onClose: (@MainActor () -> Void)?
     /// What Back does.
     var onBack: (@MainActor () -> Void)?
-    /// Where the conversation link sends focus.
-    var onConversation: (@MainActor () -> Void)?
 
     /// Installs the native actions in the measured pane heading.
     init() {
@@ -305,22 +297,11 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
         let close = IconButton(
             image: FabricSymbol.image(SymbolUse(.xmark, ThreadHeaderTokens.threadCloseGlyph)), tint: .headerIconGlyph, label: L10n.detailsClose())
         close.hoverFill = .threadHeaderIconHover
-        let link = ContentLinkButton(title: "", font: DetailsType.panelContext, ink: .fixed(.metaText))
-        let label = detailsLabel("", font: DetailsType.panelContext)
-        let kind = DetailsGlyphs.decorativeView(nil)
         titleLabel = title
         self.back = back
         self.close = close
-        conversationLink = link
-        conversationLabel = label
-        conversationKind = kind
-        super.init(heading: title, back: back, close: close, contextLink: link, contextLabel: label, contextKind: kind)
+        super.init(heading: title, back: back, close: close)
         title.setVoiceOverHeading()
-        link.cell?.lineBreakMode = .byTruncatingTail
-        label.lineBreakMode = .byTruncatingTail
-        kind.hideFromVoiceOver()
-        link.target = self
-        link.action = #selector(conversationClicked(_:))
         close.target = self
         close.action = #selector(closeClicked(_:))
         back.target = self
@@ -336,34 +317,11 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
         showTitle(title ?? L10n.detailsProfile(), canGoBack: title != nil)
     }
 
-    /// Names the conversation independently of the person whose profile is open.
-    func showConversation(_ context: ProfileContext?) {
-        let name: String
-        let symbol: SymbolName
-        switch context {
-        case .person(let person):
-            name = person
-            symbol = .bubbleLeft
-        case .room(let room, let isPublic):
-            name = room
-            symbol = isPublic ? .number : .lock
-        case nil:
-            showContext(nil, kind: nil, canLink: false)
-            return
-        }
-        conversationLink.toolTip = name
-        let image = FabricSymbol.image(SymbolUse(symbol, ProfilePaneHeadingMetrics.contextGlyph))
-        showContext(name, kind: image, canLink: onConversation != nil)
-    }
-
-    /// The title, context and rule use the current pane appearance.
+    /// The title uses the current pane appearance.
     override package func layout() {
         super.layout()
         let appearance = DesignAppearance(effectiveAppearance)
         titleLabel.textColor = FabricColor.resolved(.bodyText, in: appearance).color
-        conversationLabel.textColor = FabricColor.resolved(.metaText, in: appearance).color
-        conversationKind.contentTintColor = conversationLabel.textColor
-        setRuleColour(FabricColor.resolved(.hairline, in: appearance).color)
     }
 
     /// Colours follow the appearance.
@@ -381,15 +339,10 @@ package final class ProfilePanelHeaderView: ProfilePaneHeading {
     @objc private func backClicked(_ sender: Any?) {
         onBack?()
     }
-
-    /// Focuses the conversation's composer without closing the profile.
-    @objc private func conversationClicked(_ sender: Any?) {
-        onConversation?()
-    }
 }
 
 /// The profile panel (DESIGN.md 3.13.3, C30): the card in the right slot that the thread card uses, with
-/// its title and optional conversation context over the scrolling profile body. In the window the header fills the right
+/// its title over the scrolling profile body. In the window the header fills the right
 /// card's header slot (`headerController`) and the panel is the body; alone (`embedsHeader`) the panel draws both.
 ///
 /// ```swift
@@ -425,18 +378,14 @@ package final class ProfilePanelController: NSViewController {
     package private(set) var pages: [DetailsPage] = []
     /// What the panel's controls ask.
     private let command: @MainActor (DetailsCommand) -> Void
-    /// The conversation from which a person page was opened, when its content has no room rows of its own.
-    private let origin: ProfileContext?
 
     /// A panel of `content`, drawing its header when `embedsHeader`, whose controls send `command`.
     package init(
-        content: ProfileContent, embedsHeader: Bool = true, origin: ProfileContext? = nil,
-        focusConversation: (@MainActor () -> Void)? = nil, command: @escaping @MainActor (DetailsCommand) -> Void
+        content: ProfileContent, embedsHeader: Bool = true, command: @escaping @MainActor (DetailsCommand) -> Void
     ) {
         self.content = content
         self.embedsHeader = embedsHeader
         self.command = command
-        self.origin = origin
         body = ProfileBodyView(content: content, inset: DetailsMetrics.panelInset, command: command)
         scrollView = DetailsScrollView(document: body, fittedHeight: body.height(forWidth:))
         // Slack's pane hides its scroll bar until scrolling, so the sections reach the pane's edge.
@@ -444,7 +393,6 @@ package final class ProfilePanelController: NSViewController {
         super.init(nibName: nil, bundle: nil)
         header.onClose = { command(.close) }
         header.onBack = { [weak self] in self?.pop() }
-        header.onConversation = focusConversation
     }
 
     /// Pushes `page` over the profile: the header shows its title and the back button.

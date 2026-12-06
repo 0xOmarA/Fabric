@@ -162,7 +162,7 @@ package struct SettingsPaneLayout<Identity: Hashable, Header: View, Notice: View
                 measure(content)
                     .padding(.bottom, SettingsWindowMetrics.top)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(SlackScrollerInstaller())
+                    .background(SlackScrollerInstaller(tracked: true))
             }
             .id(identity)
         }
@@ -182,17 +182,25 @@ package struct SettingsPaneLayout<Identity: Hashable, Header: View, Notice: View
     }
 }
 
-/// Gives the SwiftUI scroll view it sits in Slack's tracked scroller, as Slack's Preferences pane has.
-struct SlackScrollerInstaller: NSViewRepresentable {
+/// Gives the SwiftUI scroll view it sits in Slack's scroller: Preferences' tracked one, or the overlay one elsewhere.
+package struct SlackScrollerInstaller: NSViewRepresentable {
+    /// Whether the scroller draws Preferences' always-shown track.
+    private let tracked: Bool
+
+    /// A probe installing the overlay scroller, or the tracked one.
+    package init(tracked: Bool = false) {
+        self.tracked = tracked
+    }
+
     /// A blank probe.
-    func makeNSView(context: Context) -> NSView {
+    package func makeNSView(context: Context) -> NSView {
         NSView(frame: .zero)
     }
 
     /// Installs the scroller once the probe is in its scroll view.
-    func updateNSView(_ view: NSView, context: Context) {
+    package func updateNSView(_ view: NSView, context: Context) {
         DispatchQueue.main.async {
-            SlackScroller.install(in: view.enclosingScrollView, tracked: true)
+            SlackScroller.install(in: view.enclosingScrollView, tracked: tracked)
         }
     }
 }

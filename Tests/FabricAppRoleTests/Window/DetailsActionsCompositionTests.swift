@@ -138,7 +138,6 @@ struct DetailsActionsCompositionTests {
         await open.commandsSettled()
         let form = window.details.form
         let panel = window.details.panel?.content
-        let hasContext = window.details.panel?.header.conversationLink.isHidden == false
         let verify = panel?.cards.flatMap(\.rows).compactMap { row -> String? in
             guard case .action(let title, _, _, .verify) = row else {
                 return nil
@@ -153,8 +152,6 @@ struct DetailsActionsCompositionTests {
         #expect(nameRow == "Room 1")
         #expect(form == .panel)
         #expect(panel?.name == "Carol Chen")
-        #expect(panel?.context == .person("Weekend Plans"))
-        #expect(!hasContext)
         #expect(verify == [L10n.detailsVerifyPerson(name: UserText("Carol Chen"))])
     }
 
@@ -677,8 +674,6 @@ struct ProfileCardCompositionTests {
         card?.press(.viewProfile)
         await open.commandsSettled()
         let afterView = (card: window.details.card, form: window.details.form, person: window.details.panel?.content.userID)
-        let header = window.details.panel?.header
-        let hasContext = header?.conversationLink.isHidden == false
         window.showProfileCard(of: AppScene.me, in: open.session, at: CGPoint(x: 200, y: 300))
         await open.commandsSettled()
         let own = window.details.card?.content
@@ -694,7 +689,6 @@ struct ProfileCardCompositionTests {
         #expect(afterView.card == nil)
         #expect(afterView.form == .panel)
         #expect(afterView.person == AppScene.alice.rawValue)
-        #expect(!hasContext, "Slack's profile pane names no conversation under its header")
         #expect(own?.offersMessage == false)
         #expect(own?.isYou == true)
     }
@@ -717,7 +711,6 @@ struct ProfileCardCompositionTests {
         window.showProfile(AppScene.alice, of: open.account.key, click: nil)
         await open.scene.settle { window.details.panel != nil }
         let linked = (card: window.details.card, form: window.details.form, person: window.details.panel?.content.userID)
-        let hasContext = window.details.panel?.header.conversationLink.isHidden == false
         await open.close()
 
         // Assert
@@ -726,7 +719,6 @@ struct ProfileCardCompositionTests {
         #expect(linked.card == nil)
         #expect(linked.form == .panel)
         #expect(linked.person == AppScene.alice.rawValue)
-        #expect(!hasContext)
     }
 
     /// Two names clicked quickly (Alice's, then the user's own): the store read of Alice's card is held, as a slow store

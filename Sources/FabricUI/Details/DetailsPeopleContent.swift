@@ -302,12 +302,10 @@ nonisolated package enum DetailsPresence: Sendable, Hashable {
 ///
 /// ```swift
 /// let profile = ProfileContent(
-///     context: .person("Alice Chen"), photo: .defaultAvatar(userID: alice), name: "Alice Chen",
+///     photo: .defaultAvatar(userID: alice), name: "Alice Chen",
 ///     userID: alice, isVerified: false, presence: .online, status: nil, localTime: nil, buttons: [.call(.menu(.enabled)), .overflow], cards: cards)
 /// ```
 nonisolated package struct ProfileContent: Sendable, Hashable {
-    /// The conversation the panel belongs to, named in its context row; nil for a page pushed inside the sheet.
-    package let context: ProfileContext?
     /// The photo or monogram.
     package let photo: AvatarContent
     /// The display name.
@@ -336,11 +334,10 @@ nonisolated package struct ProfileContent: Sendable, Hashable {
 
     /// A profile of these parts.
     package init(
-        context: ProfileContext?, photo: AvatarContent, name: String, userID: String, isVerified: Bool, presence: DetailsPresence?, status: String?,
+        photo: AvatarContent, name: String, userID: String, isVerified: Bool, presence: DetailsPresence?, status: String?,
         localTime: ProfileLocalTime?, buttons: [ProfileButton], cards: [DetailsCard], serverUnavailable: Bool = false, lookAlike: String? = nil
     ) {
         self.lookAlike = lookAlike
-        self.context = context
         self.photo = photo
         self.name = name
         self.userID = userID
@@ -366,7 +363,7 @@ extension ProfileContent {
     package func withMessageAction() -> ProfileContent {
         guard !buttons.contains(.message) else { return self }
         return keepingEdits(ProfileContent(
-            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
             buttons: [.message] + buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike))
     }
 
@@ -379,7 +376,7 @@ extension ProfileContent {
             })
         }
         return keepingEdits(ProfileContent(
-            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
             buttons: buttons, cards: updated, serverUnavailable: serverUnavailable, lookAlike: lookAlike))
     }
 
@@ -403,28 +400,28 @@ extension ProfileContent {
             return call == .hidden ? nil : .call(call)
         }
         return keepingEdits(ProfileContent(
-            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
             buttons: shown, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike))
     }
 
     /// This profile with `name` in place of its name.
     package func with(name: String) -> ProfileContent {
         keepingEdits(ProfileContent(
-            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
             buttons: buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike))
     }
 
     /// This profile with `photo` in place of its photo.
     package func with(photo: AvatarContent) -> ProfileContent {
         keepingEdits(ProfileContent(
-            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
             buttons: buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike))
     }
 
     /// This profile with the presence line, status message and Local Time line given in place of its own.
     package func with(presence: DetailsPresence?, status: String?, localTime: ProfileLocalTime?) -> ProfileContent {
         keepingEdits(ProfileContent(
-            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
             buttons: buttons, cards: cards, serverUnavailable: serverUnavailable, lookAlike: lookAlike))
     }
 }
@@ -475,14 +472,6 @@ nonisolated package struct ProfileLocalTime: Sendable, Hashable {
         }
         return minutesAhead > 0 ? L10n.a11yLocalTimeAhead(time: time, difference: difference) : L10n.a11yLocalTimeBehind(time: time, difference: difference)
     }
-}
-
-/// The conversation a profile panel belongs to.
-nonisolated package enum ProfileContext: Sendable, Hashable {
-    /// A one-to-one conversation: `bubble.left` and the person's name.
-    case person(String)
-    /// A room: `number` or `lock` and its name.
-    case room(name: String, isPublic: Bool)
 }
 
 /// What of the user's own profile a profile page offers to change.

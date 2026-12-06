@@ -571,6 +571,7 @@ extension MainWindowController: MenuCommandHandling {
         case .search: L10n.sideCardSearch()
         case .profile: L10n.sideCardProfile()
         case .thread: L10n.threadCardTitle()
+        case .shortcuts: L10n.shortcutsTitle()
         }
     }
 
@@ -850,12 +851,19 @@ extension MainWindowController: MenuCommandHandling {
         return true
     }
 
-    /// Help › Fabric Help and Keyboard Shortcuts, over the current Fabric window.
+    /// Help › Fabric Help and Keyboard Shortcuts: Slack's shortcuts pane in the right card, or, while it shows, the card
+    /// closed, as Slack's ⌘/ toggles its pane.
     private func openHelp() {
-        let controller = help ?? HelpWindowController(menu: MainMenuBuilder.build().menu)
-        help = controller
+        if inspector.content == .shortcuts, split.isRightCardShown {
+            closeRightCard()
+            return
+        }
         statistics.helpOpened += 1
-        if let dialog = controller.window as? SheetWindow { showUtility(dialog, as: .help) }
+        let panel = ShortcutPanelController()
+        inspect(.shortcuts, controller: panel)
+        if inspector.shown === panel {
+            window?.makeFirstResponder(panel.field)
+        }
     }
 }
 

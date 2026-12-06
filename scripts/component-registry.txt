@@ -944,6 +944,7 @@ ToolbarBandView legacy
 
 # Sources/FabricUI/Shortcuts
 ShortcutHelpView legacy
+ShortcutPanelController surface
 ShortcutRecorder legacy
 ShortcutRecorderButton legacy
 ShortcutSettingsView legacy

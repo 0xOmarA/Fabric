@@ -732,20 +732,29 @@ struct WindowCommandsTests {
         #expect(hits == [try EventId("$m0-0:fabric.test")])
     }
 
-    /// Help › Fabric Help lists the commands of the main menu with their shortcuts.
-    @Test func helpListsTheShortcutsOfTheMainMenu() async throws {
+    /// Help › Fabric Help docks Slack's Keyboard Shortcuts pane in the right card under its title, its search field
+    /// focused, and Help again closes it, as Slack's ⌘/ toggles its pane.
+    @Test func helpDocksTheShortcutsPaneAndTogglesIt() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
+        try await open.show(open.rooms[0])
 
         // Act
         open.window.perform(.help)
-        let lines = open.window.help?.lines ?? []
+        let content = open.window.inspector.content
+        let shown = open.window.split.isRightCardShown
+        let title = open.window.sideCard.header.title
+        let panel = open.window.inspector.shown as? ShortcutPanelController
+        panel?.view.layoutSubtreeIfNeeded()
+        let focused = panel.map { open.window.window?.firstResponder === $0.field.currentEditor() || open.window.window?.firstResponder === $0.field } ?? false
+        open.window.perform(.help)
+        let closed = !open.window.split.isRightCardShown
         await open.close()
 
         // Assert
-        #expect(open.window.statistics.helpOpened == 1)
-        #expect(lines.contains { $0.hasSuffix("⇧⌘U") })
-        #expect(lines.contains { $0.hasSuffix("⌘F") })
+        #expect(content == .shortcuts && shown && title == "Keyboard Shortcuts")
+        #expect(panel != nil && focused)
+        #expect(closed && open.window.statistics.helpOpened == 1)
     }
 
     /// Rebinding Help changes the menu path that opens the real shortcut panel.
@@ -765,7 +774,8 @@ struct WindowCommandsTests {
         let before = open.window.statistics.helpOpened
         let rebound = try SearchCallShortcutTests.press(changed, in: open.window)
         let after = open.window.statistics.helpOpened
-        let shown = open.window.help?.window?.title
+        let shown = open.window.inspector.content == .shortcuts ? open.window.sideCard.header.title : nil
+        open.window.closeRightCard()
         bindings.set([], for: command)
         let cleared = try SearchCallShortcutTests.press(changed, in: open.window)
         let afterClear = open.window.statistics.helpOpened
