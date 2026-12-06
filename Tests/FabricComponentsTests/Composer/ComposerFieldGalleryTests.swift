@@ -196,7 +196,7 @@ struct ComposerFieldGalleryTests {
         let font = NSFont.systemFont(ofSize: 13)
         let remove = IconButtonView(image: nil, label: "Remove", shape: .composer, colours: IconButtonColours(ink: .white))
         let style = ComposerAttachmentChipStyle(
-            colours: (.white, .black, .gray, .black), ink: (.black, .darkGray, .white), fonts: (font, font, font), glyphs: (nil, nil, nil), hover: (.black, .clear, .gray))
+            colours: (.white, .black, .gray, .black), ink: (.black, .darkGray, .white), fonts: (font, font, font), glyphs: (nil, nil, nil), hover: (.black, .clear, .gray, .gray))
         let chip = ComposerAttachmentChip(
             name: "demo", detail: "Video", spoken: "Video", visual: true, video: true, image: nil, remove: remove, style: style)
         let side: CGFloat = 60
@@ -237,7 +237,7 @@ struct ComposerFieldGalleryTests {
         let font = NSFont.systemFont(ofSize: 13)
         let remove = IconButtonView(image: nil, label: "Remove", shape: .composer, colours: IconButtonColours(ink: .white))
         let style = ComposerAttachmentChipStyle(
-            colours: (.white, .black, .gray, .black), ink: (.black, .darkGray, .white), fonts: (font, font, font), glyphs: (nil, nil, nil), hover: (.black, .clear, .gray))
+            colours: (.white, .black, .gray, .black), ink: (.black, .darkGray, .white), fonts: (font, font, font), glyphs: (nil, nil, nil), hover: (.black, .clear, .gray, .gray))
         let chip = ComposerAttachmentChip(
             name: "sketch.png", detail: "Photo", spoken: "Photo", visual: true, video: false, image: nil, remove: remove, style: style)
         let size = CGSize(width: 60, height: 60)
