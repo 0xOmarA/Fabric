@@ -292,6 +292,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case pinnedTint
     /// 2.6.8; used by C40
     case pinnedGlyph
+    /// The "Pinned by …" words over a pinned message, Slack's translucent foreground in dark
+    case pinnedLabel
     /// 2.6.9; used by C41; 2.2 `mentionSelf`
     case mentionSelfFill
     /// 2.6.9; used by C41; 2.2 `mentionSelf`
@@ -840,7 +842,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .threadRootTint: ColourDefinition(.hex(0xF2C744, alpha: 0.2), .hex(0x2F1E00), .hex(0xF2C744, alpha: 0.3), .hex(0xF2C744, alpha: 0.12))
         case .threadRootBar: ColourDefinition(.hex(0x1264A3, alpha: 0.55), .white(0), .hex(0x1264A3), .hex(0x1D9BD1))
         case .pinnedTint: ColourDefinition(.hex(0xFCFAEF), .hex(0xF2C744, alpha: 0.1), .hex(0xFAF3DA), .hex(0xE28F20, alpha: 0.12))
-        case .pinnedGlyph: ColourDefinition(.hex(0x946510), .hex(0xE8A23A), .hex(0x7A5300), .hex(0xF0B04C))
+        case .pinnedGlyph: ColourDefinition(.hex(0x946510), .hex(0xE8912D), .hex(0x7A5300), .hex(0xF0B04C))
+        case .pinnedLabel: ColourDefinition(.role(.metaText), .hex(0xE8E8E8, alpha: 0.7), .role(.metaText), .hex(0xE8E8E8, alpha: 0.7))
         // A mention of you is Slack's yellow highlight with dark ink, the same in the transcript and in Mentions (A149: in
         // light it was blue on a fill so pale it read as a mention of anyone else).
         case .mentionSelfFill: ColourDefinition(.hex(0xFBE7A6), .hex(0xA07300, alpha: 0.18), .hex(0xF5D46B), .hex(0xF2B634, alpha: 0.28))

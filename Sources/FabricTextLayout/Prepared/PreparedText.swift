@@ -68,6 +68,17 @@ package final class PreparedText {
         boundaries.snap(utf16Range)
     }
 
+    /// Each code block's box and the code its copy button copies, without the paragraph's closing separator.
+    package var codeBlocks: [(box: LayoutRect, code: String)] {
+        decorations.compactMap { decoration in
+            guard case .codeBlock = decoration.kind, let range = decoration.source, let box = decoration.rects.first else {
+                return nil
+            }
+            let code = text(in: snapped(range))
+            return (box, code.hasSuffix("\n") ? String(code.dropLast()) : code)
+        }
+    }
+
     /// The plain text of `range` for copying: inline images become their alt text and typeset formulas their LaTeX
     /// source; a formula shown as its fallback copies the fallback, as it reads.
     package func text(in range: TextRange) -> String {
@@ -153,6 +164,8 @@ package struct TextDecoration: Sendable, Hashable {
     package let kind: DecorationKind
     /// Where, in the text's flipped coordinate space.
     package let rects: [LayoutRect]
+    /// A code block's paragraph, the UTF-16 range its copy button copies; nil for every other decoration.
+    var source: Range<Int>? = nil
 }
 
 /// What a decoration is; the view picks the system colour of each kind for the current appearance.

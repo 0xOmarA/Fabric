@@ -5,6 +5,7 @@ package import FabricCore
 package import FabricRichText
 internal import FabricPresentation
 internal import FabricPlatform
+internal import FabricStrings
 
 /// Draws one message's prepared Core Text lines and lets the user select, copy and follow what they show (ES 1.8.5,
 /// 1.7.8): text selection within the message, copy as plain text and RTF, Look Up, Services, link and pill clicks,
@@ -66,6 +67,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// The tooltip views over the shown text's web links, each with the address the link really goes to (ES 1.7.4), so
     /// hovering a link whose text shows another address tells the truth before any click.
     private var linkTips: [PassThroughView] = []
+    /// The copy buttons over the shown text's code blocks with the code each copies; the one under the pointer shows,
+    /// as Slack's does on a hovered block.
+    private var codeCopies: [(button: IconButton, box: CGRect, code: String)] = []
     /// Where inline pictures and custom emotes get their images; nil when the timeline shows no media, and their slots
     /// keep the placeholder. Changing it moves the shown text's interest to the new source.
     package var inlineImages: TimelineInlineImages? {
@@ -160,9 +164,55 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             return
         }
         followed = point
+        showCodeCopy(at: point)
         let region = reachableRegion(at: point)
-        pointerCursor.follow(region == nil ? .arrow : .pointingHand)
+        if !codeCopies.contains(where: { !$0.button.isHidden && $0.button.frame.contains(convert(point, from: nil)) }) {
+            pointerCursor.follow(region == nil ? .arrow : .pointingHand)
+        }
         underline(region.flatMap(linkIndex(of:)))
+    }
+
+    /// Shows the copy button of the code block under `point` (window coordinates) and hides the others.
+    private func showCodeCopy(at point: CGPoint?) {
+        let local = point.map { convert($0, from: nil) }
+        for copy in codeCopies {
+            let shows = local.map(copy.box.contains) ?? false
+            if copy.button.isHidden == shows {
+                copy.button.isHidden = !shows
+            }
+        }
+    }
+
+    /// Places a hidden copy button in each code block's top trailing corner of the shown text, in place of those of the
+    /// text shown before: Slack's 28 pt icon button, inset from the box's edges.
+    private func placeCodeCopies() {
+        codeCopies.forEach { $0.button.removeFromSuperview() }
+        let side = IconButtonShape.header.side
+        codeCopies = (prepared?.codeBlocks ?? []).enumerated().map { index, block in
+            let button = IconButton(image: SlackMessageGlyph.codeCopy.image(side: Self.codeCopyGlyph), label: L10n.actionCopy(), shape: .header)
+            let box = block.box.cgRect
+            button.frame = NSRect(x: box.maxX - Self.codeCopyInset - side, y: box.minY + Self.codeCopyInset, width: side, height: side)
+            button.tag = index
+            button.target = self
+            button.action = #selector(copyCode(_:))
+            button.isHidden = true
+            addSubview(button)
+            return (button, box, block.code)
+        }
+    }
+
+    /// A code block's copy button's inset from the block's top and trailing edges.
+    private static let codeCopyInset: CGFloat = 5
+    /// The copy glyph's canvas, Slack's small icon button's.
+    private static let codeCopyGlyph: CGFloat = 15
+
+    /// Copies the code of the block whose button was clicked.
+    @objc private func copyCode(_ sender: NSButton) {
+        guard codeCopies.indices.contains(sender.tag) else {
+            return
+        }
+        copyPasteboard.clearContents()
+        copyPasteboard.setString(codeCopies[sender.tag].code, forType: .string)
     }
 
     /// The pointer is at `point` (window coordinates), or nowhere over the text: the link under it is drawn underlined
@@ -170,6 +220,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// click there would reach it (the rule of the hover); none while a press is selecting text. A change redraws the
     /// two links' rectangles and nothing else, and nothing is laid out again.
     package func pointerIsAt(_ point: CGPoint?) {
+        showCodeCopy(at: point)
         underline(point.flatMap(reachableRegion(at:)).flatMap(linkIndex(of:)))
     }
 
@@ -379,6 +430,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         requestInlineImages()
         placeMathsTips()
         placeLinkTips()
+        placeCodeCopies()
         needsDisplay = true
     }
 
@@ -400,6 +452,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         inline.tips = placeInlineTips()
         placeMathsTips()
         placeLinkTips()
+        placeCodeCopies()
         needsDisplay = true
     }
 

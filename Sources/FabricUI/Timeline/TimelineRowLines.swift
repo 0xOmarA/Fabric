@@ -167,6 +167,7 @@ nonisolated package enum TimelineRowLines {
             }
             var drawing = RowDrawing()
             tint(width: width, height: height, pinned: header.pinned, thread: thread, into: &drawing)
+            pinnedLabel(of: item, pinned: header.pinned, textWidth: textWidth, scale: scale, into: &drawing)
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), aside: header.senderAside?.text, user: header.sender.rawValue,
                 photo: header.senderAvatar, time: shownTime(header.time, day: header.day, context: context), textWidth: textWidth, reveal: reveal,
@@ -257,6 +258,49 @@ nonisolated package enum TimelineRowLines {
         drawing.marks.append(RowMark(frame: row, shape: .rounded(radius: 0, fill: fill, edge: nil)))
     }
 
+    /// Slack's pinned label over a pinned message's name row: its filled tack in `pinnedGlyph` at the avatar column's
+    /// trailing side, then "Pinned by you", "Pinned by <name>" or "Pinned" in `pinnedLabel`.
+    private static func pinnedLabel(of item: TimelineItem, pinned: PinnedMark, textWidth: CGFloat, scale: TranscriptScale, into drawing: inout RowDrawing) {
+        guard case .pinned(let pinner) = pinned, TimelineRowMetrics.lead(of: item, scale: scale) > 0 else {
+            return
+        }
+        let font = FabricFont.font(.pinnedLabel, scale: scale)
+        let baseline = (TimelineRowMetrics.pinnedLabelBaseline * scale.factor * 4).rounded() / 4
+        let words: String =
+            switch pinner {
+            case .you: L10n.timelinePinnedByYou()
+            case .person(let name): L10n.timelinePinnedBy(pinner: name)
+            case .unknown: L10n.timelinePinned()
+            }
+        let inset = pinnedLabelInset * scale.factor
+        let text = fitted(words, font: font, width: max(textWidth - inset - 1, 0))
+        let width = ceil(measure(text, font: font)) + 1
+        let leading = TimelineRowMetrics.textLeading + inset
+        drawing.lines.append(
+            RowLine(
+                text: text, frame: NSRect(x: leading, y: top(of: font, onBaseline: baseline), width: width, height: ceil(font.ascender - font.descender) + 1),
+                style: .pinnedLabel, font: font))
+        let side = pinnedTackSide * scale.factor
+        let lineTop = pinnedLineTop * scale.factor
+        let lineHeight = pinnedLineHeight * scale.factor
+        let tackTop = ((lineTop + (lineHeight - side) / 2) * 4).rounded() / 4
+        drawing.marks.append(
+            RowMark(
+                frame: NSRect(x: TimelineRowMetrics.textLeading - pinnedTackGap * scale.factor - side, y: tackTop, width: side, height: side),
+                shape: .pinTack(side: side, colour: .pinnedGlyph)))
+    }
+
+    /// The text column's leading edge to the pinned label's words, as Slack sets them.
+    private static let pinnedLabelInset: CGFloat = 4
+    /// The pinned label's tack canvas, centred on the label's line.
+    private static let pinnedTackSide: CGFloat = 13
+    /// The tack canvas's trailing edge to the text column.
+    private static let pinnedTackGap: CGFloat = 4
+    /// The row's top to the label's line.
+    private static let pinnedLineTop: CGFloat = 4
+    /// The label's line, Slack's line height for its words.
+    private static let pinnedLineHeight: CGFloat = 19.5
+
     /// The name row's badge slot, 6 pt after the time or at `slot` (after a rich reply's context): the highlight badge,
     /// then the authenticity shield 4 pt after it. A continuation has no name row; a message that draws either starts a
     /// run (`TranscriptRuns`).
@@ -264,7 +308,7 @@ nonisolated package enum TimelineRowLines {
         guard let time = drawing.lines.last(where: { $0.style == .secondary || $0.style == .sender }) else {
             return
         }
-        let baseline = nameBaseline(at: scale)
+        let baseline = nameBaseline(at: scale, lead: TimelineRowMetrics.lead(of: item, scale: scale))
         let timeFont = FabricFont.font(.messageTime, scale: scale)
         var x = slot ?? (time.style == .secondary ? time.frame.minX + measure(time.text, font: time.font) + 6 : time.frame.maxX + 6)
         if header.authorship == .others, mentions(of: item.content).badge == .shown {
@@ -387,12 +431,12 @@ nonisolated package enum TimelineRowLines {
         nameBaseline(at: .standard)
     }
 
-    /// The conversation sender and time share the baseline at the selected size.
-    private static func nameBaseline(at scale: TranscriptScale) -> CGFloat {
+    /// The conversation sender and time share the baseline at the selected size, `lead` lower on a pinned message.
+    private static func nameBaseline(at scale: TranscriptScale, lead: CGFloat = 0) -> CGFloat {
         let lineHeight = TimelineRowMetrics.nameLineHeight(at: scale)
         let font = FabricFont.font(.senderName, scale: scale)
         // Chrome floors the line's half-leading to a whole point.
-        return TimelineRowMetrics.runTop + ((lineHeight - (font.ascender - font.descender)) / 2).rounded(.down) + font.ascender
+        return lead + TimelineRowMetrics.runTop + ((lineHeight - (font.ascender - font.descender)) / 2).rounded(.down) + font.ascender
     }
 
     /// The top of a line of `font` whose baseline is `baseline`.
@@ -439,14 +483,15 @@ nonisolated package enum TimelineRowLines {
         let leading = TimelineRowMetrics.textLeading
         switch item.placement.run {
         case .first:
+            let lead = TimelineRowMetrics.lead(of: item, scale: scale)
             drawing.avatar = RowAvatar(
                 user: user, name: sender, photo: photo,
                 frame: NSRect(
-                    x: TimelineRowMetrics.leadingInset, y: TimelineRowMetrics.avatarTop, width: TimelineRowMetrics.avatarSide,
+                    x: TimelineRowMetrics.leadingInset, y: lead + TimelineRowMetrics.avatarTop, width: TimelineRowMetrics.avatarSide,
                     height: TimelineRowMetrics.avatarSide))
             let nameFont = FabricFont.font(.senderName, scale: scale)
             let timeFont = FabricFont.font(.messageTime, scale: scale)
-            let baseline = nameBaseline(at: scale)
+            let baseline = nameBaseline(at: scale, lead: lead)
             let timeWidth = time.isEmpty ? 0 : ceil(measure(time, font: timeFont)) + 2
             let warningWidth: CGFloat
             if case .sentInClear? = TimelineRowHeader.header(of: item.content)?.authenticity {

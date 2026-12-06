@@ -48,6 +48,17 @@ package struct PinnedEventsReading: Sendable {
         return content.flatMap { try? PinnedEventsContent(json: $0) }?.displayOrder ?? []
     }
 
+    /// Who sent `room`'s current `m.room.pinned_events`, the last person to change the pins, whose name a pinned row's
+    /// "Pinned by" line shows; nil without the event or a readable sender.
+    package static func pinner(of room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UserId? {
+        guard let row = try snapshot.query(StateContentQuery.byKey, Parameters(room, StateTypes.pinnedEvents, "")).first,
+            let document = try? RawJSON(bytes: row.raw).document(), let text = try? document.root["sender"]?.string()
+        else {
+            return nil
+        }
+        return try? UserId(text)
+    }
+
     /// Whether `user` may pin and unpin in `room`: DC 9.7's answer for the state event `m.room.pinned_events` (effective
     /// power at least the level `RoomPowerLevels.requiredLevel(toSend:as: .state)` gives it, and a joined account).
     /// `unknown` while the room's power levels are not loaded, so a surface keeps the action and the server decides.

@@ -271,8 +271,21 @@ struct LayoutBehaviourTests {
         #expect(rule.y > (code.first?.maxY ?? 0))
     }
 
+    /// Each code block's copy button copies that block's code as written, its lines joined by newlines and nothing of
+    /// the text around it.
+    @Test func codeBlocksCarryTheCodeTheirCopyButtonCopies() throws {
+        // Arrange
+        let html = "<p>before</p><pre><code>let x = 1\n\tlet y = 2</code></pre><p>between</p><pre><code>z</code></pre>"
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, width: 400))
+
+        // Assert
+        #expect(prepared.codeBlocks.map(\.code) == ["let x = 1\n\tlet y = 2", "z"])
+    }
+
     /// A code block is Slack's box (`rich-content/002`, `008`): 12 pt Roboto Mono on 18 pt lines, 8 pt of padding inside its
-    /// edge on all four sides, the box the full column wide; a one-line block is 34 pt tall, a long line wraps 8 pt before
+    /// 1 pt edge on all four sides, the box the full column wide; a one-line block is 36 pt tall, a long line wraps 8 pt before
     /// the trailing edge, and the box adds its padding to the text's height instead of reaching into the text around it.
     @Test func codeBlockIsSlacksPaddedBox() throws {
         // Arrange
@@ -293,13 +306,13 @@ struct LayoutBehaviourTests {
         let font = try #require(LayoutFixtures.runAttribute(kCTFontAttributeName, at: (prepared.attributedString.string as NSString).range(of: "let x").location, in: prepared))
         #expect(CTFontGetSize(font as! CTFont) == 12)
         #expect(one.x == 0 && one.width == 400)
-        #expect(one.height == 34)
-        #expect(oneLine.origin.x == 8)
-        #expect(abs(oneLine.top - (one.y + 8)) < 0.01)
-        #expect(abs(oneLine.bottom - (one.maxY - 8)) < 0.01)
+        #expect(one.height == 36)
+        #expect(oneLine.origin.x == 9)
+        #expect(abs(oneLine.top - (one.y + 9)) < 0.01)
+        #expect(abs(oneLine.bottom - (one.maxY - 9)) < 0.01)
         #expect(wrappedLines.count > 1)
         #expect(wrappedLines.allSatisfy { $0.origin.x + $0.metrics.width - Double(CTLineGetTrailingWhitespaceWidth($0.line)) <= 400 - 8 + 0.01 })
-        #expect(abs(wrapped.height - (16 + 18 * Double(wrappedLines.count))) < 0.01)
+        #expect(abs(wrapped.height - (18 + 18 * Double(wrappedLines.count))) < 0.01)
         #expect(before.bottom <= one.y)
         #expect(after.top >= wrapped.maxY)
     }

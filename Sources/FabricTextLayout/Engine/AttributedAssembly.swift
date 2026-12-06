@@ -23,8 +23,10 @@ enum AttributedAssembly {
             }
         }
         for paragraph in content.paragraphs where !paragraph.range.isEmpty {
+            // A tab outside code advances to the next stop of eight body spaces, as Slack's text draws one.
+            let interval = paragraph.format.role == .code ? 0 : metrics.tabInterval
             let style = LayoutResources.paragraphStyle(
-                direction: paragraph.direction, tabStops: paragraph.format.tabStops(within: width))
+                direction: paragraph.direction, tabStops: paragraph.format.tabStops(within: width), tabInterval: interval)
             CFAttributedStringSetAttribute(mutable, CFRange(paragraph.range), kCTParagraphStyleAttributeName, style)
         }
         return string

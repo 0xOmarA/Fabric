@@ -98,6 +98,7 @@ struct HTMLCorpusTests {
         Case(rule: "br is a hard line break", html: "line one<br>line two", golden: #"p("line one" br "line two")"#),
         Case(rule: "p separates paragraphs without blank lines", html: "<p>para one</p>\n<p>para two</p>", golden: #"p("para one") p("para two")"#),
         Case(rule: "whitespace collapses outside pre", html: "  lots   of\n\twhitespace  ", golden: #"p("lots of whitespace")"#),
+        Case(rule: "a lone tab between words stays a tab", html: "words,\ta tab\t", golden: "p(\"words,\ta tab\")"),
         Case(
             rule: "references decode exactly once",
             html: "&amp;amp; &lt;b&gt; &copy; &#169; &#x1F600; &notit; &bogus; caf&eacute;",

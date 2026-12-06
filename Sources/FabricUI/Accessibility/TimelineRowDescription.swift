@@ -741,7 +741,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
 
     /// Unpin from Conversation on an event the room's pinned list names, Pin to Conversation otherwise.
     private static func pinning(_ header: EventHeader) -> TimelineRowAction {
-        header.pinned == .pinned ? .unpin : .pin
+        header.pinned.isPinned ? .unpin : .pin
     }
 }
 

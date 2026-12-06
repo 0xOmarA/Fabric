@@ -464,12 +464,31 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     package var pinned: PinnedMark = .notPinned
 }
 
-/// Whether the room's pinned list names an event (DC 9.11, `m.room.pinned_events`).
+/// Whether the room's pinned list names an event (DC 9.11, `m.room.pinned_events`), and who changed the list last,
+/// whom the row's "Pinned by" line names (Matrix records no pinner per event).
 nonisolated package enum PinnedMark: Sendable, Hashable {
     /// It does not.
     case notPinned
-    /// It does.
-    case pinned
+    /// It does, the list last changed by `pinner`.
+    case pinned(by: Pinner)
+
+    /// Whether the event is pinned.
+    package var isPinned: Bool {
+        switch self {
+        case .notPinned: false
+        case .pinned: true
+        }
+    }
+}
+
+/// Who last changed a room's pinned list, as a pinned row names them.
+nonisolated package enum Pinner: Sendable, Hashable {
+    /// The account.
+    case you
+    /// Another member, by their name in the room (their user ID while they have none).
+    case person(UserText)
+    /// No readable sender: the line says only "Pinned".
+    case unknown
 }
 
 /// What the replies bar shows beside the count (DESIGN.md C53): up to three repliers, the latest first, and the day and

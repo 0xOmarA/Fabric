@@ -41,6 +41,10 @@ nonisolated package enum TimelineRowMetrics {
     package static let continuationTop: CGFloat = 4
     /// The name row: the sender's name and the time, one body line tall.
     package static let headerHeight: CGFloat = 22.5
+    /// The pinned label over a pinned message's name row (Slack's "Pinned by you"), which moves the row down.
+    package static let pinnedLabelHeight: CGFloat = 20
+    /// The pinned label's baseline from the row's top.
+    package static let pinnedLabelBaseline: CGFloat = 18.25
     /// The name row to the body.
     package static let headerToBody: CGFloat = 0
     /// A one-line body drawn by the row itself (a decryption state, a location, a poll's question).
@@ -177,12 +181,23 @@ nonisolated package enum TimelineRowMetrics {
         TextScaling.roundedToHalf(headerHeight * scale.factor)
     }
 
+    /// The room above a run's first row's name row and avatar: the pinned label's on a pinned message, none elsewhere.
+    package static func lead(of item: TimelineItem, scale: TranscriptScale = .standard) -> CGFloat {
+        guard item.placement.run == .first, TimelineRowHeader.header(of: item.content)?.pinned.isPinned == true else {
+            return 0
+        }
+        switch kind(of: item) {
+        case .message, .media, .file, .notice, .poll: return TextScaling.roundedToHalf(pinnedLabelHeight * scale.factor)
+        case .echo, .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: return 0
+        }
+    }
+
     /// The top of a message row's content: below the name row on a run's first row, at the top on a continuation, and
     /// below a rich reply's quote when it shows one.
     package static func contentTop(of item: TimelineItem, scale: TranscriptScale = .standard) -> CGFloat {
         let quote = drawsInteractions(item) ? RowInteractionsLayout.quoteHeight(of: item.content.reply) : 0
         switch item.placement.run {
-        case .first: return runTop + nameLineHeight(at: scale) + headerToBody + quote
+        case .first: return lead(of: item, scale: scale) + runTop + nameLineHeight(at: scale) + headerToBody + quote
         case .continuation: return continuationTop + quote
         }
     }
@@ -284,7 +299,7 @@ nonisolated package enum TimelineRowMetrics {
     private static func eventHeight(of item: TimelineItem, body: CGFloat, blocks: CGFloat, scale: TranscriptScale) -> CGFloat {
         let height = contentTop(of: item, scale: scale) + body + blocks + runBottom
         switch item.placement.run {
-        case .first: return max(height, avatarTop + avatarSide + runBottom)
+        case .first: return max(height, lead(of: item, scale: scale) + avatarTop + avatarSide + runBottom)
         case .continuation: return height
         }
     }

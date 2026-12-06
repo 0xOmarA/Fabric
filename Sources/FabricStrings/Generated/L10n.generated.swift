@@ -4172,6 +4172,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Sender shown on the user's own message on its way.
     case timelineYou
 
+    /// The line above a message the user pinned, Slack's pinned label.
+    case timelinePinnedByYou
+
+    /// The line above a pinned message: the member who last changed the room's pinned messages.
+    case timelinePinnedBy
+
+    /// The line above a pinned message when no one is known to have pinned it.
+    case timelinePinned
+
     /// Gap row while its missing history is loading, or before the app starts loading it by itself (no one is asked to load it).
     case timelineGapLoading
 
@@ -15108,6 +15117,19 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineYou:
             return L10nTemplate(segments: [
                 .literal("You"),
+            ])
+        case .timelinePinnedByYou:
+            return L10nTemplate(segments: [
+                .literal("Pinned by you"),
+            ])
+        case .timelinePinnedBy:
+            return L10nTemplate(segments: [
+                .literal("Pinned by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .timelinePinned:
+            return L10nTemplate(segments: [
+                .literal("Pinned"),
             ])
         case .timelineGapLoading:
             return L10nTemplate(segments: [
@@ -34203,6 +34225,31 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineYou(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineYou, arguments: [])
+    }
+
+    /// The line above a message the user pinned, Slack's pinned label.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelinePinnedByYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelinePinnedByYou, arguments: [])
+    }
+
+    /// The line above a pinned message: the member who last changed the room's pinned messages.
+    ///
+    /// - Parameters:
+    ///   - pinner: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelinePinnedBy(pinner: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelinePinnedBy, arguments: [.user(pinner)])
+    }
+
+    /// The line above a pinned message when no one is known to have pinned it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelinePinned(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelinePinned, arguments: [])
     }
 
     /// Gap row while its missing history is loading, or before the app starts loading it by itself (no one is asked to load it).

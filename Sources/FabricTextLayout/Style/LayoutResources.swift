@@ -51,14 +51,15 @@ enum LayoutResources {
         return created
     }
 
-    /// The paragraph style of a paragraph with `direction` and `tabStops`.
-    static func paragraphStyle(direction: TextDirection, tabStops: [TextTab]) -> CTParagraphStyle {
-        let key = ParagraphStyleKey(direction: direction, tabStops: tabStops)
+    /// The paragraph style of a paragraph with `direction` and `tabStops`, its later tabs `tabInterval` apart (zero
+    /// keeps Core Text's own interval).
+    static func paragraphStyle(direction: TextDirection, tabStops: [TextTab], tabInterval: Double = 0) -> CTParagraphStyle {
+        let key = ParagraphStyleKey(direction: direction, tabStops: tabStops, tabInterval: tabInterval)
         let table = ThreadResourceTable.current
         if let cached = table.paragraphStyles[key] {
             return cached
         }
-        let created = CoreTextBridge.paragraphStyle(direction: direction, tabStops: tabStops)
+        let created = CoreTextBridge.paragraphStyle(direction: direction, tabStops: tabStops, tabInterval: tabInterval)
         table.remember(created, for: key)
         return created
     }
@@ -224,6 +225,8 @@ private struct ParagraphStyleKey: Hashable {
     let direction: TextDirection
     /// Tab stops.
     let tabStops: [TextTab]
+    /// The interval of the tabs after them.
+    let tabInterval: Double
 }
 
 /// Everything that selects a font: family, weight, slant and size.

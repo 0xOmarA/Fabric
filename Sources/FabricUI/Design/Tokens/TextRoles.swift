@@ -36,7 +36,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case codeBlock
     /// systemEvent: 13 regular, two lines, line height 18; names inside it 13 semibold ([C46]).
     case systemEvent
-    /// pinnedLabel ("Pinned by …"): 12 regular, one line ([C40]; message-actions/041).
+    /// pinnedLabel ("Pinned by …"): 13 regular, one line, Slack's pinned label.
     case pinnedLabel
     /// localNoticeLabel ("Only visible to you"): 12 regular, one line ([C47]).
     case localNoticeLabel
@@ -351,7 +351,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .inlineCode: TextStyle(12, .regular, design: .monospaced, scaling: .transcript)
         case .codeBlock: TextStyle(12.5, .regular, design: .monospaced, scaling: .transcript, lineHeight: .exact(18))
         case .systemEvent: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(2), lineHeight: .exact(18))
-        case .pinnedLabel: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
+        case .pinnedLabel: TextStyle(13, .regular, scaling: .transcript, lines: .atMost(1))
         case .localNoticeLabel: TextStyle(12, .regular, scaling: .transcript, lines: .atMost(1))
         case .localNoticeTitle: TextStyle(15, .bold, scaling: .transcript, lines: .atMost(2))
         case .localNoticeDetail: TextStyle(13, .regular, scaling: .transcript, lineHeight: .exact(18))

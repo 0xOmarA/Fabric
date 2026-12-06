@@ -60,12 +60,11 @@ struct OutgoingRoundTripTests {
         SentRow(
             "a quote holding characters HTML escapes", typed: "> a < b & c > d", body: "> a < b & c > d",
             html: "<blockquote>a &lt; b &amp; c &gt; d</blockquote>"),
-        // Tabs (pasted with a table row or a line of code): outside code HTML draws a tab as one space, so the message
-        // keeps its formatting, the HTML holds the tab, the body keeps it, and the transcript reads one space, as for
-        // the same message from another client; inside a code block the tab is kept everywhere.
+        // Tabs (pasted with a table row or a line of code): the HTML and the body hold the tab, and a lone tab between
+        // words reads back as a tab, as Slack draws it; a leading tab reads as a space, and a code block keeps every tab.
         SentRow(
             "a quote holding a pasted tab", document: RichDocument(blocks: [.quote([.paragraph([.text("a\tb")])])]),
-            body: "> a\tb", html: "<blockquote>a\tb</blockquote>", read: ("<blockquote>a b</blockquote>", "> a b")),
+            body: "> a\tb", html: "<blockquote>a\tb</blockquote>"),
         SentRow(
             "a tab at the start of a quoted line",
             document: RichDocument(blocks: [.quote([.paragraph([.text("\tindented")])])]),
@@ -74,17 +73,16 @@ struct OutgoingRoundTripTests {
         SentRow(
             "a table row pasted into a quote, with bold",
             document: RichDocument(blocks: [.quote([.paragraph([.styled(.bold, [.text("name")]), .text("\tvalue\tmore")])])]),
-            body: "> name\tvalue\tmore", html: "<blockquote><strong>name</strong>\tvalue\tmore</blockquote>",
-            read: ("<blockquote><strong>name</strong> value more</blockquote>", "> name value more")),
+            body: "> name\tvalue\tmore", html: "<blockquote><strong>name</strong>\tvalue\tmore</blockquote>"),
         SentRow(
             "a list item holding a tab", document: RichDocument(blocks: [.list(.bulleted, items: [[.paragraph([.text("a\tb")])]])]),
-            body: "- a\tb", html: "<ul><li>a\tb</li></ul>", read: ("<ul><li>a b</li></ul>", "- a b")),
+            body: "- a\tb", html: "<ul><li>a\tb</li></ul>"),
         SentRow(
             "a space and a tab in bold", typed: "**a \tb**", body: "a \tb", html: "<strong>a &nbsp;b</strong>",
             read: ("<strong>a \u{00A0}b</strong>", "a \u{00A0}b")),
         SentRow(
             "inline code holding a tab", document: RichDocument(blocks: [.paragraph([.styled(.code, [.text("a\tb")])])]),
-            body: "a\tb", html: "<code>a\tb</code>", read: ("<code>a b</code>", "a b")),
+            body: "a\tb", html: "<code>a\tb</code>"),
         SentRow(
             "a code block holding tabs", typed: "```\n\tindented\nx\ty", body: "```\n\tindented\nx\ty\n```",
             html: "<pre><code>\tindented\nx\ty</code></pre>"),

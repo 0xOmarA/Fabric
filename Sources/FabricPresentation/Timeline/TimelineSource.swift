@@ -568,10 +568,11 @@ nonisolated struct TimelineSnapshot {
             windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
         }
         let liveEdge = Self.liveEdge(of: windowRows, main: main)
+        let pins = try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)
         let marks = RowMarks(
             redactions: try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot),
             held: try OutgoingHeld.relations(in: parameters.room, in: snapshot),
-            pinned: Set(try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)))
+            pinned: Set(pins), pinner: try pinner(of: roomNid, room: parameters.room, pins: pins, in: snapshot))
         let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
         let clear = try ClearArrival.room(roomNid, in: snapshot)
         var names = SenderNames()
@@ -632,14 +633,15 @@ nonisolated struct TimelineSnapshot {
         }
         let window = try threadWindow(root: reference.nid.value, anchor: parameters.anchor, count: Int64(parameters.rows.value), in: snapshot)
         let threadRows = window.rows
-        let pinned: [EventId] =
-            switch try snapshot.lookup(parameters.room) {
-            case .interned(let roomNid): try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)
-            case .notInterned: []
-            }
+        var pinned: [EventId] = []
+        var pinner = Pinner.unknown
+        if case .interned(let roomNid) = try snapshot.lookup(parameters.room) {
+            pinned = try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)
+            pinner = try self.pinner(of: roomNid, room: parameters.room, pins: pinned, in: snapshot)
+        }
         let marks = RowMarks(
             redactions: try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot),
-            held: try OutgoingHeld.relations(in: parameters.room, in: snapshot), pinned: Set(pinned))
+            held: try OutgoingHeld.relations(in: parameters.room, in: snapshot), pinned: Set(pinned), pinner: pinner)
         let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
         let clear = try ClearArrival.room(parameters.room, in: snapshot)
         var names = SenderNames()
@@ -716,9 +718,10 @@ nonisolated struct TimelineSnapshot {
         guard let event = try threadRoot(id, room: room, names: SenderNames(), highlights: highlights, clear: clear, in: snapshot) else {
             return nil
         }
+        let pins = try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)
         let marks = RowMarks(
             redactions: try OutgoingRedactions.pending(in: room, account: account, in: snapshot),
-            held: try OutgoingHeld.relations(in: room, in: snapshot), pinned: Set(try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)))
+            held: try OutgoingHeld.relations(in: room, in: snapshot), pinned: Set(pins), pinner: try pinner(of: roomNid, room: room, pins: pins, in: snapshot))
         guard case .event(let marked) = Self.marking(.event(event), with: marks) else {
             return nil
         }
@@ -750,6 +753,21 @@ nonisolated struct TimelineSnapshot {
         return event.rowName
     }
 
+    /// Who last changed `room`'s pins, named as its rows name people; read only while something is pinned.
+    private func pinner(of roomNid: RoomNid, room: RoomId, pins: [EventId], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Pinner {
+        guard !pins.isEmpty, let user = try PinnedEventsReading.pinner(of: roomNid, in: snapshot) else {
+            return .unknown
+        }
+        if user == account {
+            return .you
+        }
+        var names = SenderNames()
+        switch try names.name(of: user, in: room, snapshot: snapshot) {
+        case .named(let name): return .person(name)
+        case .notNamed: return .person(UserText(user.rawValue))
+        }
+    }
+
     /// `content` with what `marks` says of its event: its pending redaction and whether it is pinned.
     private static func marking(_ content: SourceContent, with marks: RowMarks) -> SourceContent {
         guard case .event(var event) = content else {
@@ -762,7 +780,7 @@ nonisolated struct TimelineSnapshot {
             event.heldRelation = .held(held)
         }
         if marks.pinned.contains(event.id) {
-            event.pinned = .pinned
+            event.pinned = .pinned(by: marks.pinner)
         }
         return .event(event)
     }
@@ -1302,4 +1320,6 @@ nonisolated private struct RowMarks {
     let held: [EventId: HeldRelation]
     /// The events the room's `m.room.pinned_events` names.
     let pinned: Set<EventId>
+    /// Who sent that list.
+    var pinner = Pinner.unknown
 }

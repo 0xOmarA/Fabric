@@ -34,6 +34,28 @@ struct PinnedEventsReadingTests {
         #expect(pins.unknown == [try EventId("$missing")])
     }
 
+    /// The pinner a pinned row names is whoever sent the room's current pinned list; a room without one has none.
+    @Test func pinnerIsTheSenderOfTheCurrentPinnedList() async throws {
+        // Arrange
+        let fixture = try await PinsFixture.make()
+        let unpinned = try RoomId("!nopins:example.org")
+        try await fixture.setState(of: Self.room, pinned: #"["$a"]"#)
+        try await fixture.setState(of: unpinned, pinned: nil)
+
+        // Act
+        let pinners = try await fixture.read { txn throws(StoreFailure) -> [UserId?] in
+            try [Self.room, unpinned].map { room throws(StoreFailure) -> UserId? in
+                guard case .interned(let nid) = try txn.lookup(room) else {
+                    return nil
+                }
+                return try PinnedEventsReading.pinner(of: nid, in: txn)
+            }
+        }
+
+        // Assert
+        #expect(pinners == [PinsFixture.alice, nil])
+    }
+
     /// In the room tagged `m.server_notice`, a pinned `m.server_notice` message is an active notice, absent from the
     /// ordinary pins, while a pinned `m.text` stays an ordinary pin.
     @Test func serverNoticePinsInTheNoticesRoomAreActiveNoticesNotPins() async throws {

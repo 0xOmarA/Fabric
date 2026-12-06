@@ -4425,6 +4425,16 @@
 /* Sender shown on the user's own message on its way. */
 "timelineYou" = "You";
 
+/* The line above a message the user pinned, Slack's pinned label. */
+"timelinePinnedByYou" = "Pinned by you";
+
+/* The line above a pinned message: the member who last changed the room's pinned messages. */
+/* @args pinner:user */
+"timelinePinnedBy" = "Pinned by %1$@";
+
+/* The line above a pinned message when no one is known to have pinned it. */
+"timelinePinned" = "Pinned";
+
 /* Gap row while its missing history is loading, or before the app starts loading it by itself (no one is asked to load it). */
 "timelineGapLoading" = "Loading messages…";
 

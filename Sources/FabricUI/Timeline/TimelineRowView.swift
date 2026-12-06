@@ -948,7 +948,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             TimelineRowMetrics.kind(of: item) == .compact
             ? TimelineRowMetrics.compactBodyBottom(of: item) : (measurement?.height ?? bounds.height) - TimelineRowMetrics.runBottom - blocks
         layoutInteractions(
-            nameTop: TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, contextWidth: contextWidth, bodyBottom: bodyBottom, textWidth: textWidth,
+            nameTop: TimelineRowMetrics.lead(of: item, scale: scale) + TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, contextWidth: contextWidth, bodyBottom: bodyBottom, textWidth: textWidth,
             reactions: reactions, nameHeight: TimelineRowMetrics.nameLineHeight(at: scale))
         layoutChrome()
         applyThreadBar()
@@ -1007,7 +1007,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         guard let item = configuration?.item else {
             return false
         }
-        if TimelineRowHeader.header(of: item.content)?.pinned == .pinned {
+        if TimelineRowHeader.header(of: item.content)?.pinned.isPinned == true {
             return false
         }
         switch TimelineRowMetrics.kind(of: item) {

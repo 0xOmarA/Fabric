@@ -106,6 +106,8 @@ nonisolated package enum RowLineStyle: Equatable {
     case pollQuestion
     /// A poll's hint and footer ("Choose one", "7 votes") in `metaText` (`pollHint`).
     case pollHint
+    /// The "Pinned by …" line over a pinned message (`pinnedLabel`).
+    case pinnedLabel
     /// A poll answer's words (`pollOption`).
     case pollOption
     /// The words of an answer the user chose: Semibold.
@@ -151,6 +153,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .pollOptionChosen: FabricFont.font(size: FabricFont.font(.pollOption).pointSize, weight: .semibold, design: .standard)
         case .pollOptionWinner: FabricFont.font(size: FabricFont.font(.pollOption).pointSize, weight: .bold, design: .standard)
         case .pollCount: FabricFont.font(.pollCount)
+        case .pinnedLabel: FabricFont.font(.pinnedLabel)
         }
     }
 
@@ -174,6 +177,7 @@ nonisolated package enum RowLineStyle: Equatable {
         case .introTitle, .fileTitle: FabricColor.color(.nameText)
         case .pollQuestion, .pollOption, .pollOptionChosen, .pollOptionWinner: FabricColor.color(.bodyText)
         case .pollHint, .pollCount: FabricColor.color(.metaText)
+        case .pinnedLabel: FabricColor.color(.pinnedLabel)
         case .pollFailure: FabricColor.color(.failure)
         }
     }
@@ -195,6 +199,8 @@ nonisolated package struct RowMark: TranscriptInkMark {
         case ring(width: CGFloat, colour: ColourRole)
         /// Slack's filled collapse caret on a `side` point canvas in `colour`, centred in the frame.
         case collapseCaret(side: CGFloat, colour: ColourRole)
+        /// Slack's filled tack on a `side` point canvas in `colour`, centred in the frame: a pinned label's.
+        case pinTack(side: CGFloat, colour: ColourRole)
     }
 
     /// The mark's frame in the row.
@@ -230,6 +236,8 @@ nonisolated package struct RowMark: TranscriptInkMark {
             .symbol(FabricSymbol.image(SymbolUse(name, size, weight)), ink: FabricColor.color(colour))
         case .collapseCaret(let side, let colour):
             .symbol(SlackComposerGlyph.caretDownFilled.image(side: side), ink: FabricColor.color(colour))
+        case .pinTack(let side, let colour):
+            .symbol(SlackMessageGlyph.pinTack.image(side: side), ink: FabricColor.color(colour))
         }
     }
 }

@@ -120,7 +120,8 @@ enum SpanGeometry {
                 let x = frame.direction == .rightToLeft ? extent.x : extent.x - inset
                 return TextDecoration(
                     kind: .codeBlock,
-                    rects: [LayoutRect(x: x, y: frame.top, width: extent.width + inset, height: frame.bottom - frame.top)])
+                    rects: [LayoutRect(x: x, y: frame.top, width: extent.width + inset, height: frame.bottom - frame.top)],
+                    source: frame.paragraph.range)
             case .rule:
                 let y = frame.top + (frame.bottom - frame.top - metrics.ruleThickness) / 2
                 return TextDecoration(kind: .rule, rects: [LayoutRect(x: extent.x, y: y, width: extent.width, height: metrics.ruleThickness)])

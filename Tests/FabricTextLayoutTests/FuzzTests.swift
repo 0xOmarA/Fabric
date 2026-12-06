@@ -94,6 +94,14 @@ struct FuzzTests {
         #expect(findings.isEmpty, "\(findings.count) violations, first: \(findings.prefix(5).joined(separator: "; "))")
     }
 
+    /// The most a numbered item's first line starts before the column: one list step at the largest text size.
+    private static let listStepAllowance = 40.0
+
+    /// Whether `line` is the first line of a list item, which begins with the tab before its marker.
+    private static func startsListItem(_ line: PreparedLine, in prepared: PreparedText) -> Bool {
+        prepared.text(in: line.range).hasPrefix("\t")
+    }
+
     /// The broken invariants of one prepared text.
     private static func violations(of prepared: PreparedText) -> [String] {
         let length = prepared.attributedString.length
@@ -108,7 +116,9 @@ struct FuzzTests {
             (prepared.lines.allSatisfy { !$0.range.isEmpty && $0.range.upperBound.utf16Offset <= length }, "empty or overlong line"),
             (lineEnds.allSatisfy { $0.range.upperBound <= $1.range.lowerBound }, "lines overlap or run backwards"),
             (lineEnds.allSatisfy { $0.bottom <= $1.top + 0.001 }, "lines overlap vertically"),
-            (prepared.lines.allSatisfy { $0.origin.x >= 0 && $0.origin.x <= prepared.size.width }, "line starts outside the column"),
+            // A numbered item's first line starts a list step early, where a wide number hangs into the gutter as Slack's does.
+            (prepared.lines.allSatisfy { $0.origin.x >= (Self.startsListItem($0, in: prepared) ? -Self.listStepAllowance : 0) && $0.origin.x <= prepared.size.width },
+             "line starts outside the column"),
             ((prepared.lines.last?.bottom ?? 0) <= prepared.size.height, "height does not cover the last line"),
             (prepared.interactiveRegions.allSatisfy { $0.range.upperBound.utf16Offset <= length }, "region outside the text"),
             (uncovered.allSatisfy { units[$0] == 0x0A }, "text outside every line other than a rule's separator"),

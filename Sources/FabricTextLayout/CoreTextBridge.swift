@@ -123,7 +123,7 @@ enum CoreTextBridge {
     ///
     /// The direction is explicit rather than natural so the bidi algorithm and the alignment the typesetter
     /// applies agree on it (`TextDirection.strongDirection(of:)`).
-    static func paragraphStyle(direction: TextDirection, tabStops: [TextTab]) -> CTParagraphStyle {
+    static func paragraphStyle(direction: TextDirection, tabStops: [TextTab], tabInterval: Double = 0) -> CTParagraphStyle {
         var writingDirection: CTWritingDirection =
             switch direction {
             case .leftToRight: .leftToRight
@@ -138,16 +138,24 @@ enum CoreTextBridge {
                 }
             return CTTextTabCreate(alignment, tab.position, nil)
         } as CFArray
+        var interval = CGFloat(tabInterval)
         return withUnsafeBytes(of: &writingDirection) { directionBytes in
             withUnsafeBytes(of: &tabs) { tabBytes in
-                guard let directionValue = directionBytes.baseAddress, let tabValue = tabBytes.baseAddress else {
-                    return CTParagraphStyleCreate(nil, 0)
+                withUnsafeBytes(of: &interval) { intervalBytes in
+                    guard let directionValue = directionBytes.baseAddress, let tabValue = tabBytes.baseAddress,
+                        let intervalValue = intervalBytes.baseAddress
+                    else {
+                        return CTParagraphStyleCreate(nil, 0)
+                    }
+                    let directionSetting = unsafe CTParagraphStyleSetting(
+                        spec: .baseWritingDirection, valueSize: directionBytes.count, value: directionValue)
+                    let tabSetting = unsafe CTParagraphStyleSetting(spec: .tabStops, valueSize: tabBytes.count, value: tabValue)
+                    let intervalSetting = unsafe CTParagraphStyleSetting(
+                        spec: .defaultTabInterval, valueSize: intervalBytes.count, value: intervalValue)
+                    // Core Text's own twelve stops would come before the interval, so a set interval brings its list, even empty.
+                    let settings = unsafe [directionSetting] + (tabStops.isEmpty && tabInterval <= 0 ? [] : [tabSetting]) + (tabInterval > 0 ? [intervalSetting] : [])
+                    return unsafe CTParagraphStyleCreate(settings, settings.count)
                 }
-                let directionSetting = unsafe CTParagraphStyleSetting(
-                    spec: .baseWritingDirection, valueSize: directionBytes.count, value: directionValue)
-                let tabSetting = unsafe CTParagraphStyleSetting(spec: .tabStops, valueSize: tabBytes.count, value: tabValue)
-                let settings = unsafe tabStops.isEmpty ? [directionSetting] : [directionSetting, tabSetting]
-                return unsafe CTParagraphStyleCreate(settings, settings.count)
             }
         }
     }

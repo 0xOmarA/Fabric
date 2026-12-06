@@ -83,6 +83,6 @@ struct PinCapabilityTests {
         guard let item = try? app.shownItem(event), let header = TimelineRowHeader.header(of: item.content) else {
             return false
         }
-        return header.pinned == .pinned
+        return header.pinned.isPinned
     }
 }

@@ -3,8 +3,8 @@ internal import FabricCore
 /// HTML whitespace rules for the inline content of one paragraph, heading, summary or caption, followed by link
 /// detection (ES 1.7.3, RENDER-12).
 ///
-/// Outside `pre`, runs of ASCII whitespace collapse to one space across element boundaries, spaces at the
-/// start and end of a line disappear, a final `br` adds no empty line, empty wrappers are removed, adjacent
+/// Outside `pre`, runs of ASCII whitespace collapse to one space across element boundaries, except a lone tab
+/// between words, which stays a tab as Slack draws it; whitespace at the start and end of a line disappears, a final `br` adds no empty line, empty wrappers are removed, adjacent
 /// text merges, and text outside links, mentions, inline code and maths is scanned for links and mentions.
 /// The result is canonical: normalising it again changes nothing, which is what makes the HTML round trip of
 /// `HTMLSerializer` the identity. A link keeps the target it was built with: whitespace rules only change
@@ -64,7 +64,7 @@ enum InlineNormalizer {
             case .text(let text):
                 let collapsed = collapsedWhitespace(text.revealForDisplay(), after: state)
                 if let last = collapsed.utf8.last {
-                    state = last == UInt8(ascii: " ") ? .lineStart : .content
+                    state = last == UInt8(ascii: " ") || last == UInt8(ascii: "\t") ? .lineStart : .content
                 }
                 return .text(UserText(collapsed))
             case .lineBreak:
@@ -89,22 +89,31 @@ enum InlineNormalizer {
         }
     }
 
-    /// `text` with every run of ASCII whitespace as one space, without a leading space after `state`'s space or
-    /// line start.
+    /// `text` with every run of ASCII whitespace as one space, or a tab where the run is one tab, without leading
+    /// whitespace after `state`'s space or line start.
     private static func collapsedWhitespace(_ text: String, after state: WhitespaceState) -> String {
+        let bytes = Array(text.utf8)
         var output: [UInt8] = []
-        output.reserveCapacity(text.utf8.count)
+        output.reserveCapacity(bytes.count)
         var previousIsSpace = state == .lineStart
-        for byte in text.utf8 {
-            if HTMLBytes.isWhitespace(byte) {
-                if !previousIsSpace {
-                    output.append(UInt8(ascii: " "))
-                    previousIsSpace = true
-                }
-            } else {
-                output.append(byte)
+        var index = 0
+        while index < bytes.count {
+            guard HTMLBytes.isWhitespace(bytes[index]) else {
+                output.append(bytes[index])
                 previousIsSpace = false
+                index += 1
+                continue
             }
+            var end = index + 1
+            while end < bytes.count, HTMLBytes.isWhitespace(bytes[end]) {
+                end += 1
+            }
+            if !previousIsSpace {
+                let tab = UInt8(ascii: "\t")
+                output.append(end - index == 1 && bytes[index] == tab ? tab : UInt8(ascii: " "))
+                previousIsSpace = true
+            }
+            index = end
         }
         return output.count == text.utf8.count && output.elementsEqual(text.utf8) ? text : String(decoding: output, as: UTF8.self)
     }
@@ -118,7 +127,7 @@ enum InlineNormalizer {
                     return inline
                 }
                 let value = text.revealForDisplay()
-                let trimmed = value.utf8.last == UInt8(ascii: " ") ? String(value.dropLast()) : value
+                let trimmed = value.utf8.last == UInt8(ascii: " ") || value.utf8.last == UInt8(ascii: "\t") ? String(value.dropLast()) : value
                 if !trimmed.isEmpty {
                     state = .content
                 }

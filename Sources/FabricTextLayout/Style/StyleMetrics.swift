@@ -55,6 +55,19 @@ struct StyleMetrics {
     /// How far an emoji among words reaches below its baseline once lowered.
     var inlineEmojiDescent: Double { inlineEmojiAdvance - inlineEmojiAscent }
 
+    /// The distance between tab stops in text: eight of the body face's spaces, CSS's `tab-size` as Slack draws it.
+    var tabInterval: Double {
+        let font = Typeface.font(weight: .regular, slant: .upright, size: CGFloat(base))
+        var space: UniChar = 0x20
+        var glyph: CGGlyph = 0
+        var advance = CGSize.zero
+        guard unsafe CTFontGetGlyphsForCharacters(font, &space, &glyph, 1) else {
+            return 8 * base / 4
+        }
+        _ = unsafe CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, &advance, 1)
+        return 8 * Double(advance.width)
+    }
+
     /// The baseline's distance below the top of a body line.
     private var bodyAscentInLine: Double {
         let font = Typeface.font(weight: .regular, slant: .upright, size: CGFloat(base))
