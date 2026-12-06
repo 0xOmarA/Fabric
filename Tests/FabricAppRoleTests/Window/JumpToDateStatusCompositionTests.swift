@@ -69,4 +69,38 @@ struct JumpToDateStatusCompositionTests {
         #expect(asked >= 2, "\(asked)")
         #expect(said.isEmpty, "\(said)")
     }
+
+    /// A jump that lands on a message the transcript already holds, far above the newest one, scrolls it to the middle
+    /// of the pane, as Slack's Jump to menu does.
+    @Test func aJumpToALoadedMessageScrollsItIntoView() async throws {
+        // Arrange
+        let facts = try ReportConversationCompositionTests.facts(ReportConversationCompositionTests.tuwunel)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 40) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+        }
+        await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
+        try await open.showRoomWithRows(open.rooms[0])
+        let timeline: TimelineViewController = open.window.timeline
+        let model = try #require(timeline.model)
+        let first = TimelineRowID.item(.event(try EventId("$m0-0:fabric.test")))
+        let visible = { timeline.table.visibleRect }
+        let shown = { timeline.table.rect(ofRow: timeline.displayed.firstIndex { $0.id == first } ?? -1) }
+        let before = visible().intersects(shown())
+        open.scene.transport.answer(
+            .get, pathPrefix: Self.lookUp, status: 200, body: #"{"event_id":"$m0-0:fabric.test","origin_server_ts":1700000100000}"#)
+
+        // Act
+        model.focus(at: Date(timeIntervalSince1970: 1_700_000_000), direction: .forward)
+        await open.scene.settle { model.dateLanding != nil && visible().intersects(shown()) }
+        let after = visible().intersects(shown())
+        let landing = model.dateLanding
+        await open.close()
+
+        // Assert
+        #expect(!before)
+        #expect(landing?.event == (try EventId("$m0-0:fabric.test")))
+        #expect(after)
+    }
 }

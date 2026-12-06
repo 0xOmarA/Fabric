@@ -290,6 +290,36 @@ struct FocusOutcomeTests {
         await scene.store.release()
     }
 
+    /// Two jumps that land on the same message are two landings, so the transcript centres it each time.
+    @Test func aSecondJumpToTheSameMessageLandsAgain() async throws {
+        // Arrange
+        let scene = try await FocusScene.make(versions: ["v1.6"])
+        try await scene.store.island(FocusScene.islandMessages, in: Self.room, focus: "$old", start: "t-start", end: "t-end")
+        let old = try EventId("$old")
+        let noon = Date(timeIntervalSince1970: TimeInterval(Self.day / 1_000) + 43_200)
+        let landing = DateFocus(
+            placement: FocusPlacement(event: old, sequence: try SequenceID(1), role: .island), timestamp: ServerInstant(milliseconds: Self.day + 2_000),
+            asked: ServerInstant(milliseconds: Self.day))
+
+        // Act
+        scene.model.focus(at: noon, direction: .forward)
+        await scene.pagination.untilAsked(1)
+        scene.pagination.answerOldest(with: .focusedDate(.centred(landing)))
+        await scene.frames.run { scene.model.dateLanding != nil }
+        let first = scene.model.dateLanding
+        scene.model.focusAtBeginning()
+        await scene.pagination.untilAsked(2)
+        scene.pagination.answerOldest(with: .focusedDate(.centred(landing)))
+        await scene.frames.run { scene.model.dateLanding != first }
+        let second = scene.model.dateLanding
+
+        // Assert
+        #expect(first?.event == old)
+        #expect(second?.event == old)
+        #expect(first?.number != second?.number)
+        await scene.store.release()
+    }
+
     /// No message lies after the day: the state says so for the day, and the window stays where it was.
     @Test func focusAtDateWithNoMessageAfterShowsNoEventState() async throws {
         // Arrange

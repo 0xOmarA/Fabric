@@ -238,6 +238,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var keptReading: KeptReading?
     /// A reading place Go › Back asked to put back at the next first display of its conversation.
     var pendingPlace: ReadingPlace?
+    /// The model and number of the last jump to date the transcript centred.
+    var centredDateLanding: (model: ObjectIdentifier, number: UInt64)?
     /// The root a thread card was opened from, shown first until the thread window's first read gives the live root
     /// (DESIGN.md 3.9: "the root when held"); nil in the conversation card.
     package var threadRoot: TimelineItem? {
@@ -947,6 +949,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             Log.ui.notice("the timeline left out \(repeated, privacy: .public) rows whose identity an earlier row has")
         }
         defer {
+            centreDateLanding(of: model)
             updateJumpStatus(of: model)
             updateLoadState(of: model)
             followNewestBeyond(model)

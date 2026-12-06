@@ -156,6 +156,8 @@ package final class TimelineModel: Observable {
     private var lastDateJump: (day: Date, direction: PaginationDirection)?
     /// The number of the last jump to date asked, so the answer of a superseded jump is ignored.
     private var dateJumps: UInt64 = 0
+    /// The last jump to date that landed, which the transcript centres once.
+    private var storedDateLanding: DateJumpLanding?
     /// Whether this thread view asked DC to seed and fill its thread's order.
     private var threadStart = ThreadStartRequest.notAsked
     /// Whether `retryOlder()` asked the window's failed read again and its answer is not applied yet.
@@ -718,6 +720,13 @@ package final class TimelineModel: Observable {
         return storedDateJump
     }
 
+    /// The last jump to date that landed and the message it landed on, numbered so a second jump to the same message
+    /// centres it again.
+    package var dateLanding: DateJumpLanding? {
+        registrar.access(self, keyPath: \.dateJump)
+        return storedDateLanding
+    }
+
     /// The account's stream freshness, rendered with the timeline (STARTUP-06).
     package var freshness: StreamFreshness {
         registrar.access(self, keyPath: \.freshness)
@@ -1264,9 +1273,11 @@ package final class TimelineModel: Observable {
             case .withinRange: setDateJump(.landed(event))
             case .outsideRange(let closest): setDateJump(.outsideRange(event, closest: closest))
             }
+            land(on: event, number: number)
             focus(on: event)
         case .nothingShownNearby(let placement):
             setDateJump(.landed(placement.event))
+            land(on: placement.event, number: number)
             focus(on: placement.event)
         case .noEventInDirection:
             setDateJump(.noEventInDirection(request.day))
@@ -1469,6 +1480,13 @@ package final class TimelineModel: Observable {
         }
         registrar.withMutation(of: self, keyPath: \.focus) {
             storedFocus = focus
+        }
+    }
+
+    /// Records that jump `number` landed on `event`.
+    private func land(on event: EventId, number: UInt64) {
+        registrar.withMutation(of: self, keyPath: \.dateJump) {
+            storedDateLanding = DateJumpLanding(number: number, event: event)
         }
     }
 
@@ -2129,6 +2147,14 @@ nonisolated package enum DateJump: Sendable, Equatable {
     case failed(FailureClass)
     /// The account may not jump to a date here (a guest, or a server below v1.6): nothing was asked.
     case notOffered
+}
+
+/// A jump to date that landed: its number among the model's jumps and the message it landed on.
+nonisolated package struct DateJumpLanding: Sendable, Equatable {
+    /// The jump's number.
+    package let number: UInt64
+    /// The message it landed on.
+    package let event: EventId
 }
 
 /// One jump to date asked.

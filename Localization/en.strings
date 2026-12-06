@@ -3967,8 +3967,8 @@
 /* The heading over the date pill menu's jumps, Slack's words. */
 "timelineDateJumpHeading" = "Jump to…";
 
-/* The date pill menu's item that scrolls the conversation to its newest message. */
-"timelineDateLatest" = "Jump to latest";
+/* The date pill menu's first jump, which scrolls the conversation to its newest message, Slack's words. */
+"timelineDateLatest" = "Most recent";
 
 /* Failure line under a message the server refused or never answered (DESIGN 3.12). */
 "timelineNotDelivered" = "Not delivered";

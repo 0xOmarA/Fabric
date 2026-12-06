@@ -751,6 +751,17 @@ extension TimelineViewController {
         if case .gap = item.content { true } else { false }
     }
 
+    /// Centres the message a jump to date landed on, once, as soon as its row shows, even when it was already shown.
+    func centreDateLanding(of model: TimelineModel) {
+        guard let landing = model.dateLanding else { return }
+        let key = ObjectIdentifier(model)
+        guard centredDateLanding.map({ $0.model != key || $0.number != landing.number }) ?? true,
+            let index = displayed.firstIndex(where: { Self.shows(landing.event, $0) })
+        else { return }
+        centredDateLanding = (key, landing.number)
+        scroll(toY: table.rect(ofRow: index).midY - scrollView.contentView.bounds.height / 2)
+    }
+
     /// Scrolls the clip view to `y`, clamped to the document.
     func scroll(toY y: CGFloat) {
         let clip = scrollView.contentView

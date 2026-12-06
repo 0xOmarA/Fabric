@@ -3775,7 +3775,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The heading over the date pill menu's jumps, Slack's words.
     case timelineDateJumpHeading
 
-    /// The date pill menu's item that scrolls the conversation to its newest message.
+    /// The date pill menu's first jump, which scrolls the conversation to its newest message, Slack's words.
     case timelineDateLatest
 
     /// Failure line under a message the server refused or never answered (DESIGN 3.12).
@@ -14766,7 +14766,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .timelineDateLatest:
             return L10nTemplate(segments: [
-                .literal("Jump to latest"),
+                .literal("Most recent"),
             ])
         case .timelineNotDelivered:
             return L10nTemplate(segments: [
@@ -33802,7 +33802,7 @@ package enum L10n {
         resolver.render(.timelineDateJumpHeading, arguments: [])
     }
 
-    /// The date pill menu's item that scrolls the conversation to its newest message.
+    /// The date pill menu's first jump, which scrolls the conversation to its newest message, Slack's words.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.

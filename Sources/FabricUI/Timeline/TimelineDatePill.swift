@@ -51,8 +51,7 @@ extension TimelineViewController {
     }
 
     /// The menu from either of the transcript's date pills (DESIGN C45 and D51), in Slack's words and order: a "Jump to…"
-    /// heading over Today, Yesterday, Last week, Last month and The very beginning; then Jump to a specific date; then
-    /// Fabric's Jump to latest.
+    /// heading over Most recent, Last week, Last month and The very beginning; then Jump to a specific date.
     package func datePillActions() -> [[DatePillAction]] {
         guard let model else { return [] }
         let heading = DatePillAction(L10n.timelineDateJumpHeading(), identifier: MenuCard.heading, run: nil)
@@ -72,8 +71,6 @@ extension TimelineViewController {
         }
         let today = calendar.startOfDay(for: currentDay)
         let dates: [(String, Date?)] = [
-            (L10n.timelineToday(), today),
-            (L10n.timelineYesterday(), calendar.date(byAdding: .day, value: -1, to: today)),
             (L10n.timelineDateLastWeek(), calendar.date(byAdding: .weekOfYear, value: -1, to: today)),
             (L10n.timelineDateLastMonth(), calendar.date(byAdding: .month, value: -1, to: today)),
         ]
@@ -83,7 +80,7 @@ extension TimelineViewController {
         }
         let beginning = dateAction(L10n.timelineDateBeginning(), in: model, jump: .beginning)
         let choose = dateAction(L10n.timelineDateSpecificDay(), in: model, jump: .calendar)
-        return [[heading] + relative + [beginning], [choose], [latest]]
+        return [[heading, latest] + relative + [beginning], [choose]]
     }
 
     /// The date endpoint is available for a joined conversation, a supported server and a full account.

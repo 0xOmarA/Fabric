@@ -536,10 +536,10 @@ package final class DatePillView: NSView {
         drawEdge(at: frame, colours: colours)
     }
 
-    /// Keeps the capsule legible in either placement and distinguishes a held press.
+    /// Keeps the capsule legible in either placement and distinguishes a held press; an open menu keeps the resting edge, as Slack's.
     private func drawEdge(at frame: CGRect, colours: DatePillPalette) {
         let halfEdge = DatePillMetrics.ruleHeight / 2
-        (isHeld || menuIsOpen ? colours.ink : colours.edge).setStroke()
+        (isHeld ? colours.ink : colours.edge).setStroke()
         let inset = frame.insetBy(dx: halfEdge, dy: halfEdge)
         let insideRadius = max(frame.height / 2 - halfEdge, 0)
         let edge = NSBezierPath(roundedRect: inset, xRadius: insideRadius, yRadius: insideRadius)
