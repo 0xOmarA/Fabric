@@ -162,9 +162,8 @@ package struct SettingsPaneLayout<Identity: Hashable, Header: View, Notice: View
                 measure(content)
                     .padding(.bottom, SettingsWindowMetrics.top)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(SlackScrollerInstaller())
             }
-            // Slack's Preferences keeps the system's classic bar showing at rest.
-            .scrollIndicators(.visible)
             .id(identity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -180,5 +179,20 @@ package struct SettingsPaneLayout<Identity: Hashable, Header: View, Notice: View
         view.frame(minWidth: 0, maxWidth: SettingsWindowMetrics.measure, alignment: .leading)
             .padding(.leading, SettingsWindowMetrics.leadingInset).padding(.top, SettingsWindowMetrics.top)
             .padding(.trailing, SettingsWindowMetrics.inset)
+    }
+}
+
+/// Gives the SwiftUI scroll view it sits in Slack's tracked scroller, as Slack's Preferences pane has.
+struct SlackScrollerInstaller: NSViewRepresentable {
+    /// A blank probe.
+    func makeNSView(context: Context) -> NSView {
+        NSView(frame: .zero)
+    }
+
+    /// Installs the scroller once the probe is in its scroll view.
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async {
+            SlackScroller.install(in: view.enclosingScrollView, tracked: true)
+        }
     }
 }

@@ -39,6 +39,7 @@ open class AppKitSettingsNavigationTable: NSTableView {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
+        SlackScroller.install(in: scroll)
         scroll.automaticallyAdjustsContentInsets = false
         scroll.contentInsets = NSEdgeInsets(top: Self.topInset, left: 0, bottom: Self.bottomInset, right: 0)
         scroll.documentView = self

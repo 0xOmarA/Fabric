@@ -22,6 +22,22 @@ struct ConversationHeaderViewTests {
             alerts: alerts, tabs: tabs, conversation: id, details: tabs == .all ? .offered : .none, find: tabs == .all, call: call)
     }
 
+    /// VoiceOver reads each tab by its name, whatever glyph or selection it shows, and the star by Slack's wording.
+    @Test func tabsAndStarSpeakTheirNames() {
+        // Arrange
+        let header = Self.header(showing: Self.room("!a"))
+
+        // Act
+        header.select(.threads)
+        header.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(header.tabs.map { $0.accessibilityLabel() } == ["Messages", "Threads", "Pins", "Files & links"])
+        #expect(header.tabs.map { $0.cell?.accessibilityLabel() } == ["Messages", "Threads", "Pins", "Files & links"])
+        #expect(header.tabs.allSatisfy { ($0.image?.accessibilityDescription ?? "").isEmpty })
+        #expect(header.star.accessibilityLabel() == L10n.tooltipStarRoom())
+    }
+
     /// While a conversation's facts are read its header holds the star's and the bell's places, empty: when they arrive
     /// the kind, the name, the call split button, Find and More stand where they stood, and the star and the bell take
     /// the held places; a header holding no place draws the name and the call button elsewhere.

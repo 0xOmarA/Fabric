@@ -49,9 +49,16 @@ package protocol MediaViewerSource: AnyObject {
     /// A viewer-size picture of `item`, for a picture no row or tile draws, asked at the person's priority and handed to
     /// `deliver` once decoded; nil when there is none to ask for. The viewer cancels it when it moves on.
     func viewerPicture(of item: MediaViewerItem, deliver: @escaping @MainActor (CGImage) -> Void) -> ModelTask?
+    /// The conversation the pictures were shared in, which the header names; nil names none (a direct message).
+    var place: MediaViewerPlace? { get }
 }
 
 extension MediaViewerSource {
+    /// No conversation named.
+    package var place: MediaViewerPlace? {
+        nil
+    }
+
     /// The system's player of the file, with the file's own sound.
     package func player(for url: URL) -> any MediaViewerPlayer {
         SystemVideoPlayer(url: url)
@@ -501,7 +508,7 @@ package final class MediaViewer {
         if source?.shareItem(for: item) != nil { actions.insert(.share) }
         view.show(
             item, preview: source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,
-            hasNext: sequence.hasNext, avatars: avatars, room: room, actions: actions)
+            hasNext: sequence.hasNext, avatars: avatars, room: room, actions: actions, place: source?.place)
         if !view.showsPicture {
             // No row or tile draws it (a picture the viewer paged to): a viewer-size picture is asked for while the
             // original comes, and shown unless the original came first.

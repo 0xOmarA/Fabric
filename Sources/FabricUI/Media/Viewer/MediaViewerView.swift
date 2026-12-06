@@ -45,12 +45,15 @@ package final class MediaViewerView: MediaViewerPane {
     /// Binds a sender and opens the item with the actions the source offers.
     package func show(
         _ item: MediaViewerItem, preview: CGImage?, position: Int, count: Int, hasPrevious: Bool, hasNext: Bool,
-        avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil, actions: Set<MediaViewerCommand> = [.save, .copy]
+        avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil, actions: Set<MediaViewerCommand> = [.save, .copy],
+        place: MediaViewerPlace? = nil
     ) {
         senderPicture.show(person: item.sender, photo: item.media.header.senderAvatar, in: room, from: avatars)
         let isImage = item.kind == .image
         let content = MediaViewerContent(
-            name: item.fileName, subtitle: L10n.mediaViewerTimeAndFile(time: item.time, file: item.fileName),
+            name: item.fileName,
+            subtitle: place.map { L10n.mediaViewerTimePlaceAndFile(time: item.time, place: $0.name, file: item.fileName) }
+                ?? L10n.mediaViewerTimeAndFile(time: item.time, file: item.fileName),
             accessibilityLabel: isImage ? L10n.mediaViewerLabel(name: item.fileName) : L10n.mediaViewerVideoLabel(name: item.fileName),
             caption: item.media.caption.map { _ in item.media.body.revealForDisplay() },
             size: item.declaredSize?.cgSize, isImage: isImage,
@@ -60,7 +63,7 @@ package final class MediaViewerView: MediaViewerPane {
                 zoom.isFitted ? MediaStrings.viewerFitted : L10n.mediaViewerZoomed(percent: Int((zoom.scale * 100).rounded()))
             },
             placeLabel: { L10n.mediaViewerPosition(position: $0, count: $1) },
-            heading: item.media.header.senderLabel.userText.revealForDisplay())
+            heading: item.media.header.senderLabel.userText.revealForDisplay(), place: place)
         phase = .loading(.waiting)
         show(content, preview: preview, position: position, count: count, hasPrevious: hasPrevious, hasNext: hasNext)
     }

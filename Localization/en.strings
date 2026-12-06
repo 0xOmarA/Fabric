@@ -1086,6 +1086,10 @@
 /* @args time:text, file:text */
 "mediaViewerTimeAndFile" = "%1$@ – %2$@";
 
+/* The media viewer's second header line in a room, as Slack's: when the file was sent, the room it was sent in (after Slack's hash or lock glyph), then the file's name. */
+/* @args time:text, place:text, file:text */
+"mediaViewerTimePlaceAndFile" = "%1$@ in %2$@ – %3$@";
+
 /* What VoiceOver says of the shown picture's place among the conversation's pictures. */
 /* @args position:int, count:int */
 "mediaViewerPosition" = "%1$d of %2$d";

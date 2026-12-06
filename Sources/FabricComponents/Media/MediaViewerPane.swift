@@ -380,7 +380,7 @@ open class MediaViewerPane: NSView {
         self.content = content
         place = (position, count)
         title.stringValue = content.heading ?? content.name
-        subtitle.stringValue = content.subtitle
+        showSubtitle()
         previousButton.isHidden = !hasPrevious
         nextButton.isHidden = !hasNext
         saveButton.isHidden = !content.actions.contains(.save)
@@ -578,6 +578,7 @@ open class MediaViewerPane: NSView {
         let ink = colours.text
         title.textColor = ink
         subtitle.textColor = ink
+        showSubtitle()
         failureTitle.textColor = ink
         failureReason.textColor = colours.secondaryText
         failureSymbol.contentTintColor = colours.secondaryText
@@ -846,6 +847,41 @@ open class MediaViewerPane: NSView {
         }
         let spot = content.placeLabel(place.0, place.1)
         announce(paging ? content.name + ", " + spot : spot, picture.imageView)
+    }
+
+    /// The subtitle, with Slack's hash or lock before the conversation's name when it names one.
+    private func showSubtitle() {
+        let line = content?.subtitle ?? ""
+        guard let place = content?.place, let font = subtitle.font, let ink = subtitle.textColor,
+              let range = line.range(of: place.name, options: .backwards) else {
+            subtitle.stringValue = line
+            return
+        }
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink, .paragraphStyle: style]
+        let side = MediaViewerMetrics.placeGlyph
+        let glyph = (place.isPrivate ? SlackComposerGlyph.inlineLock : .inlineHash).image(side: side)
+        let size = CGSize(width: side + MediaViewerMetrics.placeGap, height: side)
+        let attachment = NSTextAttachment()
+        attachment.image = NSImage(size: size, flipped: false) { @Sendable _ in
+            ink.set()
+            let box = CGRect(x: 0, y: 0, width: side, height: side)
+            glyph.draw(in: box)
+            box.fill(using: .sourceAtop)
+            return true
+        }
+        // Centred on the capitals, as Slack's inline icon sits on the line.
+        attachment.bounds = CGRect(x: 0, y: ((font.capHeight - side) / 2).rounded(), width: size.width, height: size.height)
+        let text = NSMutableAttributedString(string: line, attributes: attributes)
+        let name = NSRange(range, in: line)
+        if name.length > 0 {
+            text.addAttribute(.kern, value: MediaViewerMetrics.placeTrail, range: NSRange(location: name.upperBound - 1, length: 1))
+        }
+        let mark = NSMutableAttributedString(attachment: attachment)
+        mark.addAttributes(attributes, range: NSRange(location: 0, length: mark.length))
+        text.insert(mark, at: name.location)
+        subtitle.attributedStringValue = text
     }
 
     // MARK: Building

@@ -140,6 +140,10 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     private weak var underWindow: NSWindow?
     /// The resizes of the window under Settings.
     private var underResize: NotificationObservation?
+    /// The Settings window whose presentation `shown` follows.
+    private weak var ownWindow: NSWindow?
+    /// The Settings window showing, placed over the main window, or taking the keyboard.
+    private var shown: NotificationObservation?
 
     /// A list over `model`; Add Account… runs `addAccount`.
     package init(model: SettingsModel, addAccount: @escaping () -> Void) {
@@ -175,7 +179,15 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     /// Reads whether the window under Settings is narrow, and follows its resizes.
     private func updateNarrow() {
         guard let window = unsafe table.window else { return }
-        let under = window.sheetParent ?? window
+        if ownWindow !== window {
+            ownWindow = window
+            shown = NotificationObservation(center: .default, names: [NSWindow.didChangeOcclusionStateNotification, NSWindow.didMoveNotification, NSWindow.didBecomeKeyNotification],
+                object: window, delivery: .duringPost) {
+                [weak self] in self?.updateNarrow()
+            }
+        }
+        var under = window
+        while let next = (under as? SheetWindow)?.presentedOver ?? under.sheetParent { under = next }
         if underWindow !== under {
             underWindow = under
             underResize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: under, delivery: .duringPost) {

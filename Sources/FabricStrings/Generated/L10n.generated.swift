@@ -1009,6 +1009,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The media viewer's second header line under the sender's name, as Slack's: when the file was sent, then its name.
     case mediaViewerTimeAndFile
 
+    /// The media viewer's second header line in a room, as Slack's: when the file was sent, the room it was sent in (after Slack's hash or lock glyph), then the file's name.
+    case mediaViewerTimePlaceAndFile
+
     /// What VoiceOver says of the shown picture's place among the conversation's pictures.
     case mediaViewerPosition
 
@@ -10671,6 +10674,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" – "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .mediaViewerTimePlaceAndFile:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" in "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" – "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
             ])
         case .mediaViewerPosition:
             return L10nTemplate(segments: [
@@ -25856,6 +25867,17 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaViewerTimeAndFile(time: String, file: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaViewerTimeAndFile, arguments: [.plain(time), .plain(file)])
+    }
+
+    /// The media viewer's second header line in a room, as Slack's: when the file was sent, the room it was sent in (after Slack's hash or lock glyph), then the file's name.
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - place: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - file: Text for `%3$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerTimePlaceAndFile(time: String, place: String, file: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerTimePlaceAndFile, arguments: [.plain(time), .plain(place), .plain(file)])
     }
 
     /// What VoiceOver says of the shown picture's place among the conversation's pictures.

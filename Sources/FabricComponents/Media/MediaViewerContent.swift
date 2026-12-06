@@ -8,6 +8,8 @@ package struct MediaViewerContent {
     package let heading: String?
     /// The sender and time line.
     package let subtitle: String
+    /// The conversation the subtitle names, which it marks with the conversation's glyph.
+    package let place: MediaViewerPlace?
     /// The viewer's accessibility group name.
     package let accessibilityLabel: String
     /// The optional accessible image description.
@@ -29,10 +31,11 @@ package struct MediaViewerContent {
     package init(
         name: String, subtitle: String, accessibilityLabel: String, caption: String?, size: CGSize?, isImage: Bool,
         failureTitle: String, actions: Set<MediaViewerCommand>, zoomLabel: @escaping (MediaViewerZoom) -> String,
-        placeLabel: @escaping (Int, Int) -> String, heading: String? = nil
+        placeLabel: @escaping (Int, Int) -> String, heading: String? = nil, place: MediaViewerPlace? = nil
     ) {
         self.name = name
         self.heading = heading
+        self.place = place
         self.subtitle = subtitle
         self.accessibilityLabel = accessibilityLabel
         self.caption = caption
@@ -42,6 +45,20 @@ package struct MediaViewerContent {
         self.actions = actions
         self.zoomLabel = zoomLabel
         self.placeLabel = placeLabel
+    }
+}
+
+/// The conversation a viewer's file was shared in.
+package struct MediaViewerPlace: Equatable, Sendable {
+    /// The conversation's name.
+    package let name: String
+    /// Whether it is private, marked with a lock in place of the hash.
+    package let isPrivate: Bool
+
+    /// A place named `name`.
+    package init(name: String, isPrivate: Bool) {
+        self.name = name
+        self.isPrivate = isPrivate
     }
 }
 

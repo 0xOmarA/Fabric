@@ -347,6 +347,32 @@ struct MediaViewerGalleryTests {
     }
 
     /// Installs the production view with neutral render inputs and the C71 failure veil token.
+    /// A file shared in a room names the room after the time, with Slack's hash before its name; one in a direct
+    /// message names none.
+    @Test func subtitleMarksTheRoomWithItsGlyph() {
+        // Arrange
+        let viewer = Self.makeViewer()
+        let line = "09:00 in design-review – picture.png"
+        func content(_ place: MediaViewerPlace?) -> MediaViewerContent {
+            MediaViewerContent(
+                name: "picture.png", subtitle: place == nil ? "09:00 – picture.png" : line, accessibilityLabel: "Picture viewer", caption: nil,
+                size: nil, isImage: true, failureTitle: "Couldn't load this picture", actions: [], zoomLabel: { _ in "Fitted" },
+                placeLabel: { "\($0) of \($1)" }, place: place)
+        }
+
+        // Act
+        viewer.show(content(MediaViewerPlace(name: "design-review", isPrivate: false)), preview: nil, position: 1, count: 1, hasPrevious: false, hasNext: false)
+        let inRoom = viewer.subtitle.attributedStringValue
+        viewer.show(content(nil), preview: nil, position: 1, count: 1, hasPrevious: false, hasNext: false)
+        let inMessage = viewer.subtitle.attributedStringValue
+
+        // Assert
+        #expect(inRoom.containsAttachments)
+        #expect(inRoom.string.contains("in \u{FFFC}design-review"))
+        #expect(inRoom.string.replacingOccurrences(of: "\u{FFFC}", with: "") == line)
+        #expect(inMessage.string == "09:00 – picture.png")
+    }
+
     static func makeViewer() -> MediaViewerPane {
         MediaViewerPane(
             avatar: NSView(), controlTitle: Self.title, playTitle: "Play", stopTitle: "Stop Animation", loadingTitle: "Loading",

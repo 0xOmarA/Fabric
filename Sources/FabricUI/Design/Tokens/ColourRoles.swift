@@ -693,6 +693,12 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case headerTabHover
     /// Slack's scroll thumb
     case scrollerThumb
+    /// Slack's always-shown scroll track, behind Preferences' pane
+    case scrollerTrack
+    /// The line down the leading side of that track
+    case scrollerTrackEdge
+    /// The thumb on that track
+    case scrollerTrackThumb
     /// Slack's tooltip subtitle (`tooltip-subtitle`): a control tip's quieter second line
     case hoverCardSubtitle
     /// Slack's tooltip key cap: the black cap each shortcut key sits on
@@ -991,6 +997,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .filesFieldEdge: ColourDefinition(.role(.controlEdge), .hex(0x797C81, alpha: 0.3), .role(.controlEdge), .hex(0x797C81, alpha: 0.6))
         case .filesFieldPlaceholder: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .hex(0xB9BABD))
         case .findFieldInk: ColourDefinition(.hex(0x1D1C1D), .hex(0xF9F9FB), .hex(0x000000), .hex(0xFFFFFF))
+        case .scrollerTrack: ColourDefinition(.hex(0xFAFAFA), .hex(0x2C2C2C), .hex(0xFFFFFF), .hex(0x000000))
+        case .scrollerTrackEdge: ColourDefinition(.hex(0xE8E8E8), .hex(0x3D3D3D), .hex(0x8A8A8A), .hex(0x8A8A8A))
+        case .scrollerTrackThumb: ColourDefinition(.hex(0xC1C1C1), .hex(0x6B6B6B), .hex(0x5E5E5E), .hex(0xBDBDBD))
         case .filesSectionText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xD1D2D3))
         case .headerIconGlyph: ColourDefinition(.role(.headerGlyph), .role(.iconButtonGlyph), .role(.headerGlyph), .role(.headerGlyph))
         case .threadHeaderIconHover: ColourDefinition(.role(.iconButtonHover), .white(0.18), .role(.iconButtonHover), .role(.iconButtonHover))

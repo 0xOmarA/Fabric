@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricAPI
+internal import FabricComponents
 package import FabricCore
 internal import FabricE2EE
 internal import FabricMedia
@@ -213,6 +214,18 @@ final class WindowMediaViewerSource: MediaViewerSource {
     private let tasks = ModelTasks()
     /// The side of a viewer-size picture, in pixels (the picture-loading branch's `viewer-asks`: 1440).
     static let viewerPixels = 1440
+
+    /// The room the header shows, as Slack's viewer names it; a direct message names none.
+    var place: MediaViewerPlace? {
+        guard let shown = window?.header.content, shown.conversation == room.rawValue else {
+            return nil
+        }
+        switch shown.kind {
+        case .person: return nil
+        case .publicRoom: return MediaViewerPlace(name: shown.name, isPrivate: false)
+        case .privateRoom: return MediaViewerPlace(name: shown.name, isPrivate: true)
+        }
+    }
 
     /// A source for a viewer of `room`'s pictures of `account` in `window`, reading the room's gallery through `context`
     /// (none for a picture that opens alone), its first picture's preview `drawn` when no row or tile draws it.

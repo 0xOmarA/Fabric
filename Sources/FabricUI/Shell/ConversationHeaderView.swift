@@ -715,7 +715,7 @@ package final class ConversationHeaderView: NSView {
             button.font = FabricFont.font(.headerTab)
             button.imagePosition = .imageLeading
             button.setVoiceOverRole(.radioButton)
-            button.setVoiceOverLabel(tab.label)
+            (button as? HeaderTabButton)?.spokenLabel = tab.label
             button.target = self
             button.action = #selector(tabClicked(_:))
             (button as? HeaderTabButton)?.onHoverChange = { [weak self] in
@@ -861,7 +861,7 @@ package final class ConversationHeaderView: NSView {
             star.image = FabricSymbol.image(SymbolUse(.starFill, 16))
             star.slackTooltip = SlackTooltip(L10n.tooltipUnstarRoom())
         }
-        star.setVoiceOverLabel(content.star == .on ? L10n.headerRemoveFromFavourites() : L10n.headerAddToFavourites())
+        star.setVoiceOverLabel(content.star == .on ? L10n.tooltipUnstarRoom() : L10n.tooltipStarRoom())
         switch content.alerts {
         case .absent, .loading: bell.image = nil
         case .ringing: bell.image = SlackComposerGlyph.allNewPosts.image(side: Self.headerGlyph)
@@ -1638,6 +1638,15 @@ package final class HeaderTabButton: KeyStopButton, PointerHoverable {
     }
     /// Whether this is the selected tab, the tab row's one stop in the key-view loop (3.7.3); the header sets it.
     package var isChosenTab = false
+    /// The tab's name for VoiceOver, kept whatever title, count or glyph the tab draws.
+    package var spokenLabel: String? {
+        didSet { setVoiceOverLabel(spokenLabel) }
+    }
+
+    /// The tab's name, never its count or its glyph's description.
+    override package func accessibilityLabel() -> String? {
+        spokenLabel ?? super.accessibilityLabel()
+    }
 
     /// The ink the tab draws its symbol and label in now: the hover ink while hovered, its own tint otherwise.
     package var drawnInk: NSColor? {
@@ -1729,6 +1738,8 @@ package final class HeaderTabButton: KeyStopButton, PointerHoverable {
             ?? InkSpan(start: 0, width: picture?.size.width ?? 0)
         Self.inks[glyph] = ink
         (cell as? HeaderTabCell)?.ink = ink
+        // The tab's name speaks for it; a system symbol would add its own description.
+        picture?.accessibilityDescription = ""
         image = picture
     }
 
@@ -1773,6 +1784,11 @@ final class HeaderTabCell: NSButtonCell {
 
     /// The symbol's ink, which the button sets with the symbol.
     var ink = InkSpan(start: 0, width: 0)
+
+    /// The tab's name, which VoiceOver reads from the cell.
+    override func accessibilityLabel() -> String? {
+        (unsafe controlView as? HeaderTabButton)?.spokenLabel ?? super.accessibilityLabel()
+    }
 
     /// The ink of `text` drawn on one line: where its first letter's ink starts after the text origin, and its width.
     /// The text is measured aligned left whatever its paragraph style says: in a right-to-left language a natural

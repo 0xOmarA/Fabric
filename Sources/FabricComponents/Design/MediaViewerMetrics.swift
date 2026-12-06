@@ -76,6 +76,12 @@ nonisolated package enum MediaViewerMetrics {
     package static let secondaryType: CGFloat = 13
     /// The header's second line's size, as Slack's.
     package static let subtitleType: CGFloat = 12
+    /// The side of the hash or lock before the conversation's name in the second line.
+    static let placeGlyph: CGFloat = 12
+    /// The space between that glyph and the name.
+    static let placeGap: CGFloat = 2
+    /// The extra space Slack keeps after the name.
+    static let placeTrail: CGFloat = 4
     /// Small glass control glyph size.
     static let controlGlyph: CGFloat = 15
     /// Paging arrow glyph size.

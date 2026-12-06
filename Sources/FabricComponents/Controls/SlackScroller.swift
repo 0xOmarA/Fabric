@@ -5,12 +5,45 @@ package final class SlackScroller: NSScroller {
     /// The thumb ink every new scroller takes; the app sets it once to a colour that follows the appearance.
     package static var defaultKnobInk: NSColor = .tertiaryLabelColor
 
+    /// The inks of the tracked style: the track, the line down its leading side, and the thumb on it.
+    package struct TrackInks {
+        /// The track.
+        package let track: NSColor
+        /// The line down the track's leading side.
+        package let edge: NSColor
+        /// The thumb.
+        package let thumb: NSColor
+
+        /// Inks for the tracked style.
+        package init(track: NSColor, edge: NSColor, thumb: NSColor) {
+            self.track = track
+            self.edge = edge
+            self.thumb = thumb
+        }
+    }
+
+    /// The tracked style's inks; the app sets them once to colours that follow the appearance.
+    package static var trackInks = TrackInks(track: .controlBackgroundColor, edge: .separatorColor, thumb: .tertiaryLabelColor)
+
+    /// Whether the bar is Slack's always-shown track with its thumb, as Preferences' pane has, in place of the overlay.
+    package var tracked = false {
+        didSet {
+            super.alphaValue = shows ? 1 : 0
+            needsDisplay = true
+            placeThumb()
+        }
+    }
+
     /// The thumb's ink.
     package var knobInk: NSColor = SlackScroller.defaultKnobInk {
         didSet { placeThumb() }
     }
     /// The thumb.
     private let thumb = ScrollerThumb()
+    /// The tracked style's track, under the thumb.
+    private let track = CALayer()
+    /// The line down the track's leading side.
+    private let trackEdge = CALayer()
 
     /// The thumb's width across the bar.
     package static let thumbWidth: CGFloat = 8
@@ -18,11 +51,22 @@ package final class SlackScroller: NSScroller {
     package static let thumbInset: CGFloat = 4
     /// How long the thumb stays after the pointer leaves the pane.
     package static let hideDelay: TimeInterval = 0.16
+    /// The tracked style's track, its leading line included.
+    package static let trackWidth: CGFloat = 14
+    /// The tracked style's thumb's distance from the track's trailing end.
+    package static let trackedThumbInset: CGFloat = 2
+    /// The part of the bar the pane's edge covers at the trailing side, which the tracked style leaves clear.
+    package static let trackedEdge: CGFloat = 1
+
+    /// Whether the bar shows now: always when tracked, else while the pointer is in the pane.
+    private var shows: Bool {
+        tracked || pointerInPane
+    }
 
     /// Whether the pointer is in the pane, which shows the thumb.
     package private(set) var pointerInPane = false {
         didSet {
-            super.alphaValue = pointerInPane ? 1 : 0
+            super.alphaValue = shows ? 1 : 0
             placeThumb()
         }
     }
@@ -47,7 +91,7 @@ package final class SlackScroller: NSScroller {
     /// AppKit's own overlay fading is ignored: the pane's pointer decides.
     override package var alphaValue: CGFloat {
         get { super.alphaValue }
-        set { super.alphaValue = pointerInPane ? 1 : 0 }
+        set { super.alphaValue = shows ? 1 : 0 }
     }
 
     /// Tracks the pointer over the scroll view it now sits in.
@@ -106,7 +150,28 @@ package final class SlackScroller: NSScroller {
 
     /// Puts the thumb where the knob is.
     private func placeThumb() {
-        thumb.place(on: self, shown: true, ink: knobInk)
+        placeTrack()
+        thumb.place(on: self, shown: true, ink: tracked ? Self.trackInks.thumb : knobInk)
+    }
+
+    /// Lays the tracked style's track and its leading line under the thumb; hidden otherwise.
+    private func placeTrack() {
+        wantsLayer = true
+        guard let host = layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if track.superlayer !== host { host.addSublayer(track) }
+        if trackEdge.superlayer !== track { track.addSublayer(trackEdge) }
+        track.isHidden = !tracked
+        let rect = Self.trackRect(of: self)
+        track.frame = rect
+        let leftToRight = userInterfaceLayoutDirection != .rightToLeft
+        trackEdge.frame = CGRect(x: leftToRight ? 0 : rect.width - 1, y: 0, width: 1, height: rect.height)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            self.track.backgroundColor = Self.trackInks.track.cgColor
+            self.trackEdge.backgroundColor = Self.trackInks.edge.cgColor
+        }
     }
 
     /// AppKit's knob is not drawn: the thumb layer is Slack's.
@@ -114,6 +179,24 @@ package final class SlackScroller: NSScroller {
 
     /// Slack's track is clear.
     override package func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
+
+    /// The tracked style's track: at the trailing side, clear of the pane's edge.
+    static func trackRect(of scroller: NSScroller) -> NSRect {
+        let bounds = scroller.bounds
+        let x = scroller.userInterfaceLayoutDirection == .rightToLeft ? bounds.minX + trackedEdge : bounds.maxX - trackedEdge - trackWidth
+        return NSRect(x: x, y: bounds.minY, width: trackWidth, height: bounds.height)
+    }
+
+    /// Gives `scroll` Slack's overlay scroller in place of its own, whatever the Mac's scroll bar setting.
+    package static func install(in scroll: NSScrollView?, tracked: Bool = false) {
+        guard let scroll, !(scroll.verticalScroller is SlackScroller) else { return }
+        scroll.hasVerticalScroller = true
+        let scroller = SlackScroller(frame: .zero)
+        scroller.tracked = tracked
+        scroll.verticalScroller = scroller
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+    }
 
     /// Stays an overlay scroller although it draws its own parts.
     override package class var isCompatibleWithOverlayScrollers: Bool {
@@ -123,6 +206,11 @@ package final class SlackScroller: NSScroller {
     /// The strip across the bar the thumb takes, at the trailing edge (the leading one right to left).
     package static func lane(of scroller: NSScroller, in rect: NSRect) -> NSRect {
         let bounds = scroller.bounds
+        if (scroller as? SlackScroller)?.tracked == true {
+            let track = trackRect(of: scroller)
+            let x = scroller.userInterfaceLayoutDirection == .rightToLeft ? track.minX + trackedThumbInset : track.maxX - trackedThumbInset - thumbWidth
+            return NSRect(x: x, y: rect.minY, width: thumbWidth, height: rect.height)
+        }
         if bounds.height >= bounds.width {
             let x = scroller.userInterfaceLayoutDirection == .rightToLeft ? bounds.minX + thumbInset : bounds.maxX - thumbInset - thumbWidth
             return NSRect(x: x, y: rect.minY, width: thumbWidth, height: rect.height)
