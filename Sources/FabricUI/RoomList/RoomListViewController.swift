@@ -2345,15 +2345,15 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         view.holdsActions = card != nil
     }
 
-    /// The VoiceOver actions of a row's context menu: each item that acts, by its title; a submenu's items by
-    /// "Submenu: Item".
+    /// The VoiceOver actions of a row's context menu: each item that acts, by its title, never a section heading; a
+    /// submenu's items by "Submenu: Item".
     package static func customActions(of menu: NSMenu?) -> [NSAccessibilityCustomAction]? {
         guard let menu else {
             return nil
         }
         var actions: [NSAccessibilityCustomAction] = []
         func add(_ menu: NSMenu, prefix: String) {
-            for (index, item) in menu.items.enumerated() where !item.isSeparatorItem && !item.isHidden {
+            for (index, item) in menu.items.enumerated() where !item.isSeparatorItem && !item.isHidden && item.identifier != MenuCard.heading {
                 if let submenu = item.submenu {
                     add(submenu, prefix: prefix + item.title + ": ")
                     continue

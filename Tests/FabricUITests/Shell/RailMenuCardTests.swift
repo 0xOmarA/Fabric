@@ -97,8 +97,8 @@ struct RailMenuCardTests {
         #expect(spoken == ["Alice, 3, @alice:example.org", "Add Account…"], "\(spoken)")
     }
 
-    /// The list's scope name opens its menu as a card under itself, leading edges aligned, and a second press while it
-    /// shows answers with the card already there.
+    /// The list's scope name opens its menu as a card under itself, out past its leading edge as Slack's opens, and a
+    /// second press while it shows answers with the card already there.
     @Test func theScopeNameOpensItsMenuAsACard() throws {
         // Arrange
         let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 600, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
@@ -118,6 +118,6 @@ struct RailMenuCardTests {
 
         // Assert
         #expect(pressed && card != nil)
-        #expect(abs(frame.minX - button.frame.minX) <= 0.5 && frame.maxY <= button.frame.minY, "\(frame) under \(button.frame)")
+        #expect(abs(frame.minX - (button.frame.minX - ListScopeButton.menuLead)) <= 0.5 && frame.maxY <= button.frame.minY, "\(frame) under \(button.frame)")
     }
 }

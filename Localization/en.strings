@@ -1709,6 +1709,36 @@
 /* Conversation menu item that copies a link to the conversation. */
 "menuCopyConversationLink" = "Copy Link to Conversation";
 
+/* A sidebar room row's right-click menu, as Slack's "Channel details": opens the room with its details. */
+"sidebarMenuRoomDetails" = "Room details";
+
+/* A sidebar direct message row's right-click menu, as Slack's "Conversation details": opens the conversation with its details. */
+"sidebarMenuConversationDetails" = "Conversation details";
+
+/* The sidebar row menu's Copy submenu item that copies a link to the room or conversation, as Slack's. */
+"sidebarMenuCopyLink" = "Copy link";
+
+/* A sidebar room row's right-click menu: puts the room in Starred (Slack's "Star channel"). */
+"sidebarMenuStarRoom" = "Star room";
+
+/* A sidebar room row's right-click menu while the room is in Starred: takes it out. */
+"sidebarMenuUnstarRoom" = "Unstar room";
+
+/* A sidebar direct message row's right-click menu: puts the conversation in Starred (Slack's "Star conversation"). */
+"sidebarMenuStarConversation" = "Star conversation";
+
+/* A sidebar direct message row's right-click menu while the conversation is in Starred: takes it out. */
+"sidebarMenuUnstarConversation" = "Unstar conversation";
+
+/* A sidebar room row's right-click menu, under More options in its notification section: opens Settings › Notifications, as Slack's "Edit default preferences". */
+"sidebarMenuEditDefaultPreferences" = "Edit default preferences";
+
+/* A sidebar room row's right-click menu, last and in red: leaves the room after asking (Slack's "Leave channel"). */
+"sidebarMenuLeaveRoom" = "Leave room";
+
+/* A sidebar direct message row's right-click menu, last and in red: leaves the conversation after asking. */
+"sidebarMenuLeaveConversation" = "Leave conversation";
+
 /* Conversation menu item and toolbar Call menu item that places a call sharing a screen or window. */
 "menuShareMyScreen" = "Share My Screen…";
 

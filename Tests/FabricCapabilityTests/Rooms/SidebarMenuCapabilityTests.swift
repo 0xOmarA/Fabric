@@ -23,7 +23,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct SidebarMenuCapabilityTests {
     /// Bob's room has his message and a thread reply under it, both unread for Alice, who looks at another room. A
-    /// right-click on the room's row opens its menu in 3.4.5's order; Mark as Read puts Alice's unthreaded receipt and
+    /// right-click on the room's row opens its menu in Slack's order; Mark as Read puts Alice's unthreaded receipt and
     /// her read marker at tuwunel on Bob's newest event, tuwunel counts no unread notification, and the row's badge
     /// clears and stays cleared after another sync.
     @Test(arguments: HomeserverKind.allCases)
@@ -55,7 +55,8 @@ struct SidebarMenuCapabilityTests {
             // Assert
             let served = try await scenario.server.served(room, as: alice)
             let fullyRead = try await AccountStateCapabilityTests.roomData("m.fully_read", of: alice, in: room, through: app)
-            #expect(titles == ["Add to Favourites", "Mark as Read", "Hide Alerts", "Move to Low Priority", "Tags", "Copy Link to Conversation", "View Details", "Leave Conversation…"])
+            #expect(Array(titles.prefix(6)) == ["Room details", "Copy", "Star room", "Mark as Read", "Move to Low Priority", "Tags"])
+            #expect(titles.last == "Leave room")
             #expect(served.receipts.filter { $0.user == alice.userID } == [CapabilityReceipt(user: alice.userID, event: reply, thread: nil)])
             #expect(served.notifications == 0)
             #expect(fullyRead["event_id"] as? String == reply.rawValue)
@@ -192,7 +193,7 @@ struct SidebarMenuCapabilityTests {
         }
     }
 
-    /// VoiceOver's actions on a room row are its menu's items, Tags' by "Tags: …"; its Mark as Read puts Alice's receipt
+    /// VoiceOver's actions on a room row are its menu's items, a submenu's by "Copy: …", never its headings; its Mark as Read puts Alice's receipt
     /// at tuwunel on Bob's message and clears the badge.
     @Test func voiceOverActionsOfARowActAsItsMenu() async throws {
         try await CapabilityScenario.run { scenario in
@@ -217,9 +218,11 @@ struct SidebarMenuCapabilityTests {
             })
 
             // Assert
-            let menuTitles = menu.items.filter { !$0.isSeparatorItem && $0.submenu == nil }.map(\.title)
-            #expect(Array(actions.map(\.name).filter { !$0.hasPrefix("Tags: ") }) == menuTitles)
-            #expect(actions.contains { $0.name == "Tags: New Tag…" })
+            let names = actions.map(\.name)
+            #expect(Array(names.prefix(5)) == ["Room details", "Copy: Copy link", "Star room", "Mark as Read", "Move to Low Priority"])
+            #expect(names.last == menu.items.last?.title)
+            #expect(!names.contains("Notify you about…"))
+            #expect(names.contains("Tags: New Tag…"))
             #expect(!Self.unread(room, in: session))
         }
     }

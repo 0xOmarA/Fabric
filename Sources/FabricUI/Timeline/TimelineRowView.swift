@@ -915,7 +915,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         messageText.bounds = NSRect(x: 0, y: -overhang, width: textWidth, height: textViewHeight)
         layoutPreviews(textBottom: contentTop + textHeight, textWidth: textWidth)
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
-            media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth), scale: scale)
+            media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth, within: configuration.mediaBox), scale: scale)
         }
         if let time = drawing.time, let header = TimelineRowHeader.header(of: item.content) {
             let tip = TimelineRowLines.fullTime(of: header.timestamp, locale: configuration.context.locale)
@@ -1848,6 +1848,8 @@ package struct TimelineRowConfiguration {
     /// fitted to it, so the tile is the height the row recorded whatever width the row is laid out at (the table's width
     /// can differ from the measured one by a scroller's).
     package let columnWidth: CGFloat?
+    /// The largest box a picture takes, where a smaller one than the transcript's is asked for (Forward…'s card).
+    package let mediaBox: CGFloat
     /// The geometry already supplied to the host's table.
     package internal(set) var measurement: TimelineRowMeasurement?
     /// What a picture row's tile shows when no picture is given: the preview, Load, or why not; nil for the placeholder.
@@ -1865,8 +1867,9 @@ package struct TimelineRowConfiguration {
         item: TimelineItem, prepared: PreparedText?, textHeight: Double, image: CGImage?, context: TimelineRowContext,
         handler: any TimelineRowHandling, photos: [PersonPhoto: CGImage] = [:], previews: [LinkPreviewCard] = [],
         previewScale: TranscriptScale = .standard, columnWidth: CGFloat? = nil, tile: MediaTileShown? = nil,
-        measurement: TimelineRowMeasurement? = nil, motion: MotionSetting = .standard
+        measurement: TimelineRowMeasurement? = nil, motion: MotionSetting = .standard, mediaBox: CGFloat = TimelineRowMetrics.mediaBox
     ) {
+        self.mediaBox = mediaBox
         self.previewScale = previewScale
         self.motion = motion
         self.columnWidth = columnWidth
@@ -1895,6 +1898,7 @@ package struct TimelineRowConfiguration {
         previewScale = base.previewScale
         motion = base.motion
         columnWidth = base.columnWidth
+        mediaBox = base.mediaBox
         measurement = base.measurement
         self.tile = tile
     }

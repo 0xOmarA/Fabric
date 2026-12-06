@@ -1627,6 +1627,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Conversation menu item that copies a link to the conversation.
     case menuCopyConversationLink
 
+    /// A sidebar room row's right-click menu, as Slack's "Channel details": opens the room with its details.
+    case sidebarMenuRoomDetails
+
+    /// A sidebar direct message row's right-click menu, as Slack's "Conversation details": opens the conversation with its details.
+    case sidebarMenuConversationDetails
+
+    /// The sidebar row menu's Copy submenu item that copies a link to the room or conversation, as Slack's.
+    case sidebarMenuCopyLink
+
+    /// A sidebar room row's right-click menu: puts the room in Starred (Slack's "Star channel").
+    case sidebarMenuStarRoom
+
+    /// A sidebar room row's right-click menu while the room is in Starred: takes it out.
+    case sidebarMenuUnstarRoom
+
+    /// A sidebar direct message row's right-click menu: puts the conversation in Starred (Slack's "Star conversation").
+    case sidebarMenuStarConversation
+
+    /// A sidebar direct message row's right-click menu while the conversation is in Starred: takes it out.
+    case sidebarMenuUnstarConversation
+
+    /// A sidebar room row's right-click menu, under More options in its notification section: opens Settings › Notifications, as Slack's "Edit default preferences".
+    case sidebarMenuEditDefaultPreferences
+
+    /// A sidebar room row's right-click menu, last and in red: leaves the room after asking (Slack's "Leave channel").
+    case sidebarMenuLeaveRoom
+
+    /// A sidebar direct message row's right-click menu, last and in red: leaves the conversation after asking.
+    case sidebarMenuLeaveConversation
+
     /// Conversation menu item and toolbar Call menu item that places a call sharing a screen or window.
     case menuShareMyScreen
 
@@ -11651,6 +11681,46 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuCopyConversationLink:
             return L10nTemplate(segments: [
                 .literal("Copy Link to Conversation"),
+            ])
+        case .sidebarMenuRoomDetails:
+            return L10nTemplate(segments: [
+                .literal("Room details"),
+            ])
+        case .sidebarMenuConversationDetails:
+            return L10nTemplate(segments: [
+                .literal("Conversation details"),
+            ])
+        case .sidebarMenuCopyLink:
+            return L10nTemplate(segments: [
+                .literal("Copy link"),
+            ])
+        case .sidebarMenuStarRoom:
+            return L10nTemplate(segments: [
+                .literal("Star room"),
+            ])
+        case .sidebarMenuUnstarRoom:
+            return L10nTemplate(segments: [
+                .literal("Unstar room"),
+            ])
+        case .sidebarMenuStarConversation:
+            return L10nTemplate(segments: [
+                .literal("Star conversation"),
+            ])
+        case .sidebarMenuUnstarConversation:
+            return L10nTemplate(segments: [
+                .literal("Unstar conversation"),
+            ])
+        case .sidebarMenuEditDefaultPreferences:
+            return L10nTemplate(segments: [
+                .literal("Edit default preferences"),
+            ])
+        case .sidebarMenuLeaveRoom:
+            return L10nTemplate(segments: [
+                .literal("Leave room"),
+            ])
+        case .sidebarMenuLeaveConversation:
+            return L10nTemplate(segments: [
+                .literal("Leave conversation"),
             ])
         case .menuShareMyScreen:
             return L10nTemplate(segments: [
@@ -27856,6 +27926,86 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuCopyConversationLink(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuCopyConversationLink, arguments: [])
+    }
+
+    /// A sidebar room row's right-click menu, as Slack's "Channel details": opens the room with its details.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuRoomDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuRoomDetails, arguments: [])
+    }
+
+    /// A sidebar direct message row's right-click menu, as Slack's "Conversation details": opens the conversation with its details.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuConversationDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuConversationDetails, arguments: [])
+    }
+
+    /// The sidebar row menu's Copy submenu item that copies a link to the room or conversation, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuCopyLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuCopyLink, arguments: [])
+    }
+
+    /// A sidebar room row's right-click menu: puts the room in Starred (Slack's "Star channel").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuStarRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuStarRoom, arguments: [])
+    }
+
+    /// A sidebar room row's right-click menu while the room is in Starred: takes it out.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuUnstarRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuUnstarRoom, arguments: [])
+    }
+
+    /// A sidebar direct message row's right-click menu: puts the conversation in Starred (Slack's "Star conversation").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuStarConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuStarConversation, arguments: [])
+    }
+
+    /// A sidebar direct message row's right-click menu while the conversation is in Starred: takes it out.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuUnstarConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuUnstarConversation, arguments: [])
+    }
+
+    /// A sidebar room row's right-click menu, under More options in its notification section: opens Settings › Notifications, as Slack's "Edit default preferences".
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuEditDefaultPreferences(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuEditDefaultPreferences, arguments: [])
+    }
+
+    /// A sidebar room row's right-click menu, last and in red: leaves the room after asking (Slack's "Leave channel").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuLeaveRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuLeaveRoom, arguments: [])
+    }
+
+    /// A sidebar direct message row's right-click menu, last and in red: leaves the conversation after asking.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuLeaveConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuLeaveConversation, arguments: [])
     }
 
     /// Conversation menu item and toolbar Call menu item that places a call sharing a screen or window.

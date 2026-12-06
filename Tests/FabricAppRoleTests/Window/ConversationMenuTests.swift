@@ -76,13 +76,13 @@ struct ConversationMenuTests {
         let favouriteTitles = [list.rowMenu(favourite), list.rowMenu(taggedFavourite)].map { $0?.items.map(\.title) }
         let lowTitles = [list.rowMenu(lowPriority), list.rowMenu(taggedLow)].map { $0?.items.map(\.title) }
         let taggedMenu = try #require(list.rowMenu(taggedFavourite))
-        let action = try #require(taggedMenu.items.firstIndex { $0.title == "Remove from Favourites" })
+        let action = try #require(taggedMenu.items.firstIndex { $0.title == "Unstar room" })
         taggedMenu.performActionForItem(at: action)
         let recorded = try await RoomActionsCompositionTests.waitForTagEdits(1, open, open.rooms[0])
         await open.close()
 
         // Assert
-        #expect(favouriteTitles[0] == favouriteTitles[1] && favouriteTitles[0]?.contains("Remove from Favourites") == true)
+        #expect(favouriteTitles[0] == favouriteTitles[1] && favouriteTitles[0]?.contains("Unstar room") == true)
         #expect(lowTitles[0] == lowTitles[1] && lowTitles[0]?.contains("Remove from Low Priority") == true)
         #expect(recorded == [.roomTags(open.rooms[0], .remove(.favourite))])
     }

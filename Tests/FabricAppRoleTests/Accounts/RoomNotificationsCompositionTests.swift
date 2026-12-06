@@ -9,6 +9,7 @@ import FabricNotify
 import FabricPresentation
 import FabricRuntime
 import FabricStore
+import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
 import FabricWork
@@ -227,12 +228,52 @@ struct RoomNotificationsCompositionTests {
         #expect(titles == expected)
         #expect(subtitles.allSatisfy { !($0 ?? "").isEmpty })
         #expect(checked == [defaultTitle])
-        #expect(header.bell.toolTip == "Notifications")
+        #expect(header.bell.toolTip == "Edit notifications")
         #expect(write?.path == Self.overridePath)
         #expect(puts.count == 1)
         #expect(after?.alertsHidden == true)
         #expect(bellAfter == .hidden)
         #expect(checkedAfter == ["Hide alerts"])
+    }
+
+    /// A room row's menu reads as Slack's channel menu: Room details, Copy, Star room first, then its notification section,
+    /// whose Hide Alerts the room's levels replace once read, with More options under them, and Leave room last; Hide
+    /// alerts chosen there writes the room's mute rule as the bell's does.
+    @Test func aRoomRowsMenuShowsTheRoomsLevelsAndItsChoiceWritesTheRule() async throws {
+        // Arrange
+        let mute = Self.muteRule
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            Self.script(scene.transport, before: Self.ruleset(), after: Self.ruleset(override: [mute]), put: Self.overridePath)
+        }
+        await open.waitUntilOwned()
+        let list = open.session.list
+        await open.scene.settle { list.rows.contains { $0.item?.id == Self.room } }
+        let entry = try #require(list.rows.first { $0.item?.id == Self.room })
+
+        // Act
+        let menu = try #require(list.rowMenu(entry))
+        let before = menu.items.map(\.title)
+        await open.scene.settle { menu.items.contains { $0.identifier == MenuCard.level } }
+        let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
+        let heading = try #require(menu.items.firstIndex { $0.identifier == MenuCard.heading })
+        let levels = menu.items.filter { $0.identifier == MenuCard.level }.map(\.title)
+        let more = menu.items.first { $0.title == L10n.headerNotifyMoreOptions() }?.submenu?.items.map(\.title)
+        let hide = try #require(menu.items.firstIndex { $0.identifier == MenuCard.level && $0.title == "Hide alerts" })
+        menu.performActionForItem(at: hide)
+        let write = await open.scene.transport.firstWrite(under: Self.rulesPath)
+        let after = try await Self.state(in: open, afterEchoOf: write, to: Self.overridePath, ruleset: Self.ruleset(override: [mute]))
+        await open.close()
+
+        // Assert
+        #expect(Array(titles.prefix(3)) == ["Room details", "Copy", "Star room"])
+        #expect(before.contains(L10n.menuHideAlerts()))
+        #expect(menu.items[heading].title == L10n.headerNotifyHeading())
+        #expect(Array(titles.drop { $0 != L10n.headerNotifyHeading() }.dropFirst().prefix(levels.count)) == levels)
+        #expect(levels.count == 3 && levels.last == "Hide alerts")
+        #expect(!titles.contains(L10n.menuHideAlerts()))
+        #expect(more == ["Edit default preferences"])
+        #expect(titles.last == "Leave room")
+        #expect(after?.alertsHidden == true)
     }
 
     /// The server refuses Hide alerts chosen from the bell (403): nothing was saved, so once the refusal is in the

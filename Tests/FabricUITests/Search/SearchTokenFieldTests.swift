@@ -702,7 +702,9 @@ struct SearchTokenFieldTests {
 
         // Assert
         #expect(band.searchField === field)
-        #expect(field.frame == CGRect(x: 332, y: 0, width: 554, height: 28))
+        let leading = ToolbarBandView.searchLeading(contentLeading: 332)
+        let width = ToolbarBandView.searchWidth(leading: leading, windowWidth: 1_440)
+        #expect(field.frame == CGRect(x: leading, y: 0, width: width, height: 28), "\(field.frame) for \(leading), \(width)")
         #expect(editorFrame.minX == textFrame.minX)
         #expect(field.tokens.count == 1 && drawn)
     }

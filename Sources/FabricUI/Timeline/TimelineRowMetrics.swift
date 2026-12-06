@@ -156,14 +156,15 @@ nonisolated package enum TimelineRowMetrics {
     /// The largest box media take in a row (DESIGN C42): images and video fit inside 360 x 360 pt.
     package static let mediaBox: CGFloat = 360
 
-    /// The size `box` takes in a row whose text column is `textWidth` wide: scaled down to fit inside the 360 pt square and
-    /// inside the column, keeping its aspect; never scaled up. A thread card or a narrow window narrows the column, and the
-    /// picture follows it, as Slack's does, instead of running past the card's edge.
-    package static func fitted(_ box: DisplayBox, textWidth: CGFloat) -> CGSize {
+    /// The size `box` takes in a row whose text column is `textWidth` wide: scaled down to fit inside the `limit` square
+    /// (the 360 pt one unless a smaller is asked for) and inside the column, keeping its aspect; never scaled up. A thread
+    /// card or a narrow window narrows the column, and the picture follows it, as Slack's does, instead of running past the
+    /// card's edge.
+    package static func fitted(_ box: DisplayBox, textWidth: CGFloat, within limit: CGFloat = mediaBox) -> CGSize {
         let width = CGFloat(max(box.width, 1))
         let height = CGFloat(max(box.height, 1))
-        let widest = max(min(mediaBox, textWidth.rounded(.down)), 1)
-        let scale = min(1, mediaBox / max(width, height), widest / width)
+        let widest = max(min(limit, textWidth.rounded(.down)), 1)
+        let scale = min(1, limit / max(width, height), widest / width)
         return CGSize(width: min(max((width * scale).rounded(), 1), widest), height: max((height * scale).rounded(), 1))
     }
 
@@ -219,14 +220,14 @@ nonisolated package enum TimelineRowMetrics {
     package static func measure(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
         today: TranscriptToday = .unknown, previews: CGFloat = 0, historyKeys: HistoryKeysLine? = nil, scale: TranscriptScale = .standard,
-        pollVoting: PollVoting = .denied, thread: ThreadSelection = .main
+        pollVoting: PollVoting = .denied, thread: ThreadSelection = .main, mediaBox: CGFloat = mediaBox
     ) -> TimelineRowMeasurement {
         let reactions = reactionLayout(of: item, textWidth: textWidth)
         let interactions = interactionsHeight(of: item, reactions: reactions, in: thread)
         let blocks = interactions + failureBlock(of: item, textWidth: textWidth)
         let measured = heightOfRow(
             of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, today: today, previews: previews,
-            historyKeys: historyKeys, blocks: blocks, interactions: interactions, scale: scale, pollVoting: pollVoting)
+            historyKeys: historyKeys, blocks: blocks, interactions: interactions, scale: scale, pollVoting: pollVoting, mediaBox: mediaBox)
         return TimelineRowMeasurement(height: measured, textWidth: textWidth, blocksHeight: blocks, reactions: reactions)
     }
 
@@ -241,7 +242,8 @@ nonisolated package enum TimelineRowMetrics {
     /// The body and the measured footer together give the row's total height.
     private static func heightOfRow(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState, locale: Locale, today: TranscriptToday,
-        previews: CGFloat, historyKeys: HistoryKeysLine?, blocks: CGFloat, interactions: CGFloat, scale: TranscriptScale, pollVoting: PollVoting
+        previews: CGFloat, historyKeys: HistoryKeysLine?, blocks: CGFloat, interactions: CGFloat, scale: TranscriptScale, pollVoting: PollVoting,
+        mediaBox: CGFloat
     ) -> CGFloat {
         switch kind(of: item) {
         case .message:
@@ -263,7 +265,7 @@ nonisolated package enum TimelineRowMetrics {
         case .roomChange:
             return eventHeight(of: item, body: CGFloat(textHeight), blocks: blocks, scale: scale)
         case .media(let box):
-            let media = fileNameLine(of: item) + mediaAbove + fitted(box, textWidth: textWidth).height + mediaBelow
+            let media = fileNameLine(of: item) + mediaAbove + fitted(box, textWidth: textWidth, within: mediaBox).height + mediaBelow
             return eventHeight(of: item, body: media, blocks: blocks, scale: scale)
         case .file:
             let height: CGFloat

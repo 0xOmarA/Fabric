@@ -241,6 +241,16 @@ open class ToolbarSearchField: NSSearchField {
         }
     }
 
+    /// The tracking of the prefix's last character, its space, which Slack's sets a little tighter than Lato's.
+    static let prefixSpaceKern: CGFloat = -0.5
+
+    /// `text` as a prefix in `attributes`, its last character at `prefixSpaceKern`.
+    static func prefix(_ text: String, attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        let shown = NSMutableAttributedString(string: text, attributes: attributes)
+        if shown.length > 0 { shown.addAttribute(.kern, value: prefixSpaceKern, range: NSRange(location: shown.length - 1, length: 1)) }
+        return shown
+    }
+
     /// Whether the editor draws `idlePrefix` too, as while the field keeps the keyboard with its suggestions closed.
     package var editorShowsPrefix = false {
         didSet {
@@ -372,7 +382,7 @@ open class ToolbarSearchField: NSSearchField {
             placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: queryFont, .foregroundColor: hint, .paragraphStyle: paragraph])
             editor.completion = completion.isEmpty ? nil : NSAttributedString(string: completion, attributes: [.font: queryFont, .foregroundColor: hint])
             let leads = editorShowsPrefix && !idlePrefix.isEmpty && userInterfaceLayoutDirection != .rightToLeft
-            editor.lead = leads ? NSAttributedString(string: idlePrefix, attributes: [.font: queryFont, .foregroundColor: query]) : nil
+            editor.lead = leads ? Self.prefix(idlePrefix, attributes: [.font: queryFont, .foregroundColor: query]) : nil
         }
         clearInk = row ? style.palette(effectiveAppearance).meta : style.palette(effectiveAppearance).clearInk
         if let clear = (cell as? NSSearchFieldCell)?.cancelButtonCell, let symbol = row ? style.expandedClear ?? style.clearGlyph : style.clearGlyph {
@@ -535,6 +545,7 @@ open class ToolbarSearchField: NSSearchField {
             prefixLength: fitted.prefixLength
         )
         let storage = NSTextStorage(string: shown.text, attributes: base)
+        if lead > 0 { storage.addAttribute(.kern, value: Self.prefixSpaceKern, range: NSRange(location: lead - 1, length: 1)) }
         for token in shown.tokens {
             storage.addAttributes(SearchTokenLook.attributes(of: token.kind, ink: palette.tokenInk, unresolvedInk: palette.tokenInk), range: token.range)
         }

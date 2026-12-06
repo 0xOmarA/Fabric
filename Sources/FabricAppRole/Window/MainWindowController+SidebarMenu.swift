@@ -118,24 +118,33 @@ extension MainWindowController {
             guard section != .invitations else {
                 return invitationMenu(of: item, session: session)
             }
-            var first: [NSMenuItem] = []
+            // Slack's channel or conversation menu: details, Copy ›, Star, then Fabric's own list items; Slack's
+            // notification section on a room; Leave last.
+            let direct = item.face != .room
             let tags = account.availability(of: .tagRoom) == .offered
+            var first: [NSMenuItem] = [detailsItem(room, direct: direct, session: session), copyMenuItem(room, session: session)]
             if tags {
                 let favourite = item.favourite
-                first.append(
-                    identify(DetailsMenuItem(title: favourite ? L10n.headerRemoveFromFavourites() : L10n.headerAddToFavourites()) { [weak self] in
-                        self?.setFavourite(room, to: !favourite, in: session)
-                    }, as: .favourite))
+                let title =
+                    switch (direct, favourite) {
+                    case (false, false): L10n.sidebarMenuStarRoom()
+                    case (false, true): L10n.sidebarMenuUnstarRoom()
+                    case (true, false): L10n.sidebarMenuStarConversation()
+                    case (true, true): L10n.sidebarMenuUnstarConversation()
+                    }
+                first.append(identify(DetailsMenuItem(title: title) { [weak self] in self?.setFavourite(room, to: !favourite, in: session) }, as: .favourite))
             }
             let commands = sidebarCommands(of: item, session: session)
-            first += commands.filter { !$0.kind.destructive }.map { command in
+            var notify = direct ? nil : notifyGroup(of: room, session: session)
+            for command in commands where !command.kind.destructive {
                 let menuItem = DetailsMenuItem(title: command.kind.menuTitle) { command.perform() }
                 switch command.kind {
-                case .hideAlerts, .showAlerts: return identify(menuItem, as: .alerts)
-                default: return menuItem
+                // On a room, Hide Alerts stands in its notification section until the room's levels replace it.
+                case .hideAlerts, .showAlerts:
+                    if notify == nil { first.append(identify(menuItem, as: .alerts)) } else { notify?.append(identify(menuItem, as: .alerts)) }
+                default: first.append(menuItem)
                 }
             }
-            groups.append(first)
             if tags {
                 let low = item.lowPriority
                 let lowItem = DetailsMenuItem(title: low ? L10n.menuRemoveFromLowPriority() : L10n.menuMoveToLowPriority()) { [weak self] in
@@ -143,14 +152,22 @@ extension MainWindowController {
                 }
                 let tagsItem = NSMenuItem(title: L10n.menuTags(), action: nil, keyEquivalent: "")
                 tagsItem.submenu = tagsMenu(of: room, in: session)
-                groups.append([identify(lowItem, as: .lowPriority), identify(tagsItem, as: .tagMenu)])
+                first += [identify(lowItem, as: .lowPriority), identify(tagsItem, as: .tagMenu)]
             }
-            groups.append([copyLinkItem(room, session: session), viewDetailsItem(room, session: session)])
+            groups.append(first)
+            if let notify {
+                groups.append(notify)
+            }
             if let command = commands.first(where: { $0.kind == .leave }) {
-                let leave = DetailsMenuItem(title: command.kind.menuTitle) { command.perform() }
+                let leave = DetailsMenuItem(title: direct ? L10n.sidebarMenuLeaveConversation() : L10n.sidebarMenuLeaveRoom()) { command.perform() }
                 leave.drawsAsDestructive()
                 groups.append([identify(leave, as: .leave)])
             }
+            let menu = Self.menu(of: groups)
+            if let menu, let heading = notify?.first {
+                fillNotify(menu, after: heading, room: room, session: session)
+            }
+            return menu
         case .held:
             // A held row is a removal or a ban (DC 10.5). Forget where the account may forget and the server did not
             // forget with the removal; otherwise Remove from List…, or the row would stay for good (3.4.5, 3.4.6).
@@ -194,6 +211,89 @@ extension MainWindowController {
             }
             self?.copyLink(of: room, in: session)
         }, as: .copyLink)
+    }
+
+    /// Slack's details item for `room`: Room details, or Conversation details on a direct conversation, which shows it with
+    /// its details open.
+    private func detailsItem(_ room: RoomId, direct: Bool, session: AccountSession) -> NSMenuItem {
+        let item = viewDetailsItem(room, session: session)
+        item.title = direct ? L10n.sidebarMenuConversationDetails() : L10n.sidebarMenuRoomDetails()
+        return item
+    }
+
+    /// Slack's Copy › for `room`, holding Copy link.
+    private func copyMenuItem(_ room: RoomId, session: AccountSession) -> NSMenuItem {
+        let link = copyLinkItem(room, session: session)
+        link.title = L10n.sidebarMenuCopyLink()
+        let holder = NSMenuItem(title: L10n.headerCopyMenu(), action: nil, keyEquivalent: "")
+        holder.submenu = NSMenu()
+        holder.submenu?.addItem(link)
+        return holder
+    }
+
+    /// Slack's "Notify you about…" section for `room`, its heading first; Hide Alerts under it until the room's levels
+    /// replace it once its notification state is read (`fillNotify`). Nil where the account may not set a room's level.
+    private func notifyGroup(of room: RoomId, session: AccountSession) -> [NSMenuItem]? {
+        guard session.capabilities.current.availability(of: .setRoomNotificationLevel) == .offered else {
+            return nil
+        }
+        return [MenuCard.headingItem(L10n.headerNotifyHeading())]
+    }
+
+    /// Reads `room`'s notification state and puts its levels under `heading` in `menu` in place of what stood there, the
+    /// current one chosen, then More options › Edit default preferences, as Slack's section; an open card shows them as
+    /// they arrive.
+    private func fillNotify(_ menu: NSMenu, after heading: NSMenuItem, room: RoomId, session: AccountSession) {
+        let readers = session.surface.readers
+        let user = session.surface.account.userId
+        tasks.spawn { [weak self, weak menu, weak heading] in
+            let read = try? await readers.read { snapshot throws(StoreFailure) in try NotificationRulesReading.room(room, of: user, in: snapshot) }.value
+            guard let state = read, let self, let menu, let heading else {
+                return
+            }
+            let start = menu.index(of: heading)
+            guard start >= 0 else {
+                return
+            }
+            let (level, levels) = DetailsPlan.notifications(state)
+            var items = notifyLevelItems(levels, current: level, saving: nil, action: #selector(rowNotificationLevelChosen(_:)))
+            for item in items where levels.levels.indices.contains(item.tag) {
+                item.representedObject = RowLevelChoice(room: room, level: levels.levels[item.tag], current: level)
+            }
+            let preferences = NSMenuItem(title: L10n.sidebarMenuEditDefaultPreferences(), action: #selector(editDefaultNotificationPreferences(_:)), keyEquivalent: "")
+            preferences.target = self
+            let more = NSMenuItem(title: L10n.headerNotifyMoreOptions(), action: nil, keyEquivalent: "")
+            more.submenu = NSMenu()
+            more.submenu?.addItem(preferences)
+            more.indentationLevel = 1
+            items.append(more)
+            while menu.items.indices.contains(start + 1), !menu.items[start + 1].isSeparatorItem {
+                menu.removeItem(at: start + 1)
+            }
+            for (offset, item) in items.enumerated() {
+                menu.insertItem(item, at: start + 1 + offset)
+            }
+        }
+    }
+
+    /// A level chosen from a row's notification section: the row's room takes it; the current level writes nothing.
+    @objc func rowNotificationLevelChosen(_ sender: NSMenuItem) {
+        guard let session, let choice = sender.representedObject as? RowLevelChoice, choice.level != choice.current else {
+            return
+        }
+        let alerts = session.alerts
+        let ui = session.ui
+        let setting = DetailsPlan.setting(for: choice.level)
+        tasks.spawn { [weak self] in
+            if case .failed(let failure) = await alerts.apply(.rule(.room(choice.room, setting))) {
+                PressRecording.refused(.notificationLevel, failure, inform: { ui.inform($0, on: self?.window) })
+            }
+        }
+    }
+
+    /// More options › Edit default preferences: Settings › Notifications.
+    @objc func editDefaultNotificationPreferences(_ sender: NSMenuItem) {
+        openSettings(.notifications)
     }
 
     /// View Details for `room`: the conversation shown with its details open, as Slack's View channel details.
@@ -697,5 +797,23 @@ extension MainWindowController {
             group.forEach(menu.addItem)
         }
         return menu.items.isEmpty ? nil : menu
+    }
+}
+
+/// A level of a sidebar row's notification section: the row's room, the level, and the room's level when the menu was
+/// built.
+final class RowLevelChoice {
+    /// The room.
+    let room: RoomId
+    /// The level.
+    let level: DetailsNotificationLevel
+    /// The room's level when the menu was built.
+    let current: DetailsNotificationLevel
+
+    /// A choice from its parts.
+    init(room: RoomId, level: DetailsNotificationLevel, current: DetailsNotificationLevel) {
+        self.room = room
+        self.level = level
+        self.current = current
     }
 }

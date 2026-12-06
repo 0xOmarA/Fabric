@@ -47,7 +47,7 @@ struct SidebarSwipeCompositionTests {
         let leaveClick = await open.scene.settled { Self.click(leave, in: window) }
         let listEntry = try #require(list.rows.first { $0.item?.id == room })
         let menu = try #require(list.rowMenu(listEntry))
-        let leaveIndex = try #require(menu.items.firstIndex { $0.title == L10n.menuLeaveConversation() })
+        let leaveIndex = try #require(menu.items.firstIndex { $0.title == L10n.sidebarMenuLeaveRoom() })
         await open.scene.settled { menu.performActionForItem(at: leaveIndex) }
         let prompts = open.scene.prompts.confirmations
         let writes = open.scene.transport.count(.post, "/_matrix/client/v3/rooms/\(room.rawValue)/leave")
@@ -157,7 +157,7 @@ struct SidebarSwipeCompositionTests {
         #expect(closedOnScroll && closedOnResign && closedOnSelection)
     }
 
-    /// A DM uses the same menu candidates. A server-notice room can't be left through a swipe.
+    /// A DM uses the same menu candidates, its menu saying Leave conversation. A server-notice room can't be left through a swipe.
     @Test func directMessagesUseMenuCommandsAndOmitUnsupportedLeave() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -173,8 +173,8 @@ struct SidebarSwipeCompositionTests {
         await open.close()
 
         // Assert
-        #expect(dmTitles.contains(L10n.menuLeaveConversation()))
-        #expect(dmTitles.allSatisfy { menuTitles.contains($0) })
+        #expect(dmTitles.contains(L10n.menuLeaveConversation()) && menuTitles.contains(L10n.sidebarMenuLeaveConversation()))
+        #expect(dmTitles.filter { $0 != L10n.menuLeaveConversation() }.allSatisfy { menuTitles.contains($0) })
         #expect(noticeTitles.contains(L10n.menuHideAlerts()))
         #expect(!noticeTitles.contains(L10n.menuLeaveConversation()))
     }

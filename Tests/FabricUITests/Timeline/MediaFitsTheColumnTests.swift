@@ -48,6 +48,21 @@ struct MediaFitsTheColumnTests {
         }
     }
 
+    /// A smaller box asked for (Forward…'s card, as Slack's draws its thumbnail) fits a picture inside it, keeping its
+    /// proportions, and leaves the transcript's 360 pt box as it is.
+    @Test func aSmallerBoxFitsThePictureInsideIt() {
+        // Arrange
+        let box = DisplayBox(width: 256, height: 144, pictureWidth: 256, pictureHeight: 144)
+
+        // Act
+        let card = TimelineRowMetrics.fitted(box, textWidth: 600, within: 204)
+        let transcript = TimelineRowMetrics.fitted(box, textWidth: 600)
+
+        // Assert
+        #expect(card == CGSize(width: 204, height: 115), "\(card)")
+        #expect(transcript == CGSize(width: 256, height: 144), "\(transcript)")
+    }
+
     /// Every media row, file card and code block fits its column at each width, keeps its picture's proportions, never
     /// grows a picture past its own size, and records the height it draws.
     @Test(arguments: [Shown.threadCard(320), .threadCard(550), .conversation(400)])

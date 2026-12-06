@@ -1241,6 +1241,8 @@ package final class ForwardPreviewBody: NSView, TimelineRowHandling {
     private var rowHeight: CGFloat = 0
     /// Whether text layout is running.
     private var layoutRunning = false
+    /// The box a file's picture fits in, smaller than the transcript's, as Slack's card draws it.
+    static let mediaBox: CGFloat = 204
     /// Hears the body's height change once its text is measured.
     var onHeightChange: (() -> Void)?
 
@@ -1296,8 +1298,8 @@ package final class ForwardPreviewBody: NSView, TimelineRowHandling {
             let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: layout.mentionNames, locale: rows.locale)
             row.configure(TimelineRowConfiguration(
                 item: item, prepared: prepared, textHeight: text, image: rows.media.image(for: item.id), context: context, handler: self,
-                photos: rows.people?.images ?? [:]))
-            let measurement = TimelineRowMetrics.measure(of: item, textHeight: text, textWidth: width, locale: rows.locale)
+                photos: rows.people?.images ?? [:], mediaBox: Self.mediaBox))
+            let measurement = TimelineRowMetrics.measure(of: item, textHeight: text, textWidth: width, locale: rows.locale, mediaBox: Self.mediaBox)
             row.setMeasurement(measurement)
             rowHeight = measurement.height
             configuredWidth = width

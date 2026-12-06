@@ -149,8 +149,8 @@ struct SettingsOpenersCompositionTests {
         #expect(leavePane == .account(key, tab: .accountInformation))
     }
 
-    /// The profile menu's head, the account's name over its user ID and its presence line, is a row to read in the menu
-    /// card, as tall as all its lines (A67: the card's one-line row cut "Online" off after the user ID).
+    /// The profile menu's head, the account's name over its user ID and its presence line, is Slack's account header in
+    /// the menu card, as tall as all its lines (A67: the card's one-line row cut "Online" off after the user ID).
     @Test func theProfileMenusHeadShowsEveryLineInTheCard() async throws {
         // Arrange
         let (open, _, _) = try await Self.launch(benFirst: false)
@@ -163,7 +163,7 @@ struct SettingsOpenersCompositionTests {
         await open.close()
 
         // Assert
-        #expect(head?.identifier == MenuCard.information)
+        #expect(head?.identifier == MenuCard.person)
         #expect((rows.first?.frame.height ?? 0) > 46, "\(String(describing: rows.first))")
     }
 

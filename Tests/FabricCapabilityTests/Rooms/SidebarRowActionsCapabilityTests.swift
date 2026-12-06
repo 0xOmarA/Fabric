@@ -12,7 +12,7 @@ import Foundation
 import Testing
 
 /// What is left of the sidebar's row actions after the row menu (DESIGN.md 3.4.5 to 3.4.7, C70), through the app as it
-/// ships against tuwunel: Copy Link to Conversation shows the "Link copied" toast; a row dragged into Favourites lands
+/// ships against tuwunel: Copy › Copy link shows the "Link copied" toast; a row dragged into Favourites lands
 /// between its neighbours with the order tuwunel stores, with the drop look over the section that takes it and the
 /// refusing sections at 50 percent, and a favourite dragged onto Rooms loses `m.favourite`; a row's swipes are its
 /// menu's items, and none shows while the window is not the key window; a removed row's menu offers Forget, and where
@@ -24,7 +24,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SidebarRowActionsCapabilityTests {
-    /// Copy Link to Conversation from a row's menu puts the room's link on the window's pasteboard and shows the "Link
+    /// Copy › Copy link from a row's menu puts the room's link on the window's pasteboard and shows the "Link
     /// copied" toast over the conversation card (C70).
     ///
     /// Breakage (recorded 2026-11-15): the copy showed nothing, so the person could not tell it had happened.
@@ -44,7 +44,8 @@ struct SidebarRowActionsCapabilityTests {
 
             // Act
             let menu = try await app.contextMenu(ofRoom: room)
-            try await app.choose("Copy Link to Conversation", in: menu)
+            let copy = try #require(menu.items.first { $0.title == "Copy" }?.submenu)
+            try await app.choose("Copy link", in: copy)
             try await app.settle("the link copied") { pasteboard.string(forType: .string) != nil }
             try await app.settle("the toast shown") { window.toasts.showing != nil }
 
@@ -55,7 +56,7 @@ struct SidebarRowActionsCapabilityTests {
         }
     }
 
-    /// Alice adds Alpha, then Beta, to Favourites from their rows' menus (orders 0.5 and 0.75 at tuwunel); Gamma stays in
+    /// Alice stars Alpha, then Beta, into Favourites from their rows' menus (orders 0.5 and 0.75 at tuwunel); Gamma stays in
     /// Rooms. Lifting Gamma dims its row and the Rooms section, which refuses it; over Beta's row the Favourites section
     /// takes the `listDropTarget` fill with the insertion line at Beta's top, and the fill goes when the drag leaves the
     /// list; dropped there, tuwunel stores Gamma's `m.favourite` at 0.625, between the two. A drop of Quiet (in Rooms)
@@ -75,11 +76,11 @@ struct SidebarRowActionsCapabilityTests {
             let app = try await scenario.launchApp()
             let session = try await app.signIn(alice)
             try await app.open(quiet)
-            try await app.choose("Add to Favourites", in: try await app.contextMenu(ofRoom: first))
+            try await app.choose("Star room", in: try await app.contextMenu(ofRoom: first))
             try await app.settle("Alpha's favourite order at tuwunel", untilAsync: {
                 (try? await Self.order(of: first, under: "m.favourite", alice, app)) == 0.5
             })
-            try await app.choose("Add to Favourites", in: try await app.contextMenu(ofRoom: second))
+            try await app.choose("Star room", in: try await app.contextMenu(ofRoom: second))
             try await app.settle("Beta's favourite order at tuwunel", untilAsync: {
                 (try? await Self.order(of: second, under: "m.favourite", alice, app)) == 0.75
             })

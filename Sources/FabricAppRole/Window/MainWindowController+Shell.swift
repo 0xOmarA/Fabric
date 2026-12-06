@@ -1514,22 +1514,9 @@ extension MainWindowController: MenuBarFacts {
         }
         let (level, levels) = DetailsPlan.notifications(state)
         let saving = pendingNotificationLevel.flatMap { $0.room == session?.shownRoom ? $0.level : nil }
-        let built = DetailsNotificationMenuBuilder.menu(levels, current: saving ?? level, title: nil)
         let menu = NSMenu()
         menu.addItem(MenuCard.headingItem(L10n.headerNotifyHeading()))
-        for item in built.items {
-            built.removeItem(item)
-            item.target = self
-            item.action = #selector(notificationLevelChosen(_:))
-            item.identifier = MenuCard.level
-            if levels.levels.indices.contains(item.tag) {
-                item.image = Self.levelGlyph(levels.levels[item.tag]).image(side: 20)
-                if let saving, levels.levels[item.tag] == saving {
-                    item.subtitle = L10n.detailsLevelSaving()
-                }
-            }
-            menu.addItem(item)
-        }
+        notifyLevelItems(levels, current: saving ?? level, saving: saving, action: #selector(notificationLevelChosen(_:))).forEach(menu.addItem)
         if let activity = shownFacts?.activity {
             let more = NSMenu()
             let allPosts = NSMenuItem(title: L10n.activityInboxShowRoomPosts(), action: #selector(activityRoomChoice(_:)), keyEquivalent: "")
@@ -1549,6 +1536,27 @@ extension MainWindowController: MenuBarFacts {
             menu.addItem(options)
         }
         return menu
+    }
+
+    /// The level rows of Slack's "Notify you about…" section, each with its bell, `current` chosen and `saving` marked as
+    /// it is saved, sent to `action`; each item's tag is its level's index in `levels`.
+    func notifyLevelItems(
+        _ levels: DetailsNotificationMenu, current: DetailsNotificationLevel, saving: DetailsNotificationLevel?, action: Selector
+    ) -> [NSMenuItem] {
+        let built = DetailsNotificationMenuBuilder.menu(levels, current: current, title: nil)
+        return built.items.map { item in
+            built.removeItem(item)
+            item.target = self
+            item.action = action
+            item.identifier = MenuCard.level
+            if levels.levels.indices.contains(item.tag) {
+                item.image = Self.levelGlyph(levels.levels[item.tag]).image(side: 20)
+                if let saving, levels.levels[item.tag] == saving {
+                    item.subtitle = L10n.detailsLevelSaving()
+                }
+            }
+            return item
+        }
     }
 
     /// Slack's bell for a level: ringing for every post, plain for mentions, struck through while alerts are hidden.

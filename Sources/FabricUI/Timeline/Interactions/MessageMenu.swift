@@ -39,11 +39,12 @@ nonisolated package enum MessageMenu {
         }
     }
 
-    /// The groups of `actions`, in the menu's order; empty groups are left out.
+    /// The groups of `actions`, in the menu's order, Slack's message menu's with Fabric's own items at the end of their
+    /// group; empty groups are left out.
     @MainActor
     package static func groups(of actions: [TimelineRowAction]) -> [[Entry]] {
         let order: [[TimelineRowAction]] = [
-            [.showMessage, .openEncryptionSettings], [.react, .viewReactions, .replyInThread, .reply, .forward], [.edit], [.openInMaps, .saveToFile], [.markUnreadFromHere], [.copyLink, .copy], [.pin, .unpin], [.pollDetails, .endPoll],
+            [.showMessage, .openEncryptionSettings], [.react, .replyInThread, .forward, .viewReactions, .reply], [.edit], [.openInMaps, .saveToFile], [.markUnreadFromHere], [.copyLink, .copy], [.pin, .unpin], [.pollDetails, .endPoll],
             [.viewSource], [.report], [.cancelUpload], [.delete, .deleteUnsent],
         ]
         return order.map { group in group.filter(actions.contains).map(entry) }.filter { !$0.isEmpty }
