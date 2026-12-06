@@ -157,6 +157,41 @@ struct ComposerQuotedBlocksTests {
         #expect(keyboard.document == RichDocument(blocks: [.paragraph([.text("above"), .lineBreak, .text("below")])]))
     }
 
+    /// The Divider button on a quote's empty line splits the quote, and the line after it stays quoted, as in Slack's box.
+    @Test func dividerInsideAQuoteKeepsTheNextLineQuoted() {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type(">said\n")
+
+        // Act
+        keyboard.view.applyFormat(.divider, sender: nil)
+        keyboard.type("after")
+
+        // Assert
+        #expect(keyboard.document == RichDocument(blocks: [
+            .quote([.paragraph([.text("said")])]), .rule, .quote([.paragraph([.text("after")])]),
+        ]))
+        #expect(keyboard.sent.html == "<blockquote>said</blockquote><hr><blockquote>after</blockquote>")
+    }
+
+    /// A fence typed on a list item inside a quote leaves the quote: the code block opens below it, as in Slack's box.
+    @Test func fenceOnAQuotedItemLeavesTheQuote() {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type(">said\n- one\n")
+
+        // Act
+        keyboard.type("```code")
+
+        // Assert
+        #expect(keyboard.document == RichDocument(blocks: [
+            .quote([.paragraph([.text("said")]), .list(.bulleted, items: [[.paragraph([.text("one")])]])]),
+            .codeBlock(.unspecified, UserText("code")),
+        ]))
+    }
+
     /// Text typed with the caret on a divider's line goes below the divider.
     @Test func typingOnADividerGoesBelowIt() {
         // Arrange

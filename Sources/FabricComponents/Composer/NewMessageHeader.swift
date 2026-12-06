@@ -9,7 +9,7 @@ package enum NewMessageHeader {
     /// A one-line recipient field has this pitch before it grows.
     nonisolated package static let recipientHeight: CGFloat = PeopleTokenLayout.compactHeight + 2 * recipientInset
     /// Space above and below the recipient chips.
-    nonisolated private static let recipientInset: CGFloat = 11
+    nonisolated private static let recipientInset: CGFloat = 12
     /// The full suggestion panel width including its overhang: the least it is; a host widens it to its widest row, up to
     /// the header's trailing inset.
     nonisolated package static let suggestionsWidth: CGFloat = 360
@@ -62,7 +62,8 @@ package enum NewMessageHeader {
             divider.topAnchor.constraint(equalTo: recipients.bottomAnchor, constant: recipientInset),
             divider.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             divider.trailingAnchor.constraint(equalTo: header.trailingAnchor),
-            divider.heightAnchor.constraint(equalToConstant: line),
+            // Slack draws no rule under the To row; the divider only ends the row.
+            divider.heightAnchor.constraint(equalToConstant: 0),
             divider.bottomAnchor.constraint(lessThanOrEqualTo: header.bottomAnchor),
             notice.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: feedbackInset),
             notice.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: inset),

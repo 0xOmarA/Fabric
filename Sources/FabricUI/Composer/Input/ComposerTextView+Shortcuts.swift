@@ -132,8 +132,9 @@ extension ComposerTextView {
         let typedLength = caret - paragraph.location
         let current = self.paragraph(at: paragraph.location)
         let instant = character != " "
-        // A fence also opens code inside a quote, where Slack keeps the block.
-        let takes = instant ? current == nil || (character == "`" && current?.block == .quote) : Self.takesBlockShortcuts(current?.block)
+        // A fence opens code on a quote's line, which keeps it in the quote, and on a quoted item, which leaves the quote.
+        let fenceInQuote = character == "`" && (current?.block == .quote || (current?.quoted == true && current?.block.isListItem == true))
+        let takes = instant ? current == nil || fenceInQuote : Self.takesBlockShortcuts(current?.block)
         guard takes, typedLength > 0, typedLength <= Self.longestBlockMarker else {
             return false
         }
@@ -142,7 +143,8 @@ extension ComposerTextView {
             return false
         }
         let depth = shortcut.block.isListItem && current?.block.isListItem == true ? (current?.depth ?? 0) : 0
-        let block = current?.becoming(shortcut.block, depth: depth) ?? ComposerParagraph(shortcut.block, depth: depth)
+        let leavesQuote = current?.block.isListItem == true && !shortcut.block.isListItem
+        let block = leavesQuote ? ComposerParagraph(shortcut.block) : current?.becoming(shortcut.block, depth: depth) ?? ComposerParagraph(shortcut.block, depth: depth)
         asUndoGroup {
             replace(NSRange(location: paragraph.location + shortcut.marker.lowerBound, length: shortcut.marker.count), with: ComposerNativeEditor.emptyText())
             setSelectedRange(NSRange(location: paragraph.location, length: 0))

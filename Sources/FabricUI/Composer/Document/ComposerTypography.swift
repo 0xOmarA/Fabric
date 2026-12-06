@@ -96,31 +96,45 @@ package struct ComposerTypography {
         (pointSize * 22 / 15).rounded()
     }
 
-    /// The indent each level of a list inside a quote adds, the message list's `listStep`, so a quoted list stands as
-    /// the sent quote draws it.
-    var quotedListStep: Double {
-        (pointSize * 28 / 15).rounded()
-    }
-
-    /// Where a quoted list's number ends before its item's text, the message list's `numberEnd`.
+    /// Where a quoted list's number ends before its item's text, as Slack's box sets it.
     var quotedNumberEnd: Double {
         pointSize * 12 / 15
     }
 
-    /// Where a quoted list's bullet centres before its item's text, the message list's `bulletCentre`.
+    /// Where a quoted list's bullet centres before its item's text, as Slack's box sets it.
     var quotedBulletCentre: Double {
-        pointSize * 17 / 15
+        pointSize * 16 / 15
     }
 
-    /// The space above a code block inside a quote, as the sent quote leaves it after the line before.
-    var quotedCodeMargin: Double {
-        pointSize * 5 / 15
+    /// Where a code box inside a quote starts from the bar's leading edge, as Slack's box sets it, tighter than the
+    /// quote's text.
+    var quotedCodeBox: Double {
+        quoteBarWidth + (pointSize * 6 / 15).rounded()
     }
 
-    /// How far a quote's text sits from its bar's leading edge (the message list's `quoteStep`: the bar and a 10 pt
-    /// gap at 15 pt).
+    /// Where code inside a quote starts from the bar's leading edge, as Slack's box sets it.
+    var quotedCodeText: Double {
+        quoteStep + (pointSize * 4 / 15).rounded()
+    }
+
+    /// The space Slack's box keeps above a code box, outside it.
+    var codeMarginAbove: Double {
+        (pointSize * 4 / 15).rounded()
+    }
+
+    /// The space Slack's box keeps below a code box, outside it.
+    var codeMarginBelow: Double {
+        (pointSize * 5 / 15).rounded()
+    }
+
+    /// How far a code box reaches above its first line and below its last, its border included, as Slack's box pads it.
+    var codePadding: Double {
+        (pointSize * 9 / 15).rounded()
+    }
+
+    /// How far a quote's text sits from its bar's leading edge, as Slack's box sets it.
     var quoteStep: Double {
-        quoteBarWidth + (pointSize * 10 / 15).rounded()
+        quoteBarWidth + (pointSize * 12 / 15).rounded()
     }
 
     /// The quote bar's width (the message list's `quoteBarWidth`, 4 pt at 15 pt).
@@ -139,9 +153,9 @@ package struct ComposerTypography {
         let quoted = paragraph?.quoted == true
         let quote = quoted ? quoteStep : 0
         return switch paragraph?.block {
-        case .bulletedItem, .numberedItem: quote + (quoted ? quotedListStep : listStep) * Double((paragraph?.depth ?? 0) + 1)
+        case .bulletedItem, .numberedItem: quote + listStep * Double((paragraph?.depth ?? 0) + 1)
         case .quote: quoteStep * Double((paragraph?.depth ?? 0) + 1)
-        case .codeBlock: quote + codeInset
+        case .codeBlock: quoted ? quotedCodeText : codeInset
         case .heading, .divider, .none: 0
         }
     }

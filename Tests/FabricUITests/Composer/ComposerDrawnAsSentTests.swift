@@ -227,8 +227,8 @@ struct ComposerDrawnAsSentTests {
         #expect(keyboard.sent.html == "<code>\(word)</code>")
     }
 
-    /// A code block draws its box behind its lines across the field's whole width, so its own background shows past
-    /// the end of its text, and is sent as preformatted code.
+    /// A code block draws its box behind its lines across the field's whole width, reaching past its first and last
+    /// lines into its padding, so its own background shows past the end of its text, and is sent as preformatted code.
     @Test func codeBlockDrawsItsBoxAcrossTheWidth() throws {
         // Arrange
         let keyboard = ComposerKeyboard()
@@ -247,7 +247,14 @@ struct ComposerDrawnAsSentTests {
         let column = keyboard.view.bounds.insetBy(dx: keyboard.view.textContainerOrigin.x, dy: 0)
         #expect(abs(box.rect.minX - column.minX) <= 1 && abs(box.rect.maxX - column.maxX) <= 1)
         #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: box.rect.maxX - 6, y: box.rect.midY)), like: .codeBlockFill), "\(grid.colour(atPoint: CGPoint(x: box.rect.maxX - 6, y: box.rect.midY))) at \(box.rect)")
-        #expect(box.rect.minY <= 1 && box.rect.maxY >= keyboard.view.laidOutHeight(width: keyboard.view.bounds.width) - 1, "\(box.rect)")
+        var lines = (top: CGFloat.greatestFiniteMagnitude, bottom: CGFloat(0))
+        let layout = try #require(keyboard.view.textLayoutManager)
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout]) { fragment in
+            lines = (min(lines.top, fragment.layoutFragmentFrame.minY), max(lines.bottom, fragment.layoutFragmentFrame.maxY))
+            return true
+        }
+        let origin = keyboard.view.textContainerOrigin.y
+        #expect(box.rect.minY < origin + lines.top && box.rect.maxY > origin + lines.bottom, "\(box.rect)")
         #expect(keyboard.sent.html == "<pre><code>let a = 1\nlet b = 2</code></pre>")
     }
 

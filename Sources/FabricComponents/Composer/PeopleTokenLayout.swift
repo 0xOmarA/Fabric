@@ -5,7 +5,7 @@ nonisolated package enum PeopleTokenLayout {
     /// Chips, including their avatars, take one measured row.
     package static let height: CGFloat = 32
     /// A chip in the window header, with room around its inset portrait.
-    package static let compactHeight: CGFloat = 26
+    package static let compactHeight: CGFloat = 28
     /// A provisional editor width before its room form places it.
     package static let initialWidth: CGFloat = 400
     /// Horizontal spacing between chips.

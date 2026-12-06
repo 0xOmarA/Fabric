@@ -84,7 +84,7 @@ package final class NewMessagePaneController: NSViewController {
     /// take, the hard edge, and the notice when it shows.
     package var headerHeight: CGFloat {
         guard isViewLoaded else {
-            return Self.titleRowHeight + Self.toRowHeight + 1
+            return Self.titleRowHeight + Self.toRowHeight
         }
         view.layoutSubtreeIfNeeded()
         return header.frame.height

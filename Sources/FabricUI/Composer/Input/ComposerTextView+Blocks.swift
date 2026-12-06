@@ -13,36 +13,45 @@ extension ComposerTextView {
 
     /// The text or a block changed: the marks are drawn again and VoiceOver hears of a new block at the caret.
     func blocksChanged() {
-        syncQuotedCodeSpacing()
+        syncCodeSpacing()
         marksValid = false
         needsDisplay = true
         speakCaretBlock()
     }
 
-    /// A code block inside a quote keeps the message list's block margin above it when the quote's text comes first, as
-    /// the sent quote draws it: the block's first line takes that space before its paragraph, every other line none.
-    func syncQuotedCodeSpacing() {
+    /// A code block keeps room for its box's padding and Slack's margins: its first line takes the space above before its
+    /// paragraph, its last line the space below after it, every other line none. At the text's ends, where TextKit drops
+    /// paragraph spacing, the view keeps that room itself (`codeEnds`).
+    func syncCodeSpacing() {
+        let lines = blockMarks().lines
+        let isCode = { (line: ComposerBlockLine?) in line?.paragraph?.block.isSameKind(as: .codeBlock(.unspecified)) == true }
+        let ends: (top: CGFloat, bottom: CGFloat) = (
+            isCode(lines.first) ? typography.codeMarginAbove + typography.codePadding : 0,
+            isCode(lines.last) ? typography.codePadding + typography.codeMarginBelow : 0)
+        if ends != codeEnds {
+            codeEnds = ends
+            invalidateTextContainerOrigin()
+            needsLayout = true
+        }
         guard let storage, storage.length > 0, !hasMarkedText() else {
             return
         }
-        let isQuotedCode = { (paragraph: ComposerParagraph?) in
-            paragraph.map { $0.quoted && $0.block.isSameKind(as: .codeBlock(.unspecified)) } ?? false
-        }
-        let lines = blockLines()
         var changes: [(NSRange, NSParagraphStyle)] = []
         for (index, line) in lines.enumerated() {
             let range = NSRange(location: line.range.location, length: min(line.range.length + 1, storage.length - line.range.location))
             guard range.length > 0 else {
                 continue
             }
-            let previous = index > 0 ? lines[index - 1].paragraph : nil
-            let wanted = isQuotedCode(line.paragraph) && previous?.isInQuote == true && !isQuotedCode(previous) ? typography.quotedCodeMargin : 0
+            let code = isCode(line)
+            let before = code && line.startsBlock && index > 0 ? typography.codeMarginAbove + typography.codePadding : 0
+            let after = code && line.endsBlock && index + 1 < lines.count ? typography.codePadding + typography.codeMarginBelow : 0
             guard let style = storage.rulerAttributes(in: NSRange(location: range.location, length: 1))[.paragraphStyle] as? NSParagraphStyle,
-                style.paragraphSpacingBefore != wanted, let changed = style.mutableCopy() as? NSMutableParagraphStyle
+                style.paragraphSpacingBefore != before || style.paragraphSpacing != after, let changed = style.mutableCopy() as? NSMutableParagraphStyle
             else {
                 continue
             }
-            changed.paragraphSpacingBefore = wanted
+            changed.paragraphSpacingBefore = before
+            changed.paragraphSpacing = after
             changes.append((range, changed))
         }
         guard !changes.isEmpty else {

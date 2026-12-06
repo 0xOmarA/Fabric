@@ -186,6 +186,9 @@ package final class ComposerTextView: ComposerNativeEditorView {
     var marksValid = false
     /// The width the cached marks were laid out at.
     var marksWidth: CGFloat = 0
+    /// The room above a code block that opens the text and below one that ends it, which TextKit's paragraph spacing
+    /// leaves out at the text's ends.
+    var codeEnds: (top: CGFloat, bottom: CGFloat) = (0, 0)
     /// Hears every change of the formats at the caret or selection, a typing state included (⌘B with nothing selected),
     /// so the formatting bar's pressed cells follow them.
     package var formatsChanged: @MainActor () -> Void = {}
@@ -193,6 +196,12 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// and Grammar), which this view follows; a view of its own until the surface binds the app's.
     package var spelling = ComposerSpellingPreference() {
         didSet { followSpelling() }
+    }
+
+    /// The text starts below the room a leading code block keeps.
+    override package var textContainerOrigin: NSPoint {
+        let origin = super.textContainerOrigin
+        return NSPoint(x: origin.x, y: origin.y + codeEnds.top)
     }
 
     /// The typing attributes; every change tells `formatsChanged`.

@@ -220,9 +220,13 @@ enum ComposerMarkPainter {
         var quoteTops: [CGFloat] = []
         for (index, line) in blocks.lines.enumerated() {
             let lineRows = rowsOfLine[index]
-            let top = lineRows.map(\.minY).min() ?? (rows.last?.maxY ?? origin.y)
-            let bottom = lineRows.map(\.maxY).max() ?? (top + typography.lineHeight(of: line.paragraph?.block))
-            let inset = line.paragraph?.quoted == true ? typography.quoteStep : 0
+            // A code box, and any bar beside it, reaches into the padding its first and last lines keep.
+            let code = line.paragraph?.block.isSameKind(as: .codeBlock(.unspecified)) == true
+            let lineTop = lineRows.map(\.minY).min() ?? (rows.last?.maxY ?? origin.y)
+            let top = lineTop - (code && line.startsBlock ? typography.codePadding : 0)
+            let bottom = (lineRows.map(\.maxY).max() ?? (lineTop + typography.lineHeight(of: line.paragraph?.block)))
+                + (code && line.endsBlock ? typography.codePadding : 0)
+            let inset = line.paragraph?.quoted == true ? typography.quotedCodeBox : 0
             let nextTop = rowsOfLine.indices.contains(index + 1) ? rowsOfLine[index + 1].first?.minY : nil
             // A quote's bars run beside its own lines and the list items and code lines inside it.
             let levels = line.paragraph?.quoteLevels ?? 0
@@ -257,7 +261,7 @@ enum ComposerMarkPainter {
         return marks + inlineCode(of: view, blocks: blocks)
     }
 
-    /// Where a list item's marker starts: at its level's leading edge, or, inside a quote, placed as the sent quote places
+    /// Where a list item's marker starts: at its level's leading edge, or, inside a quote, placed as Slack's box places
     /// it, a number ending and a bullet centred a set distance before the item's text.
     private static func markerX(of list: ComposerListPlace, paragraph: ComposerParagraph?, left: CGFloat, typography: ComposerTypography) -> CGFloat {
         guard let paragraph, paragraph.quoted else {

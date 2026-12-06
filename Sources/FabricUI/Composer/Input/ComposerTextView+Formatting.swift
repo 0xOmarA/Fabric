@@ -40,16 +40,18 @@ extension ComposerTextView {
         }
     }
 
-    /// A divider below the caret's line, or in place of an empty plain line, with the caret on a plain line after it, as
-    /// Slack's Divider button adds one. One undo step.
+    /// A divider below the caret's line, or in place of an empty plain or quote line, with the caret on a line after it,
+    /// as Slack's Divider button adds one: plain, or a quote line inside a quote. One undo step.
     @objc package func insertComposerDivider(_ sender: Any?) {
         let caret = selectedRange()
         let line = paragraphRange(at: caret.location)
         let length = (string as NSString).length
         let current = paragraph(at: line.location)
-        let replacing = line.length == 0 && current == nil
+        let replacing = line.length == 0 && (current == nil || current?.block == .quote)
         let end = NSMaxRange(line)
         let divider = ComposerParagraph(.divider)
+        // Inside a quote the divider splits it and the line after stays quoted, as in Slack's box.
+        let after: ComposerParagraph? = current?.block == .quote ? current : current?.outside
         asUserEdit {
             let inserted = NSMutableAttributedString()
             if !replacing {
@@ -59,14 +61,14 @@ extension ComposerTextView {
             replace(NSRange(location: end, length: 0), with: inserted)
             let dividerLine = replacing ? line.location : end + 1
             setBlock(divider, ofParagraphAt: dividerLine)
-            let after = dividerLine + 1
+            let next = dividerLine + 1
             if end >= length {
-                setTrailingParagraph(nil)
+                setTrailingParagraph(after)
             } else {
-                setBlock(nil, ofParagraphAt: after)
+                setBlock(after, ofParagraphAt: next)
             }
-            setSelectedRange(NSRange(location: after, length: 0))
-            typingAttributes = typography.plainAttributes
+            setSelectedRange(NSRange(location: next, length: 0))
+            typingAttributes = typography.attributes(for: .plain, in: after)
         }
     }
 
