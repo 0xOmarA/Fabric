@@ -62,9 +62,16 @@ package struct PrefsSection<Content: View>: View {
     let hasRows: Bool
     /// The rows.
     let content: Content
+    /// Whether the section opens its pane, which titles it in Slack's larger opening heading.
+    @Environment(\.formSectionLeads) private var stackLeads
+    /// Whether the pane says this section opens it.
+    private let opens: Bool
+    /// Whether the title takes the opening heading.
+    private var leads: Bool { opens || stackLeads }
 
     /// A section titled `title`.
-    package init(_ title: String, description: String? = nil, hasRows: Bool = true, @ViewBuilder content: () -> Content) {
+    package init(_ title: String, description: String? = nil, hasRows: Bool = true, leads: Bool = false, @ViewBuilder content: () -> Content) {
+        self.opens = leads
         self.title = title
         self.description = description
         self.hasRows = hasRows
@@ -81,7 +88,8 @@ package struct PrefsSection<Content: View>: View {
             }
         ) {
             // Slack's legend centres its text in the line, as the choice rows do.
-            PrefsText(title, role: .prefsSectionTitle, colour: .fixed(.bodyText)).padding(.vertical, ChoiceRowMetrics.lineInset)
+            PrefsText(title, role: leads ? .prefsLeadTitle : .prefsSectionTitle, colour: .fixed(.bodyText))
+                .padding(.vertical, ChoiceRowMetrics.lineInset)
         } content: {
             content
         }
@@ -153,6 +161,8 @@ package struct PrefsPopUpRow: View {
     @Binding var selection: Int
     /// The help line.
     let help: String?
+    /// Whether the select is Slack's device select.
+    private var device = false
     /// The enclosing control size, used where the row supplies its own label.
     @Environment(\.controlSize) private var controlSize
 
@@ -182,11 +192,20 @@ package struct PrefsPopUpRow: View {
             label: showsLabel ? PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText)) : nil,
             help: help.map { PrefsText($0, role: .prefsHelp, colour: .fixed(.metaText)) }
         ) {
-            PopUpButton(items: items, selection: $selection)
+            PopUpButton(items: items, selection: $selection, device: device)
                 .controlSize(showsLabel ? controlSize : .large)
                 .frame(minWidth: PrefsSelectButton.minimumWidth, maxWidth: PreferencesRows.measure, alignment: .leading)
                 .fixedSize().accessibilityLabel(label)
         }
+    }
+}
+
+extension PrefsPopUpRow {
+    /// The row with Slack's device select, the whole measure wide on the raised fill.
+    func deviceSelect() -> Self {
+        var row = self
+        row.device = true
+        return row
     }
 }
 

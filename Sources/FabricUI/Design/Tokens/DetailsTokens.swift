@@ -159,6 +159,8 @@ nonisolated enum DetailsHeaderTokens {
     static let closeGlyph: CGFloat = 20
     /// Slack's star glyph box inside the favourite button.
     static let starGlyph: CGFloat = 16
+    /// Slack's All new posts bell box inside the notifications pill.
+    static let bellGlyph: CGFloat = 15
     /// The chevron for a pushed page.
     static let backGlyph: CGFloat = 13
     /// The public room's number glyph.

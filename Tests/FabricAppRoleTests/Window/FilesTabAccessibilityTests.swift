@@ -95,14 +95,11 @@ struct FilesTabAccessibilityTests {
             }
             last = selected
         }
-        let lit = tab.litItems
-        let lastID = tab.shownEntries[last].id
         await open.close()
 
         // Assert
         #expect(last > 20, "the selection stopped at \(last)")
         #expect(offScreen.isEmpty, "selected off screen: \(offScreen)")
-        #expect(lit == [lastID])
     }
 
     /// The first element of `window`, as a client walks it, that `matches`.

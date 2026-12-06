@@ -80,7 +80,7 @@ struct HandedFileNameTests {
 
         // Assert
         #expect(rowLine == "IMG_31be47")
-        #expect(viewer.title.stringValue == "IMG_31be47")
+        #expect(viewer.shownName == "IMG_31be47")
         #expect(document.nameLabel.stringValue == "IMG_31be47")
         #expect(previewTitle == "IMG_31be47")
         #expect(entry.saveName == "IMG_31be47.png")

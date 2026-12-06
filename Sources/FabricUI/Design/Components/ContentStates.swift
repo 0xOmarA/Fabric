@@ -97,14 +97,19 @@ package final class TextStateView: ContentStateView {
         /// Its middle 26% of the way down the space, as Slack's empty Pins tab (`states/071`).
         case highOnTheField
     }
+    /// Slack's empty Pins tab: higher still, a larger bold headline and help line in body ink.
+    package static let pinsShare: CGFloat = 0.225
     /// Keeps the buttons' targets alive.
     private var targets: [ClosureButtonTarget] = []
 
     /// A state with a title, an optional body and at most two actions; a surface that gives one sentence passes it as
     /// the body alone.
-    package init(title: String?, body: String?, actions: [StateAction] = [], appearance: DesignAppearance) {
-        titleLabel = title.map { stateLabel($0, role: .emptyTitle, colour: .fixed(.metaText), appearance: appearance, lines: 1) }
-        bodyLabel = body.map { stateLabel(ContentStateView.keepingLastWordsTogether($0), role: .emptyBody, colour: .fixed(.metaText), appearance: appearance, lines: 2) }
+    package init(title: String?, body: String?, actions: [StateAction] = [], appearance: DesignAppearance, pins: Bool = false) {
+        let ink = PaintRole.fixed(pins ? .bodyText : .metaText)
+        titleLabel = title.map { stateLabel($0, role: pins ? .pinsEmptyTitle : .emptyTitle, colour: ink, appearance: appearance, lines: 1) }
+        bodyLabel = body.map {
+            stateLabel(ContentStateView.keepingLastWordsTogether($0), role: pins ? .pinsEmptyBody : .emptyBody, colour: ink, appearance: appearance, lines: 2)
+        }
         var targets: [ClosureButtonTarget] = []
         buttons = actions.prefix(2).map { statePushButton($0, size: .small, appearance: appearance, targets: &targets) }
         self.targets = targets

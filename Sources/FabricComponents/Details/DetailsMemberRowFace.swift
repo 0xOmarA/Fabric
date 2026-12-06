@@ -27,7 +27,7 @@ nonisolated package enum DetailsMemberRowMetrics {
     /// Lift from the name's baseline.
     package static let sealLift: CGFloat = -2
     /// The dot and ring occupy the same footprint.
-    package static let presence: CGFloat = 8
+    package static let presence: CGFloat = 9
     /// The line weight of the away ring.
     static let ring: CGFloat = 1.6
     /// Layout tolerance for the tool tip at a clipped seal.

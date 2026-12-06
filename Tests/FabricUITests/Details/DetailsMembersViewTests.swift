@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricTestScratchTesting
 import Testing
@@ -69,9 +70,9 @@ struct DetailsMembersViewTests {
 
         // Assert
         #expect(top - field.maxY == 16, "\(field)")
-        #expect(field.height == 36)
-        #expect(field.minX == 28)
-        #expect(abs(field.width - (view.bounds.width - 56)) < 0.01, "\(field) in \(view.bounds)")
+        #expect(field.height == MemberLookupFieldMetrics.height)
+        #expect(field.minX == 28 - MemberLookupFieldMetrics.outset)
+        #expect(abs(field.width - (view.bounds.width - 56 + 2 * MemberLookupFieldMetrics.outset)) < 0.01, "\(field) in \(view.bounds)")
         #expect(field.minY - list.maxY == 8.5, "\(list) under \(field)")
         #expect(view.findField.placeholderString == "Find people")
         #expect(asked == ["ali"])
@@ -167,7 +168,7 @@ struct DetailsMembersViewTests {
         #expect(zip(cells, after).allSatisfy { $0 === $1 })
         #expect(hovered == 3)
         #expect(more?.isHidden == false)
-        #expect(changed == "Member 3, Online")
+        #expect(changed == "Member 3, Active")
         #expect(afterJoin == 3)
     }
 
@@ -192,7 +193,7 @@ struct DetailsMembersViewTests {
         #expect(!shown.contains { $0.stringValue.contains("In a meeting") })
         #expect(abs(name.frame.midY - cell.bounds.midY) <= 1, "\(name.frame) in \(cell.bounds)")
         #expect(cell.toolTip == "In a meeting")
-        #expect(Self.spoken(cell) == "Ava, Online, In a meeting")
+        #expect(Self.spoken(cell) == "Ava, Active, In a meeting")
         #expect(!cell.isAccessibilityElement() && cell.accessibilityLabel() == nil)
     }
 

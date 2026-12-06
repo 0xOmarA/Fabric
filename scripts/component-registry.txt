@@ -137,6 +137,7 @@ DecorativeImageView legacy
 DotBadgeLayer legacy
 DotBadgeView legacy
 EditorLineFieldCell legacy
+FilterPill kit:filter-pill
 FocusedTextInput legacy
 FragmentLinkControl legacy
 IconButtonCell part:IconButtonView
@@ -312,7 +313,6 @@ FilePreviewTile legacy
 FilesActionBar legacy
 FilesActionBarContents legacy
 FilesCollectionView legacy
-FilesSegmentedControl legacy
 FilesTabSurface legacy
 MediaViewerClipView legacy
 MediaViewerImageCell legacy
@@ -582,6 +582,7 @@ PrefsBannerRow legacy
 PrefsButtonRow legacy
 PrefsCheckboxRow legacy
 PrefsChoiceLine legacy
+PrefsChoiceTile kit:choice-tile
 PrefsChoiceTitle legacy
 PrefsDraftButtons legacy
 PrefsEmptyQuestionLine legacy
@@ -813,6 +814,7 @@ SyncPane legacy
 ThemeProgress legacy
 ThemeReviewSheet legacy
 ThemeRows legacy
+ThemeSwatch part:ThemeRows
 VerifyMethodRow legacy
 VerifyThisMacSheet legacy
 
@@ -824,6 +826,7 @@ NoticeRow legacy
 
 # Sources/FabricUI/Media/FilesTab
 FilesDocumentItem legacy
+FilesSectionHeader part:FilesTabViewController
 FilesItemBar legacy
 FilesTabViewController legacy
 FilesThumbnailItem legacy

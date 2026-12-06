@@ -4,6 +4,7 @@ package import FabricComponents
 internal import FabricPresentation
 internal import FabricStrings
 internal import FabricAccount
+internal import FabricRuntime
 package import FabricSync
 package import Foundation
 
@@ -130,12 +131,75 @@ package final class SettingsCardView: FormSurfaceView {
         SettingsCardView(entries: rows.map { Self.entry(of: $0, target: target) }, readOnly: readOnly)
     }
 
+    /// The card's one hover: the row with an action under the pointer, lit whole as Slack's.
+    private let hover = HoverTracker<Int>(container: .detailsCard, clock: TimeSourceInstantClock(.system))
+    /// The pointing hand over the hovered row.
+    private let cursor = PointerCursor()
+    /// The rows a click presses whole.
+    private var actionRows: [RoomSettingsRowView] = []
+    /// The clip view's scrolling, followed so a row moving under a still pointer takes the hover.
+    private var scrolling: NotificationObservation?
+    /// The clip view followed.
+    private weak var clip: NSClipView?
+
     /// Fits the section's entries with their own action targets.
     init(entries: [RoomSettingsCardLayout.Entry], readOnly: Bool) {
         super.init(fill: .cardBackground, edge: .hairline, radius: DetailsMetrics.cardRadius)
         let note = readOnly ? FormKit.label(FormsCopy.onlyAdmins, font: DetailsType.meta, ink: .metaText) : nil
         RoomSettingsCardLayout.install(in: self, rows: entries, note: note) { native, state in
-            ContentButtonLook.fill(of: .plain, in: ContentButtonState(state), appearance: DesignAppearance(native))
+            let appearance = DesignAppearance(native)
+            return switch state {
+            case .rest: nil
+            case .hovered: FabricColor.resolved(.detailsRowHover, in: appearance).color
+            case .pressed: ContentButtonLook.fill(of: .plain, in: .pressed, appearance: appearance)
+            }
+        }
+        actionRows = Self.rows(in: self).filter { $0.rowAction != nil }
+        hover.element = { [weak self] point in self?.row(at: point) }
+        hover.elementKind = { $0 == nil ? .none : .row }
+        hover.changed = { [weak self] old, new in self?.showHover(from: old, to: new) }
+        hover.install(on: self)
+    }
+
+    /// Every settings row inside `view`.
+    private static func rows(in view: NSView) -> [RoomSettingsRowView] {
+        view.subviews.flatMap { ($0 as? RoomSettingsRowView).map { [$0] } ?? rows(in: $0) }
+    }
+
+    /// The row with an action a click at `point` (window coordinates) would reach.
+    private func row(at point: CGPoint) -> Int? {
+        guard case .view(let hit) = windowHit(at: point) else { return nil }
+        return actionRows.firstIndex { hit.isDescendant(of: $0) }
+    }
+
+    /// Moves the row look and the hand from `old` to `new`.
+    private func showHover(from old: Int?, to new: Int?) {
+        if let old, actionRows.indices.contains(old) { actionRows[old].showRowHover(false) }
+        if let new, actionRows.indices.contains(new) {
+            actionRows[new].showRowHover(true)
+            cursor.follow(.pointingHand)
+        } else {
+            cursor.leave()
+        }
+    }
+
+    /// The tracker's area follows the card's visible bounds.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        hover.install(on: self)
+    }
+
+    /// The hover follows the clip view the card scrolls in.
+    override package func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let clip = enclosingScrollView?.contentView
+        guard clip !== self.clip || (clip != nil && scrolling == nil) else { return }
+        self.clip = clip
+        scrolling = nil
+        guard let clip else { return }
+        clip.postsBoundsChangedNotifications = true
+        scrolling = NotificationObservation(center: .default, names: [NSView.boundsDidChangeNotification], object: clip, delivery: .duringPost) {
+            [weak self] in self?.hover.recompute(.scroll)
         }
     }
 
@@ -252,6 +316,10 @@ package final class LinkButton: NSButton, PointerHoverable, RoomSettingsRowActio
     package var isPressed: Bool { presentation.isPressed }
     /// Hears each change of the link's state, which its row shows.
     package var onLook: (ButtonFaceState) -> Void = { _ in }
+    /// Whether the pointer is over the link itself.
+    private var pointerOnLink = false
+    /// Whether the pointer is over the link's row.
+    private var rowHovered = false
 
     /// A link reading `title`.
     package init(title: String, size: CGFloat = LinkButtonPresentation.settingsEditSize, weight: FontWeight = .bold, ink: ColourRole = .link) {
@@ -260,6 +328,7 @@ package final class LinkButton: NSButton, PointerHoverable, RoomSettingsRowActio
             showsUnderlineAtRest: false, role: .roomSettings, ink: { FabricColor.color(ink) }
         )
         super.init(frame: .zero)
+        presentation.underlinesOnHover = ink == .link
         presentation.install(on: self, title: title)
         pointerHover.install(on: self)
         pointerHand.install(on: self)
@@ -277,8 +346,17 @@ package final class LinkButton: NSButton, PointerHoverable, RoomSettingsRowActio
 
     /// Follows the pointer hover and updates the enclosing row.
     package func pointerHoverChanged(_ hovered: Bool) {
+        pointerOnLink = hovered
         let previous = faceState
-        presentation.setHovered(hovered, on: self)
+        presentation.setHovered(hovered || rowHovered, on: self)
+        if faceState != previous { onLook(faceState) }
+    }
+
+    /// The row's hover underlines the link; the row shows its own fill.
+    package func showRowHover(_ on: Bool) {
+        rowHovered = on
+        let previous = faceState
+        presentation.setHovered(on || pointerOnLink, on: self)
         if faceState != previous { onLook(faceState) }
     }
 
@@ -361,6 +439,30 @@ package final class RoomSettingsTabController: NSViewController {
     private var administration: [RoomSettingsSection] = []
     /// The mounted section roots in reading order.
     var appendix: [NSView] { administration.map(\.view) }
+
+    /// A card the window puts under the name card (Posting permissions), as Slack places it.
+    private var leading: RoomSettingsSection?
+    /// The card the leading card follows.
+    private weak var leadingAnchor: NSView?
+
+    /// Shows `section` under the name card, or none.
+    package func showLeading(_ section: RoomSettingsSection?) {
+        leading?.view.removeFromSuperview()
+        leading = section
+        mountLeading()
+    }
+
+    /// Puts the leading card after its anchor.
+    private func mountLeading() {
+        guard let card = leading?.view, let anchor = leadingAnchor, let index = column.arrangedSubviews.firstIndex(where: { $0 === anchor }) else {
+            return
+        }
+        guard !column.arrangedSubviews.contains(where: { $0 === card }) else { return }
+        // In subview order after its anchor too, so VoiceOver reads it where it shows.
+        column.addSubview(card, positioned: .above, relativeTo: anchor)
+        column.insertArrangedSubview(card, at: index + 1)
+        card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+    }
 
     /// Mounts fitted sections and preserves the responders of sections that are still present.
     package func showAdministration(_ sections: [RoomSettingsSection]) {
@@ -598,10 +700,10 @@ package final class RoomSettingsTabController: NSViewController {
         }
         let cards: [(String, [SettingsRow], Bool)] = [
             (
-                FormsCopy.nameLabel,
+                L10n.detailsName(),
                 [
                     .label(
-                        label: FormsCopy.nameLabel, value: settings.name, placeholder: false, line: settings.encrypted ? L10n.roomSettingsStateNotEncrypted() : nil,
+                        label: L10n.detailsName(), value: settings.name, placeholder: false, line: settings.encrypted ? L10n.roomSettingsStateNotEncrypted() : nil,
                         glyph: glyph, link: edit(nameLocked, #selector(editName)), monospaced: false)
                 ],
                 nameLocked
@@ -650,12 +752,17 @@ package final class RoomSettingsTabController: NSViewController {
             card.setAccessibilityLabel(title)
             column.addArrangedSubview(card)
             card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+            if index == 0 {
+                leadingAnchor = card
+            }
             if index == 0, let failure {
                 let line = FormWeatherLine(failure)
                 column.addArrangedSubview(line)
                 line.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+                leadingAnchor = line
             }
         }
+        mountLeading()
         replaceAppendix([])
     }
 

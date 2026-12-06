@@ -49,7 +49,7 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
         self.command = command
         self.chose = chose
         let titleLabel = detailsLabel("", font: DetailsType.title)
-        let close = ContentButton(glyph: SlackComposerGlyph.detailsClose.image(side: DetailsHeaderTokens.closeGlyph), label: L10n.detailsClose(), ink: .pageTabText)
+        let close = ContentButton(modalClose: SlackComposerGlyph.detailsClose.image(side: DetailsHeaderTokens.closeGlyph), label: L10n.detailsClose())
         self.titleLabel = titleLabel
         self.close = close
         super.init(title: titleLabel, close: close)
@@ -106,7 +106,7 @@ package final class DetailsSheetHeaderView: ConversationDetailsHeader {
             favourite.setVoiceOverLabel(favourite.toolTip)
             if let level = content.notifications {
                 notifications.symbol = level.symbol
-                notifications.drawnGlyph = level.ringsBell ? DetailsGlyphs.ringingBell() : nil
+                notifications.drawnGlyph = level.ringsBell ? SlackComposerGlyph.allNewPosts.image(side: DetailsHeaderTokens.bellGlyph) : nil
                 notifications.label = level.title
                 notifications.setVoiceOverLabel(level.title)
             }

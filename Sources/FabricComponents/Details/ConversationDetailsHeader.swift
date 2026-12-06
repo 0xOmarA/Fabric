@@ -53,7 +53,7 @@ nonisolated package enum ConversationDetailsHeaderMetrics {
     /// How far a tab reacts above and below its title's centre: down to the strip's foot, where the underline lies, and
     /// as far up, so its title stays centred (B-118).
     package static var tabReach: CGFloat { tabRow - tabCentre }
-    /// The hairline under the header and the radius of the tab underline.
+    /// The hairline under the header.
     package static let hairline: CGFloat = 1
     /// The selected tab mark above the hairline.
     package static let underlineHeight: CGFloat = 2
@@ -145,7 +145,8 @@ open class ConversationDetailsHeader: NSView {
         wantsLayer = true
         layer?.addSublayer(hairline)
         layer?.addSublayer(underline)
-        underline.cornerRadius = Metrics.hairline
+        // Slack's underline ends squarely.
+        underline.cornerRadius = 0
     }
 
     /// The header is assembled from native views in code.

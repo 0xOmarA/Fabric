@@ -72,7 +72,7 @@ package final class RoomSettingsSection {
     let view: NSView
 
     /// Renders one section from its content and the actions allowed by the current state.
-    package init(_ title: String, rows: [Row], readOnly: Bool = false, footer: Feedback? = nil) {
+    package init(_ title: String, rows: [Row], readOnly: Bool = false, footer: Feedback? = nil, headed: Bool = true) {
         var targets: [Command] = []
         let selector = #selector(Command.activate(_:))
         let entries = rows.map { row -> RoomSettingsCardLayout.Entry in
@@ -111,6 +111,6 @@ package final class RoomSettingsSection {
         let card = SettingsCardView(entries: entries, readOnly: readOnly)
         card.setAccessibilityLabel(title)
         let heading = FormKit.label(title, font: FabricFont.font(size: AppKitSettingsCardSection.titleSize, weight: .bold, design: .standard), ink: .bodyText)
-        view = AppKitSettingsCardSection.make(title: heading, card: card, footer: footer?.makeView())
+        view = headed ? AppKitSettingsCardSection.make(title: heading, card: card, footer: footer?.makeView()) : card
     }
 }

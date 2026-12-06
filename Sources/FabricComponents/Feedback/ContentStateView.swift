@@ -101,11 +101,11 @@ open class ContentStateView: NSView {
         }
 
         /// The stack is centered, top-aligned or anchored in the upper part of the card.
-        fileprivate func top(height: CGFloat, contentHeight: CGFloat) -> CGFloat {
+        fileprivate func top(height: CGFloat, contentHeight: CGFloat, anchor: CGFloat) -> CGFloat {
             switch self {
             case .sidebar: inset
             case .sidebarFind: ContentStateView.sidebarFindPadding + ContentStateView.sidebarFindHalfLeading
-            case .upperCard: max((height * ContentStateView.upperAnchor - contentHeight / 2).rounded(), inset)
+            case .upperCard: max((height * anchor - contentHeight / 2).rounded(), inset)
             case .card, .emojiCard, .blockingPage, .emptyPage: ((height - contentHeight) / 2).rounded()
             }
         }
@@ -139,7 +139,7 @@ open class ContentStateView: NSView {
     /// placed instead of Slack's taller one.
     nonisolated package static let sidebarFindHalfLeading: CGFloat = 2
     /// Fraction of height to the midpoint of a Pins card's stack.
-    private nonisolated static let upperAnchor: CGFloat = 0.26
+    nonisolated package static let upperAnchor: CGFloat = 0.26
     /// Between controls in either an action row or a vertical list.
     private static let controlSpacing: CGFloat = 8
 
@@ -153,6 +153,10 @@ open class ContentStateView: NSView {
     private let controls: [NSButton]
     /// The host selects a measured semantic placement before installation.
     package var statePlacement: Placement {
+        didSet { needsLayout = true }
+    }
+    /// Fraction of height to the midpoint of an upper card's stack.
+    package var upperShare = ContentStateView.upperAnchor {
         didSet { needsLayout = true }
     }
 
@@ -274,7 +278,7 @@ open class ContentStateView: NSView {
         }
         let rowHeight = verticalActions || controls.isEmpty ? 0 : placement.actionGap + (controls.map(\.frame.height).max() ?? 0)
         let totalHeight = parts.reduce(rowHeight) { $0 + $1.gap + $1.size.height }
-        var y = placement.top(height: bounds.height, contentHeight: totalHeight)
+        var y = placement.top(height: bounds.height, contentHeight: totalHeight, anchor: upperShare)
         for part in parts {
             y += part.gap
             let height = placement == .card || placement == .upperCard ? part.size.height.rounded(.up) : part.size.height

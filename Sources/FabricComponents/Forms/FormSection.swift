@@ -117,11 +117,17 @@ package struct FormSectionStack<Sections: View>: View {
                 let first = parts.first?.id
                 ForEach(parts) { section in
                     if section.id != first { FormSectionBreak(ink: ink) }
-                    section
+                    section.environment(\.formSectionLeads, section.id == first)
                 }
             }
         }
     }
+}
+
+/// Whether a section is the first of its stack, which a pane may title larger.
+extension EnvironmentValues {
+    /// True for the first section of a `FormSectionStack`.
+    @Entry package var formSectionLeads = false
 }
 
 /// The vertical rhythm of a form body's fields, status, or supporting copy.

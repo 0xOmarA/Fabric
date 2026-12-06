@@ -2,22 +2,28 @@ package import AppKit
 
 /// The card column and placeholder measurements for pinned messages in DESIGN §3.13.7.
 nonisolated package struct PinnedMessagesLayout {
-    /// The column's widest fitting size.
-    package static let columnWidth: CGFloat = 820
+    /// The column's widest fitting size: the whole pane, as Slack's.
+    package static let columnWidth: CGFloat = .greatestFiniteMagnitude
     /// The column's leading and trailing insets.
-    package static let sideInset: CGFloat = 20
+    package static let sideInset: CGFloat = 16
+    /// The heading's inset from the pane's top and leading edges.
+    package static let headingInset: CGFloat = 20
+    /// The heading's line height.
+    package static let headingHeight: CGFloat = 18
     /// The gap between cards.
     package static let gap: CGFloat = 8
-    /// The message's inset inside its card.
-    package static let padding: CGFloat = 12
-    /// The pinned message card's continuous radius.
-    package static let radius: CGFloat = 10
+    /// The avatar's inset from the card's top, leading and trailing edges.
+    package static let padding: CGFloat = 13
+    /// The space under the message's last line inside its card.
+    package static let bottomPadding: CGFloat = 9
+    /// The pinned message card's radius.
+    package static let radius: CGFloat = 8
     /// The unresolved message's reserved height.
     package static let skeletonHeight: CGFloat = 64
     /// The initial size before the conversation card lays out.
     package static let initialSize = CGSize(width: 720, height: 520)
-    /// The gap from the card top to the first entry is twice the row gap.
-    private static let top = 2 * gap
+    /// The first card sits a row gap under the heading.
+    private static let top = headingInset + headingHeight + gap
     /// The leading offset to both text bars, measured from the picture's origin.
     private static let skeletonTextInset: CGFloat = 48
     /// The positions and widths of the two C38 placeholder bars.
@@ -33,13 +39,21 @@ nonisolated package struct PinnedMessagesLayout {
     package let column: CGFloat
     /// The column's position at the viewport's leading edge.
     package let x: CGFloat
+    /// The message row's own margins, which the card's padding replaces.
+    package let rowMargins: NSEdgeInsets
     /// The next card's top edge in the document.
     private var y = Self.top
 
     /// Holds the column at the leading edge in the current writing direction.
-    package init(width: CGFloat, rightToLeft: Bool) {
+    package init(width: CGFloat, rightToLeft: Bool, rowMargins: NSEdgeInsets = NSEdgeInsetsZero) {
         column = Self.columnWidth(in: width)
         x = rightToLeft ? width - Self.sideInset - column : Self.sideInset
+        self.rowMargins = rowMargins
+    }
+
+    /// The message row's width in a card `column` wide.
+    package static func rowWidth(inColumn column: CGFloat, rowMargins: NSEdgeInsets) -> CGFloat {
+        max(column - 2 * padding + rowMargins.left + rowMargins.right, 0)
     }
 
     /// Fits the card column into the tab's available width.
@@ -47,14 +61,17 @@ nonisolated package struct PinnedMessagesLayout {
         max(min(width - 2 * sideInset, columnWidth), 0)
     }
 
-    /// Fits the message inside the card's padding.
+    /// Fits the message's content inside the card's padding.
     package func messageFrame(height: CGFloat) -> CGRect {
-        CGRect(x: Self.padding, y: Self.padding, width: max(column - 2 * Self.padding, 0), height: height)
+        CGRect(
+            x: Self.padding - rowMargins.left, y: Self.padding - rowMargins.top,
+            width: Self.rowWidth(inColumn: column, rowMargins: rowMargins), height: height)
     }
 
     /// Places the next card. A temporarily hidden card does not consume a list slot.
     package mutating func append(messageHeight: CGFloat?, visible: Bool) -> CGRect {
-        let height = messageHeight.map { $0 + 2 * Self.padding } ?? Self.skeletonHeight
+        let content = messageHeight.map { $0 - rowMargins.top - rowMargins.bottom }
+        let height = content.map { $0 + Self.padding + Self.bottomPadding } ?? Self.skeletonHeight
         let frame = CGRect(x: x, y: y, width: column, height: height)
         if visible { y = frame.maxY + Self.gap }
         return frame
@@ -187,7 +204,7 @@ package final class PinnedMessageCard: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = PinnedMessagesLayout.radius
-        layer?.cornerCurve = .continuous
+        layer?.cornerCurve = .circular
         layer?.borderWidth = PinnedMessagesLayout.borderWidth
         setAccessibilityElement(false)
         addSubview(message)

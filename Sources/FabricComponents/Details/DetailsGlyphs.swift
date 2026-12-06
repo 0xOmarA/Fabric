@@ -6,8 +6,6 @@ nonisolated package enum DetailsGlyphMetrics {
     package static let valueLock: CGFloat = 12
     /// The clear space after the value lock's ink, before the first letter's half-point side bearing.
     package static let valueLockClearance: CGFloat = 4.5
-    /// The ringing notifications bell.
-    package static let ringingBellSide: CGFloat = 14
     /// The status clock in the preview card.
     package static let cardClock: CGFloat = 18
     /// The outline Message glyph.
@@ -18,8 +16,6 @@ nonisolated package enum DetailsGlyphMetrics {
     package static let overflowDot: CGFloat = 3.5
     /// Space between overflow dots.
     package static let overflowGap: CGFloat = 2.5
-    /// The outline Add People artwork.
-    package static let addPeople = CGSize(width: 20, height: 18)
 }
 
 /// The few glyphs of the details that SF Symbols has no form of, drawn as template images in Slack's shapes, as the
@@ -87,48 +83,6 @@ package enum DetailsGlyphs {
         return image
     }
 
-    /// Slack's "All new posts" bell, 14 pt square, as `channel-header/039` draws it at 2x: an outline bell 13 pt wide
-    /// and 12.5 pt tall (a round dome over straight sides that flare to the rim, a small clapper under the rim) with one
-    /// short arc outside each shoulder, every line 1.3 pt with round ends.
-    package static func ringingBell() -> NSImage {
-        let image = NSImage(size: CGSize(width: DetailsGlyphMetrics.ringingBellSide, height: DetailsGlyphMetrics.ringingBellSide), flipped: true) { _ in
-            drawRingingBell(offset: CGPoint(x: 0.4, y: 0.75))
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
-
-    /// Strokes the ringing bell's lines, in top-left coordinates shifted by `offset`.
-    private static func drawRingingBell(offset: CGPoint) {
-        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: x + offset.x, y: y + offset.y)
-        }
-        NSColor.black.setStroke()
-        let centre = at(6.6, 4.6)
-        let bell = NSBezierPath()
-        bell.lineWidth = 1.3
-        bell.lineCapStyle = .round
-        bell.lineJoinStyle = .round
-        bell.move(to: at(0.65, 10.4))
-        bell.curve(to: at(2.65, 7.4), controlPoint1: at(1.9, 9.6), controlPoint2: at(2.65, 8.6))
-        bell.line(to: at(2.65, 4.6))
-        bell.appendArc(withCenter: centre, radius: 3.95, startAngle: 180, endAngle: 360, clockwise: false)
-        bell.line(to: at(10.55, 7.4))
-        bell.curve(to: at(12.55, 10.4), controlPoint1: at(10.55, 8.6), controlPoint2: at(11.3, 9.6))
-        bell.close()
-        bell.move(to: at(5.15, 10.4))
-        bell.appendArc(withCenter: at(6.6, 10.4), radius: 1.45, startAngle: 180, endAngle: 0, clockwise: true)
-        bell.stroke()
-        for (start, end) in [(CGFloat(170), CGFloat(215)), (CGFloat(325), CGFloat(370))] {
-            let arc = NSBezierPath()
-            arc.lineWidth = 1.3
-            arc.lineCapStyle = .round
-            arc.appendArc(withCenter: centre, radius: 5.6, startAngle: start, endAngle: end, clockwise: false)
-            arc.stroke()
-        }
-    }
-
     /// Slack's Message glyph, `side` pt square, as its profile pane draws it (`people/027`): a round speech bubble whose
     /// tail is the square bottom trailing corner, stroked at a ninth of the side.
     package static func roundBubble(side: CGFloat = DetailsGlyphMetrics.messageSide) -> NSImage {
@@ -174,42 +128,5 @@ package enum DetailsGlyphs {
         }
         image.isTemplate = true
         return image
-    }
-
-    /// Slack's add-people glyph, 20 x 18 pt: the outline person (a round head over rounded shoulders) with a plain plus,
-    /// no badge circle, at its lower trailing corner, every line 1.6 pt.
-    package static func personPlus() -> NSImage {
-        let image = NSImage(size: DetailsGlyphMetrics.addPeople, flipped: false) { @Sendable _ in
-            drawPersonPlus()
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
-
-    /// Strokes the add-people glyph's lines into the current context.
-    private static func drawPersonPlus() {
-        NSColor.black.setStroke()
-        let width: CGFloat = 1.6
-        let head = NSBezierPath(ovalIn: CGRect(x: 3.6, y: 9.4, width: 7, height: 7))
-        head.lineWidth = width
-        head.stroke()
-        let shoulders = NSBezierPath()
-        shoulders.lineWidth = width
-        shoulders.lineCapStyle = .round
-        shoulders.move(to: CGPoint(x: 0.8, y: 1.2))
-        shoulders.curve(to: CGPoint(x: 7.1, y: 7.6), controlPoint1: CGPoint(x: 0.8, y: 5.2), controlPoint2: CGPoint(x: 3.4, y: 7.6))
-        shoulders.curve(to: CGPoint(x: 11.6, y: 6.2), controlPoint1: CGPoint(x: 8.9, y: 7.6), controlPoint2: CGPoint(x: 10.4, y: 7.1))
-        shoulders.move(to: CGPoint(x: 0.8, y: 1.2))
-        shoulders.line(to: CGPoint(x: 10.6, y: 1.2))
-        shoulders.stroke()
-        let plus = NSBezierPath()
-        plus.lineWidth = width
-        plus.lineCapStyle = .round
-        plus.move(to: CGPoint(x: 15.8, y: 1.4))
-        plus.line(to: CGPoint(x: 15.8, y: 8.6))
-        plus.move(to: CGPoint(x: 12.2, y: 5))
-        plus.line(to: CGPoint(x: 19.4, y: 5))
-        plus.stroke()
     }
 }

@@ -1082,6 +1082,9 @@
 /* The media viewer's second header line: who sent the picture and when, as the message row shows them. */
 /* @args sender:user, time:text */
 "mediaViewerSenderAndTime" = "%1$@ · %2$@";
+/* The media viewer's second header line under the sender's name, as Slack's: when the file was sent, then its name. */
+/* @args time:text, file:text */
+"mediaViewerTimeAndFile" = "%1$@ – %2$@";
 
 /* What VoiceOver says of the shown picture's place among the conversation's pictures. */
 /* @args position:int, count:int */
@@ -2049,6 +2052,9 @@
 /* Title of Room Settings' card of who may do what. */
 "roomAdminPermissionsTitle" = "Permissions";
 
+/* Title of Room Settings' card of who may post and notify everyone. */
+"roomAdminPostingTitle" = "Posting permissions";
+
 /* Title of Room Settings' card listing the servers blocked from the conversation. */
 "roomAdminBlockedServersTitle" = "Blocked Servers";
 
@@ -2544,6 +2550,27 @@
 /* The Files tab's segment of documents and audio. */
 "filesTabDocuments" = "Documents";
 
+/* The Files tab's pill that shows every kind of file, Slack's All. */
+"filesTabAllPill" = "All";
+
+/* The Files tab's pill that shows documents and audio, Slack's Files. */
+"filesTabFilesPill" = "Files";
+
+/* The Files tab's pill that shows photos and videos, Slack's Media. */
+"filesTabMediaPill" = "Media";
+
+/* The heading over the photos and videos in the Files tab's All view. */
+"filesTabMediaSection" = "Photos and videos";
+
+/* The link beside a Files tab section heading that shows that section alone. */
+"filesTabSeeAll" = "See all";
+
+/* The Files tab's search field placeholder. */
+"filesTabSearch" = "Search";
+
+/* The VoiceOver name of the Files tab's search field. */
+"filesTabSearchLabel" = "Search files";
+
 /* Tooltip and VoiceOver label of the Files tab's filter button, whose menu picks Photos, Videos or All. */
 "filesTabFilter" = "Filter";
 
@@ -2554,7 +2581,7 @@
 "filesTabFilterVideos" = "Videos";
 
 /* The Files tab's filter menu item that shows photos and videos. */
-"filesTabFilterAll" = "All";
+"filesTabFilterAll" = "Photos & videos";
 
 /* The Files tab's count while it shows photos only. */
 /* @args count:int */
@@ -2596,8 +2623,17 @@
 /* Body of the Files tab's empty Documents segment. */
 "filesTabNoDocumentsBody" = "Documents shared here appear here.";
 
+/* Title of the Files tab's empty All view. */
+"filesTabNoFiles" = "No Files";
+
+/* Body of the Files tab's empty All view. */
+"filesTabNoFilesBody" = "Files, photos and videos shared here appear here.";
+
 /* VoiceOver name of the Pins tab's list of pinned messages. */
 "pinsTabList" = "Pinned Messages";
+
+/* Heading over the Pins tab's pinned messages. */
+"pinsTabHeading" = "Pinned messages";
 
 /* Title of the Pins tab with no pinned message. */
 "pinsTabEmpty" = "No Pinned Messages";
@@ -6426,7 +6462,7 @@
 "detailsHideAlertsNothingSubtitle" = "Nothing from this conversation notifies";
 
 /* The label of the About tab's Name row. */
-"detailsName" = "Name";
+"detailsName" = "Room name";
 
 /* The label of the About tab's Topic row. */
 "detailsTopic" = "Topic";
@@ -6619,7 +6655,7 @@
 "detailsMoreActions" = "More";
 
 /* The profile's presence line for someone online. */
-"detailsOnline" = "Online";
+"detailsOnline" = "Active";
 
 /* The profile's presence line for someone away. */
 "detailsAway" = "Away";

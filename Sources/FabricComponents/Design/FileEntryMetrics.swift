@@ -34,16 +34,22 @@ nonisolated package enum FileEntryMetrics {
     static let documentGap: CGFloat = 12
     /// The tab's default body before its host places it.
     static let defaultTabSize = CGSize(width: 720, height: 520)
-    /// The Files card's header height.
-    static let tabHeader: CGFloat = 44
+    /// The Files card's header height: the search field, the pills and the space under them.
+    static let tabHeader: CGFloat = 122
+    /// The search field's top.
+    static let searchTop: CGFloat = 20
+    /// The search field's height.
+    static let searchHeight: CGFloat = 36
+    /// The pills' and the select's top.
+    static let pillTop: CGFloat = 78
     /// Both side gutters for tiles, documents and the footer.
-    package static let tabInset: CGFloat = 20
+    package static let tabInset: CGFloat = 16
     /// The supported tile sides.
-    static let tileSides: ClosedRange<CGFloat> = 120...160
+    static let tileSides: ClosedRange<CGFloat> = 120...167
+    /// A tile's height over its width, Slack's landscape tile.
+    static let tileAspect: CGFloat = 140.0 / 167
     /// The footer when a status or an action is present.
     static let tabFooter: CGFloat = 32
-    /// The square filter hit area.
-    static let filterSide: CGFloat = 24
     /// The line measure for the count and footer text.
     static let lineHeight: CGFloat = 16
     /// Files tab count and footer type.

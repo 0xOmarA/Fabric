@@ -63,20 +63,20 @@ nonisolated package enum DefaultAvatarRenderer {
     /// The default avatar of `pair` at `side`, as an image. AppKit may run the image's drawing on any thread (Core
     /// Animation draws layer contents on its commit thread), so the drawing closure is not tied to the main actor.
     @MainActor
-    package static func image(_ pair: DefaultAvatarPalette.Pair, side: CGFloat) -> NSImage {
+    package static func image(_ pair: DefaultAvatarPalette.Pair, side: CGFloat, radius: CGFloat? = nil) -> NSImage {
         NSImage(size: CGSize(width: side, height: side), flipped: false) { @Sendable rect in
             guard let context = NSGraphicsContext.current?.cgContext else {
                 return false
             }
-            draw(pair, in: rect, context: context)
+            draw(pair, in: rect, context: context, radius: radius)
             return true
         }
     }
 
-    /// Draws the default avatar of `pair` into `rect` of `context` (y up), clipped to C28's radius for its side.
-    package static func draw(_ pair: DefaultAvatarPalette.Pair, in rect: CGRect, context: CGContext) {
+    /// Draws the default avatar of `pair` into `rect` of `context` (y up), clipped to `radius`, else C28's for its side.
+    package static func draw(_ pair: DefaultAvatarPalette.Pair, in rect: CGRect, context: CGContext, radius: CGFloat? = nil) {
         context.saveGState()
-        let radius = PersonPictureTokens.radius(side: rect.width)
+        let radius = radius ?? PersonPictureTokens.radius(side: rect.width)
         let clip = CGMutablePath()
         clip.addRoundedRect(in: rect, cornerWidth: radius, cornerHeight: radius)
         context.addPath(clip)

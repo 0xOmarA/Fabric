@@ -67,12 +67,13 @@ struct MediaViewerGalleryTests {
         case .saveableFailure: viewer.display(.failed(reason: Self.explanation, canRetry: false), saveWithoutPreview: true)
         }
         let bareViewer = Self.makeViewer()
+        bareViewer.show(content, preview: example == .waiting ? nil : preview, position: 2, count: 3, hasPrevious: true, hasNext: true)
         let frames = try [CGSize(width: 760, height: 480), CGSize(width: 1024, height: 576)].map { size in
             let bitmap = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in viewer })
             if size.width == 760 {
                 try Self.write(bitmap, named: "media-viewer-\(example)", appearance: appearance)
             }
-            let sample = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2 - 460, y: bitmap.pixelsHigh / 2))
+            let sample = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2 - 200, y: bitmap.pixelsHigh / 2))
             let backdrop = try #require(bitmap.colorAt(x: 96, y: bitmap.pixelsHigh / 4))
             let baseline = try #require(ComponentGallery.bitmap(size: size, appearance: appearance) { _ in bareViewer })
             let backdropAtRest = try #require(baseline.colorAt(x: 96, y: baseline.pixelsHigh / 4))
@@ -88,13 +89,13 @@ struct MediaViewerGalleryTests {
         #expect(viewer.failureReason.isHidden == !failure)
         #expect(viewer.retry.isHidden == (example != .retryable))
         #expect(viewer.copyButton.isHidden == video)
-        #expect(viewer.zoomControls.isHidden == (example == .waiting || video))
+        #expect(viewer.zoomGroup.isHidden == (example == .waiting || video))
         #expect(viewer.saveButton.isEnabled == (example == .image || example == .video || example == .saveableFailure))
-        #expect(viewer.closeButton.frame.size == CGSize(width: 28, height: 28))
+        #expect(viewer.closeButton.frame.size == CGSize(width: 36, height: 36))
         #expect(viewer.previousButton.frame.size == CGSize(width: 36, height: 36))
         #expect(viewer.progressBar.frame.height == 3)
         for frame in frames {
-            #expect(frame.area.width == frame.size.width - 144)
+            #expect(frame.area.width == frame.size.width - 2 * MediaViewerMetrics.panelInset - 144)
             let backdrop = try #require(frame.backdrop.usingColorSpace(.sRGB))
             let backdropAtRest = try #require(frame.backdropAtRest.usingColorSpace(.sRGB))
             #expect(abs(backdrop.redComponent - backdropAtRest.redComponent) < 0.01,
@@ -123,9 +124,9 @@ struct MediaViewerGalleryTests {
         }
     }
 
-    /// The underlying conversation is covered even at the first frame of the viewer's reveal.
+    /// The underlying conversation is dimmed, as under Slack's viewer, even at the first frame of the viewer's reveal.
     @Test(arguments: ComponentGalleryAppearance.allCases)
-    func theEntranceMatteCoversThePreviousSurface(_ appearance: ComponentGalleryAppearance) throws {
+    func theEntranceScrimDimsThePreviousSurface(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange
         let size = CGSize(width: 220, height: 160)
         let host = NSView(frame: CGRect(origin: .zero, size: size))
@@ -147,7 +148,7 @@ struct MediaViewerGalleryTests {
         let after = try #require(last.colorAt(x: 40, y: 40)?.usingColorSpace(.sRGB))
 
         // Assert
-        #expect(before.redComponent < 0.3)
+        #expect(before.redComponent < 0.7 && before.redComponent > 0.3)
         #expect(after.redComponent > 0.8 && after.greenComponent < 0.3)
         #expect(host.subviews.count == 1 && host.subviews.first === conversation)
     }

@@ -30,6 +30,8 @@ struct FilesTabRenders {
             let window = try #require(scene.composition.window)
             try await scene.settle("the Design Review header") { window.shownFacts?.room == room }
             window.header.select(.files)
+            try await scene.settle("the Files tab") { window.filesTab != nil }
+            window.filesTab?.choose(FilesTabSegment.photosAndVideos)
             try await scene.settle("the eleven photos drawn") {
                 guard let tab = window.filesTab, tab.shownEntries.count == 11 else {
                     return false

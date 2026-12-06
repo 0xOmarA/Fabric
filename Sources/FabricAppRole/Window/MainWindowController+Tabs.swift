@@ -256,7 +256,7 @@ extension MainWindowController {
                 self.writeMedia(entry, account: account, to: destination, finished: finished)
             })
         let files = FilesTabViewController(
-            model: GalleryModel(context: context, room: room, filter: .photosAndVideos), files: surface.media.repository, limit: downloadLimit,
+            model: GalleryModel(context: context, room: room, filter: .all), files: surface.media.repository, limit: downloadLimit,
             formatter: formatter, clock: parts.clock, actions: actions, originals: session.mediaOpener.originalActivity)
         pane.showTabContent(files)
         if let window = window as? ShellWindow {

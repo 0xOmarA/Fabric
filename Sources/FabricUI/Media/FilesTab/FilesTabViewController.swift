@@ -20,11 +20,11 @@ package import FabricRuntime
 /// thumbnail only while it is on screen (the subscription is given back when the tile is reused or leaves).
 ///
 /// ```swift
-/// let tab = FilesTabViewController(model: GalleryModel(context: context, room: room, filter: .photosAndVideos),
+/// let tab = FilesTabViewController(model: GalleryModel(context: context, room: room, filter: .all),
 ///     files: repository, limit: limit, formatter: formatter, clock: clock, actions: actions)
 /// pane.showTabContent(tab)
 /// ```
-package final class FilesTabViewController: NSViewController, NSCollectionViewDelegate, TabContentWait {
+package final class FilesTabViewController: NSViewController, NSCollectionViewDelegateFlowLayout, TabContentWait {
     /// What the tab shows.
     package let model: GalleryModel
     /// Thumbnails.
@@ -48,17 +48,27 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// The tasks the tab owns (the loading wait).
     private let tasks = ModelTasks()
     /// The shown segment.
-    package private(set) var segment = FilesTabSegment.photosAndVideos
-    /// How far the tab is in choosing its first segment before the person picks one (C-404).
-    private var opening = FilesTabOpening.photosAndVideos
+    package private(set) var segment = FilesTabSegment.all
     /// The filter of Photos & Videos.
     package private(set) var visualFilter = FilesTabVisualFilter.all
-    /// The switch.
-    package let segments = FilesSegmentedControl()
-    /// The filter button of Photos & Videos.
-    package let filterButton = KeyStopButton()
-    /// The count.
-    package let countLabel = FilesTabControls.label()
+    /// The search field, which narrows the shown files by name.
+    package let searchField = FilesTabViewController.makeSearchField()
+    /// The words typed into the search field.
+    private var query = ""
+    /// The pills, one per segment in their order.
+    package let pills: [FilterPill] = FilesTabSegment.allCases.map { segment in
+        FilterPill(title: segment.label, font: FabricFont.font(size: 13, weight: .bold, design: .standard)) { native, chosen in
+            let appearance = DesignAppearance(native)
+            return FilterPillColours(
+                fill: FabricColor.resolved(chosen ? .filterPillOnFill : .filterPillFill, in: appearance).color,
+                edge: FabricColor.resolved(chosen ? .filterPillOnFill : .filterPillEdge, in: appearance).color,
+                ink: FabricColor.resolved(chosen ? .filterPillOnInk : .filterPillInk, in: appearance).color)
+        }
+    }
+    /// The pills' pointing hands, kept with them.
+    private let pillHands = FilesTabSegment.allCases.map { _ in PointerHand() }
+    /// The filter select of Photos & Videos, where Slack puts its sort.
+    package private(set) lazy var filterButton = makeFilterSelect()
     /// The grid or the rows.
     package let grid = FilesCollectionView()
     /// The scroll view around the grid.
@@ -84,6 +94,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     private var entries: [EventId: GalleryEntry] = [:]
     /// The entries in their shown order.
     package private(set) var shownEntries: [GalleryEntry] = []
+    /// The shown entries by section: the All view's photos and videos, then its files; one section otherwise.
+    private var sections: [[GalleryEntry]] = [[]]
     /// The stand-ins VoiceOver reaches for the entries the grid has not loaded, by event (`FilesItemElement`).
     private var standIns: [EventId: FilesItemElement] = [:]
 
@@ -118,33 +130,19 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Builds the top row, the grid and the footer.
     override package func loadView() {
-        let root = FilesTabSurface(segments: segments, filter: filterButton, count: countLabel, body: gridArea,
+        let root = FilesTabSurface(search: searchField, pills: pills, select: filterButton, body: gridArea,
                                    status: statusLabel, action: olderButton) { appearance in
             FabricColor.resolved(.tabField, in: DesignAppearance(appearance)).color
         }
         root.contentResized = { [weak self] width in self?.sizeItems(width: width) }
-        segments.keyboardNavigation = { [weak segments] in segments.map(ShellWindow.keyboardNavigation(for:)) ?? false }
-        segments.segmentCount = FilesTabSegment.allCases.count
-        for (index, segment) in FilesTabSegment.allCases.enumerated() {
-            segments.setLabel(segment.label, forSegment: index)
+        for ((pill, segment), hand) in zip(zip(pills, FilesTabSegment.allCases), pillHands) {
+            pill.isChosen = segment == self.segment
+            pill.target = self
+            pill.action = #selector(pillPressed(_:))
+            KeyStopButton.installShellInput(on: pill, pointerHand: hand)
         }
-        segments.trackingMode = .selectOne
-        segments.controlSize = .small
-        segments.selectedSegment = 0
-        segments.target = self
-        segments.action = #selector(segmentChanged)
-        // The choices read as radio buttons of the group VoiceOver names "File Types", each with its label and selection.
-        segments.setVoiceOverLabel(MediaStrings.fileKinds)
-        filterButton.isBordered = false
-        filterButton.bezelStyle = .regularSquare
-        filterButton.imagePosition = .imageOnly
-        filterButton.target = self
-        filterButton.action = #selector(showFilterMenu)
-        filterButton.toolTip = MediaStrings.filter
-        filterButton.setVoiceOverLabel(MediaStrings.filter)
-        countLabel.font = FabricFont.font(size: FileEntryMetrics.tabMetaType, weight: .regular, design: .standard)
-        countLabel.textColor = FabricColor.color(.metaText)
-        countLabel.alignment = .right
+        searchField.target = self
+        searchField.action = #selector(searchChanged)
         statusLabel.font = FabricFont.font(size: FileEntryMetrics.tabMetaType, weight: .regular, design: .standard)
         statusLabel.textColor = FabricColor.color(.metaText)
         olderButton.bezelStyle = .push
@@ -158,6 +156,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         grid.backgroundColors = [.clear]
         grid.register(FilesTileItem.self, forItemWithIdentifier: FilesTileItem.identifier)
         grid.register(FilesDocumentItem.self, forItemWithIdentifier: FilesDocumentItem.identifier)
+        grid.register(FilesSectionHeader.self, forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader, withIdentifier: FilesSectionHeader.identifier)
         // Files are dragged out to other apps as copies (DESIGN.md 3.26.3); nothing is dropped inside the grid.
         grid.setDraggingSourceOperationMask(.copy, forLocal: false)
         grid.setDraggingSourceOperationMask([], forLocal: true)
@@ -180,6 +179,12 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         grid.setAccessibilityElement(false)
         dataSource = NSCollectionViewDiffableDataSource(collectionView: grid) { [weak self] collection, indexPath, id in
             self?.item(in: collection, at: indexPath, for: id) ?? NSCollectionViewItem()
+        }
+        dataSource?.supplementaryViewProvider = { [weak self] collection, kind, indexPath in
+            let header = collection.makeSupplementaryView(ofKind: kind, withIdentifier: FilesSectionHeader.identifier, for: indexPath) as? FilesSectionHeader
+            header?.title.stringValue = MediaStrings.mediaSection
+            header?.onSeeAll = { [weak self] in self?.choose(.photosAndVideos) }
+            return header
         }
         scroll.documentView = grid
         scroll.hasVerticalScroller = true
@@ -212,9 +217,12 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     private func sizeItems(width: CGFloat) {
         guard let layout = grid.collectionViewLayout as? NSCollectionViewFlowLayout else { return }
         let prior = lastGrid
-        let visual = segment == .photosAndVideos ? FileGridGeometry(width: width) : nil
+        let visual = segment == .documents ? nil : FileGridGeometry(width: width)
         lastGrid = visual
-        let size = visual.map { CGSize(width: $0.side, height: $0.side) }
+        if segment == .all, visual?.columns != prior?.columns {
+            tasks.onNextTurn { [weak self] in self?.redraw() }
+        }
+        let size = visual.map { CGSize(width: $0.side, height: $0.height) }
             ?? CGSize(width: max(width - 2 * Self.sideInset, 1), height: Self.rowHeight)
         guard layout.itemSize != size || prior != visual else { return }
         let clip = scroll.contentView
@@ -237,13 +245,12 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         guard let entry = entries[id] else {
             return NSCollectionViewItem()
         }
-        switch segment {
-        case .photosAndVideos:
+        if Self.isVisual(entry) {
             let item = collection.makeItem(withIdentifier: FilesTileItem.identifier, for: indexPath)
             (item as? FilesTileItem)?.configure(entry, files: files, limit: limit.bytes) { [weak self] in self?.open(entry) }
             prepare(item, for: entry)
             return item
-        case .documents:
+        } else {
             let item = collection.makeItem(withIdentifier: FilesDocumentItem.identifier, for: indexPath)
             let day = TimeFormatter.date(of: entry.timestamp).formatted(
                 Date.FormatStyle(locale: formatter.locale, calendar: formatter.calendar, timeZone: formatter.calendar.timeZone).month(.abbreviated).day())
@@ -256,26 +263,24 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// Draws the model's content: the items, the count, the footer and the state.
     private func redraw() {
         let content = model.content
-        let selected = grid.selectionIndexPaths.first.map(\.item).flatMap { shownEntries.indices.contains($0) ? shownEntries[$0].id : nil }
-        shownEntries = content.entries
+        let selected = grid.selectionIndexPaths.first.flatMap(entry(at:))?.id
+        let listed = Self.matching(content.entries, query: query)
+        sections = segment == .all ? Self.allSections(listed, columns: FileGridGeometry(width: scroll.frame.width).columns) : [listed]
+        shownEntries = sections.flatMap { $0 }
         entries = Dictionary(content.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         standIns = standIns.filter { id, element in entries[id] == element.entry }
         var snapshot = NSDiffableDataSourceSnapshot<Int, EventId>()
-        snapshot.appendSections([0])
-        snapshot.appendItems(content.entries.map(\.id))
+        snapshot.appendSections(Array(sections.indices))
+        for (index, section) in sections.enumerated() {
+            snapshot.appendItems(section.map(\.id), toSection: index)
+        }
         dataSource?.apply(snapshot, animatingDifferences: false)
+        grid.collectionViewLayout?.invalidateLayout()
         // The selected file stays selected through a redraw, where it is still listed (the keyboard's place, rule 4).
-        if let selected, let index = content.entries.firstIndex(where: { $0.id == selected }) {
-            let path = IndexPath(item: index, section: 0)
-            if grid.selectionIndexPaths != [path] {
-                grid.selectionIndexPaths = [path]
-            }
+        if let selected, let path = path(of: selected), grid.selectionIndexPaths != [path] {
+            grid.selectionIndexPaths = [path]
         }
-        countLabel.stringValue = count(content)
         let footer = FilesTabFooter(content: content, backward: model.backward)
-        if openingMoved(after: FilesTabState(content: content, footer: footer, loadingShown: loadingShown)) {
-            return
-        }
         statusLabel.stringValue = footer.text
         olderButton.isHidden = !footer.offersOlder
         showState(FilesTabState(content: content, footer: footer, loadingShown: loadingShown))
@@ -312,11 +317,10 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// any item.
     private func hoverTarget(at point: CGPoint) -> FilesHoverTarget? {
         guard case .view(let hit) = grid.windowHit(at: point), hit.isDescendant(of: scroll), !scroll.isHidden,
-            let path = grid.indexPathForItem(at: grid.convert(point, from: nil)), shownEntries.indices.contains(path.item)
+            let path = grid.indexPathForItem(at: grid.convert(point, from: nil)), let id = entry(at: path)?.id
         else {
             return nil
         }
-        let id = shownEntries[path.item].id
         if let action = (grid.item(at: path) as? FilesThumbnailItem)?.barAction(at: point) {
             return .action(id, action)
         }
@@ -347,12 +351,10 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         if let current = hover.current {
             return current
         }
-        guard responder === grid || grid.focused,
-            let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index)
-        else {
+        guard responder === grid || grid.focused, let selected = grid.selectionIndexPaths.first.flatMap(entry(at:)) else {
             return nil
         }
-        return .item(shownEntries[index].id)
+        return .item(selected.id)
     }
 
     /// Shows the bar on the loaded item `barTarget()` names and on no other, the button the hover is on lit.
@@ -428,7 +430,11 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         let loaded = Dictionary(
             grid.visibleItems().compactMap { $0 as? FilesThumbnailItem }.compactMap { item in item.entry.map { ($0.id, item.view) } },
             uniquingKeysWith: { first, _ in first })
-        return shownEntries.map { entry -> Any in
+        let header = headed(0)
+            ? grid.supplementaryView(forElementKind: NSCollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: 0)) as? FilesSectionHeader
+            : nil
+        let heading: [Any] = header.map { [$0.title, $0.seeAll] } ?? []
+        return heading + shownEntries.map { entry -> Any in
             if let view = loaded[entry.id] {
                 return view
             }
@@ -444,8 +450,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// Where the grid lays out the item of `entry`, in screen coordinates, whether or not it is on screen; zero when the
     /// entry is no longer shown.
     func screenFrame(of entry: GalleryEntry) -> NSRect {
-        guard let index = shownEntries.firstIndex(where: { $0.id == entry.id }), let window = FormKit.window(of: grid),
-            let frame = grid.collectionViewLayout?.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
+        guard let path = path(of: entry.id), let window = FormKit.window(of: grid),
+            let frame = grid.collectionViewLayout?.layoutAttributesForItem(at: path)?.frame
         else {
             return .zero
         }
@@ -456,10 +462,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// the entry is still shown.
     @discardableResult
     func reveal(_ entry: GalleryEntry) -> Bool {
-        guard let index = shownEntries.firstIndex(where: { $0.id == entry.id }) else {
+        guard let path = path(of: entry.id) else {
             return false
         }
-        let path = IndexPath(item: index, section: 0)
         grid.scrollToItems(at: [path], scrollPosition: .nearestHorizontalEdge)
         grid.selectionIndexPaths = [path]
         showBars()
@@ -617,27 +622,6 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         perform(pick.action, on: pick.entry)
     }
 
-    /// The count line, empty until the first read ends.
-    private func count(_ content: GalleryContent) -> String {
-        guard case .loaded = content else {
-            if case .failedKeeping = content {
-                return countText(content.entries.count)
-            }
-            return ""
-        }
-        return countText(content.entries.count)
-    }
-
-    /// The count of `count` items in the shown segment and filter.
-    private func countText(_ count: Int) -> String {
-        switch (segment, visualFilter) {
-        case (.documents, _): MediaStrings.documentCount(count)
-        case (.photosAndVideos, .photos): MediaStrings.photoCount(count)
-        case (.photosAndVideos, .videos): MediaStrings.videoCount(count)
-        case (.photosAndVideos, .all): MediaStrings.itemCount(count)
-        }
-    }
-
     /// Shows `state` in place of the grid.
     private func showState(_ state: FilesTabState) {
         stateView?.removeFromSuperview()
@@ -656,6 +640,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         case .empty:
             let empty =
                 switch (segment, visualFilter) {
+                case (.all, _): TextStateView(title: MediaStrings.noFiles, body: MediaStrings.noFilesBody, appearance: appearance)
                 case (.photosAndVideos, .videos):
                     TextStateView(title: MediaStrings.noVideos, body: MediaStrings.noVideosBody, appearance: appearance)
                 case (.photosAndVideos, .photos):
@@ -692,7 +677,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// The skeleton's shapes for the segment: two rows of tiles, or four document rows.
     private func skeletonShapes() -> [SkeletonPlaceholderShape] {
         switch segment {
-        case .photosAndVideos:
+        case .photosAndVideos, .all:
             return FileLoadingLayout.previews(width: view.bounds.width).map { SkeletonPlaceholderShape(frame: $0, radius: FabricMetric.avatarRadius(side: $0.width)) }
         case .documents:
             return FileLoadingLayout.documents(barHeight: MetricToken.skeleton.numbers[0]).enumerated().map { index, frame in
@@ -718,61 +703,40 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         redraw()
     }
 
-    /// Switches between Photos & Videos and Documents.
-    @objc private func segmentChanged() {
-        let all = FilesTabSegment.allCases
-        guard all.indices.contains(segments.selectedSegment) else {
+    /// Shows the pressed pill's segment.
+    @objc private func pillPressed(_ sender: FilterPill) {
+        guard let index = pills.firstIndex(where: { $0 === sender }) else {
             return
         }
-        choose(all[segments.selectedSegment])
+        choose(FilesTabSegment.allCases[index])
     }
 
-    /// Shows `segment` (tests and the switch); the person's choice ends the tab's own first choice.
+    /// Narrows the shown files to the typed words.
+    @objc private func searchChanged() {
+        query = searchField.stringValue
+        redraw()
+    }
+
+    /// Shows `segment` (tests, the pills and See all) and asks the model for its files.
     package func choose(_ segment: FilesTabSegment) {
-        opening = .settled
-        show(segment)
-    }
-
-    /// Shows `segment` in the switch and asks the model for its files.
-    private func show(_ segment: FilesTabSegment) {
         guard segment != self.segment else {
             return
         }
         self.segment = segment
-        segments.selectedSegment = FilesTabSegment.allCases.firstIndex(of: segment) ?? 0
+        for (pill, shown) in zip(pills, FilesTabSegment.allCases) {
+            pill.isChosen = shown == segment
+        }
         refreshFilterButton()
         applyFilter()
     }
 
-    /// Until the person picks, an empty Photos & Videos looks at Documents once and opens it when it holds files, so
-    /// the tab never first answers that the room has nothing (C-404). The look is not drawn: the empty Photos & Videos
-    /// state shows only after Documents also turned out empty. True when this redraw is part of that look.
-    private func openingMoved(after state: FilesTabState) -> Bool {
-        switch (opening, state) {
-        case (.photosAndVideos, .empty) where visualFilter == .all:
-            opening = .lookingAtDocuments(after: model.answers)
-            show(.documents)
-            return true
-        case (.lookingAtDocuments(let asked), _) where model.answers == asked:
-            return true
-        case (.lookingAtDocuments, .empty), (.lookingAtDocuments, .failed):
-            opening = .settled
-            show(.photosAndVideos)
-            return true
-        case (.lookingAtDocuments, .waiting), (.lookingAtDocuments, .loading):
-            return true
-        case (.photosAndVideos, .grid), (.photosAndVideos, .failed), (.photosAndVideos, .empty), (.lookingAtDocuments, .grid):
-            opening = .settled
-            return false
-        case (.photosAndVideos, .waiting), (.photosAndVideos, .loading), (.settled, _):
-            return false
-        }
-    }
-
-    /// Shows `filter` in Photos & Videos (tests and the menu).
+    /// Shows `filter` in Photos & Videos (tests, the menu and its shortcuts), moving to Media, where the filter lives.
     package func choose(_ filter: FilesTabVisualFilter) {
-        opening = .settled
         visualFilter = filter
+        guard segment == .photosAndVideos else {
+            choose(FilesTabSegment.photosAndVideos)
+            return
+        }
         refreshFilterButton()
         applyFilter()
     }
@@ -781,6 +745,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     private func applyFilter() {
         let filter: GalleryFilter =
             switch (segment, visualFilter) {
+            case (.all, _): .all
             case (.documents, _): .documents
             case (.photosAndVideos, .photos): .images
             case (.photosAndVideos, .videos): .videos
@@ -792,16 +757,128 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         redraw()
     }
 
-    /// Draws the filter button: hidden in Documents, filled with `accent` while a filter is on.
+    /// Shows the filter select in Media alone, reading the shown filter.
     private func refreshFilterButton() {
         filterButton.isHidden = segment != .photosAndVideos
-        let on = visualFilter != .all
-        let symbol: SymbolName = on ? .line3HorizontalDecreaseCircleFill : .line3HorizontalDecrease
-        filterButton.image = FabricSymbol.image(SymbolUse(symbol, 14))
-        filterButton.contentTintColor = on ? FabricColor.color(.accent) : FabricColor.color(.metaText)
+        filterButton.committedChoice = visualFilter.label
+        filterButton.commandMenu = filterMenu
         filterButton.setAccessibilityValue(visualFilter.label)
         view.needsLayout = true
     }
+
+    /// The select in Slack's sort place: 13 pt Bold words, Slack's caret and grey edge.
+    private func makeFilterSelect() -> CommandSelectView {
+        let edge = InsideEdgeLayer()
+        let words = NSTextField(labelWithString: "")
+        words.font = FabricFont.font(size: 13, weight: .bold, design: .standard)
+        let select = CommandSelectView(
+            choice: visualFilter.label, choices: filterMenu, label: MediaStrings.filter, title: words,
+            glyph: SlackComposerGlyph.caretDown.image(side: 16), edgeLayer: edge,
+            placeEdge: { bounds, radius, colour in
+                edge.place(in: bounds, radius: radius, width: SelectMetrics.outlineWidth, colour: colour.cgColor)
+            },
+            colours: { native, _ in
+                let appearance = DesignAppearance(native)
+                return SelectColours(
+                    fill: FabricColor.resolved(.filterPillFill, in: appearance).color,
+                    edge: FabricColor.resolved(.filesFieldEdge, in: appearance).color,
+                    ink: FabricColor.resolved(.filterPillInk, in: appearance).color)
+            })
+        select.toolTip = MediaStrings.filter
+        return select
+    }
+
+    /// The search field: Slack's 36 pt field with its magnifier and grey edge.
+    private static func makeSearchField() -> MemberLookupField {
+        let field = MemberLookupField(editorFont: FabricFont.font(size: 15, weight: .regular, design: .standard), palette: { native in
+            let appearance = DesignAppearance(native)
+            return MemberLookupField.Palette(
+                ink: FabricColor.resolved(.bodyText, in: appearance).color, fill: FabricColor.resolved(.tabField, in: appearance).color,
+                edge: FabricColor.resolved(.filesFieldEdge, in: appearance).color,
+                placeholder: FabricColor.resolved(.filesFieldPlaceholder, in: appearance).color)
+        }) { ink in
+            BandSearchField.tinted(SlackComposerGlyph.search.image(side: 20), ink)
+        }
+        field.placeholderString = MediaStrings.search
+        field.setVoiceOverLabel(MediaStrings.searchLabel)
+        field.sendsSearchStringImmediately = true
+        field.identifier = NSUserInterfaceItemIdentifier("fabric.files.search")
+        return field
+    }
+
+    /// Whether `entry` shows as a tile (a photo or a video) rather than a row.
+    static func isVisual(_ entry: GalleryEntry) -> Bool {
+        entry.kind == .image || entry.kind == .video
+    }
+
+    /// The entries whose name holds every typed word, all of them while nothing is typed.
+    static func matching(_ entries: [GalleryEntry], query: String) -> [GalleryEntry] {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else {
+            return entries
+        }
+        return entries.filter { entry in words.allSatisfy { entry.shownName.localizedStandardContains($0) } }
+    }
+
+    /// The All view's sections: one row of `columns` photos and videos, then every other file.
+    static func allSections(_ entries: [GalleryEntry], columns: Int) -> [[GalleryEntry]] {
+        [Array(entries.filter(isVisual).prefix(columns)), entries.filter { !isVisual($0) }]
+    }
+
+    /// The shown entry at `path`.
+    private func entry(at path: IndexPath) -> GalleryEntry? {
+        guard sections.indices.contains(path.section), sections[path.section].indices.contains(path.item) else {
+            return nil
+        }
+        return sections[path.section][path.item]
+    }
+
+    /// Where the grid shows the entry of `id`.
+    private func path(of id: EventId) -> IndexPath? {
+        for (section, entries) in sections.enumerated() {
+            if let item = entries.firstIndex(where: { $0.id == id }) {
+                return IndexPath(item: item, section: section)
+            }
+        }
+        return nil
+    }
+
+    /// The grid's place of the shown entry at `index` in `shownEntries`.
+    private func path(atShown index: Int) -> IndexPath? {
+        shownEntries.indices.contains(index) ? path(of: shownEntries[index].id) : nil
+    }
+
+    /// A tile for a photo or a video, a full-width row for any other file.
+    package func collectionView(_ collectionView: NSCollectionView, layout: NSCollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> NSSize {
+        let width = scroll.frame.width
+        guard let entry = entry(at: indexPath), Self.isVisual(entry) else {
+            return CGSize(width: max(width - 2 * Self.sideInset, 1), height: Self.rowHeight)
+        }
+        let geometry = FileGridGeometry(width: width)
+        return CGSize(width: geometry.side, height: geometry.height)
+    }
+
+    /// The All view heads its photos and videos.
+    package func collectionView(_ collectionView: NSCollectionView, layout: NSCollectionViewLayout, referenceSizeForHeaderInSection section: Int) -> NSSize {
+        headed(section) ? CGSize(width: scroll.frame.width, height: FilesSectionHeader.height) : .zero
+    }
+
+    /// The All view leaves Slack's wider gap under its photos and videos; an empty section takes no room.
+    package func collectionView(_ collectionView: NSCollectionView, layout: NSCollectionViewLayout, insetForSectionAt section: Int) -> NSEdgeInsets {
+        guard sections.indices.contains(section), !sections[section].isEmpty else {
+            return NSEdgeInsetsZero
+        }
+        let bottom = headed(section) ? Self.sectionGap : FileEntryMetrics.gap
+        return NSEdgeInsets(top: 0, left: Self.sideInset, bottom: bottom, right: Self.sideInset)
+    }
+
+    /// Whether `section` is the All view's photos and videos, with something in it.
+    private func headed(_ section: Int) -> Bool {
+        segment == .all && section == 0 && sections.first?.isEmpty == false
+    }
+
+    /// The gap under the All view's photos and videos.
+    private static let sectionGap: CGFloat = 16
 
     /// The filter button's menu: Photos, Videos, All, the shown one checked.
     package var filterMenu: NSMenu {
@@ -821,7 +898,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Pops the filter menu under the button.
     @objc private func showFilterMenu() {
-        filterMenu.popUp(positioning: nil, at: CGPoint(x: 0, y: filterButton.bounds.maxY + FileEntryMetrics.filterMenuGap), in: filterButton)
+        filterButton.performClick(nil)
     }
 
     /// Takes the menu's choice.
@@ -849,7 +926,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                                perform: { [weak self] in self?.choose(segment) })
         }
         for (command, filter) in SearchCallFileShortcuts.fileFilters {
-            shortcuts.register(command, isInScope: inTab, isEnabled: { [weak self] in self?.segment == .photosAndVideos },
+            shortcuts.register(command, isInScope: inTab, isEnabled: { [weak self] in self != nil },
                                perform: { [weak self] in self?.choose(filter) })
         }
         for (command, action) in SearchCallFileShortcuts.fileActions {
@@ -887,15 +964,12 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// The selected item whose context menu would be offered now.
     fileprivate var selectedEntry: GalleryEntry? {
-        guard let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index) else {
-            return nil
-        }
-        return shownEntries[index]
+        grid.selectionIndexPaths.first.flatMap(entry(at:))
     }
 
     /// Opens the selected item.
     private func openSelection() {
-        guard let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index) else {
+        guard let selected = selectedEntry, let index = shownEntries.firstIndex(where: { $0.id == selected.id }) else {
             return
         }
         actions.open(shownEntries, index)
@@ -911,22 +985,22 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Every listed item may be dragged out.
     package func collectionView(_ collectionView: NSCollectionView, canDragItemsAt indexPaths: Set<IndexPath>, with event: NSEvent) -> Bool {
-        indexPaths.allSatisfy { shownEntries.indices.contains($0.item) }
+        indexPaths.allSatisfy { entry(at: $0) != nil }
     }
 
     /// What a drag of the item at `indexPath` carries: a promise of its original, which fetches and decrypts nothing
     /// until a drop asks for the file (DESIGN.md 3.26.3).
     package func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> (any NSPasteboardWriting)? {
-        guard shownEntries.indices.contains(indexPath.item) else {
+        guard let entry = entry(at: indexPath) else {
             return nil
         }
-        return FilesFilePromise(entry: shownEntries[indexPath.item], write: actions.writeFile)
+        return FilesFilePromise(entry: entry, write: actions.writeFile)
     }
 
     /// The promise a drag of the item at `index` carries, as the grid asks for it when a drag starts (tests play the
     /// drop's side of it, with no drag session).
     package func dragPromise(at index: Int) -> FilesFilePromise? {
-        collectionView(grid, pasteboardWriterForItemAt: IndexPath(item: index, section: 0)) as? FilesFilePromise
+        path(atShown: index).flatMap { collectionView(grid, pasteboardWriterForItemAt: $0) } as? FilesFilePromise
     }
 
     /// Gives a thumbnail subscription back as soon as its item leaves the screen.
@@ -1004,28 +1078,21 @@ final class FilesMenuPick: NSObject {
     }
 }
 
-/// Where the Files tab is in choosing its first segment (C-404).
-enum FilesTabOpening {
-    /// Showing Photos & Videos, its first read not yet ended.
-    case photosAndVideos
-    /// Photos & Videos was empty; Documents is being read, not yet drawn. Answers up to the count are the old segment's.
-    case lookingAtDocuments(after: Int)
-    /// The first segment is chosen, by the tab or the person.
-    case settled
-}
-
-/// The two segments of the Files tab.
+/// The Files tab's segments, in their pills' order.
 package enum FilesTabSegment: Sendable, CaseIterable {
-    /// Photos and videos in a grid.
-    case photosAndVideos
+    /// Every file: a row of photos and videos, then the other files.
+    case all
     /// Documents and audio in rows.
     case documents
+    /// Photos and videos in a grid.
+    case photosAndVideos
 
-    /// The segment's label.
+    /// The pill's label.
     var label: String {
         switch self {
-        case .photosAndVideos: MediaStrings.photosAndVideos
-        case .documents: MediaStrings.documents
+        case .all: MediaStrings.allPill
+        case .documents: MediaStrings.filesPill
+        case .photosAndVideos: MediaStrings.mediaPill
         }
     }
 }

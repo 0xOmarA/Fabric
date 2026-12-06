@@ -448,7 +448,7 @@ struct PrivacyPane: View {
                 accountPicker
             }
             if let allow = facts.allowInvitations {
-                PrefsSection(PrivacyCopy.invitations) {
+                PrefsSection(PrivacyCopy.invitations, leads: true) {
                     PrefsCheckboxRow(
                         PrivacyCopy.allowInvitations, help: PrivacyCopy.allowInvitationsHelp(facts.server),
                         isOn: Binding(get: { allow }, set: { model.perform(.allowInvitations($0)) }))

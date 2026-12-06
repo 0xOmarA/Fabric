@@ -36,6 +36,8 @@ class FilesThumbnailItem: FileCardItem {
     }
     /// Whether the item's bar shows: the grid's hover is on the item (its bar or itself), or the keyboard focus is.
     private(set) var hovered = false
+    /// Whether the item draws its action bar; a tile does not, as Slack's draws nothing over the picture.
+    var showsBar: Bool { true }
     /// The item's menu (⋯ on the bar, a secondary click), built when it opens so it offers what the item can do then.
     var makeMenu: () -> NSMenu? = { nil }
     /// The item's menu actions, which VoiceOver offers as the item's actions.
@@ -75,7 +77,7 @@ class FilesThumbnailItem: FileCardItem {
             return false
         }
         hovered = on
-        bar.isHidden = !on
+        bar.isHidden = !on || !showsBar
         if on {
             view.needsLayout = true
         } else {
@@ -229,6 +231,9 @@ final class FilesTileItem: FilesThumbnailItem {
 
     /// Installs the thumbnail, play mark and context actions together.
     override func loadView() { bind(tile) }
+
+    /// A tile keeps its actions on a secondary click and in the viewer, with nothing drawn over the picture.
+    override var showsBar: Bool { false }
 
     /// Requests the live thumbnail and supplies the playable-video capability.
     func configure(_ entry: GalleryEntry, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {

@@ -4,10 +4,14 @@ package import SwiftUI
 nonisolated package enum SettingsExampleCardMetrics {
     /// The continuous card corner radius.
     package static let radius: CGFloat = 8
+    /// The example preview's tighter corner radius, as Slack's message example.
+    package static let exampleRadius: CGFloat = 4
     /// Space inside each card edge.
     package static let padding: CGFloat = 12
     /// Space between the caption and the bordered preview.
-    package static let captionGap: CGFloat = 6
+    package static let captionGap: CGFloat = 11
+    /// Space above the caption, setting it apart from the control it shows, as Slack does.
+    package static let top: CGFloat = 12
     /// Space before the next Settings row.
     package static let bottom: CGFloat = 10
     /// The edge drawn inside the preview's measured frame.
@@ -22,20 +26,25 @@ package struct SettingsCardSurface<Content: View>: View {
     let fill: Color
     /// Colour of the inside edge.
     let border: Color
+    /// The corner radius.
+    let radius: CGFloat
     /// The card's content before the shared insets are applied.
     private let content: Content
 
     /// Encloses the content in the standard Settings card.
-    package init(maximumWidth: CGFloat, fill: Color, border: Color, @ViewBuilder content: () -> Content) {
+    package init(
+        maximumWidth: CGFloat, fill: Color, border: Color, radius: CGFloat = SettingsExampleCardMetrics.radius, @ViewBuilder content: () -> Content
+    ) {
         self.maximumWidth = maximumWidth
         self.fill = fill
         self.border = border
+        self.radius = radius
         self.content = content()
     }
 
     /// Applies the same insets and outline to every card.
     package var body: some View {
-        let corner = RoundedRectangle(cornerRadius: SettingsExampleCardMetrics.radius, style: .continuous)
+        let corner = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .padding(SettingsExampleCardMetrics.padding)
             .frame(maxWidth: maximumWidth, alignment: .leading)
@@ -71,9 +80,10 @@ package struct SettingsExampleCard<Caption: View, Content: View>: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: SettingsExampleCardMetrics.captionGap) {
             caption
-            SettingsCardSurface(maximumWidth: maximumWidth, fill: fill, border: border) { content }
+            SettingsCardSurface(maximumWidth: maximumWidth, fill: fill, border: border, radius: SettingsExampleCardMetrics.exampleRadius) { content }
         }
         .frame(maxWidth: maximumWidth, alignment: .leading)
+        .padding(.top, SettingsExampleCardMetrics.top)
         .padding(.bottom, SettingsExampleCardMetrics.bottom)
     }
 }

@@ -4,7 +4,7 @@ package import AppKit
 /// fitted size or actual size, whichever is smaller, and 800 percent.
 nonisolated package struct MediaViewerZoom: Sendable, Equatable {
     /// The steps ⌘+ and ⌘− move through, as fractions of actual size.
-    package static let steps: [CGFloat] = [0.25, 1.0 / 3, 0.5, 2.0 / 3, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8]
+    package static let steps: [CGFloat] = [0.25, 1.0 / 3, 0.5, 2.0 / 3, 0.75, 1, 1.5, 2, 3, 4, 6, 8]
     /// The largest scale.
     package static let maximum: CGFloat = 8
     /// The closest two scales are taken as the same: a step reached by a pinch to within this counts as that step.
@@ -96,6 +96,19 @@ nonisolated package struct MediaViewerZoom: Sendable, Equatable {
     /// A pinch or a magnification the scroll view asked for: `proposed`, kept within the limits.
     package mutating func set(_ proposed: CGFloat) {
         scale = clamped(proposed)
+    }
+
+    /// Where `zoom`'s scale sits on the zoom slider, from 0 at the minimum to 1 at the maximum, on a log scale.
+    package static func sliderPosition(of zoom: MediaViewerZoom) -> Double {
+        let low = log(zoom.minimum), high = log(maximum)
+        guard high > low else { return 0 }
+        return Double(min(max((log(zoom.scale) - low) / (high - low), 0), 1))
+    }
+
+    /// The scale at `position` on the zoom slider of `zoom`.
+    package static func scale(atSliderPosition position: Double, of zoom: MediaViewerZoom) -> CGFloat {
+        let low = log(zoom.minimum), high = log(maximum)
+        return exp(low + (high - low) * CGFloat(min(max(position, 0), 1)))
     }
 
     /// The same zoom for a new area (the window resized): a fitted picture stays fitted, any other keeps its scale

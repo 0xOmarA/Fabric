@@ -97,12 +97,20 @@ package final class PrefsSelectButton: MenuPickerView {
     package static let height = SelectMetrics.height
     /// The select's least width.
     package static let minimumWidth: CGFloat = 240
-    /// The trailing glyph.
-    private static let chevron = SymbolUse(.chevronDown, 11, .semibold)
+    /// The trailing glyph: Slack's select caret on its 20 pt canvas.
+    package static var chevron: NSImage { SlackComposerGlyph.caretDown.image(side: SelectMetrics.preferences.glyphSide) }
     /// The display options' contrast.
     var contrast: ContrastSetting = .standard {
         didSet {
-            setColours(attributes: Self.attributes(in: contrast), colours: Self.colours(in: contrast))
+            setColours(attributes: Self.attributes(in: contrast), colours: Self.colours(in: contrast, raised: raised))
+        }
+    }
+    /// Whether the select sits on the raised fill, as Slack's device selects do.
+    var raised = false {
+        didSet {
+            if raised != oldValue {
+                setColours(attributes: Self.attributes(in: contrast), colours: Self.colours(in: contrast, raised: raised))
+            }
         }
     }
 
@@ -117,7 +125,7 @@ package final class PrefsSelectButton: MenuPickerView {
     /// A native picker with the measured preferences face.
     package init() {
         super.init(
-            glyph: FabricSymbol.image(Self.chevron), font: FabricFont.font(.prefsBody),
+            glyph: Self.chevron, font: FabricFont.font(.prefsBody),
             attributes: Self.attributes(in: .standard), colours: Self.colours(in: .standard))
         pointerHand.install(on: self)
     }
@@ -139,14 +147,14 @@ package final class PrefsSelectButton: MenuPickerView {
     }
 
     /// Resolves the settings fill, edge, glyph and halo at their current focus.
-    private static func colours(in contrast: ContrastSetting) -> (NSAppearance, Bool) -> SelectColours {
+    private static func colours(in contrast: ContrastSetting, raised: Bool = false) -> (NSAppearance, Bool) -> SelectColours {
         { native, focused in
             let appearance = DesignAppearance(native, contrast: contrast)
             let link = FabricColor.resolved(.link, in: appearance).color
             return SelectColours(
-                fill: FabricColor.resolved(.cardBackground, in: appearance).color,
-                edge: focused ? link : FabricColor.resolved(.controlEdge, in: appearance).color,
-                ink: FabricColor.resolved(.bodyText, in: appearance).color, halo: link.withAlphaComponent(SlackFocus.haloOpacity))
+                fill: FabricColor.resolved(raised ? .suggestionFill : .cardBackground, in: appearance).color,
+                edge: focused ? link : FabricColor.resolved(.dialogFieldEdge, in: appearance).color,
+                ink: FabricColor.resolved(.listButtonText, in: appearance).color, halo: link.withAlphaComponent(SlackFocus.haloOpacity))
         }
     }
 }
@@ -594,6 +602,108 @@ struct PrefsPlainButtonStyle: ButtonStyle {
         return label
             .background(ButtonBackground(geometry: geometry, fill: fill))
             .contentShape(geometry.hitShape)
+    }
+}
+
+/// The close × of a modal's header, as Slack's Preferences draws it: the icon grey on no plate at rest, near white on
+/// `modalCloseHover` under the pointer and while pressed.
+struct PrefsCloseButtonStyle: ButtonStyle {
+    /// The button: its glyph and plate in the state the pointer and the mouse put it in.
+    func makeBody(configuration: Configuration) -> some View {
+        PrefsStatefulButton(configuration: configuration) { state, contrast in
+            let geometry = SettingsButtonGeometry.icon
+            configuration.label
+                .foregroundStyle(Self.colour(state == .rest ? .bodyIconGlyph : .listButtonText, contrast: contrast))
+                .background(ButtonBackground(geometry: geometry, fill: state == .rest ? nil : FabricColor.color(.fixed(.modalCloseHover), contrast: contrast)))
+                .contentShape(geometry.hitShape)
+        }
+    }
+
+    /// `role` in `contrast`.
+    private static func colour(_ role: ColourRole, contrast: ContrastSetting) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
+    }
+}
+
+/// A selectable outlined tile of Preferences, Slack's colour mode button or theme card: a mark and a bold label, ringed
+/// when chosen. VoiceOver reads it as a button that is selected when chosen.
+struct PrefsChoiceTile<Mark: View>: View {
+    /// How the tile lays out its mark and label.
+    enum Layout {
+        /// Mark and label centred, the colour mode buttons.
+        case centred
+        /// Mark at the leading edge with the label after it, the theme cards.
+        case leading
+    }
+
+    /// The label.
+    let title: String
+    /// Whether this is the current choice.
+    let chosen: Bool
+    /// The layout.
+    let layout: Layout
+    /// The person chose the tile.
+    let choose: () -> Void
+    /// The glyph or swatch before the label.
+    let mark: Mark
+
+    /// A tile titled `title` with `mark` before the label.
+    init(_ title: String, chosen: Bool, layout: Layout, choose: @escaping () -> Void, @ViewBuilder mark: () -> Mark) {
+        self.title = title
+        self.chosen = chosen
+        self.layout = layout
+        self.choose = choose
+        self.mark = mark()
+    }
+
+    /// The tile.
+    var body: some View {
+        Button(action: choose) {
+            HStack(spacing: layout == .centred ? 8 : 12) {
+                mark
+                PrefsText(title, role: .prefsTileLabel, colour: .fixed(.bodyText))
+            }
+            .padding(.leading, layout == .centred ? 0 : 9)
+            .frame(maxWidth: .infinity, alignment: layout == .centred ? .center : .leading)
+            .frame(height: layout == .centred ? 40 : 58)
+        }
+        .buttonStyle(PrefsChoiceTileStyle(chosen: chosen, radius: layout == .centred ? 8 : 4, ringWidth: layout == .centred ? 2 : 1))
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    /// A glyph mark drawn at `side` in the label's colour.
+    static func glyph(_ glyph: SlackComposerGlyph, side: CGFloat, contrast: ContrastSetting) -> some View {
+        Image(nsImage: glyph.image(side: side)).renderingMode(.template)
+            .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.bodyText), contrast: contrast)))
+    }
+}
+
+/// A choice tile's outline: the list button's edge, and when chosen the ring laid one point outside it.
+private struct PrefsChoiceTileStyle: ButtonStyle {
+    /// Whether the tile is the current choice.
+    let chosen: Bool
+    /// The corner radius.
+    let radius: CGFloat
+    /// The ring's width; a wide ring covers the edge.
+    let ringWidth: CGFloat
+
+    /// The tile's label over its outline.
+    func makeBody(configuration: Configuration) -> some View {
+        PrefsStatefulButton(configuration: configuration) { _, contrast in
+            let edge: ColourRole = chosen ? .dialogFieldEdge : .listButtonEdge
+            configuration.label
+                .contentShape(RoundedRectangle(cornerRadius: radius))
+                .overlay {
+                    RoundedRectangle(cornerRadius: radius).strokeBorder(Color(nsColor: FabricColor.color(.fixed(edge), contrast: contrast)), lineWidth: 1)
+                }
+                .overlay {
+                    if chosen {
+                        RoundedRectangle(cornerRadius: radius + 1)
+                            .strokeBorder(Color(nsColor: FabricColor.color(.fixed(.choiceTileRing), contrast: contrast)), lineWidth: ringWidth)
+                            .padding(-1)
+                    }
+                }
+        }
     }
 }
 

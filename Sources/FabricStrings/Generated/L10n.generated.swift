@@ -1006,6 +1006,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The media viewer's second header line: who sent the picture and when, as the message row shows them.
     case mediaViewerSenderAndTime
 
+    /// The media viewer's second header line under the sender's name, as Slack's: when the file was sent, then its name.
+    case mediaViewerTimeAndFile
+
     /// What VoiceOver says of the shown picture's place among the conversation's pictures.
     case mediaViewerPosition
 
@@ -1945,6 +1948,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of Room Settings' card of who may do what.
     case roomAdminPermissionsTitle
 
+    /// Title of Room Settings' card of who may post and notify everyone.
+    case roomAdminPostingTitle
+
     /// Title of Room Settings' card listing the servers blocked from the conversation.
     case roomAdminBlockedServersTitle
 
@@ -2416,6 +2422,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Files tab's segment of documents and audio.
     case filesTabDocuments
 
+    /// The Files tab's pill that shows every kind of file, Slack's All.
+    case filesTabAllPill
+
+    /// The Files tab's pill that shows documents and audio, Slack's Files.
+    case filesTabFilesPill
+
+    /// The Files tab's pill that shows photos and videos, Slack's Media.
+    case filesTabMediaPill
+
+    /// The heading over the photos and videos in the Files tab's All view.
+    case filesTabMediaSection
+
+    /// The link beside a Files tab section heading that shows that section alone.
+    case filesTabSeeAll
+
+    /// The Files tab's search field placeholder.
+    case filesTabSearch
+
+    /// The VoiceOver name of the Files tab's search field.
+    case filesTabSearchLabel
+
     /// Tooltip and VoiceOver label of the Files tab's filter button, whose menu picks Photos, Videos or All.
     case filesTabFilter
 
@@ -2464,8 +2491,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the Files tab's empty Documents segment.
     case filesTabNoDocumentsBody
 
+    /// Title of the Files tab's empty All view.
+    case filesTabNoFiles
+
+    /// Body of the Files tab's empty All view.
+    case filesTabNoFilesBody
+
     /// VoiceOver name of the Pins tab's list of pinned messages.
     case pinsTabList
+
+    /// Heading over the Pins tab's pinned messages.
+    case pinsTabHeading
 
     /// Title of the Pins tab with no pinned message.
     case pinsTabEmpty
@@ -10594,6 +10630,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" · "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
+        case .mediaViewerTimeAndFile:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" – "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
         case .mediaViewerPosition:
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
@@ -11916,6 +11958,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Permissions"),
             ])
+        case .roomAdminPostingTitle:
+            return L10nTemplate(segments: [
+                .literal("Posting permissions"),
+            ])
         case .roomAdminBlockedServersTitle:
             return L10nTemplate(segments: [
                 .literal("Blocked Servers"),
@@ -12594,6 +12640,34 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Documents"),
             ])
+        case .filesTabAllPill:
+            return L10nTemplate(segments: [
+                .literal("All"),
+            ])
+        case .filesTabFilesPill:
+            return L10nTemplate(segments: [
+                .literal("Files"),
+            ])
+        case .filesTabMediaPill:
+            return L10nTemplate(segments: [
+                .literal("Media"),
+            ])
+        case .filesTabMediaSection:
+            return L10nTemplate(segments: [
+                .literal("Photos and videos"),
+            ])
+        case .filesTabSeeAll:
+            return L10nTemplate(segments: [
+                .literal("See all"),
+            ])
+        case .filesTabSearch:
+            return L10nTemplate(segments: [
+                .literal("Search"),
+            ])
+        case .filesTabSearchLabel:
+            return L10nTemplate(segments: [
+                .literal("Search files"),
+            ])
         case .filesTabFilter:
             return L10nTemplate(segments: [
                 .literal("Filter"),
@@ -12608,7 +12682,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .filesTabFilterAll:
             return L10nTemplate(segments: [
-                .literal("All"),
+                .literal("Photos & videos"),
             ])
         case .filesTabPhotoCount:
             return L10nTemplate(segments: [
@@ -12662,9 +12736,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Documents shared here appear here."),
             ])
+        case .filesTabNoFiles:
+            return L10nTemplate(segments: [
+                .literal("No Files"),
+            ])
+        case .filesTabNoFilesBody:
+            return L10nTemplate(segments: [
+                .literal("Files, photos and videos shared here appear here."),
+            ])
         case .pinsTabList:
             return L10nTemplate(segments: [
                 .literal("Pinned Messages"),
+            ])
+        case .pinsTabHeading:
+            return L10nTemplate(segments: [
+                .literal("Pinned messages"),
             ])
         case .pinsTabEmpty:
             return L10nTemplate(segments: [
@@ -17872,7 +17958,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsName:
             return L10nTemplate(segments: [
-                .literal("Name"),
+                .literal("Room name"),
             ])
         case .detailsTopic:
             return L10nTemplate(segments: [
@@ -18128,7 +18214,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsOnline:
             return L10nTemplate(segments: [
-                .literal("Online"),
+                .literal("Active"),
             ])
         case .detailsAway:
             return L10nTemplate(segments: [
@@ -25678,6 +25764,16 @@ package enum L10n {
         resolver.render(.mediaViewerSenderAndTime, arguments: [.user(sender), .plain(time)])
     }
 
+    /// The media viewer's second header line under the sender's name, as Slack's: when the file was sent, then its name.
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - file: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerTimeAndFile(time: String, file: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerTimeAndFile, arguments: [.plain(time), .plain(file)])
+    }
+
     /// What VoiceOver says of the shown picture's place among the conversation's pictures.
     ///
     /// - Parameters:
@@ -28223,6 +28319,14 @@ package enum L10n {
         resolver.render(.roomAdminPermissionsTitle, arguments: [])
     }
 
+    /// Title of Room Settings' card of who may post and notify everyone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPostingTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPostingTitle, arguments: [])
+    }
+
     /// Title of Room Settings' card listing the servers blocked from the conversation.
     ///
     /// - Parameters:
@@ -29509,6 +29613,62 @@ package enum L10n {
         resolver.render(.filesTabDocuments, arguments: [])
     }
 
+    /// The Files tab's pill that shows every kind of file, Slack's All.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabAllPill(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabAllPill, arguments: [])
+    }
+
+    /// The Files tab's pill that shows documents and audio, Slack's Files.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabFilesPill(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabFilesPill, arguments: [])
+    }
+
+    /// The Files tab's pill that shows photos and videos, Slack's Media.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabMediaPill(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabMediaPill, arguments: [])
+    }
+
+    /// The heading over the photos and videos in the Files tab's All view.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabMediaSection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabMediaSection, arguments: [])
+    }
+
+    /// The link beside a Files tab section heading that shows that section alone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabSeeAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabSeeAll, arguments: [])
+    }
+
+    /// The Files tab's search field placeholder.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabSearch, arguments: [])
+    }
+
+    /// The VoiceOver name of the Files tab's search field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabSearchLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabSearchLabel, arguments: [])
+    }
+
     /// Tooltip and VoiceOver label of the Files tab's filter button, whose menu picks Photos, Videos or All.
     ///
     /// - Parameters:
@@ -29641,12 +29801,36 @@ package enum L10n {
         resolver.render(.filesTabNoDocumentsBody, arguments: [])
     }
 
+    /// Title of the Files tab's empty All view.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoFiles(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoFiles, arguments: [])
+    }
+
+    /// Body of the Files tab's empty All view.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoFilesBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoFilesBody, arguments: [])
+    }
+
     /// VoiceOver name of the Pins tab's list of pinned messages.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func pinsTabList(resolver: L10nResolver = .main) -> String {
         resolver.render(.pinsTabList, arguments: [])
+    }
+
+    /// Heading over the Pins tab's pinned messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pinsTabHeading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pinsTabHeading, arguments: [])
     }
 
     /// Title of the Pins tab with no pinned message.

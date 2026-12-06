@@ -199,6 +199,7 @@ package final class PersonPictureView: NSView {
         defer { CATransaction.commit() }
         tile.frame = bounds
         tile.cornerRadius = pictureSize.radius
+        tile.cornerCurve = pictureSize.cornerCurve
         tile.contents = artwork(for: state)
         effectiveAppearance.performAsCurrentDrawingAppearance {
             tile.backgroundColor = tile.contents == nil ? unknownFill?.cgColor : nil
@@ -218,7 +219,7 @@ package final class PersonPictureView: NSView {
         if let fallback, fallback.user == user, fallback.side == side {
             return fallback.image
         }
-        guard let image = state.artwork(side: side) else { return nil }
+        guard let image = state.artwork(side: side, radius: pictureSize.radius) else { return nil }
         fallback = (user, side, image)
         return image
     }
@@ -227,12 +228,12 @@ package final class PersonPictureView: NSView {
 /// The drawable portrait shared by layer-backed pictures and native menu images.
 extension PersonPictureState {
     /// Photo pixels or the ID-keyed vector fallback. Kept images take precedence during loading and failure.
-    fileprivate func artwork(side: CGFloat) -> Any? {
+    fileprivate func artwork(side: CGFloat, radius: CGFloat? = nil) -> Any? {
         if let pixels {
             return pixels
         }
         guard let user else { return nil }
-        return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: user), side: side)
+        return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: user), side: side, radius: radius)
     }
 
     /// A native menu or attachment image at its role size, with optional fitting by the native host.
@@ -241,7 +242,7 @@ extension PersonPictureState {
         if let pixels, !clipPhoto {
             return NSImage(cgImage: pixels, size: bounds)
         }
-        if let artwork = artwork(side: size.side) as? NSImage {
+        if let artwork = artwork(side: size.side, radius: size.radius) as? NSImage {
             return artwork
         }
         guard pixels != nil || unknownFill != nil else { return NSImage(size: bounds) }

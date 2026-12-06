@@ -145,7 +145,7 @@ nonisolated package enum DetailsNotificationLevel: Sendable, Hashable {
 
     /// `bell.and.waves.left.and.right` while every message notifies, `bell` for mentions and keywords, and `bell.slash`
     /// while alerts are hidden: the menu's symbols. The pill draws Slack's own ringing bell in place of the first
-    /// (`ringsBell`, `DetailsGlyphs.ringingBell()`).
+    /// (`ringsBell`, `SlackComposerGlyph.allNewPosts`).
     var symbol: SymbolName {
         switch self {
         case .defaultLevel(.everyMessage), .everyMessage: .bellAndWavesLeftAndRight

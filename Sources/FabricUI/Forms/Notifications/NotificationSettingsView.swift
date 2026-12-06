@@ -117,7 +117,7 @@ struct NotificationSettingsView: View {
     /// On this Mac: background delivery with the helper's state, its Login Items line, and the system's sounds and
     /// banners.
     private func onThisMac(_ snapshot: NotificationSettingsSnapshot) -> some View {
-        PrefsSection(NotificationCopy.onThisMacSection) {
+        PrefsSection(NotificationCopy.onThisMacSection, leads: true) {
             PrefsCheckboxRow(
                 NotificationCopy.background, help: Self.backgroundHelp(snapshot.agent),
                 isOn: Binding(

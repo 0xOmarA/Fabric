@@ -5,6 +5,8 @@ package import AppKit
 package protocol RoomSettingsRowAction: AnyObject {
     /// Receives the current link state.
     var onLook: (ButtonFaceState) -> Void { get set }
+    /// The pointer is over the link's row, which underlines a link as Slack's row hover does.
+    func showRowHover(_ on: Bool)
 }
 
 /// The visual arrangement of a room setting, with native controls supplied by its host.
@@ -25,10 +27,16 @@ package enum RoomSettingsRowContent {
     case status(NSView)
 }
 
-/// A room's Settings row and the appearance it shares with its action.
-final class RoomSettingsRowView: NSView {
-    /// The row's current resting, hovered or held state.
+/// A room's Settings row and the appearance it shares with its action; a row with an action lights and presses whole.
+package final class RoomSettingsRowView: NSView {
+    /// The link's own resting, hovered or held state.
     private var face = ButtonFaceState.rest
+    /// Whether the pointer is over the row.
+    private var rowHovered = false
+    /// Whether a press began on the row's body.
+    private var bodyPressed = false
+    /// The row's action, which a click anywhere on the row presses.
+    package private(set) weak var rowAction: NSButton?
     /// The corresponding shared card roles.
     private let tint: (NSAppearance, ButtonFaceState) -> NSColor?
 
@@ -75,6 +83,7 @@ final class RoomSettingsRowView: NSView {
     /// The button retains its native tracking while the renderer owns the row tint.
     private func observe(_ button: NSButton?) {
         guard let source = button as? any RoomSettingsRowAction else { return }
+        rowAction = button
         source.onLook = { [weak self] state in self?.show(state) }
     }
 
@@ -86,17 +95,56 @@ final class RoomSettingsRowView: NSView {
         applyTint()
     }
 
+    /// Shows the row's hover, the link underlined with it.
+    package func showRowHover(_ on: Bool) {
+        guard let rowAction, on != rowHovered else { return }
+        rowHovered = on
+        (rowAction as? any RoomSettingsRowAction)?.showRowHover(on)
+        wantsLayer = true
+        applyTint()
+    }
+
+    /// The look shown: a press, else the row's or the link's hover.
+    private var shownFace: ButtonFaceState {
+        if face == .pressed || bodyPressed { return .pressed }
+        return rowHovered || face == .hovered ? .hovered : .rest
+    }
+
+    /// A press on the row's body shows pressed until the mouse comes up.
+    override package func mouseDown(with event: NSEvent) {
+        guard let rowAction, rowAction.isEnabled else {
+            super.mouseDown(with: event)
+            return
+        }
+        bodyPressed = true
+        wantsLayer = true
+        applyTint()
+    }
+
+    /// The mouse came up over the row's body: its action is pressed.
+    override package func mouseUp(with event: NSEvent) {
+        guard let rowAction, bodyPressed else {
+            super.mouseUp(with: event)
+            return
+        }
+        bodyPressed = false
+        applyTint()
+        if bounds.contains(convert(event.locationInWindow, from: nil)) {
+            rowAction.performClick(nil)
+        }
+    }
+
     /// Re-resolves the current action tint in the new appearance.
-    override func viewDidChangeEffectiveAppearance() {
+    override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        if face != .rest {
+        if shownFace != .rest {
             applyTint()
         }
     }
 
     /// Keeps the card's continuous background while showing the action's pressed and hovered colors.
     private func applyTint() {
-        layer?.backgroundColor = tint(effectiveAppearance, face)?.cgColor
+        layer?.backgroundColor = tint(effectiveAppearance, shownFace)?.cgColor
     }
 
     /// Holds one native label on the measured title-and-value line.

@@ -12,12 +12,10 @@ struct DetailsGlyphGalleryTests {
         let artwork: [(NSImage, CGSize)] = [
             (DetailsGlyphs.filledLock(height: 18), CGSize(width: 15, height: 18)),
             (DetailsGlyphs.filledLock(height: DetailsGlyphMetrics.valueLock), CGSize(width: 10, height: 12)),
-            (DetailsGlyphs.ringingBell(), CGSize(width: 14, height: 14)),
             (DetailsGlyphs.verticalEllipsis(), CGSize(width: 16, height: 16)),
             (DetailsGlyphs.roundBubble(), CGSize(width: 14, height: 14)),
             (DetailsGlyphs.clock(), CGSize(width: 18, height: 18)),
             (DetailsGlyphs.clock(side: ProfileIdentityLines.clockSide), CGSize(width: 12, height: 12)),
-            (DetailsGlyphs.personPlus(), CGSize(width: 20, height: 18)),
         ]
 
         // Act

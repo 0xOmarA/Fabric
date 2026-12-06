@@ -9,10 +9,8 @@ package import FabricTextLayout
 package import FabricAPI
 
 /// The conversation header's Pins tab (DESIGN.md 3.13.7, 3.7.3): the room's pinned messages inside the card, in place of
-/// the message list, in the order of the room's `m.room.pinned_events` list. Each pin is a card in the card's readable
-/// column (at most 820 pt wide, 20 pt side insets, 8 pt apart; radius 10, a 1 pt `resultCardEdge` on `resultCard`, on the
-/// header tabs' grey `tabField` as Slack's, `states/071`;
-/// 12 pt padding) holding its message drawn by the timeline's own row view (`TimelineRowView`, C40), configured as the
+/// the message list, in the order of the room's `m.room.pinned_events` list. Each pin is a card across the pane, as
+/// Slack's, holding its message drawn by the timeline's own row view (`TimelineRowView`, C40), configured as the
 /// transcript configures it: the window's text layout, a picture's thumbnail through the window's media interest, the
 /// people's pictures.
 ///
@@ -50,8 +48,10 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     private let tasks = ModelTasks()
     /// The shared field, scroller and state overlay.
     private let pane = PinnedMessagesPane(listLabel: L10n.pinsTabList()) { native in
-        FabricColor.resolved(.tabField, in: DesignAppearance(native)).color
+        FabricColor.resolved(.pinsCanvas, in: DesignAppearance(native)).color
     }
+    /// "Pinned messages" over the cards, as Slack's.
+    private let heading = FormKit.label(L10n.pinsTabHeading(), font: FabricFont.font(.pinsHeading), ink: .pinsHeadingText)
     /// The scroll view around the cards.
     private var scroll: NSScrollView { pane.scroll }
     /// The cards' document view.
@@ -186,6 +186,9 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
 
     /// A card for `event`, in the list.
     private func makeCard(for event: EventId) -> PinCardView {
+        if unsafe heading.superview == nil {
+            list.addSubview(heading)
+        }
         let card = PinCardView()
         card.owner = self
         list.addSubview(card)
@@ -299,8 +302,14 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         guard column > 2 * Self.padding else {
             return nil
         }
-        return try? LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: column - 2 * Self.padding)))
+        let row = PinnedMessagesLayout.rowWidth(inColumn: column, rowMargins: Self.rowMargins)
+        return try? LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: row)))
     }
+
+    /// The transcript row's own margins around its avatar and text, which the card's padding stands in for.
+    private static let rowMargins = NSEdgeInsets(
+        top: TimelineRowMetrics.avatarTop, left: TimelineRowMetrics.leadingInset,
+        bottom: TimelineRowMetrics.runBottom, right: TimelineRowMetrics.trailingInset)
 
     /// The cards' width in a tab `width` wide.
     func columnWidth(in width: CGFloat) -> CGFloat {
@@ -311,7 +320,7 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     func layoutParts(in bounds: CGRect) {
         let width = layoutWidth
         let direction = view.userInterfaceLayoutDirection
-        var layout = PinnedMessagesLayout(width: bounds.width, rightToLeft: direction == .rightToLeft)
+        var layout = PinnedMessagesLayout(width: bounds.width, rightToLeft: direction == .rightToLeft, rowMargins: Self.rowMargins)
         var frames: [RowFrame] = []
         for pin in shownPins {
             guard let card = cards[pin.event] else {
@@ -335,6 +344,10 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
             }
         }
         list.frame = layout.documentFrame(viewport: scroll.contentSize)
+        let inset = PinnedMessagesLayout.headingInset
+        heading.alignment = direction == .rightToLeft ? NSTextAlignment.right : .left
+        heading.frame = CGRect(x: inset, y: inset, width: max(bounds.width - 2 * inset, 0), height: PinnedMessagesLayout.headingHeight)
+        heading.isHidden = shownPins.isEmpty
         rows.media.viewportChanged(frames: frames, viewport: list.bounds)
         startTextLayout()
     }
@@ -396,8 +409,10 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
             shown = skeleton
         case .empty(let mayPin):
             // Text only, high on the field, as Slack's empty Pins tab (`states/071`); the words are Fabric's own.
-            let empty = TextStateView(title: L10n.pinsTabEmpty(), body: mayPin ? L10n.pinsTabEmptyMayPin() : L10n.pinsTabEmptyBody(), appearance: appearance)
+            let empty = TextStateView(
+                title: L10n.pinsTabEmpty(), body: mayPin ? L10n.pinsTabEmptyMayPin() : L10n.pinsTabEmptyBody(), appearance: appearance, pins: true)
             empty.placement = .highOnTheField
+            empty.upperShare = TextStateView.pinsShare
             shown = empty
         case .failed:
             shown = TextStateView(title: L10n.pinsTabReadFailed(), body: L10n.pinsTabReadFailedBody(), actions: [retry], appearance: appearance)
@@ -611,8 +626,8 @@ package final class PinCardView: KeyViewLeaf {
         self.row = row
         face = PinnedMessageCard(message: row) { native in
             let appearance = DesignAppearance(native)
-            return (FabricColor.resolved(.resultCard, in: appearance).color,
-                    FabricColor.resolved(.resultCardEdge, in: appearance).color)
+            return (FabricColor.resolved(.pinsCard, in: appearance).color,
+                    FabricColor.resolved(.pinsCardEdge, in: appearance).color)
         }
         super.init(frame: .zero)
         addSubview(face)

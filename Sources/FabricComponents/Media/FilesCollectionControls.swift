@@ -61,8 +61,8 @@ package final class FilesCollectionView: NSCollectionView {
     /// Opens the current selection when asked. AppKit handles navigation.
     override package func keyDown(with event: NSEvent) {
         if selectionIndexPaths.isEmpty, [.upArrow, .downArrow, .leftArrow, .rightArrow].contains(event.specialKey),
-           numberOfSections > 0, numberOfItems(inSection: 0) > 0 {
-            let first = IndexPath(item: 0, section: 0)
+           let section = (0..<numberOfSections).first(where: { numberOfItems(inSection: $0) > 0 }) {
+            let first = IndexPath(item: 0, section: section)
             selectItems(at: [first], scrollPosition: .nearestVerticalEdge)
             delegate?.collectionView?(self, didSelectItemsAt: [first])
             return
@@ -79,22 +79,6 @@ package final class FilesCollectionView: NSCollectionView {
     private static let returnKey: UInt16 = 36
     /// The key code of Space.
     private static let spaceKey: UInt16 = 49
-}
-
-/// The native segment selector follows the host window's Keyboard Navigation setting.
-package final class FilesSegmentedControl: NSSegmentedControl {
-    /// The current window's navigation policy.
-    package var keyboardNavigation: () -> Bool = { false }
-
-    /// The host's active navigation policy admits enabled selectors.
-    override package var acceptsFirstResponder: Bool {
-        isEnabled && keyboardNavigation()
-    }
-
-    /// Only a visible, focusable selector appears in the key loop.
-    override package var canBecomeKeyView: Bool {
-        acceptsFirstResponder && !isHiddenOrHasHiddenAncestor
-    }
 }
 
 /// Native controls placed by the Files tab shell.

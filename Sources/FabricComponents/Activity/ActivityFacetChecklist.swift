@@ -225,7 +225,7 @@ private final class FacetButton: ActionButtonView {
         state = option.state
         setAccessibilityLabel(option.title)
         setAccessibilityValue(NSNumber(value: option.state == .mixed ? 2 : option.state.rawValue))
-        let palette = ChoiceMarkPalette(on: .systemBlue, off: .clear, edge: .secondaryLabelColor, ink: .white)
+        let palette = ChoiceMarkPalette(on: style.checkboxChecked, off: style.checkboxFill, edge: style.checkboxEdge, ink: style.checkboxFill)
         let variant = ChoiceMarkVariant.preferences(.checkbox)
         mark.image = option.state == .mixed ? ChoiceMarkView.mixedImage(for: variant, palette: palette)
             : ChoiceMarkView.image(for: variant, isOn: option.state == .on, palette: palette)

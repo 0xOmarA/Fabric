@@ -987,10 +987,8 @@ final class DetailsMemberCell: NSView {
     }
 }
 
-/// Slack's Find members field (`channel-header/041`, measured at 1.2x): 36 pt tall with 8 pt corners and a 1 pt
-/// `controlEdge` on `cardBackground`; the magnifier's 12.5 pt of ink 12.5 pt in, the 15 pt words 37.5 pt in, their cap
-/// height centred on the field, the placeholder in `bodyText` at 85 percent (Slack's measures #3B3B3B at its darkest,
-/// darker than `metaText`) and the typed text in `bodyText`.
+/// Slack's Find people field: its outline and magnifier, its grey placeholder, and its cyan edge, halo and light caret
+/// while it has the keyboard.
 package final class DetailsFindField: MemberLookupField {
     /// Gives the kit field its lookup cell and the details palette.
     package init() {
@@ -1000,7 +998,10 @@ package final class DetailsFindField: MemberLookupField {
             return MemberLookupField.Palette(
                 ink: ink.color, fill: FabricColor.resolved(.cardBackground, in: appearance).color,
                 edge: FabricColor.resolved(.controlEdge, in: appearance).color,
-                placeholder: ink.withAlpha(MemberLookupFieldMetrics.placeholderAlpha).color)
+                placeholder: FabricColor.resolved(.filesFieldPlaceholder, in: appearance).color,
+                focus: FabricColor.resolved(.link, in: appearance).color,
+                caret: FabricColor.resolved(.findFieldInk, in: appearance).color,
+                glyph: FabricColor.resolved(.findFieldInk, in: appearance).color)
         }) { ink in
             FabricSymbol.image(SymbolUse(.magnifyingglass, DetailsHeaderTokens.membersSearchGlyph)).map { BandSearchField.tinted($0, ink) }
         }

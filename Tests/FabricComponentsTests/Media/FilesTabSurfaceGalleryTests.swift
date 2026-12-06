@@ -9,21 +9,21 @@ struct FilesTabSurfaceGalleryTests {
     /// A column threshold preserves the offset of a tile in the leading visible row; the tiles keep their side across it.
     @Test func reflowKeepsTheLeadingVisibleFile() {
         // Arrange
-        let before = FileGridGeometry(width: 535)
-        let after = FileGridGeometry(width: 536)
+        let before = FileGridGeometry(width: 548)
+        let after = FileGridGeometry(width: 549)
 
         // Act
-        let offset = after.offset(keeping: 3 * 168 + 6, from: before, itemCount: 30)
+        let offset = after.offset(keeping: 3 * 148 + 6, from: before, itemCount: 30)
 
         // Assert
-        #expect(before.columns == 2 && before.side == 160)
-        #expect(after.columns == 3 && after.side == 160)
-        let expectedRowStart: CGFloat = 2 * 168
+        #expect(before.columns == 2 && before.side == 167 && before.height == 140)
+        #expect(after.columns == 3 && after.side == 167)
+        let expectedRowStart: CGFloat = 2 * 148
         #expect(offset == expectedRowStart + 6)
-        #expect(after.offset(keeping: 2 * 168 + 164, from: before, itemCount: 30) == expectedRowStart - 4)
+        #expect(after.offset(keeping: 2 * 148 + 144, from: before, itemCount: 30) == expectedRowStart - 4)
     }
 
-    /// Widening the tab a point at a time never shrinks a tile: tiles keep their 160 pt side and a column is added only
+    /// Widening the tab a point at a time never shrinks a tile: tiles keep Slack's side and a column is added only
     /// when another whole tile fits (B-30: the tiles jumped from 160 to 120 pt for one point of width).
     /// Mistake: tiles stretched to fill the width and shrunk at once when a column was added.
     @Test func aWiderGridNeverShrinksItsTiles() {
@@ -35,7 +35,7 @@ struct FilesTabSurfaceGalleryTests {
 
         // Assert
         let sides = Set(grids.map(\.side))
-        #expect(sides == [160], "tile sides seen while widening: \(sides.sorted())")
+        #expect(sides == [167], "tile sides seen while widening: \(sides.sorted())")
         #expect(zip(grids, grids.dropFirst()).allSatisfy { $0.columns <= $1.columns })
     }
 
@@ -45,32 +45,27 @@ struct FilesTabSurfaceGalleryTests {
         // Arrange
         let dark = appearance == .dark || appearance == .increasedDark
         let size = CGSize(width: 600, height: 400)
-        let segments = FilesSegmentedControl()
-        segments.segmentCount = 2
-        segments.setLabel("Photos & Videos", forSegment: 0)
-        segments.setLabel("Documents", forSegment: 1)
-        segments.selectedSegment = 1
-        segments.controlSize = .small
-        let filter = ActionButtonView()
-        filter.image = NSImage(systemSymbolName: "line.3.horizontal.decrease.circle.fill", accessibilityDescription: "Filter")
-        filter.isBordered = false
-        filter.contentTintColor = dark ? .systemTeal : .systemBlue
+        let search = NSSearchField()
+        search.placeholderString = "Search"
+        let pills = ["All", "Files", "Media"].map { title in
+            FilterPill(title: title, font: .boldSystemFont(ofSize: 13)) { _, chosen in
+                FilterPillColours(fill: chosen ? .systemTeal : .clear, edge: .gray, ink: dark ? .white : .black)
+            }
+        }
+        pills[1].isChosen = true
+        let filter = NSButton(title: "Photos & videos", target: nil, action: nil)
         filter.isHidden = true
-        let count = FilesTabControls.label()
-        count.alignment = .right
-        count.font = .systemFont(ofSize: FileEntryMetrics.tabMetaType)
-        count.textColor = .secondaryLabelColor
-        count.stringValue = "4 Documents"
+        let metaFont = NSFont.systemFont(ofSize: FileEntryMetrics.tabMetaType)
         let grid = FileEntryAccessibilityGroup(name: "Files")
         grid.frame = CGRect(x: 0, y: 0, width: size.width, height: 324)
         let status = FilesTabControls.label()
-        status.font = count.font
+        status.font = metaFont
         status.textColor = .secondaryLabelColor
         status.stringValue = "Looking through older messages…"
         let footer = FilesTabControls.action(titled: "Load More")
         footer.bezelStyle = .push
         footer.controlSize = .small
-        let shell = FilesTabSurface(segments: segments, filter: filter, count: count, body: grid, status: status, action: footer) { _ in
+        let shell = FilesTabSurface(search: search, pills: pills, select: filter, body: grid, status: status, action: footer) { _ in
             dark ? NSColor(white: 0.12, alpha: 1) : .white
         }
         let loadingFrames = FileLoadingLayout.documents(barHeight: 8)
@@ -91,16 +86,15 @@ struct FilesTabSurfaceGalleryTests {
         grid.isHidden = true
         status.stringValue = ""
         footer.isHidden = true
-        count.stringValue = ""
         shell.addSubview(loading)
         shell.stateView = loading
         try Self.record(shell, size: size, appearance: appearance, name: "documents-loading")
         let loadingFrame = loading.frame
 
         loading.removeFromSuperview()
-        segments.selectedSegment = 0
+        pills[1].isChosen = false
+        pills[2].isChosen = true
         filter.isHidden = false
-        count.stringValue = "0 Videos"
         let empty = Self.notice("No Videos", "Videos shared here appear here.", dark: dark)
         shell.addSubview(empty)
         shell.stateView = empty
@@ -109,7 +103,6 @@ struct FilesTabSurfaceGalleryTests {
         let emptyFrame = empty.frame
 
         empty.removeFromSuperview()
-        count.stringValue = ""
         let retry = FilesTabControls.action(titled: "Try Again")
         retry.sizeToFit()
         let failed = Self.notice("Couldn't Load Files", "Fabric couldn't read this conversation's files.", dark: dark, actions: [retry])
@@ -118,8 +111,10 @@ struct FilesTabSurfaceGalleryTests {
         try Self.record(shell, size: size, appearance: appearance, name: "failed")
 
         // Assert
-        #expect(gridFrame.minY == 44 && gridFrame.maxY == 368)
-        #expect(filter.frame == filterFrame && filter.frame.width == 24)
+        #expect(gridFrame.minY == 122 && gridFrame.maxY == 368)
+        #expect(filter.frame == filterFrame && filter.frame.maxX == size.width - FileEntryMetrics.tabInset)
+        #expect(search.frame == CGRect(x: 16, y: 20, width: size.width - 32, height: 36))
+        #expect(pills.map(\.frame.minY) == [78, 78, 78] && pills[1].frame.minX == pills[0].frame.maxX + 8)
         #expect(failed.frame == emptyFrame && emptyFrame == loadingFrame && loadingFrame.maxY == 400)
         #expect(loadingFrames.enumerated().filter { $0.offset.isMultiple(of: 3) }.map { $0.element.minY } == [10, 74, 138, 202])
         #expect(loading.accessibilityLabel() == "Loading")

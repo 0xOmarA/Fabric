@@ -89,7 +89,7 @@ struct SpecimenAndNoticeTests {
 
         // Assert
         let card = FabricColor.resolved(.cardBackground, in: .light)
-        let fill = FabricColor.resolved(kind.fill, in: .light).over(card)
+        let fill = FabricColor.resolved(kind.fill(), in: .light).over(card)
         let glyph = FabricColor.resolved(kind.glyph, in: .light)
         #expect(body.deltaE(to: glyph) < 2, "body #\(String(body.hex, radix: 16)) against #\(String(glyph.hex, radix: 16))")
         #expect(body.contrast(with: fill) >= 3)

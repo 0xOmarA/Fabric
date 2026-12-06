@@ -144,7 +144,7 @@ final class MemberRowView: NSTableRowView {
             return
         }
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
-        let colour = FabricColor.resolved(isPressed ? .rowPressed : .rowHover, in: appearance).color
+        let colour = FabricColor.resolved(isPressed ? .rowPressed : .detailsRowHover, in: appearance).color
         MemberRowLayout.drawRosterPlate(
             in: bounds, inset: MemberRowMetrics.detailsInset, verticalInset: MemberRowMetrics.detailsVerticalInset,
             radius: MemberRowMetrics.detailsRadius, colour: colour)

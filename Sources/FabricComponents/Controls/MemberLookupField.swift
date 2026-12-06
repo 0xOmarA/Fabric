@@ -4,8 +4,10 @@ public import AppKit
 nonisolated package enum MemberLookupFieldMetrics {
     /// Gap below the sheet tabs.
     package static let top: CGFloat = 16
-    /// The same 36 pt field and 8 pt corners as other one-line editing controls.
-    package static let height = TextFieldChromeVariant.lineHeight
+    /// Slack's Find people field's height.
+    package static let height: CGFloat = 38
+    /// How far the field reaches past its host's side inset, as Slack's.
+    package static let outset: CGFloat = 1
     /// Gap between the field and the table.
     package static let gap: CGFloat = 8.5
     /// The measured plate radius.
@@ -55,13 +57,22 @@ open class MemberLookupField: NSSearchField {
         package let edge: NSColor
         /// The text role with the placeholder's opacity.
         package let placeholder: NSColor
+        /// The edge and halo while the field has the keyboard, Slack's focus look; none keeps the system ring.
+        package let focus: NSColor?
+        /// The insertion point, the text's colour when none.
+        package let caret: NSColor?
+        /// The magnifier, the text's colour when none.
+        package let glyph: NSColor?
 
         /// Resolves the native search field's semantic colours.
-        package init(ink: NSColor, fill: NSColor, edge: NSColor, placeholder: NSColor) {
+        package init(ink: NSColor, fill: NSColor, edge: NSColor, placeholder: NSColor, focus: NSColor? = nil, caret: NSColor? = nil, glyph: NSColor? = nil) {
             self.ink = ink
             self.fill = fill
             self.edge = edge
             self.placeholder = placeholder
+            self.focus = focus
+            self.caret = caret
+            self.glyph = glyph
         }
     }
 
@@ -71,6 +82,10 @@ open class MemberLookupField: NSSearchField {
     private let magnifier: (NSColor) -> NSImage?
     /// The words drawn through the native search cell.
     private var placeholder = ""
+    /// Slack's halo outside the field while it has the keyboard.
+    private let halo = ComponentFocusHaloLayer()
+    /// Whether the field has the keyboard, which draws Slack's focus look when the palette has one.
+    package private(set) var keyboardFocused = false
 
     /// Installs the native field with its standard search editing flags and the lookup's own cell
     /// (`MemberLookupCell`) unless `editorCell` replaces it.
@@ -94,6 +109,9 @@ open class MemberLookupField: NSSearchField {
         usesSingleLineMode = true
         cell?.wraps = false
         cell?.isScrollable = true
+        wantsLayer = true
+        layer?.masksToBounds = false
+        layer?.addSublayer(halo)
         applyColours()
     }
 
@@ -128,7 +146,41 @@ open class MemberLookupField: NSSearchField {
         if let editor = currentEditor() {
             SetupEditorLine.tighten(editor, font: font)
         }
+        focusRingType = colours.focus == nil ? .exterior : .none
+        (currentEditor() as? NSTextView)?.insertionPointColor = colours.caret ?? colours.ink
+        placeHalo()
         needsDisplay = true
+    }
+
+    /// Takes the keyboard and draws the focus look.
+    override open func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        setKeyboardFocused(true)
+        return true
+    }
+
+    /// Keeps the focus look while the field editor still has the keyboard once editing ends.
+    override open func textDidEndEditing(_ notification: Notification) {
+        super.textDidEndEditing(notification)
+        setKeyboardFocused(currentEditor() != nil)
+    }
+
+    /// Redraws the edge, the halo and the caret for the keyboard coming or going.
+    private func setKeyboardFocused(_ focused: Bool) {
+        keyboardFocused = focused
+        applyColours()
+    }
+
+    /// Shows the halo just outside the field while it has the keyboard.
+    private func placeHalo() {
+        let focus = keyboardFocused ? palette(effectiveAppearance).focus : nil
+        halo.placeHalo(around: bounds, radius: MemberLookupFieldMetrics.radius, link: focus?.cgColor, shown: focus != nil)
+    }
+
+    /// Keeps the halo round the field as it resizes.
+    override open func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        placeHalo()
     }
 
     /// Draws one face and its glyph behind the native cell.
@@ -139,10 +191,10 @@ open class MemberLookupField: NSSearchField {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: half, dy: half), xRadius: metrics.radius, yRadius: metrics.radius)
         colours.fill.setFill()
         shape.fill()
-        colours.edge.setStroke()
+        (keyboardFocused ? colours.focus ?? colours.edge : colours.edge).setStroke()
         shape.lineWidth = metrics.stroke
         shape.stroke()
-        if let glyph = magnifier(colours.ink) {
+        if let glyph = magnifier(colours.glyph ?? colours.ink) {
             let size = glyph.size
             let rect = CGRect(x: metrics.glyphInset, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
             glyph.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)

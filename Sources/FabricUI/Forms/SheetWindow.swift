@@ -93,6 +93,20 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         return true
     }
 
+    /// An Escape no control took reaches the window as a plain key, which AppKit never turns into `cancelOperation`.
+    override package func keyDown(with event: NSEvent) {
+        if Self.isPlainEscape(event), !isComposing {
+            cancelOperation(nil)
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    /// Whether `event` is Escape with no modifier held.
+    package static func isPlainEscape(_ event: NSEvent) -> Bool {
+        event.type == .keyDown && event.keyCode == 53 && event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty
+    }
+
     /// Escape dismisses a centered reference dialog after its focused control passes it on.
     override package func cancelOperation(_ sender: Any?) {
         if centeredSize != nil || replacementSize != nil { performClose(sender) } else { super.cancelOperation(sender) }

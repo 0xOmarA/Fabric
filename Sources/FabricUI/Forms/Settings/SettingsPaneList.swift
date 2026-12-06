@@ -125,6 +125,21 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     }
     /// Whether the table is being reloaded, so the selection it reports is not a person's choice.
     private var reloading = false
+    /// Whether the window under Settings is narrow enough that the pane rows leave out their glyphs, as Slack's do.
+    private var narrow = false {
+        didSet {
+            guard narrow != oldValue else { return }
+            table.enumerateAvailableRowViews { rowView, _ in
+                (rowView.view(atColumn: 0) as? SettingsRowCell)?.hidesPaneSymbol = narrow
+            }
+        }
+    }
+    /// The widest window under Settings at which Slack hides its tab glyphs.
+    static let narrowWidth: CGFloat = 1000
+    /// The window under Settings whose resizes `underResize` follows.
+    private weak var underWindow: NSWindow?
+    /// The resizes of the window under Settings.
+    private var underResize: NotificationObservation?
 
     /// A list over `model`; Add Account… runs `addAccount`.
     package init(model: SettingsModel, addAccount: @escaping () -> Void) {
@@ -149,6 +164,25 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         table.pressChoice = { [weak self] in self?.activateChoice() }
         table.refreshChoices = { [weak self] in self?.refresh() }
         view = table.makeScrollView()
+    }
+
+    /// Follows the width of the window Settings sits over.
+    override package func viewDidLayout() {
+        super.viewDidLayout()
+        updateNarrow()
+    }
+
+    /// Reads whether the window under Settings is narrow, and follows its resizes.
+    private func updateNarrow() {
+        guard let window = unsafe table.window else { return }
+        let under = window.sheetParent ?? window
+        if underWindow !== under {
+            underWindow = under
+            underResize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: under, delivery: .duringPost) {
+                [weak self] in self?.updateNarrow()
+            }
+        }
+        narrow = under.contentLayoutRect.width <= Self.narrowWidth
     }
 
     /// Draws `next` as the accounts' photos: each account row whose photo changed is drawn again, keeping the selection;
@@ -317,9 +351,11 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
                 ?? FabricSymbol.image(SymbolUse(SettingsCopy.symbol(kind), AppKitSettingsNavigationCell.symbolSize, .regular))
             let badge = badges.badge(of: kind)
             let badgeView = badge.map { _ in SettingsCountBadgeView() }
-            return SettingsRowCell(.pane(SettingsCopy.title(kind), symbol: symbol, badge: badgeView)) { selection in
+            let cell = SettingsRowCell(.pane(SettingsCopy.title(kind), symbol: symbol, badge: badgeView)) { selection in
                 if let badge { badgeView?.show(badge, onSelectedRow: selection == .key) }
             }
+            cell.hidesPaneSymbol = narrow
+            return cell
         }
     }
 
@@ -769,6 +805,11 @@ final class SettingsRowCell: NSTableCellView {
         get { contentView.selection }
         set { contentView.selection = newValue }
     }
+    /// Whether a pane row leaves out its glyph.
+    var hidesPaneSymbol: Bool {
+        get { contentView.hidesPaneSymbol }
+        set { contentView.hidesPaneSymbol = newValue }
+    }
     /// The app owns the account's avatar identity.
     private let avatar: AvatarView?
     /// The account row's currently drawn picture.
@@ -785,7 +826,7 @@ final class SettingsRowCell: NSTableCellView {
         }
         contentView = AppKitSettingsNavigationCell(content, attributes: Self.attributes,
                                                    tileColour: { appearance in
-                                                       FabricColor.resolved(.prefsNavHover, in: DesignAppearance(appearance)).color
+                                                       FabricColor.resolved(.cardBackground, in: DesignAppearance(appearance)).color
                                                    }, updateBadge: updateBadge)
         super.init(frame: .zero)
         contentView.frame = bounds

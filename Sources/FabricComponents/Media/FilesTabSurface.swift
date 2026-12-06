@@ -6,8 +6,8 @@ package final class FilesTabSurface: TabContentFocusView {
     private let fill: (NSAppearance) -> NSColor
     /// Relays the content measure after the shell's own arrangement.
     package var contentResized: (CGFloat) -> Void = { _ in }
-    /// The native switch and filter command.
-    private let navigation: (segments: NSSegmentedControl, filter: NSButton, count: NSTextField)
+    /// The search field, the pills and the filter select.
+    private let navigation: (search: NSView, pills: [NSView], select: NSView)
     /// The status sentence and trailing action.
     private let footer: (status: NSTextField, action: NSButton)
     /// The scroll or collection group is the content at rest.
@@ -23,14 +23,14 @@ package final class FilesTabSurface: TabContentFocusView {
     }
 
     /// Mounts the controls within the Files tab's measured field.
-    package init(segments: NSSegmentedControl, filter: NSButton, count: NSTextField, body: NSView, status: NSTextField, action: NSButton,
+    package init(search: NSView, pills: [NSView], select: NSView, body: NSView, status: NSTextField, action: NSButton,
                  fill: @escaping (NSAppearance) -> NSColor) {
         self.fill = fill
-        self.navigation = (segments, filter, count)
+        self.navigation = (search, pills, select)
         self.footer = (status, action)
         self.body = body
         super.init(frame: CGRect(origin: .zero, size: FileEntryMetrics.defaultTabSize))
-        [segments, filter, count, body, status, action].forEach(addSubview)
+        ([search] + pills + [select, body, status, action]).forEach(addSubview)
         setAccessibilityElement(false)
     }
 
@@ -56,14 +56,19 @@ package final class FilesTabSurface: TabContentFocusView {
         let top = metrics.tabHeader
         let inset = metrics.tabInset
         let gap = metrics.gap
-        let filterSide = metrics.filterSide
         let labelHeight = metrics.lineHeight
-        let (segments, filter, count) = navigation
-        segments.sizeToFit()
-        segments.frame.origin = CGPoint(x: inset, y: (top - segments.frame.height) / 2)
-        filter.frame = CGRect(x: segments.frame.maxX + gap, y: (top - filterSide) / 2, width: filterSide, height: filterSide)
-        let countX = (filter.isHidden ? segments.frame.maxX : filter.frame.maxX) + gap
-        count.frame = CGRect(x: countX, y: (top - labelHeight) / 2, width: max(0, bounds.width - countX - inset), height: labelHeight)
+        let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
+        let (search, pills, select) = navigation
+        search.frame = CGRect(x: inset, y: metrics.searchTop, width: max(0, bounds.width - 2 * inset), height: metrics.searchHeight)
+        var x = inset
+        for pill in pills {
+            let width = pill.intrinsicContentSize.width
+            pill.frame = CGRect(x: rightToLeft ? bounds.width - x - width : x, y: metrics.pillTop, width: width, height: FilterPillMetrics.height)
+            x += width + FilterPillMetrics.gap
+        }
+        let selectWidth = (select as? CommandSelectView)?.measuredWidth ?? select.intrinsicContentSize.width
+        select.frame = CGRect(x: rightToLeft ? inset : bounds.width - inset - selectWidth, y: metrics.pillTop,
+                              width: selectWidth, height: FilterPillMetrics.height)
         let (status, action) = footer
         let footerHeight = status.stringValue.isEmpty && action.isHidden ? 0 : metrics.tabFooter
         body.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top - footerHeight))

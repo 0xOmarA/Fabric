@@ -195,6 +195,14 @@ nonisolated package enum PersonPictureSize: Equatable {
         }
     }
 
+    /// The corner's curve: the profile portrait's is circular, as Slack's CSS radius draws it.
+    package var cornerCurve: CALayerCornerCurve {
+        switch self {
+        case .avatar: .continuous
+        case .profile: .circular
+        }
+    }
+
     /// Decode demand at the component's supported backing scale.
     package var pixels: Int {
         Int((side * PersonPictureTokens.decodeScale).rounded())

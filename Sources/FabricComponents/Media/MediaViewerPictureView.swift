@@ -87,6 +87,11 @@ package final class MediaViewerPictureView: NSScrollView {
         change { $0.zoomOut() }
     }
 
+    /// The zoom slider's `scale`, about the area's centre.
+    package func setScale(_ scale: CGFloat) {
+        change { $0.set(scale) }
+    }
+
     /// ⌘0.
     package func actualSize() {
         change { $0.actualSize() }

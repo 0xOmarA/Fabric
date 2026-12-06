@@ -188,6 +188,8 @@ struct PopUpButton: NSViewRepresentable {
     let items: [String]
     /// The chosen item.
     @Binding var selection: Int
+    /// Whether it is Slack's device select: the whole measure wide, on the raised fill.
+    var device = false
 
     /// The select.
     func makeNSView(context: Context) -> PrefsSelectButton {
@@ -200,6 +202,7 @@ struct PopUpButton: NSViewRepresentable {
     /// Updates the items, the selection and the contrast.
     func updateNSView(_ button: PrefsSelectButton, context: Context) {
         button.contrast = context.environment.fabricContrast
+        button.raised = device
         if button.itemTitles != items {
             button.removeAllItems()
             button.addItems(withTitles: items)
@@ -212,7 +215,7 @@ struct PopUpButton: NSViewRepresentable {
 
     /// As wide as the widest item with the insets and chevron, at least 240 pt and at most the measure; 36 pt tall.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: PrefsSelectButton, context: Context) -> CGSize? {
-        CGSize(width: Self.width(fitting: nsView.intrinsicContentSize.width), height: PrefsSelectButton.height)
+        CGSize(width: device ? PreferencesRows.measure : Self.width(fitting: nsView.intrinsicContentSize.width), height: PrefsSelectButton.height)
     }
 
     /// The select's width for an intrinsic width of `intrinsic`.

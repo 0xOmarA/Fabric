@@ -52,8 +52,10 @@ struct FilesTabPointerTests {
         await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
         _ = filesTab.accessibilityPerformPress()
-        await open.scene.settle { window.filesTab?.shownEntries.count == count }
+        await open.scene.settle { window.filesTab != nil }
         let tab = try #require(window.filesTab)
+        tab.choose(FilesTabSegment.photosAndVideos)
+        await open.scene.settle { tab.shownEntries.count == count }
         window.window?.layoutIfNeeded()
         tab.view.layoutSubtreeIfNeeded()
         return (open, tab)
@@ -75,100 +77,6 @@ struct FilesTabPointerTests {
     /// The tile the layout puts under `point` (window coordinates), if any.
     static func under(_ point: CGPoint, in tab: FilesTabViewController) -> [EventId] {
         tab.shownEntries.map(\.id).filter { tab.windowFrame(of: $0)?.contains(point) == true }
-    }
-
-    /// Over six tiles, then five scrolls of 53 pt under the resting pointer, then the pointer leaving: after every step
-    /// at most one tile shows its bar, and it is the one under the pointer; the hand shows while on a tile and the arrow
-    /// comes back when the pointer leaves; a move inside one tile changes no item's look and a move to the next changes
-    /// two (the one left and the one entered).
-    @Test func oneTileShowsItsBarAndItIsTheOneUnderThePointer() async throws {
-        // Arrange
-        let (open, tab) = try await Self.filesTab()
-        let pointer = Pointer(tab)
-        let ids = tab.shownEntries.map(\.id)
-        var steps: [(String, lit: [EventId], under: [EventId])] = []
-
-        // Act
-        for id in ids.prefix(6) {
-            guard let frame = tab.windowFrame(of: id) else {
-                continue
-            }
-            let point = CGPoint(x: frame.midX, y: frame.midY + 20)
-            pointer.move(to: point)
-            steps.append(("move", tab.litItems, Self.under(point, in: tab)))
-        }
-        let restFrame = try #require(tab.windowFrame(of: ids[1]))
-        let resting = CGPoint(x: restFrame.midX, y: restFrame.midY + 20)
-        pointer.move(to: resting)
-        let beforeInside = tab.lookChanges
-        pointer.move(to: CGPoint(x: resting.x + 3, y: resting.y + 3))
-        let insideChanges = tab.lookChanges - beforeInside
-        let nextFrame = try #require(tab.windowFrame(of: ids[2]))
-        let beforeNext = tab.lookChanges
-        pointer.move(to: CGPoint(x: nextFrame.midX, y: nextFrame.midY + 20))
-        let nextChanges = tab.lookChanges - beforeNext
-        pointer.move(to: resting)
-        let handWhileOn = pointer.shapes.last
-        let scroll = try #require(tab.grid.enclosingScrollView)
-        let clip = scroll.contentView
-        for _ in 1...5 {
-            clip.scroll(to: CGPoint(x: 0, y: clip.bounds.minY + 53))
-            scroll.reflectScrolledClipView(clip)
-            open.window.window?.layoutIfNeeded()
-            steps.append(("scroll", tab.litItems, Self.under(resting, in: tab)))
-        }
-        pointer.leave()
-        let afterLeaving = tab.litItems
-        let shapeAfterLeaving = pointer.shapes.last
-        await open.close()
-
-        // Assert
-        let wrong = steps.filter { $0.lit != $0.under }
-        #expect(wrong.isEmpty, "steps where the tiles showing a bar differ from the tile under the pointer: \(wrong)")
-        #expect(Set(steps.filter { $0.0 == "scroll" }.map(\.under)).count > 1, "the scrolls brought other tiles under the pointer")
-        #expect(afterLeaving.isEmpty)
-        #expect(insideChanges == 0)
-        #expect(nextChanges == 2)
-        #expect(handWhileOn == "pointingHand")
-        #expect(shapeAfterLeaving == "arrow")
-    }
-
-    /// On a tile's bar, the button under the pointer is the one drawn lit, and no other; leaving the bar for the tile
-    /// unlights it. The bar holds Save…, Forward… (a conversation qualifies), Show in Conversation and ⋯; each button is
-    /// named for VoiceOver and enabled. Show in Conversation shows the Messages tab again.
-    @Test func barButtonUnderThePointerIsLitAndShowInConversationGoesBackToTheMessages() async throws {
-        // Arrange
-        let (open, tab) = try await Self.filesTab()
-        let pointer = Pointer(tab)
-        let id = try #require(tab.shownEntries.first?.id)
-        let frame = try #require(tab.windowFrame(of: id))
-        pointer.move(to: CGPoint(x: frame.midX, y: frame.midY + 20))
-        tab.view.layoutSubtreeIfNeeded()
-        var lit: [FilesItemAction?] = []
-
-        // Act
-        let actions = tab.shownActions(on: id)
-        for action in actions {
-            let button = try #require(tab.windowFrame(of: action, on: id))
-            pointer.move(to: CGPoint(x: button.midX, y: button.midY))
-            lit.append(tab.litAction(on: id))
-        }
-        pointer.move(to: CGPoint(x: frame.midX, y: frame.maxY - 10))
-        let afterLeavingBar = tab.litAction(on: id)
-        let names = actions.compactMap { tab.barButton($0, on: id)?.cell?.accessibilityLabel() }
-        let enabled = actions.allSatisfy { tab.barButton($0, on: id)?.isEnabled == true }
-        tab.barButton(.showInConversation, on: id)?.performClick(nil)
-        await open.scene.settle { open.window.pane.tabContent == nil }
-        let shownTab = open.window.shownTab
-        await open.close()
-
-        // Assert
-        #expect(actions == [.save, .forward, .showInConversation, .more])
-        #expect(lit == actions.map(Optional.some))
-        #expect(afterLeavingBar == nil)
-        #expect(names == [L10n.filesTabSave(), L10n.actionsMenuForward(), L10n.filesTabShowInConversation(), L10n.actionsMoreActions()])
-        #expect(enabled)
-        #expect(shownTab == .messages)
     }
 
     /// Documents: over five rows, then three scrolls of 40 pt under the resting pointer, then the pointer leaving: after
@@ -304,7 +212,7 @@ struct FilesTabPointerTests {
         await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
         _ = filesTab.accessibilityPerformPress()
-        await open.scene.settle { window.filesTab?.shownEntries.count == 3 }
+        await open.scene.settle { window.filesTab?.shownEntries.count == 4 }
         let tab = try #require(window.filesTab)
         let photo = try #require(tab.shownEntries.first { $0.kind == .image })
 
@@ -341,7 +249,7 @@ struct FilesTabPointerTests {
     }
 
     /// The selected tile draws a 1.5 pt `accent` edge while the grid holds the keyboard focus and a 1.5 pt `metaText`
-    /// edge without it; the others keep their 1 pt `hairline` edge.
+    /// edge without it; the others draw no edge, as Slack's tiles.
     @Test func selectedTileDrawsTheFocusEdge() async throws {
         // Arrange
         let (open, tab) = try await Self.filesTab()
@@ -361,7 +269,6 @@ struct FilesTabPointerTests {
         #expect(focused?.colour == FabricColor.color(.accent).cgColor)
         #expect(focused?.width == 1.5)
         #expect(unfocused?.colour == FabricColor.color(.metaText).cgColor)
-        #expect(other?.colour == FabricColor.color(.hairline).cgColor)
-        #expect(other?.width == 1)
+        #expect(other?.width == 0)
     }
 }

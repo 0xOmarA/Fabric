@@ -40,7 +40,7 @@ struct MediaViewerWindowTests {
         })
         await open.scene.settle { MediaViewer.showing(in: window)?.view.phase == .loading(.waiting) || MediaViewer.showing(in: window)?.view.phase == .loading(.downloading(nil)) }
         let viewer = try #require(MediaViewer.showing(in: window))
-        let beforeOriginal = (viewer.view.showsPicture, viewer.view.showsOriginal, viewer.view.title.stringValue)
+        let beforeOriginal = (viewer.view.showsPicture, viewer.view.showsOriginal, viewer.view.shownName)
         open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/download/fabric.test/beach", status: 200, bytes: Self.png)
         await open.scene.settle { viewer.view.showsOriginal }
         let afterOriginal = viewer.view.phase
@@ -405,7 +405,7 @@ struct MediaViewerWindowTests {
         open.window.pane.interact(.openLinkPicture(picture), on: text, in: open.timelineKey, anchor: nil)
         let viewer = try #require(MediaViewer.showing(in: window))
         _ = await open.scene.rest()
-        let shown = (viewer.sequence.items.count, viewer.view.title.stringValue, viewer.view.previousButton.isHidden, viewer.view.nextButton.isHidden)
+        let shown = (viewer.sequence.items.count, viewer.view.shownName, viewer.view.previousButton.isHidden, viewer.view.nextButton.isHidden)
         viewer.close()
         await open.close()
 
@@ -444,9 +444,9 @@ struct MediaViewerWindowTests {
         let viewer = try #require(MediaViewer.showing(in: window))
         let placed = viewer.sequence.hasPrevious
         _ = await open.scene.rest()
-        let shown = (viewer.sequence.current.id, viewer.view.title.stringValue)
+        let shown = (viewer.sequence.current.id, viewer.view.shownName)
         viewer.perform(.previous)
-        let older = viewer.view.title.stringValue
+        let older = viewer.view.shownName
         viewer.perform(.next)
         let returned = viewer.sequence.current.id
         viewer.close()

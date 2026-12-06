@@ -6,10 +6,10 @@ nonisolated enum MemberRowMetrics {
     static let summaryInset = FabricMetric[.space12]
     /// Separation of the name and membership columns.
     static let summaryColumnGap = FabricMetric[.space4]
-    /// Inset of the Details plate from the two sides.
-    static let detailsInset = FabricMetric[.space12]
-    /// Inset of the Details plate from the top and bottom.
-    static let detailsVerticalInset = FabricMetric[.space2]
+    /// The Details plate fills the whole row edge to edge, square, as Slack's.
+    static let detailsInset: CGFloat = 0
+    /// The Details plate's top and bottom inset.
+    static let detailsVerticalInset: CGFloat = 0
     /// The Details plate's corner radius.
-    static let detailsRadius = FabricMetric[.space8]
+    static let detailsRadius: CGFloat = 0
 }

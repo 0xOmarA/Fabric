@@ -32,10 +32,8 @@ nonisolated package enum ThemePaneCopy {
     package static let section = "Theme"
     /// Its description.
     package static let description = "The colours of the window frame and conversation list."
-    /// The pop-up's label.
-    package static let label = "Theme"
-    /// The built-in theme's item.
-    package static let builtIn = "Aubergine (default)"
+    /// The built-in theme's card.
+    package static let builtIn = "Aubergine"
     /// Import Theme….
     package static let importTheme = "Import Theme…"
     /// Export….
@@ -82,11 +80,6 @@ nonisolated package enum ThemePaneCopy {
     /// OK.
     package static let done = "OK"
 
-    /// The pop-up's item of a brought-in theme: its name, with its author when the file gives one.
-    package static func item(_ theme: ImportedTheme) -> String {
-        theme.author.map { "\(theme.name) by \($0)" } ?? theme.name
-    }
-
     /// The line of a theme with one palette: the other appearance keeps Aubergine.
     package static func onePalette(_ theme: ImportedTheme) -> String? {
         switch (theme.palettes[.light] != nil, theme.palettes[.dark] != nil) {
@@ -107,7 +100,7 @@ nonisolated package enum ThemePaneCopy {
         return "Fabric doesn't apply \(roles.count) \(colours) of this theme yet: \(shown)\(more)."
     }
 
-    /// The lines under the pop-up for the chosen theme, `chosen` (nil: Aubergine), at `contrast`: under Increase
+    /// The lines under the cards for the chosen theme, `chosen` (nil: Aubergine), at `contrast`: under Increase
     /// Contrast that Fabric shows its own colours, so nobody thinks their theme vanished; the appearance a one-palette
     /// theme leaves to Aubergine; the colours this Fabric does not apply yet. Aubergine has none.
     package static func lines(under chosen: ThemeListing?, contrast: ContrastSetting) -> [String] {
@@ -124,7 +117,7 @@ nonisolated package enum ThemePaneCopy {
     }
 }
 
-/// Appearance › Theme: the pop-up of Aubergine and the themes the person brought in, the lines that say what the chosen
+/// Appearance › Theme: the cards of Aubergine and the themes the person brought in, the lines that say what the chosen
 /// theme does not change, Import Theme… and, for a brought-in theme, Export… and Remove. A file that does not pass opens
 /// the review sheet and changes nothing on screen.
 struct ThemeRows: View {
@@ -139,14 +132,19 @@ struct ThemeRows: View {
         let chosen = model.chosenListing
         let write = model.write
         PrefsSection(ThemePaneCopy.section, description: ThemePaneCopy.description) {
-            // The section's title already names the select, so it draws no second "Theme" above it.
-            PrefsPopUpRow(
-                label: ThemePaneCopy.label, items: [ThemePaneCopy.builtIn] + listings.map { ThemePaneCopy.item($0.theme) },
-                selection: Binding(
-                    get: { chosen.flatMap { listing in listings.firstIndex { $0.id == listing.id } }.map { $0 + 1 } ?? 0 },
-                    set: { index in model.choose(index: index) }), help: nil)
-                .disabled(write.isSaving)
-            themePreview
+            // Slack's theme cards, three to a row: Aubergine, then each theme the person brought in.
+            let chosenIndex = chosen.flatMap { listing in listings.firstIndex { $0.id == listing.id } }.map { $0 + 1 } ?? 0
+            let cards = [(ThemePaneCopy.builtIn, FabricTheme.aubergine)] + listings.map { ($0.theme.name, $0.applied.theme) }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AppearancePane.tileGap), count: 3), spacing: AppearancePane.tileGap) {
+                ForEach(Array(cards.enumerated()), id: \.offset) { index, card in
+                    PrefsChoiceTile(card.0, chosen: index == chosenIndex, layout: .leading) {
+                        model.choose(index: index)
+                    } mark: {
+                        ThemeSwatch(theme: card.1)
+                    }
+                }
+            }
+            .disabled(write.isSaving)
             if write.belongsToChoice {
                 writeFeedback(write)
             }
@@ -190,23 +188,6 @@ struct ThemeRows: View {
         }
     }
 
-    private var themePreview: some View {
-        VStack(alignment: .leading, spacing: FabricMetric[.space2]) {
-            Text("Conversation list").font(Font(FabricFont.font(.prefsLabel)))
-                .foregroundStyle(Color(nsColor: FabricColor.color(.theme(.listText), contrast: contrast)))
-                .padding(.horizontal, FabricMetric[.space8])
-            Text("Selected conversation").font(Font(FabricFont.font(.prefsBody)))
-                .foregroundStyle(Color(nsColor: FabricColor.color(.theme(.listSelectedText), contrast: contrast)))
-                .padding(.horizontal, FabricMetric[.space8])
-                .padding(.vertical, FabricMetric[.space4])
-                .background(Color(nsColor: FabricColor.color(.theme(.listSelected), contrast: contrast)), in: RoundedRectangle(cornerRadius: FabricMetric[.headerButtonRadius]))
-        }
-        .padding(FabricMetric[.space6])
-        .background(Color(nsColor: FabricColor.color(.theme(.listWashOpaque), contrast: contrast)), in: RoundedRectangle(cornerRadius: FabricMetric[.cardRadius]))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Preview of the current conversation list colours")
-    }
-
     /// One progress or refusal line alongside the controls that started the change.
     @ViewBuilder
     private func writeFeedback(_ write: ThemeWriteState) -> some View {
@@ -217,6 +198,32 @@ struct ThemeRows: View {
         case .failed(let change):
             PrefsStatusLine(ThemePaneCopy.couldNotSave(change), button: PrefsButton(AccountFormCopy.tryAgain, action: model.retryWrite))
         }
+    }
+}
+
+/// A theme card's swatch: a circle of the theme's first two field colours on a diagonal, in a faint ring, as Slack's.
+private struct ThemeSwatch: View {
+    /// The theme it shows.
+    let theme: FabricTheme
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+    /// The light or dark appearance.
+    @Environment(\.colorScheme) private var scheme
+
+    /// The swatch.
+    var body: some View {
+        let base: DesignAppearance = scheme == .dark ? .dark : .light
+        let stops = theme.field.base.value(in: contrast == .increased ? base.highContrast : base).stops.map(\.colour.value)
+        let first = stops.first ?? SRGBValue(hex: 0)
+        let second = stops.first { $0 != first } ?? first
+        Circle()
+            .fill(LinearGradient(
+                stops: [.init(color: Color(nsColor: first.color), location: 0.2), .init(color: Color(nsColor: second.color), location: 0.8)],
+                startPoint: .topLeading, endPoint: .bottomTrailing))
+            .padding(1)
+            .overlay(Circle().strokeBorder(Color(nsColor: FabricColor.color(.fixed(.searchCardEdge), contrast: contrast)), lineWidth: 1))
+            .frame(width: 40, height: 40)
+            .accessibilityHidden(true)
     }
 }
 

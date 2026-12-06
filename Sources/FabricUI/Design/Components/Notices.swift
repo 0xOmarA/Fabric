@@ -19,10 +19,10 @@ nonisolated package enum BannerKind: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The fill.
-    package var fill: ColourRole {
+    /// The fill; Preferences' warning is Slack's quieter one.
+    package func fill(settings: Bool = false) -> ColourRole {
         switch self {
-        case .warning: .bannerWarningFill
+        case .warning: settings ? .prefsBannerWarningFill : .bannerWarningFill
         case .info: .bannerInfoFill
         }
     }
@@ -82,10 +82,11 @@ package final class BannerCardView: NoticeCardView {
     /// The configured contrast preference.
     package let contrast: ContrastSetting
 
-    /// A resolved account or Settings notice. The kit owns the measured card and binds its actions.
+    /// A resolved account or Settings notice. The kit owns the measured card and binds its actions. A `settings` card
+    /// sets its title in Preferences' larger regular type, as Slack's Preferences banners.
     package init(
         kind: BannerKind, text: BannerText, actions: [StateAction], close: StateAction?, contrast: ContrastSetting = .standard, appearance: DesignAppearance,
-        announcement: BannerAnnouncement = .silent
+        announcement: BannerAnnouncement = .silent, settings: Bool = false
     ) {
         self.kind = kind
         self.contrast = contrast
@@ -111,21 +112,23 @@ package final class BannerCardView: NoticeCardView {
         let image = FabricSymbol.image(kind.symbol)
         let edge = InsideEdgeLayer()
         super.init(
-            title: stateText(text.title, role: .bannerTitle, colour: .fixed(.bodyText), appearance: appearance, alignment: .natural),
+            title: stateText(
+                text.title, role: settings ? .prefsBannerText : .bannerTitle, colour: .fixed(settings ? .listButtonText : .bodyText), appearance: appearance,
+                alignment: .natural),
             body: stateText(text.body, role: .bannerBody, colour: .fixed(.bodyText), appearance: appearance, alignment: .natural),
             quote: text.quote.map { stateText($0, role: .bannerQuote, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) },
             administrator: text.administrator.map { stateText($0, role: .bannerQuote, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) },
             additionalNotices: text.additionalNotices.map { stateText($0, role: .bannerQuote, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) },
-            image: image, glyphInk: image.flatMap(SymbolInk.bounds(of:)), titleCapHeight: FabricFont.font(.bannerTitle).capHeight,
+            image: image, glyphInk: image.flatMap(SymbolInk.bounds(of:)), titleCapHeight: FabricFont.font(settings ? .prefsBannerText : .bannerTitle).capHeight,
             actions: zip(buttons, actions).map { ($0.0, $0.1.perform) },
             close: dismiss,
             look: { native in
                 let appearance = DesignAppearance(native, contrast: contrast)
                 let card = FabricColor.resolved(.cardBackground, in: appearance)
                 return NoticeCardLook(
-                    fill: FabricColor.resolved(kind.fill, in: appearance).over(card).color,
+                    fill: FabricColor.resolved(kind.fill(settings: settings), in: appearance).over(card).color,
                     symbol: FabricColor.resolved(kind.glyph, in: appearance).color,
-                    text: FabricColor.color(.fixed(.bodyText), contrast: ContrastSetting(appearance)),
+                    text: FabricColor.color(.fixed(settings ? .listButtonText : .bodyText), contrast: ContrastSetting(appearance)),
                     quote: FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance)),
                     edge: appearance.isHighContrast ? FabricColor.resolved(.hairline, in: appearance).color : nil)
             }, edgeLayer: edge,

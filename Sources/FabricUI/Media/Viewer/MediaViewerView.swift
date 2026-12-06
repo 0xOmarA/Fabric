@@ -25,8 +25,8 @@ package final class MediaViewerView: MediaViewerPane {
                 return FabricSymbol.image(SymbolUse(name, size, weight == .semibold ? .semibold : .regular))
             },
             fonts: MediaViewerFonts(
-                title: FabricFont.font(size: MediaViewerMetrics.primaryType, weight: .bold, design: .standard),
-                secondary: FabricFont.font(size: MediaViewerMetrics.secondaryType, weight: .regular, design: .standard),
+                title: FabricFont.font(size: MediaViewerMetrics.primaryType, weight: .black, design: .standard),
+                secondary: FabricFont.font(size: MediaViewerMetrics.subtitleType, weight: .regular, design: .standard),
                 failure: FabricFont.font(size: MediaViewerMetrics.primaryType, weight: .semibold, design: .standard)),
             palette: Self.palette, placeEdge: Self.placeEdge, afterAnswering: TimelineMessageElement.afterAnswering)
         KeyStopButton.installShellInput(on: playButton, pointerHand: playHand)
@@ -50,7 +50,7 @@ package final class MediaViewerView: MediaViewerPane {
         senderPicture.show(person: item.sender, photo: item.media.header.senderAvatar, in: room, from: avatars)
         let isImage = item.kind == .image
         let content = MediaViewerContent(
-            name: item.fileName, subtitle: L10n.mediaViewerSenderAndTime(sender: item.media.header.senderLabel.userText, time: item.time),
+            name: item.fileName, subtitle: L10n.mediaViewerTimeAndFile(time: item.time, file: item.fileName),
             accessibilityLabel: isImage ? L10n.mediaViewerLabel(name: item.fileName) : L10n.mediaViewerVideoLabel(name: item.fileName),
             caption: item.media.caption.map { _ in item.media.body.revealForDisplay() },
             size: item.declaredSize?.cgSize, isImage: isImage,
@@ -59,7 +59,8 @@ package final class MediaViewerView: MediaViewerPane {
             zoomLabel: { zoom in
                 zoom.isFitted ? MediaStrings.viewerFitted : L10n.mediaViewerZoomed(percent: Int((zoom.scale * 100).rounded()))
             },
-            placeLabel: { L10n.mediaViewerPosition(position: $0, count: $1) })
+            placeLabel: { L10n.mediaViewerPosition(position: $0, count: $1) },
+            heading: item.media.header.senderLabel.userText.revealForDisplay())
         phase = .loading(.waiting)
         show(content, preview: preview, position: position, count: count, hasPrevious: hasPrevious, hasNext: hasNext)
     }

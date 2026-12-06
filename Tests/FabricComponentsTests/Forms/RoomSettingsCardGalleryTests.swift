@@ -8,6 +8,7 @@ struct RoomSettingsCardGalleryTests {
     /// Carries a native link's tracking state to the row that owns its fill.
     private final class TrackedButton: NSButton, RoomSettingsRowAction {
         var onLook: (ButtonFaceState) -> Void = { _ in }
+        func showRowHover(_ on: Bool) {}
     }
 
     /// The card shows the current link state on its own row and keeps a read-only note inside the same card.

@@ -4,6 +4,8 @@ package import AppKit
 package struct MediaViewerContent {
     /// The file title.
     package let name: String
+    /// The header's first line in place of the file title, the sender's name in Slack's viewer.
+    package let heading: String?
     /// The sender and time line.
     package let subtitle: String
     /// The viewer's accessibility group name.
@@ -27,9 +29,10 @@ package struct MediaViewerContent {
     package init(
         name: String, subtitle: String, accessibilityLabel: String, caption: String?, size: CGSize?, isImage: Bool,
         failureTitle: String, actions: Set<MediaViewerCommand>, zoomLabel: @escaping (MediaViewerZoom) -> String,
-        placeLabel: @escaping (Int, Int) -> String
+        placeLabel: @escaping (Int, Int) -> String, heading: String? = nil
     ) {
         self.name = name
+        self.heading = heading
         self.subtitle = subtitle
         self.accessibilityLabel = accessibilityLabel
         self.caption = caption
@@ -93,12 +96,40 @@ package struct MediaViewerPalette {
     let glassEdge: NSColor
     /// The veil preserving contrast over a bright failed preview.
     let failureVeil: NSColor
+    /// The panel's fill under the picture.
+    let panel: NSColor
+    /// The panel's edge.
+    let ring: NSColor
+    /// The dimming over the blurred backing.
+    let backingDim: NSColor
+    /// The header and footer gradients' darkest end.
+    let shade: NSColor
+    /// The tools' glyphs.
+    let tool: NSColor
+    /// The zoom group's edge.
+    let toolEdge: NSColor
+    /// The scrim over the app round the panel.
+    let scrim: NSColor
 
     /// Resolves all roles in one appearance before layout.
     package init(
         backdrop: NSColor, text: NSColor, secondaryText: NSColor, progressTrack: NSColor, playFill: NSColor,
-        opaqueGlass: NSColor, glassEdge: NSColor, increasedContrast: Bool = false
+        opaqueGlass: NSColor, glassEdge: NSColor, increasedContrast: Bool = false,
+        panel: NSColor = NSColor(srgbRed: 26 / 255, green: 29 / 255, blue: 33 / 255, alpha: 1),
+        ring: NSColor = NSColor(srgbRed: 209 / 255, green: 210 / 255, blue: 211 / 255, alpha: 0.1),
+        backingDim: NSColor = NSColor.black.withAlphaComponent(0.6),
+        shade: NSColor = NSColor(srgbRed: 29 / 255, green: 28 / 255, blue: 29 / 255, alpha: 0.6),
+        tool: NSColor = NSColor(srgbRed: 185 / 255, green: 186 / 255, blue: 189 / 255, alpha: 1),
+        toolEdge: NSColor = NSColor(srgbRed: 64 / 255, green: 64 / 255, blue: 64 / 255, alpha: 0.68),
+        scrim: NSColor = NSColor.black.withAlphaComponent(0.4)
     ) {
+        self.panel = panel
+        self.ring = ring
+        self.backingDim = backingDim
+        self.shade = shade
+        self.tool = tool
+        self.toolEdge = toolEdge
+        self.scrim = scrim
         self.backdrop = backdrop
         self.text = text
         self.secondaryText = secondaryText

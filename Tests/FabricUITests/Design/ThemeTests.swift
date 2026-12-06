@@ -162,7 +162,7 @@ struct ThemeTests {
     }
 
     /// Aubergine is the default and the only built-in theme; another theme is only one the person brought in, chosen in
-    /// Settings › Appearance (D41, principle 18, 2.7.6). A new Appearance pane starts on "Aubergine (default)" and
+    /// Settings › Appearance (D41, principle 18, 2.7.6). A new Appearance pane starts on "Aubergine" and
     /// the app menu bar has no theme chooser. Keyboard Shortcuts can name the controls in Settings.
     @MainActor
     @Test func builtInThemeIsTheDefault() {
@@ -177,7 +177,7 @@ struct ThemeTests {
 
         // Assert
         #expect(running.theme == .aubergine && running.changes == 0)
-        #expect(pane.chosen == nil && pane.listings.isEmpty && ThemePaneCopy.builtIn == "Aubergine (default)")
+        #expect(pane.chosen == nil && pane.listings.isEmpty && ThemePaneCopy.builtIn == "Aubergine")
         #expect(!entries.isEmpty)
         #expect(choosing.isEmpty, "\(choosing)")
     }

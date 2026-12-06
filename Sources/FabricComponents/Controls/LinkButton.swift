@@ -42,6 +42,8 @@ package final class LinkButtonPresentation {
     private let trailingImage: (@MainActor (NSColor) -> NSImage?)?
     /// Assigning an attributed title may update the enclosing button's plain title.
     private var applyingLook = false
+    /// A Room Settings link underlined while hovered, as Slack's Edit.
+    package var underlinesOnHover = false
 
     /// The measured title, underline variant and optional trailing menu indication.
     package init(
@@ -80,7 +82,7 @@ package final class LinkButtonPresentation {
 
     /// The underline policy before removing the decoration from an unavailable action.
     package var isUnderlined: Bool {
-        role != .roomSettings && (showsUnderlineAtRest || isHovered || isPressed)
+        (role != .roomSettings || underlinesOnHover) && (showsUnderlineAtRest || isHovered || isPressed)
     }
 
     /// Updates the link's role when its host changes contrast or theme.

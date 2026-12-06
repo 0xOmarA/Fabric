@@ -58,14 +58,10 @@ open class MediaViewerPane: NSView {
     }
     /// The sender's picture.
     private let avatar: NSView
-    /// The file name line.
+    /// The sender line, Slack's first header line.
     package let title = NSTextField(labelWithString: "")
-    /// "Sender · time".
+    /// "Time – file name".
     package let subtitle = NSTextField(labelWithString: "")
-    /// The actions capsule, More and Close: region `media-viewer-controls`.
-    package let controls = NSGlassEffectContainerView()
-    /// The capsule of Save…, Copy and Share.
-    package let actionsCapsule = NSGlassEffectView()
     /// Save….
     package let saveButton: ActionButtonView
     /// Copy.
@@ -82,10 +78,14 @@ open class MediaViewerPane: NSView {
     package let previousButton: ActionButtonView
     /// The newer picture.
     package let nextButton: ActionButtonView
-    /// The zoom capsule: region `media-viewer-zoom`.
-    package let zoomControls = NSGlassEffectContainerView()
-    /// The capsule's glass.
-    private let zoomCapsule = NSGlassEffectView()
+    /// The outlined group of Zoom Out, the zoom slider and Zoom In: region `media-viewer-zoom`.
+    package let zoomGroup = NSView()
+    /// The actions at the lower right: Save, Copy, Share and More.
+    package let toolbar = NSView()
+    /// The continuous zoom between the fitted size and the largest.
+    package let zoomSlider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil)
+    /// A small copy of the picture, drawn stretched behind the panel as Slack's blurred backing.
+    private var backing: NSImage?
     /// Zoom Out.
     package let zoomOutButton: ActionButtonView
     /// Actual Size or Zoom to Fit.
@@ -129,6 +129,8 @@ open class MediaViewerPane: NSView {
 
     /// The display facts for the current item.
     private var content: MediaViewerContent?
+    /// The shown file's name, which the header's second line ends with.
+    package var shownName: String? { content?.name }
     /// How the current image is presented.
     private var displayState: MediaViewerDisplayState = .loading(nil)
     /// The downloaded original can be saved even when decoding the preview failed.
@@ -197,17 +199,18 @@ open class MediaViewerPane: NSView {
         self.placeEdge = placeEdge
         self.afterAnswering = afterAnswering
         zoomToFitImage = symbol("arrow.down.right.and.arrow.up.left", MediaViewerMetrics.controlGlyph, .regular)
-        saveButton = Self.button(makeButton(), symbol("square.and.arrow.down", MediaViewerMetrics.controlGlyph, .regular), controlTitle(.save))
-        copyButton = Self.button(makeButton(), symbol("doc.on.doc", MediaViewerMetrics.controlGlyph, .regular), controlTitle(.copy))
-        shareButton = Self.button(makeButton(), symbol("square.and.arrow.up", MediaViewerMetrics.controlGlyph, .regular), controlTitle(.share))
-        moreButton = Self.button(makeButton(), symbol("ellipsis", MediaViewerMetrics.controlGlyph, .regular), controlTitle(.more), glass: .large)
-        closeButton = Self.button(makeButton(), symbol("xmark", MediaViewerMetrics.controlGlyph, .regular), controlTitle(.close), glass: .large)
+        let side = MediaViewerMetrics.toolGlyph
+        saveButton = Self.button(makeButton(), SlackComposerGlyph.viewerDownload.image(side: side), controlTitle(.save))
+        copyButton = Self.button(makeButton(), SlackComposerGlyph.detailsCopy.image(side: side), controlTitle(.copy))
+        shareButton = Self.button(makeButton(), SlackComposerGlyph.shareMessage.image(side: side), controlTitle(.share))
+        moreButton = Self.button(makeButton(), SlackComposerGlyph.ellipsisHorizontal.image(side: side), controlTitle(.more))
+        closeButton = Self.button(makeButton(), SlackComposerGlyph.close.image(side: side), controlTitle(.close))
         previousButton = Self.button(makeButton(), symbol("chevron.left", MediaViewerMetrics.arrowGlyph, .semibold), controlTitle(.previous), glass: .extraLarge)
         nextButton = Self.button(makeButton(), symbol("chevron.right", MediaViewerMetrics.arrowGlyph, .semibold), controlTitle(.next), glass: .extraLarge)
-        zoomOutButton = Self.button(makeButton(), symbol("minus.magnifyingglass", MediaViewerMetrics.controlGlyph, .regular), controlTitle(.zoomOut))
+        zoomOutButton = Self.button(makeButton(), SlackComposerGlyph.viewerMinus.image(side: side), controlTitle(.zoomOut))
         actualSizeImage = symbol("arrow.up.left.and.arrow.down.right", MediaViewerMetrics.controlGlyph, .regular)
         fitButton = Self.button(makeButton(), actualSizeImage, controlTitle(.actualSize))
-        zoomInButton = Self.button(makeButton(), symbol("plus.magnifyingglass", MediaViewerMetrics.controlGlyph, .regular), controlTitle(.zoomIn))
+        zoomInButton = Self.button(makeButton(), SlackComposerGlyph.viewerPlus.image(side: side), controlTitle(.zoomIn))
         playFace = (symbol("play.fill", MediaViewerMetrics.playGlyph, .regular), playTitle)
         stopFace = (symbol("stop.fill", MediaViewerMetrics.playGlyph, .regular), stopTitle)
         retryButton = makeButton()
@@ -238,7 +241,7 @@ open class MediaViewerPane: NSView {
         transitionBackdrop.frame = frame
         transitionBackdrop.autoresizingMask = autoresizingMask
         transitionBackdrop.wantsLayer = true
-        transitionBackdrop.layer?.backgroundColor = palette(viewerAppearance, increasesContrast).backdrop.cgColor
+        transitionBackdrop.layer?.backgroundColor = palette(viewerAppearance, increasesContrast).scrim.cgColor
         transitionBackdrop.setAccessibilityElement(false)
         host.addSubview(transitionBackdrop, positioned: .above, relativeTo: nil)
         host.addSubview(self, positioned: .above, relativeTo: transitionBackdrop)
@@ -271,10 +274,61 @@ open class MediaViewerPane: NSView {
         NSAppearance(named: .darkAqua) ?? effectiveAppearance
     }
 
-    /// Draws `viewerBackdrop` over everything under the viewer, as the delete modal's scrim draws its own.
+    /// The panel the viewer draws in, inset from the window as Slack's.
+    package var panelFrame: CGRect {
+        let inset = MediaViewerMetrics.panelInset
+        let top = safeAreaInsets.top
+        return CGRect(x: inset, y: top, width: max(0, bounds.width - 2 * inset), height: max(0, bounds.height - top - inset))
+    }
+
+    /// Draws the panel: its fill, the picture stretched and dimmed behind it, the header and footer shades and its ring.
     override public func draw(_ dirtyRect: NSRect) {
-        palette(viewerAppearance, increasesContrast).backdrop.setFill()
-        dirtyRect.fill()
+        let colours = palette(viewerAppearance, increasesContrast)
+        let panel = panelFrame
+        let radius = MediaViewerMetrics.panelRadius
+        let shape = NSBezierPath(roundedRect: panel, xRadius: radius, yRadius: radius)
+        colours.ring.setStroke()
+        let ring = NSBezierPath(roundedRect: panel.insetBy(dx: -0.5, dy: -0.5), xRadius: radius + 0.5, yRadius: radius + 0.5)
+        ring.lineWidth = 1
+        ring.stroke()
+        NSGraphicsContext.saveGraphicsState()
+        shape.addClip()
+        colours.panel.setFill()
+        panel.fill()
+        if let backing {
+            let bleed = MediaViewerMetrics.backingBleed
+            NSGraphicsContext.current?.imageInterpolation = .high
+            backing.draw(in: panel.insetBy(dx: -bleed, dy: -bleed), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            colours.backingDim.setFill()
+            panel.fill(using: .sourceOver)
+        }
+        let band = MediaViewerMetrics.band
+        let shade = colours.shade
+        NSGradient(starting: shade, ending: shade.withAlphaComponent(0))?
+            .draw(in: CGRect(x: panel.minX, y: panel.minY, width: panel.width, height: band), angle: 90)
+        NSGradient(starting: shade.withAlphaComponent(0), ending: shade)?
+            .draw(in: CGRect(x: panel.minX, y: panel.maxY - band, width: panel.width, height: band), angle: 90)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// A tiny copy of `image` whose stretched drawing blurs it as Slack's backing.
+    private static func backing(of image: NSImage?) -> NSImage? {
+        guard let image, image.size.width > 0, image.size.height > 0 else {
+            return nil
+        }
+        let size = MediaViewerMetrics.backingPixels
+        let small = NSImage(size: size)
+        small.lockFocus()
+        NSGraphicsContext.current?.imageInterpolation = .high
+        image.draw(in: CGRect(origin: .zero, size: size), from: .zero, operation: .copy, fraction: 1)
+        small.unlockFocus()
+        return small
+    }
+
+    /// Takes the shown picture's backing.
+    private func showBacking(of image: NSImage?) {
+        backing = Self.backing(of: image)
+        needsDisplay = true
     }
 
     /// Tracks the same click across the outside scrim and the blank clip around the picture.
@@ -298,7 +352,7 @@ open class MediaViewerPane: NSView {
         if hit === self || hit === picture.contentView || hit === picture || hit.isDescendant(of: avatar) {
             return true
         }
-        return hit === title || hit === subtitle || (!showsPicture && hit === picture.imageView)
+        return hit === title || hit === subtitle || hit === zoomGroup || hit === toolbar || (!showsPicture && hit === picture.imageView)
     }
 
     /// The view at a window-coordinate point in this overlay.
@@ -310,7 +364,7 @@ open class MediaViewerPane: NSView {
     package func panReleaseCursor(at point: CGPoint) -> NSCursor {
         guard let hit = viewerHit(at: point) else { return .arrow }
         if hit === picture.imageView, picture.zoom?.overfills == true { return .openHand }
-        let buttons = [saveButton, copyButton, shareButton, moreButton, closeButton, previousButton, nextButton, playButton, retryButton] + zoomButtons
+        let buttons = [saveButton, copyButton, shareButton, moreButton, closeButton, previousButton, nextButton, playButton, retryButton, fitButton] + zoomButtons
         if buttons.contains(where: { $0.isEnabled && (hit === $0 || hit.isDescendant(of: $0)) }) {
             return .pointingHand
         }
@@ -325,14 +379,13 @@ open class MediaViewerPane: NSView {
     ) {
         self.content = content
         place = (position, count)
-        title.stringValue = content.name
+        title.stringValue = content.heading ?? content.name
         subtitle.stringValue = content.subtitle
         previousButton.isHidden = !hasPrevious
         nextButton.isHidden = !hasNext
         saveButton.isHidden = !content.actions.contains(.save)
         copyButton.isHidden = !content.actions.contains(.copy)
         shareButton.isHidden = !content.actions.contains(.share)
-        actionsCapsule.isHidden = saveButton.isHidden && copyButton.isHidden && shareButton.isHidden
         showsOriginal = false
         playButton.isHidden = true
         picture.imageView.animates = false
@@ -341,10 +394,13 @@ open class MediaViewerPane: NSView {
         showManualAnimationFace(playing: false)
         let size = pictureSize(preview: preview)
         if let preview, let size {
-            picture.show(NSImage(cgImage: preview, size: size), size: size, keepingScale: false)
+            let image = NSImage(cgImage: preview, size: size)
+            picture.show(image, size: size, keepingScale: false)
+            showBacking(of: image)
             showsPicture = true
         } else {
             picture.show(nil, size: size ?? .zero, keepingScale: false)
+            showBacking(of: nil)
             showsPicture = false
         }
         setAccessibilityLabel(content.accessibilityLabel)
@@ -378,7 +434,9 @@ open class MediaViewerPane: NSView {
         guard content != nil, !showsPicture, let size = pictureSize(preview: preview) else {
             return
         }
-        picture.show(NSImage(cgImage: preview, size: size), size: size, keepingScale: false)
+        let image = NSImage(cgImage: preview, size: size)
+        picture.show(image, size: size, keepingScale: false)
+        showBacking(of: image)
         showsPicture = true
         display(displayState, saveWithoutPreview: saveWithoutPreview)
         needsLayout = true
@@ -396,6 +454,7 @@ open class MediaViewerPane: NSView {
         originalLoops = animation?.value(forProperty: .loopCount) as? Int ?? 0
         autoplays = nil
         picture.show(image, size: size, keepingScale: wasShowing)
+        showBacking(of: image)
         applyAnimationAutoplay(autoplay)
         if wasShowing, !reducesMotion {
             fadeOriginal(picture.imageView)
@@ -511,15 +570,14 @@ open class MediaViewerPane: NSView {
 
     // MARK: Layout
 
-    /// Places every part (C71's geometry): the header under the toolbar band, the arrows at the sides, the picture
-    /// between them, the zoom capsule 16 pt above the foot.
+    /// Places every part as Slack's viewer: the header and tools in the panel's bands, the picture between them.
     override public func layout() {
         super.layout()
         // The symbols take the viewer's own text colour, resolved, so a glass bezel draws them in every render.
         let colours = palette(viewerAppearance, increasesContrast)
         let ink = colours.text
         title.textColor = ink
-        subtitle.textColor = colours.secondaryText
+        subtitle.textColor = ink
         failureTitle.textColor = ink
         failureReason.textColor = colours.secondaryText
         failureSymbol.contentTintColor = colours.secondaryText
@@ -533,40 +591,53 @@ open class MediaViewerPane: NSView {
             button.contentTintColor = ink
         }
         inkRetry(ink)
-        let top = safeAreaInsets.top
+        for button in [saveButton, copyButton, shareButton, moreButton, closeButton, zoomOutButton, fitButton, zoomInButton] {
+            button.contentTintColor = colours.tool
+        }
+        let metrics = MediaViewerMetrics.self
+        let panel = panelFrame
         let width = bounds.width
-        let headerMid = top + MediaViewerMetrics.headerHeight / 2
-        avatar.frame = CGRect(x: MediaViewerMetrics.inset, y: headerMid - MediaViewerMetrics.avatarSide / 2, width: MediaViewerMetrics.avatarSide, height: MediaViewerMetrics.avatarSide)
-        let actions = [saveButton, copyButton, shareButton].filter { !$0.isHidden }
-        let capsuleWidth = CGFloat(actions.count) * MediaViewerMetrics.controlSide
-        let moreOffset = actions.isEmpty ? 0 : capsuleWidth + MediaViewerMetrics.actionGap
-        let controlsWidth = moreOffset + 2 * MediaViewerMetrics.controlSide + MediaViewerMetrics.inset
-        controls.frame = CGRect(x: width - MediaViewerMetrics.inset - controlsWidth, y: headerMid - MediaViewerMetrics.controlSide / 2, width: controlsWidth, height: MediaViewerMetrics.controlSide)
-        actionsCapsule.frame = CGRect(x: 0, y: 0, width: capsuleWidth, height: MediaViewerMetrics.controlSide)
-        for (index, button) in actions.enumerated() {
-            button.frame = CGRect(x: CGFloat(index) * MediaViewerMetrics.controlSide, y: 0, width: MediaViewerMetrics.controlSide, height: MediaViewerMetrics.controlSide)
-        }
-        moreButton.frame = CGRect(x: moreOffset, y: 0, width: MediaViewerMetrics.controlSide, height: MediaViewerMetrics.controlSide)
-        closeButton.frame = CGRect(x: controlsWidth - MediaViewerMetrics.controlSide, y: 0, width: MediaViewerMetrics.controlSide, height: MediaViewerMetrics.controlSide)
-        let textX = avatar.frame.maxX + MediaViewerMetrics.avatarGap
-        let textWidth = max(0, controls.frame.minX - MediaViewerMetrics.inset - textX)
-        title.frame = CGRect(x: textX, y: headerMid - MediaViewerMetrics.titleLine, width: textWidth, height: MediaViewerMetrics.titleLine)
-        subtitle.frame = CGRect(x: textX, y: headerMid + MediaViewerMetrics.lineOffset, width: textWidth, height: MediaViewerMetrics.subtitleLine)
+        avatar.frame = CGRect(x: panel.minX + metrics.headerInset, y: panel.minY + metrics.headerInset, width: metrics.avatarSide, height: metrics.avatarSide)
+        let tool = metrics.toolSide
+        closeButton.frame = CGRect(x: panel.maxX - metrics.closeInset - tool, y: panel.minY + metrics.closeInset, width: tool, height: tool)
+        let textX = avatar.frame.maxX + metrics.avatarGap
+        let textWidth = max(0, closeButton.frame.minX - metrics.headerInset - textX)
+        title.frame = CGRect(x: textX, y: panel.minY + metrics.titleTop, width: textWidth, height: metrics.titleLine)
+        subtitle.frame = CGRect(x: textX, y: title.frame.maxY, width: textWidth, height: metrics.subtitleLine)
 
-        let pictureTop = top + MediaViewerMetrics.headerHeight
-        let area = CGRect(x: MediaViewerMetrics.sideRoom, y: pictureTop, width: max(0, width - 2 * MediaViewerMetrics.sideRoom), height: max(0, bounds.height - pictureTop - MediaViewerMetrics.footRoom))
-        picture.frame = area
-        paging.frame = CGRect(x: 0, y: area.midY - MediaViewerMetrics.arrowSide / 2, width: width, height: MediaViewerMetrics.arrowSide)
-        previousButton.frame = CGRect(x: MediaViewerMetrics.inset, y: 0, width: MediaViewerMetrics.arrowSide, height: MediaViewerMetrics.arrowSide)
-        nextButton.frame = CGRect(x: width - MediaViewerMetrics.inset - MediaViewerMetrics.arrowSide, y: 0, width: MediaViewerMetrics.arrowSide, height: MediaViewerMetrics.arrowSide)
-        let zoomWidth = CGFloat(zoomButtons.count) * MediaViewerMetrics.controlSide + 2 * MediaViewerMetrics.zoomInset
-        zoomControls.frame = CGRect(x: (width - zoomWidth) / 2, y: bounds.height - MediaViewerMetrics.inset - MediaViewerMetrics.controlSide, width: zoomWidth, height: MediaViewerMetrics.controlSide)
-        let transportWidth = min(560, max(0, width - 32))
-        playbackControls?.frame = CGRect(x: (width - transportWidth) / 2, y: zoomControls.frame.midY - 16, width: transportWidth, height: 32)
-        zoomCapsule.frame = zoomControls.bounds
-        for (index, button) in zoomButtons.enumerated() {
-            button.frame = CGRect(x: MediaViewerMetrics.zoomInset + CGFloat(index) * MediaViewerMetrics.controlSide, y: 0, width: MediaViewerMetrics.controlSide, height: MediaViewerMetrics.controlSide)
+        let toolY = panel.maxY - metrics.closeInset - tool
+        let tools = [moreButton, shareButton, copyButton, saveButton].filter { !$0.isHidden }
+        let toolsWidth = max(CGFloat(tools.count) * (tool + metrics.toolGap) - metrics.toolGap, 0)
+        toolbar.frame = CGRect(x: panel.maxX - metrics.toolTrailing - toolsWidth, y: toolY, width: toolsWidth, height: tool)
+        var toolX = toolsWidth
+        for button in tools {
+            toolX -= tool
+            button.frame = CGRect(x: toolX, y: 0, width: tool, height: tool)
+            toolX -= metrics.toolGap
         }
+        let groupHeight = metrics.zoomHeight
+        let groupY = panel.maxY - metrics.zoomBottom - groupHeight
+        let step = metrics.zoomStepWidth
+        zoomGroup.frame = CGRect(x: panel.minX + metrics.headerInset, y: groupY, width: 2 * step + metrics.sliderWidth, height: groupHeight)
+        zoomOutButton.frame = CGRect(x: 0, y: 0, width: step, height: groupHeight)
+        zoomSlider.frame = CGRect(x: step, y: 0, width: metrics.sliderWidth, height: groupHeight)
+        zoomInButton.frame = CGRect(x: step + metrics.sliderWidth, y: 0, width: step, height: groupHeight)
+        fitButton.frame = CGRect(x: zoomGroup.frame.maxX + metrics.fitGap, y: groupY, width: step, height: groupHeight)
+        for view in [zoomGroup, fitButton] {
+            view.wantsLayer = true
+            view.layer?.cornerRadius = metrics.zoomRadius
+            view.layer?.borderWidth = 1
+            view.layer?.borderColor = colours.toolEdge.cgColor
+        }
+
+        let area = CGRect(x: panel.minX + metrics.sideRoom, y: panel.minY + metrics.band, width: max(0, panel.width - 2 * metrics.sideRoom),
+                          height: max(0, panel.height - 2 * metrics.band))
+        picture.frame = area
+        paging.frame = CGRect(x: 0, y: area.midY - metrics.arrowSide / 2, width: width, height: metrics.arrowSide)
+        previousButton.frame = CGRect(x: panel.minX + metrics.inset, y: 0, width: metrics.arrowSide, height: metrics.arrowSide)
+        nextButton.frame = CGRect(x: panel.maxX - metrics.inset - metrics.arrowSide, y: 0, width: metrics.arrowSide, height: metrics.arrowSide)
+        let transportWidth = min(560, max(0, panel.width - 32))
+        playbackControls?.frame = CGRect(x: panel.midX - transportWidth / 2, y: toolY + tool / 2 - 16, width: transportWidth, height: 32)
 
         let shown = shownPictureFrame()
         playbackView?.frame = shown
@@ -579,7 +650,7 @@ open class MediaViewerPane: NSView {
         let labelMeasure = loadingLabel.attributedStringValue.size().width.rounded(.up) + gap
         let labelWidth = min(labelMeasure, max(area.width - barWidth - gap, 0))
         let x = area.midX - (labelWidth + gap + barWidth) / 2
-        let middle = area.maxY + (MediaViewerMetrics.footRoom - MediaViewerMetrics.inset - MediaViewerMetrics.controlSide) / 2
+        let middle = area.maxY + MediaViewerMetrics.band / 2
         loadingLabel.frame = CGRect(x: x, y: middle - MediaViewerMetrics.subtitleLine / 2, width: labelWidth, height: MediaViewerMetrics.subtitleLine)
         progressBar.frame = CGRect(
             x: loadingLabel.frame.maxX + gap, y: middle - MediaViewerMetrics.barHeight / 2, width: barWidth, height: MediaViewerMetrics.barHeight)
@@ -645,12 +716,12 @@ open class MediaViewerPane: NSView {
     /// The four glass buttons and two capsule contents take an opaque fill under Reduce Transparency.
     /// Retry always has this fill so it stays legible over the underlying image.
     private var glassShapes: [NSView] {
-        [moreButton, closeButton, previousButton, nextButton, retryButton, actionsCapsule.contentView, zoomCapsule.contentView].compactMap { $0 }
+        [previousButton, nextButton, retryButton]
     }
 
     /// The buttons whose bezel is glass, with the shape it takes.
     private var glassButtons: [(ActionButtonView, NSControl.BorderShape)] {
-        [(moreButton, .circle), (closeButton, .circle), (previousButton, .circle), (nextButton, .circle)]
+        [(previousButton, .circle), (nextButton, .circle)]
     }
 
     /// Gives every glass control the form `transparency` asks for: the glass bezel, or none over an opaque shape.
@@ -699,10 +770,13 @@ open class MediaViewerPane: NSView {
     private func updateZoomControls() {
         let zoom = picture.zoom
         let hidden = content?.isImage != true || !showsPicture
-        zoomControls.isHidden = hidden
+        zoomGroup.isHidden = hidden
+        fitButton.isHidden = hidden
         for button in zoomButtons { button.isHidden = hidden }
         zoomInButton.isEnabled = zoom?.canZoomIn ?? false
         zoomOutButton.isEnabled = zoom?.canZoomOut ?? false
+        zoomSlider.isEnabled = zoom.map { $0.minimum < MediaViewerZoom.maximum } ?? false
+        zoomSlider.doubleValue = zoom.map { Double(MediaViewerZoom.sliderPosition(of: $0)) } ?? 0
         let fitted = zoom?.isFitted ?? true
         let fitTitle = controlTitle(fitted ? .actualSize : .zoomToFit)
         fitButton.image = fitted ? actualSizeImage : zoomToFitImage
@@ -788,22 +862,15 @@ open class MediaViewerPane: NSView {
         }
     }
 
-    /// The glass controls: the actions capsule, More and Close; the arrows; the zoom capsule.
+    /// Close at the top, the actions at the lower right, the zoom group and Fit at the lower left, and the glass arrows.
     private func buildControls() {
-        controls.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-controls")
-        controls.spacing = 0
-        actionsCapsule.cornerRadius = MediaViewerMetrics.controlSide / 2
-        let actions = NSView()
-        for button in [saveButton, copyButton, shareButton] {
-            actions.addSubview(button)
+        toolbar.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-controls")
+        for button in [saveButton, copyButton, shareButton, moreButton] {
+            toolbar.addSubview(button)
         }
-        actionsCapsule.contentView = actions
-        let row = NSView()
-        row.addSubview(actionsCapsule)
-        row.addSubview(moreButton)
-        row.addSubview(closeButton)
-        controls.contentView = row
-        addSubview(controls)
+        for view in [closeButton, toolbar, fitButton] {
+            addSubview(view)
+        }
 
         paging.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-paging")
         paging.spacing = 0
@@ -812,17 +879,18 @@ open class MediaViewerPane: NSView {
         arrows.addSubview(nextButton)
         paging.contentView = arrows
 
-        zoomControls.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-zoom")
-        zoomControls.spacing = 0
-        zoomCapsule.cornerRadius = MediaViewerMetrics.controlSide / 2
-        let zoomRow = NSView()
-        for button in [zoomOutButton, fitButton, zoomInButton] {
-            zoomRow.addSubview(button)
+        zoomGroup.identifier = NSUserInterfaceItemIdentifier("fabric.design.media-viewer-zoom")
+        zoomSlider.cell = MediaViewerSliderCell()
+        zoomSlider.minValue = 0
+        zoomSlider.maxValue = 1
+        zoomSlider.isContinuous = true
+        zoomSlider.target = self
+        zoomSlider.action = #selector(sliderMoved(_:))
+        zoomSlider.toolTip = controlTitle(.zoomIn)
+        Self.label(zoomSlider, controlTitle(.zoomIn))
+        for view in [zoomOutButton, zoomSlider, zoomInButton] {
+            zoomGroup.addSubview(view)
         }
-        zoomCapsule.contentView = zoomRow
-        let zoomHost = NSView()
-        zoomHost.addSubview(zoomCapsule)
-        zoomControls.contentView = zoomHost
 
         let commands: [(NSButton, MediaViewerCommand)] = [
             (saveButton, .save), (copyButton, .copy), (shareButton, .share), (moreButton, .more), (closeButton, .close),
@@ -869,7 +937,7 @@ open class MediaViewerPane: NSView {
         addSubview(loadingLabel)
         addSubview(spinner)
         addSubview(paging)
-        addSubview(zoomControls)
+        addSubview(zoomGroup)
     }
 
     /// The failure's symbol, lines and Try Again.
@@ -901,6 +969,14 @@ open class MediaViewerPane: NSView {
         setFailureHidden(true)
     }
 
+    /// The zoom slider moved: the picture takes the scale at its place.
+    @objc private func sliderMoved(_ sender: NSSlider) {
+        guard let zoom = picture.zoom else {
+            return
+        }
+        picture.setScale(MediaViewerZoom.scale(atSliderPosition: CGFloat(sender.doubleValue), of: zoom))
+    }
+
     /// Play was clicked.
     @objc private func playClicked(_ sender: NSButton) {
         onAnimationToggle()
@@ -917,13 +993,13 @@ open class MediaViewerPane: NSView {
 
     /// The viewer's available keyboard commands in reading order while it covers the main window.
     package var keyButtons: [NSView] {
-        let buttons = [saveButton, copyButton, shareButton, moreButton, closeButton, previousButton, nextButton,
-                       playButton, retryButton] + zoomButtons
-        return buttons.filter { $0.isEnabled && !$0.isHiddenOrHasHiddenAncestor }
+        let buttons: [NSView] = [closeButton, previousButton, nextButton, playButton, retryButton, zoomOutButton, zoomSlider, zoomInButton,
+                                 fitButton, saveButton, copyButton, shareButton, moreButton]
+        return buttons.filter { ($0 as? NSControl)?.isEnabled != false && !$0.isHiddenOrHasHiddenAncestor }
     }
 
     /// The picture's zoom controls, in visual and keyboard order.
-    private var zoomButtons: [ActionButtonView] { [zoomOutButton, fitButton, zoomInButton] }
+    private var zoomButtons: [ActionButtonView] { [zoomOutButton, zoomInButton] }
 
     /// Names both the control and the cell AppKit exposes to VoiceOver.
     private static func label(_ control: NSControl, _ title: String) {

@@ -6,6 +6,8 @@ open class DetailsMemberActionRow: NSView {
     private static let side = StandardRowGeometry.avatarSide
     /// Slack's Add people tile corners.
     private static let radius: CGFloat = 4
+    /// Slack's add-user glyph box.
+    private static let glyphSide: CGFloat = 20
     /// The member row's space from picture to text.
     private static let gap: CGFloat = 12
     /// The leading edge shared by actions and member labels.
@@ -24,7 +26,7 @@ open class DetailsMemberActionRow: NSView {
         self.inset = inset
         self.label = label
         self.colours = colours
-        glyph = DetailsGlyphs.decorativeView(DetailsGlyphs.personPlus())
+        glyph = DetailsGlyphs.decorativeView(SlackComposerGlyph.addUser.image(side: Self.glyphSide))
         super.init(frame: .zero)
         tile.wantsLayer = true
         tile.layer?.cornerRadius = Self.radius
@@ -41,7 +43,7 @@ open class DetailsMemberActionRow: NSView {
     override public func layout() {
         super.layout()
         let side = Self.side
-        let art = DetailsGlyphMetrics.addPeople
+        let art = CGSize(width: Self.glyphSide, height: Self.glyphSide)
         tile.frame = CGRect(x: inset, y: (bounds.height - side) / 2, width: side, height: side)
         glyph.frame = CGRect(x: (side - art.width) / 2, y: (side - art.height) / 2, width: art.width, height: art.height)
         label.sizeToFit()

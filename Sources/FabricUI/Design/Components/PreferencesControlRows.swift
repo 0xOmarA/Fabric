@@ -333,7 +333,7 @@ package struct PrefsButtonRow: View {
 
 /// Which of Slack's buttons a `PrefsButtonStyle` draws.
 nonisolated package enum PrefsButtonKind: Sendable, Hashable {
-    /// The bordered button: a 1 pt `controlEdge` on `cardBackground`, the title in `bodyText`.
+    /// The bordered button: a 1 pt `listButtonEdge` on `cardBackground`, the title in `listButtonText`.
     case standard
     /// The primary button of a sheet: `primaryGreen` with an `onPrimary` title, no edge (Slack's Save and Next).
     case primary
@@ -388,7 +388,7 @@ package struct PrefsButtonStyle: ButtonStyle {
         let disabledPrimary = !enabled && kind == .primary
         return label
             .font(Font(FabricFont.font(.prefsSectionTitle)))
-            .foregroundStyle(colour(disabledPrimary ? .primaryDisabledText : kind == .standard ? .bodyText : .onPrimary, contrast: contrast))
+            .foregroundStyle(colour(disabledPrimary ? .primaryDisabledText : kind == .standard ? .listButtonText : .onPrimary, contrast: contrast))
             .lineLimit(1)
             .padding(.horizontal, padding)
             .frame(minWidth: minimumWidth)
@@ -398,7 +398,7 @@ package struct PrefsButtonStyle: ButtonStyle {
                     geometry: geometry,
                     fill: fill(of: kind, in: .rest, enabled: enabled, contrast: contrast),
                     overlay: fill(of: kind, in: state, enabled: enabled, contrast: contrast),
-                    outline: kind == .standard ? FabricColor.color(.fixed(.controlEdge), contrast: contrast) : nil,
+                    outline: kind == .standard ? FabricColor.color(.fixed(.listButtonEdge), contrast: contrast) : nil,
                     outlineWidth: SettingsButtonGeometry.outlineWidth))
             .contentShape(geometry.hitShape)
             .opacity(enabled || disabledPrimary ? 1 : 0.5)
@@ -511,11 +511,11 @@ struct PrefsBanner: NSViewRepresentable {
     /// measuring lays the card out, which the hosted card must not do inside SwiftUI's sizing pass.
     func make(colorScheme: ColorScheme, contrast: ContrastSetting) -> BannerCardView {
         let appearance: DesignAppearance = colorScheme == .dark ? .dark : .light
-        return BannerCardView(kind: kind, text: text, actions: [action].compactMap { $0 }, close: nil, contrast: contrast, appearance: appearance)
+        return BannerCardView(kind: kind, text: text, actions: [action].compactMap { $0 }, close: nil, contrast: contrast, appearance: appearance, settings: true)
     }
 }
 
-/// An example card (C69, 3.24): "Here's an example:" in `prefsCaption`, 6 pt, then a card of radius 8 on
+/// An example card (C69, 3.24): "Here's an example:" in `prefsCaption`, then a card with Slack's tight corners on
 /// `cardBackground` with a 1 pt `hairline` edge and 12 pt padding, drawing real components at the setting's value.
 package struct PrefsExampleCard<Content: View>: View {
     /// The caption ("Here's an example:").
@@ -533,7 +533,7 @@ package struct PrefsExampleCard<Content: View>: View {
 
     /// The card's corner radius (C69).
     package static var radius: CGFloat {
-        SettingsExampleCardMetrics.radius
+        SettingsExampleCardMetrics.exampleRadius
     }
 
     /// The card's padding (C69).

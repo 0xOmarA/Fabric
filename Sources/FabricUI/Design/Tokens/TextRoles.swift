@@ -273,6 +273,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case sheetCardValue
     /// bannerTitle: 13 bold, two lines ([C37]).
     case bannerTitle
+    /// prefsBannerText: 15 regular, line height 22, a Preferences banner's words, as Slack's.
+    case prefsBannerText
     /// bannerBody: 13 regular, three lines, line height 18 ([C37]).
     case bannerBody
     /// bannerQuote ("example.org says: …"): 12.5 regular, two lines, line height 17 ([C37]).
@@ -281,6 +283,12 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case emptyTitle
     /// emptyBody: 13 regular, two lines, line height 18 ([C38]).
     case emptyBody
+    /// pinsHeading: the Pins tab's "Pinned messages" heading.
+    case pinsHeading
+    /// pinsEmptyTitle: Slack's empty Pins headline, bold in body ink.
+    case pinsEmptyTitle
+    /// pinsEmptyBody: Slack's empty Pins help line in body ink.
+    case pinsEmptyBody
     /// fullPageHeadline (locked account, store that cannot open): 22 bold, two lines ([C38]).
     case fullPageHeadline
     /// fullPageBody: 15 regular, three lines, line height 22 ([C38]).
@@ -290,6 +298,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case prefsPaneTitle
     /// prefsSectionTitle: 15 bold, one line, line height 22, Slack's legend ([C69]; 3.24 pane layout).
     case prefsSectionTitle
+    /// prefsLeadTitle: 18 bold, the first section title of a Settings pane, Slack's opening heading ("Messaging defaults").
+    case prefsLeadTitle
     /// prefsDescription (section descriptions, status lines, empty list cards): 15 regular, line height 22, Slack's
     /// Preferences descriptions (`preferences/003`; [C69]; 3.24 pane layout).
     case prefsDescription
@@ -303,6 +313,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case prefsCaption
     /// prefsLabel (the label line over a pop-up, field or value, a radio group's label): 15 bold, one line, line height 22, as Slack's "What to notify you about" ([C69]; 3.24 pane layout).
     case prefsLabel
+    /// prefsTileLabel: 13 bold, one line, Slack's colour mode button and theme card names.
+    case prefsTileLabel
     /// prefsNavRow (pane rows and "Add Account…" in the pane list): 15 regular, one line, line height 19.5; semibold when selected (3.24 pane list).
     case prefsNavRow
     /// prefsNavAccount (an account row's display name): 15 regular, one line, line height 19.5 (3.24 pane list).
@@ -467,19 +479,25 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .sheetCardLabel: TextStyle(13, .bold, lines: .atMost(1))
         case .sheetCardValue: TextStyle(13, .regular)
         case .bannerTitle: TextStyle(13, .bold, lines: .atMost(2))
+        case .prefsBannerText: TextStyle(15, .regular, lines: .atMost(3), lineHeight: .exact(22))
         case .bannerBody: TextStyle(13, .regular, lines: .atMost(3), lineHeight: .exact(18))
         case .bannerQuote: TextStyle(12.5, .regular, lines: .atMost(2), lineHeight: .exact(17))
         case .emptyTitle: TextStyle(17, .bold, lines: .atMost(1))
         case .emptyBody: TextStyle(13, .regular, lines: .atMost(2), lineHeight: .exact(18))
+        case .pinsHeading: TextStyle(13, .bold, lines: .atMost(1), lineHeight: .exact(18))
+        case .pinsEmptyTitle: TextStyle(18, .bold, lines: .atMost(1))
+        case .pinsEmptyBody: TextStyle(15, .regular, lines: .atMost(2), lineHeight: .exact(22))
         case .fullPageHeadline: TextStyle(22, .bold, lines: .atMost(2))
         case .fullPageBody: TextStyle(15, .regular, lines: .atMost(3), lineHeight: .exact(22))
         case .prefsPaneTitle: TextStyle(22, .black, lines: .atMost(1), lineHeight: .exact(28))
         case .prefsSectionTitle: TextStyle(15, .bold, lines: .atMost(1), lineHeight: .exact(22))
+        case .prefsLeadTitle: TextStyle(18, .bold, lines: .atMost(1), lineHeight: .exact(24))
         case .prefsDescription: TextStyle(15, .regular, lineHeight: .exact(22))
         case .prefsBody: TextStyle(15, .regular, lineHeight: .exact(22))
         case .prefsHelp: TextStyle(15, .regular, lineHeight: .exact(22))
         case .prefsCaption: TextStyle(13, .regular, lineHeight: .exact(18))
         case .prefsLabel: TextStyle(15, .bold, lines: .atMost(1), lineHeight: .exact(22))
+        case .prefsTileLabel: TextStyle(13, .bold, lines: .atMost(1), lineHeight: .exact(19.5))
         case .prefsNavRow: TextStyle(15, .regular, lines: .atMost(1), lineHeight: .exact(19.5))
         case .prefsNavAccount: TextStyle(15, .regular, lines: .atMost(1), lineHeight: .exact(19.5))
         case .prefsNavAccountDetail: TextStyle(12, .regular, lines: .atMost(1), lineHeight: .exact(16))
@@ -631,18 +649,21 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .sheetCardLabel: .role(.fixed(.bodyText))
         case .sheetCardValue: .role(.fixed(.metaText))
         case .bannerTitle: .role(.fixed(.bodyText))
+        case .prefsBannerText: .role(.fixed(.listButtonText))
         case .bannerBody: .role(.fixed(.bodyText))
         case .bannerQuote: .role(.fixed(.metaText))
         case .emptyTitle: .role(.fixed(.metaText))
         case .emptyBody: .role(.fixed(.metaText))
+        case .pinsEmptyTitle, .pinsEmptyBody: .role(.fixed(.bodyText))
+        case .pinsHeading: .role(.fixed(.pinsHeadingText))
         case .fullPageHeadline: .role(.fixed(.bodyText))
         case .fullPageBody: .role(.fixed(.metaText))
         case .prefsPaneTitle: .role(.fixed(.bodyText))
-        case .prefsSectionTitle: .role(.fixed(.bodyText))
+        case .prefsSectionTitle, .prefsLeadTitle: .role(.fixed(.bodyText))
         case .prefsDescription: .role(.fixed(.metaText))
         case .prefsBody: .role(.fixed(.bodyText))
         case .prefsHelp, .prefsCaption: .role(.fixed(.metaText))
-        case .prefsLabel: .role(.fixed(.bodyText))
+        case .prefsLabel, .prefsTileLabel: .role(.fixed(.bodyText))
         case .prefsNavRow: .role(.fixed(.prefsNavText))
         case .prefsNavAccount: .role(.fixed(.prefsNavText))
         case .prefsNavAccountDetail: .role(.fixed(.metaText))

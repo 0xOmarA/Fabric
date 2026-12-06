@@ -230,6 +230,7 @@ extension MainWindowController {
             }))
         }
         let permissionsCard = RoomSettingsSection(L10n.roomAdminPermissionsTitle(), rows: rows)
+        tab.showLeading(postingCard(policies, changeable: changeable, levels: levels, permissions: permissions, tab: tab, room: room, session: session))
         var roleRows: [RoomSettingsSection.Row] = []
         // A version 12 room's creators stand above every level and are never in the list: they show first, as admins no
         // one can change.
@@ -266,6 +267,25 @@ extension MainWindowController {
             return [permissionsCard]
         }
         return [permissionsCard, RoomSettingsSection(L10n.roomAdminRolesTitle(), rows: roleRows)]
+    }
+
+    /// Slack's Posting permissions card: who may post and who may notify everyone, with Edit for the ones the account
+    /// may change.
+    private func postingCard(
+        _ policies: [RoomAdminPermissionLine], changeable: [RoomAdminPermissionEdit], levels: RoomPowerLevels,
+        permissions: RoomPermissions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) -> RoomSettingsSection? {
+        let targets: [PermissionTarget] = [.action(.scalar(.eventsDefault)), .action(.roomNotification)]
+        let shown = policies.filter { line in line.target.map(targets.contains) ?? false }
+        guard !shown.isEmpty else { return nil }
+        let value = shown.map { "• \($0.title): \(RoomAdminWords.permission($0.level, levels: levels))" }.joined(separator: "\n")
+        let editable = changeable.filter { targets.contains($0.target) }
+        let edit: RoomSettingsSection.Command? = editable.isEmpty ? nil : .init(FormsCopy.edit) { [weak self, weak tab, weak session] in
+            guard let self, let tab, let session else { return }
+            self.askWhichPermission(editable, permissions: permissions, tab: tab, room: room, session: session)
+        }
+        let title = L10n.roomAdminPostingTitle()
+        return RoomSettingsSection(title, rows: [.value(label: title, value: value, link: edit)], headed: false)
     }
 
     /// The overview offers one Edit action. The first choice names which policy to edit, and the next shows its value.

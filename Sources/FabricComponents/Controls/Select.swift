@@ -7,7 +7,7 @@ nonisolated package struct SelectMetrics: Sendable {
     /// The measured inside edge of either face.
     package static let outlineWidth: CGFloat = 1
     /// The settings pop-up includes an exterior halo in its frame.
-    package static let preferences = SelectMetrics(radius: 8, leading: 12, trailing: 12, gap: 12, glyphSide: 11, focusRoom: 4)
+    package static let preferences = SelectMetrics(radius: 8, leading: 13, trailing: 13, gap: 12, glyphSide: 20, focusRoom: 4)
     /// The channel-details command menu uses a native exterior focus ring.
     package static let details = SelectMetrics(radius: 4, leading: 13, trailing: 16, gap: 12, glyphSide: 10, focusRoom: 0)
 

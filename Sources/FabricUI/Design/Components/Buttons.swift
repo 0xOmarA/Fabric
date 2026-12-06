@@ -15,6 +15,8 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
     case destructive
     /// Plain: a symbol with no bezel, a `rowHover` fill while hovered, radius 6.
     case plain
+    /// A modal's close: a bare glyph in a 36 pt square, Slack's grey plate and a brighter glyph while hovered, radius 8.
+    case modalClose
 
     /// The button's height.
     package var height: CGFloat {
@@ -22,6 +24,7 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
         case .outlined, .green, .destructive: 28
         case .smallOutlined: 22
         case .plain: 20
+        case .modalClose: 36
         }
     }
 
@@ -30,6 +33,7 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
         switch self {
         case .smallOutlined: 5
         case .outlined, .green, .destructive, .plain: 6
+        case .modalClose: 8
         }
     }
 
@@ -38,7 +42,7 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
         switch self {
         case .outlined, .green, .destructive: 12
         case .smallOutlined: 8
-        case .plain: 0
+        case .plain, .modalClose: 0
         }
     }
 
@@ -46,7 +50,7 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
     package var font: NSFont {
         switch self {
         case .smallOutlined: FabricFont.font(size: 12, weight: .semibold, design: .standard)
-        case .outlined, .green, .destructive, .plain: FabricFont.font(size: 13, weight: .semibold, design: .standard)
+        case .outlined, .green, .destructive, .plain, .modalClose: FabricFont.font(size: 13, weight: .semibold, design: .standard)
         }
     }
 
@@ -56,7 +60,7 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
         case .outlined, .smallOutlined: .cardBackground
         case .green: .primaryButton
         case .destructive: .destructiveFill
-        case .plain: nil
+        case .plain, .modalClose: nil
         }
     }
 
@@ -64,6 +68,7 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
     package var ink: ColourRole {
         switch self {
         case .outlined, .smallOutlined, .plain: .bodyText
+        case .modalClose: .iconButtonGlyph
         case .green, .destructive: .onPrimary
         }
     }
@@ -83,7 +88,7 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
         switch self {
         case .green: .defaultAction
         case .destructive: .destructive
-        case .outlined, .smallOutlined, .plain: .ordinary
+        case .outlined, .smallOutlined, .plain, .modalClose: .ordinary
         }
     }
 }
@@ -121,6 +126,12 @@ package final class ContentButton: ContentButtonView, PointerHoverable {
         self.init(.icon(glyph, label), style: .plain, ink: ink, font: ContentButtonStyle.plain.font, reach: reach)
     }
 
+    /// A modal's close drawing `glyph`, Slack's modal close.
+    package convenience init(modalClose glyph: NSImage, label: String, reach: ActionButtonReach = .native) {
+        let style = ContentButtonStyle.modalClose
+        self.init(.icon(glyph, label), style: style, ink: style.ink, font: style.font, reach: reach)
+    }
+
     /// A button with a measured face, explicit first-click reach and the common inside edge.
     private init(_ content: ContentButtonLabel, style: ContentButtonStyle, ink: ColourRole, font: NSFont, reach: ActionButtonReach) {
         self.style = style
@@ -129,7 +140,7 @@ package final class ContentButton: ContentButtonView, PointerHoverable {
         let edge = InsideEdgeLayer()
         let metrics = ContentButtonMetrics(
             height: style.height, radius: style.radius, padding: style.padding, outlineWidth: style.edgeWidth,
-            fixedWidth: style == .plain ? style.height : nil)
+            fixedWidth: style == .plain || style == .modalClose ? style.height : nil)
         super.init(
             content, metrics: metrics, purpose: style.purpose, reach: reach, edgeLayer: edge,
             placeEdge: { bounds, metrics, colour in
@@ -172,9 +183,10 @@ package final class ContentButton: ContentButtonView, PointerHoverable {
     ) -> @MainActor (NSAppearance, ButtonFaceState, Bool) -> ContentButtonColours {
         { native, state, _ in
             let appearance = DesignAppearance(native, contrast: contrast)
+            let lit = style == .modalClose && state != .rest
             return ContentButtonColours(
                 fill: ContentButtonLook.fill(of: style, in: ContentButtonState(state), appearance: appearance),
-                ink: FabricColor.resolved(ink, in: appearance).color,
+                ink: FabricColor.resolved(lit ? .iconButtonGlyphHover : ink, in: appearance).color,
                 edge: FabricColor.resolved(.controlEdge, in: appearance).color)
         }
     }
@@ -194,6 +206,8 @@ nonisolated package enum ContentButtonLook {
             return style.fill.map { FabricColor.resolved($0, in: appearance).color }
         case (.outlined, .hovered), (.smallOutlined, .hovered), (.plain, .hovered):
             return FabricColor.resolved(.rowHover, in: appearance).color
+        case (.modalClose, .hovered), (.modalClose, .pressed):
+            return FabricColor.resolved(.modalCloseHover, in: appearance).color
         case (.outlined, .pressed), (.smallOutlined, .pressed), (.plain, .pressed):
             let hover = FabricColor.resolved(.rowHover, in: appearance).color
             return hover.withAlphaComponent(min(1, hover.alphaComponent * 2))

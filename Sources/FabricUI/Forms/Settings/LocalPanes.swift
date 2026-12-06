@@ -118,22 +118,24 @@ struct AppearancePane: View {
     let model: SettingsLocalModel
     /// The theme rows.
     let themes: ThemeSettingsModel
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
 
     /// The pane.
     var body: some View {
         let values = model.values
-        let modes = AppAppearancePreference.allCases
         PrefsSectionStack {
             PrefsSection(L10n.settingsColorMode(), description: L10n.settingsColorModeDescription()) {
-                SectionPopUpRow(
-                    label: L10n.settingsColorMode(), items: modes.map(Self.modeTitle),
-                    selection: Binding(
-                        get: { modes.firstIndex(of: model.values.appearance) ?? modes.startIndex },
-                        set: { index in
-                            guard modes.indices.contains(index) else { return }
-                            model.change { $0.appearance = modes[index] }
-                        }),
-                    help: nil)
+                // Slack's three outline buttons, in its order: Light, Dark, then the one that follows the Mac.
+                HStack(spacing: Self.tileGap) {
+                    ForEach([AppAppearancePreference.light, .dark, .auto], id: \.self) { mode in
+                        PrefsChoiceTile(Self.modeTitle(mode), chosen: values.appearance == mode, layout: .centred) {
+                            model.change { $0.appearance = mode }
+                        } mark: {
+                            PrefsChoiceTile<EmptyView>.glyph(Self.modeGlyph(mode), side: 18, contrast: contrast)
+                        }
+                    }
+                }
             }
             ThemeRows(model: themes)
             PrefsSection(LocalPaneCopy.textSize, description: LocalPaneCopy.textSizeDescription) {
@@ -145,7 +147,19 @@ struct AppearancePane: View {
         }
     }
 
-    /// Names each option in the color mode menu.
+    /// The gap between Slack's choice tiles.
+    static let tileGap: CGFloat = 8
+
+    /// Slack's glyph for each colour mode.
+    private static func modeGlyph(_ mode: AppAppearancePreference) -> SlackComposerGlyph {
+        switch mode {
+        case .auto: .prefsAccessibility
+        case .dark: .modeDark
+        case .light: .modeLight
+        }
+    }
+
+    /// Names each colour mode.
     private static func modeTitle(_ mode: AppAppearancePreference) -> String {
         switch mode {
         case .auto: L10n.settingsColorModeAuto()
@@ -169,7 +183,7 @@ struct AccessibilityPane: View {
         let followsSystem = model.values.animatedImagePreference == .system
         // The pane's one choice is its section's title, as Camera's and Text Size's are: a second bold line under a title
         // read as two equal labels, and "Other display options" named a first section the pane never had (A106).
-        PrefsSection(L10n.settingsAllowAnimatedImages()) {
+        PrefsSection(L10n.settingsAllowAnimatedImages(), leads: true) {
             SectionPopUpRow(
                 label: L10n.settingsAllowAnimatedImages(), items: choices.map(Self.title),
                 selection: Binding(
@@ -285,6 +299,8 @@ struct MessagesAndMediaPane: View {
 struct CallsPane: View {
     /// The app-wide rows.
     let model: SettingsLocalModel
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
 
     /// The pane.
     var body: some View {
@@ -296,12 +312,21 @@ struct CallsPane: View {
             }
             PrefsSectionStack {
                 PrefsSection(LocalPaneCopy.camera) {
+                    if facts.camera == .notAllowed {
+                        // Slack's empty preview while the camera is blocked.
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color(nsColor: FabricColor.color(.fixed(.suggestionFill), contrast: contrast)))
+                            .frame(width: 440, height: 260)
+                            .padding(.bottom, 6)
+                            .accessibilityHidden(true)
+                    }
                     PrefsPopUpRow(
                         label: LocalPaneCopy.camera, items: [LocalPaneCopy.systemDefault] + CallCameraLabels.names(for: facts.cameras),
                         selection: Binding(
                             get: { CameraRow.index(of: model.values.camera, in: facts.cameras) },
                             set: { index in model.change { $0.camera = CameraRow.camera(at: index, in: facts.cameras) } }),
                         help: LocalPaneCopy.cameraHelp)
+                        .deviceSelect()
                 }
                 PrefsSection(LocalPaneCopy.permissions) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -379,6 +404,9 @@ struct ExampleMessage: View {
         ) {
             PersonPictureHost((try? UserId(Self.ava)).map { .generated($0) } ?? .unknown, size: .avatar(TimelineRowMetrics.avatarSide))
         }
+        // Slack's example sits a little further in from the card's padding than a transcript row does.
+        .padding(.leading, 5)
+        .padding(.vertical, 3.5)
     }
 
     /// Resolves the same role and selected scale the preview presents.

@@ -241,12 +241,12 @@ struct SettingsModalHeader: View {
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
-    /// Slack's close ×, its strokes spanning what Slack's close glyph spans.
-    static var closeGlyph: NSImage { SlackComposerGlyph.close.image(side: 22.5) }
+    /// Slack's Preferences close ×, the same path as the details sheet's, at Slack's size.
+    static var closeGlyph: NSImage { SlackComposerGlyph.detailsClose.image(side: 20) }
 
     /// The header.
     var body: some View {
-        FormTitleBar(style: .settings, surface: colour(.cardBackground), separator: colour(.hairline)) {
+        FormTitleBar(style: .settings, surface: colour(.cardBackground), separator: colour(.searchCardEdge)) {
             HStack(spacing: FabricMetric[.space12]) {
                 if let back {
                     Button(action: back) {
@@ -266,7 +266,7 @@ struct SettingsModalHeader: View {
             }
         } close: {
             FormTitleCloseButton(SettingsCopy.close, glyph: Self.closeGlyph,
-                                 ink: colour(.bodyIconGlyph), style: PrefsPlainButtonStyle(), side: FormTitleBarStyle.settingsCloseTarget, close: close)
+                                 ink: nil, style: PrefsCloseButtonStyle(), side: FormTitleBarStyle.settingsCloseTarget, close: close)
             .disabled(!closeEnabled)
         }
     }

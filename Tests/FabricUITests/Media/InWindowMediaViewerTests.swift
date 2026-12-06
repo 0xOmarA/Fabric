@@ -763,7 +763,7 @@ struct InWindowMediaViewerTests {
         let opaque = FabricColor.resolved(.floatingPillOpaque, in: .dark).color.cgColor
         let reducedForms = try #require(forms[true])
         #expect(retryFills == [opaque, opaque], "Recovery stays legible over any image")
-        #expect(reducedForms.count == 6, "four glass buttons and two glass capsules: \(reducedForms.map(\.name))")
+        #expect(reducedForms.count == 2, "the two paging arrows, the only glass left in Slack's toolbar: \(reducedForms.map(\.name))")
         for form in reducedForms {
             #expect(!form.glass, "\(form.name) still draws glass under Reduce Transparency")
             #expect(form.fill.map { $0 == opaque && $0.alpha == 1 } == true, "\(form.name) is filled \(String(describing: form.fill)), not opaque floatingPillOpaque")
@@ -804,9 +804,9 @@ struct InWindowMediaViewerTests {
         let standard = FabricColor.resolved(.hairline, in: .dark).color.cgColor
         let increased = FabricColor.resolved(.hairline, in: .highContrastDark).color.cgColor
         #expect(standard != increased)
-        #expect(edges["standard"]?.count == 6 && edges["standard"]?.allSatisfy { $0 == standard } == true, "\(String(describing: edges["standard"]))")
-        #expect(edges["increased"]?.count == 6 && edges["increased"]?.allSatisfy { $0 == increased } == true, "\(String(describing: edges["increased"]))")
-        #expect(glass.count == 6 && glass.allSatisfy { $0 }, "Increase Contrast alone leaves the system's glass")
+        #expect(edges["standard"]?.count == 2 && edges["standard"]?.allSatisfy { $0 == standard } == true, "\(String(describing: edges["standard"]))")
+        #expect(edges["increased"]?.count == 2 && edges["increased"]?.allSatisfy { $0 == increased } == true, "\(String(describing: edges["increased"]))")
+        #expect(glass.count == 2 && glass.allSatisfy { $0 }, "Increase Contrast alone leaves the system's glass")
     }
 
     /// Each glass control under `view`: a button with a glass bezel (glass while bordered) or a glass capsule (glass

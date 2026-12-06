@@ -133,7 +133,7 @@ package enum ActivityFilterLook {
 }
 
 extension ActivityFilterLook {
-    /// The sender field has a stronger outline than an idle preferences control.
+    /// The sender field: the Preferences select in the filter menu's font.
     package static func senderPicker(font: NSFont) -> PrefsSelectButton {
         let picker = PrefsSelectButton()
         picker.usesGrayscaleText = true
@@ -143,8 +143,8 @@ extension ActivityFilterLook {
             let palette = DesignAppearance(appearance)
             let link = FabricColor.resolved(.link, in: palette).color
             return SelectColours(fill: FabricColor.resolved(.cardBackground, in: palette).color,
-                                 edge: focused ? link : FabricColor.resolved(.metaText, in: palette).color.withAlphaComponent(0.8),
-                                 ink: FabricColor.resolved(.bodyText, in: palette).color, halo: link.withAlphaComponent(SlackFocus.haloOpacity))
+                                 edge: focused ? link : FabricColor.resolved(.dialogFieldEdge, in: palette).color,
+                                 ink: FabricColor.resolved(.listButtonText, in: palette).color, halo: link.withAlphaComponent(SlackFocus.haloOpacity))
         })
         return picker
     }

@@ -11,7 +11,7 @@ package enum ProfileIdentityLines {
     /// The clock and the column that centres its neighboring presence mark.
     package static let clockSide: CGFloat = 12
     /// The visible presence mark.
-    package static let presenceSide: CGFloat = 8
+    package static let presenceSide: CGFloat = 9
     /// The extra space around the presence path for its outline.
     package static let presencePathInset: CGFloat = 1
     /// The stroke of the Away mark.

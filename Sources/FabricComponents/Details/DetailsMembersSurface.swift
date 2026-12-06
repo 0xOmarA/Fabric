@@ -19,7 +19,8 @@ open class DetailsMembersSurface: NSView {
     /// Positions the search and its feedback before fitting the rest of the member list.
     package func fitMembers(find: NSView, results: NSView, feedbackBottom: (CGRect, CGFloat) -> CGFloat) {
         let field = CGRect(
-            x: inset, y: MemberLookupFieldMetrics.top, width: max(bounds.width - 2 * inset, 0), height: MemberLookupFieldMetrics.height)
+            x: inset - MemberLookupFieldMetrics.outset, y: MemberLookupFieldMetrics.top,
+            width: max(bounds.width - 2 * (inset - MemberLookupFieldMetrics.outset), 0), height: MemberLookupFieldMetrics.height)
         find.frame = isFlipped ? field : CGRect(x: field.minX, y: bounds.height - field.maxY, width: field.width, height: field.height)
         let top = feedbackBottom(field, field.maxY + MemberLookupFieldMetrics.gap)
         results.frame = CGRect(x: 0, y: isFlipped ? top : 0, width: bounds.width, height: max(bounds.height - top, 0))

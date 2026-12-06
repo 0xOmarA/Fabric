@@ -154,7 +154,8 @@ package final class FilePreviewTile: FileEntryCard {
     private func paint() {
         let resolved = colours(effectiveAppearance)
         square.layer?.backgroundColor = resolved.fill.cgColor
-        square.layer?.borderWidth = selected ? FileEntryMetrics.selectedEdge : FileEntryMetrics.edge
+        // At rest the tile blends into the pane with no keyline, as Slack's.
+        square.layer?.borderWidth = selected ? FileEntryMetrics.selectedEdge : 0
         square.layer?.borderColor = (selected ? (focused ? resolved.focused : resolved.selected) : resolved.edge).cgColor
         placeholder.contentTintColor = resolved.placeholder
     }

@@ -1,14 +1,16 @@
 package import AppKit
 
-/// The Files tab's tile grid: tiles keep their 160 pt side and the grid wraps, a column added only when another whole tile
+/// The Files tab's tile grid: tiles keep their width, and Slack's landscape shape, and the grid wraps, a column added only when another whole tile
 /// fits, so widening the tab never shrinks a tile (B-30: a fit stretched between 120 and 160 pt shrank them from 160 to
 /// 120 pt for one point of width); a tab narrower than one tile shows one tile its width. Includes the vertical anchor
 /// used when the column count changes.
 nonisolated package struct FileGridGeometry: Equatable {
     /// The calculated number of columns.
     package let columns: Int
-    /// All tiles have the same measured side.
+    /// All tiles have the same measured width.
     package let side: CGFloat
+    /// The tiles' height, in Slack's landscape proportion.
+    package var height: CGFloat { (side * FileEntryMetrics.tileAspect).rounded() }
 
     /// Fits the grid inside the tab's two insets.
     package init(width: CGFloat) {
@@ -20,14 +22,14 @@ nonisolated package struct FileGridGeometry: Equatable {
     }
 
     /// The vertical pitch, including the gap after each row.
-    private var pitch: CGFloat { side + FileEntryMetrics.gap }
+    private var pitch: CGFloat { height + FileEntryMetrics.gap }
 
     /// Where to scroll after reflow so the leading visible tile keeps its offset from the top edge.
     package func offset(keeping offset: CGFloat, from previous: FileGridGeometry, itemCount: Int) -> CGFloat {
         guard offset > 0, itemCount > 0 else { return 0 }
         let rowAtTop = Int(offset / previous.pitch)
         let offsetInRow = offset - CGFloat(rowAtTop) * previous.pitch
-        let firstVisibleRow = offsetInRow >= previous.side ? rowAtTop + 1 : rowAtTop
+        let firstVisibleRow = offsetInRow >= previous.height ? rowAtTop + 1 : rowAtTop
         let item = min(itemCount - 1, firstVisibleRow * previous.columns)
         let row = item / previous.columns
         let fromTop = offset - CGFloat(row) * previous.pitch
@@ -42,10 +44,11 @@ package enum FileLoadingLayout {
     package static func previews(width: CGFloat) -> [CGRect] {
         let metrics = FileEntryMetrics.self
         let geometry = FileGridGeometry(width: width)
-        let pitch = geometry.side + metrics.gap
+        let across = geometry.side + metrics.gap
+        let down = geometry.height + metrics.gap
         return (0..<(metrics.visualSkeletonRows * geometry.columns)).map { index in
-            CGRect(x: metrics.tabInset + CGFloat(index % geometry.columns) * pitch, y: CGFloat(index / geometry.columns) * pitch,
-                   width: geometry.side, height: geometry.side)
+            CGRect(x: metrics.tabInset + CGFloat(index % geometry.columns) * across, y: CGFloat(index / geometry.columns) * down,
+                   width: geometry.side, height: geometry.height)
         }
     }
 

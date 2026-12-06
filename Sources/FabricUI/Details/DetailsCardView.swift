@@ -685,6 +685,10 @@ package final class DetailsRowView: DetailsRowFace {
             return
         }
         isHovered = on
+        if case .label = row {
+            // The row's Edit underlines with the row, as Slack's.
+            link?.pointerHoverChanged(on)
+        }
         applyLook()
     }
 
@@ -696,7 +700,7 @@ package final class DetailsRowView: DetailsRowFace {
     /// Fills the row's layer for its state.
     private func applyLook() {
         HoverWork.lookChanges += 1
-        showFill(ContentButtonLook.fill(of: .plain, in: lookState, appearance: DesignAppearance(effectiveAppearance)))
+        showFill(lookState == .rest ? nil : FabricColor.resolved(.detailsRowHover, in: DesignAppearance(effectiveAppearance)).color)
     }
 
     /// A pressable row (a disclosure, an action, a conversation) is a stop of the key-view loop while Keyboard Navigation
@@ -766,7 +770,8 @@ package final class DetailsRowView: DetailsRowFace {
         case .action(_, _, _, let action): action
         case .conversation(let conversation):
             conversation.style == .standard || conversation.style == .shared ? conversation.command : nil
-        case .label, .toggle, .notificationLevel, .staticValue, .choice, .note, .link, .button: nil
+        case .label(let label): label.link.flatMap { $0.command == .copyLink ? nil : $0.command }
+        case .toggle, .notificationLevel, .staticValue, .choice, .note, .link, .button: nil
         }
     }
 

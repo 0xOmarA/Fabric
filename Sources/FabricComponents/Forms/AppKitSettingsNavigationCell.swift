@@ -48,6 +48,8 @@ package final class AppKitSettingsNavigationCell: NSView {
     private static let glyphCentre: CGFloat = 16.5
     /// The leading text inset relative to the selection's leading edge.
     private static let textInset: CGFloat = 32
+    /// The leading text inset of a pane row drawn without its symbol.
+    private static let bareTextInset: CGFloat = 9
     /// The first line's baseline measured from the top.
     private static let baseline: CGFloat = 21.75
     /// The gutter between the account name and ID and between the title and count badge.
@@ -69,6 +71,12 @@ package final class AppKitSettingsNavigationCell: NSView {
     package var selection: Selection = .none {
         didSet {
             if selection != oldValue { needsLayout = true }
+        }
+    }
+    /// Whether a pane row leaves out its symbol and starts its label near the plate's edge, as Slack's tabs do in a narrow window.
+    package var hidesPaneSymbol = false {
+        didSet {
+            if hidesPaneSymbol != oldValue { needsLayout = true }
         }
     }
 
@@ -182,7 +190,7 @@ package final class AppKitSettingsNavigationCell: NSView {
         super.layout()
         switch content {
         case .pane(let text, let symbol, let badge):
-            show(symbol, in: leadingFrame(side: Self.symbolSize + Self.symbolPadding), selection: selection)
+            show(hidesPaneSymbol ? nil : symbol, in: leadingFrame(side: Self.symbolSize + Self.symbolPadding), selection: selection)
             var trailing = textTrailing
             if let badge {
                 updateBadge(selection)
@@ -191,7 +199,8 @@ package final class AppKitSettingsNavigationCell: NSView {
                                      width: size.width, height: size.height)
                 trailing -= size.width + Self.detailGap
             }
-            place(title, text, role: .title, from: textLeading, to: trailing)
+            let leading = hidesPaneSymbol ? SettingsRowPlate.Variant.navigationInset + Self.bareTextInset : textLeading
+            place(title, text, role: .title, from: leading, to: trailing)
         case .account(let text, let detailText, _, _, let picture):
             picture.frame = leadingFrame(side: Self.pictureSide)
             guard let detailText else {

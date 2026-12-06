@@ -32,7 +32,7 @@ struct FilesTabCompositionTests {
         }
         let key = MenuKeyEquivalent("j", [.command, .control, .option])
         let event = try #require(MenuReachabilityTests.keyDown(key, in: window))
-        let expectedCounts = [3, 2, 1, 3, 1, 3]
+        let expectedCounts = [4, 2, 1, 3, 1, 3]
         var outcomes: [(id: String, assigned: Bool, taken: Bool, cleared: Bool, reset: Bool, count: Int)] = []
 
         // Act
@@ -57,9 +57,9 @@ struct FilesTabCompositionTests {
         }
     }
 
-    /// The room holds two photos, a video and a PDF. Files shows the photos and the video newest first with "3 Items",
-    /// in the card in place of the transcript and the composer; Photos narrows it to the two photos ("2 Photos");
-    /// Documents shows the PDF alone ("1 Document"); opening the second photo of Photos shows it in the media viewer
+    /// The room holds two photos, a video and a PDF. Files opens on All, the photos and the video newest first and then
+    /// the PDF, in the card in place of the transcript and the composer; Media shows the photos and the video, Photos
+    /// narrows it to the two photos; Files shows the PDF alone; opening the second photo of Photos shows it in the media viewer
     /// (DESIGN.md C71), paging through the room's photos and videos oldest first, and never Quick Look; opening the PDF
     /// hands Quick Look the documents.
     @Test func filesTabListsPhotosVideosAndDocumentsAndOpensThem() async throws {
@@ -72,16 +72,17 @@ struct FilesTabCompositionTests {
 
         // Act
         _ = filesTab.accessibilityPerformPress()
-        await open.scene.settle { window.filesTab?.shownEntries.count == 3 }
+        await open.scene.settle { window.filesTab?.shownEntries.count == 4 }
         let tab = try #require(window.filesTab)
         let all = tab.shownEntries.map(\.id.rawValue)
-        let allCount = tab.countLabel.stringValue
+        tab.choose(FilesTabSegment.photosAndVideos)
+        await open.scene.settle { window.filesTab?.shownEntries.count == 3 }
+        let media = tab.shownEntries.map(\.id.rawValue)
         let inCard = tab.view.isDescendant(of: window.conversationCard.view) && !tab.view.isHiddenOrHasHiddenAncestor
         let transcriptHidden = window.timeline.view.isHiddenOrHasHiddenAncestor && window.pane.composerSurface.isHiddenOrHasHiddenAncestor
         tab.choose(FilesTabVisualFilter.photos)
         await open.scene.settle { window.filesTab?.shownEntries.count == 2 }
         let photos = tab.shownEntries.map(\.id.rawValue)
-        let photoCount = tab.countLabel.stringValue
         tab.openItem(at: 1)
         let viewer = MediaViewer.showing(in: window.window)
         await open.scene.settle { viewer?.sequence.items.count == 3 }
@@ -90,30 +91,26 @@ struct FilesTabCompositionTests {
         tab.choose(FilesTabSegment.documents)
         await open.scene.settle { window.filesTab?.shownEntries.count == 1 }
         let documents = tab.shownEntries.map(\.id.rawValue)
-        let documentCount = tab.countLabel.stringValue
         tab.openItem(at: 0)
         await open.scene.settle { !window.statistics.quickLookSeries.isEmpty }
         let series = window.statistics.quickLookSeries.first
         await open.close()
 
         // Assert
-        #expect(all == ["$clip:fabric.test", "$dune:fabric.test", "$beach:fabric.test"])
-        #expect(allCount == "3 Items")
+        #expect(all == ["$clip:fabric.test", "$dune:fabric.test", "$beach:fabric.test", "$report:fabric.test"])
+        #expect(media == ["$clip:fabric.test", "$dune:fabric.test", "$beach:fabric.test"])
         #expect(inCard)
         #expect(transcriptHidden)
         #expect(photos == ["$dune:fabric.test", "$beach:fabric.test"])
-        #expect(photoCount == "2 Photos")
         #expect(pictures.0 == "$beach:fabric.test")
         #expect(pictures.1 == ["$beach:fabric.test", "$dune:fabric.test", "$clip:fabric.test"])
         #expect(pictures.2)
         #expect(series?.entries.map(\.id.rawValue) == ["$report:fabric.test"])
         #expect(series?.index == 0)
         #expect(documents == ["$report:fabric.test"])
-        #expect(documentCount == "1 Document")
     }
 
-    /// A room with no media shows the Photos & Videos empty state ("No Photos or Videos") once its history is read, and the
-    /// Documents empty state in that segment; the count reads zero.
+    /// A room with no media shows All's empty state ("No Files") once its history is read, and each pill's own.
     @Test func filesTabOfARoomWithoutMediaShowsItsEmptyStates() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 2)
@@ -126,22 +123,24 @@ struct FilesTabCompositionTests {
         _ = filesTab.accessibilityPerformPress()
         await open.scene.settle { (window.filesTab?.stateView as? TextStateView) != nil }
         let tab = try #require(window.filesTab)
+        let allTitle = (tab.stateView as? TextStateView)?.titleLabel?.stringValue
+        tab.choose(FilesTabSegment.photosAndVideos)
+        await open.scene.settle { (window.filesTab?.stateView as? TextStateView)?.titleLabel?.stringValue == L10n.filesTabNoPhotosOrVideos() }
         let photosTitle = (tab.stateView as? TextStateView)?.titleLabel?.stringValue
         tab.choose(FilesTabSegment.documents)
         await open.scene.settle { (window.filesTab?.stateView as? TextStateView)?.titleLabel?.stringValue == L10n.filesTabNoDocuments() }
         let documentsTitle = (tab.stateView as? TextStateView)?.titleLabel?.stringValue
-        let count = tab.countLabel.stringValue
         await open.close()
 
         // Assert
+        #expect(allTitle == L10n.filesTabNoFiles())
         #expect(photosTitle == L10n.filesTabNoPhotosOrVideos())
         #expect(documentsTitle == L10n.filesTabNoDocuments())
-        #expect(count == "0 Documents")
     }
 
-    /// A room whose only file is a document opens Files on Documents with that document, never first on an empty
-    /// Photos & Videos (C-404); the person's own choice of segment is kept afterwards.
-    @Test func filesTabOfARoomWithOnlyADocumentOpensOnDocuments() async throws {
+    /// A room whose only file is a document opens Files on All with that document, never on an empty view (C-404); the
+    /// person's own choice of pill is kept afterwards.
+    @Test func filesTabOfARoomWithOnlyADocumentShowsItOnAll() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: Self.media.filter { $0.id == "$report:fabric.test" })
         try await open.showRoomWithRows(open.rooms[0])
@@ -154,7 +153,7 @@ struct FilesTabCompositionTests {
         await open.scene.settle { window.filesTab?.shownEntries.count == 1 }
         let tab = try #require(window.filesTab)
         await tab.model.settled()
-        let opened = (tab.segment, tab.segments.selectedSegment, tab.shownEntries.map(\.id.rawValue), tab.stateView == nil)
+        let opened = (tab.segment, tab.pills.map(\.isChosen), tab.shownEntries.map(\.id.rawValue), tab.stateView == nil)
         tab.choose(FilesTabSegment.photosAndVideos)
         await open.scene.settle { (window.filesTab?.stateView as? TextStateView) != nil }
         await tab.model.settled()
@@ -162,7 +161,7 @@ struct FilesTabCompositionTests {
         await open.close()
 
         // Assert
-        #expect(opened.0 == .documents && opened.1 == 1 && opened.2 == ["$report:fabric.test"] && opened.3)
+        #expect(opened.0 == .all && opened.1 == [true, false, false] && opened.2 == ["$report:fabric.test"] && opened.3)
         #expect(chosen.0 == .photosAndVideos && chosen.1 == L10n.filesTabNoPhotosOrVideos())
     }
 
@@ -180,8 +179,10 @@ struct FilesTabCompositionTests {
 
         // Act
         _ = filesTab.accessibilityPerformPress()
-        await open.scene.settle { window.filesTab?.shownEntries.count == 40 }
+        await open.scene.settle { window.filesTab != nil }
         let tab = try #require(window.filesTab)
+        tab.choose(FilesTabSegment.photosAndVideos)
+        await open.scene.settle { tab.shownEntries.count == 40 }
         tab.view.layoutSubtreeIfNeeded()
         await open.scene.settle { tab.subscribingItems == tab.grid.visibleItems().count }
         await open.commandsSettled()

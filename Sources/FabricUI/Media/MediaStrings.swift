@@ -12,6 +12,20 @@ nonisolated enum MediaStrings {
     static var photosAndVideos: String { L10n.filesTabPhotosAndVideos() }
     /// The Files tab's segment of documents.
     static var documents: String { L10n.filesTabDocuments() }
+    /// The Files tab's All pill.
+    static var allPill: String { L10n.filesTabAllPill() }
+    /// The Files tab's Files pill.
+    static var filesPill: String { L10n.filesTabFilesPill() }
+    /// The Files tab's Media pill.
+    static var mediaPill: String { L10n.filesTabMediaPill() }
+    /// The All view's photos and videos heading.
+    static var mediaSection: String { L10n.filesTabMediaSection() }
+    /// A section's See all.
+    static var seeAll: String { L10n.filesTabSeeAll() }
+    /// The search field's placeholder.
+    static var search: String { L10n.filesTabSearch() }
+    /// The search field's VoiceOver name.
+    static var searchLabel: String { L10n.filesTabSearchLabel() }
     /// The Files tab's filter button.
     static var filter: String { L10n.filesTabFilter() }
     /// The filter menu's Photos.
@@ -41,6 +55,10 @@ nonisolated enum MediaStrings {
     /// The empty Photos filter's explanation.
     static var onlyPhotosBody: String { L10n.filesTabOnlyPhotosBody() }
     /// The empty Documents title.
+    /// The empty All view's title.
+    static var noFiles: String { L10n.filesTabNoFiles() }
+    /// The empty All view's body.
+    static var noFilesBody: String { L10n.filesTabNoFilesBody() }
     static var noDocuments: String { L10n.filesTabNoDocuments() }
     /// The empty Documents body.
     static var noDocumentsBody: String { L10n.filesTabNoDocumentsBody() }

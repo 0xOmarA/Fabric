@@ -957,7 +957,8 @@ nonisolated struct SourceEventReader {
     /// What the snapshot holds of `event`, referred to by a row of this room (DC 8.5, 8.6, 8.8): the stored event as a
     /// quote reads it, only that its sender is blocked (the timeline hides the row, so the quote shows none of it), or
     /// where its fetch stands in `event_fetch`.
-    func referenced(_ event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReferencedRead {
+    /// With `reactions`, the event's reaction groups are read too, as a pinned message shows them.
+    func referenced(_ event: EventId, reactions: Bool = false, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReferencedRead {
         switch try KnownFetch.read(event, in: room, snapshot) {
         case .stored(let loaded):
             guard let row = try snapshot.query(ReferencedEventQuery.byNid, loaded.nid.value).first else {
@@ -966,7 +967,7 @@ nonisolated struct SourceEventReader {
             guard !row.blocked else {
                 return ReferencedRead(source: .blocked, names: names)
             }
-            let read = try read(row.columns(of: event), nid: loaded.nid, depth: .referenced, in: snapshot)
+            let read = try read(row.columns(of: event), nid: loaded.nid, depth: reactions ? .pinned : .referenced, in: snapshot)
             return ReferencedRead(source: .stored(read.event), names: read.names)
         case .remembered(.notFound): return ReferencedRead(source: .missing(.notFound), names: names)
         case .remembered(.forbidden): return ReferencedRead(source: .missing(.forbidden), names: names)
@@ -1002,7 +1003,7 @@ nonisolated struct SourceEventReader {
             let candidate = HighlightCandidate(
                 nid: nid, sender: columns.sender, type: columns.type, redaction: columns.redaction, decode: columns.decode, raw: columns.raw)
             highlight = try highlights.highlight(of: candidate, in: snapshot) == .highlighted ? .highlighted : .notHighlighted
-        case .referenced:
+        case .referenced, .pinned:
             highlight = .notHighlighted
         }
         var ignoredRing: IgnoredRingReason?
@@ -1021,7 +1022,7 @@ nonisolated struct SourceEventReader {
             id: columns.id, sender: columns.sender, senderName: senderName, type: columns.type, timestamp: columns.timestamp,
             decode: columns.decode, redaction: columns.redaction, raw: columns.raw, decryption: decryption.source,
             edit: relational ? try edit(of: columns.id, in: snapshot) : .unedited,
-            reactions: rowRelations ? try RelationsRead.reactions(on: columns.id, in: snapshot) : [],
+            reactions: rowRelations || (relational && depth.readsReactions) ? try RelationsRead.reactions(on: columns.id, in: snapshot) : [],
             thread: thread,
             assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply,
             replacement: replacement, authenticity: authenticity,
@@ -1277,11 +1278,21 @@ nonisolated private enum ReadDepth {
     case row(EventHighlights)
     /// An event a row refers to: its own content only.
     case referenced
+    /// A pinned message: its own content and its reactions.
+    case pinned
 
     /// Whether this is a row's own event.
     var isRow: Bool {
         switch self {
         case .row: true
+        case .referenced, .pinned: false
+        }
+    }
+
+    /// Whether the event's reactions are read.
+    var readsReactions: Bool {
+        switch self {
+        case .row, .pinned: true
         case .referenced: false
         }
     }
@@ -1290,7 +1301,7 @@ nonisolated private enum ReadDepth {
     var keywords: KeywordHighlights {
         switch self {
         case .row(let highlights): highlights.keywords
-        case .referenced: .none
+        case .referenced, .pinned: .none
         }
     }
 }

@@ -44,10 +44,15 @@ nonisolated package enum ChoiceMarkVariant: Sendable, Hashable {
     /// The three points and stroke width of the checked mark, in top-down point coordinates.
     var check: (start: CGPoint, bend: CGPoint, end: CGPoint, width: CGFloat) {
         switch self {
-        case .preferences: (CGPoint(x: 3.1, y: 6.7), CGPoint(x: 5.5, y: 9.1), CGPoint(x: 10, y: 4), 1.6)
+        case .preferences: (CGPoint(x: 2.6, y: 6.5), CGPoint(x: 5.2, y: 9.1), CGPoint(x: 10.4, y: 2.6), 2.08)
         case .details: (CGPoint(x: 3.4, y: 7.2), CGPoint(x: 6, y: 9.8), CGPoint(x: 10.8, y: 4.4), 2)
         case .setup: (CGPoint(x: 3, y: 6.8), CGPoint(x: 5.4, y: 9.2), CGPoint(x: 10, y: 4), 1.8)
         }
+    }
+
+    /// Whether the tick has round ends; the web control's (Preferences) is cut square.
+    var roundTick: Bool {
+        if case .preferences = self { false } else { true }
     }
 }
 
@@ -317,8 +322,8 @@ open class ChoiceMarkView: NSButton {
             tick.line(to: point(points.bend, in: rect, flipped: flipped))
             tick.line(to: point(points.end, in: rect, flipped: flipped))
             tick.lineWidth = points.width
-            tick.lineCapStyle = .round
-            tick.lineJoinStyle = .round
+            tick.lineCapStyle = variant.roundTick ? .round : .butt
+            tick.lineJoinStyle = variant.roundTick ? .round : .miter
             palette.ink.setStroke()
             tick.stroke()
         } else {

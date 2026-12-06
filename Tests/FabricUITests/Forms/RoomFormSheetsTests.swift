@@ -5,6 +5,7 @@ import FabricCore
 import FabricJSON
 import FabricPresentation
 import FabricProtocol
+import FabricStrings
 import FabricSync
 import FabricTestTime
 import Testing
@@ -406,7 +407,7 @@ struct RoomFormSheetsTests {
 
         // Assert
         let captions = ["General", "Access", "History", "Advanced"]
-        let labels = [FormsCopy.nameLabel, FormsCopy.topicLabel, FormsCopy.whoCanJoin, FormsCopy.allowGuests, FormsCopy.newMembersCanRead, FormsCopy.encryption]
+        let labels = [L10n.detailsName(), FormsCopy.topicLabel, FormsCopy.whoCanJoin, FormsCopy.allowGuests, FormsCopy.newMembersCanRead, FormsCopy.encryption]
         #expect(Self.cardLabels(in: admin.view) == labels + [FormsCopy.internalID])
         #expect(adminWords.filter(captions.contains).isEmpty)
         #expect(adminWords.filter(labels.contains) == labels)

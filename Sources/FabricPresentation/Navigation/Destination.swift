@@ -161,10 +161,10 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     /// Accessibility.
     case accessibility
 
-    /// The panes available from the Settings list, in display order: Keyboard Shortcuts among them again, where every
-    /// shortcut is changed (the owner's order of 2026-11-21, A141).
+    /// The panes available from the Settings list, in display order: the panes Slack's Preferences shares in its order,
+    /// Accessibility right after Messages & media, with Fabric's own among them and Advanced last.
     package static let allCases: [Self] = [
-        .notifications, .appearance, .messagesAndMedia, .shortcuts, .calls, .privacyAndSecurity, .agents, .storage, .sync, .softwareUpdates, .advanced, .accessibility,
+        .notifications, .appearance, .messagesAndMedia, .accessibility, .shortcuts, .calls, .privacyAndSecurity, .agents, .storage, .sync, .softwareUpdates, .advanced,
     ]
 
     /// The pane this row opens, with no request selected on Agents.

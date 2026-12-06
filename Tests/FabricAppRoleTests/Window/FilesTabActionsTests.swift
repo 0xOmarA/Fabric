@@ -48,8 +48,10 @@ struct FilesTabActionsTests {
         await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
         _ = filesTab.accessibilityPerformPress()
-        await open.scene.settle { window.filesTab?.shownEntries.count == count }
+        await open.scene.settle { window.filesTab != nil }
         let tab = try #require(window.filesTab)
+        tab.choose(FilesTabSegment.photosAndVideos)
+        await open.scene.settle { tab.shownEntries.count == count }
         window.window?.layoutIfNeeded()
         tab.view.layoutSubtreeIfNeeded()
         return tab
@@ -172,79 +174,8 @@ struct FilesTabActionsTests {
         #expect(shown && tabAfter == .messages)
     }
 
-    /// With Keyboard Navigation on, the grid holding the focus shows the bar on its selected tile only; Tab walks the
-    /// bar's buttons (Save…, Forward…, Show in Conversation, ⋯) with the bar staying shown, and the Tab after its last
-    /// button leaves the grid and the bar hides. → moves the selection to the next tile and the bar with it.
-    /// The photos' files are served, so Save… is not waiting for an original (C-260) and takes its stop.
-    /// Each small photo's tile downloads the file itself, and the shown bar's Save… waits for it (C-260). The pointer is
-    /// away from the grid, as a keyboard user's is; the real pointer, which other work on the Mac moves, never decides.
-    /// The grid starts without the focus: the tab can hand it the focus when it opens, and taking it again changes
-    /// nothing, so the test would not see the grid gain it.
-    @Test func keyboardShowsTheSelectedTilesBarAndTabWalksItsButtons() async throws {
-        // Arrange
-        let png = try Self.png()
-        let open = try await OpenWindow.launch(rooms: 2, extra: (0..<6).map(FilesTabCompositionTests.photo)) { scene, _ in
-            for path in ["/_matrix/client/v1/media/", "/_matrix/media/v3/"] {
-                scene.transport.answer(.get, pathPrefix: path + "download/fabric.test/pic", status: 200, bytes: png)
-                scene.transport.answer(.get, pathPrefix: path + "thumbnail/fabric.test/pic", status: 200, bytes: png)
-            }
-        }
-        let tab = try await Self.showFilesTab(in: open, count: 6)
-        tab.hover.pointerSource = { CGPoint(x: -1_000, y: -1_000) }
-        let window = try #require(open.window.window as? ShellWindow)
-        window.keyboardNavigation = { true }
-        let ids = tab.shownEntries.map(\.id)
-        let tabKey = try #require(WindowFocusOrderTests.tab(backward: false, in: window))
-        let right = try #require(WindowFocusOrderTests.key(.rightArrow, in: window))
-        window.makeFirstResponder(nil)
-        tab.grid.selectionIndexPaths = [IndexPath(item: 0, section: 0)]
-
-        // Act
-        let beforeFocus = tab.litItems
-        let selectedBeforeFocus = tab.grid.selectionIndexPaths.map(\.item)
-        let tookFocus = window.makeFirstResponder(tab.grid)
-        await open.scene.settle { tab.litItems == [ids[0]] }
-        let onFocus = tab.litItems
-        let focusedOn = "\(tookFocus) \(window.firstResponder.map { "\(type(of: $0))" } ?? "nil") \(open.window.paneCurtainShows)"
-            + " \(tab.grid.visibleItems().count) tiles realized, selection \(tab.grid.selectionIndexPaths.map(\.item)) (before focus \(selectedBeforeFocus)), grid \(tab.grid.frame.size)"
-        window.sendEvent(right)
-        await open.scene.settle { tab.litItems == [ids[1]] }
-        let afterArrow = (tab.grid.selectionIndexPaths.first?.item, tab.litItems)
-        await open.scene.settle {
-            let shown = Self.barButtons(in: tab.view).filter { $0.action == .save && !$0.button.isHiddenOrHasHiddenAncestor }
-            return !shown.isEmpty && shown.allSatisfy(\.button.isEnabled)
-        }
-        let barStates = Self.barButtons(in: tab.view).map {
-            "\(String(describing: $0.action)) \($0.button.isEnabled) \($0.button.isHidden) \($0.button.toolTip ?? "")"
-        }
-        var walked: [FilesItemAction?] = []
-        var shownWhileWalking: [[EventId]] = []
-        var responders: [String] = []
-        for _ in 0..<4 {
-            window.sendEvent(tabKey)
-            await open.scene.settle { tab.litItems == [ids[1]] }
-            walked.append(Self.barButtons(in: tab.view).first { $0.button === window.firstResponder }?.action)
-            responders.append(window.firstResponder.map { "\(type(of: $0))" } ?? "nil")
-            shownWhileWalking.append(tab.litItems)
-        }
-        window.sendEvent(tabKey)
-        await open.scene.settle { tab.litItems.isEmpty }
-        let leftFor = window.firstResponder.map { "\(type(of: $0))" }
-        let afterLeaving = tab.litItems
-        await open.close()
-
-        // Assert
-        #expect(beforeFocus.isEmpty)
-        #expect(onFocus == [ids[0]], "\(focusedOn)")
-        #expect(afterArrow.0 == 1 && afterArrow.1 == [ids[1]])
-        #expect(walked == [.save, .forward, .showInConversation, .more], "\(responders) \(barStates)")
-        #expect(shownWhileWalking == Array(repeating: [ids[1]], count: 4))
-        #expect(afterLeaving.isEmpty, "focus went to \(leftFor ?? "nothing")")
-        #expect(!Self.barButtons(in: tab.view).contains { $0.button === window.firstResponder })
-    }
-
     /// With Files chosen, the header's four tabs are still one stop: Tab from the chosen Files tab goes next to the
-    /// Files tab's switch, then its filter button, then the grid; ← from Files reaches Pins, and → comes back to Files.
+    /// Files tab's search, then its All and Files pills; ← from Files reaches Pins, and → comes back to Files.
     @Test func filesIsTheHeadersFourthTabAndTabGoesOnIntoItsControls() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: FilesTabCompositionTests.media)
@@ -262,9 +193,13 @@ struct FilesTabActionsTests {
         let labels = shownTabs.map { $0.accessibilityLabel() ?? "" }
         window.makeFirstResponder(files)
         var after: [NSResponder?] = []
+        var inSearch = false
         for _ in 0..<3 {
             window.sendEvent(tabKey)
             after.append(window.firstResponder)
+            if after.count == 1 {
+                inSearch = unsafe (window.firstResponder as? NSText)?.delegate === tab.searchField
+            }
         }
         window.makeFirstResponder(files)
         window.sendEvent(left)
@@ -276,7 +211,8 @@ struct FilesTabActionsTests {
         // Assert
         #expect(labels == [L10n.headerTabMessages(), L10n.headerTabThreads(), L10n.headerTabPins(), L10n.headerTabFiles()])
         #expect(files.accessibilityLabel() == L10n.headerTabFiles())
-        #expect(after.count == 3 && after[0] === tab.segments && after[1] === tab.filterButton && after[2] === tab.grid, "\(after.map { $0.map { "\(type(of: $0))" } ?? "nil" })")
+        let pillNames = after.dropFirst().map { ($0 as? FilterPill)?.accessibilityLabel() }
+        #expect(after.count == 3 && inSearch && pillNames == [L10n.filesTabAllPill(), L10n.filesTabFilesPill()], "\(after.map { $0.map { "\(type(of: $0)) \(($0 as? NSView)?.accessibilityLabel() ?? "")" } ?? "nil" })")
         #expect(leftOfFiles == L10n.headerTabPins())
         #expect(backOnFiles)
     }

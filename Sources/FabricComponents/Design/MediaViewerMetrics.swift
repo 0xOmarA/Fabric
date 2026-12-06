@@ -19,11 +19,47 @@ nonisolated package enum MediaViewerMetrics {
     /// Sender portrait side.
     package static let avatarSide: CGFloat = 36
     /// Portrait-to-text gap.
-    static let avatarGap: CGFloat = 10
+    static let avatarGap: CGFloat = 8
     /// Header title line height.
-    static let titleLine: CGFloat = 20
+    static let titleLine: CGFloat = 22.5
     /// Header subtitle line height.
-    static let subtitleLine: CGFloat = 18
+    static let subtitleLine: CGFloat = 15
+    /// Side of a toolbar glyph.
+    static let toolGlyph: CGFloat = 20
+    /// Side of a toolbar button.
+    package static let toolSide: CGFloat = 36
+    /// The panel's inset from the window's sides and bottom.
+    package static let panelInset: CGFloat = 28
+    /// The panel's corner radius.
+    static let panelRadius: CGFloat = 8
+    /// How far the blurred backing reaches past the panel.
+    static let backingBleed: CGFloat = 100
+    /// The pixel size the backing is shrunk to, which blurs it when drawn large.
+    static let backingPixels = CGSize(width: 8, height: 6)
+    /// Height of the header and footer bands the picture stays clear of.
+    package static let band: CGFloat = 85
+    /// The portrait's inset from the panel's top-leading corner.
+    static let headerInset: CGFloat = 12
+    /// Close's inset from the panel's top-trailing corner.
+    static let closeInset: CGFloat = 8
+    /// The title's top inside the panel.
+    static let titleTop: CGFloat = 12
+    /// The trailing tools' inset from the panel's trailing edge.
+    static let toolTrailing: CGFloat = 12
+    /// Between neighbouring tools.
+    static let toolGap: CGFloat = 12
+    /// Height of the zoom group.
+    static let zoomHeight: CGFloat = 32
+    /// The zoom group's inset from the panel's bottom.
+    static let zoomBottom: CGFloat = 10
+    /// Width of a zoom step button.
+    static let zoomStepWidth: CGFloat = 35
+    /// Width of the zoom slider.
+    static let sliderWidth: CGFloat = 54
+    /// The zoom group's corner radius.
+    static let zoomRadius: CGFloat = 6
+    /// Between the zoom group and Fit.
+    static let fitGap: CGFloat = 9
     /// Subtitle offset below the center of the header.
     static let lineOffset: CGFloat = 1
     /// Side of a header or zoom control.
@@ -38,6 +74,8 @@ nonisolated package enum MediaViewerMetrics {
     package static let primaryType: CGFloat = 15
     /// Subtitle and failure reason size.
     package static let secondaryType: CGFloat = 13
+    /// The header's second line's size, as Slack's.
+    package static let subtitleType: CGFloat = 12
     /// Small glass control glyph size.
     static let controlGlyph: CGFloat = 15
     /// Paging arrow glyph size.

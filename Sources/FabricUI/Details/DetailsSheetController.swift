@@ -199,6 +199,21 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
         }
         header.apply(.tabs(content, selected: tab))
         showTab()
+        focusFind()
+    }
+
+    /// A sheet opening on Members puts the caret in Find people.
+    override package func viewDidAppear() {
+        super.viewDidAppear()
+        focusFind()
+    }
+
+    /// Members puts the caret in Find people, as Slack's does.
+    private func focusFind() {
+        guard selectedTab == .members, pages.isEmpty, let window = unsafe view.window else {
+            return
+        }
+        window.makeFirstResponder(members.findField)
     }
 
     /// Pushes `page` (the person page, Encryption…): the title row shows its back button and title, the body the page.

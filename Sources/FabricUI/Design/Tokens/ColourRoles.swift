@@ -259,7 +259,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case filterChipChosen
     /// 2.6.7; used by C64 the chosen scope chip's words and padlock
     case filterChipChosenText
-    /// 2.6.7; used by 3.24 the pane list's hover pill in Settings: Slack's Preferences hover, the dialog's own fill in dark
+    /// 2.6.7; used by 3.24 the pane list's hover pill in Settings: Slack's Preferences tab hover, read from its pixels
     case prefsNavHover
     /// A translucent held face above a suggestion, including the keyboard candidate.
     case suggestionPressed
@@ -398,6 +398,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case warningGlyph
     /// 2.6.10; used by C37
     case bannerWarningFill
+    /// A Preferences warning banner's fill, Slack's quieter amber wash in dark; the banner warning fill in light.
+    case prefsBannerWarningFill
     /// 2.6.10; used by C37
     case bannerWarningGlyph
     /// 2.6.10; used by C37
@@ -455,6 +457,38 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case iconButtonGlyphHover
     /// The icon button's plate while hovered (Slack's #E8E8E8 at 6% in dark).
     case iconButtonHover
+    /// A modal header's close plate while hovered, Slack's Preferences close in dark; the icon button's hover in light
+    case modalCloseHover
+    /// A details row while hovered, the whole row lit as Slack's channel details rows; the row hover in light.
+    case detailsRowHover
+    /// The Pins tab's canvas, Slack's in dark; the header tabs' field in light.
+    case pinsCanvas
+    /// A pinned message's card, darker than the canvas as Slack's in dark; the result card in light.
+    case pinsCard
+    /// The Pins tab's "Pinned messages" heading, Slack's grey in dark; meta text in light.
+    case pinsHeadingText
+    /// A pinned message card's edge, Slack's faint border in dark; the result card edge in light.
+    case pinsCardEdge
+    /// The ring round the chosen Preferences choice tile, Slack's in dark; the link colour in light.
+    case choiceTileRing
+    /// The chosen filter pill's fill, as Slack's Files tab; the link colour in light.
+    case filterPillOnFill
+    /// The chosen filter pill's words, dark on the fill as Slack's; white in light.
+    case filterPillOnInk
+    /// A filter pill's fill at rest, Slack's in dark; the card background in light.
+    case filterPillFill
+    /// A filter pill's edge at rest, Slack's faint border in dark; the control edge in light.
+    case filterPillEdge
+    /// A filter pill's words at rest, Slack's near white in dark; body text in light.
+    case filterPillInk
+    /// The Files tab's search and select edge, Slack's grey border in dark; the control edge in light.
+    case filesFieldEdge
+    /// The Files tab's search placeholder, Slack's grey in dark; meta text in light.
+    case filesFieldPlaceholder
+    /// A Slack search field's magnifier and insertion point, as Find people's.
+    case findFieldInk
+    /// The Files tab's section heading, Slack's grey in dark; meta text in light.
+    case filesSectionText
     /// The conversation header's icon buttons' glyph: Slack's icon button glyph in dark, the header's grey in light
     /// and with increased contrast.
     case headerIconGlyph
@@ -842,7 +876,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .spinnerArc: ColourDefinition(.hex(0x1D9BD1), .hex(0x1D9BD1), .hex(0x1264A3), .hex(0x5CC0E6))
         case .filterChipChosen: ColourDefinition(.hex(0x1264A3), .hex(0x499FCD), .hex(0x0B4F84), .hex(0x5CC0E6))
         case .filterChipChosenText: ColourDefinition(.hex(0xFFFFFF), .hex(0x0B0100), .hex(0xFFFFFF), .hex(0x0B0100))
-        case .prefsNavHover: ColourDefinition(.hex(0xF4F4F4), .hex(0x1A1D21), .hex(0xEBEBEB), .hex(0x33373B))
+        case .prefsNavHover: ColourDefinition(.hex(0xF4F4F4), .hex(0x2B2E31), .hex(0xEBEBEB), .hex(0x33373B))
         case .suggestionPressed, .rowPressed: ColourDefinition(.black(0.10), .white(0.10), .black(0.16), .white(0.16))
         case .prefsNavGlyph: ColourDefinition(.hex(0x575757), .hex(0xB9BABD), .hex(0x404040), .hex(0xCCCFD3))
         case .prefsNavText: ColourDefinition(.hex(0x0F0F0F), .hex(0xF8F8F8), .hex(0x000000), .hex(0xFFFFFF))
@@ -850,7 +884,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .prefsChoiceEdge: ColourDefinition(.hex(0x767676), .hex(0x848589), .hex(0x4F4F4F), .hex(0xA9AAAE))
         case .prefsChoiceWell: ColourDefinition(.hex(0xFFFFFF), .hex(0x3B3B3D), .hex(0xFFFFFF), .hex(0x3B3B3D))
         case .prefsChoiceMark: ColourDefinition(.hex(0xFFFFFF), .hex(0x0F1626), .hex(0xFFFFFF), .hex(0x000000))
-        case .prefsDescriptionText: ColourDefinition(.hex(0x393839), .hex(0xC4C7CC), .hex(0x1D1A20), .hex(0xE3E4E5))
+        case .prefsDescriptionText: ColourDefinition(.hex(0x393839), .hex(0xB9BABD), .hex(0x1D1A20), .hex(0xE3E4E5))
         case .prefsEmptyFill: ColourDefinition(.hex(0xEAEAEA), .hex(0x2C2F33), .hex(0xE0E0E0), .hex(0x34373B))
         case .checkboxOn: ColourDefinition(.hex(0x0076FF), .hex(0xA0C2F6), .hex(0x005FCC), .hex(0xB5D1FA))
         case .threadRootTint: ColourDefinition(.hex(0xF2C744, alpha: 0.2), .hex(0x2F1E00), .hex(0xF2C744, alpha: 0.3), .hex(0xF2C744, alpha: 0.12))
@@ -911,6 +945,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .presenceAway: ColourDefinition(.hex(0x5F5E5F), .hex(0xABABAD), .hex(0x454245), .hex(0xC4C5C7))
         case .warningGlyph: ColourDefinition(.hex(0x8A6200), .hex(0xF2C15A), .hex(0x6B4C00), .hex(0xFFD27A))
         case .bannerWarningFill: ColourDefinition(.hex(0xFDF3D6), .hex(0xF2B634, alpha: 0.14), .hex(0xFBEBC0), .hex(0xF2B634, alpha: 0.18))
+        case .prefsBannerWarningFill: ColourDefinition(.role(.bannerWarningFill), .hex(0xF2B634, alpha: 0.1), .role(.bannerWarningFill), .hex(0xF2B634, alpha: 0.18))
         case .bannerWarningGlyph: ColourDefinition(.hex(0x8A6200), .hex(0xF2C15A), .hex(0x6B4C00), .hex(0xFFD27A))
         case .bannerInfoFill: ColourDefinition(.hex(0xE8F2FC), .hex(0x1D9BD1, alpha: 0.14), .hex(0xDCEBFA), .hex(0x1D9BD1, alpha: 0.18))
         case .bannerInfoGlyph: ColourDefinition(.hex(0x0F5C99), .hex(0x4CB4DE), .hex(0x0A4778), .hex(0x9AD6F2))
@@ -935,6 +970,22 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .iconButtonGlyph: ColourDefinition(.hex(0x454447), .hex(0xB9BABD), .hex(0x2C2B2D), .hex(0xD1D2D3))
         case .iconButtonGlyphHover: ColourDefinition(.role(.iconButtonGlyph), .hex(0xF8F8F8), .role(.iconButtonGlyph), .hex(0xF8F8F8))
         case .iconButtonHover: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .hex(0xE8E8E8, alpha: 0.06), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
+        case .modalCloseHover: ColourDefinition(.role(.iconButtonHover), .hex(0x333438), .role(.iconButtonHover), .hex(0x333438))
+        case .pinsCanvas: ColourDefinition(.role(.tabField), .hex(0x212428), .role(.tabField), .hex(0x212428))
+        case .pinsHeadingText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xB9BABD))
+        case .pinsCard: ColourDefinition(.role(.resultCard), .hex(0x1A1D21), .role(.resultCard), .hex(0x1A1D21))
+        case .pinsCardEdge: ColourDefinition(.role(.resultCardEdge), .hex(0xD1D2D3, alpha: 0.1), .role(.resultCardEdge), .role(.resultCardEdge))
+        case .detailsRowHover: ColourDefinition(.role(.rowHover), .hex(0x292A2E), .role(.rowHover), .hex(0x292A2E))
+        case .choiceTileRing: ColourDefinition(.role(.link), .hex(0x0A77A7), .role(.link), .role(.link))
+        case .filterPillOnFill: ColourDefinition(.role(.link), .hex(0x2BA5CE), .role(.link), .role(.link))
+        case .filterPillOnInk: ColourDefinition(.hex(0xFFFFFF), .hex(0x1A1D21), .hex(0xFFFFFF), .hex(0x000000))
+        case .filterPillFill: ColourDefinition(.role(.cardBackground), .hex(0x212428), .role(.cardBackground), .hex(0x212428))
+        case .filterPillEdge: ColourDefinition(.role(.controlEdge), .hex(0xD1D2D3, alpha: 0.3), .role(.controlEdge), .hex(0xD1D2D3, alpha: 0.6))
+        case .filterPillInk: ColourDefinition(.role(.bodyText), .hex(0xF8F8F8), .role(.bodyText), .hex(0xF8F8F8))
+        case .filesFieldEdge: ColourDefinition(.role(.controlEdge), .hex(0x797C81, alpha: 0.3), .role(.controlEdge), .hex(0x797C81, alpha: 0.6))
+        case .filesFieldPlaceholder: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .hex(0xB9BABD))
+        case .findFieldInk: ColourDefinition(.hex(0x1D1C1D), .hex(0xF9F9FB), .hex(0x000000), .hex(0xFFFFFF))
+        case .filesSectionText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xD1D2D3))
         case .headerIconGlyph: ColourDefinition(.role(.headerGlyph), .role(.iconButtonGlyph), .role(.headerGlyph), .role(.headerGlyph))
         case .threadHeaderIconHover: ColourDefinition(.role(.iconButtonHover), .white(0.18), .role(.iconButtonHover), .role(.iconButtonHover))
         case .threadDividerCount: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))

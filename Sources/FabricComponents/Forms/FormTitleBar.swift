@@ -82,8 +82,8 @@ package struct FormTitleCloseButton<Style: ButtonStyle>: View {
     private let label: String
     /// The title placement's own symbol size and weight.
     private let glyph: NSImage
-    /// The title's close symbol ink.
-    private let ink: Color
+    /// The title's close symbol ink; nil leaves the ink to the button style.
+    private let ink: Color?
     /// The caller's shared button style.
     private let style: Style
     /// Dismisses this sheet or window.
@@ -92,7 +92,7 @@ package struct FormTitleCloseButton<Style: ButtonStyle>: View {
     private let side: CGFloat
 
     /// Uses the existing close glyph, button states and dismissal policy of the window.
-    package init(_ label: String, glyph: NSImage, ink: Color, style: Style, side: CGFloat = FormTitleBarStyle.closeTarget, close: @escaping () -> Void) {
+    package init(_ label: String, glyph: NSImage, ink: Color?, style: Style, side: CGFloat = FormTitleBarStyle.closeTarget, close: @escaping () -> Void) {
         self.side = side
         self.label = label
         self.glyph = glyph
@@ -104,8 +104,13 @@ package struct FormTitleCloseButton<Style: ButtonStyle>: View {
     /// The glyph sits inside the native button with a full 28 pt hit target.
     package var body: some View {
         Button(action: close) {
-            Image(nsImage: glyph).renderingMode(.template)
-                .foregroundStyle(ink)
+            Group {
+                if let ink {
+                    Image(nsImage: glyph).renderingMode(.template).foregroundStyle(ink)
+                } else {
+                    Image(nsImage: glyph).renderingMode(.template)
+                }
+            }
                 .frame(width: side, height: side)
                 .contentShape(Rectangle())
         }

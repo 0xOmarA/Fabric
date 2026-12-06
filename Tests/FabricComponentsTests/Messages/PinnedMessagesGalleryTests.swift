@@ -61,9 +61,9 @@ struct PinnedMessagesGalleryTests {
         // Assert
         #expect(bitmap.pixelsWide == 704)
         #expect(pane.document.accessibilityLabel() == "Pinned messages")
-        #expect(firstCard.frame == CGRect(x: 20, y: 16, width: 312, height: 46))
-        #expect(first.frame == CGRect(x: 12, y: 12, width: 288, height: 22))
-        #expect(secondCard.frame == CGRect(x: 20, y: 70, width: 312, height: resolving ? 64 : 46))
+        #expect(firstCard.frame == CGRect(x: 16, y: 46, width: 320, height: 44))
+        #expect(first.frame == CGRect(x: 13, y: 13, width: 294, height: 22))
+        #expect(secondCard.frame == CGRect(x: 16, y: 98, width: 320, height: resolving ? 64 : 44))
         #expect(secondCard.accessibilityChildren()?.isEmpty == true)
         #expect(secondCard.subviews.contains { $0 === placeholder } == resolving)
         #expect(!resolving || placeholder.frame == secondCard.bounds)
