@@ -926,6 +926,14 @@ extension MainWindowController {
         searchField.findInConversation()
     }
 
+    /// Scopes the search field to `room` of `session`, as ⌘F scopes it to the open conversation.
+    func search(in room: RoomId, of session: AccountSession) {
+        guard session === self.session else {
+            return
+        }
+        searchField.find(in: SearchOpenConversation(panelConversation(of: room, in: session)))
+    }
+
     /// The account's most recently opened conversations, newest first.
     private func recentRooms(of account: AccountKey) -> [RoomId] {
         var seen: Set<RoomId> = []

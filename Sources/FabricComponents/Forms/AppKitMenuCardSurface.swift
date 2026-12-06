@@ -5,10 +5,12 @@ package import AppKit
 package enum AppKitMenuCardSurface {
     /// The card's width, and the least a submenu's takes.
     package static let width: CGFloat = 300
-    /// The least width of a submenu's card (the Seen by list); a submenu's own `minimumWidth` widens it.
+    /// The narrowest card, Slack's `.c-menu` min-width.
+    package static let leastWidth: CGFloat = 200
+    /// The least width of a submenu's card (the Seen by list) where the submenu sets no `minimumWidth` of its own.
     package static let submenuWidth: CGFloat = 220
-    /// How far a submenu's card covers the edge of the card it opens from, as Slack's More options › does.
-    package static let submenuOverlap: CGFloat = 4
+    /// How far a submenu's card covers the edge of the card it opens from, as Slack's submenus do.
+    package static let submenuOverlap: CGFloat = 2
     /// A row's height.
     package static let rowHeight: CGFloat = 28
     /// A row's height with a subtitle under its title.

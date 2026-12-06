@@ -1627,11 +1627,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Conversation menu item that copies a link to the conversation.
     case menuCopyConversationLink
 
-    /// A sidebar room row's right-click menu, as Slack's "Channel details": opens the room with its details.
+    /// A sidebar room row's right-click menu, as Slack's "Channel details" submenu: the room's View and Search items.
     case sidebarMenuRoomDetails
 
-    /// A sidebar direct message row's right-click menu, as Slack's "Conversation details": opens the conversation with its details.
+    /// A sidebar direct message row's right-click menu, as Slack's "Conversation details" submenu: the conversation's View and Search items.
     case sidebarMenuConversationDetails
+
+    /// The Room details submenu of a sidebar room row, as Slack's "View channel details": opens the room with its details.
+    case sidebarMenuViewRoomDetails
+
+    /// The Conversation details submenu of a sidebar direct message row, as Slack's: opens the conversation with its details.
+    case sidebarMenuViewConversationDetails
+
+    /// The Room details submenu of a sidebar room row, as Slack's "Search in channel": scopes the search field to the room.
+    case sidebarMenuSearchInRoom
+
+    /// The Conversation details submenu of a sidebar direct message row, as Slack's: scopes the search field to the conversation.
+    case sidebarMenuSearchInConversation
+
+    /// The sidebar row menu's Copy submenu item that copies the room's or conversation's name, as Slack's "Copy name".
+    case sidebarMenuCopyName
 
     /// The sidebar row menu's Copy submenu item that copies a link to the room or conversation, as Slack's.
     case sidebarMenuCopyLink
@@ -11782,6 +11797,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .sidebarMenuConversationDetails:
             return L10nTemplate(segments: [
                 .literal("Conversation details"),
+            ])
+        case .sidebarMenuViewRoomDetails:
+            return L10nTemplate(segments: [
+                .literal("View room details"),
+            ])
+        case .sidebarMenuViewConversationDetails:
+            return L10nTemplate(segments: [
+                .literal("View conversation details"),
+            ])
+        case .sidebarMenuSearchInRoom:
+            return L10nTemplate(segments: [
+                .literal("Search in room"),
+            ])
+        case .sidebarMenuSearchInConversation:
+            return L10nTemplate(segments: [
+                .literal("Search in conversation"),
+            ])
+        case .sidebarMenuCopyName:
+            return L10nTemplate(segments: [
+                .literal("Copy name"),
             ])
         case .sidebarMenuCopyLink:
             return L10nTemplate(segments: [
@@ -28145,7 +28180,7 @@ package enum L10n {
         resolver.render(.menuCopyConversationLink, arguments: [])
     }
 
-    /// A sidebar room row's right-click menu, as Slack's "Channel details": opens the room with its details.
+    /// A sidebar room row's right-click menu, as Slack's "Channel details" submenu: the room's View and Search items.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -28153,12 +28188,52 @@ package enum L10n {
         resolver.render(.sidebarMenuRoomDetails, arguments: [])
     }
 
-    /// A sidebar direct message row's right-click menu, as Slack's "Conversation details": opens the conversation with its details.
+    /// A sidebar direct message row's right-click menu, as Slack's "Conversation details" submenu: the conversation's View and Search items.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func sidebarMenuConversationDetails(resolver: L10nResolver = .main) -> String {
         resolver.render(.sidebarMenuConversationDetails, arguments: [])
+    }
+
+    /// The Room details submenu of a sidebar room row, as Slack's "View channel details": opens the room with its details.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuViewRoomDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuViewRoomDetails, arguments: [])
+    }
+
+    /// The Conversation details submenu of a sidebar direct message row, as Slack's: opens the conversation with its details.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuViewConversationDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuViewConversationDetails, arguments: [])
+    }
+
+    /// The Room details submenu of a sidebar room row, as Slack's "Search in channel": scopes the search field to the room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuSearchInRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuSearchInRoom, arguments: [])
+    }
+
+    /// The Conversation details submenu of a sidebar direct message row, as Slack's: scopes the search field to the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuSearchInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuSearchInConversation, arguments: [])
+    }
+
+    /// The sidebar row menu's Copy submenu item that copies the room's or conversation's name, as Slack's "Copy name".
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarMenuCopyName(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarMenuCopyName, arguments: [])
     }
 
     /// The sidebar row menu's Copy submenu item that copies a link to the room or conversation, as Slack's.

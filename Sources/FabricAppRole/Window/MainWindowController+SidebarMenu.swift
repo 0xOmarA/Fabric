@@ -122,7 +122,8 @@ extension MainWindowController {
             // notification section on a room, its More options › holding low priority; Leave last.
             let direct = item.face != .room
             let tags = account.availability(of: .tagRoom) == .offered
-            var first: [NSMenuItem] = [detailsItem(room, direct: direct, session: session), copyMenuItem(room, session: session)]
+            let name = RoomListText.title(item.title, locale: parts.locale)
+            var first: [NSMenuItem] = [detailsItem(room, direct: direct, session: session), copyMenuItem(room, named: name, session: session)]
             if tags {
                 let favourite = item.favourite
                 let title =
@@ -215,20 +216,34 @@ extension MainWindowController {
         }, as: .copyLink)
     }
 
-    /// Slack's details item for `room`: Room details, or Conversation details on a direct conversation, which shows it with
-    /// its details open.
+    /// Slack's details › for `room`, Conversation details › on a direct conversation: View details, then Search in it.
     private func detailsItem(_ room: RoomId, direct: Bool, session: AccountSession) -> NSMenuItem {
-        let item = viewDetailsItem(room, session: session)
-        item.title = direct ? L10n.sidebarMenuConversationDetails() : L10n.sidebarMenuRoomDetails()
-        return item
+        let view = viewDetailsItem(room, session: session)
+        view.title = direct ? L10n.sidebarMenuViewConversationDetails() : L10n.sidebarMenuViewRoomDetails()
+        let search = DetailsMenuItem(title: direct ? L10n.sidebarMenuSearchInConversation() : L10n.sidebarMenuSearchInRoom()) {
+            [weak self, weak session] in
+            guard let self, let session else {
+                return
+            }
+            self.search(in: room, of: session)
+        }
+        let holder = NSMenuItem(title: direct ? L10n.sidebarMenuConversationDetails() : L10n.sidebarMenuRoomDetails(), action: nil, keyEquivalent: "")
+        holder.submenu = NSMenu()
+        holder.submenu?.minimumWidth = MenuCard.width
+        holder.submenu?.items = [view, search]
+        return holder
     }
 
-    /// Slack's Copy › for `room`, holding Copy link.
-    private func copyMenuItem(_ room: RoomId, session: AccountSession) -> NSMenuItem {
-        let link = copyLinkItem(room, session: session)
+    /// Slack's Copy › for `room`, shown as `name`: Copy name, then Copy link, on Slack's narrow submenu.
+    private func copyMenuItem(_ room: RoomId, named name: String, session: AccountSession) -> NSMenuItem {
+        let copyName = DetailsMenuItem(title: L10n.sidebarMenuCopyName()) { [weak self] in
+            self?.pane.pasteboard.clearContents()
+            self?.pane.pasteboard.setString(name, forType: .string)
+        }
         let holder = NSMenuItem(title: L10n.headerCopyMenu(), action: nil, keyEquivalent: "")
         holder.submenu = NSMenu()
-        holder.submenu?.addItem(link)
+        holder.submenu?.minimumWidth = MenuCard.leastWidth
+        holder.submenu?.items = [copyName, copyLinkItem(room, session: session)]
         return holder
     }
 

@@ -40,6 +40,42 @@ struct SearchWindowTests {
         #expect(typed == keys.joined())
     }
 
+    /// A row's Room details › Search in room scopes the field to that room as ⌘F scopes it to the shown one, leaving the
+    /// shown room in place; its Copy › Copy name puts the row's name on the window's pasteboard.
+    @Test func aRowsSearchInRoomScopesTheFieldToItAndCopyNameCopiesItsName() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
+        open.window.pane.pasteboard = pasteboard
+        let list = open.session.list
+        await open.scene.settle { list.rows.contains { $0.item?.id == open.rooms[1] } }
+        let entry = try #require(list.rows.first { $0.item?.id == open.rooms[1] })
+        let menu = try #require(list.rowMenu(entry))
+        let details = try #require(menu.items.first { $0.title == "Room details" }?.submenu)
+        let copy = try #require(menu.items.first { $0.title == "Copy" }?.submenu)
+
+        // Act
+        let search = try #require(details.items.firstIndex { $0.title == "Search in room" })
+        details.performActionForItem(at: search)
+        let scoped = open.window.searchField.field.stringValue
+        let shown = open.session.shownRoom
+        let name = try #require(copy.items.firstIndex { $0.title == "Copy name" })
+        copy.performActionForItem(at: name)
+        let copied = pasteboard.string(forType: .string)
+        await open.scene.settled { open.session.show(open.rooms[1], anchor: .liveEnd, thread: .main) }
+        open.window.findInConversation()
+        let byKey = open.window.searchField.field.stringValue
+        await open.close()
+
+        // Assert
+        #expect(details.items.map(\.title) == ["View room details", "Search in room"])
+        #expect(copy.items.map(\.title) == ["Copy name", "Copy link"])
+        #expect(scoped.hasPrefix("in:") && scoped == byKey, "\(scoped) \(byKey)")
+        #expect(shown == open.rooms[0])
+        #expect(copied == "Room 1")
+    }
+
     /// The window's account changes while the results card is open (the field scoped by Find in Conversation): the new
     /// account's session shows none of the old account's search. No conversation is shown again, so Back gains no
     /// entry; the field is empty, unscoped and names the account again; the old results are closed.

@@ -87,6 +87,8 @@ package final class MenuCard {
     /// Slack's card width, which a submenu keeps where its menu's `minimumWidth` asks for it, as Filter and sort's
     /// choices do.
     package static var width: CGFloat { AppKitMenuCardSurface.width }
+    /// The narrowest card, as Slack's narrow submenus (Copy ›).
+    package static var leastWidth: CGFloat { AppKitMenuCardSurface.leastWidth }
 
     /// A section heading, as Slack heads "Filter conversations by:": a 24 pt row of Lato 13 in `menuCardHeading`, which
     /// is never highlighted or chosen.
@@ -876,7 +878,7 @@ package final class MenuCardView: NSView {
             return
         }
         let bounds = rootCard.owner?.placementBounds ?? content.bounds
-        let least = max(AppKitMenuCardSurface.submenuWidth, submenu.minimumWidth)
+        let least = submenu.minimumWidth > 0 ? submenu.minimumWidth : AppKitMenuCardSurface.submenuWidth
         let width = MenuCardLayout.width(of: submenu, least: least)
         guard Self.besideRoom(for: width, beside: frame, in: bounds) != nil else {
             closeSubmenu()

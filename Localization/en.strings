@@ -1709,11 +1709,26 @@
 /* Conversation menu item that copies a link to the conversation. */
 "menuCopyConversationLink" = "Copy Link to Conversation";
 
-/* A sidebar room row's right-click menu, as Slack's "Channel details": opens the room with its details. */
+/* A sidebar room row's right-click menu, as Slack's "Channel details" submenu: the room's View and Search items. */
 "sidebarMenuRoomDetails" = "Room details";
 
-/* A sidebar direct message row's right-click menu, as Slack's "Conversation details": opens the conversation with its details. */
+/* A sidebar direct message row's right-click menu, as Slack's "Conversation details" submenu: the conversation's View and Search items. */
 "sidebarMenuConversationDetails" = "Conversation details";
+
+/* The Room details submenu of a sidebar room row, as Slack's "View channel details": opens the room with its details. */
+"sidebarMenuViewRoomDetails" = "View room details";
+
+/* The Conversation details submenu of a sidebar direct message row, as Slack's: opens the conversation with its details. */
+"sidebarMenuViewConversationDetails" = "View conversation details";
+
+/* The Room details submenu of a sidebar room row, as Slack's "Search in channel": scopes the search field to the room. */
+"sidebarMenuSearchInRoom" = "Search in room";
+
+/* The Conversation details submenu of a sidebar direct message row, as Slack's: scopes the search field to the conversation. */
+"sidebarMenuSearchInConversation" = "Search in conversation";
+
+/* The sidebar row menu's Copy submenu item that copies the room's or conversation's name, as Slack's "Copy name". */
+"sidebarMenuCopyName" = "Copy name";
 
 /* The sidebar row menu's Copy submenu item that copies a link to the room or conversation, as Slack's. */
 "sidebarMenuCopyLink" = "Copy link";

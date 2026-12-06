@@ -651,11 +651,16 @@ package final class SearchPanelDriver {
         guard let open = feeds.open() else {
             return false
         }
-        let clause = open.clause
+        write(scope: open)
+        return true
+    }
+
+    /// Writes `conversation`'s `in:` clause at the start of the text in place of any other, a space and the caret after it.
+    package func write(scope conversation: SearchOpenConversation) {
+        let clause = conversation.clause
         let rest = SearchFilterText(queryInField().text).removingAll(.in).text.trimmingCharacters(in: .whitespaces)
         let text = clause + " " + rest
         write(SearchFieldEdit(text: text, caret: (clause as NSString).length + 1))
-        return true
     }
 
     /// Removes the conversation filter while keeping any other filters and the search words.

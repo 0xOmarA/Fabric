@@ -219,7 +219,10 @@ struct SidebarMenuCapabilityTests {
 
             // Assert
             let names = actions.map(\.name)
-            #expect(Array(names.prefix(4)) == ["Room details", "Copy: Copy link", "Star room", "Mark as read"])
+            #expect(
+                Array(names.prefix(6)) == [
+                    "Room details: View room details", "Room details: Search in room", "Copy: Copy name", "Copy: Copy link", "Star room", "Mark as read",
+                ])
             #expect(names.contains("More options: Move to low priority"))
             #expect(names.last == menu.items.last?.title)
             #expect(!names.contains("Notify you about…"))

@@ -205,6 +205,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         driver.writeOpenConversation()
     }
 
+    /// Writes `conversation` into the query and focuses the field, as ⌘F does for the open one.
+    package func find(in conversation: SearchOpenConversation) {
+        window?.makeFirstResponder(field)
+        noteFocus()
+        driver.write(scope: conversation)
+    }
+
     /// Reads whether the field has focus now: a command that focused it calls this, as the window's own focus changes
     /// do.
     package func noteFocus(from previous: NSResponder? = nil) {
