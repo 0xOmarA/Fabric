@@ -153,7 +153,7 @@ package final class ProfileHoverCard {
 
 /// Hears the pointer come onto the hover card and leave it.
 @MainActor
-private final class CardWatch: NSResponder {
+final class CardWatch: NSResponder {
     /// Called with true as the pointer comes onto the card, false as it leaves.
     let changed: @MainActor (Bool) -> Void
     /// The tracking area it owns.

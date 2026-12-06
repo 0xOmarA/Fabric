@@ -165,6 +165,8 @@ package final class MainWindowController: NSWindowController {
     var pendingNotificationLevel: (room: RoomId, level: DetailsNotificationLevel)?
     /// The pictures the conversation header draws.
     let headerImages = HeaderAvatarImages()
+    /// Slack's peek card beside a rail tab that is not the shown page.
+    let railPeek = RailPeek()
     /// The page of a store that cannot open, while it is up ([S31]).
     package private(set) var storePage: FullPageStateView?
     /// Replaces the conversation body while a store error takes over the card.
@@ -1041,6 +1043,7 @@ package final class MainWindowController: NSWindowController {
         peoplePhotos.use(session.avatars)
         followRecentEmoji(of: session)
         sidebar.show(session.sidebar)
+        railPeek.close()
         session.list.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)
         }

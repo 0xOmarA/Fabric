@@ -589,6 +589,12 @@ extension MainWindowController: MenuBarFacts {
         rail.onTab = { [weak self] tab in
             self?.chooseRailTab(tab)
         }
+        rail.onTabHover = { [weak self] tab, inside in
+            self?.railTabHovered(tab, inside: inside)
+        }
+        railPeek.content = { [weak self] tab in
+            self?.railPeekContent(for: tab)
+        }
         rail.accountMenu = { [weak self] in
             self?.accountMenu()
         }
@@ -1326,7 +1332,8 @@ extension MainWindowController: MenuBarFacts {
 
     /// A rail tab was clicked: it chooses the list's view as its View menu item does. The Home tab gives back the scope Home had
     /// (3.5.6), while View › Home goes to the whole account (3.5.1), so the tab does not go through the menu's action.
-    private func chooseRailTab(_ tab: RailTab) {
+    func chooseRailTab(_ tab: RailTab) {
+        railPeek.close()
         if tab == .home, let session {
             session.chooseView(.home)
             followListScope()

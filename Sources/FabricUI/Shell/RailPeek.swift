@@ -1,0 +1,150 @@
+package import AppKit
+internal import FabricComponents
+
+/// Slack's peek card beside a rail tab: once the pointer has been on a tab that is not the shown page for
+/// `railPeekDelay`, the app gives the tab's list (`content`) and it shows in a card right of the rail that takes clicks
+/// but never the keyboard. It stays while the pointer is on the tab or the card, and closes when the pointer leaves both,
+/// on a click elsewhere, or when the app closes it. At most one shows.
+@MainActor
+package final class RailPeek {
+    /// Runs `action` after `delay` seconds; tests replace it.
+    package var schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, action in
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { action() } }
+    }
+    /// The card's content for a tab, or nil when that tab peeks at nothing; the app sets it.
+    package var content: (@MainActor (RailTab) -> NSViewController?)?
+    /// The tab the pointer is on, waiting or shown.
+    package private(set) var tab: RailTab?
+    /// The card, while shown.
+    package private(set) var popover: CardPopover?
+    /// The tab's item, which the card's window is found from.
+    private weak var item: NSView?
+    /// Counts rests and leaves, so a later one makes an earlier wait do nothing.
+    private var turn: UInt64 = 0
+    /// Whether the pointer is on the card.
+    private var insideCard = false
+    /// Hears the pointer come onto the card and leave it.
+    private var watch: CardWatch?
+
+    /// The card's width, Slack's.
+    static let width: CGFloat = 360
+    /// The card's tallest height, Slack's.
+    static let height: CGFloat = 636
+    /// The card's leading edge from the window's, over the rail's trailing edge as Slack's.
+    static let leading: CGFloat = 67
+    /// The card's top from the window's top, Slack's.
+    static let top: CGFloat = 193
+    /// The least room the card leaves under it.
+    static let bottom: CGFloat = 16
+    /// The card's corner radius, Slack's.
+    static let radius: CGFloat = 12
+    /// The time the pointer has to cross between the tab and the card.
+    static let grace: TimeInterval = 0.15
+
+    /// A peek that shows nothing.
+    package init() {}
+
+    /// Whether the card shows now.
+    package var isShown: Bool {
+        popover != nil
+    }
+
+    /// The pointer came onto `tab`'s `item`: its card shows after the delay, and one already shown for it stays.
+    package func rest(on tab: RailTab, item: NSView) {
+        turn &+= 1
+        if self.tab == tab, popover != nil {
+            return
+        }
+        if self.tab != tab {
+            close()
+            self.tab = tab
+            self.item = item
+        }
+        let number = turn
+        schedule(MotionToken.railPeekDelay.seconds) { [weak self] in
+            guard let self, self.tab == tab, self.turn == number, self.popover == nil else { return }
+            self.show(tab)
+        }
+    }
+
+    /// The pointer left `tab`: its card closes unless the pointer comes back or reaches the card first.
+    package func leave(_ tab: RailTab) {
+        guard self.tab == tab else { return }
+        leaveSoon()
+    }
+
+    /// Closes the card, shown or waiting.
+    package func close() {
+        turn &+= 1
+        let shown = popover
+        reset()
+        shown?.close()
+    }
+
+    /// The card's body in a window whose content is `bounds` tall and wide, window coordinates from the bottom.
+    package static func frame(in bounds: CGRect) -> CGRect {
+        let height = max(min(height, bounds.height - top - bottom), 0)
+        return CGRect(x: bounds.minX + leading, y: bounds.maxY - top - height, width: width, height: height)
+    }
+
+    /// Shows `tab`'s card, if its content is given and its window shows.
+    private func show(_ tab: RailTab) {
+        guard let item, let window = FormKit.window(of: item), let host = window.contentView, !item.isHiddenOrHasHiddenAncestor,
+            let controller = content?(tab)
+        else { return }
+        let body = Self.frame(in: CGRect(origin: .zero, size: host.bounds.size))
+        guard body.height > 0 else { return }
+        controller.preferredContentSize = body.size
+        controller.view.frame = CGRect(origin: .zero, size: body.size)
+        let popover = CardPopover(content: controller, fill: .menuCardFill)
+        popover.cornerRadius = Self.radius
+        self.popover = popover
+        popover.onClose = { [weak self, weak popover] in
+            guard let self, let popover, self.popover === popover else { return }
+            self.reset()
+        }
+        popover.show(relativeTo: host.convert(body, from: nil), of: host, placement: .body, takesKeyboard: false)
+        let watch = CardWatch { [weak self] inside in
+            guard let self else { return }
+            self.insideCard = inside
+            if inside {
+                self.turn &+= 1
+            } else {
+                self.leaveSoon()
+            }
+        }
+        let frame = popover.frame
+        let area = NSTrackingArea(
+            rect: frame.bounds.insetBy(dx: CardPopoverFrame.margin, dy: CardPopoverFrame.margin),
+            options: [.mouseEnteredAndExited, .activeAlways], owner: watch, userInfo: nil)
+        frame.addTrackingArea(area)
+        watch.area = area
+        watch.view = frame
+        self.watch = watch
+    }
+
+    /// Closes the card after the grace time, unless the pointer came back to the tab or onto the card.
+    private func leaveSoon() {
+        turn &+= 1
+        let number = turn
+        schedule(Self.grace) { [weak self] in
+            guard let self, self.turn == number, !self.insideCard else { return }
+            self.close()
+        }
+    }
+
+    /// Forgets the card and the tab.
+    private func reset() {
+        popover = nil
+        tab = nil
+        item = nil
+        insideCard = false
+        watch?.remove()
+        watch = nil
+    }
+
+    /// Tells the peek the pointer came onto the card (true) or left it (false), as its tracking area does.
+    package func pointerOnCard(_ inside: Bool) {
+        watch?.changed(inside)
+    }
+}

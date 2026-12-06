@@ -835,6 +835,8 @@ package final class RailView: NSView {
     package private(set) var chosenTab: RailTab? = .home
     /// Called when a tab is clicked; the window chooses the list's view and marks the tab that shows it.
     package var onTab: (RailTab) -> Void = { _ in }
+    /// Called as the pointer comes onto a tab's item (true) and leaves it (false), for Slack's peek card.
+    package var onTabHover: (RailTab, Bool) -> Void = { _, _ in }
     /// The account menu, opened from the account tile (3.19).
     package var accountMenu: () -> NSMenu? = { nil }
     /// The create menu, opened from the + circle.
@@ -877,8 +879,9 @@ package final class RailView: NSView {
             addSubview(tile)
             addSubview(label)
         }
-        for (reach, tile) in zip(tabReaches, tabTiles) {
+        for (reach, (tile, tab)) in zip(tabReaches, zip(tabTiles, RailTab.allCases)) {
             reach.tile = tile
+            reach.onHover = { [weak self] inside in self?.onTabHover(tab, inside) }
             addSubview(reach)
         }
         addSubview(spaceHairline)
@@ -1011,6 +1014,11 @@ package final class RailView: NSView {
         needsLayout = true
     }
 
+
+    /// `tab`'s whole item, its tile and label, which a peek card stands beside.
+    package func item(of tab: RailTab) -> NSView? {
+        RailTab.allCases.firstIndex(of: tab).map { tabReaches[$0] }
+    }
 
     /// Marks `tab` chosen, or no tab.
     package func choose(_ tab: RailTab?) {
@@ -1149,5 +1157,28 @@ final class RailTabReach: ControlClickReach {
     var tile: RailTileButton? {
         get { control as? RailTileButton }
         set { control = newValue }
+    }
+    /// Called as the pointer comes onto the item and leaves it.
+    var onHover: (Bool) -> Void = { _ in }
+    /// The area over the item.
+    private var area: NSTrackingArea?
+
+    /// Tracks the pointer over the item's bounds.
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let area { removeTrackingArea(area) }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self)
+        addTrackingArea(area)
+        self.area = area
+    }
+
+    /// The pointer came onto the item.
+    override func mouseEntered(with event: NSEvent) {
+        onHover(true)
+    }
+
+    /// The pointer left the item.
+    override func mouseExited(with event: NSEvent) {
+        onHover(false)
     }
 }

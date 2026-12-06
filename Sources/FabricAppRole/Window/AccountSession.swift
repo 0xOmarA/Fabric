@@ -152,6 +152,12 @@ package final class AccountSession {
     /// The rail view the list shows (3.5.1) and, while another view is shown, the Home view's scope and filter, kept for
     /// the user's return to Home (3.5.6).
     package let listView = SessionListView()
+    /// The rail peek card's list and its model, once a peek built them.
+    private var peek: (model: RoomListModel, list: RoomListViewController)?
+    /// Opens a conversation chosen in the rail peek card's list; the window sets it.
+    package var peekOpen: (RoomId, OpenOrigin) -> Void = { _, _ in }
+    /// Opens a link chosen in the rail peek card's list; the window sets it.
+    package var peekOpenLink: (SidebarLink) -> Void = { _ in }
     /// The migration progress of the account.
     private var migration: MigrationProgressModel?
     /// The room shown.
@@ -706,6 +712,37 @@ package final class AccountSession {
     /// Shows the people's presence on the list's one-to-one rows (C29, C34), as Slack's DM rows, and follows each report;
     /// a guest receives no presence, so its rows show none. The relay wakes for typing and receipts too: the rows redraw
     /// only when a presence state changed, and read it from the one snapshot taken at that change.
+    /// The second list of this account a rail tab's peek card shows, built at the first peek and kept, its rows opening
+    /// through `peekOpen`; it shows `filter` and the main list's links and presence.
+    package func peekList(showing filter: RoomListFilter) -> RoomListViewController {
+        let peek: (model: RoomListModel, list: RoomListViewController)
+        if let built = self.peek {
+            peek = built
+        } else {
+            let model = RoomListModel(
+                own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers,
+                feed: surface.feed, scheduler: services.scheduler, freshness: services.freshness, locale: services.locale)
+            let list = RoomListViewController(
+                environment: RoomListEnvironment(
+                    scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
+                    listSize: ListSize.reading(.standard), avatars: avatars, options: services.timeline.environment.options,
+                    open: { [weak self] room, origin in self?.peekOpen(room, origin) }))
+            list.workspaceName = self.list.workspaceName
+            list.isPeek = true
+            list.presence = self.list.presence
+            list.show(model)
+            peek = (model, list)
+            self.peek = peek
+        }
+        peek.list.workspaceName = list.workspaceName
+        peek.list.links = list.links
+        peek.list.openLink = { [weak self] link in self?.peekOpenLink(link) }
+        if peek.model.filter != filter {
+            peek.model.setFilter(filter)
+        }
+        return peek.list
+    }
+
     private func followPresence() {
         let relay = surface.ephemeral
         _ = shownPresence.take(relay.snapshot())

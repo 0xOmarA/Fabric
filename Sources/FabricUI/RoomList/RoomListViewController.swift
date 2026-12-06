@@ -53,6 +53,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The find field under the header (C32): Slack's "Find a conversation…" in Home and a space, "Find a DM…" in the
     /// DMs view, which narrows the list to the conversations whose names match as the person types (`SidebarFind`).
     package let findField = SidebarFindField.sidebar()
+    /// Whether the list fills a rail peek card: over DMs, Slack's peek header with a rule under it and no find field.
+    package var isPeek = false {
+        didSet {
+            header.isPeek = isPeek
+            view.needsLayout = true
+        }
+    }
+    /// The rule under the DMs peek card's header.
+    private let peekRule = CALayer()
     /// The words to find, as `SidebarFind.query` trims the field's text; empty while the list shows everything.
     package private(set) var findText = ""
     /// Searches the account's messages for the words typed when the find matched no conversation's name, as Slack's
@@ -460,7 +469,21 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The band the find field takes under the header: Slack's 28 pt field and the 4 pt under it, and in Home and a space
     /// the 6 pt Slack's list keeps above its first row. Slack draws no rule under its header while the field shows.
     private var findBand: CGFloat {
-        SidebarFindFieldMetrics.band(findField.variant)
+        header.peeks ? 0 : SidebarFindFieldMetrics.band(findField.variant)
+    }
+
+    /// Draws the DMs peek card's rule along the header's foot, in the rows' separator colour.
+    private func placePeekRule(under frame: CGRect) {
+        guard header.peeks, let layer = view.layer else {
+            peekRule.removeFromSuperlayer()
+            return
+        }
+        if peekRule.superlayer !== layer { layer.addSublayer(peekRule) }
+        let appearance = header.sidebarPalette.appearance(view.effectiveAppearance)
+        let rule: ThemeColourRole = header.sidebarPalette == .workspace ? .listTile : .listRule
+        peekRule.backgroundColor = header.sidebarPalette.color(rule, in: appearance).cgColor
+        let y = view.isFlipped ? frame.maxY : frame.minY - 1
+        peekRule.frame = CGRect(x: view.bounds.minX, y: y, width: view.bounds.width, height: 1)
     }
 
     /// The pane's bounds inside its rims (`listPaneRim`), where its header and rows lie: every inset of the pane counts
@@ -486,6 +509,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
             noticeHeight: noticeHeight > 0 ? noticeHeight + FabricMetric[.space4] : 0, footerShown: followsFooter)
         failedScope?.notice.frame = CGRect(x: content.minX + inset, y: layout.notice.maxY - noticeHeight, width: width, height: noticeHeight)
         header.frame = layout.header
+        findField.isHidden = header.peeks
+        placePeekRule(under: layout.header)
         findField.frame = SidebarFindFieldMetrics.frame(top: layout.find.maxY - SidebarFindFieldMetrics.above(findField.variant), minX: content.minX, maxX: content.maxX)
         heldStrip.frame = layout.held
         var frame = layout.listFrame

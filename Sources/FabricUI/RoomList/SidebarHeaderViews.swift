@@ -544,6 +544,13 @@ package final class ListHeaderView: NSView {
     private let switchLabel = RowLabel()
     /// What the header shows.
     package private(set) var content = ListHeaderContent(title: "", topic: nil, filter: nil)
+    /// Whether the header tops a rail peek card: over the DMs list, Slack's smaller title and no New Message.
+    package var isPeek = false {
+        didSet {
+            guard isPeek != oldValue else { return }
+            show(content)
+        }
+    }
     /// The parts mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
 
@@ -603,8 +610,24 @@ package final class ListHeaderView: NSView {
     /// The header's height: 66 pt with a space's topic on a second line, 50 pt without (the DMs view's Unread switch
     /// sits on the title's line).
     package var height: CGFloat {
+        if peeks { return Self.peekHeight }
         let heights = MetricToken.listHeader.numbers
         return content.topic == nil ? heights[1] : heights[0]
+    }
+
+    /// A peek card's header height, Slack's.
+    static let peekHeight: CGFloat = 44
+    /// A peek card's title baseline from the header's top, its line centred in the header as Slack's.
+    static let peekBaseline: CGFloat = 28
+
+    /// Whether it draws as the DMs peek card's header.
+    package var peeks: Bool {
+        isPeek && content.kind == .directMessages
+    }
+
+    /// The title's text role.
+    private var titleRole: TextRole {
+        peeks ? .peekTitle : .listScopeName
     }
 
     /// Whether the title was cut short to leave room for the controls (tests read it back).
@@ -662,6 +685,7 @@ package final class ListHeaderView: NSView {
         topic.stringValue = content.topic ?? ""
         topic.isHidden = content.topic == nil
         filter.isHidden = content.kind == .directMessages
+        newMessage.isHidden = peeks
         unreadSwitch.isHidden = content.kind != .directMessages
         switchLabel.isHidden = unreadSwitch.isHidden
         unreadSwitch.state = content.unread ? .on : .off
@@ -677,7 +701,7 @@ package final class ListHeaderView: NSView {
         styleButtons()
         let appearance = sidebarPalette.appearance(effectiveAppearance)
         let titleInk = sidebarPalette.color(.listTextUnread, in: appearance)
-        let titleStyle = FabricFont.attributes(.listScopeName).merging([.foregroundColor: titleInk]) { _, ink in ink }
+        let titleStyle = FabricFont.attributes(titleRole).merging([.foregroundColor: titleInk]) { _, ink in ink }
         let style = SidebarHeaderLayout.Style(
             title: titleStyle, topic: (FabricFont.font(.listScopeTopic), sidebarPalette.color(.listMeta, in: appearance)),
             unread: (FabricFont.font(.listSwitchLabel), sidebarPalette.color(content.unread ? .listTextUnread : .listText, in: appearance)),
@@ -717,9 +741,9 @@ package final class ListHeaderView: NSView {
         defer { mirrored.end(parts, LayoutMirror(self)) }
         let button = MetricToken.listHeaderButton.numbers
         let metrics = SidebarHeaderLayout.Metrics(
-            leading: FabricMetric[.listHeaderLeading], trailing: FabricMetric[.listHeaderTrailing], baseline: FabricMetric[.listTitleBaseline],
+            leading: FabricMetric[.listHeaderLeading], trailing: FabricMetric[.listHeaderTrailing], baseline: peeks ? Self.peekBaseline : FabricMetric[.listTitleBaseline],
             button: CGSize(width: button[0], height: button[1]))
-        let ascent = FabricFont.font(.listScopeName).ascender
+        let ascent = FabricFont.font(titleRole).ascender
         let fullTitle = SidebarHeaderLayout.measureName(styledTitles.full, in: name, ascent: ascent)
         let compactTitle = styledTitles.compact.map { SidebarHeaderLayout.measureName($0, in: name, ascent: ascent) }
         topic.sizeToFit()

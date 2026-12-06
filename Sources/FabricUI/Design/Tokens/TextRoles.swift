@@ -140,6 +140,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case jumpPill
     /// listScopeName: 18 black, one line ([C32]; [SM17]).
     case listScopeName
+    /// peekTitle: 15 bold, one line (Slack's rail peek card header).
+    case peekTitle
     /// listScopeTopic: 12.5 regular, one line ([C32]).
     case listScopeTopic
     /// listSwitchLabel ("Unreads"): 12 bold, one line ([C32]; Slack's label, sidebar/011).
@@ -413,6 +415,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .notEncryptedBadge: TextStyle(11.5, .semibold, lines: .atMost(1))
         case .jumpPill: TextStyle(13, .semibold, lines: .atMost(1))
         case .listScopeName: TextStyle(18, .black, lines: .atMost(1))
+        case .peekTitle: TextStyle(15, .bold, lines: .atMost(1))
         case .listScopeTopic: TextStyle(12.5, .regular, lines: .atMost(1))
         case .listSwitchLabel: TextStyle(12, .bold, lines: .atMost(1))
         case .listFind: TextStyle(13, .regular, lines: .atMost(1))
@@ -582,7 +585,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .facepileCount: .glass
         case .notEncryptedBadge: .role(.fixed(.metaText))
         case .jumpPill: .glass
-        case .listScopeName: .role(.theme(.listTextUnread))
+        case .listScopeName, .peekTitle: .role(.theme(.listTextUnread))
         case .listScopeTopic: .role(.theme(.listMeta))
         case .listSwitchLabel: .role(.theme(.listText))
         case .listFind: .role(.theme(.listTextUnread))

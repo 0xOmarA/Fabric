@@ -22,6 +22,8 @@ package final class CardPopover {
         case trailing
         /// `gap` after the rect, its top `rise` above the rect's (a hover card beside a message's picture).
         case beside(gap: CGFloat, rise: CGFloat)
+        /// Its body over the rect itself (a rail tab's peek card).
+        case body
     }
 
     /// The gap between the rect and the card.
@@ -65,8 +67,8 @@ package final class CardPopover {
         }
     }
 
-    /// A card holding `content` at its preferred size (or its view's fitting size).
-    package init(content: NSViewController) {
+    /// A card holding `content` at its preferred size (or its view's fitting size), filled with `fill`.
+    package init(content: NSViewController, fill: ColourRole = .cardBackground) {
         self.content = content
         let view = content.view
         var size = content.preferredContentSize
@@ -82,7 +84,7 @@ package final class CardPopover {
             let shadow = CardShadow.shadows(in: palette).last.map {
                 CardPopoverFrame.Shadow(ink: $0.colour.color, radius: $0.blur / 2, offset: CGSize(width: 0, height: -$0.offsetY / 2))
             }
-            return CardPopoverFrame.Look(fill: FabricColor.resolved(.cardBackground, in: palette).color,
+            return CardPopoverFrame.Look(fill: FabricColor.resolved(fill, in: palette).color,
                                          edge: FabricColor.resolved(.cardPopoverRing, in: palette).color, shadow: shadow)
         }
     }
@@ -176,6 +178,8 @@ package final class CardPopover {
             origin = CGPoint(x: anchor.maxX + Self.gap - margin, y: anchor.maxY - size.height + margin)
         case .beside(let gap, let rise):
             origin = CGPoint(x: anchor.maxX + gap - margin, y: anchor.maxY + rise - size.height + margin)
+        case .body:
+            origin = CGPoint(x: anchor.minX - margin, y: anchor.minY - margin)
         }
         if let visible = window.screen?.visibleFrame {
             origin.x = min(max(origin.x, visible.minX - margin), visible.maxX - size.width + margin)
