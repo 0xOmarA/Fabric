@@ -152,10 +152,12 @@ package final class SearchTokenFieldCell: AccessibleSearchCell {
         return field.editor
     }
 
-    /// The text and its tokens through the token layout while the field is idle and holds a token; AppKit's own drawing
-    /// otherwise, and always while the field is edited (the editor draws the text then).
+    /// The text and its tokens through the token layout while the field is idle and holds a token or a prefix;
+    /// AppKit's own drawing otherwise, and always while the field is edited (the editor draws the text then).
     override package func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
-        guard let field = editedField as? ToolbarSearchField, field.currentEditor() == nil, !field.tokens.isEmpty, !stringValue.isEmpty else {
+        guard let field = editedField as? ToolbarSearchField, field.currentEditor() == nil, !field.tokens.isEmpty || !field.idlePrefix.isEmpty,
+            !stringValue.isEmpty
+        else {
             super.drawInterior(withFrame: cellFrame, in: controlView)
             return
         }
@@ -229,6 +231,20 @@ open class ToolbarSearchField: NSSearchField {
     package var completion = "" {
         didSet {
             if completion != oldValue { applyColours() }
+        }
+    }
+
+    /// Words drawn before the query, in its ink, while the field is idle and holds text; the value stays the query.
+    package var idlePrefix = "" {
+        didSet {
+            if idlePrefix != oldValue { applyColours() }
+        }
+    }
+
+    /// Whether the editor draws `idlePrefix` too, as while the field keeps the keyboard with its suggestions closed.
+    package var editorShowsPrefix = false {
+        didSet {
+            if editorShowsPrefix != oldValue { applyColours() }
         }
     }
 
@@ -355,6 +371,8 @@ open class ToolbarSearchField: NSSearchField {
             }
             placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: queryFont, .foregroundColor: hint, .paragraphStyle: paragraph])
             editor.completion = completion.isEmpty ? nil : NSAttributedString(string: completion, attributes: [.font: queryFont, .foregroundColor: hint])
+            let leads = editorShowsPrefix && !idlePrefix.isEmpty && userInterfaceLayoutDirection != .rightToLeft
+            editor.lead = leads ? NSAttributedString(string: idlePrefix, attributes: [.font: queryFont, .foregroundColor: query]) : nil
         }
         clearInk = row ? style.palette(effectiveAppearance).meta : style.palette(effectiveAppearance).clearInk
         if let clear = (cell as? NSSearchFieldCell)?.cancelButtonCell, let symbol = row ? style.expandedClear ?? style.clearGlyph : style.clearGlyph {
@@ -382,6 +400,10 @@ open class ToolbarSearchField: NSSearchField {
             }
         }
         super.draw(dirtyRect)
+        // The editor's lead, drawn here under the editor: the editor's own drawing left of its text does not show.
+        if currentEditor() === editor, let lead = editor.lead, let origin = editor.leadOrigin {
+            lead.draw(at: editor.convert(origin, to: self))
+        }
     }
 
     /// Where the magnifier's image of `size` is drawn: `glyphInset` from the field's leading edge, centred on its height.
@@ -503,15 +525,22 @@ open class ToolbarSearchField: NSSearchField {
         let inset = editor.textContainerInset
         let viewport = viewport(in: cellFrame)
         let container = viewport.idleContainer(in: rect, inset: inset.width, padding: SearchTokenLook.padding)
-        let usableWidth = container.size.width - (SearchTokenLook.padding + SearchTokenLook.sidePadding) * 2
-        let shown = idleQuery(text, width: usableWidth, attributes: base)
+        let lead = (idlePrefix as NSString).length
+        let leadWidth = lead == 0 ? 0 : (idlePrefix as NSString).size(withAttributes: base).width
+        let usableWidth = container.size.width - (SearchTokenLook.padding + SearchTokenLook.sidePadding) * 2 - leadWidth
+        let fitted = idleQuery(text, width: usableWidth, attributes: base)
+        let shown = (
+            text: idlePrefix + fitted.text,
+            tokens: fitted.tokens.map { SearchFieldToken(range: NSRange(location: $0.range.location + lead, length: $0.range.length), kind: $0.kind) },
+            prefixLength: fitted.prefixLength
+        )
         let storage = NSTextStorage(string: shown.text, attributes: base)
         for token in shown.tokens {
             storage.addAttributes(SearchTokenLook.attributes(of: token.kind, ink: palette.tokenInk, unresolvedInk: palette.tokenInk), range: token.range)
         }
         let layout = SearchTokenLayoutManager()
         layout.tokens = shown.tokens
-        layout.badges = queryBadges(text).filter { $0.key < shown.prefixLength }
+        layout.badges = Dictionary(uniqueKeysWithValues: queryBadges(text).filter { $0.key < shown.prefixLength }.map { ($0.key + lead, $0.value) })
         layout.length = storage.length
         layout.fill = palette.tokenFill
         layout.unresolvedInk = palette.tokenInk

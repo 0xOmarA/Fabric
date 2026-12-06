@@ -190,6 +190,7 @@ package final class SearchPanelView: NSView {
             isHidden = true
             self.selection = .none
             rebuilt()
+            selectionChanged()
             return
         }
         if !content.chips.isEmpty {

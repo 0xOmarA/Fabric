@@ -590,6 +590,35 @@ struct SearchTokenFieldTests {
         #expect(differing * 100 <= compared, "\(differing) of \(compared) pixels differ between idle and editing")
     }
 
+    /// While the results page shows, the field reads "Search: " before the query, idle or holding the keyboard with its
+    /// suggestions closed, and its value stays the query: the idle line holds both, the editor starts the query after the
+    /// prefix and gives the prefix's place back once the prefix goes.
+    @Test func theResultsPrefixLeadsTheQueryWithoutJoiningIt() throws {
+        // Arrange
+        let (field, editor, window) = try Self.editing("reference")
+        defer { window.close() }
+        let start = editor.textContainerOrigin.x
+
+        // Act
+        field.idlePrefix = "Search: "
+        field.editorShowsPrefix = true
+        let shifted = editor.textContainerOrigin.x
+        let lead = editor.leadOrigin
+        window.makeFirstResponder(nil)
+        let idle = field.idleLayout(in: field.bounds)
+        let idleText = idle.storage.string
+        withExtendedLifetime(idle.storage) {}
+        let value = field.stringValue
+        field.idlePrefix = ""
+        window.makeFirstResponder(field)
+        let restored = (field.currentEditor() as? SearchTokenFieldEditor)?.textContainerOrigin.x
+
+        // Assert
+        #expect(shifted > start && lead?.x == start + editor.tokenContainer.lineFragmentPadding, "\(start) \(shifted) \(String(describing: lead))")
+        #expect(idleText == "Search: reference" && value == "reference", "\(idleText) \(value)")
+        #expect(restored == start, "\(String(describing: restored))")
+    }
+
     /// A long idle filter is summarized inside the toolbar and leaves Clear and Help unobscured.
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [CGFloat(760), 1_680])
     func longIdleTokenStaysInsideTheSearchTextArea(appearance: NSAppearance.Name, width: CGFloat) throws {

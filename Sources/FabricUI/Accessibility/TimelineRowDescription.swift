@@ -654,8 +654,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     }
 
     /// The actions a row offers a full account: reply, react and threads on content one can answer; edit on own text
-    /// messages; copy and forward on text; pin or unpin on messages, media, locations and polls (never on state events or
-    /// removed messages); links, deletion of own events and the source on every stored event; loading on gaps.
+    /// messages; copy on text; forward on text and files; pin or unpin on messages, media, locations and polls (never on
+    /// state events or removed messages); links, deletion of own events and the source on every stored event; loading on
+    /// gaps.
     private static func everyAction(for item: TimelineItem, serverSupportAvailable: Bool) -> [TimelineRowAction] {
         switch item.content {
         case .message(let message):
@@ -671,6 +672,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             let own = header?.authorship == .own
             let pin = header.map { [pinning($0)] } ?? []
             let save: [TimelineRowAction] = if case .media(let media) = item.content, media.kind != .sticker { [.saveToFile] } else { [] }
+            // Slack forwards a file as it forwards a message.
+            let forward: [TimelineRowAction] = if case .media = item.content { [.forward] } else { [] }
             let open: [TimelineRowAction] =
                 switch item.content {
                 case .media: [.open]
@@ -683,7 +686,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             // Poll Details while the card shows results: an undisclosed poll keeps its voters until it ends.
             let details: [TimelineRowAction] = if case .poll(let poll) = item.content, poll.tally != nil, poll.showsResults { [.pollDetails] } else { [] }
             let view = header.map(viewing) ?? []
-            return open + [.reply, .react] + view + [.replyInThread, .markUnreadFromHere, .copyLink] + save + pin + details + end + [.delete] + [.viewSource]
+            return open + [.reply, .react] + view + [.replyInThread, .markUnreadFromHere, .copyLink] + forward + save + pin + details + end + [.delete] + [.viewSource]
                 + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]

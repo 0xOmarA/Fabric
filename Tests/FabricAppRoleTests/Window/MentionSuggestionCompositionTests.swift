@@ -41,8 +41,8 @@ struct MentionSuggestionCompositionTests {
         return await ThreadComposerCompositionTests.outgoing(in: open, room: room) { _ in true }
     }
 
-    /// "#lob" offers the room whose alternative alias is `#lobby`, named by its canonical alias; chosen and sent, the
-    /// formatted body links the canonical alias.
+    /// "#lob" offers the room whose alternative alias is `#lobby`, by its name as the composer lists rooms; chosen and
+    /// sent, the formatted body still links the canonical alias.
     @Test func hashSuggestionInsertsTheCanonicalAliasLink() async throws {
         // Arrange
         let aliases = SceneState(
@@ -58,7 +58,7 @@ struct MentionSuggestionCompositionTests {
         await open.close()
 
         // Assert
-        #expect(offered == [Self.general.rawValue])
+        #expect(offered == ["Room 1"])
         guard case .string(let html)? = sent?.content["formatted_body"], let link = MentionTarget.room(.alias(Self.general), via: []).matrixToURL else {
             Issue.record("the room link has no formatted body")
             return

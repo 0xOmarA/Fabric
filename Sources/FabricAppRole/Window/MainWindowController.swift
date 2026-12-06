@@ -326,6 +326,8 @@ package final class MainWindowController: NSWindowController {
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor, made when the window is first presented.
     private var input: InputActivityMonitor?
+    /// The conversation shown when the window last followed it: another one closes an open menu card.
+    var menuCardRoom: RoomId?
     /// The conversation the app showed by itself at launch (the one last open on this Mac), until the person scrolls,
     /// clicks or types in the conversation card, or goes anywhere: it is shown but counts as not yet seen
     /// (`AttentionPublisher.showsUnchosenConversation`).
@@ -513,6 +515,8 @@ package final class MainWindowController: NSWindowController {
         searchField = SearchFieldController(field: toolbar.searchField, census: census)
         actions.target = pane
         super.init(window: window)
+        // Slack's menus close when the right pane changes.
+        inspector.contentWillChange = { [weak window] in MenuCard.showing(in: window)?.close(.cancelled) }
         attention.onPublication = { [weak self] facts in self?.acknowledgeActivitySource(in: facts) }
         settingsModel.showMainWindow = { [weak self] in
             self?.bringForward()

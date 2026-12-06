@@ -1254,6 +1254,21 @@ package final class ForwardPreviewBody: NSView, TimelineRowHandling {
         clipsToBounds = true
         addSubview(row)
         row.hideFromVoiceOver()
+        rows.media.onTile = { [weak self] _, tile in
+            self?.tileArrived(tile)
+        }
+    }
+
+    /// The file's picture arrived (or Load, or why not): the row shows it.
+    private func tileArrived(_ tile: MediaTileState) {
+        let preview: CGImage? = if case .media(let media) = item.content { rows.media.preview(for: item.id, of: media) } else { nil }
+        row.showTile(MediaTileShown(tile, preview: preview))
+    }
+
+    /// The file's picture is asked for while the card shows, and let go when it closes.
+    package override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if unsafe window == nil { rows.media.releaseAll() } else { needsLayout = true }
     }
 
     /// Bodies are built in code only.
@@ -1317,6 +1332,9 @@ package final class ForwardPreviewBody: NSView, TimelineRowHandling {
         row.frame = NSRect(
             x: -TimelineRowMetrics.textLeading, y: -TimelineRowMetrics.continuationTop,
             width: TimelineRowMetrics.textLeading + width + TimelineRowMetrics.trailingInset, height: rowHeight)
+        if unsafe window != nil, case .media = item.content {
+            rows.media.viewportChanged(frames: [RowFrame(item: item, rect: bounds)], viewport: bounds)
+        }
     }
 
     /// Nothing is done from the picture of the message.

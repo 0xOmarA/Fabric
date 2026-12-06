@@ -241,6 +241,11 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         field.placeholderString = basePlaceholder
     }
 
+    /// Whether the idle field reads "Search: " before the query, as Slack's does while its results page shows.
+    package func showsResultsPrefix(_ shown: Bool) {
+        field.idlePrefix = shown ? L10n.toolbarSearchResultsPrefix() : ""
+    }
+
     /// Shows the query in the field with the caret at the end.
     package func show(text: String) {
         driver.showQuery(text)

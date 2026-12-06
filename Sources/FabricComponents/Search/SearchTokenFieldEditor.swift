@@ -228,6 +228,34 @@ package final class SearchTokenFieldEditor: NSTextView {
         }
     }
 
+    /// Drawn before the text, which starts after it; nil for none.
+    var lead: NSAttributedString? {
+        didSet {
+            guard lead != oldValue else { return }
+            leadWidth = lead?.size().width ?? 0
+            invalidateTextContainerOrigin()
+            needsDisplay = true
+        }
+    }
+
+    /// The text starts after the lead.
+    override package var textContainerOrigin: NSPoint {
+        let origin = super.textContainerOrigin
+        return NSPoint(x: origin.x + leadWidth, y: origin.y)
+    }
+
+    /// The lead's width.
+    private var leadWidth: CGFloat = 0
+
+    /// Where the lead's top-left corner is drawn, in the editor's coordinates; nil while there is no lead or text.
+    package var leadOrigin: NSPoint? {
+        guard let shown = lead, tokenStorage.length > 0 else { return nil }
+        let line = unsafe tokenLayout.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil)
+        let baseline = super.textContainerOrigin.y + line.minY + tokenLayout.location(forGlyphAt: 0).y
+        let ascender = (unsafe shown.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.ascender ?? 0
+        return NSPoint(x: super.textContainerOrigin.x + tokenContainer.lineFragmentPadding, y: baseline - ascender)
+    }
+
     /// The text, then the completion after its last character.
     override package func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)

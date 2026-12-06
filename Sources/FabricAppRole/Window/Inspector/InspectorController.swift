@@ -16,6 +16,8 @@ package final class InspectorController: NSViewController {
     package private(set) var shown: NSViewController?
     /// Called with the new content each time it changes.
     package var contentChanged: (InspectorContent) -> Void = { _ in }
+    /// Hears the inspector start showing something else, before it does.
+    package var contentWillChange: () -> Void = {}
     /// The centered state shown when the inspector has no selected content.
     private let status = TextStateView(title: nil, body: AppCopy.inspectorEmpty, appearance: .light)
 
@@ -45,6 +47,7 @@ package final class InspectorController: NSViewController {
 
     /// Shows `controller` as `content`.
     package func show(_ content: InspectorContent, controller: NSViewController) {
+        if content != self.content { contentWillChange() }
         remove()
         self.content = content
         contentChanged(content)
@@ -57,6 +60,7 @@ package final class InspectorController: NSViewController {
 
     /// Shows nothing (the room it showed is no longer shown).
     package func clear() {
+        if content != .empty { contentWillChange() }
         remove()
         content = .empty
         contentChanged(content)

@@ -2515,6 +2515,9 @@
 /* @args server:text */
 "toolbarSearchPlaceholder" = "Search %1$@";
 
+/* Drawn before the query in the toolbar's search field while its results page shows, as Slack's reads "Search: reference". Ends with a space. */
+"toolbarSearchResultsPrefix" = "Search: ";
+
 /* Label and tooltip of the rail's Home tab. */
 "railHome" = "Home";
 
@@ -6159,6 +6162,9 @@
 /* Slack's completion drawn after the caret in the search field: the rest of the highlighted conversation's name, then what Return does. */
 /* @args rest:user */
 "searchFieldCompletion" = "%1$@ — Open";
+
+/* Slack's completion drawn after the caret in the search field while the query's row is highlighted: what Return does. Starts with a space. */
+"searchFieldCompletionSearch" = " — Search";
 
 /* Accessibility label of the cross on a recent search that removes it. */
 "searchRemoveRecentSearch" = "Remove";

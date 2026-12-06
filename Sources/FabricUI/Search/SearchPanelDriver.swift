@@ -771,24 +771,31 @@ package final class SearchPanelDriver {
         return images
     }
 
-    /// Slack's completion after the caret: the rest of the selected conversation's name and "— Open", while the field's
-    /// text begins that name and the caret ends it; nothing otherwise.
+    /// Slack's completion after the caret while it ends the text: the rest of the selected conversation's name and
+    /// "— Open" when the text begins that name, "— Search" on the query's row; nothing otherwise.
     private func showCompletion() {
         field.completion = completion() ?? ""
+        field.editorShowsPrefix = panel.isHidden
     }
 
     /// The completion `showCompletion` draws, if any.
     private func completion() -> String? {
-        guard !panel.isHidden, case .row(let index) = panel.selection, panel.content.rows.indices.contains(index),
-            case .conversation(let conversation, _) = panel.content.rows[index], conversation.hasKnownName
-        else {
+        guard !panel.isHidden, case .row(let index) = panel.selection, panel.content.rows.indices.contains(index) else {
             return nil
         }
         let text = field.stringValue
-        guard caret(in: text) == (text as NSString).length, SearchPanelRules.startsName(conversation.name, with: text) else {
+        guard !text.isEmpty, caret(in: text) == (text as NSString).length else {
             return nil
         }
-        return L10n.searchFieldCompletion(rest: UserText(String(conversation.name.dropFirst(text.count))))
+        switch panel.content.rows[index] {
+        case .conversation(let conversation, _) where conversation.hasKnownName && SearchPanelRules.startsName(conversation.name, with: text):
+            return L10n.searchFieldCompletion(rest: UserText(String(conversation.name.dropFirst(text.count))))
+        case .query:
+            // Slack's flyout says Return searches: " — Search" after the typed text.
+            return L10n.searchFieldCompletionSearch()
+        default:
+            return nil
+        }
     }
 
     /// The text and caret to send to the query parser.

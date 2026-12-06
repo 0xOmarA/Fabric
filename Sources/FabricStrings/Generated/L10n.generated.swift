@@ -2386,6 +2386,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Placeholder of the toolbar's search field, naming the window's account's server as Slack's names its workspace ("Search matrix.org").
     case toolbarSearchPlaceholder
 
+    /// Drawn before the query in the toolbar's search field while its results page shows, as Slack's reads "Search: reference". Ends with a space.
+    case toolbarSearchResultsPrefix
+
     /// Label and tooltip of the rail's Home tab.
     case railHome
 
@@ -5735,6 +5738,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Slack's completion drawn after the caret in the search field: the rest of the highlighted conversation's name, then what Return does.
     case searchFieldCompletion
+
+    /// Slack's completion drawn after the caret in the search field while the query's row is highlighted: what Return does. Starts with a space.
+    case searchFieldCompletionSearch
 
     /// Accessibility label of the cross on a recent search that removes it.
     case searchRemoveRecentSearch
@@ -12752,6 +12758,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Search "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
+        case .toolbarSearchResultsPrefix:
+            return L10nTemplate(segments: [
+                .literal("Search: "),
+            ])
         case .railHome:
             return L10nTemplate(segments: [
                 .literal("Home"),
@@ -17703,6 +17713,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" — Open"),
+            ])
+        case .searchFieldCompletionSearch:
+            return L10nTemplate(segments: [
+                .literal(" — Search"),
             ])
         case .searchRemoveRecentSearch:
             return L10nTemplate(segments: [
@@ -29900,6 +29914,14 @@ package enum L10n {
         resolver.render(.toolbarSearchPlaceholder, arguments: [.plain(server)])
     }
 
+    /// Drawn before the query in the toolbar's search field while its results page shows, as Slack's reads "Search: reference". Ends with a space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func toolbarSearchResultsPrefix(resolver: L10nResolver = .main) -> String {
+        resolver.render(.toolbarSearchResultsPrefix, arguments: [])
+    }
+
     /// Label and tooltip of the rail's Home tab.
     ///
     /// - Parameters:
@@ -39202,6 +39224,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchFieldCompletion(rest: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.searchFieldCompletion, arguments: [.user(rest)])
+    }
+
+    /// Slack's completion drawn after the caret in the search field while the query's row is highlighted: what Return does. Starts with a space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFieldCompletionSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFieldCompletionSearch, arguments: [])
     }
 
     /// Accessibility label of the cross on a recent search that removes it.

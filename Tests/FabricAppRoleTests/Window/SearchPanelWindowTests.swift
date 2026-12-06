@@ -144,7 +144,8 @@ struct SearchPanelWindowTests {
         #expect(values.contains(.value(.mentions, .me)) == capable)
     }
 
-    /// Typing "Room" offers the query, the scoped query and matching conversations.
+    /// Typing "Room" offers the query, the scoped query and matching conversations, the query selected with Slack's
+    /// " — Search" after the typed text.
     @Test func typingShowsTheQueryRowsAndConversations() async throws {
         // Arrange
         let (open, field) = try await Self.launch(rooms: 3)
@@ -158,9 +159,11 @@ struct SearchPanelWindowTests {
         let headers = panel.headerViews.map(\.header)
         let selection = panel.selection
         let chips = panel.chipRow?.chipViews.count
+        let completion = field.field.completion
         await open.close()
 
         // Assert
+        #expect(completion == " — Search", "\(completion)")
         #expect(words.first == "Show results for: \u{2068}Room\u{2069}")
         #expect(words.dropFirst().first == "Show results in this channel for: \u{2068}Room\u{2069}", "\(words)")
         #expect(headers == [.conversations])
@@ -213,7 +216,7 @@ struct SearchPanelWindowTests {
         #expect(jumped && stillJumping)
         #expect(firstConversation == 0 && jumpSelection == .row(0), "\(String(describing: jumpRow))")
         #expect(target != nil, "⌘K selected \(String(describing: jumpRow)), not a conversation")
-        #expect(completion.hasSuffix(" — Open") && completionBelow.isEmpty, "\(completion) then \(completionBelow)")
+        #expect(completion.hasSuffix(" — Open") && completionBelow == " — Search", "\(completion) then \(completionBelow)")
         #expect(downRow == .query("Room"), "\(String(describing: downRow))")
         #expect(shown == target)
         #expect(!searched)

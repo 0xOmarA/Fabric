@@ -481,6 +481,7 @@ extension MainWindowController {
         search.page.select(nil)
         search.page.showUnreadableDateDraft(false)
         search.page.model.search(text, showing: kind)
+        searchField.showsResultsPrefix(true)
         refreshNavigation()
     }
 
@@ -503,6 +504,7 @@ extension MainWindowController {
             return
         }
         liftSearchCurtain()
+        searchField.showsResultsPrefix(false)
         search.presenter.close()
         search.page.showUnreadableDateDraft(false)
         search.recommit = nil
@@ -815,6 +817,7 @@ extension MainWindowController {
         search.origin = parked.origin
         search.returnFocus = parked.returnFocus
         searchField.show(text: parked.query)
+        searchField.showsResultsPrefix(true)
         let width = window?.frame.width ?? 0
         search.presenter.open(windowWidth: width)
         let wide = width >= SearchLayout.stackBelow

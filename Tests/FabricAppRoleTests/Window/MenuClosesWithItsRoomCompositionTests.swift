@@ -85,6 +85,49 @@ struct MenuClosesWithItsRoomCompositionTests {
         #expect(shown == (false, false, false), "\(way): shown \(shown.0), registered \(shown.1), in the window \(shown.2)")
     }
 
+    /// Ways the window moves on from a card opened outside the transcript, as the message box's +.
+    enum Moving: CaseIterable, CustomStringConvertible {
+        /// Another conversation shows.
+        case anotherConversation
+        /// The right pane shows something else.
+        case rightPane
+
+        var description: String {
+            switch self {
+            case .anotherConversation: "another conversation"
+            case .rightPane: "the right pane"
+            }
+        }
+    }
+
+    /// A card opened from a view of the window that is not the transcript closes on navigation, as Slack's menus do.
+    @Test(arguments: Moving.allCases)
+    func aCardOpenedOutsideTheTranscriptClosesOnNavigation(way: Moving) async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = try #require(open.window.window)
+        try await open.showRoomWithRows(open.rooms[0])
+        let content = try #require(window.contentView)
+        let anchor = NSView(frame: CGRect(x: 400, y: 100, width: 28, height: 28))
+        content.addSubview(anchor)
+        let menu = NSMenu()
+        menu.addItem(NSMenuItem(title: "Photos…", action: Selector(("chooseSample:")), keyEquivalent: ""))
+        let card = try #require(MenuCard.show(menu, from: anchor))
+
+        // Act
+        switch way {
+        case .anotherConversation: try await open.showRoomWithRows(open.rooms[1])
+        case .rightPane:
+            open.window.showRoomInfo()
+            await open.scene.settle { open.window.inspector.content == .roomInfo(open.rooms[0]) }
+        }
+        let shown = (card.isShown, MenuCard.showing(in: window) != nil)
+        await open.close()
+
+        // Assert
+        #expect(shown == (false, false), "\(way): \(shown)")
+    }
+
     /// Pin and Delete kept from the first room's menus (the card's, whose items the row view takes, and the timeline's
     /// own, which the thread card's ⋯ opens and whose items outlive the room, the audit's order) and performed after the
     /// second room took the transcript's place act on nothing: no pinned list and no redaction reach the server, for

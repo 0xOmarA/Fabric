@@ -327,6 +327,10 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
             presentedSheet?.makeKey()
             return
         }
+        // An open menu card has the keyboard wherever the window's first responder is, as Slack's menus do.
+        if let card = MenuCard.showing(in: self), card.takeKey(event) {
+            return
+        }
         if Self.isEscape(event), !isComposing, !isUnderSheet, paneEscape() {
             return
         }

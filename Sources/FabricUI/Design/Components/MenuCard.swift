@@ -17,7 +17,8 @@ internal import FabricStrings
 /// arrow in `menuCardHeading`, its hint ending where the arrow's 15 pt square starts, and opens its own card beside it
 /// on hover or →. A menu of tiles (`MenuCard.tiles`) draws as Slack's Create menu instead (`AppKitMenuCardTiles`).
 ///
-/// The card is a view of the window, so the window's renders show it. While it shows, a local event monitor gives it the
+/// The card is a view of the window, so the window's renders show it. It takes the window's keyboard when it opens and
+/// gives it back when it closes; while it shows, a local event monitor and the window give it the
 /// keyboard (↑ ↓ move, → ← open and close a submenu, Return chooses, Escape closes, an item's key chooses it) and
 /// closes it on a click outside it or a scroll outside the card. The menu's items are read again when the menu says it changed (a Seen
 /// by row filled in), so a card stays current while it shows.
@@ -188,6 +189,7 @@ package final class MenuCard {
         card.view.host = content
         card.isShown = true
         card.place(from: anchor, placement: placement)
+        card.takeKeyboard()
         card.observe(menu)
         card.windowClosing = NotificationObservation(center: .default, names: [NSWindow.willCloseNotification], object: window, delivery: .duringPost) { [weak card] in
             card?.close(.cancelled)
@@ -203,6 +205,25 @@ package final class MenuCard {
 
     /// Whether the card still shows.
     package private(set) var isShown = false
+    /// What had the keyboard when the card took it, given it back when the card closes.
+    private weak var returnResponder: NSResponder?
+
+    /// Takes the window's keyboard, remembering the field or view that had it.
+    private func takeKeyboard() {
+        guard let window else { return }
+        let current = window.firstResponder
+        if let editor = current as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView {
+            returnResponder = field
+        } else {
+            returnResponder = current
+        }
+        window.makeFirstResponder(view)
+    }
+
+    /// A key the window was handed while the card shows, wherever its keyboard is: true when it was the card's.
+    package func takeKey(_ event: NSEvent) -> Bool {
+        isShown && event.type == .keyDown && view.key(event)
+    }
     /// The window's content view the card shows in.
     private weak var content: NSView?
 
@@ -220,10 +241,16 @@ package final class MenuCard {
         guard isShown else {
             return
         }
+        let hadKeyboard = window.map { $0.firstResponder === view } ?? false
         isShown = false
         view.closeSubmenu()
         view.leaveInPlaceSubmenu()
         view.removeFromSuperview()
+        if hadKeyboard, let window {
+            var back = returnResponder
+            if let gone = back as? NSView, unsafe gone.window !== window { back = nil }
+            window.makeFirstResponder(back)
+        }
         if let monitor {
             NSEvent.removeMonitor(monitor)
         }
@@ -1000,6 +1027,9 @@ package final class MenuCardView: NSView {
     }
 
     // MARK: Keyboard
+
+    /// The open card takes the keyboard, as Slack's menus do.
+    override package var acceptsFirstResponder: Bool { owner?.isShown == true }
 
     /// A key sent to the card itself, not through the window's monitor, is handled as the monitor would.
     override package func keyDown(with event: NSEvent) {
