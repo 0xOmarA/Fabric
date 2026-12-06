@@ -619,6 +619,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         container.addSubview(keyboardArrivalRing)
         unreadInkCover.isHidden = true
         container.addSubview(unreadInkCover)
+        DatePillView.defaultMenuPresenter = Self.cardMenuPresenter
         stickyDate.menuSource = { [weak self] in self?.datePillActions() ?? [] }
         stickyDate.didCloseMenu = { [weak self] in self?.placeStickyDate() }
         container.addSubview(stickyDate)

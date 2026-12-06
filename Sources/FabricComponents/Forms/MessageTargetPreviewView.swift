@@ -21,23 +21,23 @@ nonisolated package struct MessageTargetPreviewContent: Equatable, Sendable {
 @MainActor
 package final class MessageTargetPreviewView: NSView {
     /// C68's measured sender portrait.
-    package static let portraitSide: CGFloat = 20
+    package static let portraitSide: CGFloat = 24
     /// The name and excerpt's text size.
     package static let bodySize: CGFloat = 15
     /// The time's text size.
     package static let timeSize: CGFloat = 12
     /// The outline radius.
-    private static let radius: CGFloat = 8
-    /// The distance from the edge of the card to the text and from the last line to the bottom.
-    private static let verticalInset: CGFloat = 12
+    private static let radius: CGFloat = 4
+    /// The distance from the card's top to the byline and from the last line to the bottom.
+    private static let verticalInset: CGFloat = 15
     /// Reserves room above the excerpt for the sender and time.
-    private static let bylineHeight: CGFloat = 22
+    private static let bylineHeight: CGFloat = 23
     /// Margin beside the portrait and at the text's trailing edge.
     private static let sideInset: CGFloat = 16
-    /// Portrait inset from the top edge.
-    private static let portraitTop: CGFloat = 13
+    /// Portrait inset from the top and leading edges.
+    private static let portraitTop: CGFloat = 17
     /// The text begins after the portrait and its gap.
-    private static let textLeading: CGFloat = 44
+    private static let textLeading: CGFloat = 49
     /// Space between the name and time.
     private static let bylineGap: CGFloat = 8
     /// Lines of the excerpt above this height are elided.
@@ -110,7 +110,7 @@ package final class MessageTargetPreviewView: NSView {
             measuredWidth = bounds.width
             invalidateIntrinsicContentSize()
         }
-        portrait.frame = CGRect(x: Self.sideInset, y: Self.portraitTop, width: Self.portraitSide, height: Self.portraitSide)
+        portrait.frame = CGRect(x: Self.portraitTop, y: Self.portraitTop, width: Self.portraitSide, height: Self.portraitSide)
     }
 
     /// Uses the same text width for measuring the excerpt and drawing it.

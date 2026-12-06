@@ -79,7 +79,7 @@ struct MessageMenuCardTests {
         #expect(inWindow)
         #expect(card.view.frame.width == 300, "\(card.view.frame.width)")
         #expect(card.view.rows.filter { if case .item = $0.kind { true } else { false } }.allSatisfy { $0.frame.height == 28 })
-        #expect(titles.first == "Edit message")
+        #expect(titles.first == "Add reaction…")
         #expect(abs(cardFrame.maxX - moreFrame.maxX) < 0.5, "card \(cardFrame), ⋮ \(moreFrame)")
         #expect(!cardFrame.intersects(barFrame), "card \(cardFrame), bar \(barFrame)")
         #expect(abs(barFrame.minY - cardFrame.maxY - 4) < 0.5 || abs(cardFrame.minY - barFrame.maxY - 4) < 0.5, "card \(cardFrame), bar \(barFrame)")

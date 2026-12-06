@@ -71,7 +71,7 @@ extension AppKitConfirmationLayout {
     /// The smallest confirmation action.
     package static let minimumActionWidth: CGFloat = 80
     /// The action's rounded corners.
-    package static let actionRadius: CGFloat = 4
+    package static let actionRadius: CGFloat = 8
 
     /// The close mark's measured size.
     package static let closeGlyphSize: CGFloat = 17

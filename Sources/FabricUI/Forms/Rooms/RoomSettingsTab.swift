@@ -927,14 +927,25 @@ package final class SettingsEditSheet: FormSheetController {
             let column = FormKit.labelled(FormsCopy.nameLabel, field)
             body = [photo] + [photoProblem.map { FormWeatherLine($0) }].compactMap(\.self) + [column]
         case .topic:
-            title = "Edit topic"
-            width = SheetShellSize.compact.width
-            let field = FormTextBox(text: draft.topic, placeholder: FormsCopy.topicPlaceholder, lines: 3)
+            // Slack's topic dialog: one large field with its help under it, and Save.
+            title = FormsCopy.editTopic
+            width = SheetShellSize.standard.width
+            save.title = FormsCopy.save
+            let field = FormTextBox(dialogText: draft.topic, placeholder: FormsCopy.addATopic)
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(topic: text)) }
             field.field.isEditable = !saving
             box = field
             first = field.field
-            let column = FormKit.labelled(FormsCopy.topicLabel, field)
+            let font = FormKit.helpFont
+            let bold = FabricFont.font(size: font.pointSize, weight: .bold, design: .standard)
+            let words = FormsCopy.topicHelp(name: draft.name)
+            let help = FormKit.label(parts: [(words.before, font, .metaText), (words.name, bold, .metaText), (words.after, font, .metaText)], lines: 0)
+            let column = NSStackView(views: [field, help])
+            column.orientation = .vertical
+            column.alignment = .leading
+            column.spacing = 6
+            column.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([field.widthAnchor.constraint(equalTo: column.widthAnchor), help.widthAnchor.constraint(equalTo: column.widthAnchor)])
             body = [column]
         case .joinRule:
             title = "Who can join"

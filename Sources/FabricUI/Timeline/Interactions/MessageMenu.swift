@@ -1,13 +1,13 @@
 package import AppKit
 package import FabricPresentation
+internal import FabricComponents
 internal import FabricStrings
 
-/// The message menu (DESIGN.md C65, Slack's More actions menu, `message-actions/015`): the row's actions in groups in
-/// Slack's order and Slack's sentence case, each with its symbol and Slack's single-key shortcut, "Delete message…"
-/// last in `destructive` red. Slack's groups where Fabric shares them: Edit message first; then, in the place of
-/// Slack's own group (Mark unread, Add to saved, reminders), the message's Matrix actions (Add reaction…, Reply in
-/// thread, Reply, Forward message…); Copy link and Copy message; Pin to conversation; View source in the place of
-/// Slack's Connect to apps; Delete message… alone at the bottom. It is what More in the hover bar, a secondary click on
+/// The message menu (DESIGN.md C65, Slack's message menu): the row's actions in groups in Slack's order and Slack's
+/// sentence case, each with Slack's glyph where Slack draws one and Slack's single-key shortcut, "Delete message…" last
+/// in `destructive` rose with no glyph, as Slack's. Slack's secondary-click groups where Fabric shares them: Add
+/// reaction…, Reply in thread, Reply and Forward message… first; Edit message; Mark unread; Copy link and Copy message;
+/// Pin to room; View source in the place of Slack's Connect to apps; Delete message… alone at the bottom. It is what More in the hover bar, a secondary click on
 /// a row and the thread card's ⋯ open, drawn as Slack's menu card (`MenuCard`). Actions the row does not offer are
 /// absent. Its last section, the message's delivery and who has seen it, is `MessageMenuReceipts`'.
 nonisolated package enum MessageMenu {
@@ -43,7 +43,7 @@ nonisolated package enum MessageMenu {
     @MainActor
     package static func groups(of actions: [TimelineRowAction]) -> [[Entry]] {
         let order: [[TimelineRowAction]] = [
-            [.showMessage, .openEncryptionSettings], [.edit], [.react, .viewReactions, .replyInThread, .reply, .forward], [.openInMaps, .saveToFile], [.markUnreadFromHere, .copyLink, .copy], [.pin, .unpin], [.pollDetails, .endPoll],
+            [.showMessage, .openEncryptionSettings], [.react, .viewReactions, .replyInThread, .reply, .forward], [.edit], [.openInMaps, .saveToFile], [.markUnreadFromHere], [.copyLink, .copy], [.pin, .unpin], [.pollDetails, .endPoll],
             [.viewSource], [.report], [.cancelUpload], [.delete, .deleteUnsent],
         ]
         return order.map { group in group.filter(actions.contains).map(entry) }.filter { !$0.isEmpty }
@@ -120,6 +120,11 @@ nonisolated package enum MessageMenu {
     @MainActor
     static func item(of entry: Entry, target: AnyObject?, selector: Selector, box: (TimelineRowAction) -> Any) -> NSMenuItem {
         let item = styledItem(title: entry.title, symbol: entry.symbol, action: selector, key: entry.key)
+        if let glyph = slackGlyph(of: entry.action) {
+            item.image = MenuCard.glyphImage(glyph.image(side: glyphSide))
+        } else if [.delete, .deleteUnsent].contains(entry.action) {
+            item.image = nil
+        }
         item.keyEquivalentModifierMask = entry.modifiers
         item.target = target
         item.representedObject = box(entry.action)
@@ -128,6 +133,24 @@ nonisolated package enum MessageMenu {
             item.attributedTitle = NSAttributedString(string: entry.title, attributes: [.foregroundColor: FabricColor.color(.destructive), .font: font])
         }
         return item
+    }
+
+    /// The side of Slack's message menu glyphs.
+    static let glyphSide: CGFloat = 18
+
+    /// Slack's glyph for `action`'s row where Slack's message menu has the same row; nil keeps Fabric's symbol.
+    static func slackGlyph(of action: TimelineRowAction) -> SlackComposerGlyph? {
+        switch action {
+        case .edit: .edit
+        case .markUnreadFromHere: .markAsUnread
+        case .copyLink: .link
+        case .copy: .copyText
+        case .pin, .unpin: .messagePin
+        case .react: .addReaction
+        case .replyInThread: .threads
+        case .forward: .shareMessage
+        default: nil
+        }
     }
 
     /// The actions a menu that offered `opened` gains once the room's rules are read and its row offers `now`: those

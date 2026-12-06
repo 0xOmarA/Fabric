@@ -31,7 +31,8 @@ struct DatePillTests {
         view.menuSource = {
             [[.init("Jump to Latest") { reached.append("latest") }], [.init("Yesterday", run: nil)]]
         }
-        view.menuPresenter = { menu, point, _ in
+        view.menuPresenter = { menu, point, _, closed in
+            defer { closed() }
             presented.append((titles: menu.items.filter { !$0.isSeparatorItem }.map(\.title), y: point.y))
             if let latest = menu.items.first, let action = latest.action {
                 NSApplication.shared.sendAction(action, to: latest.target, from: latest)

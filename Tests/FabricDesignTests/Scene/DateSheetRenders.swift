@@ -30,7 +30,7 @@ extension SettingsSheetRenders {
             jumpDays.append(jump.picker.dateValue)
             ranges.append(range.chosen())
             let sheets: [(String, NSViewController, [String])] = [
-                ("jump-to-date", jump.sheet, [L10n.jumpToDateTitle(), L10n.jumpToDateDetail(), L10n.jumpToDateConfirm(), AppCopy.cancel]),
+                ("jump-to-date", jump.sheet, [L10n.jumpToDateTitle(), L10n.jumpToDateConfirm(), AppCopy.cancel]),
                 ("custom-range", range.sheet, [L10n.searchRangeTitle(), L10n.searchRangeDetail(), L10n.searchRangeConfirm(), L10n.searchRangeFrom(), L10n.searchRangeTo()]),
             ]
             for (state, sheet, expected) in sheets {

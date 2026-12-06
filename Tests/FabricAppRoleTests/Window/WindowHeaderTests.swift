@@ -246,8 +246,8 @@ struct WindowHeaderTests {
         #expect(second.room == open.rooms[0])
     }
 
-    /// The header's ⋯ menu holds the Conversation menu's row items, Copy Link, Jump to Date…, Verify… and the leave or
-    /// held item, each shown exactly when the menu bar shows it with its title, key and action, for a member and a guest,
+    /// The header's ⋯ menu holds the Conversation menu's row items, Copy Link (under Copy ›), Jump to Date…, Verify… and
+    /// the leave or held item, each shown exactly when the menu bar shows it with its title, key and action, for a member and a guest,
     /// over a joined and a held conversation; it adds exactly Conversation Details… and Find in Conversation.
     @Test(arguments: [TokenAccess.member, .guest])
     func headerMenuMatchesTheConversationMenu(_ access: TokenAccess) async throws {
@@ -272,8 +272,9 @@ struct WindowHeaderTests {
             let bar = try open.conversationMenu().items
             let shown = header.items.filter { !$0.isHidden && !$0.isSeparatorItem }
             let extras = shown.filter { $0.submenu == nil && $0.action.map(subset.contains) != true }.map(\.title)
+            let copy = shown.first { $0.title == "Copy" }?.submenu?.items ?? []
             readings.append(
-                (describe(header.items), describe(bar), extras, shown.contains { $0.submenu != nil },
+                (describe(header.items + copy), describe(bar), extras, shown.contains { $0.submenu != nil && $0.title != "Copy" },
                  bar.contains { $0.identifier == FabricMenuBar.tagsIdentifier && !$0.isHidden }))
         }
         await open.close()

@@ -132,10 +132,13 @@ package struct DatePillAction {
     package let title: String
     /// An available action, or nil for an item unavailable in the current state.
     package let run: (() -> Void)?
+    /// The menu item's identifier, which a host's menu card reads (a section heading).
+    package let identifier: NSUserInterfaceItemIdentifier?
 
     /// A command with a handler when the host can honour it.
-    package init(_ title: String, run: (() -> Void)?) {
+    package init(_ title: String, identifier: NSUserInterfaceItemIdentifier? = nil, run: (() -> Void)?) {
         self.title = title
+        self.identifier = identifier
         self.run = run
     }
 }
@@ -180,10 +183,14 @@ package final class DatePillView: NSView {
     package var menuSource: (() -> [[DatePillAction]])? {
         didSet { placeButton() }
     }
-    /// The system menu presenter, replaceable by an offscreen gallery witness.
-    package var menuPresenter: (NSMenu, CGPoint, NSView) -> Void = { menu, point, view in
+    /// How every pill shows its menu unless one is given its own: the host's menu card, else the system's pop-up; the
+    /// last argument is called once the menu has closed.
+    package static var defaultMenuPresenter: (NSMenu, CGPoint, NSView, @escaping () -> Void) -> Void = { menu, point, view, closed in
         menu.popUp(positioning: nil, at: point, in: view)
+        closed()
     }
+    /// The menu presenter, replaceable by an offscreen gallery witness; it calls its last argument once the menu closed.
+    package var menuPresenter: ((NSMenu, CGPoint, NSView, @escaping () -> Void) -> Void)?
     /// Whether the menu is tracking and already owns the press.
     private var menuIsOpen = false
     /// The host can resume the resting timer after the native menu has dismissed.
@@ -432,6 +439,7 @@ package final class DatePillView: NSView {
                 item.target = self
                 item.representedObject = entry.run
                 item.isEnabled = entry.run != nil
+                item.identifier = entry.identifier
                 menu.addItem(item)
             }
         }
@@ -439,13 +447,14 @@ package final class DatePillView: NSView {
         cancelLinger()
         menuIsOpen = true
         refreshInk()
-        defer {
-            menuIsOpen = false
-            isHeld = false
-            refreshInk()
-            didCloseMenu?()
+        let present = menuPresenter ?? Self.defaultMenuPresenter
+        present(menu, CGPoint(x: pill.frame.minX, y: pill.frame.maxY + Self.menuGap), self) { [weak self] in
+            guard let self else { return }
+            self.menuIsOpen = false
+            self.isHeld = false
+            self.refreshInk()
+            self.didCloseMenu?()
         }
-        menuPresenter(menu, CGPoint(x: pill.frame.minX, y: pill.frame.maxY + Self.menuGap), self)
     }
 
     /// Performs the command bound when the currently open menu was constructed.

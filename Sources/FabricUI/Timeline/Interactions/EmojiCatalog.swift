@@ -40,6 +40,8 @@ nonisolated package struct EmojiCatalog: Sendable {
 
     /// The emoji of every category, in order.
     package let sections: [(category: Category, emoji: [Emoji])]
+    /// The catalogue's emoji by their keys without U+FE0F.
+    private let byBareKey: [String: Emoji]
 
     /// The catalogue read from the running system's Unicode tables, built once.
     package static let shared = EmojiCatalog()
@@ -60,13 +62,57 @@ nonisolated package struct EmojiCatalog: Sendable {
         sections = Category.allCases.compactMap { category in
             byCategory[category].map { (category, $0) }
         }
+        byBareKey = Dictionary(sections.flatMap(\.emoji).map { (Self.bare($0.key), $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// The emoji whose names have a word starting with every word of `query`, in catalogue order; none for a blank query.
-    /// A query of emoji characters themselves (pasted, as a person finds one they saw) finds each of them instead, in the
-    /// query's order: an emoji finds itself with or without U+FE0F, and a skin-tone variant finds its base ("👍🏽" finds
-    /// 👍), as the catalogue holds no variants.
+    /// The emoji `query` finds, as Slack's picker finds them: first those whose Slack short name is the query ("wave" finds
+    /// 👋, "thumbsup" 👍), then those with a short name starting with it, then those with a short name whose words start
+    /// with the query's words, then those whose Unicode names have a word starting with every word of it, each group in
+    /// catalogue order and each emoji once; none for a blank query. A query of emoji characters themselves (pasted, as a
+    /// person finds one they saw) finds each of them instead, in the query's order: an emoji finds itself with or without
+    /// U+FE0F, and a skin-tone variant finds its base ("👍🏽" finds 👍), as the catalogue holds no variants.
     package func search(_ query: String) -> [Emoji] {
+        let characters = query.filter { !$0.isWhitespace }
+        if !characters.isEmpty, characters.allSatisfy(Self.drawsAsEmoji) {
+            return searchNames(query)
+        }
+        let words = Self.words(of: query)
+        guard !words.isEmpty else {
+            return []
+        }
+        let joined = words.joined(separator: "_")
+        var groups: [[Emoji]] = [[], [], []]
+        for entry in EmojiTable.entries {
+            let rank: Int? =
+                if entry.shortNames.contains(joined) {
+                    0
+                } else if entry.shortNames.contains(where: { $0.hasPrefix(joined) }) {
+                    1
+                } else if entry.shortNames.contains(where: { name in
+                    let parts = name.split(whereSeparator: { $0 == "_" || $0 == "-" })
+                    return words.allSatisfy { word in parts.contains { $0.hasPrefix(word) } }
+                }) {
+                    2
+                } else {
+                    nil
+                }
+            if let rank {
+                let bare = Self.bare(entry.emoji)
+                groups[rank].append(byBareKey[bare] ?? Emoji(key: entry.emoji, name: entry.name))
+            }
+        }
+        var seen: Set<String> = []
+        return (groups.joined() + searchNames(query)).filter { seen.insert(Self.bare($0.key)).inserted }
+    }
+
+    /// The query's words: split at spaces, colons and underscores, in lower case.
+    private static func words(of query: String) -> [String] {
+        query.lowercased().split(whereSeparator: { $0.isWhitespace || $0 == ":" || $0 == "_" }).map(String.init)
+    }
+
+
+    /// The emoji whose Unicode names have a word starting with every word of `query`, or the pasted emoji it holds.
+    private func searchNames(_ query: String) -> [Emoji] {
         let characters = query.filter { !$0.isWhitespace }
         if !characters.isEmpty, characters.allSatisfy(Self.drawsAsEmoji) {
             var found: [Emoji] = []
@@ -77,7 +123,7 @@ nonisolated package struct EmojiCatalog: Sendable {
             }
             return found
         }
-        let words = query.lowercased().split(whereSeparator: { $0.isWhitespace || $0 == ":" || $0 == "_" }).map(String.init)
+        let words = Self.words(of: query)
         guard !words.isEmpty else {
             return []
         }

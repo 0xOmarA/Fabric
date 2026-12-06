@@ -597,9 +597,10 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// The header's ⋯ menu (3.7.2, 3.29.3): Conversation Details… ⌥⌘I | Add to Favourites, Mark as Read, Move to Low
-    /// Priority, Tags › | Copy Link to Conversation, Find in Conversation ⌥⌘F, Jump to Date… | Verify… | Leave
-    /// Conversation…, Forget Conversation… or Remove from List…, in `destructive`. Each item borrowed from the
+    /// The header's ⋯ menu (3.7.2, 3.29.3), grouped as Slack's channel menu and drawn as its card without leading glyphs:
+    /// Conversation Details… ⌥⌘I, Copy › (Copy Link to Conversation), Add to Favourites | Mark as Read, Move to Low
+    /// Priority, Tags › | Find in Conversation ⌥⌘F, Jump to Date… | Verify… | Leave Conversation…, Forget Conversation… or
+    /// Remove from List…, in `destructive`. Each item borrowed from the
     /// Conversation menu is shown exactly when that menu shows it, with its title, key, symbol and action, so its gate is
     /// the menu's; it adds only View › Show Details, titled Conversation Details… since it only opens (it opens what the
     /// header's title opens, and never closes the right card), and Edit › Find › Find in Conversation. Over an invite or a
@@ -628,7 +629,6 @@ extension MainWindowController: MenuBarFacts {
         func own(_ title: String, _ action: Selector, target: AnyObject, _ command: ShortcutCommand, _ symbol: SymbolName) -> NSMenuItem {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             Self.applyShortcut(command, to: item)
-            item.image = FabricSymbol.image(SymbolUse(symbol, 13.5))
             item.target = target
             item.isHidden = !offersDetails
             return item
@@ -643,11 +643,21 @@ extension MainWindowController: MenuBarFacts {
         }
         let leaving = [FabricMenuAction.leaveConversation, .forgetConversation, .removeFromList].compactMap(borrowed)
         leaving.forEach { $0.drawsAsDestructive() }
+        var copyHolder: NSMenuItem?
+        if let link = borrowed(.copyConversationLink) {
+            let holder = NSMenuItem(title: L10n.headerCopyMenu(), action: nil, keyEquivalent: "")
+            holder.submenu = NSMenu()
+            holder.submenu?.addItem(link)
+            holder.isHidden = link.isHidden
+            copyHolder = holder
+        }
         let groups: [[NSMenuItem]] = [
-            [own(L10n.headerConversationDetails(), #selector(MainWindowController.openConversationDetails(_:)), target: self, NavigationShortcuts.details, .infoCircle)],
-            [borrowed(.togglePin), borrowed(.toggleRead), borrowed(.toggleLowPriority), tags].compactMap(\.self),
             [
-                borrowed(.copyConversationLink),
+                own(L10n.headerConversationDetails(), #selector(MainWindowController.openConversationDetails(_:)), target: self, NavigationShortcuts.details, .infoCircle),
+                copyHolder, borrowed(.togglePin),
+            ].compactMap(\.self),
+            [borrowed(.toggleRead), borrowed(.toggleLowPriority), tags].compactMap(\.self),
+            [
                 own(L10n.menuFindInConversation(), FabricMenuAction.findInConversation.selector, target: router, SearchCallFileShortcuts.findInConversation, .magnifyingglass),
                 borrowed(.jumpToDate),
             ].compactMap(\.self),
@@ -661,9 +671,7 @@ extension MainWindowController: MenuBarFacts {
             }
             group.forEach(menu.addItem)
         }
-        if #available(macOS 27.0, *) {
-            menu.items.forEach { $0.preferredImageVisibility = .visible }
-        }
+        menu.items.forEach { $0.image = nil }
         return menu
     }
 
@@ -1464,26 +1472,35 @@ extension MainWindowController: MenuBarFacts {
         setLowPriority(room, to: !facts.tags.contains(.lowPriority), in: session)
     }
 
-    /// The shown conversation's notification level menu, which the header's bell opens (DESIGN.md 3.7.2, 3.13.4): the
-    /// default level, Notify for all new posts where the default is mentions-only or Mentions and keywords where it is
-    /// every message, and Hide Alerts, the current level
-    /// checked; nil until the room's notification state is read, or where the account may not set a room's level.
+    /// The shown conversation's notification level menu, which the header's bell opens (DESIGN.md 3.7.2, 3.13.4), drawn as
+    /// Slack's notifications panel: a "Notify you about…" heading over the levels (the default level, Notify for all new
+    /// posts where the default is mentions-only or Mentions and keywords where it is every message, and Hide Alerts), each
+    /// with Slack's bell for it, the current level chosen; then Activity's two choices under More options. Nil until the
+    /// room's notification state is read, or where the account may not set a room's level.
     package func notificationLevelMenu() -> NSMenu? {
         guard let state = shownNotificationState else {
             return nil
         }
         let (level, levels) = DetailsPlan.notifications(state)
         let saving = pendingNotificationLevel.flatMap { $0.room == session?.shownRoom ? $0.level : nil }
-        let menu = DetailsNotificationMenuBuilder.menu(levels, current: saving ?? level, title: nil)
-        for item in menu.items {
+        let built = DetailsNotificationMenuBuilder.menu(levels, current: saving ?? level, title: nil)
+        let menu = NSMenu()
+        menu.addItem(MenuCard.headingItem(L10n.headerNotifyHeading()))
+        for item in built.items {
+            built.removeItem(item)
             item.target = self
             item.action = #selector(notificationLevelChosen(_:))
-            if let saving, levels.levels.indices.contains(item.tag), levels.levels[item.tag] == saving {
-                item.subtitle = L10n.detailsLevelSaving()
+            item.identifier = MenuCard.level
+            if levels.levels.indices.contains(item.tag) {
+                item.image = Self.levelGlyph(levels.levels[item.tag]).image(side: 20)
+                if let saving, levels.levels[item.tag] == saving {
+                    item.subtitle = L10n.detailsLevelSaving()
+                }
             }
+            menu.addItem(item)
         }
         if let activity = shownFacts?.activity {
-            menu.addItem(.separator())
+            let more = NSMenu()
             let allPosts = NSMenuItem(title: L10n.activityInboxShowRoomPosts(), action: #selector(activityRoomChoice(_:)), keyEquivalent: "")
             let threads = NSMenuItem(title: L10n.activityInboxFollowEveryThread(), action: #selector(activityRoomChoice(_:)), keyEquivalent: "")
             allPosts.target = self
@@ -1492,10 +1509,24 @@ extension MainWindowController: MenuBarFacts {
             threads.target = self
             threads.tag = 1
             threads.state = activity.everyThread ? .on : .off
-            menu.addItem(allPosts)
-            menu.addItem(threads)
+            more.addItem(allPosts)
+            more.addItem(threads)
+            let options = NSMenuItem(title: L10n.headerNotifyMoreOptions(), action: nil, keyEquivalent: "")
+            options.submenu = more
+            options.indentationLevel = 1
+            menu.addItem(.separator())
+            menu.addItem(options)
         }
         return menu
+    }
+
+    /// Slack's bell for a level: ringing for every post, plain for mentions, struck through while alerts are hidden.
+    private static func levelGlyph(_ level: DetailsNotificationLevel) -> SlackComposerGlyph {
+        switch level {
+        case .defaultLevel(.everyMessage), .everyMessage: .levelAllPosts
+        case .defaultLevel(.mentionsAndKeywords), .mentionsAndKeywords: .levelMentions
+        case .hidden: .levelOff
+        }
     }
 
     /// Activity can opt in independently of the room's desktop delivery default.

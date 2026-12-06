@@ -85,6 +85,14 @@ nonisolated package enum FormsCopy {
     package static let add = "Add"
     /// Save Changes.
     package static let saveChanges = "Save Changes"
+    /// Save, Slack's word on its topic dialog.
+    package static let save = "Save"
+    /// The topic dialog's title.
+    package static let editTopic = "Edit topic"
+    /// The help under the topic dialog's field, Slack's words, with the conversation's name set apart to draw bold.
+    package static func topicHelp(name: String) -> (before: String, name: String, after: String) {
+        ("Let people know what ", "#" + name, " is focused on right now (ex. a project milestone). Topics are always visible in the header.")
+    }
 
     /// A permission menu choice that opens an integer field.
     package static let customLevelOption = "Custom…"
@@ -143,6 +151,8 @@ nonisolated package enum FormsCopy {
     package static let topicPlaceholder = "What it's about (optional)"
     /// The join-rule list's label.
     package static let whoCanJoin = "Who can join"
+    /// The join rule question in the room creation dialog, Slack's word.
+    package static let visibility = "Visibility"
     /// The encryption row's title.
     package static let encryptionTitle = "End-to-end encryption"
     /// The encryption row's line.

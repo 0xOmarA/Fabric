@@ -10,5 +10,9 @@ extension NSMenuItem {
     /// ```
     package func drawsAsDestructive() {
         attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: FabricColor.color(.destructive), .font: NSFont.menuFont(ofSize: 0)])
+        // AppKit names an item by its action's selector unless it is given a name.
+        if identifier == nil || identifier?.rawValue == action.map(NSStringFromSelector) {
+            identifier = MenuCard.destructive
+        }
     }
 }

@@ -179,10 +179,11 @@ package final class CreateRoomSheetController: FormSheetController {
         nil
     }
 
-    /// Join rules supported by this creation version and the account's joined spaces.
+    /// Join rules supported by this creation version and the account's joined spaces, Public first as Slack lists it.
     package static func rules(context: NewRoomContext, offer: RoomCreationOffer) -> [FormJoinRule] {
         let hasSpaces = !context.joinedSpaces.isEmpty
-        return FormJoinRule.allCases.filter { rule in
+        let order = [FormJoinRule.public] + FormJoinRule.allCases.filter { $0 != .public }
+        return order.filter { rule in
             switch rule {
             case .invite, .public: true
             case .restricted: hasSpaces && offer.spaceMembers == .offered
@@ -404,8 +405,8 @@ package final class CreateRoomSheetController: FormSheetController {
             }
             return row
         }
-        let label = FormKit.label(FormsCopy.whoCanJoin, font: FormKit.fieldLabelFont, ink: .bodyText)
-        let list = FormChoiceList(question: FormsCopy.whoCanJoin, rows: choices, spacing: Self.ruleGap)
+        let label = FormKit.label(FormsCopy.visibility, font: FormKit.fieldLabelFont, ink: .bodyText)
+        let list = FormChoiceList(question: FormsCopy.visibility, rows: choices, spacing: Self.ruleGap)
         return AppKitChoiceRows.joinRuleGroup(question: label, list: list, gap: Self.questionGap)
     }
 

@@ -1,4 +1,5 @@
 import FabricUI
+import Foundation
 import Testing
 
 /// The emoji the reaction picker offers (DESIGN.md C50), read from the system's Unicode tables in Slack's categories.
@@ -48,15 +49,46 @@ struct EmojiCatalogTests {
         #expect(found == expected, "\(query.unicodeScalars.map { String($0.value, radix: 16) })")
     }
 
-    /// A digit alone searches the names, as Unicode counts it as an emoji but a person typing it means a word.
+    /// A digit alone searches the names and short names, as Unicode counts it as an emoji but a person typing it means a word.
     @Test func aDigitAloneSearchesTheNames() {
         // Arrange
         let catalog = EmojiCatalog.shared
 
         // Act
-        let names = catalog.search("1").map(\.name)
+        let found = catalog.search("1")
 
         // Assert
-        #expect(names.allSatisfy { $0.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix("1") } }, "\(names)")
+        #expect(!found.isEmpty)
+        #expect(found.allSatisfy { emoji in
+            let shortNames = EmojiTable.entries.first { $0.emoji.replacingOccurrences(of: "\u{FE0F}", with: "") == emoji.key.replacingOccurrences(of: "\u{FE0F}", with: "") }?.shortNames ?? []
+            let words = (shortNames.joined(separator: " ") + " " + emoji.name).split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            return words.contains { $0.hasPrefix("1") }
+        }, "\(found.map(\.name))")
+    }
+
+    /// "wave" finds the waving hand first, by its Slack short name, before the names that hold the word (water wave).
+    @Test func waveFindsTheWavingHandFirst() {
+        // Arrange
+        let catalog = EmojiCatalog.shared
+
+        // Act
+        let found = catalog.search("wave").map(\.key)
+
+        // Assert
+        #expect(found.first == "👋", "\(found)")
+        #expect(found.contains("🌊"))
+    }
+
+    /// A Slack short name typed whole finds its emoji: "thumbsup" and ":+1:" find the thumbs up first.
+    @Test(arguments: ["thumbsup", ":thumbsup:", "+1", ":+1:"])
+    func aShortNameFindsItsEmoji(query: String) {
+        // Arrange
+        let catalog = EmojiCatalog.shared
+
+        // Act
+        let found = catalog.search(query).map(\.key)
+
+        // Assert
+        #expect(found.first == "👍", "\(query): \(found)")
     }
 }

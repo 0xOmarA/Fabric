@@ -37,6 +37,27 @@ package enum AppKitMenuCardSurface {
     /// starts, as Slack's 15 px submenu indicator.
     package static let submenuArrowSlot: CGFloat = 15
 
+    /// A level row's height, and its height when its subtitle takes two lines, as Slack's notification levels.
+    package static let levelRowHeight: CGFloat = 46.25
+    package static let levelTallRowHeight: CGFloat = 62.5
+    /// Where a level row's title starts, past its 20 pt glyph.
+    package static let levelTitleInset: CGFloat = 60
+    /// How far one step of an item's indentation moves its title.
+    package static let indentStep: CGFloat = 8
+
+    /// Where a row's title starts: past the symbol column for a row with a symbol, else at the plain inset, as Slack
+    /// starts a glyph-less row at 24 pt even in a menu with glyphs; each step of indentation further in.
+    package static func titleLeading(hasImage: Bool, indent: Int) -> CGFloat {
+        (hasImage ? titleInset : plainTitleInset) + CGFloat(indent) * indentStep
+    }
+
+    /// Whether a level row's subtitle takes two lines in the card `width` wide.
+    package static func levelSubtitleWraps(_ subtitle: String?, width: CGFloat, hintFont: NSFont) -> Bool {
+        guard let subtitle, !subtitle.isEmpty else { return false }
+        let column = max(width - levelTitleInset - trailingInset, 1)
+        return ceil((subtitle as NSString).size(withAttributes: [.font: hintFont]).width) > column
+    }
+
     /// The side of the photo in Slack's account header.
     package static let personAvatar: CGFloat = 36
     /// The account header's space above the photo.
@@ -181,14 +202,20 @@ package enum AppKitMenuCardSurface {
         package let isPerson: Bool
         /// Whether the row is Slack's status field: a bordered box with the field glyph before the title.
         package let isField: Bool
+        /// Whether the row is one of Slack's notification levels: check, 20 pt glyph, title and wrapped subtitle.
+        package let isLevel: Bool
+        /// The steps of indentation before its title.
+        package let indent: Int
 
         /// Creates the visible part of a native menu item.
         package init(
             title: String, subtitle: String?, trailing: String?, image: NSImage?,
             isEnabled: Bool, isHighlighted: Bool, isDestructive: Bool, hasSubmenu: Bool, isInformation: Bool = false,
             isHeading: Bool = false, isChosen: Bool = false, tile: AppKitMenuCardTiles.Tile? = nil, isPerson: Bool = false,
-            isField: Bool = false
+            isField: Bool = false, isLevel: Bool = false, indent: Int = 0
         ) {
+            self.isLevel = isLevel
+            self.indent = indent
             self.isPerson = isPerson
             self.isField = isField
             self.tile = tile
@@ -351,7 +378,7 @@ package enum AppKitMenuCardSurface {
     /// Draws a section heading: its words in the hint font and `heading` ink where the titles start, a point below the
     /// middle of its row.
     private static func drawHeading(_ item: Item, in rect: NSRect, symbols: Bool, look: Look) {
-        let leading = symbols ? titleInset : plainTitleInset
+        let leading = titleLeading(hasImage: false, indent: item.indent)
         let lineHeight = ceil(look.hintFont.ascender - look.hintFont.descender)
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
@@ -435,6 +462,10 @@ package enum AppKitMenuCardSurface {
             drawHeading(item, in: rect, symbols: symbols, look: look)
             return
         }
+        if item.isLevel {
+            drawLevel(item, in: rect, look: look)
+            return
+        }
         let lit = item.isHighlighted && item.isEnabled
         if lit {
             look.highlight.setFill()
@@ -456,7 +487,7 @@ package enum AppKitMenuCardSurface {
             let frame = NSRect(x: checkSlot.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
             Self.draw(check, in: frame, tint: ink)
         }
-        let leading = symbols ? titleInset : plainTitleInset
+        let leading = titleLeading(hasImage: item.image != nil, indent: item.indent)
         var titleRight = rect.maxX - trailingInset
         if item.hasSubmenu, let arrow = look.submenuArrow {
             let slot = NSRect(x: titleRight - submenuArrowSlot, y: rect.minY + (rowHeight - submenuArrowSlot) / 2, width: submenuArrowSlot, height: submenuArrowSlot)
@@ -483,6 +514,42 @@ package enum AppKitMenuCardSurface {
         if let subtitle = item.subtitle, !subtitle.isEmpty {
             let under = NSAttributedString(string: subtitle, attributes: [.font: look.hintFont, .foregroundColor: quiet, .paragraphStyle: paragraph])
             under.draw(with: NSRect(x: leading, y: rect.minY + 24, width: max(rect.maxX - trailingInset - leading, 0), height: 18), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        }
+    }
+
+    /// Draws a notification level: the check before a chosen one, its 20 pt glyph, its title and its subtitle wrapped
+    /// under it, all in `chosen` ink when chosen; else the title in body ink and the subtitle in `heading` ink.
+    private static func drawLevel(_ item: Item, in rect: NSRect, look: Look) {
+        let lit = item.isHighlighted && item.isEnabled
+        if lit {
+            look.highlight.setFill()
+            rect.fill()
+        }
+        let ink = lit ? look.selected : !item.isEnabled ? look.subtle : item.isChosen ? look.chosen : look.body
+        let quiet = lit ? look.selected : item.isChosen ? look.chosen : look.heading
+        if item.isChosen, let check = look.check {
+            let size = check.size
+            Self.draw(check, in: NSRect(x: checkSlot.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height), tint: ink)
+        }
+        if let image = item.image {
+            let side = symbolSide
+            Self.draw(image, in: NSRect(x: symbolInset, y: rect.midY - side / 2, width: side, height: side), tint: image.isTemplate ? ink : nil)
+        }
+        let width = max(rect.maxX - trailingInset - levelTitleInset, 1)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let titleLine = ceil(look.font.ascender - look.font.descender)
+        NSAttributedString(string: item.title, attributes: [.font: look.font, .foregroundColor: ink, .paragraphStyle: paragraph])
+            .draw(with: NSRect(x: levelTitleInset, y: rect.minY - 1 + (rowHeight - titleLine) / 2, width: width, height: titleLine + 1),
+                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        if let subtitle = item.subtitle, !subtitle.isEmpty {
+            let wrap = NSMutableParagraphStyle()
+            wrap.lineBreakMode = .byWordWrapping
+            wrap.minimumLineHeight = 16.25
+            wrap.maximumLineHeight = 16.25
+            NSAttributedString(string: subtitle, attributes: [.font: look.hintFont, .foregroundColor: quiet, .paragraphStyle: wrap])
+                .draw(with: NSRect(x: levelTitleInset, y: rect.minY + 25, width: width, height: rect.maxY - rect.minY - 25),
+                      options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         }
     }
 

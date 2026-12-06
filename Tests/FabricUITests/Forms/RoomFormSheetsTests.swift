@@ -21,9 +21,9 @@ struct RoomFormSheetsTests {
     /// A room of the scenarios.
     nonisolated private static let room = try! RoomId("!lobby:example.org")
 
-    /// The join rules follow the server's offer and the scope (3.17.2): with no space in scope only Only Invited People
-    /// and Anyone; with a space whose members the server can admit, People in Design Team between them and chosen at
-    /// once; without restricted joins, no space rule and Only Invited People chosen.
+    /// The join rules follow the server's offer and the scope (3.17.2), Anyone first as Slack's Public: with no space in
+    /// scope only Anyone and Only Invited People; with a space whose members the server can admit, People in Design Team
+    /// after them and chosen at once; without restricted joins, no space rule and Only Invited People chosen.
     @Test func newGroupJoinRulesFollowTheOfferAndTheScope() {
         // Arrange
         let offered = RoomCreationOffer(spaceMembers: .offered, coCreators: .notOffered)
@@ -35,10 +35,10 @@ struct RoomFormSheetsTests {
         let withoutRestricted = CreateRoomSheetController.rules(context: inSpace, offer: .plainRoomsOnly)
 
         // Assert
-        #expect(alone == [.invite, .public])
-        #expect(scoped == [.invite, .restricted, .public])
+        #expect(alone == [.public, .invite])
+        #expect(scoped == [.public, .invite, .restricted])
         #expect(CreateRoomSheetController.preselectedRule(context: inSpace, offer: offered) == .restricted)
-        #expect(withoutRestricted == [.invite, .public])
+        #expect(withoutRestricted == [.public, .invite])
         #expect(CreateRoomSheetController.preselectedRule(context: inSpace, offer: .plainRoomsOnly) == .invite)
     }
 
@@ -83,11 +83,11 @@ struct RoomFormSheetsTests {
         let fields = CreateRoomSheetController.fields(of: sheet.draft, context: sheet.context)
 
         // Assert
-        #expect(CreateRoomSheetController.rules(context: context, offer: modern) == [.invite, .restricted, .knock, .knockRestricted, .public])
+        #expect(CreateRoomSheetController.rules(context: context, offer: modern) == [.public, .invite, .restricted, .knock, .knockRestricted])
         let limitedRules = [old, custom, unspecified].map { CreateRoomSheetController.rules(context: context, offer: $0) }
-        #expect(limitedRules == Array(repeating: [.invite, .public], count: 3))
-        #expect(CreateRoomSheetController.rules(context: context, offer: olderAPI) == [.invite, .restricted, .knock, .public])
-        #expect(CreateRoomSheetController.rules(context: NewRoomContext(), offer: modern) == [.invite, .knock, .public])
+        #expect(limitedRules == Array(repeating: [.public, .invite], count: 3))
+        #expect(CreateRoomSheetController.rules(context: context, offer: olderAPI) == [.public, .invite, .restricted, .knock])
+        #expect(CreateRoomSheetController.rules(context: NewRoomContext(), offer: modern) == [.public, .invite, .knock])
         #expect(rows.count == 5 && refused.contains(FormsCopy.requestsLine))
         #expect(refused.contains("Choose at least one space whose members can join."))
         let offeredSpaceIDs = menu?.items.compactMap { $0.representedObject as? String }
@@ -159,7 +159,7 @@ struct RoomFormSheetsTests {
 
         // Assert
         #expect(steps[0].contains("Step 1 of 3") && steps[0].contains("Next") && !steps[0].contains("Back"))
-        #expect(steps[1].contains("Step 2 of 3") && steps[1].contains("Back") && steps[1].contains("Who can join") && steps[1].contains("End-to-end encryption"))
+        #expect(steps[1].contains("Step 2 of 3") && steps[1].contains("Back") && steps[1].contains("Visibility") && steps[1].contains("End-to-end encryption"))
         #expect(steps[2].contains("Step 3 of 3") && steps[2].contains("Create") && steps[2].contains("People"))
         #expect(kept == "Plans")
         #expect(sheet.draft.name == "Plans")

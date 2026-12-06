@@ -43,14 +43,24 @@ package enum DatePillJump {
 
 /// Turns the current transcript's capabilities into native date commands.
 extension TimelineViewController {
-    /// The menu from either of the transcript's date pills (DESIGN C45 and D51).
+    /// Shows a date pill's menu as Slack's menu card under the pill, and says when it closed.
+    static let cardMenuPresenter: (NSMenu, CGPoint, NSView, @escaping () -> Void) -> Void = { menu, point, view, closed in
+        if MenuCard.show(menu, from: view, placement: .at(view.convert(point, to: nil)), onClose: { _ in closed() }) == nil {
+            closed()
+        }
+    }
+
+    /// The menu from either of the transcript's date pills (DESIGN C45 and D51), in Slack's words and order: a "Jump to…"
+    /// heading over Today, Yesterday, Last week, Last month and The very beginning; then Jump to a specific date; then
+    /// Fabric's Jump to latest.
     package func datePillActions() -> [[DatePillAction]] {
         guard let model else { return [] }
-        let latest = DatePillAction(L10n.menuJumpToLatest()) { [weak self, weak model] in
+        let heading = DatePillAction(L10n.timelineDateJumpHeading(), identifier: MenuCard.heading, run: nil)
+        let latest = DatePillAction(L10n.timelineDateLatest()) { [weak self, weak model] in
             guard let self, let model, self.model === model else { return }
             self.jumpToLatestRows(nil)
         }
-        guard Self.offersDatePresets(in: model) else { return [[latest]] }
+        guard Self.offersDatePresets(in: model) else { return [[heading, latest]] }
         let calendar = model.formatter.calendar
         let currentDay: Date
         if case .known(let stamp) = environment.today.today(),
@@ -62,6 +72,7 @@ extension TimelineViewController {
         }
         let today = calendar.startOfDay(for: currentDay)
         let dates: [(String, Date?)] = [
+            (L10n.timelineToday(), today),
             (L10n.timelineYesterday(), calendar.date(byAdding: .day, value: -1, to: today)),
             (L10n.timelineDateLastWeek(), calendar.date(byAdding: .weekOfYear, value: -1, to: today)),
             (L10n.timelineDateLastMonth(), calendar.date(byAdding: .month, value: -1, to: today)),
@@ -72,7 +83,7 @@ extension TimelineViewController {
         }
         let beginning = dateAction(L10n.timelineDateBeginning(), in: model, jump: .beginning)
         let choose = dateAction(L10n.timelineDateSpecificDay(), in: model, jump: .calendar)
-        return [[latest], relative + [beginning], [choose]]
+        return [[heading] + relative + [beginning], [choose], [latest]]
     }
 
     /// The date endpoint is available for a joined conversation, a supported server and a full account.

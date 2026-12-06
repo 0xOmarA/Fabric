@@ -8,6 +8,10 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case chevronLeft = "chevron.left"
     /// 2.8: Chevrons.
     case chevronRight = "chevron.right"
+    /// A calendar's previous year.
+    case chevronLeft2 = "chevron.left.2"
+    /// A calendar's next year.
+    case chevronRight2 = "chevron.right.2"
     /// 2.8: Search.
     case magnifyingglass = "magnifyingglass"
     /// 2.8: Clear search.

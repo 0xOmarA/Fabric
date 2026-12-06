@@ -1708,9 +1708,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of the sheet Jump to Date… opens, over a calendar.
     case jumpToDateTitle
 
-    /// What choosing a day in Jump to Date… does.
-    case jumpToDateDetail
-
     /// The button of the Jump to Date… sheet that shows the conversation at the chosen day.
     case jumpToDateConfirm
 
@@ -2034,6 +2031,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// A month calendar's button that shows the month after (Jump to Date, Custom Range).
     case dateCalendarNextMonth
+
+    /// A month calendar's button that shows the same month a year before (Jump to Date, Custom Range).
+    case dateCalendarPreviousYear
+
+    /// A month calendar's button that shows the same month a year after (Jump to Date, Custom Range).
+    case dateCalendarNextYear
 
     /// What VoiceOver says of a month calendar's chosen day.
     case dateCalendarChosen
@@ -3607,6 +3610,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// D51 date divider menu. Choose the date with the calendar.
     case timelineDateSpecificDay
 
+    /// The heading over the date pill menu's jumps, Slack's words.
+    case timelineDateJumpHeading
+
+    /// The date pill menu's item that scrolls the conversation to its newest message.
+    case timelineDateLatest
+
     /// Failure line under a message the server refused or never answered (DESIGN 3.12).
     case timelineNotDelivered
 
@@ -4700,6 +4709,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The emoji picker's section of the emoji a search found (DESIGN.md C50).
     case reactionPickerResults
+
+    /// The reaction picker's heading over its grid when a search finds no emoji, Slack's words.
+    case reactionPickerNoResults
 
     /// The emoji picker's first section: the account's recent reactions, Slack's words (DESIGN.md C50).
     case reactionPickerFrequentlyUsed
@@ -8706,6 +8718,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Activity inbox FollowEveryThread.
     case activityInboxFollowEveryThread
 
+    /// The heading over the levels in the notifications panel the conversation header's bell opens, Slack's words.
+    case headerNotifyHeading
+
+    /// The notifications panel's last row, which opens the conversation's Activity choices, Slack's words.
+    case headerNotifyMoreOptions
+
+    /// The conversation header menu's submenu holding Copy Link to Conversation, Slack's words.
+    case headerCopyMenu
+
     /// Activity inbox FollowThread.
     case activityInboxFollowThread
 
@@ -11451,11 +11472,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .jumpToDateTitle:
             return L10nTemplate(segments: [
-                .literal("Jump to date"),
-            ])
-        case .jumpToDateDetail:
-            return L10nTemplate(segments: [
-                .literal("The conversation opens at the first message sent on or after the day you choose."),
+                .literal("Jump to a specific date"),
             ])
         case .jumpToDateConfirm:
             return L10nTemplate(segments: [
@@ -11948,6 +11965,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .dateCalendarNextMonth:
             return L10nTemplate(segments: [
                 .literal("Next Month"),
+            ])
+        case .dateCalendarPreviousYear:
+            return L10nTemplate(segments: [
+                .literal("Previous Year"),
+            ])
+        case .dateCalendarNextYear:
+            return L10nTemplate(segments: [
+                .literal("Next Year"),
             ])
         case .dateCalendarChosen:
             return L10nTemplate(segments: [
@@ -14183,19 +14208,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .timelineDateLastWeek:
             return L10nTemplate(segments: [
-                .literal("Last Week"),
+                .literal("Last week"),
             ])
         case .timelineDateLastMonth:
             return L10nTemplate(segments: [
-                .literal("Last Month"),
+                .literal("Last month"),
             ])
         case .timelineDateBeginning:
             return L10nTemplate(segments: [
-                .literal("The Very Beginning"),
+                .literal("The very beginning"),
             ])
         case .timelineDateSpecificDay:
             return L10nTemplate(segments: [
-                .literal("Jump to a Specific Date…"),
+                .literal("Jump to a specific date"),
+            ])
+        case .timelineDateJumpHeading:
+            return L10nTemplate(segments: [
+                .literal("Jump to…"),
+            ])
+        case .timelineDateLatest:
+            return L10nTemplate(segments: [
+                .literal("Jump to latest"),
             ])
         case .timelineNotDelivered:
             return L10nTemplate(segments: [
@@ -15880,11 +15913,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .messageMenuPin:
             return L10nTemplate(segments: [
-                .literal("Pin to conversation"),
+                .literal("Pin to room"),
             ])
         case .messageMenuUnpin:
             return L10nTemplate(segments: [
-                .literal("Unpin from conversation"),
+                .literal("Unpin from room"),
             ])
         case .pinsMenuViewInConversation:
             return L10nTemplate(segments: [
@@ -15909,6 +15942,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .reactionPickerResults:
             return L10nTemplate(segments: [
                 .literal("Search results"),
+            ])
+        case .reactionPickerNoResults:
+            return L10nTemplate(segments: [
+                .literal("No Results"),
             ])
         case .reactionPickerFrequentlyUsed:
             return L10nTemplate(segments: [
@@ -15948,7 +15985,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .deleteModalTitle:
             return L10nTemplate(segments: [
-                .literal("Delete message?"),
+                .literal("Delete message"),
             ])
         case .deleteModalSentence:
             return L10nTemplate(segments: [
@@ -21615,6 +21652,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .activityInboxFollowEveryThread:
             return L10nTemplate(segments: [
                 .literal("Follow every thread"),
+            ])
+        case .headerNotifyHeading:
+            return L10nTemplate(segments: [
+                .literal("Notify you about…"),
+            ])
+        case .headerNotifyMoreOptions:
+            return L10nTemplate(segments: [
+                .literal("More options"),
+            ])
+        case .headerCopyMenu:
+            return L10nTemplate(segments: [
+                .literal("Copy"),
             ])
         case .activityInboxFollowThread:
             return L10nTemplate(segments: [
@@ -27340,14 +27389,6 @@ package enum L10n {
         resolver.render(.jumpToDateTitle, arguments: [])
     }
 
-    /// What choosing a day in Jump to Date… does.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func jumpToDateDetail(resolver: L10nResolver = .main) -> String {
-        resolver.render(.jumpToDateDetail, arguments: [])
-    }
-
     /// The button of the Jump to Date… sheet that shows the conversation at the chosen day.
     ///
     /// - Parameters:
@@ -28242,6 +28283,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func dateCalendarNextMonth(resolver: L10nResolver = .main) -> String {
         resolver.render(.dateCalendarNextMonth, arguments: [])
+    }
+
+    /// A month calendar's button that shows the same month a year before (Jump to Date, Custom Range).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dateCalendarPreviousYear(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dateCalendarPreviousYear, arguments: [])
+    }
+
+    /// A month calendar's button that shows the same month a year after (Jump to Date, Custom Range).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func dateCalendarNextYear(resolver: L10nResolver = .main) -> String {
+        resolver.render(.dateCalendarNextYear, arguments: [])
     }
 
     /// What VoiceOver says of a month calendar's chosen day.
@@ -32541,6 +32598,22 @@ package enum L10n {
         resolver.render(.timelineDateSpecificDay, arguments: [])
     }
 
+    /// The heading over the date pill menu's jumps, Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateJumpHeading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateJumpHeading, arguments: [])
+    }
+
+    /// The date pill menu's item that scrolls the conversation to its newest message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDateLatest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDateLatest, arguments: [])
+    }
+
     /// Failure line under a message the server refused or never answered (DESIGN 3.12).
     ///
     /// - Parameters:
@@ -35656,6 +35729,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func reactionPickerResults(resolver: L10nResolver = .main) -> String {
         resolver.render(.reactionPickerResults, arguments: [])
+    }
+
+    /// The reaction picker's heading over its grid when a search finds no emoji, Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionPickerNoResults(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionPickerNoResults, arguments: [])
     }
 
     /// The emoji picker's first section: the account's recent reactions, Slack's words (DESIGN.md C50).
@@ -46598,6 +46679,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func activityInboxFollowEveryThread(resolver: L10nResolver = .main) -> String {
         resolver.render(.activityInboxFollowEveryThread, arguments: [])
+    }
+
+    /// The heading over the levels in the notifications panel the conversation header's bell opens, Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerNotifyHeading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerNotifyHeading, arguments: [])
+    }
+
+    /// The notifications panel's last row, which opens the conversation's Activity choices, Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerNotifyMoreOptions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerNotifyMoreOptions, arguments: [])
+    }
+
+    /// The conversation header menu's submenu holding Copy Link to Conversation, Slack's words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerCopyMenu(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerCopyMenu, arguments: [])
     }
 
     /// Activity inbox FollowThread.

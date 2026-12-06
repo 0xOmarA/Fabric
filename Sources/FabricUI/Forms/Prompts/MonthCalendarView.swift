@@ -3,10 +3,10 @@ internal import FabricComponents
 internal import FabricStrings
 
 /// A month calendar as wide as the sheet gives it (N28L-33: the system's clock-and-calendar picker is a fixed 139 × 148
-/// pt, left in a 480 pt sheet with 11 pt days; Slack's date choice fills its dialog with a larger month): the month and
-/// year at the leading edge with previous and next month at the trailing edge, the week's day names, then six weeks of
-/// days, each a button VoiceOver reads by its whole date. The chosen day is filled in the selection blue, today is bold,
-/// a day outside `minDate`...`maxDate` is dimmed and refuses, and the days of the neighbouring months are not drawn.
+/// pt, left in a 480 pt sheet with 11 pt days): Slack's month, its title centred between previous year and month and
+/// next month and year, the week's two-letter day names, then six weeks of days in a ruled grid, each a button VoiceOver
+/// reads by its whole date. The chosen day's cell is tinted and outlined in the focus blue with a ring round its number,
+/// today is bold, a day outside `minDate`...`maxDate` is dimmed and refuses, and the neighbouring months' days are not drawn.
 /// ← → ↑ ↓ move the chosen day by a day or a week, as the system picker does; moving past the month shows the next.
 ///
 /// ```swift
@@ -48,6 +48,10 @@ package final class MonthCalendarView: NSControl {
     private let previous: ContentButton
     /// Next month.
     private let next: ContentButton
+    /// The same month a year before.
+    private let previousYear: ContentButton
+    /// The same month a year after.
+    private let nextYear: ContentButton
     /// The week's day names.
     private let weekdays: [NSTextField]
     /// Six weeks of day buttons, in reading order.
@@ -65,23 +69,31 @@ package final class MonthCalendarView: NSControl {
         start.day = 1
         shownMonth = calendar.date(from: start) ?? today
         title = FormKit.label("", font: FabricFont.font(.prefsSectionTitle), ink: .bodyText)
-        previous = ContentButton(symbol: SymbolUse(.chevronLeft, Metrics.arrowSize, .semibold), label: L10n.dateCalendarPreviousMonth())
-        next = ContentButton(symbol: SymbolUse(.chevronRight, Metrics.arrowSize, .semibold), label: L10n.dateCalendarNextMonth())
-        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        title.alignment = .center
+        previous = ContentButton(symbol: SymbolUse(.chevronLeft, Metrics.arrowSize), label: L10n.dateCalendarPreviousMonth())
+        next = ContentButton(symbol: SymbolUse(.chevronRight, Metrics.arrowSize), label: L10n.dateCalendarNextMonth())
+        previousYear = ContentButton(symbol: SymbolUse(.chevronLeft2, Metrics.arrowSize), label: L10n.dateCalendarPreviousYear())
+        nextYear = ContentButton(symbol: SymbolUse(.chevronRight2, Metrics.arrowSize), label: L10n.dateCalendarNextYear())
+        let symbols = calendar.shortStandaloneWeekdaySymbols.map { String($0.prefix(2)) }
+        let weekdayFont = FabricFont.font(size: FormKit.bodyFont.pointSize, weight: .bold, design: .standard)
         weekdays = (0..<Metrics.columns).map { column in
-            let label = FormKit.label(symbols[(column + calendar.firstWeekday - 1) % symbols.count], font: FormKit.metaFont, ink: .metaText)
+            let label = FormKit.label(symbols[(column + calendar.firstWeekday - 1) % symbols.count], font: weekdayFont, ink: .bodyText)
             label.alignment = .center
             label.hideFromVoiceOver()
             return label
         }
-        super.init(frame: CGRect(origin: .zero, size: CGSize(width: width, height: Metrics.height)))
-        for view in [title, previous, next] as [NSView] + weekdays {
+        super.init(frame: CGRect(origin: .zero, size: CGSize(width: width, height: Metrics.height(width: width))))
+        for view in [title, previousYear, previous, next, nextYear] as [NSView] + weekdays {
             addSubview(view)
         }
         previous.target = self
         previous.action = #selector(previousMonth(_:))
         next.target = self
         next.action = #selector(nextMonth(_:))
+        previousYear.target = self
+        previousYear.action = #selector(previousYearPressed(_:))
+        nextYear.target = self
+        nextYear.action = #selector(nextYearPressed(_:))
         days = (0..<Metrics.cells).map { index in
             let day = MonthDayButton()
             day.tag = index
@@ -98,40 +110,90 @@ package final class MonthCalendarView: NSControl {
     /// Built in code only.
     package required init?(coder: NSCoder) { nil }
 
+    /// The width that gives Slack's day cells.
+    package static var naturalWidth: CGFloat { Metrics.width(cell: Metrics.cellWidth) }
+
     /// The view draws from its top.
     override package var isFlipped: Bool { true }
 
     /// Its width and six weeks' height.
     override package var intrinsicContentSize: NSSize {
-        NSSize(width: width, height: Metrics.height)
+        NSSize(width: width, height: Metrics.height(width: width))
     }
 
     /// Keeps the month controls and the visible days reachable inside the labelled group.
     override package func accessibilityChildren() -> [Any]? {
-        [title, previous, next] as [NSView] + days.filter { !$0.isHidden }
+        [title, previousYear, previous, next, nextYear] as [NSView] + days.filter { !$0.isHidden }
     }
 
     /// The month's title row, the day names, then the weeks.
     override package func layout() {
         super.layout()
+        let grid = gridFrame
         let arrow = Metrics.arrowTarget
-        next.frame = CGRect(x: bounds.width - arrow, y: 0, width: arrow, height: arrow)
-        previous.frame = CGRect(x: bounds.width - 2 * arrow, y: 0, width: arrow, height: arrow)
-        // The title stands at the top, so a label over the calendar is as far from it as a field's label from its field.
-        title.frame = CGRect(x: 0, y: 0, width: previous.frame.minX, height: title.intrinsicContentSize.height)
-        let cell = bounds.width / CGFloat(Metrics.columns)
+        previousYear.frame = CGRect(x: grid.minX, y: 0, width: arrow, height: arrow)
+        previous.frame = CGRect(x: grid.minX + Metrics.arrowStep, y: 0, width: arrow, height: arrow)
+        next.frame = CGRect(x: grid.maxX - Metrics.arrowStep - arrow, y: 0, width: arrow, height: arrow)
+        nextYear.frame = CGRect(x: grid.maxX - arrow, y: 0, width: arrow, height: arrow)
+        let titleHeight = title.intrinsicContentSize.height
+        title.frame = CGRect(x: previous.frame.maxX, y: (arrow - titleHeight) / 2, width: max(0, next.frame.minX - previous.frame.maxX), height: titleHeight)
         for (column, label) in weekdays.enumerated() {
-            label.frame = CGRect(x: CGFloat(column) * cell, y: arrow, width: cell, height: Metrics.weekdayHeight)
+            let cell = cellFrame(at: column)
+            let height = label.intrinsicContentSize.height
+            label.frame = CGRect(x: cell.minX, y: Metrics.weekdayTop + (Metrics.weekdayHeight - height) / 2, width: cell.width, height: height)
         }
-        let top = arrow + Metrics.weekdayHeight
-        let rowHeight = min(Metrics.dayHeight, max(0, (bounds.height - top) / CGFloat(Metrics.cells / Metrics.columns)))
-        let side = min(cell, rowHeight)
         for (index, day) in days.enumerated() {
-            let column = index % Metrics.columns
-            let row = index / Metrics.columns
-            let x = CGFloat(column) * cell + (cell - side) / 2
-            day.frame = CGRect(x: x, y: top + CGFloat(row) * rowHeight + (rowHeight - side) / 2, width: side, height: side)
+            day.frame = cellFrame(at: index)
         }
+    }
+
+    /// The ruled weeks, with a margin round them for the chosen day's halo.
+    private var gridFrame: CGRect {
+        let inset = Metrics.halo
+        let width = max(0, bounds.width - 2 * inset)
+        return CGRect(x: inset, y: Metrics.gridTop, width: width, height: Metrics.rowHeight(gridWidth: width) * CGFloat(Metrics.cells / Metrics.columns))
+    }
+
+    /// The cell of day `index`, in reading order.
+    private func cellFrame(at index: Int) -> CGRect {
+        let grid = gridFrame
+        let cell = grid.width / CGFloat(Metrics.columns)
+        let row = Metrics.rowHeight(gridWidth: grid.width)
+        return CGRect(x: grid.minX + CGFloat(index % Metrics.columns) * cell, y: grid.minY + CGFloat(index / Metrics.columns) * row, width: cell, height: row)
+    }
+
+    /// The range's tint, the rules round every day of the month, then the chosen day's cell.
+    override package func draw(_ dirtyRect: NSRect) {
+        let shown = days.indices.filter { cellDates[$0] != nil }
+        FabricColor.color(.selectedCardTint).setFill()
+        for index in shown where days[index].face?.inRange == true && days[index].face?.chosen != true {
+            cellFrame(at: index).fill()
+        }
+        let rules = NSBezierPath()
+        rules.lineWidth = 1
+        for index in shown {
+            rules.appendRect(cellFrame(at: index))
+        }
+        FabricColor.color(.profileRule).setStroke()
+        rules.stroke()
+        guard let chosen = shown.first(where: { days[$0].face?.chosen == true }) else {
+            return
+        }
+        let cell = cellFrame(at: chosen)
+        FabricColor.color(.calendarChosenFill).setFill()
+        NSBezierPath(roundedRect: cell.insetBy(dx: -1, dy: -1), xRadius: 4, yRadius: 4).fill()
+        let halo = NSBezierPath(roundedRect: cell.insetBy(dx: -3, dy: -3), xRadius: 6, yRadius: 6)
+        halo.lineWidth = 3
+        FabricColor.color(.listFindHalo).setStroke()
+        halo.stroke()
+        let ring = NSBezierPath(roundedRect: cell.insetBy(dx: -1, dy: -1), xRadius: 4, yRadius: 4)
+        ring.lineWidth = 1.5
+        FabricColor.color(.listFindRing).setStroke()
+        ring.stroke()
+        let radius = max(0, min(cell.width, cell.height) / 2 - 5)
+        let circle = NSBezierPath(ovalIn: CGRect(x: cell.midX - radius, y: cell.midY - radius, width: 2 * radius, height: 2 * radius))
+        circle.lineWidth = 1
+        circle.stroke()
     }
 
     /// The chosen day moves by a day with ← →, by a week with ↑ ↓.
@@ -157,12 +219,6 @@ package final class MonthCalendarView: NSControl {
     /// The keyboard reaches the calendar.
     override package var acceptsFirstResponder: Bool { true }
 
-    /// The month's title's frame in `view`'s coordinates (nil: the window's), where a label over the calendar is measured
-    /// from (tests read it back).
-    package func titleFrame(in view: NSView?) -> CGRect {
-        title.convert(title.bounds, to: view)
-    }
-
     /// Whether `date` lies within the offered days.
     package func offers(_ date: Date) -> Bool {
         let day = calendar.startOfDay(for: date)
@@ -178,6 +234,8 @@ package final class MonthCalendarView: NSControl {
         previous.isEnabled = offers(previousEnd) || minDate == nil
         let nextStart = calendar.date(byAdding: .month, value: 1, to: shownMonth) ?? shownMonth
         next.isEnabled = maxDate.map { calendar.startOfDay(for: nextStart) <= calendar.startOfDay(for: $0) } ?? true
+        previousYear.isEnabled = previous.isEnabled
+        nextYear.isEnabled = next.isEnabled
         let lead = (calendar.component(.weekday, from: shownMonth) - calendar.firstWeekday + Metrics.columns) % Metrics.columns
         let count = calendar.range(of: .day, in: .month, for: shownMonth)?.count ?? 0
         let today = calendar.startOfDay(for: Date())
@@ -197,6 +255,7 @@ package final class MonthCalendarView: NSControl {
                     offered: offers(date), inRange: highlightedRange?.contains(calendar.startOfDay(for: date)) == true))
         }
         needsLayout = true
+        needsDisplay = true
     }
 
     /// The locale the month and its days are written in: the calendar's, else the person's; a calendar made by its
@@ -246,27 +305,55 @@ package final class MonthCalendarView: NSControl {
         refresh()
     }
 
+    /// Shows the same month a year before, or the first month offered.
+    @objc private func previousYearPressed(_ sender: Any?) {
+        let earlier = calendar.date(byAdding: .year, value: -1, to: shownMonth) ?? shownMonth
+        shownMonth = minDate.map { max(earlier, monthStart(of: $0)) } ?? earlier
+        refresh()
+    }
+
+    /// Shows the same month a year after, or the last month offered.
+    @objc private func nextYearPressed(_ sender: Any?) {
+        let later = calendar.date(byAdding: .year, value: 1, to: shownMonth) ?? shownMonth
+        shownMonth = maxDate.map { min(later, monthStart(of: $0)) } ?? later
+        refresh()
+    }
+
     /// The calendar's measures.
     private enum Metrics {
         /// Days in a week.
         static let columns = 7
         /// Six weeks of days.
         static let cells = 42
-        /// The arrows' glyph size: the day names' type size.
-        static var arrowSize: CGFloat { FormKit.metaFont.pointSize }
+        /// The arrows' glyph size.
+        static let arrowSize: CGFloat = 17
         /// The arrows' square target, also the title row's height.
         static let arrowTarget: CGFloat = 28
+        /// From a year arrow to its month arrow.
+        static let arrowStep: CGFloat = 32
+        /// The day names' row's top.
+        static let weekdayTop: CGFloat = 43
         /// The day names' row.
-        static var weekdayHeight: CGFloat { FabricMetric[.space24] }
-        /// A week's row.
-        static var dayHeight: CGFloat { FabricMetric[.space32] }
-        /// The whole calendar's height.
-        static var height: CGFloat { arrowTarget + weekdayHeight + dayHeight * CGFloat(cells / columns) }
+        static let weekdayHeight: CGFloat = 32
+        /// The weeks' top.
+        static var gridTop: CGFloat { weekdayTop + weekdayHeight }
+        /// Slack's day cell's width.
+        static let cellWidth: CGFloat = 43
+        /// A week's tallest row.
+        static let dayHeight: CGFloat = 41
+        /// The margin left round the grid for the chosen day's halo.
+        static let halo: CGFloat = 5
+        /// The width a grid of square days `cell` wide takes, with its margins.
+        static func width(cell: CGFloat) -> CGFloat { cell * CGFloat(columns) + 2 * halo }
+        /// A week's row in a grid `gridWidth` wide: square days, no taller than `dayHeight`.
+        static func rowHeight(gridWidth: CGFloat) -> CGFloat { min(dayHeight, gridWidth / CGFloat(columns)) }
+        /// The whole calendar's height at `width`.
+        static func height(width: CGFloat) -> CGFloat { gridTop + rowHeight(gridWidth: width - 2 * halo) * CGFloat(cells / columns) + halo }
     }
 }
 
-/// One day of `MonthCalendarView`: its number, filled while chosen, bold today, dimmed and refusing outside the offered
-/// days, hidden outside the month; VoiceOver reads its whole date.
+/// One day of `MonthCalendarView`: its number, in the focus blue while chosen (the calendar draws the cell), bold today,
+/// dimmed and refusing outside the offered days, hidden outside the month; VoiceOver reads its whole date.
 @MainActor
 package final class MonthDayButton: NSButton {
     /// What the day shows.
@@ -306,8 +393,8 @@ package final class MonthDayButton: NSButton {
         guard let face else {
             return
         }
-        let ink: ColourRole = face.chosen ? .onPrimary : face.offered ? .bodyText : .metaText
-        let font = FabricFont.font(size: FormKit.bodyFont.pointSize, weight: face.today || face.chosen ? .bold : .regular, design: .standard)
+        let ink: ColourRole = face.chosen ? .listFindRing : face.offered ? .bodyText : .metaText
+        let font = FabricFont.font(size: FormKit.bodyFont.pointSize, weight: face.today && !face.chosen ? .bold : .regular, design: .standard)
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         attributedTitle = NSAttributedString(
@@ -315,20 +402,6 @@ package final class MonthDayButton: NSButton {
         isEnabled = face.offered
         setVoiceOverLabel(face.spoken)
         setVoiceOverValue(face.chosen ? L10n.dateCalendarChosen() : face.inRange ? "In the selected date range" : nil)
-        needsLayout = true
         needsDisplay = true
-    }
-
-    /// The chosen day's round fill.
-    override package func layout() {
-        super.layout()
-        layer?.cornerRadius = bounds.height / 2
-        layer?.backgroundColor = if face?.chosen == true {
-            FabricColor.color(.prefsNavSelected).cgColor
-        } else if face?.inRange == true {
-            FabricColor.color(.selectedCardTint).cgColor
-        } else {
-            nil
-        }
     }
 }

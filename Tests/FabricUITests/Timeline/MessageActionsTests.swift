@@ -279,9 +279,9 @@ struct MessageActionsTests {
         #expect(unknownButtons == [false, false, true])
     }
 
-    /// The message menu's groups follow Slack's order (C65, `message-actions/015`): Edit message first, Copy link before
-    /// Copy message, Pin, and "Delete message…" alone at the bottom, destructive (red on the card); its words are Slack's
-    /// sentence case and its keys Slack's single keys, as the card shows them; every item has its symbol.
+    /// The message menu's groups follow Slack's order (C65): reactions, replies and forwarding first, then Edit message,
+    /// Copy link before Copy message, Pin, and "Delete message…" alone at the bottom, destructive (red on the card); its
+    /// words are Slack's sentence case and its keys Slack's single keys; every item but Delete has its symbol.
     @Test func messageMenuOrderAndSymbols() throws {
         // Arrange
         let actions: [TimelineRowAction] = [.delete, .unpin, .copyLink, .viewSource, .forward, .copy, .edit, .replyInThread, .reply, .react]
@@ -292,17 +292,17 @@ struct MessageActionsTests {
         let items = menu.items.filter { !$0.isSeparatorItem }
 
         // Assert
-        #expect(groups.map { $0.map(\.action) } == [[.edit], [.react, .replyInThread, .reply, .forward], [.copyLink, .copy], [.unpin], [.viewSource], [.delete]])
+        #expect(groups.map { $0.map(\.action) } == [[.react, .replyInThread, .reply, .forward], [.edit], [.copyLink, .copy], [.unpin], [.viewSource], [.delete]])
         #expect(
             items.map { MenuCardLayout.words(of: $0).title } == [
-                "Edit message", "Add reaction…", "Reply in thread", "Reply", "Forward message…", "Copy link", "Copy message", "Unpin from conversation",
+                "Add reaction…", "Reply in thread", "Reply", "Forward message…", "Edit message", "Copy link", "Copy message", "Unpin from room",
                 "View source", "Delete message…",
             ])
-        #expect(items.map { MenuCardLayout.hint(of: $0) } == ["E", "R", "T", nil, "F", "L", "⌘C", "P", nil, "delete"])
+        #expect(items.map { MenuCardLayout.hint(of: $0) } == ["R", "T", nil, "F", "E", "L", "⌘C", "P", nil, "delete"])
         #expect(groups.last?.last?.destructive == true)
         #expect(items.last?.identifier == MenuCard.destructive && items.dropLast().allSatisfy { $0.identifier != MenuCard.destructive })
         #expect(menu.items.filter(\.isSeparatorItem).count == 5)
-        #expect(items.allSatisfy { $0.image != nil })
+        #expect(items.dropLast().allSatisfy { $0.image != nil } && items.last?.image == nil)
     }
 
     /// One reply reads "1 reply"; more read the count; a count the server knows more of reads "12+ replies".

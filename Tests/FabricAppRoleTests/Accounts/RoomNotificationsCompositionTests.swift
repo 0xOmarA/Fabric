@@ -207,8 +207,9 @@ struct RoomNotificationsCompositionTests {
         // Act
         header.bell.performClick(nil)
         let menu = try #require(shown.first)
-        let titles = menu.items.map(\.title)
-        let subtitles = menu.items.map(\.subtitle)
+        let levels = menu.items.filter { $0.identifier == MenuCard.level }
+        let titles = levels.map(\.title)
+        let subtitles = levels.map(\.subtitle)
         let checked = menu.items.filter { $0.state == .on }.map(\.title)
         let hide = try #require(menu.items.firstIndex { $0.title == "Hide alerts" })
         menu.performActionForItem(at: hide)

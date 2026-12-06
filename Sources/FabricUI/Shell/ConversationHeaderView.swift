@@ -465,10 +465,10 @@ package final class ConversationHeaderView: NSView {
     package var callMenu: () -> NSMenu? = { nil }
     /// The notification level menu the bell opens (3.7.2, 3.13.4): the window gives it, the current level checked.
     package var notificationMenu: () -> NSMenu? = { nil }
-    /// Shows a menu a header button opens, under the button: AppKit's pop-up in the app; a test replaces it to read the
-    /// menu a press routes to without popping it.
+    /// Shows a menu a header button opens, under the button: Slack's menu card in the app; a test replaces it to read the
+    /// menu a press routes to without showing it.
     package var presentMenu: @MainActor (NSMenu, NSView) -> Void = { menu, button in
-        menu.popUp(positioning: nil, at: ConversationHeaderView.menuOrigin(menuWidth: menu.size.width, under: button), in: button)
+        MenuCard.show(menu, from: button, placement: .belowTrailing)
     }
 
     /// Where a header button's menu opens, in the button's coordinates: under it, its trailing edge on the button's
@@ -1406,7 +1406,9 @@ package final class ConversationHeaderView: NSView {
 
     /// Opens the header menu under `more`.
     @objc private func moreClicked(_ sender: NSButton) {
-        headerMenu()?.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.maxY + 4), in: sender)
+        if let menu = headerMenu() {
+            presentMenu(menu, sender)
+        }
     }
 
     /// Opens the notification level menu under the bell.

@@ -50,6 +50,22 @@ package final class MenuCard {
     /// trailing check mark.
     package static let option = NSUserInterfaceItemIdentifier("fabric.menu.option")
 
+    /// Marks one of Slack's notification levels: an option (its state on when chosen) drawn with its 20 pt glyph, its
+    /// subtitle under its title over two lines where it needs them.
+    package static let level = NSUserInterfaceItemIdentifier("fabric.menu.level")
+
+    /// The template `glyph` at the leading edge of a symbol-wide box as tall as it, so a card draws it at its own size
+    /// where Slack's message menu draws its 18 pt glyphs.
+    package static func glyphImage(_ glyph: NSImage) -> NSImage {
+        let size = glyph.size
+        let image = NSImage(size: CGSize(width: max(AppKitMenuCardSurface.symbolSide, size.width), height: size.height), flipped: false) { _ in
+            glyph.draw(in: CGRect(origin: .zero, size: size))
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     /// Marks Slack's account header: the image as the photo, the title as the name, each subtitle line under it.
     package static let person = NSUserInterfaceItemIdentifier("fabric.menu.person")
 
@@ -451,6 +467,9 @@ package enum MenuCardLayout {
                     AppKitMenuCardSurface.personHeight(lines: item.subtitle.map { $0.split(separator: "\n").count } ?? 0)
                 } else if item.identifier == MenuCard.statusField {
                     AppKitMenuCardSurface.fieldRowHeight
+                } else if item.identifier == MenuCard.level {
+                    AppKitMenuCardSurface.levelSubtitleWraps(item.subtitle, width: width ?? AppKitMenuCardSurface.width, hintFont: hintFont)
+                        ? AppKitMenuCardSurface.levelTallRowHeight : AppKitMenuCardSurface.levelRowHeight
                 } else {
                     item.subtitle?.isEmpty == false ? AppKitMenuCardSurface.subtitledRowHeight : AppKitMenuCardSurface.rowHeight
                 }
@@ -483,7 +502,7 @@ package enum MenuCardLayout {
             if let words = badge.stringValue, !words.isEmpty { return words }
             return badge.itemCount > 0 ? badge.itemCount.formatted() : nil
         }
-        let check = item.state == .on && item.identifier != MenuCard.option ? "✓" : nil
+        let check = item.state == .on && item.identifier != MenuCard.option && item.identifier != MenuCard.level ? "✓" : nil
         let parts = [words(of: item).trailing ?? hint(of: item), badge, check].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: "  ")
     }
@@ -512,13 +531,16 @@ package enum MenuCardLayout {
         if isTiles(menu) {
             return max(least, menu.minimumWidth, AppKitMenuCardTiles.width)
         }
-        let leading = titleInset(of: menu)
-        let fixed: Set<NSUserInterfaceItemIdentifier> = [MenuCard.information, MenuCard.person, MenuCard.statusField]
+        let tiles = isTiles(menu)
+        let fixed: Set<NSUserInterfaceItemIdentifier> = [MenuCard.information, MenuCard.person, MenuCard.statusField, MenuCard.level]
         let widest = menu.items.filter { !$0.isSeparatorItem && !$0.isHidden && !($0.identifier.map(fixed.contains) ?? false) }.map { item -> CGFloat in
             let words = words(of: item)
             let hint = Self.trailing(of: item).map { measure($0, font: hintFont) + 12 } ?? 0
             let tail = hint + (item.submenu == nil ? 0 : AppKitMenuCardSurface.submenuArrowSlot)
             let title = measure(words.title, font: item.identifier == MenuCard.heading ? hintFont : font)
+            let leading =
+                tiles ? AppKitMenuCardTiles.titleInset
+                : AppKitMenuCardSurface.titleLeading(hasImage: item.image != nil && item.identifier != MenuCard.heading, indent: item.indentationLevel)
             return leading + title + tail + AppKitMenuCardSurface.trailingInset
         }.max() ?? 0
         return max(least, menu.minimumWidth, ceil(widest))
@@ -670,7 +692,7 @@ package final class MenuCardView: NSView {
             chevronFont: FabricFont.font(size: 17, weight: .regular, design: .standard),
             fill: FabricColor.color(.menuCardFill), edge: FabricColor.color(.hairline), highlight: FabricColor.color(.menuCardHighlight),
             selected: FabricColor.color(.onPrimary), body: FabricColor.color(.menuCardText), subtle: FabricColor.color(.menuCardMeta),
-            destructive: FabricColor.color(.destructive), heading: FabricColor.color(.menuCardHeading), chosen: FabricColor.color(.link),
+            destructive: FabricColor.color(.menuCardDestructive), heading: FabricColor.color(.menuCardHeading), chosen: FabricColor.color(.link),
             check: SlackGlyph.menuCheck.image(scale: SlackGlyph.menuCheckScale, label: ""),
             submenuArrow: SlackGlyph.submenuArrow.image(scale: SlackGlyph.submenuArrowScale, label: ""),
             nameFont: FabricFont.font(size: 15, weight: .black, design: .standard), name: FabricColor.color(.bodyText),
@@ -693,9 +715,10 @@ package final class MenuCardView: NSView {
                 title: words.title, subtitle: item.subtitle, trailing: MenuCardLayout.trailing(of: item), image: item.image,
                 isEnabled: item.isEnabled, isHighlighted: highlighted == index, isDestructive: item.identifier == MenuCard.destructive,
                 hasSubmenu: item.submenu != nil, isInformation: item.identifier == MenuCard.information,
-                isHeading: item.identifier == MenuCard.heading, isChosen: item.identifier == MenuCard.option && item.state == .on,
+                isHeading: item.identifier == MenuCard.heading, isChosen: (item.identifier == MenuCard.option || item.identifier == MenuCard.level) && item.state == .on,
                 tile: (item as? MenuCardTileItem)?.tile.resolved(), isPerson: item.identifier == MenuCard.person,
-                isField: item.identifier == MenuCard.statusField)
+                isField: item.identifier == MenuCard.statusField, isLevel: item.identifier == MenuCard.level,
+                indent: item.indentationLevel)
         }
     }
 
@@ -969,6 +992,13 @@ package final class MenuCardView: NSView {
     }
 
     // MARK: Keyboard
+
+    /// A key sent to the card itself, not through the window's monitor, is handled as the monitor would.
+    override package func keyDown(with event: NSEvent) {
+        if !key(event) {
+            super.keyDown(with: event)
+        }
+    }
 
     /// Handles a key while the card shows; true when it was the card's.
     package func key(_ event: NSEvent) -> Bool {

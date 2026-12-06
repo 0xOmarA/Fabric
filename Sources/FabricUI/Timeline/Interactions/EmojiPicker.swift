@@ -234,13 +234,14 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
         })
     }
 
-    /// The sections shown for `query`: the found emoji under "Search results" while searching; otherwise Frequently used
-    /// and every category.
+    /// The sections shown for `query`: the found emoji under "Search results" while searching, Slack's "No Results" when
+    /// none is found; otherwise Frequently used and every category.
     func sections(for query: String) -> [EmojiGridView.Section] {
         let catalog = EmojiCatalog.shared
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty {
-            return [EmojiGridView.Section(title: L10n.reactionPickerResults(), emoji: catalog.search(trimmed).map(Self.presentation))]
+            let found = catalog.search(trimmed).map(Self.presentation)
+            return [EmojiGridView.Section(title: found.isEmpty ? L10n.reactionPickerNoResults() : L10n.reactionPickerResults(), emoji: found)]
         }
         let frequent = frequentlyUsed.map { ReactionEmojiGrid.Emoji(key: $0, name: catalog.name(of: $0) ?? $0) }
         let categories = catalog.sections.map { EmojiGridView.Section(title: Self.title(of: $0.category), emoji: $0.emoji.map(Self.presentation)) }

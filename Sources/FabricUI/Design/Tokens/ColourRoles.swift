@@ -66,6 +66,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case tabField
     /// 2.6.6; used by C54: behind a Threads card's replies under its New line, Slack's pale blue (`threads/031`)
     case threadsUnreadTint
+    /// A month calendar's chosen day's cell.
+    case calendarChosenFill
     /// 2.6.6; used by C54 and 3.4.3: the field of the Threads tab and the Threads page under their cards, Slack's Threads
     /// view's (33, 36, 40 in dark, the reference Slack, 2026-12-05), a step lighter than the cards on it; Slack's grey in
     /// light
@@ -588,6 +590,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case menuCardPlaceholder
     /// 2.6.10; used by C65: the account menu's status field border under the pointer or keyboard
     case menuCardFieldEdgeLit
+    /// Used by C65: a menu card's destructive rows (Leave, Delete message), Slack's rose in dark
+    case menuCardDestructive
     /// 2.6.10; used by C65's Create menu: the Message tile, Slack's `--dt_color-plt-aubergine-5` in light and `-20` in dark
     /// (the reference Slack, 2026-12-05), and the tile's glyph while the row is lit
     case createTileMessage
@@ -779,6 +783,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .activityCheckboxEdge: ColourDefinition(.role(.controlEdge), .hex(0x858585), .role(.controlEdge), .hex(0x858585))
         case .activityQuickFilterFill: ColourDefinition(.role(.selectedCardTint), .hex(0x001A2D), .role(.selectedCardTint), .hex(0x001A2D))
         case .activityQuickFilterInk: ColourDefinition(.role(.link), .hex(0x2BA5CE), .role(.link), .hex(0x2BA5CE))
+        case .calendarChosenFill: ColourDefinition(.hex(0xEDF5FA), .hex(0x1D9BD1, alpha: 0.2), .role(.threadsUnreadTint), .role(.threadsUnreadTint))
         case .threadsUnreadTint: ColourDefinition(.hex(0xEDF5FA), .hex(0x1D9BD1, alpha: 0.12), .hex(0xDCEBF6), .hex(0x1D9BD1, alpha: 0.18))
         case .resultCardEdge: ColourDefinition(.role(.hairline), .white(0.14), .hex(0x6E6874), .white(0.42))
         case .selectedCardTint: ColourDefinition(.accent(alpha: 0.07), .accent(alpha: 0.09), .accent(alpha: 0.12), .accent(alpha: 0.14))
@@ -867,7 +872,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .signInSecondaryText: ColourDefinition(.hex(0x454245), .hex(0xD1D2D3), .hex(0x2C2A2C), .hex(0xE3E4E5))
         case .signInNoteFill: ColourDefinition(.hex(0xFAEBBE), .hex(0xF2B634, alpha: 0.12), .hex(0xF7E1A1), .hex(0xF2B634, alpha: 0.16))
         case .destructive: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
-        case .destructiveFill: ColourDefinition(.hex(0xCE365C), .hex(0xE01E5A), .hex(0x9E1240), .hex(0xA8134A))
+        case .destructiveFill: ColourDefinition(.hex(0xCE365C), .hex(0xD3305D), .hex(0x9E1240), .hex(0xA8134A))
         case .failure: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
         case .inputError: ColourDefinition(.hex(0xB02B46), .hex(0xF07A93), .hex(0x8E1F38), .hex(0xFF9EB3))
         case .inputErrorEdge: ColourDefinition(.hex(0xCE365C), .hex(0xE0607E), .hex(0xA8203F), .hex(0xF07A96))
@@ -960,6 +965,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .menuCardMeta: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .role(.metaText))
         case .menuCardHeading: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
         case .menuCardFieldEdgeLit: ColourDefinition(.role(.menuCardMeta), .hex(0xE8E8E8, alpha: 0.5), .role(.menuCardMeta), .role(.menuCardMeta))
+        case .menuCardDestructive: ColourDefinition(.role(.destructive), .hex(0xDE678A), .role(.destructive), .role(.destructive))
         case .menuCardPlaceholder: ColourDefinition(.role(.menuCardMeta), .hex(0xE8E8E8, alpha: 0.7), .role(.menuCardMeta), .role(.menuCardMeta))
         case .createTileMessage: ColourDefinition(.hex(0xF6E4FF), .hex(0x5F2565), .hex(0xF6E4FF), .hex(0x5F2565))
         case .createTileMessageGlyph: ColourDefinition(.hex(0x611F69), .hex(0xE3CEEB), .hex(0x4A154B), .hex(0xEFE1F5))

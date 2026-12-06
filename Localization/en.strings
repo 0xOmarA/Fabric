@@ -1788,10 +1788,7 @@
 "sidebarNewTagPlaceholder" = "Tag name";
 
 /* Title of the sheet Jump to Date… opens, over a calendar. */
-"jumpToDateTitle" = "Jump to date";
-
-/* What choosing a day in Jump to Date… does. */
-"jumpToDateDetail" = "The conversation opens at the first message sent on or after the day you choose.";
+"jumpToDateTitle" = "Jump to a specific date";
 
 /* The button of the Jump to Date… sheet that shows the conversation at the chosen day. */
 "jumpToDateConfirm" = "Jump";
@@ -2141,6 +2138,12 @@
 
 /* A month calendar's button that shows the month after (Jump to Date, Custom Range). */
 "dateCalendarNextMonth" = "Next Month";
+
+/* A month calendar's button that shows the same month a year before (Jump to Date, Custom Range). */
+"dateCalendarPreviousYear" = "Previous Year";
+
+/* A month calendar's button that shows the same month a year after (Jump to Date, Custom Range). */
+"dateCalendarNextYear" = "Next Year";
 
 /* What VoiceOver says of a month calendar's chosen day. */
 "dateCalendarChosen" = "Chosen";
@@ -3786,16 +3789,22 @@
 "timelineYesterday" = "Yesterday";
 
 /* D51 date divider menu. Jump back one week. */
-"timelineDateLastWeek" = "Last Week";
+"timelineDateLastWeek" = "Last week";
 
 /* D51 date divider menu. Jump back one month. */
-"timelineDateLastMonth" = "Last Month";
+"timelineDateLastMonth" = "Last month";
 
 /* D51 date divider menu. Jump to the start of the conversation. */
-"timelineDateBeginning" = "The Very Beginning";
+"timelineDateBeginning" = "The very beginning";
 
 /* D51 date divider menu. Choose the date with the calendar. */
-"timelineDateSpecificDay" = "Jump to a Specific Date…";
+"timelineDateSpecificDay" = "Jump to a specific date";
+
+/* The heading over the date pill menu's jumps, Slack's words. */
+"timelineDateJumpHeading" = "Jump to…";
+
+/* The date pill menu's item that scrolls the conversation to its newest message. */
+"timelineDateLatest" = "Jump to latest";
 
 /* Failure line under a message the server refused or never answered (DESIGN 3.12). */
 "timelineNotDelivered" = "Not delivered";
@@ -5023,10 +5032,10 @@
 "messageMenuForward" = "Forward message…";
 
 /* The message menu's item that adds the message to the conversation's pinned messages, in Slack's sentence case (DESIGN.md C65). */
-"messageMenuPin" = "Pin to conversation";
+"messageMenuPin" = "Pin to room";
 
 /* The message menu's item that takes the message off the conversation's pinned messages, in Slack's sentence case (DESIGN.md C65). */
-"messageMenuUnpin" = "Unpin from conversation";
+"messageMenuUnpin" = "Unpin from room";
 
 /* The Pins tab card menu's first item: shows the pinned message in the conversation's Messages tab, where it can be replied to and reacted to (C-403). */
 "pinsMenuViewInConversation" = "View in conversation";
@@ -5045,6 +5054,9 @@
 
 /* The emoji picker's section of the emoji a search found (DESIGN.md C50). */
 "reactionPickerResults" = "Search results";
+
+/* The reaction picker's heading over its grid when a search finds no emoji, Slack's words. */
+"reactionPickerNoResults" = "No Results";
 
 /* The emoji picker's first section: the account's recent reactions, Slack's words (DESIGN.md C50). */
 "reactionPickerFrequentlyUsed" = "Frequently used";
@@ -5074,7 +5086,7 @@
 "reactionPickerFlags" = "Flags";
 
 /* The delete confirmation's title, Slack's words (DESIGN.md C68, `message-actions/036`). */
-"deleteModalTitle" = "Delete message?";
+"deleteModalTitle" = "Delete message";
 
 /* The delete confirmation's sentence, Slack's words (DESIGN.md C68, `message-actions/036`). */
 "deleteModalSentence" = "Are you sure you want to delete this message? This cannot be undone.";
@@ -9236,6 +9248,15 @@
 
 /* Activity inbox FollowEveryThread. */
 "activityInboxFollowEveryThread" = "Follow every thread";
+
+/* The heading over the levels in the notifications panel the conversation header's bell opens, Slack's words. */
+"headerNotifyHeading" = "Notify you about…";
+
+/* The notifications panel's last row, which opens the conversation's Activity choices, Slack's words. */
+"headerNotifyMoreOptions" = "More options";
+
+/* The conversation header menu's submenu holding Copy Link to Conversation, Slack's words. */
+"headerCopyMenu" = "Copy";
 
 /* Activity inbox FollowThread. */
 "activityInboxFollowThread" = "Get notified about new replies";

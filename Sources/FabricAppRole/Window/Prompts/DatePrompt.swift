@@ -3,7 +3,7 @@ internal import FabricStrings
 package import FabricUI
 
 extension SheetPrompts {
-    /// Jump to Date…'s sheet: the question and its line, a month calendar that starts on `latest` and offers no later day,
+    /// Jump to Date…'s sheet: the question, a month calendar that starts on `latest` and offers no later day,
     /// then Cancel and Jump; without a window nothing is chosen, and dismissing the prompt takes the sheet down.
     @discardableResult
     package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt {
@@ -47,10 +47,10 @@ extension SheetPrompts {
 
     /// Jump to Date…'s sheet as `chooseDate` shows it, loaded, and its calendar (C-169's renders draw this sheet).
     package static func jumpToDateSheet(latest: Date, calendar: Calendar) -> (sheet: PromptSheet, picker: MonthCalendarView) {
-        let picker = Self.calendar(latest: latest, calendar: calendar, width: Self.sheetColumn)
+        let picker = Self.calendar(latest: latest, calendar: calendar, width: MonthCalendarView.naturalWidth)
         let sheet = PromptSheet(
-            question: PromptQuestion(title: L10n.jumpToDateTitle(), detail: L10n.jumpToDateDetail(), confirm: L10n.jumpToDateConfirm(), cancel: AppCopy.cancel, reach: .onlyHere),
-            control: picker)
+            question: PromptQuestion(title: L10n.jumpToDateTitle(), detail: "", confirm: L10n.jumpToDateConfirm(), cancel: AppCopy.cancel, reach: .onlyHere),
+            control: picker, width: MonthCalendarView.naturalWidth + 2 * FabricMetric[.sheetPadding])
         _ = sheet.view
         return (sheet, picker)
     }
