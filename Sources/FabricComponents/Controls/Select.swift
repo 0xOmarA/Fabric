@@ -66,6 +66,33 @@ package struct SelectColours {
     }
 }
 
+/// The pop-up's cell, which VoiceOver presses: the host's choices show in place of AppKit's menu when it presents them.
+private final class ChoicesPopUpCell: NSPopUpButtonCell {
+    /// The picker the cell draws.
+    private var picker: MenuPickerView? { unsafe controlView as? MenuPickerView }
+
+    /// VoiceOver's press.
+    override func accessibilityPerformPress() -> Bool {
+        picker?.presentChoices() == true || super.accessibilityPerformPress()
+    }
+
+    /// VoiceOver's show-menu.
+    override func accessibilityPerformShowMenu() -> Bool {
+        picker?.presentChoices() == true || super.accessibilityPerformShowMenu()
+    }
+
+    /// A client's Press or Show Menu, which AppKit's pop-up cell takes here rather than through the methods above.
+    @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's request; overridden, never called")
+    nonisolated override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        let performed = MainActor.assumeIsolated {
+            action == .press || action == .showMenu ? picker?.presentChoices() == true : false
+        }
+        if !performed {
+            super.accessibilityPerformAction(action)
+        }
+    }
+}
+
 /// The standard native popup. AppKit retains selection, menu tracking, key operation and accessible value.
 open class MenuPickerView: NSPopUpButton {
     /// The shape and content slots.
@@ -81,6 +108,40 @@ open class MenuPickerView: NSPopUpButton {
 
     /// Transparent menus use grayscale antialiasing to keep text at the weight of neighbouring labels.
     package var usesGrayscaleText = false
+
+    /// Shows the choices in place of AppKit's pop-up menu, given the picker, when set.
+    package var presentsChoices: ((MenuPickerView) -> Void)?
+
+    /// A press shows the host's choices when it presents them.
+    override public func mouseDown(with event: NSEvent) {
+        guard isEnabled, let presentsChoices else {
+            super.mouseDown(with: event)
+            return
+        }
+        presentsChoices(self)
+    }
+
+    /// The keyboard's press shows the host's choices when it presents them.
+    override public func performClick(_ sender: Any?) {
+        guard isEnabled, let presentsChoices else {
+            super.performClick(sender)
+            return
+        }
+        presentsChoices(self)
+    }
+
+    /// The cell that hands VoiceOver's press to the host's choices.
+    override public class var cellClass: AnyClass? {
+        get { ChoicesPopUpCell.self }
+        set {}
+    }
+
+    /// Shows the host's choices for a press the cell took, when the host presents them; false when AppKit's menu should.
+    fileprivate func presentChoices() -> Bool {
+        guard isEnabled, let presentsChoices else { return false }
+        presentsChoices(self)
+        return true
+    }
 
     /// A native picker displaying the selected option from its menu.
     package init(

@@ -159,9 +159,9 @@ struct DetailsFormAndGatesCompositionTests {
         #expect(chevronHidden == true)
     }
 
-    /// The profile panel takes the thread card's slot (3.13.3): opened on its own in a window narrower than 1100 pt it
-    /// collapses the list pane, which its close brings back; opened over an open thread it fills the right card and its
-    /// header slot, the thread card lets go of the thread and the list pane stays collapsed; the draft typed in the
+    /// The profile panel takes the thread card's slot (3.13.3): opened on its own in a narrow window it keeps the list
+    /// pane, as Slack keeps its sidebar; opened over an open thread it fills the right card and its header slot, the
+    /// thread card lets go of the thread and the list pane stays; the draft typed in the
     /// thread's message box is kept, so the thread opened again shows it; opening the thread closes the panel; and the
     /// panel closes when another conversation is selected.
     @Test func profilePanelTakesTheThreadSlot() async throws {
@@ -222,14 +222,14 @@ struct DetailsFormAndGatesCompositionTests {
         #expect(listBefore == .shown)
         #expect(alone.form == .panel)
         #expect(!alone.thread)
-        #expect(alone.list == .automatic)
+        #expect(alone.list == .shown)
         #expect(listAfterClose == .shown)
         #expect(threadOpen)
         #expect(panel.form == .panel)
         #expect(panel.inspector == .profile(AppScene.alice))
         #expect(panel.slot)
         #expect(panel.threadLetGo)
-        #expect(panel.list == .automatic)
+        #expect(panel.list == .shown)
         #expect(reopened.form == DetailsForm.none)
         #expect(reopened.card)
         #expect(reopened.draft == draft)

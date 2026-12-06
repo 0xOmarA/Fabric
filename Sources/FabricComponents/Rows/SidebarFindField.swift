@@ -184,6 +184,30 @@ package final class SidebarFindField: NSSearchField, NSSearchFieldDelegate {
         }
     }
 
+    /// The width the placeholder was last fitted to.
+    private var fittedWidth: CGFloat = -1
+
+    /// A new width fits the placeholder again.
+    override package func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if newSize.width != fittedWidth {
+            applyColours()
+        }
+    }
+
+    /// `text` as Slack draws it in `width`: whole if it fits, else cut at the end with an ellipsis.
+    package static func fitted(_ text: String, attributes: [NSAttributedString.Key: Any], in width: CGFloat) -> String {
+        func fits(_ words: String) -> Bool { NSAttributedString(string: words, attributes: attributes).size().width <= width }
+        guard !fits(text) else { return text }
+        var kept = text.hasSuffix("…") ? String(text.dropLast()) : text
+        while !kept.isEmpty {
+            kept.removeLast()
+            let words = kept.trimmingCharacters(in: .whitespaces) + "…"
+            if fits(words) { return words }
+        }
+        return ""
+    }
+
     /// The colours follow the appearance.
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -210,7 +234,9 @@ package final class SidebarFindField: NSSearchField, NSSearchFieldDelegate {
                 paragraph.alignment = .right
                 attributes[.paragraphStyle] = paragraph
             }
-            placeholderAttributedString = NSAttributedString(string: placeholder, attributes: attributes)
+            let room = (cell as? NSSearchFieldCell).map { $0.searchTextRect(forBounds: bounds).width } ?? .greatestFiniteMagnitude
+            placeholderAttributedString = NSAttributedString(string: Self.fitted(placeholder, attributes: attributes, in: room), attributes: attributes)
+            fittedWidth = bounds.width
             if let clear = (cell as? NSSearchFieldCell)?.cancelButtonCell, let clearGlyph {
                 clear.image = ToolbarSearchField.tinted(clearGlyph, colours.text)
                 clear.alternateImage = ToolbarSearchField.translucentTinted(clearGlyph, colours.text.withAlphaComponent(Self.pressedClear))
@@ -353,6 +379,11 @@ package final class SidebarFindCell: MemberLookupCell {
     /// The mirror of the box in `rect` in the cell's layout direction.
     private func mirror(in box: NSRect) -> HorizontalLayoutMirror {
         HorizontalLayoutMirror(minX: box.minX, maxX: box.maxX, direction: userInterfaceLayoutDirection)
+    }
+
+    /// Assistive applications read the whole placeholder, not the one cut to the field.
+    override package func accessibilityPlaceholderValue() -> String? {
+        (editedField as? SidebarFindField)?.placeholderString ?? super.accessibilityPlaceholderValue()
     }
 
     /// The text between the glyph and the clear button.

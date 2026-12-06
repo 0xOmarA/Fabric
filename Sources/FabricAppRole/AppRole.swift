@@ -137,6 +137,7 @@ package enum AppRole {
             screenWatch: WindowScreenWatch.isInstalled, time: time)
         TooltipDelay.register(in: .standard)
         Tooltips.shared.start()
+        MainWindowController.installProfileHoverCard()
         SlackScroller.useFabricInks()
         let presenter: UserNotificationPresenter
         do {

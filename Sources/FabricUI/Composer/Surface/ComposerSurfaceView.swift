@@ -297,6 +297,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         textScroll.hasVerticalScroller = true
         textScroll.autohidesScrollers = true
         textScroll.scrollerStyle = .overlay
+        // Slack's composer tooltips stand above their buttons.
+        tooltipPlacement = .above
+        plusButton.slackTooltip = SlackTooltip(L10n.tooltipAttach())
         plusButton.target = self
         plusButton.action = #selector(openAddMenu(_:))
         carriedAddMenu.delegate = self
@@ -714,8 +717,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         formattingButton.isUnderlined = formattingShown
         formattingButton.imagePosition = usesLargeText ? .noImage : .imageOnly
         formattingButton.attributedTitle = usesLargeText ? Self.formattingTitle : NSAttributedString()
-        formattingButton.toolTip = usesLargeText ? L10n.composerFormatting() : (formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting())
-        formattingButton.setVoiceOverLabel(formattingButton.toolTip)
+        let formattingName = usesLargeText ? L10n.composerFormatting() : (formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting())
+        formattingButton.slackTooltip = SlackTooltip(
+            usesLargeText ? formattingName : (formattingShown ? L10n.tooltipHideFormatting() : L10n.tooltipShowFormatting()))
+        formattingButton.setVoiceOverLabel(formattingName)
         let setting = composer.textView.returnSetting
         let reason = !subject.notEncrypted && composer.pollDraft == nil && SlashCommandParser.carriesModerationReason(composer.textView.string)
         if shownHint?.setting != setting || shownHint?.reason != reason {

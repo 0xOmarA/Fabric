@@ -182,6 +182,14 @@ package final class TimelineRowView: TranscriptRowChrome {
                 self?.openSender(user)
             }
         }
+        senderPictureTarget.onRest = { [weak self] view, user in
+            guard let user else {
+                ProfileHoverCard.shared.leave(view)
+                return
+            }
+            guard let timeline = self?.configuration?.handler?.shownTimeline else { return }
+            ProfileHoverCard.shared.rest(on: view, person: user, in: timeline)
+        }
         media.onAction = { [weak self] in
             self?.mediaTileAction()
         }

@@ -20,6 +20,8 @@ package final class CardPopover {
         case below
         /// After the rect, tops aligned (a person clicked in a conversation).
         case trailing
+        /// `gap` after the rect, its top `rise` above the rect's (a hover card beside a message's picture).
+        case beside(gap: CGFloat, rise: CGFloat)
     }
 
     /// The gap between the rect and the card.
@@ -96,8 +98,9 @@ package final class CardPopover {
         frame.frame.size
     }
 
-    /// Shows the card at `placement` against `rect` of `view`, inside the screen's visible frame.
-    package func show(relativeTo rect: CGRect, of view: NSView, placement: Placement) {
+    /// Shows the card at `placement` against `rect` of `view`, inside the screen's visible frame; a card that does not
+    /// take the keyboard leaves the key window as it was.
+    package func show(relativeTo rect: CGRect, of view: NSView, placement: Placement, takesKeyboard: Bool = true) {
         guard !isClosed, panel == nil, let window = FormKit.window(of: view) else {
             return
         }
@@ -105,6 +108,7 @@ package final class CardPopover {
         anchorRect = rect
         self.placement = placement
         let panel = CardPopoverPanel(contentRect: panelRect(size: size, view: view, window: window))
+        panel.takesKeyboard = takesKeyboard
         panel.appearance = view.effectiveAppearance
         panel.contentView = frame
         panel.cancelled = { [weak self] in
@@ -138,7 +142,11 @@ package final class CardPopover {
             },
         ]
         window.addChildWindow(panel, ordered: .above)
-        panel.makeKeyAndOrderFront(nil)
+        if takesKeyboard {
+            panel.makeKeyAndOrderFront(nil)
+        } else {
+            panel.orderFront(nil)
+        }
     }
 
     /// Switches between pages of the same menu without dismissing its window or transferring focus to its parent.
@@ -166,6 +174,8 @@ package final class CardPopover {
             origin = CGPoint(x: anchor.minX - margin, y: anchor.minY - Self.gap - size.height + margin)
         case .trailing:
             origin = CGPoint(x: anchor.maxX + Self.gap - margin, y: anchor.maxY - size.height + margin)
+        case .beside(let gap, let rise):
+            origin = CGPoint(x: anchor.maxX + gap - margin, y: anchor.maxY + rise - size.height + margin)
         }
         if let visible = window.screen?.visibleFrame {
             origin.x = min(max(origin.x, visible.minX - margin), visible.maxX - size.width + margin)
@@ -202,6 +212,8 @@ package final class CardPopover {
 package final class CardPopoverPanel: NSPanel {
     /// Escape.
     var cancelled: () -> Void = {}
+    /// Whether it may become key; a hover card never does.
+    var takesKeyboard = true
 
     /// A clear panel at `contentRect`.
     init(contentRect: CGRect) {
@@ -213,9 +225,9 @@ package final class CardPopoverPanel: NSPanel {
         hidesOnDeactivate = true
     }
 
-    /// The card takes the keyboard.
+    /// The card takes the keyboard, unless it is a hover card.
     override package var canBecomeKey: Bool {
-        true
+        takesKeyboard
     }
 
     /// The window under it stays main.

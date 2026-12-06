@@ -15,6 +15,16 @@ package enum ActivityFilterLook {
     package static let rowHeight: CGFloat = 28
     /// Height of the sender menu.
     package static let sourceHeight: CGFloat = 36
+    /// How far Slack's sender list starts before the field's leading edge.
+    package static let senderListOverhang: CGFloat = 12
+    /// How much wider Slack's sender list is than the field.
+    package static let senderListExtra: CGFloat = 22
+    /// How far Slack's # before "Specific channel or section" starts before the checkboxes.
+    package static let scopeGlyphLead: CGFloat = 4
+    /// The space Slack adds between that # and its label.
+    package static let scopeLabelGap: CGFloat = 4
+    /// How far below the field's bottom Slack's sender list starts: above it, over the field's lower edge.
+    package static let senderListGap: CGFloat = -4
     /// Height of the custom-view action.
     package static let footerHeight: CGFloat = 32
     /// Close target in the heading.
@@ -111,24 +121,6 @@ package enum ActivityFilterLook {
             image.isTemplate = true
             return image
         }
-    }
-
-    /// Slack uses a lettered badge here. A portrait silhouette would only communicate "person".
-    package static let vipGlyph = makeVIPGlyph()
-
-    /// The lettering is kept upright in the template image’s native coordinate space.
-    private static func makeVIPGlyph() -> NSImage {
-        let image = NSImage(size: CGSize(width: 18, height: 18), flipped: false) { rect in
-            NSColor.black.setStroke()
-            let badge = NSBezierPath(roundedRect: rect.insetBy(dx: 1, dy: 1), xRadius: 3, yRadius: 3)
-            badge.lineWidth = 1.4
-            badge.stroke()
-            let word = NSAttributedString(string: "VIP", attributes: [.font: NSFont.boldSystemFont(ofSize: 7), .foregroundColor: NSColor.black])
-            word.draw(at: CGPoint(x: (rect.width - word.size().width) / 2, y: (rect.height - word.size().height) / 2))
-            return true
-        }
-        image.isTemplate = true
-        return image
     }
 }
 

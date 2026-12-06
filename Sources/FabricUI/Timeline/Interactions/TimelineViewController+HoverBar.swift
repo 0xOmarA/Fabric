@@ -17,6 +17,9 @@ internal import FabricTextLayout
 /// anywhere else the row under the pointer is hovered. The rows' and the bar's enter and exit events each report the
 /// pointer's place and the timeline applies it, so the answer never depends on the order AppKit sends them in.
 extension TimelineViewController {
+    /// The least room the hover bar's tooltips keep from the window's edge.
+    static let hoverBarTooltipEdgeRoom: CGFloat = 25.5
+
     /// Adds the bar above the scroll view, hidden.
     func installHoverBar(in container: NSView) {
         hoverBar.isHidden = true
@@ -26,8 +29,8 @@ extension TimelineViewController {
         hoverBar.onPointer = { [weak self] crossing, point in
             self?.pointerCrossed(crossing == .entered ? .enteredBar : .leftBar, at: point)
         }
-        // Slack sets the hover bar's tooltips above it.
-        hoverBar.tooltipPlacement = .above
+        // Slack sets the hover bar's tooltips above it, kept further in from the window's edge than other tooltips.
+        hoverBar.tooltipPlacement = TooltipPlacement(.above, edgeRoom: Self.hoverBarTooltipEdgeRoom)
         container.addSubview(hoverBar)
     }
 

@@ -10,6 +10,9 @@ package import FabricPresentation
 /// the conversation beside it, so the room is VoiceOver's value alone; the root's time is the link back to the root in
 /// the conversation, as Slack's "Open in channel" time is.
 ///
+/// Filling the conversation's place in a narrow window (`stacked`), it heads the pane as Slack's full-pane thread does:
+/// a back chevron, "Thread", then the room, and ⋮ where close was.
+///
 /// ⋮ and close act on the first click from another app, as the conversation header's buttons do.
 package final class ThreadCardHeader: ThreadPanelHeader {
     /// The header's height: the title row alone, as Slack's pane header has no rule under it.
@@ -29,6 +32,27 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     package let more: IconButton
     /// Close the thread panel.
     package let close: IconButton
+    /// Back to the conversation, while the card fills its place.
+    package let back: IconButton
+    /// The room after "Thread", while the card fills the conversation's place.
+    package let room: NSTextField
+    /// The back button's leading inset, the conversation header's.
+    static let backLeading: CGFloat = 18
+    /// The gap between the back button and "Thread".
+    static let stackedGap: CGFloat = 6
+    /// The gap between "Thread" and the room.
+    static let roomGap: CGFloat = 5
+
+    /// Whether the card fills the conversation's place, so the header names the room and leads with back.
+    package var stacked = false {
+        didSet {
+            guard stacked != oldValue else { return }
+            back.isHidden = !stacked
+            room.isHidden = !stacked
+            close.isHidden = stacked
+            needsLayout = true
+        }
+    }
 
     /// An empty header.
     package init() {
@@ -36,21 +60,33 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         let more = IconButton(image: ConversationHeaderView.verticalEllipsis(), tint: .headerIconGlyph, label: L10n.threadCardMore())
         let close = IconButton(
             image: FabricSymbol.image(SymbolUse(.xmark, ThreadHeaderTokens.threadCloseGlyph)), tint: .headerIconGlyph, label: L10n.threadCardClose())
+        let back = IconButton(
+            image: FabricSymbol.image(SymbolUse(.chevronLeft, ThreadHeaderTokens.backGlyph)), tint: .headerIconGlyph, label: L10n.threadCardBack())
+        let room = detailsLabel("", font: FabricFont.font(.headerTopic))
         self.title = title
         self.more = more
         self.close = close
+        self.back = back
+        self.room = room
         let metrics = ThreadPanelHeaderMetrics(
             titleRow: Self.titleRow, leading: ThreadHeaderTokens.leading, trailing: ThreadHeaderTokens.trailing, buttonSide: Self.buttonSide,
             buttonGap: ThreadHeaderTokens.buttonGap)
         super.init(metrics: metrics, heading: title, more: more, close: close)
         title.setVoiceOverHeading()
-        for button in [more, close] {
+        room.lineBreakMode = .byTruncatingTail
+        room.setAccessibilityElement(false)
+        for view in [back, room] as [NSView] {
+            view.isHidden = true
+            addSubview(view)
+        }
+        for button in [more, close, back] {
             button.reach = .local
             button.hoverFill = .threadHeaderIconHover
             button.target = self
         }
         more.action = #selector(morePressed(_:))
         close.action = #selector(closePressed(_:))
+        back.action = #selector(closePressed(_:))
         refreshColours()
     }
 
@@ -63,6 +99,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     package func show(_ content: ThreadCardContent) {
         more.isHidden = false
         setAccessibilityValue(content.roomName.isEmpty ? nil : content.roomName)
+        room.stringValue = content.kind == .channel ? "# " + content.roomName : content.roomName
         needsLayout = true
     }
 
@@ -77,6 +114,17 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     override package func layout() {
         super.layout()
         layoutHeader()
+        guard stacked else { return }
+        more.frame = close.frame
+        let side = Self.buttonSide
+        back.frame = CGRect(x: Self.backLeading, y: ((Self.titleRow - side) / 2).rounded(), width: side, height: side)
+        title.frame.origin.x = back.frame.maxX + Self.stackedGap
+        let end = more.frame.minX - ThreadPanelHeaderMetrics.titleClearance
+        let size = room.fittingSize
+        let start = title.frame.maxX + Self.roomGap
+        room.frame = CGRect(
+            x: start, y: (title.frame.minY + title.firstBaselineOffsetFromTop - room.firstBaselineOffsetFromTop).rounded(.down),
+            width: max(0, min(size.width, end - start)), height: size.height)
     }
 
     /// Colours follow the appearance.
@@ -89,6 +137,7 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             title.textColor = FabricColor.color(.bodyText)
+            room.textColor = FabricColor.color(.threadStackedRoom)
         }
     }
 

@@ -1113,10 +1113,16 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             let naturalInviter = ceil(suffix.attributedStringValue.size().width) + padding
             return SidebarInvitationText(name: naturalName, inviter: naturalInviter, gap: suffixGap, available: available)
         }
-        let nameWidth = widths?.nameWidth ?? min(naturalName, max(available - suffixWidth, 0))
+        // Slack cuts the self-DM's name and "(you)" as one label when both don't fit.
+        let dropsYou = widths == nil && item?.ownConversation == true && naturalName + suffixWidth > available
+        let shownName = dropsYou ? roomTitle + " " + suffix.stringValue : roomTitle
+        if name.stringValue != shownName {
+            name.stringValue = shownName
+        }
+        let nameWidth = widths?.nameWidth ?? (dropsYou ? available : min(naturalName, max(available - suffixWidth, 0)))
         let inviterWidth = widths?.inviterWidth ?? suffix.frame.width
-        suffix.isHidden = suffix.stringValue.isEmpty || inviterWidth == 0
-        let truncated = widths?.isTruncated ?? (nameWidth < naturalName)
+        suffix.isHidden = suffix.stringValue.isEmpty || inviterWidth == 0 || dropsYou
+        let truncated = widths?.isTruncated ?? (dropsYou || nameWidth < naturalName)
         toolTip = RoomListText.helpTag(peer: item?.directPeer, truncated: truncated ? roomTitle : nil)
         place(name, NSRect(x: nameX, y: ((height - lineHeight) / 2).rounded(), width: nameWidth, height: lineHeight))
         let suffixY = name.frame.minY + (lineHeight - suffix.frame.height) / 2 + SidebarRowMetrics.suffixBaselineAdjustment

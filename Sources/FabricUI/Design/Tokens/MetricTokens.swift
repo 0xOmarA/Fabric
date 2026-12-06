@@ -234,8 +234,6 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case windowMinimum
     /// 2.5: below it the shell goes edge to edge (2.9.12) and search results replace the conversation
     case narrowWidth
-    /// 2.5: below it, opening the right card collapses the list pane (3.3.3's `rightCardCollapsesListPaneBelow1100`)
-    case listCollapseWidth
     /// 2.5: the window's `.unifiedCompact` toolbar; the field shows under its transparent band
     case toolbarBand
     /// 2.5: every control in the band: Back, Forward, the search field, Help, the in-call item
@@ -542,7 +540,6 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .windowDefault: [1280, 800]
         case .windowMinimum: [470, 480]
         case .narrowWidth: [980]
-        case .listCollapseWidth: [1100]
         case .toolbarBand: [40]
         case .toolbarItem: [28]
         case .bandArrowsFloor: [84]

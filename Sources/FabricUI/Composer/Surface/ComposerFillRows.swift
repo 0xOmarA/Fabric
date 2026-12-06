@@ -130,6 +130,8 @@ package final class ComposerFormattingRow: ComposerBandView {
     package let more: IconButton
     /// The Paragraph cell, which opens `paragraphMenu()`; nil where the style has none.
     package let paragraph: IconButton?
+    /// How much further than the usual gap the row's tooltips stand above it.
+    static let tooltipDistance: CGFloat = 8
     /// The paragraph style of the selection, which the Paragraph menu shows chosen.
     package private(set) var paragraphStyle = ComposerParagraphStyle.paragraph
     /// Whether the Paragraph cell shows in the row, not in the "More Formatting" menu.
@@ -167,6 +169,8 @@ package final class ComposerFormattingRow: ComposerBandView {
         super.init(ruled: false)
         fill = style.band
         if let paragraph {
+            // Slack's Paragraph button has no tooltip.
+            paragraph.toolTip = nil
             paragraph.pressedFill = style.pressed
             paragraph.target = self
             paragraph.action = #selector(openParagraphMenu(_:))
@@ -203,18 +207,21 @@ package final class ComposerFormattingRow: ComposerBandView {
         }
         more.target = self
         more.action = #selector(openMore(_:))
-        more.slackTooltip = SlackTooltip(L10n.tooltipMoreFormatting(), placement: .above)
+        // Slack's formatting row holds its tooltips further above the row than the composer's other tooltips.
+        tooltipPlacement = TooltipPlacement(.above, distance: Self.tooltipDistance)
+        more.slackTooltip = SlackTooltip(L10n.tooltipMoreFormatting())
         more.isHidden = true
         moreRule.isHidden = true
         addSubview(moreRule)
         addSubview(more)
+        refreshShortcutLabels()
         ShortcutBindings.shared.observe(self) { [weak self] in self?.refreshShortcutLabels() }
     }
 
     /// Replaces tooltip keys in place, leaving the accessible names as the action names.
     private func refreshShortcutLabels() {
         for (cell, format) in zip(cells, style.formats) {
-            cell.toolTip = format.label
+            cell.slackTooltip = ShortcutCatalog.tooltip(for: ComposerShortcuts.command(for: format), title: format.tooltipName)
             cell.setVoiceOverLabel(format.commandName)
         }
     }
@@ -394,6 +401,19 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
     @MainActor
     package var label: String {
         ShortcutCatalog.hint(for: ComposerShortcuts.command(for: self), title: commandName)
+    }
+
+    /// The name Slack's tooltip gives the format's button.
+    package var tooltipName: String {
+        switch self {
+        case .link: L10n.tooltipFormatLink()
+        case .bulletedList: L10n.tooltipFormatBulleted()
+        case .numberedList: L10n.tooltipFormatOrdered()
+        case .quote: L10n.tooltipFormatBlockquote()
+        case .inlineCode: L10n.tooltipFormatCode()
+        case .codeBlock: L10n.tooltipFormatCodeBlock()
+        case .bold, .italic, .underline, .strikethrough, .divider: commandName
+        }
     }
 
     /// The format's localized name, with the old built-in key suffix removed.

@@ -5066,6 +5066,9 @@
 /* The thread card's more button, which opens the root's message menu (DESIGN.md C54). */
 "threadCardMore" = "Thread Actions";
 
+/* The back button of a thread card that fills the conversation's place in a narrow window. */
+"threadCardBack" = "Back";
+
 /* The thread card's VoiceOver landmark label (DESIGN.md C54). */
 /* @args replies:text */
 "threadCardLabel" = "Thread, %1$@";
@@ -9632,22 +9635,16 @@
 "activityInboxAllSenders" = "People, apps, and agents";
 
 /* Activity filter popover: People */
-"activityInboxPeople" = "People";
+"activityInboxPeople" = "People only";
 
 /* Activity filter popover: Apps and agents */
-"activityInboxAutomated" = "Apps and agents";
+"activityInboxAutomated" = "Apps and agents only";
 
 /* Activity filter popover: Apps */
 "activityInboxApps" = "Apps";
 
 /* Activity filter popover: Reminders */
 "activityInboxReminders" = "Reminders";
-
-/* Activity filter popover: VIP */
-"activityInboxVIP" = "VIP";
-
-/* Activity filter popover: People whose direct conversations are in your Favourites. */
-"activityInboxVIPHelp" = "People whose direct conversations are in your Favourites.";
 
 /* Activity filter popover: Create Custom View */
 "activityInboxCreateView" = "Create Custom View";
@@ -9704,6 +9701,33 @@
 
 /* Tooltip of the composer formatting row's overflow button, as Slack's. */
 "tooltipMoreFormatting" = "More formatting";
+
+/* Tooltip of the composer's + button, as Slack's. */
+"tooltipAttach" = "Attach";
+
+/* Tooltip of the composer's Aa button while the formatting row is hidden, as Slack's. */
+"tooltipShowFormatting" = "Show formatting";
+
+/* Tooltip of the composer's Aa button while the formatting row shows, as Slack's. */
+"tooltipHideFormatting" = "Hide formatting";
+
+/* Tooltip of the formatting row's link button, with its keys as keycaps, as Slack's. */
+"tooltipFormatLink" = "Link";
+
+/* Tooltip of the formatting row's bulleted list button, with its keys as keycaps, as Slack's. */
+"tooltipFormatBulleted" = "Bulleted list";
+
+/* Tooltip of the formatting row's numbered list button, with its keys as keycaps, as Slack's. */
+"tooltipFormatOrdered" = "Ordered list";
+
+/* Tooltip of the formatting row's quote button, with its keys as keycaps, as Slack's. */
+"tooltipFormatBlockquote" = "Blockquote";
+
+/* Tooltip of the formatting row's inline code button, with its keys as keycaps, as Slack's. */
+"tooltipFormatCode" = "Code";
+
+/* Tooltip of the formatting row's code block button, with its keys as keycaps, as Slack's. */
+"tooltipFormatCodeBlock" = "Code block";
 
 /* The workspace menu's invite row, as Slack names the destination: the space's name. */
 /* @args space:text */

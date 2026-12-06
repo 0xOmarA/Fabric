@@ -389,78 +389,32 @@ extension MainWindowController {
         let origin = ProfileCardOrigin(account: session.surface.key, room: session.shownRoom)
         details.cardOrigin = origin
         let reading = details.cardReading
-        let landing = profileCardRead
-        let me = session.surface.account.userId
-        let account = session.capabilities.current
-        let relay = session.surface.ephemeral
-        let readers = session.surface.readers
-        let links = session.surface.links
-        let guest = account.tokenAccess == .guest
         let room = clicked ?? session.shownRoom
-        let extras = askCardExtras(of: user, in: session, guest: guest)
+        let extras = askCardExtras(of: user, in: session, guest: session.capabilities.current.tokenAccess == .guest)
         session.ui.spawn { [weak self, weak session, weak host] ui in
-            // Read again once when the store was busy for a moment: a failed read shows the bare user ID and no seal (Y-57).
-            let read = await StoreReadRetry.once {
-                try await readers.read { snapshot throws(StoreFailure) in
-                    var role: RoomRole?
-                    if let room, case .known(let known) = try RoomFacts(account: me).capabilities(of: room, in: snapshot).role(of: user) {
-                        role = known
-                    }
-                    return (try StoredMemberNames.shown(of: user, in: room, snapshot: snapshot), try PeopleTrust.person(user, in: snapshot), role)
-                }.value
-            }
-            let stored = read?.0
-            let trust = user == me ? PersonTrust.unverified : read?.1 ?? .unverified
-            let hasChat: Bool
-            if guest, user != me, case .existing = await links.directChat(with: user) {
-                hasChat = true
-            } else {
-                hasChat = false
-            }
-            await landing(user)
-            guard let self, let session, self.session === session, self.details.cardReading == reading, session.shownRoom == origin.room else {
+            guard let session, let read = await self?.readProfileCard(of: user, in: session, room: room, extras: extras, still: { [weak self, weak session] in
+                guard let self, let session else { return false }
+                return self.session === session && self.details.cardReading == reading && session.shownRoom == origin.room
+            }), let self else {
                 return
             }
-            var name = user.rawValue
-            if case .named(let named)? = stored?.name, let shown = RoomCopy.profileName(.found(named)) {
-                name = shown
-            }
-            let photo = stored?.photo.uri
-            await self.waitForTheCardsExtras(extras)
-            guard self.session === session, self.details.cardReading == reading, session.shownRoom == origin.room else {
-                return
-            }
-            let report = relay.snapshot().presence[user]
-            let presence = Self.presenceMark(of: report, guest: guest)
-            let local = Self.localTime(in: extras.zone, at: TimeFormatter.date(of: self.parts.echoClock.now()), locale: self.parts.locale)?.time
-            // The person's role in the conversation the card opened from, as the Members list words it (C-431).
-            let role: String? =
-                switch read?.2 {
-                case .creator?: L10n.detailsRoleCreator()
-                case .admin?: L10n.detailsRoleAdmin()
-                case .moderator?: L10n.detailsRoleModerator()
-                case .member?, nil: nil
-                }
-            let content = ProfileCardContent(
-                name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user), isVerified: trust.isVerified, presence: presence,
-                status: guest ? nil : report?.statusMessage, localTime: local,
-                offersMessage: user != me && (hasChat || account.availability(of: .startDirectChat) == .offered), isYou: user == me, role: role)
+            let content = read.content
+            let photo = read.photo
             let card = ProfileCardController(content: content) { [weak self, weak session] command in
                 guard let self, let session else {
                     return
                 }
                 self.closeProfileCard()
-                switch command {
-                case .message: self.openDirectMessage(with: user, in: session)
-                case .viewProfile: self.openPersonPanel(of: user, in: session, namedIn: room)
-                }
+                self.act(on: command, about: user, in: session, room: room)
             }
             if let photo {
                 // The photo is asked for before the card shows, which waits for it a moment (the loading wait), so a
                 // person whose photo is at hand shows it in the card's first frame, never the default avatar a frame
                 // before it (the owner's report of 2026-11-18, "the app seems to be full of these flickers").
                 self.statistics.profilePhotos.append(photo)
-                self.showCardPhoto(photo, on: card, in: session)
+                if let picture = self.showCardPhoto(photo, on: card, in: session) {
+                    self.details.cardPhoto = picture
+                }
                 await self.waitForTheCardsPhoto(card)
             }
             guard self.session === session, self.details.cardReading == reading, session.shownRoom == origin.room,
@@ -490,6 +444,78 @@ extension MainWindowController {
         }
     }
 
+    /// What a button of a profile card asks, about `user` as named in `room`.
+    func act(on command: ProfileCardCommand, about user: UserId, in session: AccountSession, room: RoomId?) {
+        switch command {
+        case .message: openDirectMessage(with: user, in: session)
+        case .viewProfile: openPersonPanel(of: user, in: session, namedIn: room)
+        case .setStatus: openStatusSettings(nil)
+        case .uploadPhoto: openSettings(.account(session.surface.key, tab: .accountInformation))
+        }
+    }
+
+    /// Reads what `user`'s profile card shows in `room` (3.13.3): their stored name and photo, their trust, their role there,
+    /// whether the account can message them, and the presence and time zone `extras` asked for; nil once `still` says the
+    /// card is no longer wanted.
+    func readProfileCard(
+        of user: UserId, in session: AccountSession, room: RoomId?, extras: ProfileCardExtras, still: @escaping @MainActor () -> Bool
+    ) async -> (content: ProfileCardContent, photo: MxcUri?)? {
+        let landing = profileCardRead
+        let me = session.surface.account.userId
+        let account = session.capabilities.current
+        let relay = session.surface.ephemeral
+        let readers = session.surface.readers
+        let links = session.surface.links
+        let guest = account.tokenAccess == .guest
+        // Read again once when the store was busy for a moment: a failed read shows the bare user ID and no seal (Y-57).
+        let read = await StoreReadRetry.once {
+            try await readers.read { snapshot throws(StoreFailure) in
+                var role: RoomRole?
+                if let room, case .known(let known) = try RoomFacts(account: me).capabilities(of: room, in: snapshot).role(of: user) {
+                    role = known
+                }
+                return (try StoredMemberNames.shown(of: user, in: room, snapshot: snapshot), try PeopleTrust.person(user, in: snapshot), role)
+            }.value
+        }
+        let stored = read?.0
+        let trust = user == me ? PersonTrust.unverified : read?.1 ?? .unverified
+        let hasChat: Bool
+        if guest, user != me, case .existing = await links.directChat(with: user) {
+            hasChat = true
+        } else {
+            hasChat = false
+        }
+        await landing(user)
+        guard still() else {
+            return nil
+        }
+        var name = user.rawValue
+        if case .named(let named)? = stored?.name, let shown = RoomCopy.profileName(.found(named)) {
+            name = shown
+        }
+        let photo = stored?.photo.uri
+        await self.waitForTheCardsExtras(extras)
+        guard still() else {
+            return nil
+        }
+        let report = relay.snapshot().presence[user]
+        let presence = Self.presenceMark(of: report, guest: guest)
+        let local = Self.localTime(in: extras.zone, at: TimeFormatter.date(of: self.parts.echoClock.now()), locale: self.parts.locale)?.time
+        // The person's role in the conversation the card opened from, as the Members list words it (C-431).
+        let role: String? =
+            switch read?.2 {
+            case .creator?: L10n.detailsRoleCreator()
+            case .admin?: L10n.detailsRoleAdmin()
+            case .moderator?: L10n.detailsRoleModerator()
+            case .member?, nil: nil
+            }
+        let content = ProfileCardContent(
+            name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user), isVerified: trust.isVerified, presence: presence,
+            status: guest ? nil : report?.statusMessage, localTime: local,
+            offersMessage: user != me && (hasChat || account.availability(of: .startDirectChat) == .offered), isYou: user == me, role: role)
+        return (content, photo)
+    }
+
     /// The steps of the profile card's wait for its photo, and each step's length: the loading wait at most (C38,
     /// 150 ms), after which the card shows with the default avatar and takes the photo when it comes.
     static let cardPhotoWait = (steps: 15, step: Duration.milliseconds(10))
@@ -497,7 +523,7 @@ extension MainWindowController {
     /// Asks, as the card of `user` opens, for what the window does not hold yet: their presence when sync never reported
     /// it (none for a guest's account, PN 10) and the time zone their profile shares when no open details read it (C-431,
     /// C-337); the card waits for both as long as for its photo, and a later card finds them held.
-    private func askCardExtras(of user: UserId, in session: AccountSession, guest: Bool) -> ProfileCardExtras {
+    func askCardExtras(of user: UserId, in session: AccountSession, guest: Bool) -> ProfileCardExtras {
         let extras = ProfileCardExtras()
         let reads = session.surface.presence
         if guest || session.surface.ephemeral.snapshot().presence[user] != nil {
@@ -541,7 +567,7 @@ extension MainWindowController {
     }
 
     /// Waits until `card` shows its person's photo, for `cardPhotoWait` at most.
-    private func waitForTheCardsPhoto(_ card: ProfileCardController) async {
+    func waitForTheCardsPhoto(_ card: ProfileCardController) async {
         let clock = OpenedClock.continuous(of: parts.time)
         for _ in 0..<Self.cardPhotoWait.steps {
             if case .photo = card.photo {
@@ -577,22 +603,22 @@ extension MainWindowController {
 
     /// Shows the person's photo `uri` on `card` once it is decoded at the card's photo size, from the media repository of
     /// `session`, the account the card shows the person for, as every avatar is (MEDIA-05); the default avatar shows
-    /// until then.
-    private func showCardPhoto(_ uri: MxcUri, on card: ProfileCardController, in session: AccountSession) {
+    /// until then. Returns the read to keep while the card shows, nil when the photo was at hand.
+    func showCardPhoto(_ uri: MxcUri, on card: ProfileCardController, in session: AccountSession) -> PersonPicture? {
         if details.owner === session, let image = details.images[DetailsPhotoKey(uri: uri, size: .full)] {
             card.show(photo: image)
-            return
+            return nil
         }
         let photos = session.profilePhotos
         let pixels = Int((ProfileCardController.photoSide * (window?.backingScaleFactor ?? 2)).rounded(.up))
         let picture = PersonPicture()
-        details.cardPhoto = picture
         picture.changed = { [weak card] state in
             if let image = state.pixels {
                 card?.show(photo: image)
             }
         }
         picture.observe(uri, pixels: pixels, from: photos)
+        return picture
     }
 }
 
@@ -810,7 +836,7 @@ final class PhotoArrival {
 /// What a profile card asked for as it opened (`askCardExtras`): whether the presence read was answered, and the time
 /// zone the person's profile shares once read.
 @MainActor
-private final class ProfileCardExtras {
+final class ProfileCardExtras {
     /// Whether the person's presence is held or was asked and answered.
     var presenceAnswered = false
     /// Whether the time zone was found held or was asked and answered.

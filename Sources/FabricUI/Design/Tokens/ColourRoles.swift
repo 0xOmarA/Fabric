@@ -463,6 +463,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case iconButtonGlyphHover
     /// The icon button's plate while hovered (Slack's #E8E8E8 at 6% in dark).
     case iconButtonHover
+    /// A conversation header button's plate while held, brighter than its hover as Slack's.
+    case headerButtonPressed
     /// A modal header's close plate while hovered, Slack's Preferences close in dark; the icon button's hover in light
     case modalCloseHover
     /// A details row while hovered, the whole row lit as Slack's channel details rows; the row hover in light.
@@ -501,6 +503,12 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// The thread card header's icon buttons' plate while hovered: Slack's thread pane header buttons
     /// (`c-icon_button--dark`) brighten to white at 18% in dark; light and increased contrast keep the icon button's.
     case threadHeaderIconHover
+    /// The room after "Thread" in a thread card that fills the conversation's place: Slack's full-pane thread header.
+    case threadStackedRoom
+    /// A select's drop-down list, Slack's `c-select_options_list`: its fill, darker than a menu card's.
+    case selectListFill
+    /// A select's drop-down list's highlighted row: Slack's flat band, duller than a menu card's.
+    case selectListHighlight
     /// The count of the "N replies" divider under the root in its thread card: Slack's secondary ink
     /// (`p-threads_flexpane__separator_count`, #B9BABD) in dark; light and increased contrast keep the meta text.
     case threadDividerCount
@@ -987,6 +995,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .iconButtonGlyph: ColourDefinition(.hex(0x454447), .hex(0xB9BABD), .hex(0x2C2B2D), .hex(0xD1D2D3))
         case .iconButtonGlyphHover: ColourDefinition(.role(.iconButtonGlyph), .hex(0xF8F8F8), .role(.iconButtonGlyph), .hex(0xF8F8F8))
         case .iconButtonHover: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .hex(0xE8E8E8, alpha: 0.06), .hex(0x1D1C1D, alpha: 0.06), .white(0.06))
+        case .headerButtonPressed: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .hex(0xE8E8E8, alpha: 0.22), .hex(0x1D1C1D, alpha: 0.18), .white(0.26))
         case .modalCloseHover: ColourDefinition(.role(.iconButtonHover), .hex(0x333438), .role(.iconButtonHover), .hex(0x333438))
         case .pinsCanvas: ColourDefinition(.role(.tabField), .hex(0x212428), .role(.tabField), .hex(0x212428))
         case .pinsHeadingText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xB9BABD))
@@ -1009,6 +1018,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .filesSectionText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xD1D2D3))
         case .headerIconGlyph: ColourDefinition(.role(.headerGlyph), .role(.iconButtonGlyph), .role(.headerGlyph), .role(.headerGlyph))
         case .threadHeaderIconHover: ColourDefinition(.role(.iconButtonHover), .white(0.18), .role(.iconButtonHover), .role(.iconButtonHover))
+        case .selectListFill: ColourDefinition(.role(.menuCardFill), .hex(0x1C1D21), .role(.menuCardFill), .role(.menuCardFill))
+        case .selectListHighlight: ColourDefinition(.role(.menuCardHighlight), .hex(0x3574A0), .role(.menuCardHighlight), .role(.menuCardHighlight))
+        case .threadStackedRoom: ColourDefinition(.role(.headerSecondary), .hex(0xBFC0C4), .role(.headerSecondary), .role(.headerSecondary))
         case .threadDividerCount: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
         case .threadDividerRule: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .role(.hairline))
         case .repliesBarDetail: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))

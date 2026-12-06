@@ -130,8 +130,8 @@ package final class Tooltips: NSResponder {
                 MainActor.assumeIsolated { window.map { Tooltips.shared.install(in: $0) } }
             }
         }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]) { event in
-            MainActor.assumeIsolated { Tooltips.shared.dismiss() }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]) { event in
+            MainActor.assumeIsolated { Tooltips.shared.handle(event) }
             return event
         }
         for window in NSApp.windows { install(in: window) }
@@ -186,6 +186,16 @@ package final class Tooltips: NSResponder {
             guard self?.target === view else { return }
             card.showPending(number)
         }
+    }
+
+    /// Hides the card on a click, a key or a scroll, except while the control it is for is held, as Slack keeps it.
+    package func handle(_ event: NSEvent) {
+        if event.type == .leftMouseDown, let target, let window = FormKit.window(of: target) ?? (unsafe target.window),
+            event.windowNumber == window.windowNumber, target.bounds.contains(target.convert(event.locationInWindow, from: nil))
+        {
+            return
+        }
+        dismiss()
     }
 
     /// Hides the card of the tracked control, waiting or shown.

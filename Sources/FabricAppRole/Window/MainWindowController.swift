@@ -505,6 +505,8 @@ package final class MainWindowController: NSWindowController {
         let preferences = parts.preferences
         shell.split.preferredRightCardWidth = preferences.rightCardWidth
         shell.split.rightCardWidthChanged = { preferences.rightCardWidth = $0 }
+        let threadHeader = threadCard.header
+        shell.split.rightCardStackChanged = { threadHeader.stacked = $0 }
         lockedSlots = LockedAccountSlots(sidebar: LockedAccountHost(view: sidebar.view, body: sidebar.body), pane: LockedAccountHost(view: pane.view, body: pane.body))
         searchField = SearchFieldController(field: toolbar.searchField, census: census)
         actions.target = pane

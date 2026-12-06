@@ -100,6 +100,7 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
             source.setVoiceOverLabel(L10n.activityInboxFrom())
             source.target = self
             source.action = #selector(senderChanged)
+            source.presentsChoices = { [weak self] _ in self?.showSenders() }
             document.append(source, inset: ActivityFilterLook.edge, gap: 9, height: ActivityFilterLook.sourceHeight)
             document.append(checklist, gap: 13)
             let rule = NSBox()
@@ -108,7 +109,7 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
             document.append(label(L10n.activityInboxAdditional(), size: ActivityFilterLook.captionSize), inset: ActivityFilterLook.edge, gap: 14)
             additional.setAccessibilityLabel(L10n.activityInboxAdditional())
             document.append(additional, gap: 9)
-            document.append(scopeButton(), inset: ActivityFilterLook.edge, height: ActivityFilterLook.rowHeight)
+            document.append(scopeButton(), inset: ActivityFilterLook.edge - ActivityFilterLook.scopeGlyphLead, height: ActivityFilterLook.rowHeight)
             create.setColours { native, state, enabled in
                 let appearance = DesignAppearance(native)
                 let fill = enabled ? ContentButtonLook.fill(of: .green, in: ContentButtonState(state), appearance: appearance)
@@ -147,11 +148,17 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
         button.font = style.font(ActivityFilterLook.headingSize)
         button.isBordered = false
         button.alignment = .natural
-        button.image = NSImage(systemSymbolName: seeksScopes ? "chevron.backward" : "number", accessibilityDescription: nil)
+        button.image = NSImage(systemSymbolName: seeksScopes ? "chevron.backward" : "number", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: ActivityFilterLook.glyphSize, weight: .regular))
         button.imagePosition = .imageLeading
         button.imageHugsTitle = true
         button.contentTintColor = rowStyle.ink
-        let text = NSAttributedString(string: " " + title, attributes: [.font: style.font(ActivityFilterLook.headingSize), .foregroundColor: rowStyle.ink])
+        let attributes: [NSAttributedString.Key: Any] = [.font: style.font(ActivityFilterLook.headingSize), .foregroundColor: rowStyle.ink]
+        let text = NSMutableAttributedString(string: " " + title, attributes: attributes)
+        if !seeksScopes {
+            // Slack's label sits further from its # than the space alone puts it.
+            text.addAttribute(.kern, value: ActivityFilterLook.scopeLabelGap, range: NSRange(location: 0, length: 1))
+        }
         button.attributedTitle = text
         button.reach = .local
         button.target = self
@@ -200,6 +207,34 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
 
     /// Commits the selected sender group after menu tracking ends.
     @objc private func senderChanged() { onSender(source.indexOfSelectedItem) }
+
+    /// Drops the sender choices under the field as Slack's select list: wider than the field, the chosen one checked
+    /// in link ink, the field keeping its focus.
+    private func showSenders() {
+        guard let window = FormKit.window(of: source) else { return }
+        window.makeFirstResponder(source)
+        let menu = NSMenu()
+        for (index, title) in source.itemTitles.enumerated() {
+            let item = NSMenuItem(title: title, action: #selector(senderPicked(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = index
+            item.identifier = MenuCard.option
+            item.state = index == source.indexOfSelectedItem ? .on : .off
+            menu.addItem(item)
+        }
+        let room = source.alignmentRectInsets
+        let field = source.convert(source.bounds, to: nil).insetBy(dx: room.left, dy: room.top)
+        let corner = NSPoint(x: field.minX - ActivityFilterLook.senderListOverhang, y: field.minY - ActivityFilterLook.senderListGap)
+        let card = MenuCard.show(menu, from: source, placement: .at(corner), least: field.width + ActivityFilterLook.senderListExtra)
+        card?.view.fillRole = .selectListFill
+        card?.view.highlightRole = .selectListHighlight
+    }
+
+    /// One of the sender choices was picked from the list.
+    @objc private func senderPicked(_ item: NSMenuItem) {
+        source.selectItem(at: item.tag)
+        senderChanged()
+    }
     @objc private func searchChanged() { onSearch(search.stringValue) }
     @objc private func changePicker() { onChangePicker() }
     /// Handles the heading’s close button.

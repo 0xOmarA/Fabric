@@ -43,6 +43,14 @@ struct TooltipsTests {
             tooltips.pointer(at: view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil), in: window)
         }
 
+        /// A mouse event of `type` at the middle of `view`.
+        func mouse(_ type: NSEvent.EventType, on view: NSView) -> NSEvent {
+            let point = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            return NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                clickCount: 1, pressure: 1)!
+        }
+
         /// Every delay asked for so far passes.
         func passDelays() {
             let due = waits
@@ -122,6 +130,39 @@ struct TooltipsTests {
         #expect(hiddenAfterLeaving)
         #expect(!HoverCard.shared.isShown, "a delay that ended after the pointer left showed a card")
         #expect(scene.tooltips.target == nil)
+    }
+
+    /// Holding the control keeps its card up, as Slack's does, and letting go hides it.
+    @Test func aHeldControlKeepsItsCardUntilLetGo() {
+        // Arrange
+        let scene = Scene()
+        defer { scene.close() }
+        scene.rest(on: scene.named)
+        scene.passDelays()
+
+        // Act
+        scene.tooltips.handle(scene.mouse(.leftMouseDown, on: scene.named))
+        let shownWhileHeld = HoverCard.shared.isShown
+        scene.tooltips.handle(scene.mouse(.leftMouseUp, on: scene.named))
+
+        // Assert
+        #expect(shownWhileHeld, "the card hid as the control was pressed")
+        #expect(!HoverCard.shared.isShown, "the card stayed after the control was let go")
+    }
+
+    /// A press anywhere else hides the card at once.
+    @Test func aPressElsewhereHidesTheCard() {
+        // Arrange
+        let scene = Scene()
+        defer { scene.close() }
+        scene.rest(on: scene.named)
+        scene.passDelays()
+
+        // Act
+        scene.tooltips.handle(scene.mouse(.leftMouseDown, on: scene.plain))
+
+        // Assert
+        #expect(!HoverCard.shared.isShown)
     }
 
     /// A control inside a view that shows its own card gets no tooltip.

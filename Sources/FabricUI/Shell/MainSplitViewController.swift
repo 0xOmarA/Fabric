@@ -7,8 +7,6 @@ internal import FabricPresentation
 nonisolated package enum ListPaneCollapse: Sendable, Hashable {
     /// The list pane shows.
     case shown
-    /// The shell collapsed it to keep the conversation card's 400 pt when the right card opened below 1100 pt.
-    case automatic
     /// The person collapsed it (Show Sidebar, ⌃⌘S, or the window's own collapse).
     case byPerson
     /// Search's results took its place, as Slack's results replace the sidebar (DESIGN.md 3.6.3); it comes back when
@@ -95,6 +93,8 @@ package final class MainSplitViewController: NSSplitViewController {
     package var preferredRightCardWidth: CGFloat?
     /// Saves a newly chosen card width in the window's preferences.
     package var rightCardWidthChanged: (CGFloat) -> Void = { _ in }
+    /// Told when the right card moves into the conversation card's place or back beside it.
+    package var rightCardStackChanged: (Bool) -> Void = { _ in }
     /// The card's width when AppKit began dragging its divider, excluding the trailing gutter.
     private var rightCardWidthBeforeDrag: CGFloat?
 
@@ -110,8 +110,6 @@ package final class MainSplitViewController: NSSplitViewController {
     package static let rightCardWidth = MetricToken.rightCardWidth.numbers[0]
     /// The right card's minimum width when it sits beside the conversation.
     package static let rightCardMinimum = MetricToken.rightCardWidth.numbers[1]
-    /// The window width below which opening the right card collapses the list pane.
-    package static let listCollapseWidth = FabricMetric[.listCollapseWidth]
     /// The right card yields space before the conversation or the list when the window narrows.
     package static let rightCardHolding = NSLayoutConstraint.Priority(rawValue: 250)
     /// Half the gutter: the drag area reaches this far either side of a divider.
@@ -245,9 +243,9 @@ package final class MainSplitViewController: NSSplitViewController {
     }
 
     /// The combined width of the visible panes before the conversation, including search results when present.
-    private func leadingWidth(ignoringList: Bool = false, atMinimum: Bool = false) -> CGFloat {
+    private func leadingWidth(atMinimum: Bool = false) -> CGFloat {
         splitViewItems.prefix { $0 !== conversationItem }.reduce(0) { width, item in
-            guard !item.isCollapsed, !ignoringList || item !== listItem else {
+            guard !item.isCollapsed else {
                 return width
             }
             return width + (atMinimum ? item.minimumThickness : max(item.minimumThickness, item.viewController.view.frame.width))
@@ -255,18 +253,17 @@ package final class MainSplitViewController: NSSplitViewController {
     }
 
     /// Whether opening both cards would fit in the person's current window.
-    private func rightCardFitsBesideConversation(in width: CGFloat, ignoringList: Bool = false) -> Bool {
+    private func rightCardFitsBesideConversation(in width: CGFloat) -> Bool {
         let placement = RightCardPlacement(conversationMinimum: Self.contentMinimum, cardMinimum: Self.rightCardMinimum, gutter: trailingGutter)
-        return placement.fitsBesideConversation(in: width, preceding: leadingWidth(ignoringList: ignoringList, atMinimum: true))
+        return placement.fitsBesideConversation(in: width, preceding: leadingWidth(atMinimum: true))
     }
 
-    /// The card width to prepare for before opening. Small windows first hide the list, then show the card in the
-    /// conversation's place if the two cannot fit together.
+    /// The card width to prepare for before opening: the card takes the conversation's place, beside the list as Slack
+    /// keeps its sidebar, if the two cannot fit together.
     package var rightCardOpeningWidth: CGFloat {
-        let hideList = windowWidth < Self.listCollapseWidth
         let width = splitView.bounds.width - trailingGutter
-        let openWidth = width - leadingWidth(ignoringList: hideList)
-        guard rightCardFitsBesideConversation(in: splitView.bounds.width, ignoringList: hideList) else {
+        let openWidth = width - leadingWidth()
+        guard rightCardFitsBesideConversation(in: splitView.bounds.width) else {
             return max(Self.contentMinimum, openWidth)
         }
         return max(Self.rightCardMinimum, min(openWidth - Self.contentMinimum, wantedRightCardWidth))
@@ -461,6 +458,7 @@ package final class MainSplitViewController: NSSplitViewController {
             return
         }
         rightCardStacked = stacked
+        rightCardStackChanged(stacked)
         if stacked {
             keepFocusOutOfConversation()
             // In the conversation card's place the card is held as the conversation card is: at least 400 pt, and the
@@ -477,10 +475,9 @@ package final class MainSplitViewController: NSSplitViewController {
         }
     }
 
-    /// Opens or closes the right card. Opening it in a window narrower than 1100 pt collapses the list pane first, so
-    /// the conversation card keeps its 400 pt; in a window too narrow for both cards the right card takes the
-    /// conversation card's place (`rightCardStacked`). Closing it brings the conversation card back, and the list pane
-    /// only when that collapse was the shell's. Either way the split is laid out at once, so the conversation takes its
+    /// Opens or closes the right card. In a window too narrow for both cards beside the list pane the right card takes
+    /// the conversation card's place (`rightCardStacked`) and the list pane stays, as Slack's full-pane thread keeps its
+    /// sidebar. Closing it brings the conversation card back. Either way the split is laid out at once, so the conversation takes its
     /// new width while the caller still knows which message it opened or closed a thread for (the conversation keeps
     /// that message where it was, the owner's report of 2026-11-17). Nothing slides or fades: Slack's Mac app opens and
     /// closes its side panel in one frame, so the first frame after the request shows every part in its final place
@@ -530,16 +527,7 @@ package final class MainSplitViewController: NSSplitViewController {
             rightCardItem.isCollapsed = true
             stackRightCard(false)
             conversationItem.minimumThickness = Self.contentMinimum
-            if listCollapse == .automatic {
-                let fitsList = splitView.bounds.width >= Self.listMinimum + Self.contentMinimum
-                listCollapse = fitsList ? .shown : .narrowWindow
-                listItem.isCollapsed = !fitsList
-            }
             return
-        }
-        if activityDetail == nil, !listItem.isCollapsed, windowWidth < Self.listCollapseWidth {
-            listCollapse = .automatic
-            listItem.isCollapsed = true
         }
         let width = splitView.bounds.width
         let stacks = activityDetail == true || (width > 0 && !rightCardFitsBesideConversation(in: width))

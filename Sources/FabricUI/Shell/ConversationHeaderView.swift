@@ -1384,6 +1384,10 @@ package final class ConversationHeaderView: NSView {
         for part in [star, bell, find, more, closeControl] {
             part.contrast = contrast
         }
+        // Slack brightens a held header button past its hover.
+        for part in [star, bell, find, more] {
+            part.pressedFill = .headerButtonPressed
+        }
         facepileBox.contrast = contrast
         callBox.contrast = contrast
         // Slack draws no edge round them; Increase Contrast keeps one so the two read as buttons. A call button with a

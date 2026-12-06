@@ -836,8 +836,6 @@ extension ActivityInboxController {
                 }
             }
             let extras = [
-                ActivityFacetOption(id: "vip", title: L10n.activityInboxVIP(), state: query.vipOnly ? .on : .off,
-                                    icon: ActivityFilterLook.vipGlyph, help: L10n.activityInboxVIPHelp()),
                 ActivityFacetOption(id: "cleared", title: L10n.activityInboxCleared(), state: query.cleared ? .on : .off, icon: SlackComposerGlyph.eraser.image(side: 20)),
             ]
             controller.show(values, extras: extras, senders: Int(query.senders.rawValue), canCreate: query != ActivityQuery() || !baseline.isEmpty)
@@ -853,8 +851,6 @@ extension ActivityInboxController {
             if id == "cleared" {
                 self.query.cleared.toggle()
                 self.query.unreadOnly = false
-            } else if id == "vip" {
-                self.query.vipOnly.toggle()
             } else if let mask = (options + leaves).first(where: { $0.0 == id })?.2 {
                 if self.query.types.contains(mask) { self.query.types.subtract(mask) } else { self.query.types.formUnion(mask) }
             }

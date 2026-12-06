@@ -4722,6 +4722,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The thread card's more button, which opens the root's message menu (DESIGN.md C54).
     case threadCardMore
 
+    /// The back button of a thread card that fills the conversation's place in a narrow window.
+    case threadCardBack
+
     /// The thread card's VoiceOver landmark label (DESIGN.md C54).
     case threadCardLabel
 
@@ -9138,12 +9141,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Activity filter popover: Reminders
     case activityInboxReminders
 
-    /// Activity filter popover: VIP
-    case activityInboxVIP
-
-    /// Activity filter popover: People whose direct conversations are in your Favourites.
-    case activityInboxVIPHelp
-
     /// Activity filter popover: Create Custom View
     case activityInboxCreateView
 
@@ -9197,6 +9194,33 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Tooltip of the composer formatting row's overflow button, as Slack's.
     case tooltipMoreFormatting
+
+    /// Tooltip of the composer's + button, as Slack's.
+    case tooltipAttach
+
+    /// Tooltip of the composer's Aa button while the formatting row is hidden, as Slack's.
+    case tooltipShowFormatting
+
+    /// Tooltip of the composer's Aa button while the formatting row shows, as Slack's.
+    case tooltipHideFormatting
+
+    /// Tooltip of the formatting row's link button, with its keys as keycaps, as Slack's.
+    case tooltipFormatLink
+
+    /// Tooltip of the formatting row's bulleted list button, with its keys as keycaps, as Slack's.
+    case tooltipFormatBulleted
+
+    /// Tooltip of the formatting row's numbered list button, with its keys as keycaps, as Slack's.
+    case tooltipFormatOrdered
+
+    /// Tooltip of the formatting row's quote button, with its keys as keycaps, as Slack's.
+    case tooltipFormatBlockquote
+
+    /// Tooltip of the formatting row's inline code button, with its keys as keycaps, as Slack's.
+    case tooltipFormatCode
+
+    /// Tooltip of the formatting row's code block button, with its keys as keycaps, as Slack's.
+    case tooltipFormatCodeBlock
 
     /// The workspace menu's invite row, as Slack names the destination: the space's name.
     case spaceMenuInviteTo
@@ -16133,6 +16157,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Thread Actions"),
             ])
+        case .threadCardBack:
+            return L10nTemplate(segments: [
+                .literal("Back"),
+            ])
         case .threadCardLabel:
             return L10nTemplate(segments: [
                 .literal("Thread, "),
@@ -22414,11 +22442,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .activityInboxPeople:
             return L10nTemplate(segments: [
-                .literal("People"),
+                .literal("People only"),
             ])
         case .activityInboxAutomated:
             return L10nTemplate(segments: [
-                .literal("Apps and agents"),
+                .literal("Apps and agents only"),
             ])
         case .activityInboxApps:
             return L10nTemplate(segments: [
@@ -22427,14 +22455,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .activityInboxReminders:
             return L10nTemplate(segments: [
                 .literal("Reminders"),
-            ])
-        case .activityInboxVIP:
-            return L10nTemplate(segments: [
-                .literal("VIP"),
-            ])
-        case .activityInboxVIPHelp:
-            return L10nTemplate(segments: [
-                .literal("People whose direct conversations are in your Favourites."),
             ])
         case .activityInboxCreateView:
             return L10nTemplate(segments: [
@@ -22510,6 +22530,42 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .tooltipMoreFormatting:
             return L10nTemplate(segments: [
                 .literal("More formatting"),
+            ])
+        case .tooltipAttach:
+            return L10nTemplate(segments: [
+                .literal("Attach"),
+            ])
+        case .tooltipShowFormatting:
+            return L10nTemplate(segments: [
+                .literal("Show formatting"),
+            ])
+        case .tooltipHideFormatting:
+            return L10nTemplate(segments: [
+                .literal("Hide formatting"),
+            ])
+        case .tooltipFormatLink:
+            return L10nTemplate(segments: [
+                .literal("Link"),
+            ])
+        case .tooltipFormatBulleted:
+            return L10nTemplate(segments: [
+                .literal("Bulleted list"),
+            ])
+        case .tooltipFormatOrdered:
+            return L10nTemplate(segments: [
+                .literal("Ordered list"),
+            ])
+        case .tooltipFormatBlockquote:
+            return L10nTemplate(segments: [
+                .literal("Blockquote"),
+            ])
+        case .tooltipFormatCode:
+            return L10nTemplate(segments: [
+                .literal("Code"),
+            ])
+        case .tooltipFormatCodeBlock:
+            return L10nTemplate(segments: [
+                .literal("Code block"),
             ])
         case .spaceMenuInviteTo:
             return L10nTemplate(segments: [
@@ -36187,6 +36243,14 @@ package enum L10n {
         resolver.render(.threadCardMore, arguments: [])
     }
 
+    /// The back button of a thread card that fills the conversation's place in a narrow window.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardBack(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardBack, arguments: [])
+    }
+
     /// The thread card's VoiceOver landmark label (DESIGN.md C54).
     ///
     /// - Parameters:
@@ -48254,22 +48318,6 @@ package enum L10n {
         resolver.render(.activityInboxReminders, arguments: [])
     }
 
-    /// Activity filter popover: VIP
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func activityInboxVIP(resolver: L10nResolver = .main) -> String {
-        resolver.render(.activityInboxVIP, arguments: [])
-    }
-
-    /// Activity filter popover: People whose direct conversations are in your Favourites.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func activityInboxVIPHelp(resolver: L10nResolver = .main) -> String {
-        resolver.render(.activityInboxVIPHelp, arguments: [])
-    }
-
     /// Activity filter popover: Create Custom View
     ///
     /// - Parameters:
@@ -48414,6 +48462,78 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func tooltipMoreFormatting(resolver: L10nResolver = .main) -> String {
         resolver.render(.tooltipMoreFormatting, arguments: [])
+    }
+
+    /// Tooltip of the composer's + button, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipAttach(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipAttach, arguments: [])
+    }
+
+    /// Tooltip of the composer's Aa button while the formatting row is hidden, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipShowFormatting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipShowFormatting, arguments: [])
+    }
+
+    /// Tooltip of the composer's Aa button while the formatting row shows, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipHideFormatting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipHideFormatting, arguments: [])
+    }
+
+    /// Tooltip of the formatting row's link button, with its keys as keycaps, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipFormatLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipFormatLink, arguments: [])
+    }
+
+    /// Tooltip of the formatting row's bulleted list button, with its keys as keycaps, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipFormatBulleted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipFormatBulleted, arguments: [])
+    }
+
+    /// Tooltip of the formatting row's numbered list button, with its keys as keycaps, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipFormatOrdered(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipFormatOrdered, arguments: [])
+    }
+
+    /// Tooltip of the formatting row's quote button, with its keys as keycaps, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipFormatBlockquote(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipFormatBlockquote, arguments: [])
+    }
+
+    /// Tooltip of the formatting row's inline code button, with its keys as keycaps, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipFormatCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipFormatCode, arguments: [])
+    }
+
+    /// Tooltip of the formatting row's code block button, with its keys as keycaps, as Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func tooltipFormatCodeBlock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.tooltipFormatCodeBlock, arguments: [])
     }
 
     /// The workspace menu's invite row, as Slack names the destination: the space's name.

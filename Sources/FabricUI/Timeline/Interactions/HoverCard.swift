@@ -58,11 +58,14 @@ nonisolated package struct TooltipPlacement: Sendable, Equatable {
     package var side: Side
     /// Extra room between the control and the card.
     package var distance: CGFloat
+    /// The least room the card keeps from the window's edge, when it differs from the usual.
+    package var edgeRoom: CGFloat?
 
     /// A placement on `side`, `distance` further out than Slack's usual gap.
-    package init(_ side: Side, distance: CGFloat = 0) {
+    package init(_ side: Side, distance: CGFloat = 0, edgeRoom: CGFloat? = nil) {
         self.side = side
         self.distance = distance
+        self.edgeRoom = edgeRoom
     }
 
     /// Centred above.
@@ -190,7 +193,8 @@ package final class HoverCard {
         panel.appearance = window.effectiveAppearance
         let anchor = window.convertToScreen(owner.convert(owner.bounds, to: nil))
         let screen = (window.screen ?? NSScreen.main)?.visibleFrame
-        let room = screen.map { $0.intersection(window.frame.insetBy(dx: Self.edgeRoom, dy: Self.edgeRoom)) }
+        let inset = placement.edgeRoom ?? Self.edgeRoom
+        let room = screen.map { $0.intersection(window.frame.insetBy(dx: inset, dy: inset)) }
         let card = panel.card
         var side = placement.side
         card.arrow = Self.arrow(for: side)

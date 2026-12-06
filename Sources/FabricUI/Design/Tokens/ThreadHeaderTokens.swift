@@ -12,6 +12,8 @@ nonisolated enum ThreadHeaderTokens {
     static let leading: CGFloat = 16
     /// Close's trailing inset: Slack's header pads its end 12 pt.
     static let trailing: CGFloat = 12
+    /// The back chevron of the full-pane thread, Slack's thin one.
+    static let backGlyph: CGFloat = 20
     /// The gap between ⋮ and close: Slack's 4 pt.
     static let buttonGap: CGFloat = 4
     /// The title row's height, Slack's `p-flexpane_header`, with no rule under it.

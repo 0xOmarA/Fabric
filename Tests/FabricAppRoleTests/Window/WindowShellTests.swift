@@ -287,38 +287,39 @@ struct WindowShellTests {
         #expect(widths == [181, 181, 181, 181, 230, 451, 451])
     }
 
-    /// Below 1100 pt, opening the right card collapses the list pane and closing it brings the pane back; at 1100 pt the
-    /// pane stays; a collapse the person made stays after the card closes.
-    @Test func rightCardCollapsesListPaneBelow1100() throws {
+    /// In a window too narrow for the thread beside the conversation, opening it keeps the list pane and puts the card in
+    /// the conversation's place with a back button, as Slack's full-pane thread does; closing it brings the conversation
+    /// back. A wide window keeps the card beside the conversation with its close button.
+    @Test func aNarrowWindowStacksTheThreadBesideTheList() throws {
         // Arrange
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
         let window = try #require(controller.window)
         controller.present()
         let split = controller.split
+        let header = controller.threadCard.header
 
         // Act
-        window.setContentSize(NSSize(width: 1099, height: 800))
+        window.setContentSize(NSSize(width: 865, height: 800))
         window.layoutIfNeeded()
         split.showRightCard(true)
-        let collapsedBelow = split.listItem.isCollapsed
+        let listKept = !split.listItem.isCollapsed
+        let stacked = split.rightCardStacked
+        let headerStacked = header.stacked && !header.back.isHidden && header.close.isHidden
         split.showRightCard(false)
-        let backAfterClosing = !split.listItem.isCollapsed
-        window.setContentSize(NSSize(width: 1100, height: 800))
+        let conversationBack = !split.conversationItem.isCollapsed && !header.stacked
+        window.setContentSize(NSSize(width: 1399, height: 800))
         window.layoutIfNeeded()
         split.showRightCard(true)
-        let collapsedAt = split.listItem.isCollapsed
+        let besideWhenWide = !split.rightCardStacked && !header.stacked && !header.close.isHidden
         split.showRightCard(false)
-        split.toggleListPane()
-        split.showRightCard(true)
-        split.showRightCard(false)
-        let personsCollapseStays = split.listItem.isCollapsed
 
         // Assert
-        #expect(collapsedBelow)
-        #expect(backAfterClosing)
-        #expect(collapsedAt == false)
-        #expect(personsCollapseStays)
+        #expect(listKept)
+        #expect(stacked)
+        #expect(headerStacked)
+        #expect(conversationBack)
+        #expect(besideWhenWide)
     }
 
     /// The rail stays where it is when the list pane collapses, and the conversation card then starts right after it,

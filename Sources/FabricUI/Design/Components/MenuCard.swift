@@ -615,6 +615,14 @@ package final class MenuCardView: NSView {
 
     /// The least width of this card.
     private let least: CGFloat
+    /// The card's fill: Slack's menu card's, or a select list's.
+    package var fillRole: ColourRole = .menuCardFill {
+        didSet { needsDisplay = true }
+    }
+    /// The highlighted row's band: Slack's menu card's, or a select list's.
+    package var highlightRole: ColourRole = .menuCardHighlight {
+        didSet { needsDisplay = true }
+    }
 
     /// Views are built in code only.
     package required init?(coder: NSCoder) {
@@ -690,7 +698,7 @@ package final class MenuCardView: NSView {
         let look = AppKitMenuCardSurface.Look(
             font: MenuCardLayout.font, hintFont: MenuCardLayout.hintFont,
             chevronFont: FabricFont.font(size: 17, weight: .regular, design: .standard),
-            fill: FabricColor.color(.menuCardFill), edge: FabricColor.color(.hairline), highlight: FabricColor.color(.menuCardHighlight),
+            fill: FabricColor.color(fillRole), edge: FabricColor.color(.hairline), highlight: FabricColor.color(highlightRole),
             selected: FabricColor.color(.onPrimary), body: FabricColor.color(.menuCardText), subtle: FabricColor.color(.menuCardMeta),
             destructive: FabricColor.color(.menuCardDestructive), heading: FabricColor.color(.menuCardHeading), chosen: FabricColor.color(.link),
             check: SlackGlyph.menuCheck.image(scale: SlackGlyph.menuCheckScale, label: ""),

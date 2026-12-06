@@ -52,6 +52,10 @@ nonisolated package enum ProfileCardCommand: Sendable, Hashable {
     case message
     /// View Profile: the person page in the profile panel.
     case viewProfile
+    /// Set a status: the user's own status, from their own hover card.
+    case setStatus
+    /// Upload Photo: the user's own photo, from their own hover card.
+    case uploadPhoto
 }
 
 /// Slack's profile card as its current captures draw it (`people/022`, `people/024`, both at 2x): 340 pt wide; a 72 pt
@@ -74,14 +78,18 @@ package final class ProfileCardController: NSViewController {
 
     /// What the card shows.
     package let content: ProfileCardContent
+    /// Whether it is Slack's hover card over a message's picture: no user ID, and Set a status and Upload Photo on the
+    /// user's own, Message on anyone else's.
+    package let isHover: Bool
     /// What its buttons ask.
     private let command: @MainActor (ProfileCardCommand) -> Void
     /// The buttons, Message first where it shows.
     package private(set) var buttons: [ProfileCardButton] = []
 
-    /// A card of `content` whose buttons ask `command`.
-    package init(content: ProfileCardContent, command: @escaping @MainActor (ProfileCardCommand) -> Void) {
+    /// A card of `content` whose buttons ask `command`; `hover` makes it the hover card of a message's picture.
+    package init(content: ProfileCardContent, hover: Bool = false, command: @escaping @MainActor (ProfileCardCommand) -> Void) {
         self.content = content
+        self.isHover = hover
         self.command = command
         super.init(nibName: nil, bundle: nil)
     }
@@ -94,7 +102,12 @@ package final class ProfileCardController: NSViewController {
     /// The card's view, sized to its content.
     override package func loadView() {
         var buttons: [ProfileCardButton] = []
-        if content.offersMessage {
+        if isHover, content.isYou {
+            buttons = [
+                ProfileCardButton(title: L10n.detailsSetStatus(), glyph: nil, command: .setStatus),
+                ProfileCardButton(title: L10n.detailsUploadPhoto(), glyph: nil, command: .uploadPhoto),
+            ]
+        } else if content.offersMessage {
             // Message and View Profile are Slack's two outlined card buttons, words alone.
             let message = ProfileCardButton(title: L10n.detailsMessage(), glyph: nil, command: .message)
             // Its label stays its title, so Voice Control's "Click Message" finds it (DESIGN.md 3.32.3); whom it
@@ -102,14 +115,16 @@ package final class ProfileCardController: NSViewController {
             message.setVoiceOverHelp(L10n.detailsMessagePerson(name: UserText(content.name)))
             buttons.append(message)
         }
-        buttons.append(ProfileCardButton(title: L10n.timelineIntroViewProfile(), glyph: nil, command: .viewProfile))
-        buttons.first?.keyEquivalent = "\r"
+        if !isHover {
+            buttons.append(ProfileCardButton(title: L10n.timelineIntroViewProfile(), glyph: nil, command: .viewProfile))
+        }
+        buttons.first?.keyEquivalent = isHover ? "" : "\r"
         for button in buttons {
             button.target = self
             button.action = #selector(pressed(_:))
         }
         self.buttons = buttons
-        let card = ProfileCardView(content: content, buttons: buttons)
+        let card = ProfileCardView(content: content, buttons: buttons, showsUserID: !isHover)
         card.frame = CGRect(x: 0, y: 0, width: Self.width, height: card.height)
         view = card
         preferredContentSize = card.frame.size
@@ -128,6 +143,11 @@ package final class ProfileCardController: NSViewController {
             }
         let verified = content.isVerified ? [L10n.detailsVerified()] : []
         return ([L10n.detailsProfileCard(name: UserText(content.name))] + you + verified + presence).joined(separator: ", ")
+    }
+
+    /// The photo's top under the card's top: under the role banner where there is one.
+    package var photoTop: CGFloat {
+        (content.role == nil ? 0 : ProfilePopoverMetrics.bannerHeight) + ProfilePopoverMetrics.padding
     }
 
     /// The photo shown: the person's once it arrived, else the default avatar.
@@ -234,12 +254,12 @@ package final class ProfileCardView: ProfilePopover, NSTextFieldDelegate {
         DetailsType.row
     }
 
-    /// A body of `content` with `buttons`.
-    init(content: ProfileCardContent, buttons: [ProfileCardButton]) {
+    /// A body of `content` with `buttons`, the user ID under the name unless `showsUserID` is false.
+    init(content: ProfileCardContent, buttons: [ProfileCardButton], showsUserID: Bool = true) {
         self.content = content
         let photo = AvatarView(side: ProfileCardController.photoSide, surface: .card)
         let name = detailsLabel("", font: Self.nameFont, selectable: true)
-        let userID = detailsLabel(content.userID, font: Self.userIDFont, selectable: true)
+        let userID = detailsLabel(showsUserID ? content.userID : "", font: Self.userIDFont, selectable: true)
         let status = content.status.flatMap { $0.isEmpty ? nil : detailsLabel($0, font: Self.lineFont, selectable: true) }
         let localTime = content.localTime.map { detailsLabel(L10n.detailsLocalTime(time: $0), font: Self.lineFont, selectable: true) }
         let statusEmoji = detailsLabel("\u{1F4AC}", font: FabricFont.emoji(size: ProfilePopoverType.statusEmoji))

@@ -14,6 +14,8 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
     package var sender: UserId?
     /// Opens `sender`'s profile.
     package var onOpen: (UserId) -> Void = { _ in }
+    /// The pointer came onto the picture (its sender) or left it (nil): the hover card follows.
+    package var onRest: ((SenderTargetView, UserId?) -> Void)?
     /// The pointer's shape over it.
     package let pointerCursor = PointerCursor()
     /// The cursor's tracking area.
@@ -68,6 +70,9 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
     /// The pointer came over it: the underline follows.
     package override func mouseEntered(with event: NSEvent) {
         pointerIsAt(event.locationInWindow)
+        if case .picture = part, let sender {
+            onRest?(self, sender)
+        }
     }
 
     /// The pointer moved over it.
@@ -82,6 +87,7 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
         super.mouseExited(with: event)
         pointerCursor.leave()
         pointerIsAt(nil)
+        onRest?(self, nil)
     }
 
     /// Joined or left a window: only a part in a window can be under the pointer, and one taken out (its row scrolled
@@ -89,6 +95,9 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
     package override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         ListPointerLight.part(self, isShown: FormKit.window(of: self) != nil)
+        if FormKit.window(of: self) == nil {
+            onRest?(self, nil)
+        }
     }
 
     /// A press on it: it takes the click rather than the row under it.

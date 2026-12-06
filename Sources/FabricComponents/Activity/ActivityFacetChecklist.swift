@@ -168,7 +168,7 @@ package final class ActivityFacetChecklist: NSView {
             let rtl = userInterfaceLayoutDirection == .rightToLeft
             let width = max(0, bounds.width - indentation - gap)
             check.frame = CGRect(x: rtl ? gap : indentation, y: 0, width: width, height: bounds.height)
-            disclosure.frame = CGRect(x: rtl ? 8 : bounds.width - 36, y: 0, width: 28, height: bounds.height)
+            disclosure.frame = CGRect(x: rtl ? 14 : bounds.width - 42, y: 0, width: 28, height: bounds.height)
         }
 
         @objc private func toggled() { checkAction() }
@@ -233,6 +233,9 @@ private final class FacetButton: ActionButtonView {
         needsDisplay = true
     }
 
+    /// How far the label sits above the row's middle.
+    private static let labelLift: CGFloat = 0.5
+
     /// Positions the mark, symbol and label in leading-to-trailing order.
     override func layout() {
         super.layout()
@@ -243,8 +246,10 @@ private final class FacetButton: ActionButtonView {
         }
         place(mark, leading: 16, width: 13, height: 13)
         place(glyph, leading: 41, width: 20, height: 20)
-        let start: CGFloat = glyph.image == nil ? 42 : 69
+        let start: CGFloat = glyph.image == nil ? 42 : 67
         place(label, leading: start, width: max(0, bounds.width - start - 8), height: label.intrinsicContentSize.height)
+        // Slack's labels sit half a point above the row's middle.
+        label.frame.origin.y += isFlipped ? -Self.labelLift : Self.labelLift
     }
 
     /// Routes clicks on decorative subviews and trailing whitespace to the same control.
@@ -260,7 +265,15 @@ private final class FacetButton: ActionButtonView {
     }
 
     /// Highlights the row without relaying out adjacent choices.
-    override func mouseEntered(with event: NSEvent) { hovered = true; needsDisplay = true }
+    override func mouseEntered(with event: NSEvent) { hovered = isOnTop(at: event); needsDisplay = true }
+
+    /// Whether the row is what the pointer is over, not a row under a list dropped over it.
+    private func isOnTop(at event: NSEvent) -> Bool {
+        guard let content = unsafe window?.contentView else { return true }
+        let local = content.convert(event.locationInWindow, from: nil)
+        let hit = content.hitTest(NSPoint(x: local.x + content.frame.minX, y: local.y + content.frame.minY))
+        return hit.map { $0 === self || $0.isDescendant(of: self) } ?? true
+    }
     /// Restores the resting background while retaining keyboard focus.
     override func mouseExited(with event: NSEvent) { hovered = false; needsDisplay = true }
 
