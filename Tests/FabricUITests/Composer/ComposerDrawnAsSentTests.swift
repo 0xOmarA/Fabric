@@ -290,7 +290,7 @@ struct ComposerDrawnAsSentTests {
         #expect(["<strong>", "<em>", "<u>", "<del>"].allSatisfy { html.contains($0) }, "\(html)")
     }
 
-    /// A list typed with a nested item draws the nested item's bullet one step in, and the nested structure is what is
+    /// A list typed with a nested item centres the nested item's bullet one step in, and the nested structure is what is
     /// sent: a list inside the first item.
     @Test func nestedItemDrawsOneStepInAndIsSentNested() {
         // Arrange
@@ -302,10 +302,12 @@ struct ComposerDrawnAsSentTests {
         keyboard.press(.tab)
         let marks = keyboard.marks
         let step = ComposerTypography.standard.listStep
+        let font = keyboard.view.typingAttributes[.font] as? NSFont ?? .systemFont(ofSize: 15)
+        let centres = zip(marks, keyboard.markers).map { $0.rect.minX + NSAttributedString(string: $1, attributes: [.font: font]).size().width / 2 }
 
         // Assert
         #expect(keyboard.markers == ["\u{2022}", "\u{25E6}"])
-        #expect(marks.count == 2 && abs(marks[1].rect.minX - marks[0].rect.minX - step) < 0.5)
+        #expect(centres.count == 2 && abs(centres[1] - centres[0] - step) < 0.5)
         #expect(keyboard.document == RichDocument(blocks: [.list(.bulleted, items: [[.paragraph([.text("fruit")]), .list(.bulleted, items: [[.paragraph([.text("apples")])]])]])]))
         let html = keyboard.sent.html ?? ""
         #expect(html.hasPrefix("<ul><li>") && html.contains("fruit") && html.contains("<ul><li>apples</li></ul></li></ul>"), "\(html)")

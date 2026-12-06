@@ -265,17 +265,17 @@ enum ComposerMarkPainter {
         return marks + inlineCode(of: view, blocks: blocks)
     }
 
-    /// Where a list item's marker starts: at its level's leading edge, or, inside a quote, placed as Slack's box places
-    /// it, a number ending and a bullet centred a set distance before the item's text.
+    /// Where a list item's marker starts, placed as Slack's box places it: a number ending and a bullet centred a set
+    /// distance before the item's text.
     private static func markerX(of list: ComposerListPlace, paragraph: ComposerParagraph?, left: CGFloat, typography: ComposerTypography) -> CGFloat {
-        guard let paragraph, paragraph.quoted else {
+        guard let paragraph else {
             return left + typography.listStep * Double(list.depth)
         }
         let text = left + typography.textIndent(of: paragraph)
         let width = NSAttributedString(string: list.marker, attributes: [.font: typography.font(for: .plain, in: nil)]).size().width
         return paragraph.block.isSameKind(as: .bulletedItem)
-            ? text - typography.quotedBulletCentre - width / 2
-            : text - typography.quotedNumberEnd - width
+            ? text - typography.bulletCentre - width / 2
+            : text - typography.numberEnd - width
     }
 
     /// The chips behind inline code: one per row a run of inline code covers, outside code blocks.

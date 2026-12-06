@@ -94,19 +94,23 @@ package struct ComposerTypography {
         }
     }
 
-    /// The indent each list level adds; its marker stands in it and the item's text starts after it (the message
-    /// list's `listStep`, a 22 pt hang at 15 pt).
+    /// The indent each nested list level adds.
     package var listStep: Double {
         (pointSize * 22 / 15).rounded()
     }
 
-    /// Where a quoted list's number ends before its item's text, as Slack's box sets it.
-    var quotedNumberEnd: Double {
+    /// Where a top-level list's text starts, as Slack's box sets it.
+    var listText: Double {
+        (pointSize * 26 / 15).rounded()
+    }
+
+    /// Where a list's number ends before its item's text, as Slack's box sets it.
+    var numberEnd: Double {
         pointSize * 12 / 15
     }
 
-    /// Where a quoted list's bullet centres before its item's text, as Slack's box sets it.
-    var quotedBulletCentre: Double {
+    /// Where a list's bullet centres before its item's text, as Slack's box sets it.
+    var bulletCentre: Double {
         pointSize
     }
 
@@ -171,7 +175,7 @@ package struct ComposerTypography {
     func textIndent(of paragraph: ComposerParagraph?) -> Double {
         let quoted = paragraph?.quoted == true
         return switch paragraph?.block {
-        case .bulletedItem, .numberedItem: (quoted ? quotedListText : listStep) + listStep * Double(paragraph?.depth ?? 0)
+        case .bulletedItem, .numberedItem: (quoted ? quotedListText : listText) + listStep * Double(paragraph?.depth ?? 0)
         case .quote: quoteStep * Double((paragraph?.depth ?? 0) + 1)
         case .codeBlock: quoted ? quotedCodeText : codeInset
         case .heading, .divider, .none: 0
