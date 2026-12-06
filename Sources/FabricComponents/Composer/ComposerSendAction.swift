@@ -71,20 +71,6 @@ open class ComposerSendAction: ContentButtonView {
         return true
     }
 
-    /// Rotates the native plane glyph to the measured right-pointing orientation.
-    package static func rightPointingPlane(_ symbol: NSImage) -> NSImage {
-        let side = ComposerToolbarMetrics.sendCanvas
-        let image = NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            context.translateBy(x: rect.midX, y: rect.midY)
-            context.rotate(by: -.pi / 4)
-            symbol.draw(in: CGRect(x: -symbol.size.width / 2, y: -symbol.size.height / 2, width: symbol.size.width, height: symbol.size.height))
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
-
     /// Applies the same sendability to the painted state and accessibility.
     private func refresh() {
         let tinted = isTinted

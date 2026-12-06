@@ -82,7 +82,7 @@ struct ComposerDrawnAsSentTests {
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.view.frame.size.width = 240
-        keyboard.type("An ordinary first line\n> quoted")
+        keyboard.type("An ordinary first line\n>quoted")
         let original = try #require(keyboard.marks.first { $0.kind == .quoteBar })
         let continuation = " words to wrap followed by " + String(repeating: "lengthy", count: 12)
         var frames: [CGRect] = []
@@ -98,7 +98,9 @@ struct ComposerDrawnAsSentTests {
         }
         keyboard.backspace(continuation.count)
         let restored = keyboard.marks
-        keyboard.type("\n\nNow writing a plain paragraph.")
+        keyboard.type("\n")
+        keyboard.press(.backspace)
+        keyboard.type("Now writing a plain paragraph.")
         let plain = try #require(keyboard.view.caretRect())
         let final = try #require(keyboard.marks.first { $0.kind == .quoteBar })
 
@@ -109,22 +111,21 @@ struct ComposerDrawnAsSentTests {
         #expect(final.rect.maxY <= plain.minY + 1)
     }
 
-    /// A quote draws its bar beside its lines, in the message list's quote bar colour, and a plain line after it has no
-    /// bar; it is sent as a block quote.
+    /// A quote draws its bar beside its lines in the composer's quote bar colour; it is sent as a block quote.
     @Test func quoteDrawsItsBar() throws {
         // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
 
         // Act
-        keyboard.type("> a wise word\nsaid twice")
+        keyboard.type(">a wise word\nsaid twice")
         let bars = keyboard.marks.filter { $0.kind == .quoteBar }
         let grid = try keyboard.pixels()
         let bar = try #require(bars.first)
 
         // Assert
         #expect(bars.count == 1)
-        #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: bar.rect.midX, y: bar.rect.midY)), like: .quoteBar), "\(grid.colour(atPoint: CGPoint(x: bar.rect.midX, y: bar.rect.midY))) at \(bar.rect)")
+        #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: bar.rect.midX, y: bar.rect.midY)), like: .composerQuoteBar), "\(grid.colour(atPoint: CGPoint(x: bar.rect.midX, y: bar.rect.midY))) at \(bar.rect)")
         #expect(bar.rect.minY <= 1 && bar.rect.maxY >= keyboard.view.laidOutHeight(width: keyboard.view.bounds.width) - 1, "\(bar.rect)")
         #expect(keyboard.document == RichDocument(blocks: [.quote([.paragraph([.text("a wise word"), .lineBreak, .text("said twice")])])]))
         #expect(keyboard.sent.html?.hasPrefix("<blockquote>") == true && keyboard.sent.html?.hasSuffix("</blockquote>") == true)

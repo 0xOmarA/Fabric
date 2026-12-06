@@ -76,10 +76,10 @@ struct StickerPickerTests {
         let bareTitles = bare.addMenu().items.map(\.title)
 
         // Assert
-        #expect(titles == [L10n.composerAddPhotos(), L10n.composerAddStickers(), L10n.composerAddFiles(), L10n.composerAddLocation()])
+        #expect(titles == [L10n.composerAddPhotos(), L10n.composerAddStickers(), L10n.composerAddFromComputer(), L10n.composerAddLocation()])
         #expect(anchors.count == 1)
         #expect(anchors.first === surface.plusButton)
-        #expect(bareTitles == [L10n.composerAddPhotos(), L10n.composerAddFiles()])
+        #expect(bareTitles == [L10n.composerAddPhotos(), L10n.composerAddFromComputer()])
     }
 
     /// A guest on a server before v1.2 may send no `m.sticker` (`guest_access.md`), so its Add menu has no Stickers; on

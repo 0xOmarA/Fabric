@@ -901,6 +901,29 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
+    /// Measures and typesets the rows of this list's own box sends now, on the main actor: the box keeps a sent text
+    /// until its row is drawn, so the row shows in the next frame rather than after the off-main layout jobs.
+    private func typesetBoxSendsNow(_ target: [TimelineItem], width: LayoutWidth, model: TimelineModel) {
+        let waiting = model.echoesAwaitingDraw
+        guard !waiting.isEmpty else {
+            return
+        }
+        let sends = target.filter { item in
+            guard case .item(.outgoing(let transaction)) = item.id else { return false }
+            return waiting.contains(transaction)
+        }
+        guard !sends.isEmpty else {
+            return
+        }
+        let layout = environment.textLayout
+        for row in layout.unmeasured(sends, in: model.key, width: width) {
+            _ = layout.measureNow(row, in: model.key)
+        }
+        for row in layout.unprepared(sends, in: model.key, width: width) {
+            _ = layout.prepareNow(row, in: model.key)
+        }
+    }
+
     /// One frame: re-reads the model and applies its rows, after measuring the ones without a height.
     package func frame(_ tick: FrameTick) {
         draw()
@@ -950,6 +973,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         renamedPending.formUnion(
             environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender }))
         typesetAThreadsHeldRootNow(target, width: width, model: model)
+        typesetBoxSendsNow(target, width: width, model: model)
         if place != nil || firstScreenNow {
             // The split may have resized since preparation. Finish at its actual width before a frame can show.
             let layout = environment.textLayout

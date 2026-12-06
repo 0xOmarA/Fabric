@@ -26,9 +26,9 @@ struct OutgoingRoundTripTests {
             "own text, an empty line, then a quote", typed: "mine\n\n> quoted", body: "mine\n\n> quoted",
             html: "<p>mine</p><blockquote>quoted</blockquote>"),
         SentRow(
-            "a quote whose last line is empty",
+            "a quote whose last line is empty, which Slack drops",
             document: RichDocument(blocks: [.quote([.paragraph([.text("quoted"), .lineBreak])])]),
-            body: "> quoted\n>", html: "<blockquote>quoted<br><br></blockquote>"),
+            body: "> quoted", html: "<blockquote>quoted</blockquote>"),
         SentRow(
             "a quote with an empty line inside",
             document: RichDocument(blocks: [.quote([.paragraph([.text("one"), .lineBreak, .lineBreak, .text("two")])])]),
@@ -36,7 +36,7 @@ struct OutgoingRoundTripTests {
         SentRow(
             "a quote whose last line is empty, then own text",
             document: RichDocument(blocks: [.quote([.paragraph([.text("quoted"), .lineBreak])]), .paragraph([.text("mine")])]),
-            body: "> quoted\n>\nmine", html: "<blockquote>quoted<br><br></blockquote><p>mine</p>"),
+            body: "> quoted\n\nmine", html: "<blockquote>quoted</blockquote><p>mine</p>"),
         SentRow(
             "a quote, own text ending in an empty line, another quote", typed: "> one\nmine\n\n> two",
             body: "> one\nmine\n\n> two", html: "<blockquote>one</blockquote><p>mine</p><blockquote>two</blockquote>"),

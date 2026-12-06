@@ -62,7 +62,7 @@ struct ComposerFollowsItsCaretTests {
         #expect(caret.minY >= visible.minY - 0.5 && caret.maxY <= visible.maxY + 0.5, "caret \(caret), visible \(visible)")
     }
 
-    /// The native insertion point stays inside the clip even when the second newline removes the quote indent.
+    /// The native insertion point stays inside the clip even when Backspace on an empty quoted line removes the indent.
     @Test func leavingAWrappedQuoteKeepsTheNativeCaretVisible() throws {
         // Arrange
         let box = ComposerClickCaretTests.box(key: true)
@@ -71,14 +71,14 @@ struct ComposerFollowsItsCaretTests {
         #expect(box.window.makeFirstResponder(editor))
         box.fixture.type(String(repeating: "A long message with several wrapped lines. ", count: 45))
         // Act
-        box.fixture.type("\n> Some quoted text.\n")
+        box.fixture.type("\n>Some quoted text.\n")
         ComposerSurfaceTests.lay(box.surface)
         let indicator = try #require(editor.subviews.compactMap { $0 as? NSTextInsertionIndicator }.first)
         let clip = try #require(editor.enclosingScrollView?.contentView)
         let quoted = indicator.convert(indicator.bounds, to: clip)
         #expect(quoted.height > 0)
         #expect(quoted.minY >= clip.bounds.minY && quoted.maxY <= clip.bounds.maxY)
-        box.fixture.type("\n")
+        box.fixture.pressBackspace()
         ComposerSurfaceTests.lay(box.surface)
         let plain = indicator.convert(indicator.bounds, to: clip)
         // Assert

@@ -1,8 +1,9 @@
 package import AppKit
 
 /// Where the autocomplete panel sits (DESIGN.md 3.11.9): its bottom edge 6 pt above the composer's glass, so it never
-/// covers the composer; its leading edge 12 pt before the caret, kept inside the composer's width; 320 pt wide, or
-/// 480 pt for commands, room for each command's usage and description (C-424), never wider than the composer; up to
+/// covers the composer, except the emoji list, which Slack opens just above the caret's line; its leading edge 12 pt
+/// before the caret, kept inside the composer's width; Slack's widths, or 480 pt for commands, room for each command's
+/// usage and description (C-424), never wider than the composer; up to
 /// eight of Slack's 32 pt rows before it scrolls, edge to edge with no padding, so the chosen row's bar is full-bleed.
 /// Without the composer's frame it hangs below the caret's line.
 nonisolated package struct ComposerCompletionPlacement: Sendable, Equatable {
@@ -17,8 +18,10 @@ nonisolated package struct ComposerCompletionPlacement: Sendable, Equatable {
     /// The panel's frame on screen, when the caret or the composer is known.
     package let frame: CGRect?
 
-    /// The panel's width for people, conversations and emoji.
-    package static let width: CGFloat = 320
+    /// The panel's width for people and conversations, Slack's mention list.
+    package static let width: CGFloat = 498
+    /// The panel's width for emoji, Slack's `:` list.
+    package static let emojiWidth: CGFloat = 420
     /// The panel's width for commands.
     package static let commandWidth: CGFloat = 480
     /// A row's height, Slack's: `composer/030` (2x) measures 64 px a row, and `message-actions/060` 57.6 px at the 1.76x
@@ -36,18 +39,18 @@ nonisolated package struct ComposerCompletionPlacement: Sendable, Equatable {
     /// zero without one.
     package let footerHeight: CGFloat
 
-    /// The panel's width for `commands` or not over a composer at `composer`.
-    package static func panelWidth(commands: Bool, composer: CGRect?) -> CGFloat {
-        let wanted = commands ? commandWidth : width
+    /// The panel's width for `commands`, `emoji` or people over a composer at `composer`.
+    package static func panelWidth(commands: Bool, emoji: Bool = false, composer: CGRect?) -> CGFloat {
+        let wanted = commands ? commandWidth : emoji ? emojiWidth : width
         return composer.map { min(wanted, $0.width) } ?? wanted
     }
 
     /// The placement for `rows` results under `sections` section labels (C-424) with the caret at `caret` over a
     /// composer at `composer` (screen coordinates, y up), ending with an encryption line `footerHeight` tall, measured at
     /// the panel's width. The list is never taller than eight rows; what does not fit scrolls.
-    package init(caret: CGRect?, composer: CGRect?, rows: Int, sections: Int = 0, commands: Bool, footerHeight: CGFloat = 0) {
-        let panelWidth = Self.panelWidth(commands: commands, composer: composer)
-        let wanted = commands ? Self.commandWidth : Self.width
+    package init(caret: CGRect?, composer: CGRect?, rows: Int, sections: Int = 0, commands: Bool, emoji: Bool = false, footerHeight: CGFloat = 0) {
+        let panelWidth = Self.panelWidth(commands: commands, emoji: emoji, composer: composer)
+        let wanted = commands ? Self.commandWidth : emoji ? Self.emojiWidth : Self.width
         self.footerHeight = footerHeight
         let content = CGFloat(max(rows, 1)) * Self.rowHeight + CGFloat(max(sections, 0)) * ComposerCompletionSectionHeader.height
         let height = min(content, CGFloat(Self.visibleRows) * Self.rowHeight) + 2 * Self.padding + footerHeight
@@ -55,7 +58,8 @@ nonisolated package struct ComposerCompletionPlacement: Sendable, Equatable {
             let width = panelWidth
             let leading = (caret?.minX ?? composer.minX + Self.caretInset) - Self.caretInset
             let x = min(max(leading, composer.minX), composer.maxX - width)
-            frame = CGRect(x: x, y: composer.maxY + Self.gap, width: width, height: height)
+            let bottom = emoji ? (caret?.maxY ?? composer.maxY) + Self.gap : composer.maxY + Self.gap
+            frame = CGRect(x: x, y: bottom, width: width, height: height)
         } else if let caret {
             frame = CGRect(x: caret.minX, y: caret.minY - height, width: wanted, height: height)
         } else {

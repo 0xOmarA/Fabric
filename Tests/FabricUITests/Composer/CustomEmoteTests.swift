@@ -79,11 +79,12 @@ struct CustomEmoteTests {
         #expect(html.contains(#"<img data-mx-emoticon src="\#(Self.wave.url.rawValue)" alt="a waving cat" title="wave" height="32">"#), "\(html)")
     }
 
-    /// A fully typed `:wave:` is never resolved on its own: it is sent as text.
+    /// A fully typed shortcode that names no emoji is never resolved to a pack's suggestion on its own: it is sent as
+    /// text.
     @Test func typedShortcodeIsNeverAutoResolved() async throws {
         // Arrange
         let fixture = ComposerControllerFixture(suggestions: PackSuggestions())
-        fixture.type(":wave:")
+        fixture.type(":partywave:")
         await fixture.controller.autocompleteSettled()
 
         // Act
@@ -93,7 +94,7 @@ struct CustomEmoteTests {
         let content = try #require(fixture.sender.sent.first?.content)
 
         // Assert
-        #expect(content["body"] == ":wave:")
+        #expect(content["body"] == ":partywave:")
         #expect(content["formatted_body"] == nil)
     }
 
@@ -172,18 +173,18 @@ struct CustomEmoteTests {
         #expect(emojiOnly == nil)
     }
 
-    /// The line saying custom emoji are not encrypted is never cut: at the panel's 320 pt it wraps to a second line, and
+    /// The line saying custom emoji are not encrypted is never cut: in a 300 pt thread composer it wraps to a second line, and
     /// the panel grows by it; the words are laid out to wrap, never truncated.
     @Test func encryptionLineWrapsAtThePanelsWidth() {
         // Arrange
         let words = "Custom emoji aren't encrypted, so your server can see them."
-        let composer = CGRect(x: 0, y: 0, width: 800, height: 120)
+        let composer = CGRect(x: 0, y: 0, width: 300, height: 120)
 
         // Act
-        let without = SuggestionPlacement(caret: nil, composer: composer, rows: 2, commands: false)
+        let without = SuggestionPlacement(caret: nil, composer: composer, rows: 2, commands: false, emoji: true)
         let with = SuggestionPlacement(
-            caret: nil, composer: composer, rows: 2, commands: false,
-            footerHeight: SuggestionFooter.height(of: words, width: SuggestionPlacement.panelWidth(commands: false, composer: composer)))
+            caret: nil, composer: composer, rows: 2, commands: false, emoji: true,
+            footerHeight: SuggestionFooter.height(of: words, width: SuggestionPlacement.panelWidth(commands: false, emoji: true, composer: composer)))
         let wide = SuggestionFooter.height(of: words, width: 2_000)
         let footer = SuggestionFooter()
         footer.show(words)

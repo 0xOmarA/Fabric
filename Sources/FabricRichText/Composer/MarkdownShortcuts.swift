@@ -3,10 +3,11 @@
 ///
 /// The composer calls these pure functions after each typed character, when no text is marked, and applies a
 /// returned edit as one undo group, so one Undo restores the literal characters. Block shortcuts apply at the
-/// start of a plain paragraph: `- ` or `* ` (bullet), `1. ` (numbered from the number), `> ` (quote), a
-/// triple backtick then Return (code block), and `#` to `###` (headings, only with the setting). Inline
-/// shortcuts apply when the closing delimiter is typed, at word boundaries only: `**x**`, `*x*`, `_x_`,
-/// `~~x~~`, `` `x` `` and `[text](url)` for allowlisted schemes. URLs, Matrix identifiers, pills and code
+/// start of a plain paragraph: `- ` or `* ` (bullet), `1. ` (numbered from the number), `>` (quote, at once),
+/// a triple backtick (code block, at once) and `#` to `###` (headings, only with the setting). Inline shortcuts
+/// are Slack's and apply when the closing delimiter is typed, at word boundaries only: `*x*` (and `**x**`) bold,
+/// `_x_` italic, `~x~` (and `~~x~~`) struck, `` `x` `` code, and `[text](url)` for allowlisted schemes; inside
+/// an open backtick span nothing but its closing backtick applies. URLs, Matrix identifiers, pills and code
 /// spans are opaque, so `snake_case_name` and `https://x.org/a_b_c` stay literal; raw HTML, link
 /// references, LaTeX and tables are never interpreted. Offsets are UTF-16 code units, as `NSTextStorage`
 /// counts them.
@@ -36,6 +37,16 @@ package enum MarkdownShortcuts {
                 return .literal
             }
             return .convert(BlockShortcut(marker: 0..<units.count, block: block))
+        case "`":
+            guard paragraph == "```" else {
+                return .literal
+            }
+            return .convert(BlockShortcut(marker: 0..<units.count, block: .codeBlock(.unspecified)))
+        case ">":
+            guard paragraph == ">" else {
+                return .literal
+            }
+            return .convert(BlockShortcut(marker: 0..<units.count, block: .quote))
         case "\n":
             guard paragraph.hasPrefix("```") else {
                 return .literal
@@ -55,12 +66,12 @@ package enum MarkdownShortcuts {
     /// text of the caret's paragraph; `opaque` are the UTF-16 ranges of pills and code spans, to which the
     /// URLs and Matrix identifiers the scanner finds are added.
     package static func inlineShortcut(
-        in paragraph: String, caret: Int, opaque: [Range<Int>], settings: ShortcutSettings
+        in paragraph: String, caret: Int, opaque: [Range<Int>], settings: ShortcutSettings, marks: InlineMarks = .slack
     ) -> InlineShortcutResult {
         guard case .enabled = settings.formatAsYouType else {
             return .literal
         }
-        return InlineShortcutRules(paragraph: paragraph, caret: caret, opaque: opaque).match()
+        return InlineShortcutRules(paragraph: paragraph, caret: caret, opaque: opaque, marks: marks).match()
     }
 
     /// The document that typing `text` into an empty composer produces, shortcuts applied as typed; also
@@ -104,6 +115,14 @@ package enum MarkdownShortcuts {
             return .numberedItem(start)
         }
     }
+}
+
+/// What single inline marks mean: Slack's, as typed into the composer, or Markdown's, as pasted Markdown reads them.
+package enum InlineMarks: Sendable, Hashable {
+    /// `*x*` bold and `~x~` struck.
+    case slack
+    /// `*x*` italic; a single `~` is literal.
+    case markdown
 }
 
 /// Which shortcuts the composer applies.

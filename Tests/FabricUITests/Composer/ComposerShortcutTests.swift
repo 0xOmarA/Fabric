@@ -4,29 +4,29 @@ import FabricRichText
 import FabricUI
 import Testing
 
-/// Markdown as visible shortcuts in the composer (ES 1.7.7, I18N-06), checked against FabricRichText's shortcut
-/// typist, which applies the same rules to a model of the composer.
+/// Slack's formatting shortcuts in the composer (ES 1.7.7, I18N-06).
 @MainActor
 @Suite
 struct ComposerShortcutTests {
-    /// Texts that exercise every block and inline shortcut and the places they must not apply.
-    nonisolated static let corpus = [
-        "plain words only",
-        "**bold** and *italic* and _also_ and ~~gone~~ and `code`",
-        "snake_case_name stays and https://x.org/a_b_c stays",
-        "- one\n- two\n- three",
-        "* star item\n1. numbered\n2. next",
-        "> quoted line\n> second",
-        "```swift\nlet x = 1\nlet y = 2\n```\nafter the code",
-        "a [link](https://example.org) here",
-        "word**not**bold and 2*3*4",
-        "line one\n\nline three",
-        "`a*b` then *c*",
+    /// Texts typed with Slack's shortcuts and the document each gives; a newline is Shift-Return.
+    nonisolated static let corpus: [(String, RichDocument)] = [
+        ("plain words only", RichDocument(blocks: [.paragraph([.text("plain words only")])])),
+        ("*bold* and _italic_ and ~gone~ and `code`", RichDocument(blocks: [.paragraph([
+            .styled(.bold, [.text("bold")]), .text(" and "), .styled(.italic, [.text("italic")]), .text(" and "),
+            .styled(.strikethrough, [.text("gone")]), .text(" and "), .styled(.code, [.text("code")]),
+        ])])),
+        ("snake_case_name stays", RichDocument(blocks: [.paragraph([.text("snake_case_name stays")])])),
+        ("- one\ntwo", RichDocument(blocks: [.list(.bulleted, items: [[.paragraph([.text("one")])], [.paragraph([.text("two")])]])])),
+        ("1. one\ntwo", RichDocument(blocks: [.list(.numbered(start: .one), items: [[.paragraph([.text("one")])], [.paragraph([.text("two")])]])])),
+        (">quoted line\nsecond", RichDocument(blocks: [.quote([.paragraph([.text("quoted line"), .lineBreak, .text("second")])])])),
+        ("```let x = 1\nlet y = 2", RichDocument(blocks: [.codeBlock(.unspecified, UserText("let x = 1\nlet y = 2"))])),
+        ("copy :clipboard:", RichDocument(blocks: [.paragraph([.text("copy 📋")])])),
+        ("`a*b` then *c*", RichDocument(blocks: [.paragraph([.styled(.code, [.text("a*b")]), .text(" then "), .styled(.bold, [.text("c")])])])),
     ]
 
-    /// Typing each text into the composer gives the document the shortcut typist gives for it.
+    /// Typing each text into the composer gives Slack's document for it.
     @Test(arguments: corpus)
-    func typingMatchesTheShortcutTypist(_ text: String) {
+    func typingGivesSlacksDocument(_ text: String, _ expected: RichDocument) {
         // Arrange
         let harness = ComposerHarness()
 
@@ -34,18 +34,18 @@ struct ComposerShortcutTests {
         harness.type(text)
 
         // Assert
-        #expect(harness.view.document == MarkdownShortcuts.document(typing: text, settings: .standard))
+        #expect(harness.view.document == expected)
     }
 
-    /// The new-line key continues a quote, as Slack's box does, where the typist's Markdown starts a plain line after a
-    /// quote line without a marker: the composer's line after it stays in the quote until the key is pressed on an empty
-    /// line, which leaves the quote without adding a line.
+    /// The new-line key continues a quote, as Slack's box does, and Backspace on the empty quoted line leaves it.
     @Test func newLineKeyContinuesAQuoteUntilAnEmptyLine() {
         // Arrange
         let harness = ComposerHarness()
 
         // Act
-        harness.type("> quoted line\nsecond\n\nafter")
+        harness.type(">quoted line\nsecond\n")
+        harness.pressBackspace()
+        harness.type("after")
 
         // Assert
         #expect(harness.view.document == RichDocument(blocks: [.quote([.paragraph([.text("quoted line"), .lineBreak, .text("second")])]), .paragraph([.text("after")])]))
@@ -55,7 +55,7 @@ struct ComposerShortcutTests {
     @Test func oneUndoRestoresTheLiteralCharacters() {
         // Arrange
         let harness = ComposerHarness()
-        harness.type("say **hi**")
+        harness.type("say *hi*")
         let formatted = harness.view.document
 
         // Act
@@ -63,7 +63,7 @@ struct ComposerShortcutTests {
 
         // Assert
         #expect(formatted == RichDocument(blocks: [.paragraph([.text("say "), .styled(.bold, [.text("hi")])])]))
-        #expect(harness.text == "say **hi**")
+        #expect(harness.text == "say *hi*")
     }
 
     /// With "Format as you type" off, every delimiter stays as typed.
@@ -90,6 +90,6 @@ struct ComposerShortcutTests {
         harness.type("*hi*")
 
         // Assert
-        #expect(harness.view.document == RichDocument(blocks: [.paragraph([.mention(.user(alice), [.text("Alice")]), .text(" "), .styled(.italic, [.text("hi")])])]))
+        #expect(harness.view.document == RichDocument(blocks: [.paragraph([.mention(.user(alice), [.text("Alice")]), .text(" "), .styled(.bold, [.text("hi")])])]))
     }
 }

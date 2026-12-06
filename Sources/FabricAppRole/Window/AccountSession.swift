@@ -1178,6 +1178,8 @@ package final class AccountSession {
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
         composerModel.onSubmitting = { [weak model] transaction in model?.noteBoxSends([transaction]) }
+        composerModel.whenEchoDrawn = { [weak model] send, drawn in model?.whenEchoDrawn(of: send, drawn) ?? false }
+        composerModel.onNotRecorded = { [weak model] transaction in model?.noteBoxSendNotRecorded(transaction) }
         let composer = ComposerController(
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
@@ -1289,6 +1291,8 @@ package final class AccountSession {
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
         composerModel.onSubmitting = { [weak model] transaction in model?.noteBoxSends([transaction]) }
+        composerModel.whenEchoDrawn = { [weak model] send, drawn in model?.whenEchoDrawn(of: send, drawn) ?? false }
+        composerModel.onNotRecorded = { [weak model] transaction in model?.noteBoxSendNotRecorded(transaction) }
         let composer = ComposerController(
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,

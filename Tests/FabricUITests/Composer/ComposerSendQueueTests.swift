@@ -19,7 +19,8 @@ struct ComposerSendQueueTests {
         fixture.sender.sent.map { $0.content["body"] }
     }
 
-    /// Two presses with different text while the first is still being recorded: the box is empty after each, and once
+    /// Two presses with different text while the first is still being recorded: the first's text leaves the box at once
+    /// (no list draws its row), the second's stays until its turn, typing meanwhile waits for the empty box, and once
     /// the record opens both reach the sender in order, each with its own text, and nothing is left behind.
     @Test func secondPressWhileTheFirstIsRecordedSendsInOrder() async {
         // Arrange
@@ -41,14 +42,14 @@ struct ComposerSendQueueTests {
 
         // Assert
         #expect(afterFirst.isEmpty)
-        #expect(afterSecond.isEmpty)
+        #expect(afterSecond == "two")
         #expect(whileHeld == ["one"])
         #expect(Self.bodies(fixture) == ["one", "two"])
         #expect(fixture.controller.textView.string == "three, not pressed")
     }
 
-    /// A thread message is held while its fallback is read (the composer's preparing phase): a second press then waits
-    /// and goes after it, in the thread, with its own text.
+    /// A thread message is held while its fallback is read (the composer's preparing phase), its text still in the box:
+    /// the typing and press meanwhile wait, and the second message goes after it, in the thread, with its own text.
     @Test func pressWhileAThreadMessageIsPreparedWaitsItsTurn() async throws {
         // Arrange
         let root = try EventId("$root")
@@ -68,7 +69,7 @@ struct ComposerSendQueueTests {
 
         // Assert
         #expect(preparing)
-        #expect(afterSecond.isEmpty)
+        #expect(afterSecond == "first in thread")
         #expect(Self.bodies(fixture) == ["first in thread", "second in thread"])
         #expect(fixture.sender.sent.allSatisfy { $0.thread == .thread(root: root) })
     }

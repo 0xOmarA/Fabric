@@ -63,10 +63,11 @@ nonisolated struct ComposerBlockMarks: Equatable {
         lines.last { $0.range.location <= location }
     }
 
-    /// A list item's bullet at `depth` (0 for a top-level list), the message list's: a disc, a circle, a square.
+    /// A list item's bullet at `depth` (0 for a top-level list), the message list's: a disc, a circle, a square, then
+    /// the disc again, as Slack cycles them.
     static func bullet(depth: Int) -> String {
-        switch depth {
-        case ...0: "\u{2022}"
+        switch max(depth, 0) % 3 {
+        case 0: "\u{2022}"
         case 1: "\u{25E6}"
         default: "\u{25AA}"
         }

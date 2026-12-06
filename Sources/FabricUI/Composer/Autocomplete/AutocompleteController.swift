@@ -33,6 +33,9 @@ final class AutocompleteController {
     private var displayedQuery: AutocompleteQuery?
     /// The selected suggestion's index.
     private(set) var selection = 0
+    /// Whether the arrow keys have taken over the choice; until then the first row is the default, as in Slack, and the
+    /// first Down arrow marks that row rather than moving past it.
+    private(set) var engaged = false
     /// The number of the latest query, so a late answer to an earlier one is dropped.
     private var generation: UInt64 = 0
     /// The screen rectangle of the caret's line, supplied by the window's owner.
@@ -119,8 +122,12 @@ final class AutocompleteController {
     /// Carries out a key the popup owns.
     func handle(_ command: AutocompleteCommand, in view: ComposerTextView) {
         switch command {
-        case .previous: select(selection - 1)
-        case .next: select(selection + 1)
+        case .previous:
+            engage()
+            select(selection - 1)
+        case .next:
+            guard engaged else { return engage() }
+            select(selection + 1)
         case .accept: accept(in: view)
         case .dismiss: dismiss()
         }
@@ -160,11 +167,13 @@ final class AutocompleteController {
         displayedQuery = nil
         suggestions = []
         selection = 0
+        engaged = false
         popup.close()
     }
 
     /// Shows `results` for the current query.
     private func show(_ results: [AutocompleteSuggestion], for view: ComposerTextView, selecting index: Int = 0) {
+        if displayedQuery?.text != query?.text || displayedQuery?.kind != query?.kind { engaged = false }
         displayedQuery = query
         suggestions = results
         selection = index
@@ -176,10 +185,20 @@ final class AutocompleteController {
         let listsPackImages = results.contains { if case .packImage = $0.leading { true } else { false } }
         let footer = listsPackImages && encrypted() ? L10n.autocompleteEmoteUnencrypted() : nil
         let composer = composerFrame()
-        let footerHeight = footer.map { SuggestionFooter.height(of: $0, width: SuggestionPlacement.panelWidth(commands: commands, composer: composer)) } ?? 0
-        let placement = SuggestionPlacement(caret: anchor(), composer: composer, rows: results.count, sections: AutocompletePopup.sectionCount(in: results), commands: commands, footerHeight: footerHeight)
+        let emoji = query?.kind == .emoji
+        let footerHeight = footer.map { SuggestionFooter.height(of: $0, width: SuggestionPlacement.panelWidth(commands: commands, emoji: emoji, composer: composer)) } ?? 0
+        let placement = SuggestionPlacement(
+            caret: anchor(), composer: composer, rows: results.count, sections: AutocompletePopup.sectionCount(in: results), commands: commands,
+            emoji: emoji, footerHeight: footerHeight)
         popup.images = view.emoteImages
-        popup.show(results, typed: query?.text ?? "", selected: selection, at: placement, footer: footer, kind: query?.kind)
+        popup.show(results, typed: query?.text ?? "", selected: selection, at: placement, footer: footer, kind: query?.kind, engaged: engaged)
+    }
+
+    /// The arrow keys take over the choice, the default row becoming the bar.
+    private func engage() {
+        guard !engaged, !suggestions.isEmpty else { return }
+        engaged = true
+        popup.engage()
     }
 
     /// Moves the selection, wrapping around.

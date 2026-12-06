@@ -9,8 +9,23 @@ import Testing
 @MainActor
 @Suite
 struct ComposerSerializerTests {
+    /// Texts that exercise every block and inline shortcut of the Markdown typist and the places they must not apply.
+    nonisolated static let corpus = [
+        "plain words only",
+        "**bold** and *italic* and _also_ and ~~gone~~ and `code`",
+        "snake_case_name stays and https://x.org/a_b_c stays",
+        "- one\n- two\n- three",
+        "* star item\n1. numbered\n2. next",
+        "> quoted line\n> second",
+        "```swift\nlet x = 1\nlet y = 2\n```\nafter the code",
+        "a [link](https://example.org) here",
+        "word**not**bold and 2*3*4",
+        "line one\n\nline three",
+        "`a*b` then *c*",
+    ]
+
     /// Every document the shortcut typist produces survives being written into the composer and read back.
-    @Test(arguments: ComposerShortcutTests.corpus)
+    @Test(arguments: corpus)
     func composerDocumentsRoundTrip(_ text: String) {
         // Arrange
         let document = MarkdownShortcuts.document(typing: text, settings: .standard)

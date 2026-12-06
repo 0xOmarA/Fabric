@@ -38,19 +38,19 @@ struct ComposerVolumeTests {
                 model: ComposerModel(room: ComposerFixture.room, sender: sender), draftKey: ComposerFixture.draftKey, drafts: RecordingDrafts(),
                 suggestions: ListSuggestions(names: []), time: time.timeSource, presentation: .offscreen(SurfaceRecorder())))
         let sends = 10
-        var emptyAfterReturn = 0
+        var emptyAfterSend = 0
 
         // Act
         for index in 0..<sends {
             controller.textView.insertText("message **\(index)**", replacementRange: NSRange(location: NSNotFound, length: 0))
             controller.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-            emptyAfterReturn += controller.textView.string.isEmpty ? 1 : 0
             await controller.sendsSettled()
+            emptyAfterSend += controller.textView.string.isEmpty ? 1 : 0
         }
         let recorded = try await inbox.entries(limit: sends + 1)
 
         // Assert
-        #expect(emptyAfterReturn == sends)
+        #expect(emptyAfterSend == sends)
         #expect(recorded.count == sends)
         #expect(controller.notice == nil)
     }

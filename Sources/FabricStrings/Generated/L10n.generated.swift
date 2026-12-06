@@ -2887,14 +2887,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Button that applies the link address the user entered.
     case composerLinkApply
 
+    /// The message box's Add menu item that picks files on this Mac, Slack's wording.
+    case composerAddFromComputer
+
+    /// The link prompt's button that applies the address, Slack's Save.
+    case composerLinkSave
+
     /// Label of the link prompt's field for the words the link shows; it starts with the selected text.
     case composerLinkText
 
     /// Label of the link prompt's field for the link's address.
     case composerLinkAddress
-
-    /// Placeholder of the link prompt's address field.
-    case composerLinkAddressPlaceholder
 
     /// The link prompt's line when the address can't be used as a link.
     case composerLinkInvalid
@@ -2952,6 +2955,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The key that sends or breaks the line in the hint under the composer.
     case composerKeyReturn
+
+    /// What the @room row of the mention list does, as Slack describes its @channel row.
+    case composerMentionRoomDetail
+
+    /// The keycap on the completion list's default row, Slack's word for the key that accepts it.
+    case composerSuggestionKeycap
 
     /// The chord that sends or breaks the line in the hint under the composer, as Slack writes it.
     case composerKeyShiftReturn
@@ -13179,11 +13188,19 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .composerLinkTitle:
             return L10nTemplate(segments: [
-                .literal("Add a link"),
+                .literal("Add link"),
             ])
         case .composerLinkApply:
             return L10nTemplate(segments: [
                 .literal("Add Link"),
+            ])
+        case .composerAddFromComputer:
+            return L10nTemplate(segments: [
+                .literal("Upload from your computer"),
+            ])
+        case .composerLinkSave:
+            return L10nTemplate(segments: [
+                .literal("Save"),
             ])
         case .composerLinkText:
             return L10nTemplate(segments: [
@@ -13192,10 +13209,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerLinkAddress:
             return L10nTemplate(segments: [
                 .literal("Link"),
-            ])
-        case .composerLinkAddressPlaceholder:
-            return L10nTemplate(segments: [
-                .literal("https://"),
             ])
         case .composerLinkInvalid:
             return L10nTemplate(segments: [
@@ -13279,6 +13292,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerKeyReturn:
             return L10nTemplate(segments: [
                 .literal("Return"),
+            ])
+        case .composerMentionRoomDetail:
+            return L10nTemplate(segments: [
+                .literal("Notify everyone in this room."),
+            ])
+        case .composerSuggestionKeycap:
+            return L10nTemplate(segments: [
+                .literal("Enter"),
             ])
         case .composerKeyShiftReturn:
             return L10nTemplate(segments: [
@@ -19007,7 +19028,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .newMessagePaneTitle:
             return L10nTemplate(segments: [
-                .literal("New Message"),
+                .literal("New message"),
             ])
         case .newMessageTo:
             return L10nTemplate(segments: [
@@ -30619,6 +30640,22 @@ package enum L10n {
         resolver.render(.composerLinkApply, arguments: [])
     }
 
+    /// The message box's Add menu item that picks files on this Mac, Slack's wording.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerAddFromComputer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerAddFromComputer, arguments: [])
+    }
+
+    /// The link prompt's button that applies the address, Slack's Save.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkSave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkSave, arguments: [])
+    }
+
     /// Label of the link prompt's field for the words the link shows; it starts with the selected text.
     ///
     /// - Parameters:
@@ -30633,14 +30670,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerLinkAddress(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerLinkAddress, arguments: [])
-    }
-
-    /// Placeholder of the link prompt's address field.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func composerLinkAddressPlaceholder(resolver: L10nResolver = .main) -> String {
-        resolver.render(.composerLinkAddressPlaceholder, arguments: [])
     }
 
     /// The link prompt's line when the address can't be used as a link.
@@ -30799,6 +30828,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerKeyReturn(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerKeyReturn, arguments: [])
+    }
+
+    /// What the @room row of the mention list does, as Slack describes its @channel row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerMentionRoomDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerMentionRoomDetail, arguments: [])
+    }
+
+    /// The keycap on the completion list's default row, Slack's word for the key that accepts it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerSuggestionKeycap(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerSuggestionKeycap, arguments: [])
     }
 
     /// The chord that sends or breaks the line in the hint under the composer, as Slack writes it.

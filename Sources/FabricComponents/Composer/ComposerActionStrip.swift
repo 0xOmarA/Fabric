@@ -37,11 +37,12 @@ nonisolated package enum ComposerActionStrip {
         let width = { (index: Int) in own[index] ?? cell.width }
         let places = positions(count: buttons.count, groupStarts: groups, leading: leading, ruleGap: ruleGap, width: cell.width, gap: gap, widths: own)
         let rule = ComposerToolbarMetrics.rule
-        let overflowGap = groups.isEmpty ? gap : 2 * ruleGap + rule.width
+        // Slack rules off More only where the cut falls between groups; inside a group More takes the next cell's place.
+        let overflowGap = { (shown: Int) in groups.contains(shown) && shown > 0 ? 2 * ruleGap + rule.width : gap }
         let limit = bounds.width - leading
         var visible = buttons.count
         if let last = places.cells.last, last + width(buttons.count - 1) > limit {
-            visible = places.cells.indices.last { places.cells[$0] + width($0) + overflowGap + cell.width <= limit }.map { $0 + 1 } ?? 0
+            visible = places.cells.indices.last { places.cells[$0] + width($0) + overflowGap($0 + 1) + cell.width <= limit }.map { $0 + 1 } ?? 0
         }
         let centre = bounds.height / 2 + (band ? ComposerFieldMetrics.edge / 2 : 0)
         let mirror = direction == .rightToLeft
@@ -57,12 +58,12 @@ nonisolated package enum ComposerActionStrip {
             separator.frame = frame(x: x, midY: centre, size: rule, width: bounds.width, rtl: mirror)
         }
         let cut = visible < buttons.count
-        let lastEnd = visible > 0 ? places.cells[visible - 1] + width(visible - 1) : leading - overflowGap
+        let lastEnd = visible > 0 ? places.cells[visible - 1] + width(visible - 1) : leading - gap
         more.isHidden = !cut
-        moreRule.isHidden = !cut || groups.isEmpty || visible == 0
+        moreRule.isHidden = !cut || !groups.contains(visible) || visible == 0
         moreRule.frame = frame(x: lastEnd + ruleGap, midY: centre, size: rule, width: bounds.width, rtl: mirror)
         let moreMid = band ? ComposerToolbarMetrics.formattingCellTop + cell.height / 2 : centre
-        more.frame = frame(x: cut ? lastEnd + overflowGap : 0, midY: moreMid, size: cell, width: bounds.width, rtl: mirror)
+        more.frame = frame(x: cut ? lastEnd + (visible > 0 ? overflowGap(visible) : gap) : 0, midY: moreMid, size: cell, width: bounds.width, rtl: mirror)
         return visible
     }
 

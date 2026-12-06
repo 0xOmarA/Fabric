@@ -99,7 +99,7 @@ package final class NewMessagePaneController: NSViewController {
         pane.passesThrough = { [weak self] point in self?.passesThrough(point) ?? true }
         pane.onLayout = { [weak self] in self?.reportHeight() }
         let title = FormKit.label(L10n.newMessagePaneTitle(), font: FabricFont.font(.headerTitle), ink: .nameText)
-        let to = FormKit.label(L10n.newMessageTo(), font: FormKit.metaFont, ink: .metaText)
+        let to = FormKit.label(L10n.newMessageTo(), font: FabricFont.font(.messageBody), ink: .metaText)
         to.hideFromVoiceOver()
         cancelButton.target = self
         cancelButton.action = #selector(cancelPressed)

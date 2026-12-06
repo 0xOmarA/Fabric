@@ -16,23 +16,23 @@ struct ComposerBlockKeysTests {
         RichDocument(blocks: [.codeBlock(.unspecified, UserText(code)), .paragraph([.text(after)])])
     }
 
-    /// A box holding a code block opened with three backticks and Return, with `code` typed in it.
+    /// A box holding a code block opened with three backticks, which Slack turns into the block at once, with `code` typed in it.
     static func codeBlock(_ code: String) -> ComposerKeyboard {
         let keyboard = ComposerKeyboard()
         keyboard.type("```")
-        keyboard.press(.returnKey)
         keyboard.type(code)
         return keyboard
     }
 
-    /// In a code block Shift-Return adds a line to the block; on the empty last line it leaves the block, and what is
-    /// typed next is a plain paragraph after it, its box ending above it.
-    @Test func newLineKeyTwiceLeavesACodeBlock() {
+    /// In a code block Shift-Return adds a line to the block; two more on empty last lines leave it, as Slack's, dropping
+    /// the empty lines, and what is typed next is a plain paragraph after it, its box ending above it.
+    @Test func newLineKeyThreeTimesLeavesACodeBlock() {
         // Arrange
         let keyboard = Self.codeBlock("a")
         defer { keyboard.close() }
 
         // Act
+        keyboard.press(.returnKey, [.shift])
         keyboard.press(.returnKey, [.shift])
         let inside = keyboard.view.formatsCoveringSelection()
         keyboard.press(.returnKey, [.shift])
@@ -46,21 +46,17 @@ struct ComposerBlockKeysTests {
         #expect(keyboard.marks.filter { $0.kind == .codeBox }.count == 1)
     }
 
-    /// Return, which adds a line in a code block whatever the Return setting, leaves it the same way on an empty last
-    /// line.
-    @Test func returnTwiceLeavesACodeBlock() {
+    /// Return sends from a code block, as Slack's Enter does.
+    @Test func returnSendsFromACodeBlock() {
         // Arrange
         let keyboard = Self.codeBlock("a")
         defer { keyboard.close() }
 
         // Act
         keyboard.press(.returnKey)
-        keyboard.press(.returnKey)
-        keyboard.type("b")
 
         // Assert
-        #expect(keyboard.actions.sends.isEmpty)
-        #expect(keyboard.document == Self.codeThen("a", "b"))
+        #expect(keyboard.actions.sends.count == 1)
     }
 
     /// Down and Right at the very end of a code block with nothing after it leave it for a plain line after it.
@@ -95,7 +91,8 @@ struct ComposerBlockKeysTests {
         #expect(keyboard.document == RichDocument(blocks: [.paragraph([.text("plain")])]))
     }
 
-    /// A quote continues with the new-line key and leaves with it on an empty last line; Down at its end leaves it too.
+    /// A quote continues with the new-line key and Backspace on its empty last line leaves it, as Slack's; Down at its end
+    /// leaves it too.
     @Test func quoteContinuesAndLeaves() {
         // Arrange
         let first = ComposerKeyboard()
@@ -106,8 +103,10 @@ struct ComposerBlockKeysTests {
         }
 
         // Act
-        first.type("> one\ntwo\n\nafter")
-        second.type("> one")
+        first.type(">one\ntwo\n")
+        first.press(.backspace)
+        first.type("after")
+        second.type(">one")
         second.press(.down)
         second.type("after")
 
@@ -121,7 +120,7 @@ struct ComposerBlockKeysTests {
         // Arrange
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
-        keyboard.type("> hello")
+        keyboard.type(">hello")
 
         // Act
         keyboard.select(NSRange(location: 0, length: 0))
@@ -142,7 +141,7 @@ struct ComposerBlockKeysTests {
             quote.close()
         }
         list.type("- item")
-        quote.type("> said")
+        quote.type(">said")
 
         // Act
         list.press(.returnKey)
@@ -217,6 +216,24 @@ struct ComposerBlockKeysTests {
         #expect(keyboard.actions.requests.isEmpty)
     }
 
+    /// Nested bullets cycle as the message list's and Slack's do: disc, circle, square, then the disc again.
+    @Test func nestedBulletsCycleBackToTheDisc() {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("- a\nb")
+
+        // Act
+        keyboard.press(.tab)
+        keyboard.type("\nc")
+        keyboard.press(.tab)
+        keyboard.type("\nd")
+        keyboard.press(.tab)
+
+        // Assert
+        #expect(keyboard.markers == ["\u{2022}", "\u{25E6}", "\u{25AA}", "\u{2022}"])
+    }
+
     /// Tab in the middle of a plain sentence keeps the keyboard in the box and types nothing, as Slack's message box does:
     /// the rest of the sentence is typed into the message, and Return sends all of it (A140: Tab moved the keyboard to
     /// search, the rest of the sentence became a search and nothing was sent).
@@ -270,7 +287,7 @@ struct ComposerBlockKeysTests {
                 keyboard.close()
             }
         }
-        backspaced.type("> `q`")
+        backspaced.type(">`q`")
 
         // Act
         selected.view.selectAll(nil)

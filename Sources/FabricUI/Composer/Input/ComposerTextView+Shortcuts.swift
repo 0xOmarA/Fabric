@@ -12,29 +12,132 @@ extension ComposerTextView {
 
     /// Applies the block or inline shortcut the inserted text completes, if any.
     func applyShortcuts(after inserted: String) {
-        guard case .enabled = shortcutSettings.formatAsYouType, let last = inserted.last, selectedRange().length == 0 else {
+        // Text inserted whole (a paste, a drop, dictation) is converted when it is sent, as Slack does.
+        guard case .enabled = shortcutSettings.formatAsYouType, inserted.count == 1, let last = inserted.last, selectedRange().length == 0 else {
             return
         }
-        if last == " " {
-            applyBlockShortcut()
+        if " `>".contains(last), applyBlockShortcut(typed: last) {
+            return
         }
         if "*_~`)".contains(last) {
             applyInlineShortcut()
         }
+        switch last {
+        case ":": applyEmojiShortcode()
+        case "\"", "'": curlQuote(last)
+        case " ": linkTypedAddress()
+        default: break
+        }
     }
 
-    /// `- `, `* `, `1. `, `> ` or (with the setting) `#` to `###` at the start of a plain paragraph.
-    private func applyBlockShortcut() {
+    /// Whether the character at `location` is in code: a code block's line, an inline code run, or after an open
+    /// backtick on its line, where Slack's box leaves every character as typed.
+    private func isInCode(at location: Int) -> Bool {
+        if case .codeBlock = paragraph(at: location)?.block {
+            return true
+        }
+        guard let storage, location >= 0, location < storage.length else {
+            return false
+        }
+        if ComposerRuns.runs(of: storage, in: NSRange(location: location, length: 1)).first?.format.styles.contains(.code) == true {
+            return true
+        }
+        let line = paragraphRange(at: location)
+        let before = (string as NSString).substring(with: NSRange(location: line.location, length: location - line.location))
+        return before.filter { $0 == "`" }.count % 2 == 1
+    }
+
+    /// `:name:` closed at the caret becomes its emoji, as Slack's box turns it, in one undo group.
+    private func applyEmojiShortcode() {
+        let caret = selectedRange().location
+        let line = paragraphRange(at: caret)
+        let start = max(line.location, caret - ComposerTypingRules.longestShortcode)
+        let text = (string as NSString).substring(with: NSRange(location: start, length: caret - start))
+        guard let (range, name) = ComposerTypingRules.shortcode(endingIn: text), let entry = EmojiTable.entry(named: name),
+            !isInCode(at: caret - 1)
+        else {
+            return
+        }
+        let replaced = NSRange(location: start + range.lowerBound, length: range.count)
+        let emoji = NSAttributedString(string: entry.emoji, attributes: typingAttributes)
+        asUndoGroup {
+            replace(replaced, with: emoji)
+            setSelectedRange(NSRange(location: replaced.location + emoji.length, length: 0))
+        }
+    }
+
+    /// A straight quote just typed becomes a curly one outside code, as in Slack's box; Undo gives the straight one back.
+    private func curlQuote(_ typed: Character) {
+        let caret = selectedRange().location
+        guard caret > 0, !isInCode(at: caret - 1), let storage else {
+            return
+        }
+        let line = paragraphRange(at: caret - 1)
+        let previous: Character? =
+            caret - 1 > line.location ? (string as NSString).substring(with: NSRange(location: caret - 2, length: 1)).first : nil
+        let curly = ComposerTypingRules.curlyQuote(typed, after: previous)
+        guard curly != String(typed) else {
+            return
+        }
+        let quote = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: NSRange(location: caret - 1, length: 1)))
+        quote.replaceCharacters(in: NSRange(location: 0, length: 1), with: curly)
+        asUndoGroup {
+            replace(NSRange(location: caret - 1, length: 1), with: quote)
+            setSelectedRange(NSRange(location: caret, length: 0))
+        }
+    }
+
+    /// A web or mail address just ended by a typed space becomes a link, as Slack's box links it; the space stays plain.
+    private func linkTypedAddress() {
+        let caret = selectedRange().location
+        let end = caret - 1
+        let line = paragraphRange(at: end)
+        let text = string as NSString
+        var start = end
+        while start > line.location, end - start < 2_048,
+            let scalar = Unicode.Scalar(text.character(at: start - 1)), !CharacterSet.whitespacesAndNewlines.contains(scalar)
+        {
+            start -= 1
+        }
+        guard start < end, let storage else {
+            return
+        }
+        let word = text.substring(with: NSRange(location: start, length: end - start))
+        guard let (range, url) = ComposerTypingRules.typedAddress(endingIn: word) else {
+            return
+        }
+        let linked = NSRange(location: start + range.lowerBound, length: range.count)
+        let touched = ComposerRuns.runs(of: storage, in: linked).contains { run in
+            if case .none = run.attachment { run.format.isOpaque } else { true }
+        }
+        guard !touched, !isInCode(at: linked.location) else {
+            return
+        }
+        let block = paragraph(at: linked.location)
+        asUndoGroup {
+            reformat(linked, block: block) { format in
+                var formatted = format
+                formatted.link = url
+                return formatted
+            }
+            setSelectedRange(NSRange(location: caret, length: 0))
+        }
+    }
+
+    /// `- `, `* `, `1. ` or (with the setting) `#` to `###` at the start of a plain paragraph, and Slack's `>` and
+    /// triple backtick, which start a quote or a code block as soon as they are typed there; whether one applied.
+    private func applyBlockShortcut(typed character: Character) -> Bool {
         let caret = selectedRange().location
         let paragraph = paragraphRange(at: caret)
         let typedLength = caret - paragraph.location
         let current = self.paragraph(at: paragraph.location)
-        guard Self.takesBlockShortcuts(current?.block), typedLength > 0, typedLength <= Self.longestBlockMarker else {
-            return
+        let instant = character != " "
+        guard instant ? current == nil : Self.takesBlockShortcuts(current?.block), typedLength > 0, typedLength <= Self.longestBlockMarker else {
+            return false
         }
         let typed = (string as NSString).substring(with: NSRange(location: paragraph.location, length: typedLength))
-        guard case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: typed, typed: " ", settings: shortcutSettings) else {
-            return
+        guard case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: typed, typed: character, settings: shortcutSettings) else {
+            return false
         }
         let depth = shortcut.block.isListItem ? (current?.depth ?? 0) : 0
         asUndoGroup {
@@ -44,6 +147,7 @@ extension ComposerTextView {
             setSelectedRange(NSRange(location: caret - shortcut.marker.count, length: 0))
             syncTrailingTypingAttributes()
         }
+        return true
     }
 
     /// Whether a paragraph of `block` turns into another block when its line starts with a marker: a plain one, and a
@@ -101,5 +205,16 @@ extension ComposerTextView {
             return opaque ? (run.range.location - window.location)..<(run.range.location - window.location + run.range.length) : nil
         }
         return ranges
+    }
+}
+
+extension ComposerTextView {
+    /// `document` with Slack's markup that text inserted whole left in it applied, as Slack applies it at send; as
+    /// typed when formatting as you type is off.
+    func withSlackMarkup(_ document: RichDocument) -> RichDocument {
+        guard case .enabled = shortcutSettings.formatAsYouType else {
+            return document
+        }
+        return SlackMarkup.converted(document) { EmojiTable.entry(named: $0)?.emoji }
     }
 }

@@ -40,7 +40,7 @@ struct NewMessagePaneTests {
         let wrappedCaption = Self.baseline(label, in: header)
 
         // Assert
-        #expect(label.font?.pointSize == 13 && field.input.font?.pointSize == 15)
+        #expect(label.font?.pointSize == 15 && field.input.font?.pointSize == 15)
         #expect(abs(caption - entry) <= 0.5)
         #expect(field.lineCount > 1 && abs(wrappedCaption - caption) <= 0.5)
         #expect(field.input.placeholder.string == L10n.newMessageAddRecipientPlaceholder())

@@ -741,9 +741,9 @@ extension SheetPrompts {
             return .gone
         }
         let words = FormTextBox(text: text, placeholder: L10n.composerLinkText())
-        let address = FormTextBox(placeholder: L10n.composerLinkAddressPlaceholder())
+        let address = FormTextBox(placeholder: "")
         let sheet = PromptSheet(
-            question: PromptQuestion(title: L10n.composerLinkTitle(), detail: "", confirm: L10n.composerLinkApply(), cancel: AppCopy.cancel, reach: .onlyHere),
+            question: PromptQuestion(title: L10n.composerLinkTitle(), detail: "", confirm: L10n.composerLinkSave(), cancel: AppCopy.cancel, reach: .onlyHere),
             fields: [(L10n.composerLinkText(), words), (L10n.composerLinkAddress(), address)], focused: text.isEmpty ? 0 : 1)
         _ = sheet.view
         let validate = { (text: String) in (try? LinkURL(text)) == nil ? L10n.composerLinkInvalid() : nil }
@@ -756,7 +756,10 @@ extension SheetPrompts {
             sheet.showError(refusal)
             return false
         }
+        // Save stays off while the address is empty, as Slack's.
+        sheet.confirmButton?.isEnabled = !address.field.stringValue.isEmpty
         address.onChange = { [weak sheet] text in
+            sheet?.confirmButton?.isEnabled = !text.isEmpty
             if rejectedAddress {
                 sheet?.updateFieldError(validate(text))
             }

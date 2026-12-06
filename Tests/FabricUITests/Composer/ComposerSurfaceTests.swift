@@ -157,7 +157,7 @@ struct SuggestionPlacementTests {
                     #expect(frame.map { $0.minX >= composer.minX && $0.maxX <= composer.maxX } == true, "\(composer) \(caretX)")
                 }
                 #expect(people?.height == 8 * 32 as CGFloat)
-                #expect(people?.width == min(320, composer.width))
+                #expect(people?.width == min(498, composer.width))
                 #expect(commands?.width == min(480, composer.width))
             }
         }

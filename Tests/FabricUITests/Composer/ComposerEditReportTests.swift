@@ -117,18 +117,20 @@ struct ComposerEditReportTests {
         #expect(harness.actions.commits == 5)
     }
 
-    /// Return on a fence line turns it into a code block and is reported once.
-    @Test func fenceReturnIsReportedOnce() {
+    /// The third backtick of a fence turns the line into a code block at once, as Slack does, and is reported once.
+    @Test func fenceBacktickIsReportedOnce() {
         // Arrange
         let harness = ComposerHarness()
-        harness.type("```swift")
+        harness.type("``")
         let commitsBefore = harness.actions.commits
 
         // Act
-        harness.pressReturn()
+        harness.type("`")
+        let commits = harness.actions.commits - commitsBefore
+        harness.type("x")
 
         // Assert
-        #expect(harness.text.isEmpty)
-        #expect(harness.actions.commits - commitsBefore == 1)
+        #expect(commits == 1)
+        #expect(harness.view.document == RichDocument(blocks: [.codeBlock(.unspecified, UserText("x"))]))
     }
 }

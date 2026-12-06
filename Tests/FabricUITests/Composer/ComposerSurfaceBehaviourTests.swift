@@ -96,9 +96,9 @@ struct ComposerSurfaceBehaviourTests {
 
         // Assert
         #expect(panel.frame.minX >= glass.minX && panel.frame.maxX <= glass.maxX)
-        #expect(panel.frame.size == CGSize(width: 320, height: 2 * 32))
-        #expect(content.bounds.size == CGSize(width: 320, height: 64))
-        #expect(list.frame == CGRect(x: 0, y: 0, width: 320, height: 64))
+        #expect(panel.frame.size == CGSize(width: ComposerCompletionPlacement.width, height: 2 * 32))
+        #expect(content.bounds.size == CGSize(width: ComposerCompletionPlacement.width, height: 64))
+        #expect(list.frame == CGRect(x: 0, y: 0, width: ComposerCompletionPlacement.width, height: 64))
         #expect(table.numberOfRows == 2)
         #expect(visible.contains(table.rect(ofRow: 0)) && visible.contains(table.rect(ofRow: 1)))
         #expect(table.tableColumns.first.map { $0.width >= 300 } == true)
@@ -293,7 +293,7 @@ struct ComposerSurfaceBehaviourTests {
     }
 
     /// Each formatting cell does what its Format menu item does to the selection (Add Link… asks for the address), and
-    /// the format it applied shows its cell pressed, alone.
+    /// the format it applied shows its cell bright, alone.
     @Test(arguments: ComposerFormat.allCases)
     func formattingCellDoesWhatItsMenuItemDoes(format: ComposerFormat) throws {
         // Arrange
@@ -307,7 +307,7 @@ struct ComposerSurfaceBehaviourTests {
 
         // Act
         surface.formattingRow.cells[index].performClick(nil)
-        let pressed = surface.formattingRow.cells.indices.filter { surface.formattingRow.cells[$0].isOn }
+        let pressed = surface.formattingRow.cells.indices.filter { surface.formattingRow.cells[$0].tint == .iconButtonGlyphHover }
 
         // Assert
         if format == .link {
@@ -321,8 +321,8 @@ struct ComposerSurfaceBehaviourTests {
         }
     }
 
-    /// The formatting bar's symbols grey while the text field lacks the focus, as Slack greys its bar; with it, a pressed
-    /// cell's symbol is in the text colour and the others in the bar's glyph colour.
+    /// The formatting bar's symbols grey while the text field lacks the focus, as Slack greys its bar, and an applied
+    /// format's symbol stays bright, its plate shown only with the focus.
     @Test func formattingRowDimsWithoutTheFocus() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -338,14 +338,16 @@ struct ComposerSurfaceBehaviourTests {
         // Act
         window.makeFirstResponder(fixture.controller.textView)
         let focused = surface.formattingRow.cells.map(\.tint)
+        let pressedFocused = try checked(0, of: surface.formattingRow.cells, "the formatting row").isOn
         window.makeFirstResponder(nil)
         let unfocused = surface.formattingRow.cells.map(\.tint)
         window.close()
 
         // Assert
-        #expect(focused == [.composerText] + Array(repeating: ColourRole.composerFormatGlyph, count: ComposerFormattingRow.items.count - 1))
-        #expect(unfocused == Array(repeating: ColourRole.composerFormatQuietGlyph, count: ComposerFormattingRow.items.count))
-        #expect(try checked(0, of: surface.formattingRow.cells, "the formatting row").isOn)
+        #expect(focused == [.iconButtonGlyphHover] + Array(repeating: ColourRole.composerFormatGlyph, count: ComposerFormattingRow.items.count - 1))
+        #expect(unfocused == [.iconButtonGlyphHover] + Array(repeating: ColourRole.composerFormatQuietGlyph, count: ComposerFormattingRow.items.count - 1))
+        #expect(pressedFocused)
+        #expect(try !checked(0, of: surface.formattingRow.cells, "the formatting row").isOn)
     }
 
     /// The Add menu has Photos… (photos and videos) and Files…, whose chosen files become chips; a guest's Add menu
@@ -375,7 +377,7 @@ struct ComposerSurfaceBehaviourTests {
         guest.controller.attach([.file(photo)])
 
         // Assert
-        #expect(menu.items.map(\.title) == [L10n.composerAddPhotos(), L10n.composerAddFiles()])
+        #expect(menu.items.map(\.title) == [L10n.composerAddPhotos(), L10n.composerAddFromComputer()])
         #expect(chooser.asked == [true, false])
         #expect(fixture.controller.attachments == [.file(photo), .file(file)])
         #expect(surface.chips.map(\.content.name) == ["shot.png", "spec.pdf"])
@@ -405,10 +407,10 @@ struct ComposerSurfaceBehaviourTests {
         bareMenu.delegate?.menuNeedsUpdate?(bareMenu)
 
         // Assert
-        #expect(titles == [L10n.composerAddPhotos(), L10n.composerAddFiles(), L10n.composerAddLocation()])
+        #expect(titles == [L10n.composerAddPhotos(), L10n.composerAddFromComputer(), L10n.composerAddLocation()])
         #expect(menu.items.map(\.title) == titles)
         #expect(asked == 1)
-        #expect(bareMenu.items.map(\.title) == [L10n.composerAddPhotos(), L10n.composerAddFiles()])
+        #expect(bareMenu.items.map(\.title) == [L10n.composerAddPhotos(), L10n.composerAddFromComputer()])
     }
 
     /// Photos… and Files… run their panel as a sheet on a window, never as a panel of its own, which AppKit would

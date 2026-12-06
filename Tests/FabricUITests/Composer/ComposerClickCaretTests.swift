@@ -219,7 +219,7 @@ struct ComposerClickCaretTests {
     }
 
     /// After a send the box keeps the focus and its caret, drawn at the start of the emptied text.
-    @Test func afterSendingTheCaretStaysInTheBox() throws {
+    @Test func afterSendingTheCaretStaysInTheBox() async throws {
         // Arrange
         let box = Self.box(key: true)
         try Self.click(box.window, at: Self.centre(of: box.surface.placeholderField))
@@ -227,6 +227,7 @@ struct ComposerClickCaretTests {
 
         // Act
         box.fixture.pressReturn()
+        await box.fixture.controller.sendsSettled()
         ComposerSurfaceTests.lay(box.surface)
         let caret = Self.caret(box)
         box.window.close()

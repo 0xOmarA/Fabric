@@ -120,6 +120,7 @@ struct PromptSheetTests {
         let labels = sheet.fields.map { $0.field.accessibilityLabel() }
         let focused = sheet.window.initialFirstResponder === address.field
         address.field.stringValue = "javascript:alert(1)"
+        address.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: address.field))
         sheet.confirmButton?.performClick(nil)
         let afterInvalid = (held: sheets.sheets.count, error: sheet.errorLabel?.isHidden == false ? sheet.errorLabel?.stringValue : nil, links: links)
         words.field.stringValue = "notes"
@@ -133,7 +134,7 @@ struct PromptSheetTests {
         #expect(words.field.stringValue == "notes")
         #expect(labels == [L10n.composerLinkText(), L10n.composerLinkAddress()])
         #expect(focused)
-        #expect(sheet.confirmButton?.title == L10n.composerLinkApply())
+        #expect(sheet.confirmButton?.title == L10n.composerLinkSave())
         #expect(afterInvalid.held == 1)
         #expect(afterInvalid.error == L10n.composerLinkInvalid())
         #expect(afterInvalid.links.isEmpty)
@@ -157,6 +158,7 @@ struct PromptSheetTests {
 
         // Act
         address.field.stringValue = "javascript:alert(1)"
+        address.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: address.field))
         sheet.confirmButton?.performClick(nil)
         sheet.view.layoutSubtreeIfNeeded()
         let shown = sheet.errorLabel?.isHidden == false

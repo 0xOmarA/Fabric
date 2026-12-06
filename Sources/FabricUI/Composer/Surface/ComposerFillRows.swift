@@ -75,9 +75,9 @@ package final class ComposerReplyRow: ComposerBandView {
 /// Add Link, Numbered List, Bulleted List | Quote, Inline Code, Code Block. Paragraph is Slack's 44 pt pilcrow and
 /// chevron, whose menu (`paragraphMenu()`) gives the selected paragraphs a heading or makes them plain. While the field
 /// has the keyboard focus the glyphs are `composerFormatGlyph` and a format covering the selection shows its cell pressed
-/// in `composerText`; without the focus every glyph greys to `composerFormatQuietGlyph`, as Slack dims its bar, and the
-/// rules stay as they are. Cells that don't fit the box's width go into a "More Formatting" menu at the bar's end,
-/// Paragraph as a submenu. The edit box (C61, `message-actions/033`) shows the same bar along its top.
+/// in Slack's bright ink; without the focus the other glyphs grey to `composerFormatQuietGlyph` and show no hover, as
+/// Slack dims its bar, an applied format stays bright, and the rules stay as they are. Cells that don't fit the box's
+/// width go into a "More Formatting" menu at the bar's end, Paragraph as a submenu. The edit box (C61, `message-actions/033`) shows the same bar along its top.
 package final class ComposerFormattingRow: ComposerBandView {
     /// How a row draws and orders its cells.
     package struct Style: Sendable {
@@ -230,12 +230,16 @@ package final class ComposerFormattingRow: ComposerBandView {
         paragraphStyle = paragraph
         for (index, cell) in cells.enumerated() {
             let on = active.contains(style.formats[index])
-            cell.isOn = on
-            cell.tint = focused ? (on ? .composerText : .composerFormatGlyph) : .composerFormatQuietGlyph
+            // Slack keeps an applied format's glyph bright, its plate only while the editor has the focus.
+            cell.isOn = on && focused
+            cell.tint = on ? .iconButtonGlyphHover : focused ? .composerFormatGlyph : .composerFormatQuietGlyph
+            cell.ignoresHover = !focused
             cell.setVoiceOverValue(on ? "on" : "off")
         }
         more.tint = focused ? .composerFormatGlyph : .composerFormatQuietGlyph
+        more.ignoresHover = !focused
         self.paragraph?.tint = focused ? .composerFormatGlyph : .composerFormatQuietGlyph
+        self.paragraph?.ignoresHover = !focused
         self.paragraph?.setVoiceOverValue(paragraph.title)
     }
 

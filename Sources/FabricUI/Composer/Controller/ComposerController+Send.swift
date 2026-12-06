@@ -9,7 +9,8 @@ internal import os
 ///
 /// The text exists at every instant in the composer, in the model's in-memory submission awaiting its inbox commit,
 /// or in a power-safe inbox row: the composer clears only when the model holds the document, and a failed commit
-/// puts it back.
+/// puts it back. A sent message's text stays in the box until the list draws its row, and goes in that frame, as
+/// Slack's does: it is never on screen twice, nor nowhere.
 extension ComposerController {
     /// Sends what the composer shows: the attachment chips go to the host, which sends each as a file in the composer's
     /// placement (the thread, or the reply being written), and the text is cleared at once and handed to the model. An
@@ -23,7 +24,7 @@ extension ComposerController {
     /// stays in the box, read-only, while the save is recorded and after (`holdForSave()`), and a press then does
     /// nothing more.
     package func send() {
-        guard !textView.hasMarkedText(), !draftSendCheckPending, !holdsSave else {
+        guard !textView.hasMarkedText(), !draftSendCheckPending, !holdsSave, heldSend == nil else {
             return
         }
         guard attachmentDraftIsSendable() else { return }
@@ -35,19 +36,20 @@ extension ComposerController {
         guard model.room != nil else {
             if startingConversation {
                 // The conversation is being started: this press waits for it, as a press waits for a send in progress.
-                queue(textView.document)
+                queue(textView.withSlackMarkup(textView.document))
             } else {
                 startConversation()
             }
             return
         }
-        let document = textView.document
-        if !document.blocks.isEmpty || !attachments.isEmpty {
+        let written = textView.document
+        if !written.blocks.isEmpty || !attachments.isEmpty {
             recentTextSend = nil
         }
-        guard !endUnchangedEdit(document) else {
+        guard !endUnchangedEdit(written) else {
             return
         }
+        let document = textView.withSlackMarkup(written)
         guard case .editing = model.phase, queuedSends.isEmpty else {
             // An edit in place saves once; a second press while it is saved has nothing more to save.
             if !isEditing {
@@ -70,7 +72,7 @@ extension ComposerController {
         }
         let submission: RichDocument
         if isEditing, let editSource {
-            guard let preserved = editSource.revision(textView.attributedString(), as: document) else {
+            guard let preserved = editSource.revision(textView.attributedString(), as: written).map(textView.withSlackMarkup) else {
                 setNotice(.editFormattingUnavailable)
                 return
             }
@@ -79,12 +81,16 @@ extension ComposerController {
             submission = document
         }
         let occurrences = activityOccurrences(mode)
+        let hold: Int?
         if isEditing {
             holdForSave()
+            hold = nil
         } else {
-            clearForSend()
+            hold = holdForSend()
         }
-        submit(submission) { model in await model.send(submission, in: mode, activityOccurrences: occurrences) }
+        submit(submission, holding: hold) { model, shown in
+            await model.send(submission, in: mode, activityOccurrences: occurrences, shown: shown)
+        }
     }
 
     /// Takes what the box holds as a send that waits behind the one in progress, and clears the box as a send does.
@@ -95,8 +101,11 @@ extension ComposerController {
         }
         let mode = model.mode == lastSentMode && model.mode != model.restingMode ? model.restingMode : model.mode
         lastSentMode = mode
-        queuedSends.append(QueuedComposerSend(document: document, attachments: attachments, mode: mode, activityOccurrences: activityOccurrences(mode)))
-        if !document.blocks.isEmpty {
+        let occurrences = activityOccurrences(mode)
+        // A press while an earlier send is recorded keeps its text in the box until its own row is drawn.
+        let hold = !document.blocks.isEmpty && model.room != nil && heldSend == nil ? holdForSend() : nil
+        queuedSends.append(QueuedComposerSend(document: document, attachments: attachments, mode: mode, activityOccurrences: occurrences, hold: hold))
+        if !document.blocks.isEmpty, hold == nil {
             clearForSend()
         }
         stateChanged()
@@ -116,7 +125,9 @@ extension ComposerController {
             sendNextQueued()
             return
         }
-        submit(next.document) { model in await model.send(next.document, in: next.mode, activityOccurrences: next.activityOccurrences) }
+        submit(next.document, holding: next.hold) { model, shown in
+            await model.send(next.document, in: next.mode, activityOccurrences: next.activityOccurrences, shown: shown)
+        }
     }
 
     /// Hands the attachment chips to the host with the composer's placement and removes them from the composer; whether
@@ -301,6 +312,35 @@ extension ComposerController {
         restore(document)
     }
 
+    /// Takes the box's text for a send that leaves it in the box until its row is drawn (`endSendHold`): no pending
+    /// draft save, no notice, typing stopped, and the keys pressed meanwhile held for the empty box. Returns the hold.
+    private func holdForSend() -> Int {
+        draftSaver.cancel()
+        draftChanged = false
+        autocomplete.dismiss()
+        setNotice(nil)
+        sendHolds &+= 1
+        heldSend = sendHolds
+        textView.holdKeys()
+        deliver(signals.ended(at: time.continuousNow))
+        stateChanged()
+        return sendHolds
+    }
+
+    /// Ends `hold`: the box empties when its send's row was drawn or recorded (`clearing`), or keeps its text for a send
+    /// that was not; the keys held meanwhile are typed then.
+    private func endSendHold(_ hold: Int, clearing: Bool) {
+        guard heldSend == hold else {
+            return
+        }
+        heldSend = nil
+        if clearing {
+            textView.clear()
+            stateChanged()
+        }
+        textView.typeHeldKeys()
+    }
+
     /// Empties the composer for a send: no pending draft save, no notice, typing stopped.
     private func clearForSend() {
         draftSaver.cancel()
@@ -337,8 +377,15 @@ extension ComposerController {
 
     /// Runs `operation` on the model as one tracked send and handles its outcome; `document` is what the user wrote.
     /// A recorded send, or a room command handed to the host, deletes the draft before the send counts as settled.
-    private func submit(_ document: RichDocument, _ operation: @escaping @MainActor (ComposerModel) async -> ComposerOutcome) {
+    private func submit(
+        _ document: RichDocument, holding hold: Int? = nil,
+        _ operation: @escaping @MainActor (ComposerModel, (@MainActor () -> Void)?) async -> ComposerOutcome
+    ) {
         sendsInFlight += 1
+        var shown: (@MainActor () -> Void)?
+        if let hold {
+            shown = { [weak self] in self?.endSendHold(hold, clearing: true) }
+        }
         let model = self.model
         let key = draftKey
         let drafts = self.drafts
@@ -355,7 +402,7 @@ extension ComposerController {
             }
         }
         tasks.spawn { [weak self] in
-            let outcome = await operation(model)
+            let outcome = await operation(model, shown)
             guard let self else {
                 return
             }
@@ -369,7 +416,7 @@ extension ComposerController {
             if !recorded {
                 self.queuedSends = []
             }
-            self.handle(outcome, written: document, waiting: waiting)
+            self.handle(outcome, written: document, waiting: waiting, hold: hold)
             self.stateChanged()
             // The next waiting send starts before this one counts as settled, so a waiter for every send never wakes
             // between the two.
@@ -403,6 +450,11 @@ extension ComposerController {
         waiters.forEach { $0.resume(returning: ()) }
     }
 
+    /// Whether `outcome` is a recorded send.
+    private static func isSent(_ outcome: ComposerOutcome) -> Bool {
+        if case .sent = outcome { true } else { false }
+    }
+
     /// What becomes of the saved draft after `outcome`: a recorded send and a room command the host carries out used up
     /// what the user wrote, so its draft would otherwise bring the sent text or the command back when the room opens again;
     /// every other outcome puts the text back into the composer, whose draft stays.
@@ -418,7 +470,9 @@ extension ComposerController {
     /// What follows a send; a send that was not recorded is put back with `waiting`, the sends pressed after it, behind
     /// it in the box and their chips back in the chip band. An edit's box kept its text through the save: it stays as it
     /// is and takes typing again.
-    private func handle(_ outcome: ComposerOutcome, written: RichDocument, waiting: [QueuedComposerSend] = []) {
+    private func handle(_ outcome: ComposerOutcome, written: RichDocument, waiting: [QueuedComposerSend] = [], hold: Int? = nil) {
+        // A waiting send whose text the box still holds is put back with the others, before anything typed since.
+        let heldWaiting = waiting.first { $0.hold != nil && $0.hold == heldSend }?.hold
         let behind = waiting.flatMap(\.document.blocks)
         let restore: (RichDocument) -> Void = { [weak self] document in
             guard let self else {
@@ -426,7 +480,11 @@ extension ComposerController {
             }
             if self.holdsSave {
                 self.releaseHeldSave()
+            } else if let hold, self.heldSend == hold, !self.textView.holdsInput {
+                // The box never let the text go and nothing came meanwhile: it takes typing again as it is.
+                self.endSendHold(hold, clearing: false)
             } else {
+                if let held = heldWaiting ?? hold { self.endSendHold(held, clearing: true) }
                 self.restore(RichDocument(blocks: document.blocks + behind))
             }
             let chips = waiting.flatMap(\.attachments)
@@ -436,6 +494,13 @@ extension ComposerController {
         }
         switch outcome {
         case .sent(let transaction):
+            if let hold, heldSend == hold {
+                // Recorded before its row was drawn: the row comes in a frame or two; a list that is not drawing gets a
+                // moment, then the box empties anyway.
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(500)) { [weak self] in
+                    self?.endSendHold(hold, clearing: true)
+                }
+            }
             if !isEditing, !written.blocks.isEmpty {
                 recentTextSend = RecentTextSend(transaction: transaction, document: written, deadline: time.continuousNow.advanced(by: .seconds(15)))
             }
@@ -465,6 +530,10 @@ extension ComposerController {
         case .busy:
             restore(written)
         }
+        if let hold, heldSend == hold, !Self.isSent(outcome) {
+            // A room command the host carries out used the text up; any other outcome put it back above.
+            endSendHold(hold, clearing: Self.draftFate(after: outcome) == .usedUp)
+        }
     }
 
     /// New Message's send before its conversation exists (DESIGN.md 3.17.1): the text as the conversation's first
@@ -475,7 +544,7 @@ extension ComposerController {
         guard let starter, !startingConversation else {
             return
         }
-        let document = textView.document
+        let document = textView.withSlackMarkup(textView.document)
         let message = model.firstMessage(of: document)
         guard message != nil || !attachments.isEmpty else {
             return
@@ -549,8 +618,10 @@ extension ComposerController {
         }
         let mode = model.mode
         let occurrences = activityOccurrences(mode)
-        clearForSend()
-        submit(document) { model in await model.sendAsText(document, in: mode, activityOccurrences: occurrences) }
+        let hold = holdForSend()
+        submit(document, holding: hold) { model, shown in
+            await model.sendAsText(document, in: mode, activityOccurrences: occurrences, shown: shown)
+        }
     }
 
     /// Gives back the text of a message that was never sent (a new conversation held for want of a connection, DESIGN
@@ -621,13 +692,18 @@ package struct QueuedComposerSend: Equatable {
     package let mode: ComposerMode
     /// The exact Activity notifications selected when Send was pressed.
     let activityOccurrences: Set<String>
+    /// The box's hold on its text, while the box still shows it (`ComposerController.holdForSend()`).
+    let hold: Int?
 
     /// A waiting send from its parts.
-    package init(document: RichDocument, attachments: [ComposerAttachment], mode: ComposerMode, activityOccurrences: Set<String> = []) {
+    package init(
+        document: RichDocument, attachments: [ComposerAttachment], mode: ComposerMode, activityOccurrences: Set<String> = [], hold: Int? = nil
+    ) {
         self.document = document
         self.attachments = attachments
         self.mode = mode
         self.activityOccurrences = activityOccurrences
+        self.hold = hold
     }
 }
 

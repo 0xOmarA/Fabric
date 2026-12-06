@@ -6,6 +6,7 @@ internal import FabricProtocol
 internal import FabricRichText
 internal import FabricSearch
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 internal import Synchronization
 
@@ -78,7 +79,7 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
                     leading: .room(roomID: room.room.rawValue, name: room.alias.rawValue))
             }
         case .emoji:
-            let emoji = EmojiTable.search(query.text, limit: limit).map { entry in
+            let emoji = EmojiTable.search(query.text, limit: limit, byName: false).map { entry in
                 (equal: entry.shortNames.contains(query.text.lowercased()),
                  suggestion: AutocompleteSuggestion(title: entry.shortcode, insertion: .text(entry.emoji), leading: .emoji(entry.emoji)))
             }
@@ -102,7 +103,8 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
         }
         if result.count < limit, await candidates.offersRoomMention(in: room, matching: text) {
             result.append(AutocompleteSuggestion(
-                title: MentionTarget.roomNotificationText, insertion: .pill(.roomNotification, displayText: MentionTarget.roomNotificationText)))
+                title: MentionTarget.roomNotificationText, insertion: .pill(.roomNotification, displayText: MentionTarget.roomNotificationText),
+                detail: L10n.composerMentionRoomDetail()))
         }
         return result
     }

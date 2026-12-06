@@ -110,6 +110,8 @@ package final class TimelineModel: Observable {
     /// The messages this window's own message box submitted (`noteBoxSends`): only their echoes move the window to its
     /// newest rows.
     private var boxSends: Set<TransactionId> = []
+    /// What runs once the echo of a box send is drawn (`whenEchoDrawn`), by transaction, with the echo read it waits for.
+    private var drawWaiters: [TransactionId: EchoDrawWaiter] = [:]
     /// The events from devices their senders have not cross-signed that the user chose to show (`UnverifiedDeviceHold`).
     private var storedShownFromUnverifiedDevices: Set<EventId> = []
     /// The echoes as the last echo read gave them, each with the phase its row records.
@@ -1671,6 +1673,13 @@ package final class TimelineModel: Observable {
             query.refresh()
         }
         recordedEchoes = placedEchoes.map(\.echo) + records
+        // A waiter whose echo a read started after it no longer finds (withdrawn, gone without a row) runs now.
+        let stillListed = Set(recordedEchoes.map(\.transaction))
+        let gone = drawWaiters.filter { $0.value.read < number && !stillListed.contains($0.key) }
+        for (transaction, waiter) in gone {
+            drawWaiters[transaction] = nil
+            waiter.action()
+        }
         // A noted send stays while it is not recorded yet or goes into a thread on its way; a main one, or one done, leaves.
         cardSends = cardSends.filter { transaction in
             guard let item = items.first(where: { $0.transaction == transaction }) else {
@@ -1800,6 +1809,45 @@ package final class TimelineModel: Observable {
     /// window's sends.
     package func noteBoxSends(_ transactions: some Sequence<TransactionId>) {
         boxSends.formUnion(transactions)
+        tasks.spawn { [weak self] in
+            await self?.refreshEchoes()
+        }
+    }
+
+    /// A box send whose inbox write failed: the echo drawn from memory goes with the next read.
+    package func noteBoxSendNotRecorded(_ transaction: TransactionId) {
+        drawWaiters[transaction] = nil
+        tasks.spawn { [weak self] in
+            await self?.refreshEchoes()
+        }
+    }
+
+    /// Runs `drawn` once the list has drawn the echo of `send`, in that update; false when this timeline draws no row for
+    /// it (a reply into a thread from the main timeline, a reaction).
+    package func whenEchoDrawn(of send: SendRoomEventCommand, _ drawn: @escaping @MainActor () -> Void) -> Bool {
+        guard Self.drawsRow(send.kind), isInThisTimeline(send.thread) else {
+            return false
+        }
+        drawWaiters[send.transaction] = EchoDrawWaiter(read: lastEchoRead, action: drawn)
+        return true
+    }
+
+    /// The box sends whose echo rows the list has not drawn yet.
+    package var echoesAwaitingDraw: Set<TransactionId> {
+        Set(drawWaiters.keys)
+    }
+
+    /// The list drew `rows`: the waiters of the echoes among them run.
+    package func echoesDrawn(_ rows: [TimelineItem]) {
+        guard !drawWaiters.isEmpty else {
+            return
+        }
+        for row in rows {
+            guard case .item(.outgoing(let transaction)) = row.id, let waiter = drawWaiters.removeValue(forKey: transaction) else {
+                continue
+            }
+            waiter.action()
+        }
     }
 
     /// A send made from this window's own message box while the window does not hold the newest rows (a conversation
@@ -1900,7 +1948,12 @@ package final class TimelineModel: Observable {
 
     /// Whether an outgoing item goes into this timeline.
     private func isInThisTimeline(_ item: OutgoingItem) -> Bool {
-        switch (item.thread, thread) {
+        isInThisTimeline(item.thread)
+    }
+
+    /// Whether a send into `sent` goes into this timeline.
+    private func isInThisTimeline(_ sent: SendThread) -> Bool {
+        switch (sent, thread) {
         case (.main, .main): true
         case (.thread(let root), .thread(let shown)): root == shown
         case (.main, .thread), (.thread, .main): false
@@ -1918,6 +1971,14 @@ package final class TimelineModel: Observable {
             }
         }
         return documents
+    }
+
+    /// Whether an outgoing item of `kind` shows as a row of its own.
+    private static func drawsRow(_ kind: OutgoingKind) -> Bool {
+        switch kind {
+        case .message, .media, .sticker, .poll, .location: true
+        case .stateChange, .reaction, .edit, .redaction, .callSignal, .verification, .pollResponse, .pollEnd: false
+        }
     }
 
     /// The echo of an outgoing item that shows as a row: messages, media, stickers and polls; reactions, edits and
@@ -2391,4 +2452,12 @@ nonisolated extension OutgoingEchoItem {
         echo.style = style
         return echo
     }
+}
+
+/// What runs once the echo of a box send is drawn, and the number of the last echo read started when it was asked.
+private struct EchoDrawWaiter {
+    /// The echo read before which the send was announced.
+    let read: UInt64
+    /// What runs.
+    let action: @MainActor () -> Void
 }

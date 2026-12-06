@@ -62,6 +62,12 @@ final class ComposerHarness {
         view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
     }
 
+    /// Backspace, as the text system sends it.
+    func pressBackspace() {
+        view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        endEvent()
+    }
+
     /// The composer's text.
     var text: String {
         view.string

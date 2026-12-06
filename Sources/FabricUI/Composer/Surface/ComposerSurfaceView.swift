@@ -1071,7 +1071,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let typingWidth = min(typingWidth, availableTypingWidth)
         typingLine.frame = CGRect(x: sideInset, y: 0, width: typingWidth, height: ComposerLayout.stripHeight)
         let sendability = sendability
-        let showsHint = sendability.sends && sendability.hasText && (reason || typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
+        // Slack's thread card leaves the key hint out; a reason still shows there.
+        let keyHintFits = purpose != .threadReply && (typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
+        let showsHint = sendability.sends && sendability.hasText && (reason || keyHintFits)
         returnHint.isHidden = !showsHint
         returnHint.frame = hintFrame
         let mirror = LayoutMirror(width: width, direction: userInterfaceLayoutDirection)
@@ -1164,7 +1166,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if offersStickers {
             menu.addItem(addItem(L10n.composerAddStickers(), .heartSquare, #selector(stickersChosen(_:))))
         }
-        menu.addItem(addItem(L10n.composerAddFiles(), .doc, #selector(addChosen(_:))))
+        let files = addItem(L10n.composerAddFromComputer(), .doc, #selector(addChosen(_:)))
+        files.image = SlackComposerGlyph.laptop.image(side: ComposerLayout.addMenuGlyph)
+        if let key = ShortcutBindings.shared.keys(for: ComposerShortcuts.upload).first {
+            files.keyEquivalent = key.key
+            files.keyEquivalentModifierMask = key.modifiers.mask
+        }
+        menu.addItem(files)
         if offersLocation, let composer {
             let item = addItem(L10n.composerAddLocation(), .location, #selector(locationChosen(_:)))
             if composer.isReadingLocation {
@@ -1231,11 +1239,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
     }
 
-    /// + opens the Add menu from the circle, which shows its pressed fill while the menu is open (DESIGN.md 3.11.7).
+    /// + opens the Add menu as Slack's card above the circle, which shows its pressed fill while the card is open
+    /// (DESIGN.md 3.11.7).
     @objc private func openAddMenu(_ sender: Any?) {
         plusButton.isOn = true
-        defer { plusButton.isOn = false }
-        addMenu().popUp(positioning: nil, at: CGPoint(x: 0, y: plusButton.bounds.height + 4), in: plusButton)
+        let card = MenuCard.show(addMenu(), from: plusButton, placement: .aboveLeading(ComposerLayout.addMenuLead), least: ComposerLayout.addMenuWidth) {
+            [weak self] _ in self?.plusButton.isOn = false
+        }
+        if card == nil { plusButton.isOn = false }
     }
 
     /// Photos… or Files…: the chosen files become chips; an account that may not upload is told why instead. The panel

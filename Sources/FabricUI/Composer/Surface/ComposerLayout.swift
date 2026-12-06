@@ -113,6 +113,12 @@ nonisolated package enum ComposerLayout {
     package static let paragraphMenuWidth: CGFloat = ComposerToolbarMetrics.paragraphMenuWidth
     /// How far the Paragraph menu's card starts before its cell's leading edge.
     package static let paragraphMenuLead: CGFloat = ComposerToolbarMetrics.paragraphMenuLead
+    /// The Add menu card's width, Slack's.
+    package static let addMenuWidth: CGFloat = 360
+    /// How far the Add menu card's leading edge stands before the + circle's.
+    package static let addMenuLead: CGFloat = 20
+    /// The Add menu's Slack glyphs' side.
+    package static let addMenuGlyph: CGFloat = 20
     /// Send: Slack's send half of its split button.
     package static let sendSize = ComposerToolbarMetrics.sendSize
     /// Send's trailing edge from the box's trailing edge.

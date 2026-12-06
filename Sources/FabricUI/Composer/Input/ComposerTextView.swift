@@ -49,6 +49,34 @@ package final class ComposerTextView: ComposerNativeEditorView {
         if interpretedEvent != nil { pendingKeyLayout = true }
     }
 
+    /// The keys, insertions, commands and pastes that came while a sent message's text waits in the box for its row
+    /// (`holdKeys()`); nil when they edit at once.
+    private var heldInput: [() -> Void]?
+
+    /// Keeps the input from now until `typeHeldKeys()`, so nothing typed or pasted joins the text being sent.
+    package func holdKeys() {
+        if heldInput == nil { heldInput = [] }
+    }
+
+    /// Carries out the input held since `holdKeys()`, in order, on what the box holds now.
+    package func typeHeldKeys() {
+        guard let input = heldInput else { return }
+        heldInput = nil
+        input.forEach { $0() }
+    }
+
+    /// Whether input came since `holdKeys()` and waits for `typeHeldKeys()`.
+    package var holdsInput: Bool {
+        heldInput?.isEmpty == false
+    }
+
+    /// Keeps `input` for `typeHeldKeys()` while input is held; false when it should run now.
+    func holds(_ input: @escaping () -> Void) -> Bool {
+        guard heldInput != nil else { return false }
+        heldInput?.append(input)
+        return true
+    }
+
     /// How deep the view is inside `insertText`, so `didChangeText` leaves insertions to `insertText`.
     private var insertionDepth = 0
     /// Whether the caret moved since the box last scrolled it into view (`caretMoved()`).
@@ -191,6 +219,9 @@ package final class ComposerTextView: ComposerNativeEditorView {
 
     /// Records the event whose commands follow, so a Return knows its chord, then lets the text system interpret it.
     override package func keyDown(with event: NSEvent) {
+        if holds({ [unowned self] in keyDown(with: event) }) {
+            return
+        }
         if !hasMarkedText(), ComposerShortcuts.unsupportedSnippetKey.matches(event) { return }
         interpretedEvent = event
         startedWithMarkedText = hasMarkedText()
@@ -207,6 +238,9 @@ package final class ComposerTextView: ComposerNativeEditorView {
 
     /// Decides a command with `ComposerKeyRules` and carries it out.
     override package func doCommand(by selector: Selector) {
+        if holds({ [unowned self] in doCommand(by: selector) }) {
+            return
+        }
         if commandDepth == 0 {
             caretMovedInCommand = false
         }
@@ -255,6 +289,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
         case .insertNewline: insertComposerNewline()
         case .leaveBlock: leaveBlock()
         case .leaveBlockAfter: leaveBlockAfter()
+        case .leaveCodeBlock: leaveCodeBlock()
         case .removeBlock: removeBlock()
         case .indentItem: indentItems()
         case .outdentItem: outdentItems()
@@ -339,6 +374,9 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// to it: shortcuts for the inserted text, then the controller. Reacting after `super` returns keeps the text
     /// system's own undo bookkeeping for the insertion in the typing's undo group, so a shortcut is exactly one Undo.
     override package func insertText(_ string: Any, replacementRange: NSRange) {
+        if holds({ [unowned self] in insertText(string, replacementRange: replacementRange) }) {
+            return
+        }
         let typed = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
         let wasTyping = typingOneCharacter
         typingOneCharacter = typed.count == 1 && !typed.contains(where: \.isNewline)
@@ -468,7 +506,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
             inline: (
                 FabricColor.color(.inlineCodeFill), FabricColor.color(.inlineCodeEdge),
                 CGFloat(InlineCodeLayout.border), CGFloat(InlineCodeLayout.radius)),
-            quote: FabricColor.color(.quoteBar), marker: (typography.font(for: .plain, in: nil), FabricColor.color(.composerText)))
+            quote: FabricColor.color(.composerQuoteBar), marker: (typography.font(for: .plain, in: nil), FabricColor.color(.composerText)))
     }
 }
 

@@ -600,7 +600,7 @@ extension ComposerTextView {
         return CaretPlace(
             lineIsEmpty: line.range.length == 0, atLineStart: selection.location == line.range.location,
             atDocumentEnd: selection.location >= (string as NSString).length, firstLineOfBlock: !sameBlock(index - 1),
-            lastLineOfBlock: !sameBlock(index + 1))
+            lastLineOfBlock: !sameBlock(index + 1), lineAboveIsEmpty: sameBlock(index - 1) && lines[index - 1].range.length == 0)
     }
 
     /// The index of the line holding `location` in `lines`.
@@ -657,6 +657,22 @@ extension ComposerTextView {
     func leaveBlock() {
         asUserEdit {
             setBlock(nil, ofParagraphAt: selectedRange().location)
+        }
+    }
+
+    /// The new-line key on a code block's second empty last line: the empty line above goes, and the caret's line becomes
+    /// plain, so the block ends at its last line of code. One undo step.
+    func leaveCodeBlock() {
+        let caret = selectedRange().location
+        guard caret > 0 else {
+            leaveBlock()
+            return
+        }
+        asUserEdit {
+            replace(NSRange(location: caret - 1, length: 1), with: ComposerNativeEditor.emptyText())
+            setSelectedRange(NSRange(location: caret - 1, length: 0))
+            setBlock(nil, ofParagraphAt: caret - 1)
+            typingAttributes = typography.plainAttributes
         }
     }
 

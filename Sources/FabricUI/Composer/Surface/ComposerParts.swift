@@ -44,7 +44,7 @@ package final class ComposerSendButton: ComposerSendAction, PointerHoverable {
     package let pointerHover = PointerHover()
 
     /// The glyph shared by conversation and thread Send actions.
-    private static let plane = FabricSymbol.image(SymbolUse(.paperplaneFill, ComposerToolbarMetrics.glyphSize)).map { rightPointingPlane($0) }
+    private static let plane = SlackComposerGlyph.send.image(side: ComposerToolbarMetrics.glyphSize)
 
     /// Registers the shared Send face with the host window's input policy.
     package init(labeled: Bool = false) {

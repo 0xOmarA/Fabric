@@ -71,8 +71,8 @@ package struct ComposerTypography {
         return attributes
     }
 
-    /// The font of `format` in `block`: Monaco for code, Lato otherwise, larger for headings, bold and italic as the
-    /// format asks (Monaco has one weight and no italic). Code takes the sizes the sent message draws it in, from the
+    /// The font of `format` in `block`: Roboto Mono for code, as the transcript draws it, Lato otherwise, larger for
+    /// headings, bold and italic as the format asks (the monospaced face has one weight and no italic). Code takes the sizes the sent message draws it in, from the
     /// same definitions the transcript reads: a code block's `CodeType` size, inline code the inline code role's size
     /// beside this body, scaled with a heading as the transcript scales it.
     func font(for format: InlineFormat, in block: ComposerBlock?) -> NSFont {

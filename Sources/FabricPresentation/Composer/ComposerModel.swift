@@ -189,6 +189,13 @@ package final class ComposerModel: Observable {
     /// newest rows; a message sent into the room from anywhere else (a notification's reply, a connected program) does not.
     package var onSubmitting: (TransactionId) -> Void = { _ in }
 
+    /// Asks this box's timeline to run the action once the echo of a send is drawn; false when it draws none, and the
+    /// box then clears at once.
+    package var whenEchoDrawn: @MainActor (SendRoomEventCommand, @escaping @MainActor () -> Void) -> Bool = { _, _ in false }
+
+    /// Told of a submitted send whose inbox write failed, so its timeline drops the echo drawn from memory.
+    package var onNotRecorded: (TransactionId) -> Void = { _ in }
+
     /// Sends `draft`, reading its slash command first: a room command the account's capabilities or the room's rules
     /// already refuse is kept (ES 1.8.6 rule 10), every other one goes to the window. An edit carries out no room command:
     /// a command that shapes the message (`/spoiler`, `/me`, `/shrug`, `/plain`) shapes the replacement, and a room
@@ -197,25 +204,32 @@ package final class ComposerModel: Observable {
     ///
     /// `mode` is the mode the draft was written in, when it differs from the composer's now: a send the person pressed
     /// while an earlier one was still being recorded waited behind it, and goes in the mode it was pressed in.
-    package func send(_ draft: RichDocument, in mode: ComposerMode? = nil, activityOccurrences: Set<String> = []) async -> ComposerOutcome {
+    ///
+    /// `shown` runs once the send's echo is drawn, or at once when this box's timeline draws none, so the box clears in
+    /// the frame its message appears.
+    package func send(
+        _ draft: RichDocument, in mode: ComposerMode? = nil, activityOccurrences: Set<String> = [], shown: (@MainActor () -> Void)? = nil
+    ) async -> ComposerOutcome {
         let sending = mode ?? storedMode
         let editing: Bool
         if case .edit = sending { editing = true } else { editing = false }
         if editing, let originalEdit, originalEdit.keepsMessageKind(for: draft) {
-            return await submit(draft, as: originalEdit.kind, restoring: draft, in: sending, activityOccurrences: activityOccurrences)
+            return await submit(draft, as: originalEdit.kind, restoring: draft, in: sending, activityOccurrences: activityOccurrences, shown: shown)
         }
         return switch SlashCommandParser.intent(of: draft) {
         case .message(let msgtype, let document):
-            await submit(document, as: msgtype, restoring: draft, in: sending, activityOccurrences: activityOccurrences)
-        case .action where editing: await submit(draft, as: .text, restoring: draft, in: sending)
+            await submit(document, as: msgtype, restoring: draft, in: sending, activityOccurrences: activityOccurrences, shown: shown)
+        case .action where editing: await submit(draft, as: .text, restoring: draft, in: sending, shown: shown)
         case .action(let action): gated(action)
         case .unknownCommand(let name): .confirmSendAsText(name)
         }
     }
 
     /// Sends `draft` as text exactly as typed, the user having confirmed that an unknown command is text.
-    package func sendAsText(_ draft: RichDocument, in mode: ComposerMode? = nil, activityOccurrences: Set<String> = []) async -> ComposerOutcome {
-        await submit(draft, as: .text, restoring: draft, in: mode, activityOccurrences: activityOccurrences)
+    package func sendAsText(
+        _ draft: RichDocument, in mode: ComposerMode? = nil, activityOccurrences: Set<String> = [], shown: (@MainActor () -> Void)? = nil
+    ) async -> ComposerOutcome {
+        await submit(draft, as: .text, restoring: draft, in: mode, activityOccurrences: activityOccurrences, shown: shown)
     }
 
     /// The mode a composer of `timeline` rests in.
@@ -252,7 +266,7 @@ package final class ComposerModel: Observable {
     /// sent once this one is recorded (`ComposerController.send()`). `sending` is the mode the draft was written in.
     private func submit(
         _ document: RichDocument, as msgtype: TextMsgtype, restoring draft: RichDocument, in sending: ComposerMode? = nil,
-        activityOccurrences: Set<String> = []
+        activityOccurrences: Set<String> = [], shown: (@MainActor () -> Void)? = nil
     ) async -> ComposerOutcome {
         guard case .editing = storedPhase, let room else {
             return .busy
@@ -278,11 +292,17 @@ package final class ComposerModel: Observable {
             return .restored(draft, error)
         }
         setPhase(.submitting(send.transaction))
-        await beforeSubmitting(send.transaction)
+        // The echo is drawn from memory while the draft's mark and the inbox write run (DC 12.8).
+        sender.announce(send)
         onSubmitting(send.transaction)
+        if let shown, !whenEchoDrawn(send, shown) {
+            shown()
+        }
+        await beforeSubmitting(send.transaction)
         do throws(CommandSubmitFailure) {
             try await sender.submit(send, activityOccurrences: mode.placement == nil ? [] : activityOccurrences)
         } catch {
+            onNotRecorded(send.transaction)
             setPhase(.editing)
             return .restored(draft, error)
         }

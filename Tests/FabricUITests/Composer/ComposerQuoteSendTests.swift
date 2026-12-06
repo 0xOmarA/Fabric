@@ -29,31 +29,40 @@ struct ComposerQuoteSendTests {
         }
     }
 
-    /// The ways a quote is made with keys (a newline is Shift-Return, the box's new-line key) and the format bar.
+    /// The ways a quote is made with Slack's keys (`>` at a line's start quotes it at once, a newline is Shift-Return, the
+    /// box's new-line key, and Backspace on an empty quoted line leaves the quote) and the format bar.
     nonisolated static let ways: [Way] = [
         Way(name: "> typed at the start of the first line", body: "> quoted", html: "<blockquote>quoted</blockquote>") {
-            $0.type("> quoted")
+            $0.type(">quoted")
         },
         Way(name: "a quote after a line of own text", body: "mine\n> quoted", html: "<p>mine</p><blockquote>quoted</blockquote>") {
-            $0.type("mine\n> quoted")
+            $0.type("mine\n>quoted")
         },
         Way(
             name: "own text after a quote", body: "> quoted\nmine", html: "<blockquote>quoted</blockquote><p>mine</p>"
-        ) { $0.type("> quoted\n\nmine") },
+        ) {
+            $0.type(">quoted\n")
+            $0.press(.backspace)
+            $0.type("mine")
+        },
         Way(name: "several quoted lines", body: "> one\n> two\n> three", html: "<blockquote>one<br>two<br>three</blockquote>") {
-            $0.type("> one\ntwo\nthree")
+            $0.type(">one\ntwo\nthree")
         },
         Way(name: "a quoted line followed by an empty line", body: "> quoted", html: "<blockquote>quoted</blockquote>") {
-            $0.type("> quoted\n")
+            $0.type(">quoted\n")
         },
         Way(
             name: "own text, an empty line, then a quote", body: "mine\n\n> quoted",
             html: "<p>mine</p><blockquote>quoted</blockquote>"
-        ) { $0.type("mine\n\n> quoted") },
+        ) { $0.type("mine\n\n>quoted") },
         Way(
             name: "own text, an empty line, a quote and an empty quoted line", body: "Hi,\n\n> quoted\nmine",
             html: "<p>Hi,</p><blockquote>quoted</blockquote><p>mine</p>"
-        ) { $0.type("Hi,\n\n> quoted\n\nmine") },
+        ) {
+            $0.type("Hi,\n\n>quoted\n")
+            $0.press(.backspace)
+            $0.type("mine")
+        },
         Way(name: "the format bar's quote button", body: "> quoted", html: "<blockquote>quoted</blockquote>") {
             $0.type("quoted")
             $0.view.toggleComposerQuote(nil)
@@ -73,12 +82,16 @@ struct ComposerQuoteSendTests {
             name: "a quote with bold, inline code and a link, then a list", body: "> b and c_d https://example.org/a_b\n- item",
             html:
                 "<blockquote><strong>b</strong> and <code>c_d</code> <a href=\"https://example.org/a_b\">https://example.org/a_b</a></blockquote><ul><li>item</li></ul>"
-        ) { $0.type("> **b** and `c_d` https://example.org/a_b\n\n- item") },
+        ) {
+            $0.type(">*b* and `c_d` https://example.org/a_b\n")
+            $0.press(.backspace)
+            $0.type("- item")
+        },
         Way(
             name: "a quote with a mention", body: "> Alice said",
             html: "<blockquote><a href=\"https://matrix.to/#/@alice:example.org\">Alice</a> said</blockquote>"
         ) {
-            $0.type("> ")
+            $0.type(">")
             $0.view.insertPill(.user(ComposerFixture.alice), displayText: "Alice", replacing: NSRange(location: 0, length: 0))
             $0.caretToEnd()
             $0.type("said")
@@ -87,9 +100,9 @@ struct ComposerQuoteSendTests {
             name: "a quote, then a code block", body: "> quoted\n```\nlet x = 1\n```",
             html: "<blockquote>quoted</blockquote><pre><code>let x = 1</code></pre>"
         ) {
-            $0.type("> quoted\n\n```")
-            $0.press(.returnKey, [.shift])
-            $0.type("let x = 1")
+            $0.type(">quoted\n")
+            $0.press(.backspace)
+            $0.type("```let x = 1")
         },
         Way(name: "HTML pasted from another app", body: "mine\n\n> quoted", html: "<p>mine</p><blockquote>quoted</blockquote>") {
             $0.type("mine\n\n")
@@ -155,9 +168,9 @@ struct ComposerQuoteSendTests {
         defer { keyboard.close() }
 
         // Act
-        keyboard.type("> ")
+        keyboard.type(">")
         keyboard.view.paste(.plain("name\tvalue"), changeCount: 0)
-        keyboard.type(" and **b**")
+        keyboard.type(" and *b*")
         let sent = keyboard.sent
 
         // Assert

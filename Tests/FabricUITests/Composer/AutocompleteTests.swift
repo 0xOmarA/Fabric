@@ -97,6 +97,7 @@ struct AutocompleteTests {
 
         // Act
         fixture.controller.composer(fixture.controller.textView, popupCommand: .next)
+        fixture.controller.composer(fixture.controller.textView, popupCommand: .next)
         gate.open()
         await fixture.controller.autocompleteSettled()
         let all = fixture.controller.suggestions.map(\.title)
@@ -106,6 +107,23 @@ struct AutocompleteTests {
         #expect(local == ["Alice", "Alfred"] && all == ["Alice", "Alfred", "Alba"])
         #expect(fixture.controller.textView.document == RichDocument(blocks: [
             .paragraph([.mention(.user(try! UserId("@alfred:example.org")), [.text("Alfred")]), .text(" ")])
+        ]))
+    }
+
+    /// The first Down arrow marks the default first row rather than moving past it, as Slack's list does (audit G65).
+    @Test func firstDownArrowKeepsTheFirstSuggestion() async {
+        // Arrange
+        let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice", "Alfred"]))
+        fixture.type("@al")
+        await fixture.controller.autocompleteSettled()
+
+        // Act
+        fixture.controller.composer(fixture.controller.textView, popupCommand: .next)
+        fixture.pressReturn()
+
+        // Assert
+        #expect(fixture.controller.textView.document == RichDocument(blocks: [
+            .paragraph([.mention(.user(try! UserId("@alice:example.org")), [.text("Alice")]), .text(" ")])
         ]))
     }
 
@@ -221,8 +239,8 @@ struct AutocompleteTests {
         #expect(!standIn)
     }
 
-    /// Down then Tab accepts the second suggestion; Escape closes the popup without changing the text; the popup's
-    /// panel can never become key.
+    /// The first Down takes the first suggestion and the second Down the next, so Tab then accepts the second one, as in
+    /// Slack; Escape closes the popup without changing the text; the popup's panel can never become key.
     @Test func popupKeysMoveAcceptAndDismiss() async throws {
         // Arrange
         let alfred = try UserId("@alfred:example.org")
@@ -232,6 +250,7 @@ struct AutocompleteTests {
         await fixture.controller.autocompleteSettled()
 
         // Act
+        fixture.controller.textView.doCommand(by: #selector(NSResponder.moveDown(_:)))
         fixture.controller.textView.doCommand(by: #selector(NSResponder.moveDown(_:)))
         fixture.controller.textView.doCommand(by: #selector(NSResponder.insertTab(_:)))
         let accepted = fixture.controller.textView.document

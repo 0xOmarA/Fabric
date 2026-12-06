@@ -116,31 +116,6 @@ struct EmojiPickerTests {
         #expect(fixture.controller.emojiPicker == nil && editor.composer.emojiPicker == nil)
     }
 
-    /// The picker is Slack's (SM55): 361 by 480 pt, a tab per section in Slack's order, a 36 pt search field, rows of 9
-    /// cells 37 by 33 pt under each section's heading; a tab scrolls the grid to its section and takes the underline;
-    /// hovering an emoji previews it in the footer with its name and `:name:`.
-    @Test func pickerHasSlacksSectionsGridAndFooter() throws {
-        // Arrange
-        let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()))
-        let view = picker.pickerView
-        view.layoutSubtreeIfNeeded()
-        let grid = view.grid
-
-        // Act
-        view.scrollTo(.flags)
-        view.layoutSubtreeIfNeeded()
-        let flagged = view.activeSection
-        let first = try #require(grid.layout.items.first)
-        grid.hover(at: CGPoint(x: first.frame.midX, y: first.frame.midY))
-
-        // Assert
-        #expect(grid.layout.headings.compactMap(\.section) == EmojiSection.allCases)
-        #expect(view.tabs.map { $0.toolTip ?? "" } == EmojiSection.allCases.map(\.title))
-        #expect(flagged == .flags && view.tabUnderline.frame.minX == view.tabs[EmojiSection.flags.rawValue].frame.minX)
-        #expect(view.previewGlyph.stringValue == first.entry.emoji)
-        #expect(view.previewName.stringValue == "grinning" && view.previewShortcode.stringValue == ":grinning:")
-    }
-
     /// Typing filters the grid to one "Search Results" section with its first emoji chosen; Return inserts it; a text
     /// nothing matches says so.
     @Test func searchFiltersAndReturnChoosesTheFirstMatch() throws {

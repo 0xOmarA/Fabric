@@ -10,6 +10,8 @@ nonisolated package protocol MessageSending: Sendable {
     func submit(_ send: SendRoomEventCommand) async throws(CommandSubmitFailure)
     /// Records a reply with the exact Activity occurrences captured at the send press.
     func submit(_ send: SendRoomEventCommand, activityOccurrences: Set<String>) async throws(CommandSubmitFailure)
+    /// Records `send`'s echo now, before anything is written; `submit` keeps it until its inbox write ends.
+    func announce(_ send: SendRoomEventCommand)
 }
 
 extension MessageSending {
@@ -17,6 +19,9 @@ extension MessageSending {
     nonisolated package func submit(_ send: SendRoomEventCommand, activityOccurrences: Set<String>) async throws(CommandSubmitFailure) {
         try await submit(send)
     }
+
+    /// Senders without in-memory echoes announce nothing.
+    nonisolated package func announce(_ send: SendRoomEventCommand) {}
 }
 
 /// The account's send submitter serves composers, as commands of the interface.
@@ -29,6 +34,10 @@ extension SendSubmitter: MessageSending {
     nonisolated package func submit(_ send: SendRoomEventCommand, activityOccurrences: Set<String>) async throws(CommandSubmitFailure) {
         guard !activityOccurrences.isEmpty else { return try await submit(send) }
         _ = try await submit(send, importing: ActivityReplyCommand(send: send, ids: activityOccurrences), origin: .ui)
+    }
+
+    nonisolated package func announce(_ send: SendRoomEventCommand) {
+        announceEcho(send)
     }
 }
 

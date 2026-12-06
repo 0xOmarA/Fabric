@@ -7,14 +7,14 @@ package enum NewMessageHeader {
     /// A one-line recipient field has this pitch before it grows.
     nonisolated package static let recipientHeight: CGFloat = PeopleTokenLayout.compactHeight + 2 * recipientInset
     /// Space above and below the recipient chips.
-    nonisolated private static let recipientInset: CGFloat = 6
+    nonisolated private static let recipientInset: CGFloat = 11
     /// The full suggestion panel width including its overhang: the least it is; a host widens it to its widest row, up to
     /// the header's trailing inset.
     nonisolated package static let suggestionsWidth: CGFloat = 360
     /// The title and text align with the conversation.
     private static let inset: CGFloat = 20
     /// The gap after the recipient field's caption.
-    private static let recipientGap: CGFloat = 8
+    private static let recipientGap: CGFloat = 14
     /// The notice's space above and below.
     private static let feedbackInset: CGFloat = 10
 

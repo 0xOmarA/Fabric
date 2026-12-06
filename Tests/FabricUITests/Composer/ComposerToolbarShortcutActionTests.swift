@@ -76,16 +76,15 @@ struct ComposerToolbarShortcutActionTests {
         #expect(tookFocus && removed && fixture.controller.attachments.isEmpty)
     }
 
-    /// Two overflow commands and Add present the menus built by their respective buttons.
-    @Test func assignedMenuControlsOpenTheirOwnMenu() {
+    /// Two overflow commands present the menus built by their respective buttons, and Add shows its menu as a card.
+    @Test func assignedMenuControlsOpenTheirOwnMenu() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
         let surface = ComposerSurfaceTests.surface(fixture, width: 356)
         let keys = Self.window(for: surface, fixture: fixture)
         defer { keys.window.close() }
-        let commands: [ComposerControlCommand] = [.moreFormatting, .moreTools, .add]
-        let expected = [surface.formattingRow.moreMenu().items.map(\.title),
-                        surface.moreToolsMenu().items.map(\.title), surface.addMenu().items.map(\.title)]
+        let commands: [ComposerControlCommand] = [.moreFormatting, .moreTools]
+        let expected = [surface.formattingRow.moreMenu().items.map(\.title), surface.moreToolsMenu().items.map(\.title)]
         var opened: [[String]] = []
 
         // Act
@@ -98,11 +97,16 @@ struct ComposerToolbarShortcutActionTests {
                 #expect(handled == true)
             }
         }
+        let addHandled = try keys.press(ComposerControlCommand.add.shortcut)
+        let card = MenuCard.showing(in: keys.window)
+        let addTitles = card?.view.cardMenu.items.map(\.title)
+        card?.close(.cancelled)
 
         // Assert
         #expect(usedStandIn)
         #expect(expected.allSatisfy { !$0.isEmpty })
         #expect(opened == expected)
+        #expect(addHandled && addTitles == surface.addMenu().items.map(\.title))
     }
 
     /// Poll keys open and close the editor, change its options, remove the focused choice and start the draft.

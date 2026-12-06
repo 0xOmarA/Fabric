@@ -24,7 +24,8 @@ package struct OutgoingText: Sendable, Hashable {
     package let mentions: MentionsContent
 
     /// The outgoing text of the composer's `draft`, naming pills through `names`.
-    package init(draft: RichDocument, names: some MentionNameLookup) {
+    package init(draft composed: RichDocument, names: some MentionNameLookup) {
+        let draft = RichDocument(blocks: Self.withoutEmptyQuoteEnds(composed.blocks))
         let found = MentionExtractor.mentions(in: draft)
         mentions = MentionsContent(
             userIds: found.users.isEmpty ? nil : found.users, room: found.room == .present ? true : nil)
@@ -34,7 +35,7 @@ package struct OutgoingText: Sendable, Hashable {
             format = .plain(.noFormatting)
             return
         }
-        let authored = RichDocument(blocks: Self.linkified(draft.blocks))
+        let authored = ComposerTypingRules.linkingMailAddresses(in: RichDocument(blocks: Self.linkified(draft.blocks)))
         let linked = MessageParagraphs.forDisplay(authored)
         let html = HTMLSerializer.html(linked)
         let reparsed = RichContent.document(html: html)
@@ -114,6 +115,36 @@ package struct OutgoingText: Sendable, Hashable {
     private static func sameVisibleText(_ parsed: String, _ composed: String) -> Bool {
         let spaced = { (text: String) in text.unicodeScalars.map { $0 == "\u{00A0}" || $0 == "\t" ? " " : $0 } }
         return spaced(parsed) == spaced(composed)
+    }
+
+    /// Blocks whose quotes end at their last nonempty line, as Slack drops a quote's empty last line; the body keeps
+    /// it as the blank line after the quote.
+    private static func withoutEmptyQuoteEnds(_ blocks: [RichBlock]) -> [RichBlock] {
+        var out: [RichBlock] = []
+        for (index, block) in blocks.enumerated() {
+            guard case .quote(var inner) = block else {
+                out.append(block)
+                continue
+            }
+            var trimmed = false
+            while let last = inner.last, case .paragraph(var content) = last {
+                while content.last == .lineBreak {
+                    content.removeLast()
+                    trimmed = true
+                }
+                guard content.isEmpty, inner.count > 1 else {
+                    inner[inner.count - 1] = .paragraph(content)
+                    break
+                }
+                inner.removeLast()
+                trimmed = true
+            }
+            out.append(.quote(inner))
+            if trimmed, index + 1 < blocks.count, blocks[index + 1] != .paragraph([]) {
+                out.append(.paragraph([]))
+            }
+        }
+        return out
     }
 
     /// Blocks with links and mentions detected in their text.

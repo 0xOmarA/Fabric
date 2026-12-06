@@ -73,7 +73,7 @@ struct ShortcutTypist {
             let window = line.window(lookahead: lookahead)
             work.record(units: window.text.utf16.count)
             let result = MarkdownShortcuts.inlineShortcut(
-                in: window.text, caret: window.caret, opaque: window.opaque, settings: settings)
+                in: window.text, caret: window.caret, opaque: window.opaque, settings: settings, marks: .markdown)
             if case .format(let shortcut) = result {
                 line.apply(shortcut.shifted(by: window.offset))
             }

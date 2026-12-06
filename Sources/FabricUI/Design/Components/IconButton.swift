@@ -50,6 +50,11 @@ package final class IconButton: IconButtonView {
     package var drawsPlate = true {
         didSet { if drawsPlate != oldValue { recolour() } }
     }
+    /// Whether hover leaves the button as it rests, no plate and no brighter glyph, as Slack's bar while its editor is
+    /// unfocused.
+    package var ignoresHover = false {
+        didSet { if ignoresHover != oldValue { recolour() } }
+    }
     /// Whether Tab and ⇧Tab move along the window's key-view loop from this button, for a button whose host lies in the
     /// responder chain and would take them (the Files grid around its item bar).
     package var tabsAlongKeyLoop = false
@@ -139,6 +144,10 @@ package final class IconButton: IconButtonView {
         if !drawsPlate {
             resolved.hover = nil
             resolved.pressed = nil
+        }
+        if ignoresHover {
+            resolved.hover = nil
+            resolved.hoverInk = nil
         }
         colours = resolved
     }

@@ -16,9 +16,12 @@ struct InlineShortcutRules {
     /// Ranges no delimiter may touch: the caller's pills and code spans, and the URLs and identifiers found in
     /// the window.
     private let opaque: [Range<Int>]
+    /// What single marks mean.
+    private let marks: InlineMarks
 
     /// Rules for the character typed before `caret` in `paragraph`.
-    init(paragraph: String, caret: Int, opaque: [Range<Int>]) {
+    init(paragraph: String, caret: Int, opaque: [Range<Int>], marks: InlineMarks = .slack) {
+        self.marks = marks
         let units = Array(paragraph.utf16)
         let clampedCaret = min(max(caret, 0), units.count)
         let floor = max(0, clampedCaret - Self.window)
@@ -44,11 +47,11 @@ struct InlineShortcutRules {
         let shortcut: InlineShortcut? =
             switch typed {
             case UInt16(UInt8(ascii: "*")):
-                previous == UInt16(UInt8(ascii: "*")) ? delimited(length: 2, style: .bold) : delimited(length: 1, style: .italic)
+                previous == UInt16(UInt8(ascii: "*")) ? delimited(length: 2, style: .bold) : delimited(length: 1, style: marks == .slack ? .bold : .italic)
             case UInt16(UInt8(ascii: "_")):
                 previous == UInt16(UInt8(ascii: "_")) ? nil : delimited(length: 1, style: .italic)
             case UInt16(UInt8(ascii: "~")):
-                previous == UInt16(UInt8(ascii: "~")) ? delimited(length: 2, style: .strikethrough) : nil
+                previous == UInt16(UInt8(ascii: "~")) ? delimited(length: 2, style: .strikethrough) : marks == .slack ? delimited(length: 1, style: .strikethrough) : nil
             case UInt16(UInt8(ascii: "`")):
                 delimited(length: 1, style: .code)
             case UInt16(UInt8(ascii: ")")):
@@ -75,7 +78,8 @@ struct InlineShortcutRules {
             let opening = start..<(start + length)
             if units[opening].allSatisfy({ $0 == delimiter }), isClear(opening), !isSpace(opening.upperBound),
                 unit(at: opening.upperBound) != delimiter, !isWord(start - 1), unit(at: start - 1) != delimiter,
-                style != .code || !units[opening.upperBound..<closing.lowerBound].contains(delimiter)
+                style != .code || !units[opening.upperBound..<closing.lowerBound].contains(delimiter),
+                style == .code || !isInOpenCodeSpan(opening.lowerBound)
             {
                 return InlineShortcut(
                     opening: opening, closing: closing, content: opening.upperBound..<closing.lowerBound,
@@ -84,6 +88,17 @@ struct InlineShortcutRules {
             start -= 1
         }
         return nil
+    }
+
+    /// Whether `offset` follows an odd number of backticks on its line: a code span is open there, and what is typed
+    /// inside it stays literal until its closing backtick, as Slack's composer keeps it.
+    private func isInOpenCodeSpan(_ offset: Int) -> Bool {
+        let tick = UInt16(UInt8(ascii: "`"))
+        var count = 0
+        for index in floor..<offset where units[index] == tick && isClear(index..<(index + 1)) {
+            count += 1
+        }
+        return count % 2 == 1
     }
 
     /// `[text](url)` closed by the typed `)`, for a URL with an allowlisted scheme.

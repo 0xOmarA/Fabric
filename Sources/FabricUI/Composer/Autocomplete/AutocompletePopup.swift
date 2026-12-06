@@ -28,6 +28,9 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     package private(set) var typed = ""
     /// The row chosen with the keyboard.
     package private(set) var selected = 0
+    /// Whether the arrow keys have moved the choice yet: before, the chosen row is Slack's grey default with its Return
+    /// keycap; after, it is the blue bar.
+    package private(set) var engaged = false
     /// Whether the panel is ordered on screen or recorded.
     private let presentation: SurfacePresentation
     /// Told the index of a suggestion a click or an Accessibility press chose (VoiceOver, Voice Control, Switch Control),
@@ -134,8 +137,10 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     /// is known.
     package func show(
         _ suggestions: [AutocompleteSuggestion], typed: String, selected: Int, at placement: SuggestionPlacement,
-        footer: String? = nil, kind: AutocompleteKind? = nil
+        footer: String? = nil, kind: AutocompleteKind? = nil, engaged: Bool = false
     ) {
+        let engagedChanged = self.engaged != engaged
+        self.engaged = engaged
         let sameRows = self.suggestions == suggestions
         let retainedCount = lines.count
         let appending = !self.suggestions.isEmpty && !sameRows && self.typed == typed && suggestions.starts(with: self.suggestions)
@@ -171,6 +176,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
             for row in lines.indices {
                 (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SuggestionCell)?.showMatch(typed)
             }
+            if engagedChanged { paintChosen() }
         } else if appending {
             table.insertRows(at: IndexSet(integersIn: retainedCount..<lines.count), withAnimation: [])
             table.tile()
@@ -251,8 +257,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         let previous = row(ofSuggestion: selected)
         selected = index
         for row in [previous, chosenRow].compactMap(\.self) where row < table.numberOfRows {
-            (table.rowView(atRow: row, makeIfNecessary: false) as? AutocompleteRowView)?.chosen = row == chosenRow
-            (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SuggestionCell)?.chosen = row == chosenRow
+            paint(row: row, chosen: row == chosenRow)
         }
         guard reveal else { return }
         // The first command of a section brings its label into view with it, and the chosen row never sits under the
@@ -263,6 +268,32 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         }
         wanted.size.height = min(wanted.height + moreBelow.frame.height, table.frame.height - wanted.minY)
         table.scrollToVisible(wanted)
+    }
+
+    /// The arrow keys took over the choice: the default row becomes the blue bar where it stands.
+    package func engage() {
+        guard !engaged else { return }
+        engaged = true
+        paintChosen()
+    }
+
+    /// Repaints the chosen row in the current engagement.
+    private func paintChosen() {
+        if let row = row(ofSuggestion: selected), row < table.numberOfRows {
+            paint(row: row, chosen: true)
+        }
+    }
+
+    /// Paints `row` chosen or not, as the default or the bar.
+    private func paint(row: Int, chosen: Bool) {
+        if let view = table.rowView(atRow: row, makeIfNecessary: false) as? AutocompleteRowView {
+            view.soft = !engaged
+            view.chosen = chosen
+        }
+        if let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false) as? SuggestionCell {
+            cell.soft = !engaged
+            cell.chosen = chosen
+        }
     }
 
     /// Hides the popup.
@@ -295,6 +326,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     /// A row's view, which draws Slack's bar while the row is chosen.
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let view = AutocompleteRowView()
+        view.soft = !engaged
         view.chosen = lines.indices.contains(row) && lines[row] == .suggestion(selected)
         return view
     }
@@ -317,6 +349,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
             return nil
         }
         let cell = SuggestionCell(suggestion: suggestions[index], typed: typed, avatars: avatars, room: room)
+        cell.soft = !engaged
         cell.chosen = index == selected
         if case .packImage(let source) = suggestions[index].leading, let images, let picture = cell.packImage {
             let binding: SuggestionPackBinding
@@ -381,13 +414,17 @@ package final class AutocompleteRowView: NSTableRowView {
     package var chosen = false {
         didSet { needsDisplay = true }
     }
+    /// Whether a chosen row is the default before the arrow keys move, Slack's grey plate.
+    package var soft = false {
+        didSet { if soft != oldValue { needsDisplay = true } }
+    }
 
     /// The bar, edge to edge, while chosen.
     override package func drawBackground(in dirtyRect: NSRect) {
         guard chosen else {
             return
         }
-        CompactListRowView.drawSelection(in: bounds, colour: FabricColor.color(.suggestionSelection))
+        CompactListRowView.drawSelection(in: bounds, colour: FabricColor.color(soft ? .suggestionDefault : .suggestionSelection))
     }
 
     /// The table's own selection is never drawn.
@@ -395,7 +432,8 @@ package final class AutocompleteRowView: NSTableRowView {
 }
 
 /// One suggestion's row (Slack's `message-actions/060` and `composer/030`): the 20 pt emoji or avatar 16 pt in, the
-/// title in 15 pt 8 pt after it, with the match underlined in the row's text colour. The secondary name uses `metaText`.
+/// title in 15 pt 8 pt after it, with the match in Slack's gold on its faint gold plate, or underlined in white on the
+/// chosen row's bar. The secondary name uses `metaText`.
 package final class SuggestionCell: NSView, PointerHoverable {
     /// The row's leading inset.
     package static let inset = CompactListRowVariant.completionInset
@@ -407,6 +445,8 @@ package final class SuggestionCell: NSView, PointerHoverable {
     package static let detailGap = CompactListRowVariant.completionGap
     /// The title's font.
     package static let titleFont = FabricFont.font(size: SuggestionPlacement.titleSize, weight: .regular, design: .standard)
+    /// A mention's name, bold as Slack sets a member's or `@here`'s.
+    package static let mentionTitleFont = FabricFont.font(size: SuggestionPlacement.titleSize, weight: .bold, design: .standard)
     /// The detail's font.
     package static let detailFont = FabricFont.font(size: SuggestionPlacement.detailSize, weight: .regular, design: .standard)
 
@@ -435,6 +475,19 @@ package final class SuggestionCell: NSView, PointerHoverable {
             }
         }
     }
+    /// Whether a chosen row is the default before the arrow keys move: grey, the text as it rests, a Return keycap.
+    package var soft = false {
+        didSet {
+            if soft != oldValue {
+                refresh()
+                refreshPlate()
+            }
+        }
+    }
+    /// The Return keycap Slack shows at the default row's trailing end.
+    private let keycap = NSTextField(labelWithString: L10n.composerSuggestionKeycap())
+    /// The keycap's plate.
+    private let keycapPlate = NSView()
     /// Told when the row is clicked or pressed through Accessibility: the popup accepts its suggestion.
     package var onPress: () -> Void = {}
     /// Uses the same click-release contract as the transcript's actionable rows.
@@ -512,9 +565,27 @@ package final class SuggestionCell: NSView, PointerHoverable {
             self?.onPress()
             return self != nil
         }
+        keycap.font = FabricFont.font(size: Self.keycapSize, weight: .regular, design: .standard)
+        keycap.alignment = .center
+        keycapPlate.wantsLayer = true
+        keycapPlate.layer?.cornerRadius = Self.keycapRadius
+        keycap.hideFromVoiceOver()
+        keycapPlate.addSubview(keycap)
+        addSubview(keycapPlate)
         refresh()
         hover.install(on: self)
     }
+
+    /// The keycap's text size, Slack's.
+    private static let keycapSize: CGFloat = 13
+    /// The keycap's corner radius.
+    private static let keycapRadius: CGFloat = 4
+    /// The keycap's height.
+    private static let keycapHeight: CGFloat = 20
+    /// Text to the keycap's sides.
+    private static let keycapPadding: CGFloat = 4
+    /// The keycap to the row's trailing edge.
+    private static let keycapTrailing: CGFloat = 16
 
     /// The popup's panel never becomes key, so the first click is the one that chooses.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
@@ -552,7 +623,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
     /// The transient pointer treatment is independent of the keyboard selection.
     private func refreshPlate() {
         plate.show(
-            InteractionState(isHovered: pointerOver, isPressed: pointerPressed, selection: chosen ? .key : .unselected),
+            InteractionState(isHovered: pointerOver, isPressed: pointerPressed, selection: chosen && !soft ? .key : .unselected),
             ink: FabricColor.color(pointerPressed ? .suggestionPressed : .rowHover), duration: FormKit.window(of: self)?.isVisible == true ? MotionToken.quick.seconds : 0)
     }
 
@@ -579,19 +650,31 @@ package final class SuggestionCell: NSView, PointerHoverable {
 
     /// The title's colour: white on the chosen row's bar, the message text's otherwise.
     package var titleInk: ColourRole {
-        chosen ? .onPrimary : .composerText
+        chosen && !soft ? .onPrimary : .composerText
     }
 
     /// The detail's colour: white on the chosen row's bar, `metaText` otherwise.
     package var detailInk: ColourRole {
-        chosen ? .onPrimary : .metaText
+        chosen && !soft ? .onPrimary : .metaText
+    }
+
+    /// The title's font: bold for a member or `@room`, as Slack sets a mention's name.
+    package var titleFont: NSFont {
+        switch suggestion.insertion {
+        case .pill(.user, _), .pill(.roomNotification, _): Self.mentionTitleFont
+        default: Self.titleFont
+        }
     }
 
     /// The title with its typed part marked, in the colours of the row's state.
     package func attributedTitle() -> NSAttributedString {
-        let title = NSMutableAttributedString(string: suggestion.title, attributes: [.font: Self.titleFont, .foregroundColor: FabricColor.color(titleInk)])
+        let title = NSMutableAttributedString(string: suggestion.title, attributes: [.font: titleFont, .foregroundColor: FabricColor.color(titleInk)])
         if let range = Self.match(of: typed, in: suggestion.title) {
-            title.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+            if chosen && !soft {
+                title.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+            } else {
+                title.addAttributes([.foregroundColor: FabricColor.color(.suggestionMatchText), .backgroundColor: FabricColor.color(.suggestionMatch)], range: range)
+            }
         }
         return title
     }
@@ -605,6 +688,9 @@ package final class SuggestionCell: NSView, PointerHoverable {
 
     /// The words in the row's state's colours.
     private func refresh() {
+        keycapPlate.isHidden = !(chosen && soft)
+        keycap.textColor = FabricColor.color(.composerText)
+        keycapPlate.layer?.backgroundColor = FabricColor.color(.suggestionKeycap).cgColor
         label.attributedStringValue = attributedTitle()
         detail.stringValue = suggestion.detail ?? ""
         detail.textColor = FabricColor.color(detailInk)
@@ -617,6 +703,12 @@ package final class SuggestionCell: NSView, PointerHoverable {
         super.layout()
         plate.frame = bounds
         content.frame = bounds
+        let size = keycap.intrinsicContentSize
+        let width = ceil(size.width) + 2 * Self.keycapPadding
+        keycapPlate.frame = CGRect(
+            x: bounds.width - Self.keycapTrailing - width, y: ((bounds.height - Self.keycapHeight) / 2).rounded(),
+            width: width, height: Self.keycapHeight)
+        keycap.frame = CGRect(x: 0, y: ((Self.keycapHeight - size.height) / 2).rounded(), width: width, height: ceil(size.height))
     }
 }
 

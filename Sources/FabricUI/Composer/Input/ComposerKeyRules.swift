@@ -92,7 +92,7 @@ nonisolated package enum ComposerKeyRules {
         }
         switch context.caretLine {
         case .listItem: return place.lineIsEmpty ? .removeBlock : .passToTextSystem
-        case .quote: return place.firstLineOfBlock ? .removeBlock : .passToTextSystem
+        case .quote: return place.firstLineOfBlock || place.lineIsEmpty ? .removeBlock : .passToTextSystem
         case .insideCodeBlock(.code): return place.lineIsEmpty && place.firstLineOfBlock && place.lastLineOfBlock ? .removeBlock : .passToTextSystem
         case .ordinary, .codeFence, .insideCodeBlock(.closingFence): return .passToTextSystem
         }
@@ -109,19 +109,13 @@ nonisolated package enum ComposerKeyRules {
         }
     }
 
-    /// Return with a chord: fences first, then the send setting.
+    /// Return with a chord: the send setting first, as Slack sends from any line, then fences for a new line.
     private static func returnAction(_ chord: ReturnChord, in context: ComposerKeyContext) -> ComposerKeyAction {
         if chord == .unsupported { return .passToTextSystem }
         if case .command = chord {
             return .send
         }
         let place = context.place
-        switch context.caretLine {
-        case .codeFence(let language): return .openCodeBlock(language)
-        case .insideCodeBlock(.closingFence): return .closeCodeBlock
-        case .insideCodeBlock(.code): return place.lineIsEmpty && place.lastLineOfBlock ? .leaveBlock : .insertNewline
-        case .ordinary, .listItem, .quote: break
-        }
         let sends: Bool =
             switch (context.returnSetting, chord) {
             case (.returnSends, .plain), (.returnInsertsNewline, .shift), (.returnInsertsNewline, .option): true
@@ -133,14 +127,19 @@ nonisolated package enum ComposerKeyRules {
             return .send
         }
         switch context.caretLine {
+        case .codeFence(let language):
+            return .openCodeBlock(language)
+        case .insideCodeBlock(.closingFence):
+            return .closeCodeBlock
         case .listItem(let nesting):
             guard place.lineIsEmpty else {
                 return .insertNewline
             }
             return nesting.depth > 0 ? .outdentItem : .leaveBlock
-        case .quote:
-            return place.lineIsEmpty && place.lastLineOfBlock ? .leaveBlock : .insertNewline
-        case .ordinary, .codeFence, .insideCodeBlock:
+        case .insideCodeBlock(.code):
+            // Two empty lines at a code block's end leave it, as Slack's third new-line key does.
+            return place.lineIsEmpty && place.lastLineOfBlock && place.lineAboveIsEmpty ? .leaveCodeBlock : .insertNewline
+        case .quote, .ordinary:
             return .insertNewline
         }
     }
@@ -261,14 +260,19 @@ nonisolated package struct CaretPlace: Equatable {
     package var firstLineOfBlock: Bool
     /// Whether the caret's line is the last of its block.
     package var lastLineOfBlock: Bool
+    /// Whether the line above the caret's, in the same block, holds nothing.
+    package var lineAboveIsEmpty: Bool
 
     /// A place of its parts.
-    package init(lineIsEmpty: Bool, atLineStart: Bool, atDocumentEnd: Bool, firstLineOfBlock: Bool, lastLineOfBlock: Bool) {
+    package init(
+        lineIsEmpty: Bool, atLineStart: Bool, atDocumentEnd: Bool, firstLineOfBlock: Bool, lastLineOfBlock: Bool, lineAboveIsEmpty: Bool = false
+    ) {
         self.lineIsEmpty = lineIsEmpty
         self.atLineStart = atLineStart
         self.atDocumentEnd = atDocumentEnd
         self.firstLineOfBlock = firstLineOfBlock
         self.lastLineOfBlock = lastLineOfBlock
+        self.lineAboveIsEmpty = lineAboveIsEmpty
     }
 
     /// Inside a line with text around the caret, or a selection.
@@ -383,6 +387,8 @@ nonisolated package enum ComposerKeyAction: Equatable {
     case leaveBlock
     /// A plain line is added after the block the caret ends, and the caret goes there.
     case leaveBlockAfter
+    /// The empty line above the caret's goes and the caret's empty line leaves the code block for a plain one.
+    case leaveCodeBlock
     /// The caret's line loses its block: Backspace at its start.
     case removeBlock
     /// The list item nests one level deeper.

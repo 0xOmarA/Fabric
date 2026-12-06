@@ -3032,19 +3032,22 @@
 "composerSendAsFile" = "Send as File";
 
 /* Title of the prompt that asks for a link's address. */
-"composerLinkTitle" = "Add a link";
+"composerLinkTitle" = "Add link";
 
 /* Button that applies the link address the user entered. */
 "composerLinkApply" = "Add Link";
+
+/* The message box's Add menu item that picks files on this Mac, Slack's wording. */
+"composerAddFromComputer" = "Upload from your computer";
+
+/* The link prompt's button that applies the address, Slack's Save. */
+"composerLinkSave" = "Save";
 
 /* Label of the link prompt's field for the words the link shows; it starts with the selected text. */
 "composerLinkText" = "Text";
 
 /* Label of the link prompt's field for the link's address. */
 "composerLinkAddress" = "Link";
-
-/* Placeholder of the link prompt's address field. */
-"composerLinkAddressPlaceholder" = "https://";
 
 /* The link prompt's line when the address can't be used as a link. */
 "composerLinkInvalid" = "Enter a web or email address, such as https://example.org.";
@@ -3108,6 +3111,12 @@
 
 /* The key that sends or breaks the line in the hint under the composer. */
 "composerKeyReturn" = "Return";
+
+/* What the @room row of the mention list does, as Slack describes its @channel row. */
+"composerMentionRoomDetail" = "Notify everyone in this room.";
+
+/* The keycap on the completion list's default row, Slack's word for the key that accepts it. */
+"composerSuggestionKeycap" = "Enter";
 
 /* The chord that sends or breaks the line in the hint under the composer, as Slack writes it. */
 "composerKeyShiftReturn" = "Shift + Return";
@@ -7296,7 +7305,7 @@
 /* The button on a link preview card that hides that preview; also its tooltip. */
 "linkPreviewHide" = "Hide Preview";
 /* Title row of the New Message pane over the conversation card. */
-"newMessagePaneTitle" = "New Message";
+"newMessagePaneTitle" = "New message";
 
 /* Label before New Message's people field, as Slack's "To:". */
 "newMessageTo" = "To:";

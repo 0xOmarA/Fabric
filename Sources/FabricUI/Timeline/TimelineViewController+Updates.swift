@@ -59,7 +59,13 @@ extension TimelineViewController {
     /// tests checks it frame by frame.
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let landsAtUnread = model.needsOpeningUnreadPlacement && target.contains { $0.content == .readMarker }
-        let before = captureAnchor(model: model, landingAtUnread: landsAtUnread)
+        // A box send's row arriving takes the list to its end, as Slack's does, wherever the reader was.
+        let waiting = model.echoesAwaitingDraw
+        let sendArrives = !waiting.isEmpty && target.contains { item in
+            guard case .item(.outgoing(let transaction)) = item.id else { return false }
+            return waiting.contains(transaction)
+        }
+        let before = captureAnchor(model: model, landingAtUnread: landsAtUnread, pinning: sendArrives)
         // A saved edit's editor whose row now shows the save goes before the rows are measured: the row takes its new
         // text and its height in this update, the frame the editor leaves.
         releaseSavedInlineEdit(arriving: target)
@@ -186,6 +192,8 @@ extension TimelineViewController {
         applyingUpdate = false
         applyUnreadKeyboardFocus()
         viewportChanged()
+        // A box send's composer clears in this update, the frame its row appears.
+        model.echoesDrawn(target)
         onApplied()
     }
 
@@ -561,7 +569,7 @@ extension TimelineViewController {
     /// viewport's top (fully visible ones first), and the focused row's view.
     private func captureAnchor(
         model: TimelineModel, holding held: TimelineRowID? = nil, landingAtUnread: Bool = false, followingHeldEnd: Bool = true,
-        heldEdge: RowEdge = .top
+        heldEdge: RowEdge = .top, pinning: Bool = false
     ) -> AnchorCapture {
         if !landingAtUnread, displayed.isEmpty, let kept = keptReading, kept.model == ObjectIdentifier(model) {
             // The same timeline shown again after a restyle, or a place Back returns to, opens where the user was reading,
@@ -585,7 +593,7 @@ extension TimelineViewController {
                 case .around(let event): .centering(event)
                 case .readPosition: .newLine
                 }
-            } else if model.movedToLatestForSend && model.holdsNewestRows {
+            } else if (model.movedToLatestForSend || pinning) && model.holdsNewestRows {
                 // A send from a window of older rows moved it to the newest rows: the list ends at the sent message.
                 .pinned
             } else {

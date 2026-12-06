@@ -23,9 +23,10 @@ package final class OutgoingSubmissions: Sendable {
     /// No submissions.
     package init() {}
 
-    /// Records a submission before its inbox write starts.
+    /// Records a submission before its inbox write starts; one already recorded keeps its place.
     func record(_ send: SendRoomEventCommand) {
         state.withLock { state in
+            guard state.items[send.transaction] == nil else { return }
             state.next &+= 1
             state.items[send.transaction] = SubmittedSend(command: send, order: state.next)
         }
@@ -61,6 +62,12 @@ package struct SendSubmitter: Sendable {
     package init(submitter: any CommandSubmitter, submissions: OutgoingSubmissions) {
         self.submitter = submitter
         self.submissions = submissions
+    }
+
+    /// Records the echo of `send` ahead of its submit, so the timeline can draw it while the draft and inbox writes run;
+    /// the submit that follows forgets it once its inbox write ends.
+    package func announceEcho(_ send: SendRoomEventCommand) {
+        submissions.record(send)
     }
 
     /// Records the echo, then durably records the command.

@@ -358,6 +358,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case quoteBar
     /// The cover over a hidden spoiler
     case spoilerMask
+    /// The composer's quote bar: Slack's editor draws it in its primary text colour, brighter than the sent quote's.
+    case composerQuoteBar
     /// 2.6.9; used by C44
     case pollShareFill
     /// 2.6.10; used by C38, C55 Send, C60, C61 Save, C67; [D44]. C28 keeps monograms clear of it
@@ -420,7 +422,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// 2.6.10; used by C56 fill rows, a pressed icon button, and the message box's + circle in light (`composerAddFill`)
     case glassFill
     /// 2.6.10; used by C55: the message box's 1 pt edge while its field doesn't have the keyboard focus (Slack's); opaque,
-    /// so the glass's rim never shows through it and all four sides read Slack's #E2E2E2 in light and #565856 in dark
+    /// so the glass's rim never shows through it and all four sides read Slack's #E2E2E2 in light and `otl-pry` in dark
     case composerEdge
     /// 2.6.10; used by C55: the formatting bar's band and the fill rows' band at the top of the message box (Slack's)
     case composerBand
@@ -512,6 +514,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case composerEditRow
     /// 2.6.10; used by C61: the 1 pt outline of the edit's Cancel, Slack's small outlined button (`message-actions/033`)
     case composerEditButtonEdge
+    /// The inline editor's Cancel: Slack's outlined button sits darker than the box, its words in the primary ink.
+    case composerEditCancelFill
+    /// Cancel's words.
+    case composerEditCancelInk
     /// The emoji picker's hovered or keyboard-chosen cell, Slack's first of six fills taken in turn across the grid.
     case pickerCellGreen
     /// The emoji picker's second cell fill.
@@ -557,8 +563,15 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// 2.6.10; used by C58: the keyboard-chosen row of the autocomplete list, full-bleed, Slack's blue (in dark
     /// `--dt_color-base-inv-hgl-1`, as a menu card's highlight)
     case suggestionSelection
-    /// 2.6.10; used by C58: behind the typed part of a row's name, Slack's pale yellow
+    /// The autocomplete list's default row before the arrow keys move: Slack's grey plate, which Return or Tab accepts.
+    case suggestionDefault
+    /// The Return keycap on that default row.
+    case suggestionKeycap
+    /// 2.6.10; used by C58: behind the typed part of a row's name, Slack's pale yellow (`--sk_secondary_highlight` at
+    /// a tenth in dark)
     case suggestionMatch
+    /// The typed part of a row's name: Slack's secondary highlight gold in dark
+    case suggestionMatchText
     /// 2.6.10; used by C58: behind the typed part of the chosen row's name, Slack's deeper yellow on its blue
     case suggestionMatchSelected
     /// 2.6.10; used by C58: the typed part of the chosen row's name, Slack's dark blue on `suggestionMatchSelected`
@@ -863,6 +876,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .inlineCodeText: ColourDefinition(.hex(0xC01343), .hex(0xE8912D), .hex(0x8E0E3B), .hex(0xFFB878))
         case .quoteBar: ColourDefinition(.hex(0xD9D3DC), .hex(0xB9BABD), .hex(0x8E8794), .white(0.5))
         case .spoilerMask: ColourDefinition(.hex(0xD9D3DC), .white(0.22), .hex(0x8E8794), .white(0.5))
+        case .composerQuoteBar: ColourDefinition(.hex(0xDDDDDD), .hex(0xD1D2D3), .hex(0x8E8794), .hex(0xE8E8E8))
         case .pollShareFill: ColourDefinition(.hex(0x1264A3, alpha: 0.12), .hex(0x1D9BD1, alpha: 0.18), .hex(0x1264A3, alpha: 0.16), .hex(0x1D9BD1, alpha: 0.22))
         case .primaryGreen: ColourDefinition(.hex(0x007A5A), .hex(0x007A5A), .hex(0x006249), .hex(0x006249))
         case .primaryDisabledFill: ColourDefinition(.hex(0xD1DFE8), .hex(0x212428), .hex(0xC2D3E0), .hex(0x24485A))
@@ -893,7 +907,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .placeholder: ColourDefinition(.system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel))
         case .disabledGlyph: ColourDefinition(.system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel))
         case .glassFill: ColourDefinition(.system(.quaternarySystemFill), .system(.quaternarySystemFill), .system(.tertiarySystemFill), .system(.tertiarySystemFill))
-        case .composerEdge: ColourDefinition(.hex(0xE2E2E2), .hex(0x565856), .hex(0x1D1C1D, alpha: 0.4), .hex(0xE8E8E8, alpha: 0.45))
+        case .composerEdge: ColourDefinition(.hex(0xE2E2E2), .hex(0x797C81), .hex(0x1D1C1D, alpha: 0.4), .hex(0xE8E8E8, alpha: 0.45))
         case .composerBand: ColourDefinition(.hex(0x1D1C1D, alpha: 0.03), .white(0), .hex(0x1D1C1D, alpha: 0.06), .white(0))
         case .composerRule: ColourDefinition(.role(.composerEdge), .hex(0x3C3F43), .role(.composerEdge), .role(.composerEdge))
         case .composerAddFill: ColourDefinition(.role(.glassFill), .hex(0xE8E8E8, alpha: 0.06), .role(.glassFill), .role(.glassFill))
@@ -928,7 +942,9 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .composerEditFill: ColourDefinition(.hex(0xFFFFFF), .hex(0x222529), .hex(0xFFFFFF), .hex(0x222529))
         case .composerEditEdge: ColourDefinition(.hex(0xDDDDDD), .hex(0x4A4C50), .hex(0xA5A4A5), .hex(0x7B7D7F))
         case .composerEditRow: ColourDefinition(.hex(0xF2C744, alpha: 0.2), .hex(0xF2C744, alpha: 0.2), .hex(0xF2C744, alpha: 0.3), .hex(0xF2C744, alpha: 0.3))
-        case .composerEditButtonEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.24), .hex(0xE8E8E8, alpha: 0.3), .hex(0x1D1C1D, alpha: 0.5), .hex(0xE8E8E8, alpha: 0.55))
+        case .composerEditButtonEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.24), .hex(0x797C81, alpha: 0.5), .hex(0x1D1C1D, alpha: 0.5), .hex(0xE8E8E8, alpha: 0.55))
+        case .composerEditCancelFill: ColourDefinition(.hex(0xFFFFFF), .hex(0x1C1D21), .hex(0xFFFFFF), .hex(0x1C1D21))
+        case .composerEditCancelInk: ColourDefinition(.hex(0x1D1C1D), .hex(0xF8F8F8), .hex(0x000000), .hex(0xFFFFFF))
         case .pickerCellGreen: ColourDefinition(.hex(0x9BDF58, alpha: 0.7), .hex(0x9BDF58, alpha: 0.7), .hex(0x9BDF58, alpha: 0.7), .hex(0x9BDF58, alpha: 0.7))
         case .pickerCellBlue: ColourDefinition(.hex(0x95D3FE, alpha: 0.7), .hex(0x95D3FE, alpha: 0.7), .hex(0x95D3FE, alpha: 0.7), .hex(0x95D3FE, alpha: 0.7))
         case .pickerCellYellow: ColourDefinition(.hex(0xF7E922, alpha: 0.7), .hex(0xF7E922, alpha: 0.7), .hex(0xF7E922, alpha: 0.7), .hex(0xF7E922, alpha: 0.7))
@@ -951,7 +967,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .pickerFooter: ColourDefinition(.hex(0xF8F8F8), .hex(0x212428), .hex(0xF8F8F8), .hex(0x212428))
         case .suggestionFill: ColourDefinition(.hex(0xF8F8F8), .hex(0x222529), .hex(0xF8F8F8), .hex(0x222529))
         case .suggestionSelection: ColourDefinition(.hex(0x1264A3), .hex(0x0A77A7), .hex(0x0B4F84), .hex(0x0B4F84))
-        case .suggestionMatch: ColourDefinition(.hex(0xF4E5BA), .hex(0xF2C744, alpha: 0.25), .hex(0xF0D98F), .hex(0xF2C744, alpha: 0.35))
+        case .suggestionDefault: ColourDefinition(.hex(0x1D1C1D, alpha: 0.06), .hex(0xF8F8F8, alpha: 0.06), .hex(0x1D1C1D, alpha: 0.12), .hex(0xF8F8F8, alpha: 0.12))
+        case .suggestionKeycap: ColourDefinition(.hex(0xF8F8F8), .hex(0x212428), .hex(0xE8E8E8), .hex(0x2C2D30))
+        case .suggestionMatch: ColourDefinition(.hex(0xF4E5BA), .hex(0xF2C744, alpha: 0.1), .hex(0xF0D98F), .hex(0xF2C744, alpha: 0.2))
+        case .suggestionMatchText: ColourDefinition(.hex(0x1D1C1D), .hex(0xF2C744), .hex(0x000000), .hex(0xF2C744))
         case .suggestionMatchSelected: ColourDefinition(.hex(0xECC75D), .hex(0xECC75D), .hex(0xECC75D), .hex(0xECC75D))
         case .suggestionMatchSelectedText: ColourDefinition(.hex(0x1E4D87), .hex(0x1E4D87), .hex(0x0B3A70), .hex(0x0B3A70))
         case .composerBody: ColourDefinition(.white(0), .hex(0x212428), .white(0), .hex(0x1A1D21, alpha: 0.6))

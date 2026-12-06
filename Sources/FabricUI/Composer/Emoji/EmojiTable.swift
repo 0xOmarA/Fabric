@@ -13,27 +13,31 @@ nonisolated package enum EmojiTable {
     package static let entries: [EmojiEntry] = rows.split(separator: "\n").compactMap(EmojiEntry.init(row:))
 
     /// The emoji whose short names hold `text`, at most `limit`: a short name equal to it first, then those starting with
-    /// it, then those holding it elsewhere, then those whose Unicode name holds it, each group in the table's order, as
-    /// Slack's `:` list orders them (`message-actions/060`). Letters are compared without case; an empty text matches
-    /// nothing.
-    package static func search(_ text: String, limit: Int) -> [EmojiEntry] {
+    /// it, then those holding it elsewhere, the shortest matching name first within each, as Slack's `:` list orders them
+    /// (`:wa` gives `:wave:`, `:watch:`, `:waffle:`); then, `byName`, those whose Unicode name holds it, in the table's
+    /// order. Letters are compared without case; an empty text matches nothing.
+    package static func search(_ text: String, limit: Int, byName: Bool = true) -> [EmojiEntry] {
         let wanted = text.lowercased()
         guard !wanted.isEmpty, limit > 0 else {
             return []
         }
-        var groups: [[EmojiEntry]] = [[], [], [], []]
+        var groups: [[(entry: EmojiEntry, length: Int)]] = [[], [], [], []]
         for entry in entries {
             if entry.shortNames.contains(wanted) {
-                groups[0].append(entry)
-            } else if entry.shortNames.contains(where: { $0.hasPrefix(wanted) }) {
-                groups[1].append(entry)
-            } else if entry.shortNames.contains(where: { $0.contains(wanted) }) {
-                groups[2].append(entry)
-            } else if entry.name.contains(wanted) {
-                groups[3].append(entry)
+                groups[0].append((entry, wanted.count))
+            } else if let length = entry.shortNames.filter({ $0.hasPrefix(wanted) }).map(\.count).min() {
+                groups[1].append((entry, length))
+            } else if let length = entry.shortNames.filter({ $0.contains(wanted) }).map(\.count).min() {
+                groups[2].append((entry, length))
+            } else if byName, entry.name.contains(wanted) {
+                groups[3].append((entry, 0))
             }
         }
-        return Array(groups.joined().prefix(limit))
+        // Sorting the indices keeps the table's order among names of one length.
+        let ordered = groups.map { group in
+            group.indices.sorted { (group[$0].length, $0) < (group[$1].length, $1) }.map { group[$0].entry }
+        }
+        return Array(ordered.joined().prefix(limit))
     }
 
     /// The emoji one of whose short names is `shortName`.

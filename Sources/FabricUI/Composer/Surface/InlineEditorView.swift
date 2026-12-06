@@ -8,8 +8,9 @@ internal import FabricStrings
 /// at its leading end and Cancel and Save at its trailing end, as Slack's current editor lays them out. The conversation's
 /// box stays live under the list.
 ///
-/// The box is Slack's: `composerEditFill` at the message box's 8 pt radius, with an opaque 1 pt `composerEditEdge` that
-/// darkens to `composerEdgeFocused` while its text has the focus, so all four sides always read one colour. The text sits
+/// The box is Slack's: `composerEditFill` at its 4 pt radius, tighter than the message box's, with an opaque 1 pt
+/// `composerEditEdge` that darkens to `composerEdgeFocused` while its text has the focus, so all four sides always read
+/// one colour. The text sits
 /// the message box's 13 pt in, 8 pt under the bar (9 pt from the top without it) and 4 pt above the row. The bar's glyphs
 /// are dark while the text has the focus and grey without it, as the message box's bar is. A save that fails shows its
 /// reason under the box, as the message box's notice row would.
@@ -33,8 +34,8 @@ package final class InlineEditorView: ComposerFlippedView {
     package static let textInset: CGFloat = ComposerLayout.textInset
     /// The box's trailing edge from the pane's trailing edge, Slack's.
     package static let trailingMargin = ComposerInlineMetrics.trailingMargin
-    /// The box's corner radius, the message box's 8 pt (`message-actions/033`).
-    package static let radius: CGFloat = ComposerLayout.radius
+    /// The box's corner radius, tighter than the message box's, as Slack's edit box (`original-064`).
+    package static let radius: CGFloat = 4
     /// The formatting bar along the box's top, the message box's.
     package static let barHeight: CGFloat = ComposerLayout.formattingBarHeight
     /// The row along the box's bottom: Aa and Emoji leading, Cancel and Save trailing, each 8 pt from the box's edges.
@@ -387,8 +388,8 @@ package final class InlineEditorButton: ContentButtonView {
             outlineWidth: outlined ? ComposerFieldMetrics.edge : 0, fixedWidth: width)
         let palette = ContentButtonPalette { appearance, _, enabled in
             let design = DesignAppearance(appearance)
-            let fill: ColourRole = outlined ? .composerEditFill : enabled ? .primaryGreen : .primaryDisabledFill
-            let ink: ColourRole = outlined ? .composerText : enabled ? .onPrimary : .primaryDisabledText
+            let fill: ColourRole = outlined ? .composerEditCancelFill : enabled ? .primaryGreen : .primaryDisabledFill
+            let ink: ColourRole = outlined ? .composerEditCancelInk : enabled ? .onPrimary : .primaryDisabledText
             return ContentButtonColours(
                 fill: FabricColor.resolved(fill, in: design).color,
                 ink: FabricColor.resolved(ink, in: design).color,

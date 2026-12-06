@@ -9,7 +9,7 @@ import Testing
 @MainActor
 struct SuggestionRowsTests {
     /// `:red_circle:` and `:white_circle:` for ":circle", then a person: the first row is chosen, so its row view draws
-    /// the bar and white words. Both states underline the typed part in the title's ink. Each emoji sits 16 pt in, with the title 8 pt
+    /// the bar and white words, its typed part underlined, and the others mark it in gold. Each emoji sits 16 pt in, with the title 8 pt
     /// after it, and the person's row shows Slack's default avatar and the user ID in grey. Moving the choice moves the
     /// bar and the colours with it.
     @Test func rowsAreSlacksWithTheChosenRowFullBleed() throws {
@@ -21,7 +21,7 @@ struct SuggestionRowsTests {
         let alice = AutocompleteSuggestion(title: "Alice", insertion: .text("Alice"), leading: .person(userID: "@alice:example.org"), detail: "@alice:example.org")
 
         // Act
-        popup.show(rows + [alice], typed: "circle", selected: 0, at: SuggestionPlacement(caret: nil, composer: nil, rows: 3, commands: false))
+        popup.show(rows + [alice], typed: "circle", selected: 0, at: SuggestionPlacement(caret: nil, composer: nil, rows: 3, commands: false), engaged: true)
         let cells = (0..<3).compactMap { popup.table.view(atColumn: 0, row: $0, makeIfNecessary: true) as? SuggestionCell }
         let bars = (0..<3).compactMap { popup.table.rowView(atRow: $0, makeIfNecessary: true) as? AutocompleteRowView }
         cells.forEach { $0.layoutSubtreeIfNeeded() }
@@ -38,8 +38,13 @@ struct SuggestionRowsTests {
             for (word, ink) in zip(state.words.prefix(2), state.ink) {
                 let expected = NSMutableAttributedString(
                     string: word.string, attributes: [.font: SuggestionCell.titleFont, .foregroundColor: FabricColor.color(ink)])
-                expected.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue,
-                                      range: try #require(SuggestionCell.match(of: "circle", in: word.string)))
+                let range = try #require(SuggestionCell.match(of: "circle", in: word.string))
+                if ink == .onPrimary {
+                    expected.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+                } else {
+                    expected.addAttributes(
+                        [.foregroundColor: FabricColor.color(.suggestionMatchText), .backgroundColor: FabricColor.color(.suggestionMatch)], range: range)
+                }
                 #expect(word == expected)
             }
         }
@@ -54,16 +59,18 @@ struct SuggestionRowsTests {
     }
 
     /// The emoji table finds `:name:`s as Slack's list orders them: a short name equal to the text first, then those
-    /// starting with it, then those holding it, each in the table's order; a second short name counts as the first does.
+    /// starting with it, then those holding it, the shortest name first in each (audit G64); a second short name counts
+    /// as the first does.
     @Test func emojiSearchPutsTheExactNameFirst() {
         // Arrange
-        let texts = ["smile", "thumbsup", "circle"]
+        let texts = ["smile", "thumbsup", "circle", "wa"]
 
         // Act
-        let found = texts.map { EmojiTable.search($0, limit: 5).map { $0.shortNames[0] } }
+        let found = texts.map { EmojiTable.search($0, limit: 5, byName: false).map { $0.shortNames[0] } }
 
         // Assert
-        #expect(found[0] == ["smile", "smiley", "smiley_cat", "smile_cat", "sweat_smile"], "\(found[0])")
+        #expect(found[0] == ["smile", "smiley", "smile_cat", "smiley_cat", "sweat_smile"], "\(found[0])")
+        #expect(Array(found[3].prefix(3)) == ["wave", "watch", "waffle"], "\(found[3])")
         #expect(found[1].first == "+1")
         #expect(found[2].allSatisfy { $0.contains("circle") } && found[2].count == 5, "\(found[2])")
         #expect(EmojiTable.search("", limit: 5).isEmpty)

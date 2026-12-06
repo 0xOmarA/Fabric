@@ -488,6 +488,11 @@ struct ComposerControllerFixture {
     func pressReturn() {
         controller.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
     }
+
+    /// Presses Backspace.
+    func pressBackspace() {
+        controller.textView.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+    }
 }
 
 /// A composing signal sink that keeps what it hears.

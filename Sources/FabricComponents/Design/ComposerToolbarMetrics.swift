@@ -36,8 +36,6 @@ nonisolated package enum ComposerToolbarMetrics {
     package static let sendRadius: CGFloat = 4
     /// Space after Send inside the field edge.
     package static let sendTrailing: CGFloat = 6
-    /// The Send glyph's rotated template canvas.
-    package static let sendCanvas: CGFloat = 20
     /// The selected underline against the bottom of Format's glyph box, which Slack draws just inside the box.
     package static let indicatorGap: CGFloat = -0.5
     /// The selected underline's width and thickness, as Slack's.
