@@ -107,8 +107,8 @@ struct SettingsOpenersCompositionTests {
     }
 
     /// The account menu's Add Account… opens the sign-in, its Settings… and the profile menu's Settings… open the shown
-    /// account's row on the tab it showed last, Status… opens Account Information with the Status field focused, and
-    /// Sign Out… opens Account Information.
+    /// account's row on the tab it showed last, Update your status opens the Set a status dialog over the window and
+    /// leaves Settings where it was, and Sign Out… opens Account Information.
     @Test func accountAndProfileMenusLandOnTheirRows() async throws {
         // Arrange
         let (open, listing, parts) = try await Self.launch(benFirst: false)
@@ -120,7 +120,7 @@ struct SettingsOpenersCompositionTests {
         let accountMenu = window.accountMenu().items
         let profileMenu = window.profileMenu().items
         let add = try #require(accountMenu.first { $0.action == #selector(MainWindowController.addAccountFromMenu(_:)) })
-        let profileSettings = profileMenu.filter { $0.action == #selector(MainWindowController.openAccountsSettings(_:)) }
+        let profileSettings = profileMenu.filter { $0.action == FabricMenuAction.openSettings.selector }
         let status = profileMenu.filter { $0.action == #selector(MainWindowController.openStatusSettings(_:)) }
         let leave = profileMenu.filter { $0.action == #selector(MainWindowController.openDepartureSettings(_:)) }
 
@@ -130,7 +130,8 @@ struct SettingsOpenersCompositionTests {
         let settingsPane = window.settingsModel.pane
         window.openStatusSettings(nil)
         let statusPane = window.settingsModel.pane
-        let focus = window.settingsModel.focus
+        let dialog = if case .setStatus? = window.form?.kind { true } else { false }
+        window.closeForm()
         window.settingsModel.select(.account(key, tab: .serverSettings))
         window.openDepartureSettings(nil)
         let leavePane = window.settingsModel.pane
@@ -143,8 +144,8 @@ struct SettingsOpenersCompositionTests {
         #expect(status.count == 1)
         #expect(leave.count == 1)
         #expect(settingsPane == .account(key, tab: .devices))
-        #expect(statusPane == .account(key, tab: .accountInformation))
-        #expect(focus == .statusField)
+        #expect(statusPane == .account(key, tab: .devices))
+        #expect(dialog)
         #expect(leavePane == .account(key, tab: .accountInformation))
     }
 

@@ -165,6 +165,8 @@ package final class PrefsSelectButton: MenuPickerView {
 package struct PrefsFieldChrome: ViewModifier {
     /// Whether the field has focus.
     let focused: Bool
+    /// Whether it is the taller field with the larger text.
+    var large = false
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
@@ -179,11 +181,11 @@ package struct PrefsFieldChrome: ViewModifier {
 
     /// The chrome around `content`.
     package func body(content: Content) -> some View {
-        content.textFieldStyle(.plain).focusEffectDisabled().font(Font(FabricFont.font(.prefsBody)))
+        content.textFieldStyle(.plain).focusEffectDisabled().font(Font(large ? PrefsTextField.largeFont : FabricFont.font(.prefsBody)))
             .foregroundStyle(colour(.bodyText))
             .modifier(
                 TextFieldChrome(
-                    variant: .line, focused: focused, fill: colour(.cardBackground), outline: colour(.controlEdge),
+                    variant: large ? .large : .line, focused: focused, fill: colour(.cardBackground), outline: colour(.controlEdge),
                     focus: colour(.link), haloWidth: Self.halo, haloOpacity: SlackFocus.haloOpacity))
     }
 
@@ -196,8 +198,8 @@ package struct PrefsFieldChrome: ViewModifier {
 /// Slack's input chrome on any view (C69).
 extension View {
     /// Slack's input chrome around a text or secure field, focused or not (C69).
-    package func prefsField(focused: Bool) -> some View {
-        modifier(PrefsFieldChrome(focused: focused))
+    package func prefsField(focused: Bool, large: Bool = false) -> some View {
+        modifier(PrefsFieldChrome(focused: focused, large: large))
     }
 }
 
@@ -466,12 +468,15 @@ package struct PrefsTextField: NSViewRepresentable {
     let submit: (() -> Void)?
     /// What Escape does; nil leaves Escape to the window.
     let exit: (() -> Void)?
+    /// Whether it shows the large chrome's larger text.
+    let large: Bool
 
     /// A field for `text`, read as `label`, showing `placeholder` while empty.
     package init(
         label: String, placeholder: String, text: Binding<String>, focused: Binding<Bool>? = nil, takesFocus: Bool = false,
-        lines: ClosedRange<Int>? = nil, submit: (() -> Void)? = nil, exit: (() -> Void)? = nil
+        lines: ClosedRange<Int>? = nil, large: Bool = false, submit: (() -> Void)? = nil, exit: (() -> Void)? = nil
     ) {
+        self.large = large
         self.label = label
         self.placeholder = placeholder
         _text = text
@@ -484,6 +489,10 @@ package struct PrefsTextField: NSViewRepresentable {
 
     /// The font, the chrome's.
     static var font: NSFont { FabricFont.font(.prefsBody) }
+    /// The large chrome's font, Slack's status field text.
+    static var largeFont: NSFont { FabricFont.font(size: 18, weight: .regular, design: .standard) }
+    /// This field's font.
+    private var font: NSFont { large ? Self.largeFont : Self.font }
 
     /// The field: a one-line field draws its resting text on the field editor's line (`SetupTextInput`), so a click
     /// moves neither the text nor the placeholder (the centring of 3.22.2); a wrapping one is a plain field.
@@ -494,7 +503,7 @@ package struct PrefsTextField: NSViewRepresentable {
         field.isSelectable = true
         field.isBezeled = false
         context.coordinator.configureChrome(
-            for: field, font: Self.font, ink: FabricColor.color(.bodyText), placeholder: (placeholder, FabricColor.color(.placeholder)))
+            for: field, font: font, ink: FabricColor.color(.bodyText), placeholder: (placeholder, FabricColor.color(.placeholder)))
         if lines != nil {
             field.usesSingleLineMode = false
             field.cell?.wraps = true
@@ -521,7 +530,7 @@ package struct PrefsTextField: NSViewRepresentable {
 
     /// Measures the native line height and the word wrapping of the field.
     package func sizeThatFits(_ proposal: ProposedViewSize, nsView field: AccessibleTextField, context: Context) -> CGSize? {
-        TextFieldEditor.fittingSize(for: field, width: proposal.width, font: Self.font, lines: lines)
+        TextFieldEditor.fittingSize(for: field, width: proposal.width, font: font, lines: lines)
     }
 
     /// The native editor's delegate and command receiver.

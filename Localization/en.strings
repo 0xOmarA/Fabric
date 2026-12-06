@@ -8194,6 +8194,18 @@
 /* Line under the keyboard shortcuts panel's search field, after the key caps of the shortcut that opens and closes it. */
 "shortcutsToggleHint" = "to toggle this panel";
 
+/* Title of the Set a status dialog, and what VoiceOver reads its field as. */
+"statusSheetTitle" = "Set a status";
+
+/* Placeholder of the Set a status dialog's field. */
+"statusSheetPlaceholder" = "What’s your status?";
+
+/* The Set a status dialog's button that closes it without saving. */
+"statusSheetCancel" = "Cancel";
+
+/* The Set a status dialog's button that saves the typed status; an empty field clears it. */
+"statusSheetSave" = "Save";
+
 /* Keyboard shortcut settings and help. */
 "shortcutsReset" = "Reset";
 

@@ -821,6 +821,7 @@ SettingsPersonAvatar legacy
 SettingsRowCell legacy
 SoftwareUpdatesPane legacy
 StatusFieldRow legacy
+StatusSheet surface
 SyncConversationRow legacy
 SyncOverviewRows legacy
 SyncPane legacy

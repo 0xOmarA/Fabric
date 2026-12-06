@@ -945,13 +945,37 @@ extension MainWindowController: MenuBarFacts {
         openShownAccountSettings()
     }
 
-    /// The profile menu's Status…: the shown account's Account Information with its Status field focused (3.24).
+    /// The profile menu's Update your status, ⇧⌘Y and a profile's Set a status: Slack's Set a status dialog over the
+    /// window for the shown account, its Save writing the status as Settings' Status field does; a guest, who has no
+    /// status, gets Account Information, and no account Notifications.
     @objc package func openStatusSettings(_ sender: Any?) {
-        guard let account = session?.surface.key else {
+        guard let session else {
             openSettings(.notifications)
             return
         }
-        openSettings(.account(account, tab: .accountInformation), focus: .statusField)
+        guard session.capabilities.current.tokenAccess != .guest else {
+            openSettings(.account(session.surface.key, tab: .accountInformation))
+            return
+        }
+        let presence = session.settings.presence
+        let controller = FormHosting.setStatus(
+            current: presence.statusMessage ?? "", enabled: presence.showOnline == .shown,
+            save: { [weak self, weak presence] text in
+                guard let presence, await presence.setStatus(text) == .recorded else {
+                    return false
+                }
+                self?.closeStatusSheet()
+                return true
+            },
+            cancel: { [weak self] in self?.closeStatusSheet() })
+        present(.setStatus, titled: L10n.statusSheetTitle(), in: session.ui, controller: controller)
+    }
+
+    /// Closes the Set a status dialog, if it is the form shown.
+    private func closeStatusSheet() {
+        if case .setStatus? = form?.kind {
+            closeForm()
+        }
     }
 
     /// The profile menu's Sign Out… and Remove Guest Account…: the shown account's Account Information, whose

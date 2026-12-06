@@ -155,9 +155,13 @@ nonisolated package enum TextFieldChromeVariant: Sendable, Equatable {
     case line
     /// A field whose editor supplies its current multiline height.
     case area
+    /// A taller field around one larger editor line, as Slack's Set a status field.
+    case large
 
     /// The line's measured visible height.
     package static let lineHeight: CGFloat = 36
+    /// The large line's measured visible height.
+    package static let largeHeight: CGFloat = 44
     /// The leading and trailing inner space.
     package static let inset: CGFloat = 12
     /// The area has 13 pt above and below its line fragments.
@@ -203,16 +207,25 @@ package struct TextFieldChrome: ViewModifier {
         let radius = TextFieldChromeVariant.radius
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
         let activeFocus = InteractionState(isEnabled: isEnabled, isFocused: focused).drawsFocus
-        let line = variant == .line
+        let area = variant == .area
         content
             .padding(.horizontal, TextFieldChromeVariant.inset)
-            .padding(.vertical, line ? 0 : TextFieldChromeVariant.areaInset)
-            .frame(height: line ? TextFieldChromeVariant.lineHeight : nil)
-            .frame(maxWidth: line ? nil : .infinity, alignment: .leading)
+            .padding(.vertical, area ? TextFieldChromeVariant.areaInset : 0)
+            .frame(height: Self.height(of: variant))
+            .frame(maxWidth: area ? .infinity : nil, alignment: .leading)
             .background(shape.fill(fill))
             .overlay(shape.strokeBorder(activeFocus ? focusInk : outline, lineWidth: 1))
             .background(
                 RoundedRectangle(cornerRadius: radius + haloWidth, style: .circular)
                     .fill(focusInk.opacity(activeFocus ? haloOpacity : 0)).padding(-haloWidth))
+    }
+
+    /// The fixed height of a one-line variant; nil for the growing area.
+    private static func height(of variant: TextFieldChromeVariant) -> CGFloat? {
+        switch variant {
+        case .line: TextFieldChromeVariant.lineHeight
+        case .large: TextFieldChromeVariant.largeHeight
+        case .area: nil
+        }
     }
 }

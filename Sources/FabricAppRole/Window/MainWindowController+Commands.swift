@@ -929,6 +929,8 @@ package enum PresentedFormKind {
     case encryptionProgress
     /// Tags › New Tag… of a conversation (DESIGN 3.4.6).
     case newTag(room: RoomId)
+    /// Slack's Set a status dialog.
+    case setStatus
 
     /// What quitting with the form open loses, said as the question over it says it (`FabricApplication`), or nil when
     /// it loses nothing (an Activity sheet, Manage Packs, an encryption or server-support sheet), so a quit takes it down without
@@ -939,7 +941,7 @@ package enum PresentedFormKind {
         case .invite: AppCopy.quitLosesInvitations
         case .report: AppCopy.quitLosesReport
         case .authentication, .reauthentication, .addAccount: AppCopy.quitCancelsAuthentication
-        case .activityLines, .managePacks, .encryption, .encryptionProgress, .serverSupport, .newTag: nil
+        case .activityLines, .managePacks, .encryption, .encryptionProgress, .serverSupport, .newTag, .setStatus: nil
         }
     }
 
@@ -949,7 +951,7 @@ package enum PresentedFormKind {
     var holdsTypedText: Bool {
         switch self {
         case .createRoom, .invite, .report, .addAccount, .encryptionProgress: true
-        case .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport, .newTag: false
+        case .authentication, .reauthentication, .activityLines, .managePacks, .encryption, .serverSupport, .newTag, .setStatus: false
         }
     }
 

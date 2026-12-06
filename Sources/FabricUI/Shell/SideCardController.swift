@@ -35,7 +35,7 @@ package final class SideCardController: NSViewController {
             leading: FabricMetric[.headerLeading], trailing: FabricMetric[.headerTrailing],
             closeSide: ConversationHeaderView.buttonSide, gap: 8)
         let header = SideCardFrame.Header(close: close, font: FabricFont.font(.headerTitle), measure: measure) {
-            (FabricColor.color(.nameText), FabricColor.color(.headerGlyph))
+            (FabricColor.color(.bodyText), FabricColor.color(.headerGlyph))
         }
         header.frame = CGRect(x: 0, y: 0, width: 400, height: ConversationHeaderView.titleOnlyHeight)
         header.identifier = ShellIdentifier.sideCardHeader

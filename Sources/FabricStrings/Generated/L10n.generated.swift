@@ -7671,6 +7671,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Line under the keyboard shortcuts panel's search field, after the key caps of the shortcut that opens and closes it.
     case shortcutsToggleHint
 
+    /// Title of the Set a status dialog, and what VoiceOver reads its field as.
+    case statusSheetTitle
+
+    /// Placeholder of the Set a status dialog's field.
+    case statusSheetPlaceholder
+
+    /// The Set a status dialog's button that closes it without saving.
+    case statusSheetCancel
+
+    /// The Set a status dialog's button that saves the typed status; an empty field clears it.
+    case statusSheetSave
+
     /// Keyboard shortcut settings and help.
     case shortcutsReset
 
@@ -20444,6 +20456,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .shortcutsToggleHint:
             return L10nTemplate(segments: [
                 .literal("to toggle this panel"),
+            ])
+        case .statusSheetTitle:
+            return L10nTemplate(segments: [
+                .literal("Set a status"),
+            ])
+        case .statusSheetPlaceholder:
+            return L10nTemplate(segments: [
+                .literal("What’s your status?"),
+            ])
+        case .statusSheetCancel:
+            return L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .statusSheetSave:
+            return L10nTemplate(segments: [
+                .literal("Save"),
             ])
         case .shortcutsReset:
             return L10nTemplate(segments: [
@@ -44359,6 +44387,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func shortcutsToggleHint(resolver: L10nResolver = .main) -> String {
         resolver.render(.shortcutsToggleHint, arguments: [])
+    }
+
+    /// Title of the Set a status dialog, and what VoiceOver reads its field as.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func statusSheetTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.statusSheetTitle, arguments: [])
+    }
+
+    /// Placeholder of the Set a status dialog's field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func statusSheetPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.statusSheetPlaceholder, arguments: [])
+    }
+
+    /// The Set a status dialog's button that closes it without saving.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func statusSheetCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.statusSheetCancel, arguments: [])
+    }
+
+    /// The Set a status dialog's button that saves the typed status; an empty field clears it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func statusSheetSave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.statusSheetSave, arguments: [])
     }
 
     /// Keyboard shortcut settings and help.
