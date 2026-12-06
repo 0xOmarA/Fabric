@@ -225,6 +225,13 @@ open class ToolbarSearchField: NSSearchField {
     /// The placeholder, kept to draw in the field's colours.
     private var placeholder = ""
 
+    /// A completion the editor draws after the caret in the placeholder's ink while it ends the text; empty for none.
+    package var completion = "" {
+        didSet {
+            if completion != oldValue { applyColours() }
+        }
+    }
+
     /// Whether the field draws as the first row of the suggestions panel (DESIGN.md 3.6.8.2): no fill,
     /// the panel's surface behind it, the query in `bodyText`, the placeholder, magnifier and cross in `metaText`, as
     /// Slack's field reads once it has grown into its panel (`search/005`, `search/008`). The keyboard focus ring
@@ -347,6 +354,7 @@ open class ToolbarSearchField: NSSearchField {
                 editor.textColor = query
             }
             placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: queryFont, .foregroundColor: hint, .paragraphStyle: paragraph])
+            editor.completion = completion.isEmpty ? nil : NSAttributedString(string: completion, attributes: [.font: queryFont, .foregroundColor: hint])
         }
         clearInk = row ? style.palette(effectiveAppearance).meta : style.palette(effectiveAppearance).clearInk
         if let clear = (cell as? NSSearchFieldCell)?.cancelButtonCell, let symbol = row ? style.expandedClear ?? style.clearGlyph : style.clearGlyph {

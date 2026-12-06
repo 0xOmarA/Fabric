@@ -554,6 +554,8 @@ nonisolated package struct SearchPanelInputs {
     package var now = Date(timeIntervalSince1970: 0)
     /// The calendar dates are read in.
     package var calendar = Calendar(identifier: .gregorian)
+    /// Whether the best conversation named from the typed text leads the rows, as ⌘K's flyout lists it (B-132).
+    package var leadsWithConversation = false
 
     /// Inputs naming the open conversation.
     package init(open: SearchOpenConversation? = nil) {
@@ -682,9 +684,17 @@ nonisolated package enum SearchPanelRules {
         return SearchPanelContent(chips: [], sections: sections, footer: true)
     }
 
-    /// The typed query, matching conversations, people and recent searches.
+    /// The typed query, matching conversations, people and recent searches; for ⌘K the best conversation whose name
+    /// starts with the query leads, above the query's rows, as Slack's flyout lists it with "— Open" in the field.
     static func typing(reading: SearchTextReading, inputs: SearchPanelInputs) -> SearchPanelContent {
         let query = reading.trimmed
+        let terms = reading.terms.joined(separator: " ")
+        var conversations = Array(inputs.conversations.filter { $0.conversation.membership != .other }.prefix(conversationLimit))
+        var sections: [SearchPanelSection] = []
+        if inputs.leadsWithConversation, let lead = conversations.first, terms == query, startsName(lead.conversation.name, with: query) {
+            sections.append(SearchPanelSection(header: nil, rows: [.conversation(lead.conversation, query: terms)]))
+            conversations.removeFirst()
+        }
         var top: [SearchPanelRow] = []
         if let address = address(of: query, canMessage: inputs.canMessage) {
             top.append(.address(address))
@@ -693,9 +703,7 @@ nonisolated package enum SearchPanelRules {
         if let open = inputs.open, !reading.hasConversationFilter {
             top.append(.queryIn(query, open))
         }
-        var sections = [SearchPanelSection(header: nil, rows: top)]
-        let terms = reading.terms.joined(separator: " ")
-        let conversations = inputs.conversations.filter { $0.conversation.membership != .other }.prefix(conversationLimit)
+        sections.append(SearchPanelSection(header: nil, rows: top))
         if !conversations.isEmpty {
             sections.append(SearchPanelSection(header: .conversations, rows: conversations.map { .conversation($0.conversation, query: terms) }))
         }
@@ -885,6 +893,12 @@ nonisolated package enum SearchPanelRules {
     /// `text` folded for matching: case and accents do not matter.
     package static func fold(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
+    /// Whether `name` itself begins with `typed`, ignoring case and accents, so the rest of it can complete the field.
+    package static func startsName(_ name: String, with typed: String) -> Bool {
+        let folded = fold(typed)
+        return !folded.isEmpty && fold(name).hasPrefix(folded)
     }
 
     /// Whether a word of `name` begins with `typed`, or the name does (M26's name rule, the first letter on).

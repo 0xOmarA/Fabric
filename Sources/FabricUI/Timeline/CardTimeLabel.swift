@@ -29,4 +29,17 @@ nonisolated package enum CardTimeLabel {
         let style = RelativeTimeStyle(formatter: TimeFormatter(calendar: DayDividerLabel.shown(in: locale), locale: locale))
         return text(of: date, now: now, time: time, style: style)
     }
+
+    /// Forward…'s card time of a message sent at `time` on `day`: the time today, else the day alone in
+    /// `RelativeTimeStyle.resultTime`'s words ("Yesterday", "Dec 4th"); the time alone without a known day.
+    package static func stamp(time: String, day: DayStamp?, today: TranscriptToday, locale: Locale) -> String {
+        guard case .known(let current) = today, let day, let days = DayDividerLabel.days(from: day, to: current), days > 0,
+            let date = DayDividerLabel.date(of: day), let now = DayDividerLabel.date(of: current)
+        else {
+            return time
+        }
+        // The stamps' dates are noon in UTC, so the style reads their days in that zone.
+        let style = RelativeTimeStyle(formatter: TimeFormatter(calendar: DayDividerLabel.shown(in: locale), locale: locale))
+        return style.resultDay(of: date, now: now)
+    }
 }

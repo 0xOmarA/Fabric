@@ -4,6 +4,7 @@ package import FabricCore
 package import FabricPresentation
 package import FabricRichText
 package import FabricSearch
+internal import FabricStrings
 
 /// The account-scoped inputs the suggestions panel reads.
 package struct SearchPanelFeeds {
@@ -135,6 +136,7 @@ package final class SearchPanelDriver {
         panel.chipClicked = { [weak self] chip in self?.act(onChip: chip) }
         panel.removeRecent = { [weak self] query in self?.forget(query) }
         panel.clearRecents = { [weak self] in self?.forgetAll() }
+        panel.selectionChanged = { [weak self] in self?.showCompletion() }
         panel.displayQuery = { [weak self] text in self?.display(text) ?? text }
         panel.queryConversation = { [weak self] text in
             let values = SearchFilterText(text).values(of: .in)
@@ -381,6 +383,7 @@ package final class SearchPanelDriver {
         inputs.canMessage = canMessage
         inputs.now = feeds.now()
         inputs.calendar = feeds.calendar
+        inputs.leadsWithConversation = jumpsToConversations
         let content = showsShortcutFilters ? SearchPanelRules.filterList(inputs: inputs)
             : SearchPanelRules.content(reading: reading, inputs: inputs, label: panel.label)
         var kept = content == panel.content ? panel.selection : selection ?? panel.selection
@@ -400,7 +403,7 @@ package final class SearchPanelDriver {
             kept = .row(jump)
             automaticSelection = kept
         }
-        panel.softSelection = reading.place == .nothing && !showsShortcutFilters
+        panel.softSelection = !showsShortcutFilters
         panel.show(content, selection: kept)
         placed()
     }
@@ -766,6 +769,26 @@ package final class SearchPanelDriver {
                 font: font, ink: FabricColor.color(.searchTokenText), photo: conversationPhotos.image(for: badge.photo))
         }
         return images
+    }
+
+    /// Slack's completion after the caret: the rest of the selected conversation's name and "— Open", while the field's
+    /// text begins that name and the caret ends it; nothing otherwise.
+    private func showCompletion() {
+        field.completion = completion() ?? ""
+    }
+
+    /// The completion `showCompletion` draws, if any.
+    private func completion() -> String? {
+        guard !panel.isHidden, case .row(let index) = panel.selection, panel.content.rows.indices.contains(index),
+            case .conversation(let conversation, _) = panel.content.rows[index], conversation.hasKnownName
+        else {
+            return nil
+        }
+        let text = field.stringValue
+        guard caret(in: text) == (text as NSString).length, SearchPanelRules.startsName(conversation.name, with: text) else {
+            return nil
+        }
+        return L10n.searchFieldCompletion(rest: UserText(String(conversation.name.dropFirst(text.count))))
     }
 
     /// The text and caret to send to the query parser.

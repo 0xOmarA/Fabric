@@ -752,9 +752,14 @@ package final class ForwardRecipientRow: NSView {
     init(_ recipient: ForwardRecipient, avatars: (any RoomAvatarImages)?) {
         self.recipient = recipient
         face = Self.face(of: recipient, side: Self.faceSide, glyph: 18, avatars: avatars)
-        name = NSTextField(labelWithString: recipient.name)
-        name.font = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .bold, design: .standard)
-        name.textColor = FabricColor.color(.nameText)
+        let nameFont = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .bold, design: .standard)
+        let title = NSMutableAttributedString(
+            string: recipient.own ? L10n.composerMentionOwnName(name: UserText(recipient.name)) : recipient.name,
+            attributes: [.font: nameFont, .foregroundColor: FabricColor.color(.nameText)])
+        if let presence = recipient.presence {
+            title.append(PresenceDot.text(presence, after: nameFont))
+        }
+        name = NSTextField(labelWithAttributedString: title)
         name.lineBreakMode = .byTruncatingTail
         super.init(frame: .zero)
         face.translatesAutoresizingMaskIntoConstraints = true
@@ -765,7 +770,7 @@ package final class ForwardRecipientRow: NSView {
         addSubview(keycap)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel(recipient.name)
+        setAccessibilityLabel(title.string.replacingOccurrences(of: "\u{FFFC}", with: ""))
     }
 
     /// Rows are built in code only.
@@ -1067,8 +1072,12 @@ package final class ForwardPreviewCard: NSView {
     private let name: NSTextField
     /// The time.
     private let time: NSTextField
-    /// Where it was sent.
+    /// Where it was sent: "Posted in" or "Direct Message".
     private let source: NSTextField
+    /// A room's # or lock after "Posted in".
+    private let sourceGlyph: NSImageView?
+    /// A room's name after its glyph.
+    private let sourceName: NSTextField?
 
     /// The inset inside the edge.
     private static let padding: CGFloat = 13
@@ -1080,6 +1089,12 @@ package final class ForwardPreviewCard: NSView {
     private static let nameTop: CGFloat = 9
     /// The source line's top.
     private static let sourceTop: CGFloat = 31
+    /// The source line's text size.
+    private static let sourceSize: CGFloat = 13
+    /// The room glyph's side, the line's text size.
+    private static let sourceGlyphSide: CGFloat = 13
+    /// The room glyph to the room's name.
+    private static let sourceGlyphGap: CGFloat = 2
 
     /// The card of `subject`.
     init(subject: ForwardSubject) {
@@ -1087,12 +1102,32 @@ package final class ForwardPreviewCard: NSView {
         name = NSTextField(labelWithString: subject.preview.sender)
         name.font = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .black, design: .standard)
         name.textColor = FabricColor.color(.nameText)
-        time = NSTextField(labelWithString: subject.preview.time)
+        time = NSTextField(labelWithString: subject.preview.stamp)
         time.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
         time.textColor = FabricColor.color(.searchSecondaryText)
-        source = NSTextField(labelWithString: subject.source)
-        source.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
-        source.textColor = FabricColor.color(.searchSecondaryText)
+        let sourceFont = FabricFont.font(size: Self.sourceSize, weight: .regular, design: .standard)
+        let ink = FabricColor.color(.searchSecondaryText)
+        switch subject.source {
+        case .unknown, .direct:
+            source = NSTextField(labelWithString: subject.source == .direct ? L10n.forwardModalDirectMessage() : "")
+            sourceGlyph = nil
+            sourceName = nil
+        case .room(let roomName, let access):
+            source = NSTextField(labelWithString: L10n.forwardModalPostedIn() + " ")
+            let glyph = NSImageView()
+            glyph.image = FabricSymbol.image(SymbolUse(access.sidebarSymbol, Self.sourceGlyphSide, .regular))
+            glyph.contentTintColor = ink
+            glyph.imageScaling = .scaleProportionallyDown
+            glyph.hideFromVoiceOver()
+            sourceGlyph = glyph
+            let label = NSTextField(labelWithString: roomName)
+            label.font = sourceFont
+            label.textColor = ink
+            label.lineBreakMode = .byTruncatingTail
+            sourceName = label
+        }
+        source.font = sourceFont
+        source.textColor = ink
         if subject.body == nil {
             let label = NSTextField(wrappingLabelWithString: subject.preview.text)
             label.font = FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard)
@@ -1107,13 +1142,13 @@ package final class ForwardPreviewCard: NSView {
         if let user = try? UserId(subject.preview.senderID) {
             avatar.show(person: user, in: subject.room, from: subject.avatars)
         }
-        for view in [avatar, name, time, source, body, words].compactMap(\.self) as [NSView] {
+        for view in [avatar, name, time, source, sourceGlyph, sourceName, body, words].compactMap(\.self) as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = true
             addSubview(view)
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel([subject.preview.sender, subject.preview.time, subject.source, subject.preview.text].filter { !$0.isEmpty }.joined(separator: ", "))
+        setAccessibilityLabel([subject.preview.sender, subject.preview.stamp, Self.spoken(subject.source), subject.preview.text].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 
     /// Cards are built in code only.
@@ -1121,6 +1156,15 @@ package final class ForwardPreviewCard: NSView {
 
     /// Drawn from the top.
     package override var isFlipped: Bool { true }
+
+    /// What VoiceOver reads of `source`: "Posted in" and the room's name, or "Direct Message".
+    private static func spoken(_ source: ForwardSource) -> String {
+        switch source {
+        case .unknown: ""
+        case .direct: L10n.forwardModalDirectMessage()
+        case .room(let name, _): L10n.forwardModalPostedIn() + " " + name
+        }
+    }
 
     /// The body's width in a card `width` wide.
     private static func bodyWidth(in width: CGFloat) -> CGFloat { width - 2 * padding }
@@ -1145,7 +1189,20 @@ package final class ForwardPreviewCard: NSView {
         let nameBaseline = name.frame.minY + name.firstBaselineOffsetFromTop
         time.frame = NSRect(x: name.frame.maxX + 8, y: nameBaseline - time.firstBaselineOffsetFromTop, width: timeSize.width.rounded(.up) + 2, height: timeSize.height)
         let sourceSize = source.intrinsicContentSize
-        source.frame = NSRect(x: textLeading, y: Self.sourceTop, width: min(sourceSize.width.rounded(.up) + 2, bounds.width - textLeading - padding), height: sourceSize.height)
+        let lineEnd = bounds.width - padding
+        source.frame = NSRect(x: textLeading, y: Self.sourceTop, width: min(sourceSize.width.rounded(.up) + 2, lineEnd - textLeading), height: sourceSize.height)
+        if let sourceGlyph, let sourceName, let font = source.font {
+            // A label draws its text two points in; its measure drops the trailing space the glyph follows.
+            let inset: CGFloat = 2
+            let words = (source.stringValue as NSString).size(withAttributes: [.font: font]).width
+            let side = Self.sourceGlyphSide
+            let baseline = source.frame.minY + source.firstBaselineOffsetFromTop
+            sourceGlyph.frame = NSRect(x: (textLeading + inset + words).rounded(), y: (baseline - side + 1.5).rounded(), width: side, height: side)
+            let nameX = sourceGlyph.frame.maxX + Self.sourceGlyphGap - inset
+            let nameWidth = (sourceName.stringValue as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 2 * inset + 1
+            let nameHeight = sourceName.intrinsicContentSize.height
+            sourceName.frame = NSRect(x: nameX, y: Self.sourceTop, width: max(min(nameWidth, lineEnd - nameX), 0), height: nameHeight)
+        }
         let inner = Self.bodyWidth(in: bounds.width)
         if let body {
             body.frame = NSRect(x: padding, y: Self.bodyTop, width: inner, height: body.height(for: inner))

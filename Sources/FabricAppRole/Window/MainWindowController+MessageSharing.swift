@@ -59,13 +59,22 @@ extension MainWindowController {
             }
             guard self.session === session else { return }
             let items = Dictionary(session.listModel.content.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            let choices = destinations.map { destination in
+            let presence = Self.ownPresence(of: session)
+            let listed = destinations.map { destination in
                 var choice = destination
                 if let item = items[destination.room] {
+                    if item.ownConversation {
+                        // The room has no name of its own: the list names it after the account, as the sidebar does.
+                        choice = ConversationChoice(room: destination.room, name: RoomListText.title(item.title, locale: locale))
+                        choice.own = true
+                        choice.presence = presence
+                    }
                     choice.face = Self.forwardFace(of: item)
                 }
                 return choice
             }
+            // Slack lists the account's conversation with itself first, as "Name (you)".
+            let choices = listed.filter(\.own) + listed.filter { !$0.own }
             let message = self.forwardSubject(of: event, in: timeline, listed: items[timeline.room], session: session)
             ui.chooseConversation(from: choices, about: message, on: self.window) { [weak self, weak session] choice in
                 let picked: (room: RoomId, comment: FirstMessage?)? =
@@ -90,7 +99,7 @@ extension MainWindowController {
     private func forwardSubject(of event: EventId, in timeline: TimelineKey, listed: RoomListItem?, session: AccountSession) -> ForwardSubject {
         let person = listed?.face.person != nil
         let room = listed?.face == .room
-        let source = person ? L10n.forwardModalDirectMessage() : listed.map { RoomListText.title($0.title, locale: parts.locale) } ?? ""
+        let source: ForwardSource = person ? .direct : listed.map { .room(name: RoomListText.title($0.title, locale: parts.locale), access: $0.access) } ?? .unknown
         let item = [messageTimeline, self.timeline, threadCard.timeline].lazy.compactMap { $0?.displayedItem(of: event) }.first
         let body = item.map { item in
             ForwardPreviewBody(item: item, rows: PinsTabRows(

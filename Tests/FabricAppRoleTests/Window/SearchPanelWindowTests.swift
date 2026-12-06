@@ -169,10 +169,10 @@ struct SearchPanelWindowTests {
         #expect(selection == .row(0))
     }
 
-    /// ⌘K jumps to a conversation (B-132): with conversations matching the typed text, the first of them holds the
-    /// selection and Return opens it, and the search rows stay above it; ⌘F's panel for the same text keeps "Search for"
-    /// first. Fails if ⌘K leaves "Search for" selected, so Return runs a message search instead of opening the
-    /// conversation, or if ⌘F's panel starts jumping too.
+    /// ⌘K jumps to a conversation (B-132): with a conversation named from the typed text, it leads the rows above the
+    /// search rows, as Slack's flyout lists it, holds the selection with "— Open" completing the field, and Return opens
+    /// it; ⌘F's panel for the same text keeps "Search for" first. Fails if ⌘K leaves "Search for" selected, so Return
+    /// runs a message search instead of opening the conversation, or if ⌘F's panel starts jumping too.
     @Test func commandKSelectsTheMatchingConversationAndReturnOpensIt() async throws {
         // Arrange
         let (open, field) = try await Self.launch(rooms: 3)
@@ -193,9 +193,11 @@ struct SearchPanelWindowTests {
         let firstConversation = panel.content.rows.firstIndex { if case .conversation = $0 { true } else { false } }
         let jumpSelection = panel.selection
         let jumpRow = selectedRow()
-        await Self.key(#selector(NSResponder.moveUp(_:)), open, field)
-        let upRow = selectedRow()
+        let completion = field.field.completion
         await Self.key(#selector(NSResponder.moveDown(_:)), open, field)
+        let downRow = selectedRow()
+        let completionBelow = field.field.completion
+        await Self.key(#selector(NSResponder.moveUp(_:)), open, field)
         await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
         let target: RoomId? = if case .conversation(let conversation, _)? = jumpRow { conversation.room } else { nil }
         await open.scene.settle { target != nil && open.session.shownRoom == target }
@@ -209,9 +211,10 @@ struct SearchPanelWindowTests {
 
         // Assert
         #expect(jumped && stillJumping)
-        #expect(firstConversation.map { SearchPanelSelection.row($0) } == jumpSelection, "\(String(describing: jumpRow))")
+        #expect(firstConversation == 0 && jumpSelection == .row(0), "\(String(describing: jumpRow))")
         #expect(target != nil, "⌘K selected \(String(describing: jumpRow)), not a conversation")
-        #expect(upRow.map { if case .queryIn = $0 { true } else { false } } == true, "\(String(describing: upRow))")
+        #expect(completion.hasSuffix(" — Open") && completionBelow.isEmpty, "\(completion) then \(completionBelow)")
+        #expect(downRow == .query("Room"), "\(String(describing: downRow))")
         #expect(shown == target)
         #expect(!searched)
         #expect(findRow == .query("Room"))

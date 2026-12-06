@@ -237,6 +237,10 @@ nonisolated package struct ConversationChoice: Sendable, Equatable {
     package let members: Int?
     /// What leads its row in Forward…'s search: the person's avatar, or the room's # or lock, as the sidebar shows it.
     package var face: ForwardRecipient.Face = .room(.open)
+    /// Whether it is the account's conversation with itself, listed first as "Name (you)".
+    package var own = false
+    /// The presence dot after its name.
+    package var presence: PresenceMark?
 
     /// A choice from its parts.
     package init(room: RoomId, name: String, alias: RoomAlias? = nil, topic: String? = nil, members: Int? = nil) {

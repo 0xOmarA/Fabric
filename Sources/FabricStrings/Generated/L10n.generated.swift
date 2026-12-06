@@ -5673,6 +5673,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button in the search field, while its suggestions show, that empties the field.
     case searchFieldClear
 
+    /// Slack's completion drawn after the caret in the search field: the rest of the highlighted conversation's name, then what Return does.
+    case searchFieldCompletion
+
     /// Accessibility label of the cross on a recent search that removes it.
     case searchRemoveRecentSearch
 
@@ -9245,6 +9248,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The source line of Forward…'s message preview for a direct conversation, Slack's words.
     case forwardModalDirectMessage
+
+    /// The words before a room's glyph and name on the source line of Forward…'s message preview, Slack's.
+    case forwardModalPostedIn
 
     /// Forward…'s close button's VoiceOver label.
     case forwardModalClose
@@ -17520,6 +17526,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Clear"),
             ])
+        case .searchFieldCompletion:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" — Open"),
+            ])
         case .searchRemoveRecentSearch:
             return L10nTemplate(segments: [
                 .literal("Remove"),
@@ -22568,6 +22579,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .forwardModalDirectMessage:
             return L10nTemplate(segments: [
                 .literal("Direct Message"),
+            ])
+        case .forwardModalPostedIn:
+            return L10nTemplate(segments: [
+                .literal("Posted in"),
             ])
         case .forwardModalClose:
             return L10nTemplate(segments: [
@@ -38803,6 +38818,15 @@ package enum L10n {
         resolver.render(.searchFieldClear, arguments: [])
     }
 
+    /// Slack's completion drawn after the caret in the search field: the rest of the highlighted conversation's name, then what Return does.
+    ///
+    /// - Parameters:
+    ///   - rest: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFieldCompletion(rest: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFieldCompletion, arguments: [.user(rest)])
+    }
+
     /// Accessibility label of the cross on a recent search that removes it.
     ///
     /// - Parameters:
@@ -48527,6 +48551,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func forwardModalDirectMessage(resolver: L10nResolver = .main) -> String {
         resolver.render(.forwardModalDirectMessage, arguments: [])
+    }
+
+    /// The words before a room's glyph and name on the source line of Forward…'s message preview, Slack's.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardModalPostedIn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardModalPostedIn, arguments: [])
     }
 
     /// Forward…'s close button's VoiceOver label.

@@ -3,6 +3,7 @@ package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
+internal import FabricSearch
 internal import FabricStrings
 
 /// Where the keyboard is in the new suggestions panel: nowhere, on a quick-filter chip, or on a selectable row.
@@ -29,8 +30,10 @@ package final class SearchPanelView: NSView {
     package private(set) var content = SearchPanelContent.hidden
     /// Where the keyboard is.
     package private(set) var selection = SearchPanelSelection.none
-    /// Whether the selected row shows Slack's quiet grey and Enter keycap, as the focused, empty panel does.
+    /// Whether the selected row shows Slack's quiet grey and Enter keycap, as Slack's flyout draws it.
     package var softSelection = false
+    /// Called after the keyboard's row moved or the rows changed under it.
+    package var selectionChanged: () -> Void = {}
     /// Whether the pointer made the current selection.
     private var selectedByPointer = false
     /// Called when a selectable row is clicked, with its index.
@@ -254,6 +257,7 @@ package final class SearchPanelView: NSView {
         if case .row(let index) = kept {
             scrollToVisible(rowViews[index])
         }
+        selectionChanged()
     }
 
     /// Scrolls `view` into the visible rows.
@@ -576,7 +580,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             conversationLead(conversation)
             if conversation.hasKnownName {
                 text = SearchMarking.conversationName(
-                    conversation, query: query, attributes: [.font: regular], bold: regular, addressColour: FabricColor.color(.metaText))
+                    conversation, query: query, attributes: [.font: regular], bold: semibold, addressColour: FabricColor.color(.metaText), fills: false)
             } else {
                 text = plain(L10n.roomTitleUnnamed())
                 subtitle = conversation.addresses.first ?? conversation.room.rawValue
@@ -614,7 +618,7 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         case .person(let person, let query):
             showsAvatar = true
             avatar.show(person: person.user, photo: person.photo, from: avatars)
-            text = SearchMarking.marked(person.name, marks: [query], attributes: [.font: semibold], bold: semibold)
+            text = SearchMarking.marked(person.name, marks: [query], rule: .name, attributes: [.font: regular], bold: semibold, fills: false)
             subtitle = person.user.rawValue
         case .message(let preview):
             showsAvatar = true

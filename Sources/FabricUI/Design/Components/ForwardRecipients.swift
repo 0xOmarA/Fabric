@@ -19,12 +19,18 @@ nonisolated package struct ForwardRecipient: Sendable, Equatable {
     package let name: String
     /// What leads its row and chip.
     package let face: Face
+    /// Whether it is the account's conversation with itself, which the list leads with as "Name (you)".
+    package let own: Bool
+    /// The presence dot after the name, Slack's for the account's own row.
+    package let presence: PresenceMark?
 
     /// A recipient from its parts.
-    package init(room: RoomId, name: String, face: Face) {
+    package init(room: RoomId, name: String, face: Face, own: Bool = false, presence: PresenceMark? = nil) {
         self.room = room
         self.name = name
         self.face = face
+        self.own = own
+        self.presence = presence
     }
 }
 

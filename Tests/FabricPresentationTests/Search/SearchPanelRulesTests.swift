@@ -84,7 +84,8 @@ struct SearchPanelRulesTests {
         #expect(closed.sections.isEmpty)
     }
 
-    /// Typing lists the query, matching conversations, people and recent searches in stable order.
+    /// Typing lists the query, matching conversations, people and recent searches in stable order; for ⌘K the best
+    /// conversation whose name starts with the text comes first.
     @Test func typingListsRowsInStableOrder() {
         // Arrange
         var inputs = SearchPanelInputs(open: Self.open)
@@ -96,14 +97,35 @@ struct SearchPanelRulesTests {
         let typed = Self.content("glass", inputs)
         let scoped = Self.content("in:#glass:example.org glass", inputs)
         let address = Self.content("#glass:example.org", inputs)
+        inputs.leadsWithConversation = true
+        let jumping = Self.content("glass", inputs)
 
         // Assert
         #expect(typed.chips.isEmpty)
         #expect(typed.sections.map(\.header) == [nil, .conversations, .people, .recentSearches])
         #expect(typed.sections[0].rows == [.query("glass"), .queryIn("glass", Self.open)])
         #expect(typed.sections.map(\.rows.count) == [2, 5, 3, 1])
+        #expect(jumping.sections.map(\.header) == [nil, nil, .conversations, .people, .recentSearches])
+        #expect(jumping.sections[0].rows == [.conversation(Self.conversation("glass 1"), query: "glass")])
+        #expect(jumping.sections.map(\.rows.count) == [1, 2, 4, 3, 1])
         #expect(!scoped.rows.contains { if case .queryIn = $0 { true } else { false } })
         #expect(address.rows.first == .address(.openRoom(try! RoomAlias("#glass:example.org"))))
+    }
+
+    /// For ⌘K a conversation leads only when its name itself starts with the text, as Slack's flyout completes it in
+    /// the field: one that matches by a later word stays under Conversations, after the query.
+    @Test func onlyAConversationNamedFromTheTextLeads() {
+        // Arrange
+        var inputs = SearchPanelInputs(open: Self.open)
+        inputs.leadsWithConversation = true
+        inputs.conversations = [SearchPanelConversation(Self.conversation("team design"), alias: nil)]
+
+        // Act
+        let typed = Self.content("design", inputs)
+
+        // Assert
+        #expect(typed.sections.map(\.header) == [nil, .conversations])
+        #expect(typed.sections[0].rows.first == .query("design"))
     }
 
     /// S5: after a modifier's colon only its values show, filtered by what follows; choosing one writes the clause and a

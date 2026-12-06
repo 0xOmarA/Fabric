@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricCore
+package import FabricPresentation
 internal import FabricStrings
 
 /// The sender and excerpt of a message shown in a report or delete confirmation (C68).
@@ -13,17 +14,30 @@ nonisolated package struct MessagePreview: Sendable, Equatable {
     package let time: String
     /// The time with its day in Slack's card words ("Today at 3:05 PM"), as the confirmation card shows it.
     package let dated: String
+    /// The clock time today, else the day alone ("Yesterday", "Dec 4th"), as Forward…'s card shows it.
+    package let stamp: String
     /// The message's text as one line of the row would read it.
     package let text: String
 
-    /// A preview from its parts; without `dated`, the card shows `time` alone.
-    package init(sender: String, senderID: String, time: String, dated: String? = nil, text: String) {
+    /// A preview from its parts; without `dated` or `stamp`, the cards show `time` alone.
+    package init(sender: String, senderID: String, time: String, dated: String? = nil, stamp: String? = nil, text: String) {
         self.sender = sender
         self.senderID = senderID
         self.time = time
         self.dated = dated ?? time
+        self.stamp = stamp ?? time
         self.text = text
     }
+}
+
+/// Where a forwarded message was sent, as Forward…'s card names it under the sender.
+nonisolated package enum ForwardSource: Sendable, Equatable {
+    /// Not known: no line.
+    case unknown
+    /// A person's conversation: "Direct Message".
+    case direct
+    /// A room: "Posted in", the sidebar's # or lock, then its name.
+    case room(name: String, access: RoomAccessGlyph)
 }
 
 /// A message a sheet is about, with where its sender's picture comes from: Forward…'s message (B-80).
@@ -37,8 +51,8 @@ package struct ForwardSubject {
     package let avatars: (any RoomAvatarImages)?
     /// The message's body as the transcript draws it; nil shows its words.
     package let body: ForwardPreviewBody?
-    /// Where it was sent, as Slack's card names it: the conversation, or "Direct Message".
-    package let source: String
+    /// Where it was sent, as Slack's card names it.
+    package let source: ForwardSource
     /// Whether it comes from a direct or invite-only conversation, which Slack's heading calls private.
     package let isPrivate: Bool
     /// Copies a link to the message; nil offers no Copy Link.
@@ -49,7 +63,7 @@ package struct ForwardSubject {
     /// The subject `preview` of `room`, its sender's picture read from `avatars`, its `body` drawn as the transcript
     /// draws it, sent in `source`.
     package init(
-        preview: MessagePreview, room: RoomId?, avatars: (any RoomAvatarImages)?, body: ForwardPreviewBody? = nil, source: String = "",
+        preview: MessagePreview, room: RoomId?, avatars: (any RoomAvatarImages)?, body: ForwardPreviewBody? = nil, source: ForwardSource = .unknown,
         isPrivate: Bool = false, copyLink: (() -> Void)? = nil, comment: (composer: ComposerController, formatting: ComposerFormattingPreference)? = nil
     ) {
         self.preview = preview

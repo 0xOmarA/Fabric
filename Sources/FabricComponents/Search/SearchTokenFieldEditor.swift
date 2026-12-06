@@ -221,6 +221,36 @@ package final class SearchTokenFieldEditor: NSTextView {
         super.setFrameSize(NSSize(width: max(newSize.width, leastWidth), height: newSize.height))
     }
 
+    /// Drawn after the text while the caret ends it and no marked text is pending; nil for none.
+    var completion: NSAttributedString? {
+        didSet {
+            if completion != oldValue { needsDisplay = true }
+        }
+    }
+
+    /// The text, then the completion after its last character.
+    override package func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let length = tokenStorage.length
+        guard let completion, length > 0, !hasMarkedText(), selectedRange() == NSRange(location: length, length: 0) else {
+            return
+        }
+        let glyphs = unsafe tokenLayout.glyphRange(forCharacterRange: NSRange(location: length - 1, length: 1), actualCharacterRange: nil)
+        let last = tokenLayout.boundingRect(forGlyphRange: glyphs, in: tokenContainer)
+        let line = unsafe tokenLayout.lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil)
+        let origin = textContainerOrigin
+        // On the text's own baseline: the line can be taller than the completion's font alone makes it.
+        let baseline = origin.y + line.minY + tokenLayout.location(forGlyphAt: glyphs.location).y
+        let ascender = (unsafe completion.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.ascender ?? 0
+        completion.draw(at: NSPoint(x: origin.x + last.maxX, y: baseline - ascender))
+    }
+
+    /// The caret moved: the completion shows only while the caret ends the text.
+    override package func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        if completion != nil { needsDisplay = true }
+    }
+
     /// Called after the input method changed the marked text, which AppKit does not report as a change of the text.
     var markedTextChanged: () -> Void = {}
 

@@ -587,10 +587,6 @@ package final class SuggestionCell: NSView, PointerHoverable {
     private static let roomGlyphSize: CGFloat = 18
     /// The megaphone's canvas in `@room`'s row.
     private static let megaphoneSide: CGFloat = 15
-    /// The presence dot's diameter after a person's name.
-    private static let presenceSide: CGFloat = 9
-    /// The name to the presence dot.
-    private static let presenceGap: CGFloat = 10
 
     /// The app's own icon in a command's picture slot, filling it as Slack's app icon does.
     private static func appIcon() -> NSImageView {
@@ -621,25 +617,6 @@ package final class SuggestionCell: NSView, PointerHoverable {
         view.imageAlignment = .alignCenter
         view.hideFromVoiceOver()
         return view
-    }
-
-    /// The presence dot after a name: `online` filled, `away` a ring, in the colours a card's avatar marks use.
-    private static func presenceImage(_ mark: PresenceMark) -> NSImage {
-        let side = presenceSide
-        let ink = FabricColor.color(mark == .online ? .presenceOnline : .presenceAway)
-        return NSImage(size: CGSize(width: presenceGap + side, height: side), flipped: false) { _ in
-            let dot = CGRect(x: presenceGap, y: 0, width: side, height: side)
-            if mark == .online {
-                ink.setFill()
-                NSBezierPath(ovalIn: dot).fill()
-            } else {
-                let ring = NSBezierPath(ovalIn: dot.insetBy(dx: 1, dy: 1))
-                ring.lineWidth = 2
-                ink.setStroke()
-                ring.stroke()
-            }
-            return true
-        }
     }
 
     /// The popup's panel never becomes key, so the first click is the one that chooses.
@@ -733,10 +710,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
             }
         }
         if let presence = suggestion.presence {
-            let dot = NSTextAttachment()
-            dot.image = Self.presenceImage(presence)
-            dot.bounds = CGRect(x: 0, y: ((titleFont.capHeight - Self.presenceSide) / 2).rounded(), width: Self.presenceGap + Self.presenceSide, height: Self.presenceSide)
-            title.append(NSAttributedString(attachment: dot))
+            title.append(PresenceDot.text(presence, after: titleFont))
         }
         return title
     }

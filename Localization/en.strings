@@ -6096,6 +6096,10 @@
 /* The button in the search field, while its suggestions show, that empties the field. */
 "searchFieldClear" = "Clear";
 
+/* Slack's completion drawn after the caret in the search field: the rest of the highlighted conversation's name, then what Return does. */
+/* @args rest:user */
+"searchFieldCompletion" = "%1$@ — Open";
+
 /* Accessibility label of the cross on a recent search that removes it. */
 "searchRemoveRecentSearch" = "Remove";
 
@@ -9751,6 +9755,9 @@
 
 /* The source line of Forward…'s message preview for a direct conversation, Slack's words. */
 "forwardModalDirectMessage" = "Direct Message";
+
+/* The words before a room's glyph and name on the source line of Forward…'s message preview, Slack's. */
+"forwardModalPostedIn" = "Posted in";
 
 /* Forward…'s close button's VoiceOver label. */
 "forwardModalClose" = "Close";

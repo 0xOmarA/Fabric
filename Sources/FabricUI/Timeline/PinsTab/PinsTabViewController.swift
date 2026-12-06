@@ -263,6 +263,7 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         return MessagePreview(
             sender: TimelineText.sender(header.senderLabel).revealForDisplay(), senderID: header.sender.rawValue, time: header.time,
             dated: CardTimeLabel.text(time: header.time, day: header.day, today: rowContext.today, locale: rowContext.locale),
+            stamp: CardTimeLabel.stamp(time: header.time, day: header.day, today: rowContext.today, locale: rowContext.locale),
             text: TimelineText.summary(of: item.content, context: rowContext))
     }
 
