@@ -177,6 +177,27 @@ struct ComposerButtonStateTests {
         #expect(left)
     }
 
+    /// VoiceOver reads Remove inside its chip, though the view overhangs the chip from the band, and only there.
+    @Test func chipRemoveIsReadAsPartOfTheChip() throws {
+        // Arrange
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = try #require(window.contentView)
+        let attachment = ComposerAttachment.file(URL(fileURLWithPath: "/notes.txt"))
+        let chip = ComposerChipView(content: ComposerChipContent(attachment: attachment, size: { _ in 17 }), attachment: attachment, image: nil)
+        Self.mount(chip, in: content)
+
+        // Act
+        let children = chip.accessibilityChildren() ?? []
+        let overlayChildren = chip.removeOverlay.accessibilityChildren() ?? []
+        window.close()
+
+        // Assert
+        #expect(children.contains { ($0 as AnyObject) === chip.remove })
+        #expect(overlayChildren.isEmpty)
+        #expect((chip.remove.accessibilityParent() as AnyObject?) === chip)
+    }
+
     /// Mounts `chip` as the composer's chip band does, with its Remove over it.
     private static func mount(_ chip: ComposerChipView, in content: NSView) {
         let document = ComposerAttachmentBand.ChipDocument(frame: content.bounds)

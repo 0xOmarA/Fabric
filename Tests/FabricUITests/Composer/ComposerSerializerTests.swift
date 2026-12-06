@@ -38,6 +38,25 @@ struct ComposerSerializerTests {
         #expect(read == document)
     }
 
+    /// A link whose text is its own address, as a rich paste brings one, is one chip character that reads back as the same
+    /// link; a link with other text stays text.
+    @Test func aLinkWhoseTextIsItsAddressIsOneChip() throws {
+        // Arrange
+        let chip = try LinkURL("https://example.com/docs/guide")
+        let named = try LinkURL("https://example.com/notes")
+        let document = RichDocument(blocks: [.paragraph([
+            .text("See "), .link(named, [.text("the notes")]), .text(" then "), .link(chip, [.text("https://example.com/docs/guide")]),
+        ])])
+
+        // Act
+        let written = ComposerSerializer.attributedString(from: document, typography: .standard)
+        let read = ComposerSerializer.document(from: written)
+
+        // Assert
+        #expect(written.string == "See the notes then \u{FFFC}")
+        #expect(read == document)
+    }
+
     /// Pills of every kind read back as the same mentions, inside formatted text and lists.
     @Test func pillsRoundTripAsMentions() throws {
         // Arrange

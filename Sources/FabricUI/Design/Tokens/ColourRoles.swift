@@ -454,6 +454,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case attachmentHoverDim
     /// The ring inside a composer picture's edge, as Slack's.
     case attachmentThumbnailRing
+    /// A composer file chip's outline, as Slack's.
+    case attachmentChipEdge
+    /// A composer file chip's outline while its Remove shows, as Slack's.
+    case attachmentChipEdgeHover
     /// 2.6.10; used by C55: the message box's tool glyphs (+, Aa, Emoji, Mention, Commands) and the fill rows' glyphs
     case composerGlyph
     /// 2.6.10; used by C55: the formatting bar's glyphs while the field has the keyboard focus, in dark Slack's icon button
@@ -658,6 +662,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case fileTilePDF
     /// 2.6.10; used by C56: an attachment chip's tile for any other file, Slack's blue (`composer/020`); C42 file cards
     case fileTileGeneric
+    /// A plain-text file's tile, Slack's blue.
+    case fileTileText
     /// 2.6.10; used by C42: an audio clip's 40 pt tile, Slack's audio blue (`message-actions/026`, `rich-content/058`)
     case fileTileAudio
     /// 2.6.10; used by C65, C50, C68: Slack's own menu card, emoji picker and modal (`message-actions/015`, `026`, `036`)
@@ -1018,6 +1024,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .attachmentRemoveFill: ColourDefinition(.role(.threadsField), .hex(0x212428), .role(.threadsField), .role(.threadsField))
         case .attachmentHoverDim: ColourDefinition(.role(.mediaDim), .black(0.3), .role(.mediaDim), .role(.mediaDim))
         case .attachmentThumbnailRing: ColourDefinition(.role(.hairline), .hex(0x7C7C7C, alpha: 0.29), .role(.hairline), .role(.hairline))
+        case .attachmentChipEdge: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .role(.hairline))
+        case .attachmentChipEdgeHover: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.5), .role(.hairline), .role(.hairline))
         case .composerGlyph: ColourDefinition(.hex(0x454447), .hex(0xABABAD), .hex(0x2C2B2D), .hex(0xD1D2D3))
         case .composerFormatGlyph: ColourDefinition(.hex(0x5E5E5E), .hex(0xB9BABD), .hex(0x3F3F3F), .hex(0xC4C5C7))
         case .composerFormatQuietGlyph: ColourDefinition(.hex(0x858487), .hex(0x4F5155), .hex(0x68676A), .hex(0xA6A7AA))
@@ -1117,6 +1125,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .uploadPill: ColourDefinition(.hex(0x2E639E), .hex(0x2E639E), .hex(0x1E4D80), .hex(0x1E4D80))
         case .fileTilePDF: ColourDefinition(.hex(0xE01E5A), .hex(0xE01E5A), .hex(0xB8134A), .hex(0xB8134A))
         case .fileTileGeneric: ColourDefinition(.hex(0x4A99CC), .hex(0x4A99CC), .hex(0x2B76A8), .hex(0x2B76A8))
+        case .fileTileText: ColourDefinition(.role(.fileTileGeneric), .hex(0x1D9BD1), .role(.fileTileGeneric), .role(.fileTileGeneric))
         case .fileTileAudio: ColourDefinition(.hex(0x1264A3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x0B4F84))
         case .menuCardFill: ColourDefinition(.hex(0xFFFFFF), .hex(0x212327), .hex(0xFFFFFF), .hex(0x212327))
         case .menuCardHighlight: ColourDefinition(.hex(0x1264A3), .hex(0x0A77A7), .hex(0x0B4F84), .hex(0x0B4F84))

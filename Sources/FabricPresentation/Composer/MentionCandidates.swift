@@ -98,6 +98,17 @@ nonisolated package struct MentionCandidates: Sendable {
         }
     }
 
+    /// The joined rooms named exactly one of `names`, which a typed `#name` links to when it is sent.
+    package func rooms(named names: Set<String>) async -> [RoomCandidate] {
+        let own = own
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try Self.rooms(named: names, own: own, in: snapshot) }.value
+        } catch {
+            Log.ui.error("the joined rooms could not be read for a typed room link: \(cases: error)")
+            return []
+        }
+    }
+
     /// The members of `room` in `snapshot` matching `text`.
     static func members(of room: RoomId, matching text: String, limit: Int, own: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> [MemberCandidate]
@@ -156,6 +167,26 @@ nonisolated package struct MentionCandidates: Sendable {
             return []
         }
         let typed = fold(text)
+        let found = try channels(own: own, in: snapshot) { name, aliases in
+            let matched = aliases.first { matches(typed, in: String($0.rawValue.dropFirst())) }
+            return (typed.isEmpty || matches(typed, in: name) || matched != nil, matched)
+        }
+        return Array(found.sorted { (fold($0.name), $0.room.rawValue) < (fold($1.name), $1.room.rawValue) }.prefix(limit))
+    }
+
+    /// The joined rooms in `snapshot` whose name is exactly one of `names`, as `rooms(matching:limit:own:in:)` offers them.
+    static func rooms(named names: Set<String>, own: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomCandidate] {
+        guard !names.isEmpty else {
+            return []
+        }
+        return try channels(own: own, in: snapshot) { name, _ in (names.contains(name), nil) }
+    }
+
+    /// Slack's channels in `snapshot`: the joined rooms that are not spaces or direct conversations and have a name, each
+    /// kept when `keep` says so of its name and aliases, linked by its canonical alias, else the alias `keep` matched.
+    private static func channels(
+        own: UserId, in snapshot: borrowing ReadTransaction, keep: (String, [RoomAlias]) -> (Bool, RoomAlias?)
+    ) throws(StoreFailure) -> [RoomCandidate] {
         let facts = RoomFacts(account: own)
         var found: [RoomCandidate] = []
         for joined in try snapshot.query(JoinedRoomQuery.all, NoBindings()) {
@@ -175,8 +206,8 @@ nonisolated package struct MentionCandidates: Sendable {
                 canonical = content.alias
                 aliases = (content.alias.map { [$0] } ?? []) + (content.altAliases ?? [])
             }
-            let matched = aliases.first { matches(typed, in: String($0.rawValue.dropFirst())) }
-            guard typed.isEmpty || matches(typed, in: name) || matched != nil else {
+            let (kept, matched) = keep(name, aliases)
+            guard kept else {
                 continue
             }
             let alias = canonical ?? matched
@@ -184,7 +215,7 @@ nonisolated package struct MentionCandidates: Sendable {
                 room: room, name: name, alias: alias, access: RoomAccessGlyph(joinRule: try facts.joinRule(of: room, in: snapshot)),
                 via: alias == nil ? try PermalinkServers.read(of: room, facts: facts, in: snapshot) : []))
         }
-        return Array(found.sorted { (fold($0.name), $0.room.rawValue) < (fold($1.name), $1.room.rawValue) }.prefix(limit))
+        return found
     }
 
     /// Whether the folded `typed` starts `text` or one of its words (split at spaces, punctuation and the separators of

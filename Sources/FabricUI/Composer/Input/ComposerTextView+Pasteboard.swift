@@ -137,6 +137,7 @@ extension ComposerTextView {
             case .none: plain += run.text
             case .pill(let pill): plain += String(repeating: pill.displayText, count: run.range.length)
             case .emote(let emote): plain += String(repeating: emote.plainText, count: run.range.length)
+            case .linkChip(let url): plain += String(repeating: url.rawValue, count: run.range.length)
             case .other: break
             }
         }

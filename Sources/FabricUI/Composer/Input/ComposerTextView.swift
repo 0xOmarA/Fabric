@@ -484,6 +484,9 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// because they corrupt code; link detection off, because what is shown is what is sent.
     private func configureTextSystem() {
         ComposerNativeEditor.configure(self, typingAttributes: typography.plainAttributes, applySpelling: applySpelling)
+        // Links read in Slack's link colour, underlined in it.
+        let link = FabricColor.color(.link)
+        linkTextAttributes = [.foregroundColor: link, .underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: link, .cursor: NSCursor.pointingHand]
         followSpelling()
     }
 

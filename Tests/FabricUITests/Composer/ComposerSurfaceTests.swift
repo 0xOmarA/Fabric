@@ -46,7 +46,7 @@ struct ComposerLayoutTests {
         #expect(bar.cells == [5, 37, 69, 101, 142, 174, 206, 247, 279, 311, 343])
         #expect(bar.rules == [135, 240])
         #expect(ComposerFormattingRow.items == [.bold, .italic, .underline, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .divider])
-        #expect(ComposerLayout.sendLeading(glassWidth: 860) == 822)
+        #expect(ComposerLayout.sendLeading(glassWidth: 860) == 821)
     }
 
     /// Text pasted to 40 lines stops growing at 40 percent of the card and shows fewer lines than it holds; with the
@@ -131,7 +131,7 @@ struct ComposerLayoutTests {
         // Assert
         #expect(three == 2)
         #expect(ten == 5)
-        #expect(band == 62 + 8 + 62 as CGFloat)
+        #expect(band == 62 + 12 + 62 as CGFloat)
     }
 }
 
@@ -385,7 +385,7 @@ struct ComposerSurfaceTests {
             send.layer?.sublayers?.compactMap { $0 as? CAShapeLayer }.first { !$0.isHidden && $0.fillColor != nil && !($0 is ComponentInsideEdgeLayer) && !($0 is ComponentFocusHaloLayer) }?.fillColor
             ?? send.layer?.backgroundColor
         let appearance = DesignAppearance(send.effectiveAppearance)
-        return ContentButtonState.allCases.first { ContentButtonLook.fill(of: .green, in: $0, appearance: appearance)?.cgColor == drawn }
+        return ContentButtonState.allCases.first { ComposerSendButton.fill(in: $0, appearance: appearance).cgColor == drawn }
     }
 
     /// A surface resting for a thread reply, with no composer bound, draws the box as an empty, unfocused thread box

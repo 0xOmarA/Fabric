@@ -36,11 +36,14 @@ package final class ComposerAttachmentBand: NSScrollView {
     ) {
         isHidden = chipViews.isEmpty
         guard !isHidden else { return }
-        let width = editor.width
+        // The chips start a little before the text column, as Slack's gallery does, and wrap at the column's width.
+        let outdent = ComposerAttachmentMetrics.galleryOutdent
+        let width = editor.width + outdent
         // The band reaches up into the gap above it, so each chip's Remove can overhang its top corner.
         let overhang = ComposerAttachmentMetrics.removeOverhangTop
         let top = editor.maxY + ComposerAttachmentMetrics.textGap - overhang
-        frame = CGRect(x: editor.minX, y: top, width: width, height: height + overhang)
+        let left = direction == .rightToLeft ? editor.minX : editor.minX - outdent
+        frame = CGRect(x: left, y: top, width: width, height: height + overhang)
         let rows = Self.wrapping(widths: sizes.map(\.width), available: editor.width) { index, offset, row in
             let size = sizes[index]
             let x = direction == .rightToLeft ? width - offset - size.width : offset

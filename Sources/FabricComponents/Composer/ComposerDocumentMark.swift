@@ -85,6 +85,64 @@ nonisolated package enum ComposerMentionGlyph {
     }
 }
 
+/// A link whose text is its address, drawn as one glyph the way Slack's composer draws it: the link icon, then the address
+/// without its scheme, on a faint tile.
+nonisolated package enum ComposerLinkChipGlyph {
+    /// Space on either side of the content.
+    private static let horizontalInset: CGFloat = 2
+    /// Space above and below the font's ascent and descent.
+    private static let verticalInset: CGFloat = 1
+    /// The link icon's side.
+    private static let iconSide: CGFloat = 15
+    /// Space between the icon and the address.
+    private static let iconGap: CGFloat = 4
+    /// How far the icon's foot sits below the baseline.
+    private static let iconDrop: CGFloat = 1.875
+    /// The tile's corner radius.
+    private static let radius: CGFloat = 2
+    /// The widest the address is drawn before it is shortened in the middle.
+    private static let longestLabel: CGFloat = 420
+
+    /// `address` as the chip reads it: without its scheme.
+    package static func label(of address: String) -> String {
+        if let separator = address.range(of: "://") {
+            return String(address[separator.upperBound...])
+        }
+        if let colon = address.firstIndex(of: ":") {
+            return String(address[address.index(after: colon)...])
+        }
+        return address
+    }
+
+    /// The chip's image and its placement on the text baseline.
+    package static func render(_ label: String, font: NSFont, ink: NSColor, fill: NSColor) -> (image: NSImage, bounds: CGRect) {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingMiddle
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink, .paragraphStyle: style]
+        let textWidth = min(ceil((label as NSString).size(withAttributes: attributes).width), longestLabel)
+        let height = ceil(font.ascender - font.descender + 2 * verticalInset)
+        let size = NSSize(width: ceil(2 * horizontalInset + iconSide + iconGap + textWidth), height: height)
+        let descender = font.descender
+        let lineHeight = font.ascender - font.descender
+        let image = NSImage(size: size, flipped: false) { @Sendable rect in
+            fill.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            let baseline = verticalInset - descender
+            let tinted = NSImage(size: CGSize(width: iconSide, height: iconSide), flipped: false) { @Sendable inside in
+                SlackComposerGlyph.link.image(side: iconSide).draw(in: inside)
+                ink.set()
+                inside.fill(using: .sourceAtop)
+                return true
+            }
+            tinted.draw(in: CGRect(x: horizontalInset, y: baseline - iconDrop, width: iconSide, height: iconSide))
+            let textRect = CGRect(x: horizontalInset + iconSide + iconGap, y: verticalInset, width: textWidth, height: lineHeight)
+            (label as NSString).draw(with: textRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
+            return true
+        }
+        return (image, NSRect(x: 0, y: font.descender - verticalInset, width: size.width, height: size.height))
+    }
+}
+
 /// One mark as drawn: what it is and where, in the text view's coordinates.
 nonisolated package struct ComposerDrawnMark: Equatable {
     /// What is drawn.

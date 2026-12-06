@@ -102,6 +102,9 @@ struct ComposerDocumentWriter {
             var inner = format
             inner.styles.insert(style)
             children.forEach { flatten($0, format: inner, into: &pieces) }
+        case .link(let target, let children) where VisibleText.of(children) == target.url.rawValue:
+            // A link whose text is its address, as a rich paste brings one, is Slack's link chip.
+            pieces.append(.linkChip(target.url))
         case .link(let target, let children):
             var inner = format
             inner.link = target.url
@@ -131,6 +134,8 @@ struct ComposerDocumentWriter {
         case .emote(let emote):
             let attachment = EmoteAttachment(source: emote.source, alt: emote.alt, title: emote.title)
             return typography.attachmentText(attachment, in: block)
+        case .linkChip(let url):
+            return typography.attachmentText(LinkChipAttachment(url: url), in: block)
         case .lineBreak:
             return typography.text("\n", in: block)
         }
@@ -157,6 +162,8 @@ private enum WrittenPiece {
     case pill(MentionTarget, String)
     /// A custom emote.
     case emote(EmoteValue)
+    /// A link chip.
+    case linkChip(LinkURL)
     /// A line break (split off before writing).
     case lineBreak
 }

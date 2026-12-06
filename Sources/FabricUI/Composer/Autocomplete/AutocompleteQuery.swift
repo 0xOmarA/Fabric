@@ -163,6 +163,13 @@ nonisolated package enum AutocompleteInsertion: Sendable, Equatable {
 nonisolated package protocol AutocompleteSource: Sendable {
     /// The suggestions for `query`, computed on the concurrent executor.
     @concurrent func suggestions(for query: AutocompleteQuery, limit: Int) async -> [AutocompleteSuggestion]
+    /// The rooms that typed `#name`s name exactly, by name, linked as choosing each from the `#` list links it.
+    @concurrent func typedRooms(named names: Set<String>) async -> [String: MentionTarget]
+}
+
+extension AutocompleteSource {
+    /// A source without rooms links none.
+    @concurrent package func typedRooms(named names: Set<String>) async -> [String: MentionTarget] { [:] }
 }
 
 /// A room can offer its members immediately and then append additional people found through the account directory.

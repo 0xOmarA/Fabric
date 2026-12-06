@@ -141,6 +141,24 @@ struct MentionCandidatesTests {
         #expect(rooms.last?.via.isEmpty == true)
     }
 
+    /// A typed `#name` finds only the rooms named exactly that, each linked by its canonical alias when it has one.
+    @Test func roomsNamedExactlyAreFoundForTypedNames() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(try RoomId("!plaza:example.org"), name: "plaza", state: [
+            ##"{"event_id":"$plaza-alias","type":"m.room.canonical_alias","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"alias":"#plaza:example.org"}}"##,
+        ])
+        try await store.join(try RoomId("!plaza-two:example.org"), name: "plaza-two")
+
+        // Act
+        let rooms = await MentionCandidates(readers: store.readers, own: PresentationStore.me).rooms(named: ["plaza", "plaz", "Plaza"])
+        await store.release()
+
+        // Assert
+        #expect(rooms.map(\.name) == ["plaza"])
+        #expect(rooms.first?.alias == (try RoomAlias("#plaza:example.org")))
+    }
+
     /// The account's own member is found by its name for the list's first row, though `members` never offers it.
     @Test func theOwnMemberIsFoundByName() async throws {
         // Arrange

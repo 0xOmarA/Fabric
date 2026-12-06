@@ -36,10 +36,11 @@ package final class AttachmentRemoveControl {
     }
 
     /// The target overhangs the chip's top trailing corner, its disc centred just inside it, as Slack's.
-    package static func frame(in bounds: CGRect) -> CGRect {
+    package static func frame(in bounds: CGRect, visual: Bool) -> CGRect {
         let side = ComposerAttachmentMetrics.removeTarget
+        let overhang = visual ? ComposerAttachmentMetrics.removeOverhangTrailing : ComposerAttachmentMetrics.fileRemoveOverhangTrailing
         return CGRect(
-            x: bounds.maxX + ComposerAttachmentMetrics.removeOverhangTrailing - side, y: bounds.minY - ComposerAttachmentMetrics.removeOverhangTop,
+            x: bounds.maxX + overhang - side, y: bounds.minY - ComposerAttachmentMetrics.removeOverhangTop,
             width: side, height: side)
     }
 
@@ -88,6 +89,9 @@ package final class RemoveOverlay: NSView {
 
     /// The band's document is flipped, and so is the overlay.
     override package var isFlipped: Bool { true }
+
+    /// Its chip lists the action, so the band does not list it again.
+    override package func accessibilityChildren() -> [Any]? { [] }
 
     /// A hidden action takes no click.
     override package func hitTest(_ point: NSPoint) -> NSView? {

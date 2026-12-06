@@ -32,6 +32,14 @@ package enum SuiteTextInput {
             pasteboard.clearContents()
             pasteboard.setData(data, forType: .png)
             view.paste(nil)
+        case "paste-files":
+            let paths = Array(words.dropFirst())
+            guard !paths.isEmpty, let pasteboard, paths.allSatisfy({ FileManager.default.fileExists(atPath: $0) }) else {
+                return .failed(64, "paste-files requires an isolated pasteboard and existing files")
+            }
+            pasteboard.clearContents()
+            pasteboard.writeObjects(paths.map { URL(fileURLWithPath: $0) as NSURL })
+            view.paste(nil)
         case "select":
             guard words.count == 3, let start = Int(words[1]), let length = Int(words[2]),
                   start >= 0, length >= 0, start <= view.string.utf16.count, length <= view.string.utf16.count - start
@@ -42,7 +50,7 @@ package enum SuiteTextInput {
             view.setMarkedText(words[1], selectedRange: NSRange(location: words[1].utf16.count, length: 0),
                                replacementRange: NSRange(location: NSNotFound, length: 0))
         case "state": break
-        default: return .failed(64, "text-input takes state, select, mark, paste or paste-png")
+        default: return .failed(64, "text-input takes state, select, mark, paste, paste-png or paste-files")
         }
         let selection = view.selectedRange()
         let marked = view.markedRange()

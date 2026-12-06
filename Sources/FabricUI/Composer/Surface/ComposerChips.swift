@@ -121,9 +121,13 @@ nonisolated package enum ComposerFileKind: Sendable, Equatable {
         }
     }
 
-    /// The tile's colour role: Slack's red for a PDF, its blue for every other file.
+    /// The tile's colour role: Slack's red for a PDF, its brighter blue for plain text, its blue for every other file.
     package var tile: ColourRole {
-        self == .pdf ? .fileTilePDF : .fileTileGeneric
+        switch self {
+        case .pdf: .fileTilePDF
+        case .text: .fileTileText
+        case .archive, .generic: .fileTileGeneric
+        }
     }
 }
 
@@ -144,7 +148,7 @@ package final class ComposerChipView: ComposerAttachmentChip {
         remove.drawsPlate = false
         let style = ComposerAttachmentChipStyle(
             colours: (
-                FabricColor.color(.cardBackground), FabricColor.color(.hairline), FabricColor.color(content.isVisual ? .tileFill : content.kind.tile),
+                FabricColor.color(.cardBackground), FabricColor.color(.attachmentChipEdge), FabricColor.color(content.isVisual ? .tileFill : content.kind.tile),
                 FabricColor.color(.mediaDim)),
             ink: (FabricColor.color(.bodyText), FabricColor.color(.metaText), FabricColor.color(.onPrimary)),
             fonts: (
@@ -152,15 +156,26 @@ package final class ComposerChipView: ComposerAttachmentChip {
                 FabricFont.font(size: ComposerAttachmentMetrics.detailSize, weight: .regular, design: .standard),
                 FabricFont.font(size: ComposerAttachmentMetrics.durationSize, weight: .bold, design: .standard)),
             glyphs: (
-                content.kind == .pdf ? SlackFileGlyph.pdfMark.image(side: ComposerAttachmentMetrics.tileSide) : FabricSymbol.image(SymbolUse(.doc, ComposerAttachmentMetrics.fileIconSide)),
+                Self.tileMark(content.kind),
                 FabricSymbol.image(SymbolUse(content.isVideo ? .videoFill : .photoFill, ComposerAttachmentMetrics.visualGlyphSide)),
                 FabricSymbol.image(SymbolUse(.playFill, ComposerAttachmentMetrics.badgeGlyphSide))),
-            hover: (FabricColor.color(.attachmentRemoveFill), FabricColor.color(.attachmentHoverDim), FabricColor.color(.attachmentThumbnailRing)))
+            hover: (
+                FabricColor.color(.attachmentRemoveFill), FabricColor.color(.attachmentHoverDim), FabricColor.color(.attachmentThumbnailRing),
+                FabricColor.color(.attachmentChipEdgeHover)))
         super.init(
             name: content.name, detail: content.detail, spoken: content.spoken, visual: content.isVisual, video: content.isVideo,
             image: image, remove: remove, style: style)
         setFailureInk(FabricColor.color(.warningGlyph))
         receivesPointer = { [weak self] in self?.receivesClick(at: $0) ?? false }
+    }
+
+    /// The mark on a file's tile: Slack's PDF mark, its slab T for plain text, else a document.
+    private static func tileMark(_ kind: ComposerFileKind) -> NSImage? {
+        switch kind {
+        case .pdf: SlackFileGlyph.pdfMark.image(side: ComposerAttachmentMetrics.tileSide)
+        case .text: SlackTextFileMark.image(side: ComposerAttachmentMetrics.tileSide)
+        case .archive, .generic: FabricSymbol.image(SymbolUse(.doc, ComposerAttachmentMetrics.fileIconSide))
+        }
     }
 
     /// Slack's small × in Remove's disc, at the weight Slack draws it there.

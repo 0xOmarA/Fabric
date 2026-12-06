@@ -84,6 +84,8 @@ nonisolated enum RunAttachment: Sendable, Hashable {
     case pill(PillValue)
     /// A custom emote.
     case emote(EmoteValue)
+    /// A link chip: a link whose text is its address.
+    case linkChip(LinkURL)
     /// Some other attachment, which the composer never writes and drops when reading.
     case other
 }
@@ -244,6 +246,9 @@ nonisolated enum ComposerAttachmentAttribute: ObjectiveCConvertibleAttributedStr
     static func value(for object: NSTextAttachment) throws -> RunAttachment {
         if let emote = object as? EmoteAttachment {
             return .emote(emote.value)
+        }
+        if let chip = object as? LinkChipAttachment {
+            return .linkChip(chip.url)
         }
         guard let pill = object as? PillAttachment else {
             return .other

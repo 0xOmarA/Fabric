@@ -43,6 +43,17 @@ package final class ComposerSendButton: ComposerSendAction, PointerHoverable {
     /// (B-112).
     package let pointerHover = PointerHover()
 
+    /// Slack's composer green, which is not its dialogs' button green, a step darker under the pointer and two while pressed.
+    package static func fill(in state: ContentButtonState, appearance: DesignAppearance) -> NSColor {
+        let base = FabricColor.resolved(.primaryGreen, in: appearance).color
+        let steps: CGFloat = switch state {
+        case .rest: 0
+        case .hovered: 1
+        case .pressed: 2
+        }
+        return steps == 0 ? base : base.blended(withFraction: ContentButtonLook.filledStep * steps, of: .black) ?? base
+    }
+
     /// The glyph shared by conversation and thread Send actions.
     private static let plane = SlackComposerGlyph.send.image(side: ComposerToolbarMetrics.glyphSize)
 
@@ -51,7 +62,7 @@ package final class ComposerSendButton: ComposerSendAction, PointerHoverable {
         super.init(image: Self.plane, label: L10n.composerSend(), titleFont: labeled ? ContentButtonStyle.outlined.font : nil) { appearance, ready, state in
             let design = DesignAppearance(appearance)
             return ContentButtonColours(
-                fill: ready ? ContentButtonLook.fill(of: .green, in: ContentButtonState(state), appearance: design) : nil,
+                fill: ready ? Self.fill(in: ContentButtonState(state), appearance: design) : nil,
                 ink: FabricColor.resolved(ready ? .onPrimary : labeled ? .composerPlaceholder : .composerGlyphIdle, in: design).color)
         }
         keyboardNavigation = { [weak self] in

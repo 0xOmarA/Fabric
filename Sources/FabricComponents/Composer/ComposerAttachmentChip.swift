@@ -10,13 +10,14 @@ package struct ComposerAttachmentChipStyle {
     package let fonts: (title: NSFont, detail: NSFont, duration: NSFont)
     /// File, unloaded thumbnail, and play glyphs.
     package let glyphs: (document: NSImage?, fallback: NSImage?, play: NSImage?)
-    /// Remove's disc, the shade over a picture while Remove shows, and the ring inside a picture's edge.
-    package let hover: (removeDisc: NSColor, dim: NSColor, ring: NSColor)
+    /// Remove's disc, the shade over a picture while Remove shows, the ring inside a picture's edge, and a file chip's
+    /// outline while Remove shows.
+    package let hover: (removeDisc: NSColor, dim: NSColor, ring: NSColor, edge: NSColor)
 
     /// Resolves the chip's roles with the caller's current theme.
     package init(
         colours: (NSColor, NSColor, NSColor, NSColor), ink: (NSColor, NSColor, NSColor), fonts: (NSFont, NSFont, NSFont),
-        glyphs: (NSImage?, NSImage?, NSImage?), hover: (NSColor, NSColor, NSColor)
+        glyphs: (NSImage?, NSImage?, NSImage?), hover: (NSColor, NSColor, NSColor, NSColor)
     ) {
         self.colours = colours
         self.ink = ink
@@ -86,6 +87,8 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     private var failureInk: NSColor?
     /// The reason read by VoiceOver and on pointer dwell.
     private var failure: ComposerAttachmentSizeWarning?
+    /// Whether Remove shows, which darkens a file chip's outline.
+    private var revealed = false
 
     /// Builds either the file details or the thumbnail and its fallback.
     package init(
@@ -107,7 +110,8 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         super.init(radius: radius) { (style.colours.body, style.colours.edge) }
         colours = { [weak self] in
             // A shown picture carries its own ring instead.
-            let edge = self?.thumbnail == nil ? style.colours.edge : nil
+            let rest = self?.revealed == true ? style.hover.edge : style.colours.edge
+            let edge = self?.thumbnail == nil ? rest : nil
             return (style.colours.body, self?.failure == nil ? edge : self?.failureInk ?? style.colours.edge)
         }
         addSubview(tile)
@@ -161,12 +165,23 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
             addSubview(ring)
             dim.isHidden = true
             addSubview(dim)
-            removeControl.revealed = { [weak self] shown in self?.dim.isHidden = !shown }
+        }
+        removeControl.revealed = { [weak self] shown in
+            guard let self else { return }
+            revealed = shown
+            dim.isHidden = !shown || !visual
+            needsDisplay = true
         }
 
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(spoken)
+        remove.setAccessibilityParent(self)
+    }
+
+    /// Remove is read as part of the chip, though its view overhangs the chip from the band.
+    override public func accessibilityChildren() -> [Any]? {
+        (super.accessibilityChildren() ?? []) + [remove]
     }
 
     /// Chips are created with draft attachment facts.
@@ -242,7 +257,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     package var removeOverlay: NSView { removeControl.overlay }
 
     /// Where `removeOverlay` goes, in the chip's coordinates.
-    package var removeFrame: CGRect { AttachmentRemoveControl.frame(in: bounds) }
+    package var removeFrame: CGRect { AttachmentRemoveControl.frame(in: bounds, visual: visual) }
 
     /// Takes Remove away with the chip.
     override public func viewWillMove(toSuperview newSuperview: NSView?) {

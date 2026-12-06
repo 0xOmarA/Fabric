@@ -88,8 +88,9 @@ extension ComposerController {
         } else {
             hold = holdForSend()
         }
+        let source = suggestionSource
         submit(submission, holding: hold) { model, shown in
-            await model.send(submission, in: mode, activityOccurrences: occurrences, shown: shown)
+            await model.send(await Self.linkingTypedRooms(submission, from: source), in: mode, activityOccurrences: occurrences, shown: shown)
         }
     }
 
@@ -125,9 +126,18 @@ extension ComposerController {
             sendNextQueued()
             return
         }
+        let source = suggestionSource
         submit(next.document, holding: next.hold) { model, shown in
-            await model.send(next.document, in: next.mode, activityOccurrences: next.activityOccurrences, shown: shown)
+            await model.send(await Self.linkingTypedRooms(next.document, from: source), in: next.mode, activityOccurrences: next.activityOccurrences, shown: shown)
         }
+    }
+
+    /// `document` with each typed `#name` of a joined room linked to it, as Slack links a typed channel name.
+    nonisolated static func linkingTypedRooms(_ document: RichDocument, from source: any AutocompleteSource) async -> RichDocument {
+        let names = TypedRoomLinks.names(in: document)
+        guard !names.isEmpty else { return document }
+        let rooms = await source.typedRooms(named: names)
+        return rooms.isEmpty ? document : TypedRoomLinks.linked(document) { rooms[$0] }
     }
 
     /// Hands the attachment chips to the host with the composer's placement and removes them from the composer; whether

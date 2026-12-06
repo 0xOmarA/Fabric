@@ -54,6 +54,10 @@ enum ComposerLineReader {
                 for _ in 0..<run.range.length {
                     builder.append(emote: emote)
                 }
+            case .linkChip(let url):
+                for _ in 0..<run.range.length {
+                    builder.append(linkChip: url)
+                }
             case .none: builder.append(run.text, format: run.format)
             case .other: break
             }
@@ -97,6 +101,13 @@ private struct InlineRunBuilder {
         flush()
         finished.append(pill.inline)
         plainText += pill.displayText
+    }
+
+    /// Adds a link chip: the link, its address as its text.
+    mutating func append(linkChip url: LinkURL) {
+        flush()
+        finished.append(.link(url, [.text(url.rawValue)]))
+        plainText += url.rawValue
     }
 
     /// Adds a custom emote; the line's visible text holds its alt text, as a received emote's does.

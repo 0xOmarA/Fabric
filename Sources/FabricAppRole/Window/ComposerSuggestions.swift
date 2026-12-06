@@ -3,7 +3,7 @@ package import FabricPresentation
 package import FabricUI
 package import Foundation
 internal import FabricProtocol
-internal import FabricRichText
+package import FabricRichText
 internal import FabricRuntime
 internal import FabricSearch
 internal import FabricStore
@@ -72,6 +72,17 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
     }
 
     /// The commands for `/`, the members and `@room` for `@`, the rooms for `#`, the emoji for `:`; at most `limit`.
+    /// The joined rooms typed `#name`s name, by name; a name two rooms share links neither.
+    @concurrent package func typedRooms(named names: Set<String>) async -> [String: MentionTarget] {
+        let rooms = await candidates.rooms(named: names)
+        let shared = Dictionary(grouping: rooms, by: \.name).filter { $0.value.count > 1 }.keys
+        var found: [String: MentionTarget] = [:]
+        for room in rooms where !shared.contains(room.name) {
+            found[room.name] = .room(room.alias.map(RoomOrAlias.alias) ?? .id(room.room), via: room.via)
+        }
+        return found
+    }
+
     @concurrent package func suggestions(for query: AutocompleteQuery, limit: Int) async -> [AutocompleteSuggestion] {
         switch query.kind {
         case .command:
