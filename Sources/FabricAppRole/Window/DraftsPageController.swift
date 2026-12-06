@@ -336,7 +336,7 @@ package final class DraftsPageController: NSViewController {
                 let styled = styledText(of: message)
                 var card = DraftsPageCard(
                     id: message.id.rawValue, destination: message.destination, name: name(of: message.destination), inThread: message.root != nil,
-                    text: styled?.string ?? text(of: message),
+                    text: styled.map(SentPreviewLine.plain) ?? text(of: message),
                     time: message.timeText, place: .of(index, in: day.messages.count), target: .sent(message))
                 card.styled = styled
                 rows.append(.card(card))

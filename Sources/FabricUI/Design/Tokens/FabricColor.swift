@@ -76,6 +76,8 @@ nonisolated package enum SystemColour: String, CaseIterable, Sendable {
     case selectedContentBackground
     /// `unemphasizedSelectedContentBackgroundColor`.
     case unemphasizedSelectedContentBackground
+    /// `selectedTextBackgroundColor`.
+    case selectedTextBackground
     /// `alternateSelectedControlTextColor`.
     case alternateSelectedControlText
     /// `tertiarySystemFill`.
@@ -108,6 +110,7 @@ nonisolated package enum SystemColour: String, CaseIterable, Sendable {
         case .controlAccent: .controlAccentColor
         case .selectedContentBackground: .selectedContentBackgroundColor
         case .unemphasizedSelectedContentBackground: .unemphasizedSelectedContentBackgroundColor
+        case .selectedTextBackground: .selectedTextBackgroundColor
         case .alternateSelectedControlText: .alternateSelectedControlTextColor
         case .tertiarySystemFill: .tertiarySystemFill
         case .quaternarySystemFill: .quaternarySystemFill

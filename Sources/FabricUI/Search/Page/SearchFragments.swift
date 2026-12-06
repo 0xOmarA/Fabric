@@ -1,9 +1,11 @@
 internal import FabricCore
 internal import FabricRichText
+internal import Foundation
 
 /// A folded search result's message as Slack's result card writes it (`surfaces/search-code-0.png`): each line of its
-/// paragraphs, quotes and code blocks one fragment, joined by " … " in one paragraph, code lines as inline code, quote
-/// bars dropped; a list stands as its first item with " …" after it when more follows, and tables and rules drop out.
+/// paragraphs, quotes and code blocks one fragment, joined by " … " in one paragraph, code lines as inline code with each
+/// run of spaces as one, quote bars dropped; the first list stands as its first item with " …" after it when more follows,
+/// later lists drop out, and so do tables and rules.
 ///
 /// ```swift
 /// SearchFragments.joined(document)
@@ -27,6 +29,8 @@ nonisolated enum SearchFragments {
         var output: [RichBlock] = []
         /// The fragments of the paragraph being made.
         var fragments: [[RichInline]] = []
+        /// Where the first list stands in `output`, once it does.
+        var listAt: Int?
 
         /// The joined document.
         var blocks: RichDocument {
@@ -45,11 +49,23 @@ nonisolated enum SearchFragments {
                 case .quote(let inner):
                     add(inner)
                 case .codeBlock(_, let code):
-                    let lines = code.revealForDisplay().split(separator: "\n").filter { !$0.allSatisfy(\.isWhitespace) }
-                    fragments += lines.map { [.styled(.code, [.text(UserText(String($0)))])] }
+                    // A run of spaces reads as one, as the web's whitespace does, so indentation shows as a single space.
+                    let lines = code.revealForDisplay().split(separator: "\n").map { $0.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression) }
+                        .filter { !$0.allSatisfy(\.isWhitespace) }
+                    fragments += lines.map { [.styled(.code, [.text(UserText($0))])] }
                 case .maths(let source, _):
                     fragments.append([.text(source)])
                 case .list(let style, let items):
+                    if let shown = listAt {
+                        // Only the first list shows; its line says more follows.
+                        if case .list(let firstStyle, let lines) = output[shown], case .paragraph(var line)? = lines.first?.first,
+                            line.last != .text(UserText(" …"))
+                        {
+                            line.append(.text(UserText(" …")))
+                            output[shown] = .list(firstStyle, items: [[.paragraph(line)]])
+                        }
+                        continue
+                    }
                     guard let first = items.first else { continue }
                     var item = Joining()
                     item.add(first)
@@ -58,6 +74,7 @@ nonisolated enum SearchFragments {
                         line.append(.text(UserText(" …")))
                     }
                     flush()
+                    listAt = output.count
                     output.append(.list(style, items: [[.paragraph(line)]]))
                 case .table, .rule:
                     continue

@@ -298,6 +298,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case pinnedLabel
     /// 2.6.9; used by C41; 2.2 `mentionSelf`
     case mentionSelfFill
+    /// Selected message text: Slack's selection in dark, the system's in light.
+    case textSelection
     /// 2.6.9; used by C41; 2.2 `mentionSelf`
     case mentionSelfText
     /// 2.6.9; used by C41; 2.2 `mentionOther`
@@ -907,6 +909,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         // A mention of you is Slack's yellow highlight with dark ink, the same in the transcript and in Mentions (A149: in
         // light it was blue on a fill so pale it read as a mention of anyone else).
         case .mentionSelfFill: ColourDefinition(.hex(0xFBE7A6), .hex(0xA07300, alpha: 0.18), .hex(0xF5D46B), .hex(0xF2B634, alpha: 0.28))
+        case .textSelection: ColourDefinition(.system(.selectedTextBackground), .hex(0x3E5473), .system(.selectedTextBackground), .hex(0x3E5473))
         case .mentionSelfText: ColourDefinition(.hex(0x5A4300), .hex(0xDEA700), .hex(0x3D2D00), .hex(0xFFE6A6))
         case .mentionOtherFill: ColourDefinition(.hex(0xE8F5FA), .hex(0x14303E), .hex(0xD2E5F6), .hex(0x1D9BD1, alpha: 0.2))
         case .mentionOtherText: ColourDefinition(.hex(0x0F5C99), .hex(0x39AACA), .hex(0x0A4778), .hex(0x9AD6F2))
@@ -929,7 +932,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .messageRowHover: ColourDefinition(.role(.rowHover), .hex(0xF8F8F8, alpha: 0.03), .role(.rowHover), .role(.rowHover))
         case .codeBlockFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.04), .hex(0xE8E8E8, alpha: 0.04), .hex(0x1D1C1D, alpha: 0.04), .white(0.04))
         case .codeBlockEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .hex(0xE8E8E8, alpha: 0.13), .hex(0x8E8794), .white(0.42))
-        case .codeText: ColourDefinition(.hex(0x2A2330), .hex(0xE2E3E4), .hex(0x1D1A20), .hex(0xF0F1F2))
+        case .codeText: ColourDefinition(.hex(0x2A2330), .hex(0xD1D2D3), .hex(0x1D1A20), .hex(0xF0F1F2))
         case .syntaxKeyword: ColourDefinition(.hex(0x9B2393), .hex(0xFD8F3F), .hex(0x7A1C74), .hex(0xFFAE70))
         case .syntaxType: ColourDefinition(.hex(0x3900A0), .hex(0xDABAFF), .hex(0x3900A0), .hex(0xE5CCFF))
         case .syntaxNumber: ColourDefinition(.hex(0x1C00CF), .hex(0xD9C97C), .hex(0x1C00CF), .hex(0xE6D894))

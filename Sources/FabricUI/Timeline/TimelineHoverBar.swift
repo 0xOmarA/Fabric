@@ -31,11 +31,11 @@ extension TimelineHoverBar {
     }
 
     /// Slack's message action: #ABABAD in dark, its primary content #D1D2D3 on #E8E8E8 at 4% while hovered (the reference
-    /// Slack, 2026-12-05); pressed and on in `hairline`.
+    /// Slack, 2026-12-05), held at that same fill as Slack's is; on in `hairline`.
     private static var cellColours: IconButtonColours {
         IconButtonColours(
             ink: FabricColor.color(.messageActionGlyph), hoverInk: FabricColor.color(.messageActionGlyphHover), hover: FabricColor.color(.messageActionHover),
-            pressed: FabricColor.color(.hairline))
+            pressed: FabricColor.color(.messageActionHover), selected: FabricColor.color(.hairline))
     }
 
     /// Prepares each message action's text and symbol.

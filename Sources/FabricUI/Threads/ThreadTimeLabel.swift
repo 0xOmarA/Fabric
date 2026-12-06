@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricSync
 internal import FabricStrings
 package import Foundation
@@ -6,17 +7,24 @@ package import Foundation
 /// format, run on the reference Slack 2026-12-05): "Today at 3:28 PM", "Yesterday at 3:28 PM", the weekday within the
 /// past week ("Wednesday at 3:28 PM"), then the short month and day ("Nov 27th at 3:28 PM") and the year before this one
 /// ("Oct 31st, 2025 at 3:28 PM"). The day an ordinal in English with the Gregorian calendar as Slack writes it; another
-/// language or calendar its own abbreviated month and day. Slack's "Just now" and "5 minutes ago" for the past hour are
-/// left out, since a server's timestamp is never compared with the clock: a message of the past hour is "Today at".
-/// Without a known day, or for a day after today, it is the time alone, as the main timeline shows it.
+/// language or calendar its own abbreviated month and day. Within the past hour it is Slack's "Just now" for the first
+/// minute and "22 minutes ago" after it, when the clock's minute is known; a message stamped ahead of the clock by
+/// less than a minute is "Just now". Without a known day, or for a day after today, it is the time alone, as the main
+/// timeline shows it.
 ///
 /// ```swift
 /// ThreadTimeLabel.text(time: header.time, day: header.day, today: context.today, locale: context.locale)
 /// // "Yesterday at 3:28 PM"
 /// ```
 nonisolated package enum ThreadTimeLabel {
-    /// The label of a message sent at `time` on `day` when the current day is `today`, in `locale`.
-    package static func text(time: String, day: DayStamp?, today: TranscriptToday, locale: Locale) -> String {
+    /// The label of a message sent at `time` on `day`, at `instant`, when the current day is `today` and the clock's
+    /// minute `now`, in `locale`.
+    package static func text(
+        time: String, day: DayStamp?, today: TranscriptToday, locale: Locale, instant: ServerInstant? = nil, now: ServerInstant? = nil
+    ) -> String {
+        if let recent = minutesAgo(of: instant, now: now) {
+            return recent == 0 ? L10n.threadCardTimeJustNow() : L10n.threadCardTimeMinutesAgo(count: recent)
+        }
         guard case .known(let current) = today, let day, let days = DayDividerLabel.days(from: day, to: current), days >= 0,
             let date = DayDividerLabel.date(of: day), let now = DayDividerLabel.date(of: current)
         else {
@@ -32,6 +40,19 @@ nonisolated package enum ThreadTimeLabel {
         default:
             return L10n.threadCardTimeOnDay(day: words(of: date, now: now, locale: locale), time: time)
         }
+    }
+
+    /// The clock minutes from `instant`'s minute to `now`'s when under an hour, so the label turns with the clock, a
+    /// slightly early stamp counting as none; nil otherwise or when either is unknown.
+    package static func minutesAgo(of instant: ServerInstant?, now: ServerInstant?) -> Int? {
+        guard let instant, let now else {
+            return nil
+        }
+        let minutes = Int(now.milliseconds / 60_000 - instant.milliseconds / 60_000)
+        guard minutes >= -1, minutes < 60 else {
+            return nil
+        }
+        return max(minutes, 0)
     }
 
     /// The short month and day of `date`, with its year when `now` is in a later one.

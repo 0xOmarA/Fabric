@@ -5079,6 +5079,13 @@
 /* @args day:text, time:text */
 "threadCardTimeOnDay" = "%1$@ at %2$@";
 
+/* The time beside the sender of a message in the thread card sent less than a minute ago, as Slack's thread pane writes it (DESIGN.md C54). */
+"threadCardTimeJustNow" = "Just now";
+
+/* The time beside the sender of a message in the thread card sent within the past hour, as Slack's thread pane writes it (DESIGN.md C54): "22 minutes ago". */
+/* @args count:int */
+"threadCardTimeMinutesAgo" = "%1$d minutes ago";
+
 /* The message menu's item that opens the reaction picker (DESIGN.md C65). */
 "actionsMenuAddReaction" = "Add reaction…";
 

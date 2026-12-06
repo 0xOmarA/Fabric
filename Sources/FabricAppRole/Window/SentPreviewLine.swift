@@ -4,8 +4,8 @@ internal import FabricRichText
 internal import FabricUI
 
 /// A sent message's row text as Slack's Sent tab writes it (`surfaces/sent-1.png`): its first line only, "…" after it
-/// when the message goes on, bold, italic, struck and underlined words and emoji kept, inline code in its chip's
-/// colours, and the structure of lists, quotes and code blocks dropped (a list's first item, a quote's first line and
+/// when the message goes on, bold, italic, struck and underlined words and emoji kept, inline code as Slack's chip
+/// (its edge, corners and side padding; `chip`), and the structure of lists, quotes and code blocks dropped (a list's first item, a quote's first line and
 /// a code block's first line stand as the line). Mentions read as the transcript's pills, "@name" and "#room", and
 /// links as their words, in the row's own colour.
 ///
@@ -23,6 +23,45 @@ enum SentPreviewLine {
             writer.append("…", style: Style())
         }
         return writer.output
+    }
+
+    /// The attribute naming the code a chip shows, on the chip's attachment character.
+    static let codeKey = NSAttributedString.Key("fabric.sent-code")
+
+    /// The plain words of `line`, each code chip by its code.
+    static func plain(_ line: NSAttributedString) -> String {
+        var words = ""
+        unsafe line.enumerateAttribute(codeKey, in: NSRange(location: 0, length: line.length)) { value, range, _ in
+            words += (value as? String) ?? (line.string as NSString).substring(with: range)
+        }
+        return words
+    }
+
+    /// Slack's inline code chip as one attachment (`c-mrkdwn__code`): the code in its mono font and colour on its fill,
+    /// a 1 pt edge with 3 pt corners, 3 pt of padding inside the edge at each side, centred on the row's line, the code
+    /// kept under `codeKey`.
+    static func chip(_ code: String, rowFont font: NSFont, attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        let mono = FabricFont.font(.inlineCode)
+        let words = NSAttributedString(string: code, attributes: [.font: mono, .foregroundColor: FabricColor.color(.inlineCodeText)])
+        let height: CGFloat = 21
+        let size = CGSize(width: ceil(words.size().width) + 8, height: height)
+        let attachment = NSTextAttachment()
+        attachment.image = NSImage(size: size, flipped: true) { rect in
+            let box = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
+            FabricColor.color(.inlineCodeFill).setFill()
+            box.fill()
+            FabricColor.color(.inlineCodeEdge).setStroke()
+            box.lineWidth = 1
+            box.stroke()
+            words.draw(at: CGPoint(x: 4, y: (height - (mono.ascender - mono.descender)) / 2 + 0.5))
+            return true
+        }
+        attachment.bounds = CGRect(x: 0, y: font.descender - (height - (font.ascender - font.descender)) / 2, width: size.width, height: height)
+        let chip = NSMutableAttributedString(attachment: attachment)
+        let whole = NSRange(location: 0, length: chip.length)
+        chip.addAttributes(attributes, range: whole)
+        chip.addAttribute(codeKey, value: code, range: whole)
+        return chip
     }
 
     /// The looks an inline carries from the styles around it.
@@ -141,9 +180,14 @@ enum SentPreviewLine {
             guard !text.isEmpty else { return }
             var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: colour, .font: font]
             if style.code {
-                attributes[.font] = FabricFont.font(.inlineCode)
-                attributes[.foregroundColor] = FabricColor.color(.inlineCodeText)
-                attributes[.backgroundColor] = FabricColor.color(.inlineCodeFill)
+                // A chip sits a little apart from the words beside it, as Slack's margin keeps it.
+                let chip = NSMutableAttributedString(attributedString: SentPreviewLine.chip(text, rowFont: font, attributes: attributes))
+                if output.length > 0 {
+                    output.addAttribute(.kern, value: 2, range: NSRange(location: output.length - 1, length: 1))
+                }
+                chip.addAttribute(.kern, value: 2, range: NSRange(location: 0, length: chip.length))
+                output.append(chip)
+                return
             } else {
                 var traits: NSFontDescriptor.SymbolicTraits = []
                 if style.bold { traits.insert(.bold) }

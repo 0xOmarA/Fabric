@@ -4731,6 +4731,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The time beside the sender of an older message in the thread card, as Slack's thread pane writes it (DESIGN.md C54): its weekday within the past week ("Wednesday at 3:28 PM"), else its date ("Nov 27th at 3:28 PM", "Oct 31st, 2025 at 3:28 PM").
     case threadCardTimeOnDay
 
+    /// The time beside the sender of a message in the thread card sent less than a minute ago, as Slack's thread pane writes it (DESIGN.md C54).
+    case threadCardTimeJustNow
+
+    /// The time beside the sender of a message in the thread card sent within the past hour, as Slack's thread pane writes it (DESIGN.md C54): "22 minutes ago".
+    case threadCardTimeMinutesAgo
+
     /// The message menu's item that opens the reaction picker (DESIGN.md C65).
     case actionsMenuAddReaction
 
@@ -16129,6 +16135,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" at "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
+        case .threadCardTimeJustNow:
+            return L10nTemplate(segments: [
+                .literal("Just now"),
+            ])
+        case .threadCardTimeMinutesAgo:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" minutes ago"),
+            ])
         case .actionsMenuAddReaction:
             return L10nTemplate(segments: [
                 .literal("Add reaction…"),
@@ -22857,6 +22872,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" person reacted with "),
                         .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                    ]))
+        case .threadCardTimeMinutesAgo:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" minute ago"),
                     ]))
         case .a11yListSectionExpanded:
             L10nPluralForms(
@@ -36154,6 +36178,23 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func threadCardTimeOnDay(day: String, time: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.threadCardTimeOnDay, arguments: [.plain(day), .plain(time)])
+    }
+
+    /// The time beside the sender of a message in the thread card sent less than a minute ago, as Slack's thread pane writes it (DESIGN.md C54).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardTimeJustNow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardTimeJustNow, arguments: [])
+    }
+
+    /// The time beside the sender of a message in the thread card sent within the past hour, as Slack's thread pane writes it (DESIGN.md C54): "22 minutes ago".
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadCardTimeMinutesAgo(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadCardTimeMinutesAgo, arguments: [.integer(count)])
     }
 
     /// The message menu's item that opens the reaction picker (DESIGN.md C65).

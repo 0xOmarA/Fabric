@@ -43,6 +43,32 @@ struct ThreadTimeLabelTests {
         #expect(TranscriptRowTests.withoutIsolates(german).hasSuffix(" at 15:28") && !german.contains("th") && german.contains("27"))
     }
 
+    /// Within the past hour the time counts back from the clock's minute as Slack's thread pane does: "Just now" for the
+    /// clock minute (and a stamp a little ahead of the clock), then "1 minute ago" and "23 minutes ago"; an hour on, or
+    /// without the clock's minute, it names its day again.
+    @Test func thePastHourCountsBackInMinutes() {
+        // Arrange
+        let english = Locale(identifier: "en_US")
+        let now = ServerInstant(milliseconds: 1_800_000_000_000)
+        let ages: [Int64] = [0, 59_000, 60_000, 22 * 60_000 + 30_000, 59 * 60_000, 60 * 60_000, -30_000]
+
+        // Act
+        let labels = ages.map { age in
+            ThreadTimeLabel.text(
+                time: "3:28 PM", day: try? DayStamp(year: 2026, month: 12, day: 5), today: Self.today, locale: english,
+                instant: ServerInstant(milliseconds: now.milliseconds - age), now: now)
+        }
+        let unknown = ThreadTimeLabel.text(
+            time: "3:28 PM", day: try? DayStamp(year: 2026, month: 12, day: 5), today: Self.today, locale: english, instant: now, now: nil)
+
+        // Assert
+        #expect(
+            labels.map(TranscriptRowTests.withoutIsolates) == [
+                "Just now", "1 minute ago", "1 minute ago", "23 minutes ago", "59 minutes ago", "Today at 3:28 PM", "Just now",
+            ])
+        #expect(TranscriptRowTests.withoutIsolates(unknown) == "Today at 3:28 PM")
+    }
+
     /// A message in the thread card names its day beside its sender, on screen and to VoiceOver, as does the account's own
     /// message while it sends; the same message in the conversation shows the time alone, under its day divider.
     @Test func theThreadCardsRowsNameTheirDay() throws {

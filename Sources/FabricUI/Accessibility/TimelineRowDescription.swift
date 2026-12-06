@@ -110,7 +110,7 @@ package struct TimelineRowDescription {
         guard let header = TimelineRowHeader.header(of: item.content) else {
             return TimelineText.summary(of: item.content, context: context)
         }
-        let heading = [SenderText.text(of: header.senderLabel).revealForDisplay(), TimelineRowLines.shownTime(header.time, day: header.day, context: context)]
+        let heading = [SenderText.text(of: header.senderLabel).revealForDisplay(), TimelineRowLines.shownTime(header.time, day: header.day, instant: header.timestamp, context: context)]
         return (heading + eventDetails(of: item, header: header, context: context, spoilers: spoilers))
             .filter { !$0.isEmpty }.joined(separator: ", ")
     }
@@ -166,7 +166,7 @@ package struct TimelineRowDescription {
     private static func echoLabel(of item: TimelineItem, echo: OutgoingEchoItem, context: TimelineRowContext) -> String {
         let sender = item.placement.ownSender.map { SenderText.text(of: $0.label).revealForDisplay() } ?? L10n.timelineYou()
         var parts = [
-            sender, echo.stamp.map { TimelineRowLines.shownTime($0.time, day: $0.day, context: context) } ?? "", TimelineText.summary(of: item.content, context: context),
+            sender, echo.stamp.map { TimelineRowLines.shownTime($0.time, day: $0.day, instant: $0.instant, context: context) } ?? "", TimelineText.summary(of: item.content, context: context),
         ]
         if let state = echoState(of: item, echo: echo) {
             parts.append(state)
@@ -320,6 +320,8 @@ nonisolated package struct TimelineRowContext: Equatable {
     package let serverSupportAvailable: Bool
     /// Whether the time beside a sender carries its day, as on a pinned message's card (`CardTimeLabel`).
     package let datesTimes: Bool
+    /// The clock's current minute, which a thread's times count back from ("22 minutes ago"); nil where they don't.
+    package let minute: ServerInstant?
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, with the room's power rules
     /// not read unless `room` gives them, Forward…'s destinations not read unless `forwarding` gives them, in the main timeline unless `thread` says otherwise, with the day not known
@@ -330,8 +332,9 @@ nonisolated package struct TimelineRowContext: Equatable {
         thread: ThreadSelection = .main,
         today: TranscriptToday = .unknown, intro: TranscriptIntroState = .unknown, liveCall: TimelineRowID? = nil,
         introPresence: PresenceMark? = nil, remedies: UndecryptableRemedies = .unknown, historyKeys: HistoryKeysLine? = nil,
-        linkedRoom: RoomId? = nil, serverSupportAvailable: Bool = false, datesTimes: Bool = false
+        linkedRoom: RoomId? = nil, serverSupportAvailable: Bool = false, datesTimes: Bool = false, minute: ServerInstant? = nil
     ) {
+        self.minute = minute
         self.serverSupportAvailable = serverSupportAvailable
         self.datesTimes = datesTimes
         self.historyKeys = historyKeys
@@ -374,6 +377,7 @@ nonisolated package struct TimelineRowContext: Equatable {
             lhs.remedies == rhs.remedies,
             lhs.historyKeys == rhs.historyKeys,
             lhs.linkedRoom == rhs.linkedRoom, lhs.serverSupportAvailable == rhs.serverSupportAvailable, lhs.datesTimes == rhs.datesTimes,
+            lhs.minute == rhs.minute,
             same(lhs.backward, rhs.backward),
             lhs.gaps.count == rhs.gaps.count
         else {

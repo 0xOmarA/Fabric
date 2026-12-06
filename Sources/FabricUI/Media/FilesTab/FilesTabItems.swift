@@ -286,7 +286,8 @@ final class FilesDocumentItem: FilesThumbnailItem {
                     fill: FabricColor.resolved(.resultCard, in: appearance).color, edge: FabricColor.resolved(.resultCardEdge, in: appearance).color,
                     focus: FabricColor.resolved(.accent, in: appearance).color, selected: FabricColor.resolved(.selectedCardTint, in: appearance).color,
                     hover: FabricColor.resolved(.rowHover, in: appearance).color, thumbnail: FabricColor.resolved(.tileFill, in: appearance).color,
-                    name: FabricColor.resolved(.nameText, in: appearance).color, metadata: FabricColor.resolved(.metaText, in: appearance).color)
+                    name: FabricColor.resolved(.nameText, in: appearance).color, metadata: FabricColor.resolved(.metaText, in: appearance).color,
+                    pdfTile: FabricColor.resolved(.fileTilePDF, in: appearance).color, pdfMark: FabricColor.resolved(.onPrimary, in: appearance).color)
             }
     }()
 
@@ -315,7 +316,8 @@ final class FilesDocumentItem: FilesThumbnailItem {
         case .named(let name): name.revealForDisplay()
         case .userId(let user): user.rawValue
         }
-        row.show(name: entry.shownName, metadata: MediaStrings.documentLine(sender: sender, day: day))
+        let pdf = TimelineRowLines.fileTile(named: entry.shownName, audio: false) == .fileTilePDF
+        row.show(name: entry.shownName, metadata: MediaStrings.documentLine(sender: sender, day: day), pdf: pdf)
         show(entry, pixels: Self.thumbnailPixels, files: files, limit: limit, onOpen: onOpen)
     }
 

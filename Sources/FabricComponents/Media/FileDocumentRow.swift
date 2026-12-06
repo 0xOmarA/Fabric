@@ -6,6 +6,10 @@ package final class FileDocumentRow: FileEntryCard {
     private let thumbnail = NSView()
     /// The native document symbol when the entry has no preview.
     private let glyph = NSImageView()
+    /// The symbol a document without its own tile shows.
+    private let symbol: NSImage?
+    /// The entry is a PDF, shown as Slack's red tile under its Acrobat mark.
+    private var pdf = false
     /// The filename can use a second line at compact widths.
     package let nameLabel = NSTextField(wrappingLabelWithString: "")
     /// The sender and date line.
@@ -33,6 +37,7 @@ package final class FileDocumentRow: FileEntryCard {
     ) {
         self.colours = colours
         self.reservedActionWidth = reservedActionWidth
+        self.symbol = symbol
         super.init(actions: actions, actionHeight: actionHeight, actionWidth: actionWidth)
         thumbnail.wantsLayer = true
         thumbnail.layer?.cornerRadius = FileEntryMetrics.documentThumbnailRadius
@@ -60,8 +65,8 @@ package final class FileDocumentRow: FileEntryCard {
     /// Requires the entry's type and commands.
     package required init?(coder: NSCoder) { nil }
 
-    /// Shows the new name and metadata while clearing a recycled thumbnail.
-    package func show(name: String, metadata: String) {
+    /// Shows the new name and metadata while clearing a recycled thumbnail; a PDF shows Slack's red tile and mark.
+    package func show(name: String, metadata: String, pdf: Bool = false) {
         nameLabel.stringValue = name
         nameLabel.toolTip = name
         nameLabel.maximumNumberOfLines = 1
@@ -70,11 +75,16 @@ package final class FileDocumentRow: FileEntryCard {
         lineLabel.stringValue = metadata
         thumbnail.layer?.contents = nil
         glyph.isHidden = false
+        self.pdf = pdf
+        glyph.image = pdf ? SlackFileGlyph.pdfMark.image(side: FileEntryMetrics.documentThumbnail) : symbol
+        thumbnail.layer?.cornerRadius = pdf ? FileEntryMetrics.radius : FileEntryMetrics.documentThumbnailRadius
+        paint()
         needsLayout = true
     }
 
-    /// Replaces the fallback symbol only when the actual thumbnail arrives.
+    /// Replaces the fallback symbol only when the actual thumbnail arrives; a PDF keeps its mark, as Slack's list does.
     package func showThumbnail(_ image: CGImage) {
+        guard !pdf else { return }
         thumbnail.layer?.contents = image
         glyph.isHidden = true
     }
@@ -99,8 +109,8 @@ package final class FileDocumentRow: FileEntryCard {
         let height = bounds.height
         let side = metrics.documentThumbnail
         thumbnail.frame = CGRect(x: metrics.gap, y: (height - side) / 2, width: side, height: side)
-        let glyphWidth = metrics.fileGlyphWidth
-        let glyphHeight = metrics.fileGlyphHeight
+        let glyphWidth = pdf ? side : metrics.fileGlyphWidth
+        let glyphHeight = pdf ? side : metrics.fileGlyphHeight
         glyph.frame = CGRect(x: (side - glyphWidth) / 2, y: (side - glyphHeight) / 2, width: glyphWidth, height: glyphHeight)
         let x = thumbnail.frame.maxX + metrics.documentGap
         let overlayWidth = actionWidth()
@@ -122,8 +132,8 @@ package final class FileDocumentRow: FileEntryCard {
     /// Resolves the shared card and state colours once for each refresh.
     private func paint() {
         let roles = colours(effectiveAppearance)
-        thumbnail.layer?.backgroundColor = roles.thumbnail.cgColor
-        glyph.contentTintColor = roles.metadata
+        thumbnail.layer?.backgroundColor = (pdf ? roles.pdfTile : roles.thumbnail).cgColor
+        glyph.contentTintColor = pdf ? roles.pdfMark : roles.metadata
         nameLabel.textColor = roles.name
         lineLabel.textColor = roles.metadata
         layer?.backgroundColor = roles.fill.cgColor
@@ -151,9 +161,16 @@ package struct DocumentCardColours {
     let name: NSColor
     /// Metadata and glyph ink.
     let metadata: NSColor
+    /// A PDF's tile.
+    let pdfTile: NSColor
+    /// The mark on a PDF's tile.
+    let pdfMark: NSColor
 
     /// The host resolves the semantic document roles from its current theme.
-    package init(fill: NSColor, edge: NSColor, focus: NSColor, selected: NSColor, hover: NSColor, thumbnail: NSColor, name: NSColor, metadata: NSColor) {
+    package init(
+        fill: NSColor, edge: NSColor, focus: NSColor, selected: NSColor, hover: NSColor, thumbnail: NSColor, name: NSColor, metadata: NSColor,
+        pdfTile: NSColor = .systemRed, pdfMark: NSColor = .white
+    ) {
         self.fill = fill
         self.edge = edge
         self.focus = focus
@@ -162,5 +179,7 @@ package struct DocumentCardColours {
         self.thumbnail = thumbnail
         self.name = name
         self.metadata = metadata
+        self.pdfTile = pdfTile
+        self.pdfMark = pdfMark
     }
 }

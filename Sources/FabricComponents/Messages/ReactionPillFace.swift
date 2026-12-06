@@ -41,7 +41,8 @@ package enum ReactionPillFace {
         context?.setAlpha(pending ? pendingAlpha : 1)
         let shape = capsule(in: bounds, inset: pressed ? pressedEdge / 2 : edgeInset)
         palette.fill.setFill()
-        shape.fill()
+        // The fill reaches the pill's edge, as Slack's does, under the inside stroke.
+        (pressed ? shape : capsule(in: bounds, inset: 0)).fill()
         palette.edge.setStroke()
         shape.lineWidth = pressed ? pressedEdge : (hoveredOwn ? hoveredOwnEdge : edge)
         shape.stroke()

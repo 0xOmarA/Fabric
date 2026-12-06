@@ -150,7 +150,7 @@ package final class ComposerChipView: ComposerAttachmentChip {
                 FabricFont.font(size: ComposerAttachmentMetrics.detailSize, weight: .regular, design: .standard),
                 FabricFont.font(size: ComposerAttachmentMetrics.durationSize, weight: .bold, design: .standard)),
             glyphs: (
-                FabricSymbol.image(SymbolUse(.doc, ComposerAttachmentMetrics.fileIconSide)),
+                content.kind == .pdf ? SlackFileGlyph.pdfMark.image(side: ComposerAttachmentMetrics.tileSide) : FabricSymbol.image(SymbolUse(.doc, ComposerAttachmentMetrics.fileIconSide)),
                 FabricSymbol.image(SymbolUse(content.isVideo ? .videoFill : .photoFill, ComposerAttachmentMetrics.visualGlyphSide)),
                 FabricSymbol.image(SymbolUse(.playFill, ComposerAttachmentMetrics.badgeGlyphSide))))
         super.init(

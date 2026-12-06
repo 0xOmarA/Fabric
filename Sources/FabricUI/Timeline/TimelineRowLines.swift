@@ -170,7 +170,7 @@ nonisolated package enum TimelineRowLines {
             pinnedLabel(of: item, pinned: header.pinned, textWidth: textWidth, scale: scale, into: &drawing)
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), aside: header.senderAside?.text, user: header.sender.rawValue,
-                photo: header.senderAvatar, time: shownTime(header.time, day: header.day, context: context), textWidth: textWidth, reveal: reveal,
+                photo: header.senderAvatar, time: shownTime(header.time, day: header.day, instant: header.timestamp, context: context), textWidth: textWidth, reveal: reveal,
                 locale: context.locale, scale: scale, into: &drawing)
             badges(of: item, header: header, at: badgeSlot, scale: scale, into: &drawing)
             body(of: item, textWidth: textWidth, context: context, scale: scale, into: &drawing)
@@ -187,7 +187,7 @@ nonisolated package enum TimelineRowLines {
             let sender = item.placement.ownSender.map { TimelineText.sender($0.label).revealForDisplay() } ?? L10n.timelineYou()
             nameRow(
                 of: item, sender: sender, user: item.placement.ownSender?.user.rawValue ?? sender, photo: item.placement.ownSender?.avatar,
-                time: echo.stamp.map { shownTime($0.time, day: $0.day, context: context) } ?? "", textWidth: textWidth, reveal: reveal, locale: context.locale,
+                time: echo.stamp.map { shownTime($0.time, day: $0.day, instant: $0.instant, context: context) } ?? "", textWidth: textWidth, reveal: reveal, locale: context.locale,
                 scale: scale, into: &drawing)
             // An upload cancelled after its file reached the server: the quiet notice takes the message's place.
             if case .notice(let title, let text) = SendingState(echo) {
@@ -227,7 +227,7 @@ nonisolated package enum TimelineRowLines {
             var drawing = RowDrawing()
             nameRow(
                 of: item, sender: TimelineText.sender(header.senderLabel).revealForDisplay(), aside: header.senderAside?.text, user: header.sender.rawValue,
-                photo: header.senderAvatar, time: shownTime(header.time, day: header.day, context: context), textWidth: textWidth, reveal: reveal,
+                photo: header.senderAvatar, time: shownTime(header.time, day: header.day, instant: header.timestamp, context: context), textWidth: textWidth, reveal: reveal,
                 locale: context.locale, scale: scale, into: &drawing)
             return drawing
         case .compact:
@@ -476,14 +476,14 @@ nonisolated package enum TimelineRowLines {
     /// The time a run's first row shows beside its sender: on a pinned message's card with its day, as Slack's cards
     /// write it (`CardTimeLabel`); in a thread's view with its day before it, as Slack's thread pane writes it
     /// (`ThreadTimeLabel`); elsewhere the time alone, under the transcript's day dividers.
-    static func shownTime(_ time: String, day: DayStamp?, context: TimelineRowContext) -> String {
+    static func shownTime(_ time: String, day: DayStamp?, instant: ServerInstant? = nil, context: TimelineRowContext) -> String {
         if context.datesTimes {
             return CardTimeLabel.text(time: time, day: day, today: context.today, locale: context.locale)
         }
         guard case .thread = context.thread else {
             return time
         }
-        return ThreadTimeLabel.text(time: time, day: day, today: context.today, locale: context.locale)
+        return ThreadTimeLabel.text(time: time, day: day, today: context.today, locale: context.locale, instant: instant, now: context.minute)
     }
 
     /// The name row of a run's first row (avatar, name, time) or a continuation's gutter time.

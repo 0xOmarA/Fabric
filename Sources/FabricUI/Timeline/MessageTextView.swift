@@ -598,8 +598,15 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// Paints exactly the lines passed by the layout engine, in the component's current clip.
     private func draw(_ prepared: PreparedText, in dirtyRect: NSRect, context: CGContext) {
         if case .range(let range) = selection {
+            // Slack's selection fills the whole line box, not the glyphs' height.
+            let fill = FabricColor.color(.textSelection)
             for rect in prepared.selectionRects(for: range) {
-                MessageBodyInk.Decoration.plain.draw(in: rect.cgRect, fill: .selectedTextBackgroundColor)
+                var band = rect.cgRect
+                if let line = prepared.lines.first(where: { band.midY >= $0.top && band.midY <= $0.bottom }) {
+                    band.origin.y = line.top
+                    band.size.height = line.bottom - line.top
+                }
+                MessageBodyInk.Decoration.plain.draw(in: band, fill: fill)
             }
         }
         let highlighted = keywordRanges

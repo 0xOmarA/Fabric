@@ -42,13 +42,13 @@ struct SentPreviewLineTests {
         ]
 
         // Act
-        let lines = messages.map { Self.line($0).string }
+        let lines = messages.map { SentPreviewLine.plain(Self.line($0)) }
 
         // Assert
         #expect(lines == ["Lists with nesting…", "first item…", "Quoted line…", "let a = 1…", "Just this", "Top line…"])
     }
 
-    /// Bold words stay bold and inline code takes the chip's colours; pills read as the transcript's, a link as its
+    /// Bold words stay bold and inline code is a chip of its code; pills read as the transcript's, a link as its
     /// words, and a person this Mac does not know as their user ID.
     @Test func inlineStylesStayAndPillsReadAsTheTranscripts() throws {
         // Arrange
@@ -59,12 +59,14 @@ struct SentPreviewLineTests {
         // Act
         let line = Self.line(html)
         let bold = try #require(unsafe line.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
-        let code = line.string.range(of: "v1").map { NSRange($0, in: line.string) }
-        let codeColour = code.flatMap { unsafe line.attribute(.foregroundColor, at: $0.location, effectiveRange: nil) as? NSColor }
+        var chips: [String] = []
+        unsafe line.enumerateAttribute(SentPreviewLine.codeKey, in: NSRange(location: 0, length: line.length)) { value, range, _ in
+            if let code = value as? String, unsafe line.attribute(.attachment, at: range.location, effectiveRange: nil) != nil { chips.append(code) }
+        }
 
         // Assert
-        #expect(line.string == "Release v1 for @Alice, @zed:example.org in #design: the notes")
+        #expect(SentPreviewLine.plain(line) == "Release v1 for @Alice, @zed:example.org in #design: the notes")
         #expect(bold.fontDescriptor.symbolicTraits.contains(.bold))
-        #expect(codeColour == FabricColor.color(.inlineCodeText))
+        #expect(chips == ["v1"])
     }
 }
