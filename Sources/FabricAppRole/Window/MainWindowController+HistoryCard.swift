@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricStore
@@ -67,7 +68,7 @@ extension MainWindowController {
         menu.addItem(MenuCard.headingItem(L10n.historyCardRecent()))
         for room in history.recent.prefix(Self.historyCardRows) {
             guard let item = listed[room] ?? recentItems[room] else { continue }
-            menu.addItem(historyCardItem(of: item))
+            menu.addItem(historyCardItem(of: item, avatars: session.avatars))
         }
         // The clock is in the title bar, outside the window's content, where the card shows: it opens at the clock's corner.
         let button = toolbar.band.historyMenu
@@ -78,21 +79,42 @@ extension MainWindowController {
     }
 
     /// The card's row of `item`: its name as the list writes it, the account's own conversation with "(you)", and the
-    /// person's or group's picture, or a room's # or lock.
-    private func historyCardItem(of item: RoomListItem) -> NSMenuItem {
+    /// person's or group's photo as the sidebar shows it (its default avatar until it arrives or with none), or a room's
+    /// # or lock.
+    private func historyCardItem(of item: RoomListItem, avatars: any RoomAvatarImages) -> NSMenuItem {
         let title = historyCardTitle(of: item)
         let name = item.ownConversation ? title + " " + L10n.listRowYou() : title
         let row = NSMenuItem(title: name, action: #selector(openHistoryCardRoom(_:)), keyEquivalent: "")
         row.target = self
         row.identifier = MenuCard.recent
-        row.representedObject = HistoryCardRoom(room: item.id)
+        let chosen = HistoryCardRoom(room: item.id)
+        row.representedObject = chosen
         if item.face == .room {
             let glyph = FabricSymbol.image(SymbolUse(item.access.sidebarSymbol, Self.historyCardGlyph, .regular))
             glyph?.isTemplate = true
             row.image = glyph
-        } else {
-            row.image = AvatarContent.conversation(face: item.face, roomID: item.id.rawValue, title: title).image(side: Self.historyCardPicture)
+            return row
         }
+        row.image = AvatarContent.conversation(face: item.face, roomID: item.id.rawValue, title: title).image(side: Self.historyCardPicture)
+        let size = PersonPictureSize.avatar(Self.historyCardPicture)
+        let picture = PersonPicture()
+        picture.changed = { [weak row] state in
+            if let row, state.pixels != nil {
+                row.image = state.menuImage(size: size)
+            }
+        }
+        let roomPhoto: MxcUri? = if case .media(let uri) = item.avatar { uri } else { nil }
+        switch item.face {
+        case .person(let user):
+            picture.show(user, photo: item.personAvatar ?? roomPhoto, from: avatars, size: size)
+        case .group(let lead, _) where roomPhoto == nil:
+            picture.show(lead, photo: item.personAvatar, from: avatars, size: size)
+        default:
+            if let roomPhoto {
+                picture.observe(roomPhoto, pixels: size.pixels, from: avatars)
+            }
+        }
+        chosen.picture = picture
         return row
     }
 
@@ -111,10 +133,12 @@ extension MainWindowController {
     }
 }
 
-/// The conversation a History card row opens.
+/// The conversation a History card row opens, and its photo's demand while the row lives.
 final class HistoryCardRoom: NSObject {
     /// The room.
     let room: RoomId
+    /// The row's photo.
+    var picture: PersonPicture?
 
     /// A row's room.
     init(room: RoomId) {

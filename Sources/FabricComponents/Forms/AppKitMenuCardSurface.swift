@@ -27,6 +27,8 @@ package enum AppKitMenuCardSurface {
     package static let titleInset: CGFloat = 52
     /// Where a title starts when the menu has none.
     package static let plainTitleInset: CGFloat = 24
+    /// The least width of a key hint's box, Slack's `.c-menu_item__shortcut` min-width.
+    package static let hintBoxWidth: CGFloat = 13
     /// The key hint's trailing inset.
     package static let trailingInset: CGFloat = 24
     /// The card's corner radius: Slack's `--sk6-radius-base` on `.c-menu`, measured on the reference Slack (2026-12-05).
@@ -548,8 +550,10 @@ package enum AppKitMenuCardSurface {
         if let trailing = item.trailing {
             let hint = NSAttributedString(string: trailing, attributes: [.font: look.hintFont, .foregroundColor: quiet])
             let size = hint.size()
-            hint.draw(at: NSPoint(x: titleRight - size.width, y: rect.minY + (rowHeight - size.height) / 2))
-            titleRight -= size.width + 12
+            // A hint sits on the title's baseline; one narrower than Slack's hint box is centred in it.
+            let box = max(size.width, hintBoxWidth)
+            hint.draw(at: NSPoint(x: titleRight - box + (box - size.width) / 2, y: lineTop + look.font.ascender - look.hintFont.ascender))
+            titleRight -= box + 12
         }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail

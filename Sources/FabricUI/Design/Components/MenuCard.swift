@@ -591,7 +591,7 @@ package enum MenuCardLayout {
         let fixed: Set<NSUserInterfaceItemIdentifier> = [MenuCard.information, MenuCard.person, MenuCard.workspace, MenuCard.statusField, MenuCard.level]
         let widest = menu.items.filter { !$0.isSeparatorItem && !$0.isHidden && !($0.identifier.map(fixed.contains) ?? false) }.map { item -> CGFloat in
             let words = words(of: item)
-            let hint = Self.trailing(of: item).map { measure($0, font: hintFont) + 12 } ?? 0
+            let hint = Self.trailing(of: item).map { max(measure($0, font: hintFont), AppKitMenuCardSurface.hintBoxWidth) + 12 } ?? 0
             let tail = hint + (item.submenu == nil ? 0 : AppKitMenuCardSurface.submenuArrowSlot)
             let title = measure(words.title, font: item.identifier == MenuCard.heading ? hintFont : font)
             let leading =
@@ -755,7 +755,7 @@ package final class MenuCardView: NSView {
             font: MenuCardLayout.font, hintFont: MenuCardLayout.hintFont,
             chevronFont: FabricFont.font(size: 17, weight: .regular, design: .standard),
             fill: FabricColor.color(fillRole), edge: FabricColor.color(.hairline), highlight: FabricColor.color(highlightRole),
-            selected: FabricColor.color(.onPrimary), body: FabricColor.color(.menuCardText), subtle: FabricColor.color(.menuCardMeta),
+            selected: FabricColor.color(.menuCardHighlightText), body: FabricColor.color(.menuCardText), subtle: FabricColor.color(.menuCardMeta),
             destructive: FabricColor.color(.menuCardDestructive), heading: FabricColor.color(.menuCardHeading), chosen: FabricColor.color(.link),
             check: SlackGlyph.menuCheck.image(scale: SlackGlyph.menuCheckScale, label: ""),
             submenuArrow: SlackGlyph.submenuArrow.image(scale: SlackGlyph.submenuArrowScale, label: ""),

@@ -336,8 +336,14 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case fileCaret
     /// "(edited)" after a message's last word
     case editedMarkText
+    /// The tile where a deleted message's avatar would be, as Slack's tombstone.
+    case tombstoneTile
+    /// The trash glyph on a deleted message's tile, as Slack's half-white over that tile (opaque, as glyph marks tint over black).
+    case tombstoneGlyph
     /// The date pill's day and caret
     case datePillText
+    /// The date pill's faint shadow under it, as Slack's
+    case datePillShadow
     /// A message row's fill while the pointer is on it
     case messageRowHover
     /// 2.6.9; used by C41; 2.2 `codeBlock`
@@ -671,6 +677,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     /// 2.6.10; used by C65: the highlighted row of Slack's menu card, full width, white text on it (`message-actions/018`, `026`);
     /// in dark Slack's `--dt_color-base-inv-hgl-1`
     case menuCardHighlight
+    /// Used by C65: the words and symbols of a menu card's highlighted row, Slack's `.c-menu_item__button--highlighted` ink in dark
+    case menuCardHighlightText
     /// 2.6.10; used by C65: a menu card's titles and symbols, Slack's bright menu ink in dark
     case menuCardText
     /// 2.6.10; used by C65: a menu card's key hints, subtitles, trailing words and dimmed rows
@@ -971,7 +979,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .addReactionFaceHover: ColourDefinition(.role(.warningGlyph), .hex(0x000000, alpha: 0), .role(.warningGlyph), .hex(0x000000, alpha: 0))
         case .fileCaret: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
         case .editedMarkText: ColourDefinition(.role(.metaText), .hex(0x818385), .role(.metaText), .role(.metaText))
+        case .tombstoneTile: ColourDefinition(.role(.tileFill), .hex(0xE8E8E8, alpha: 0.13), .role(.tileFill), .role(.tileFill))
+        case .tombstoneGlyph: ColourDefinition(.role(.metaText), .hex(0x8F9092), .role(.metaText), .role(.metaText))
         case .datePillText: ColourDefinition(.role(.bodyText), .hex(0xF8F8F8), .role(.bodyText), .role(.bodyText))
+        case .datePillShadow: ColourDefinition(.hex(0x1E0028, alpha: 0.10), .black(0.047), .hex(0x1E0028, alpha: 0.10), .black(0.047))
         case .messageRowHover: ColourDefinition(.role(.rowHover), .hex(0xF8F8F8, alpha: 0.03), .role(.rowHover), .role(.rowHover))
         case .codeBlockFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.04), .hex(0xE8E8E8, alpha: 0.04), .hex(0x1D1C1D, alpha: 0.04), .white(0.04))
         case .codeBlockEdge: ColourDefinition(.hex(0x1D1C1D, alpha: 0.13), .hex(0xE8E8E8, alpha: 0.13), .hex(0x8E8794), .white(0.42))
@@ -1131,6 +1142,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .menuCardFill: ColourDefinition(.hex(0xFFFFFF), .hex(0x212327), .hex(0xFFFFFF), .hex(0x212327))
         case .menuCardHighlight: ColourDefinition(.hex(0x1264A3), .hex(0x0A77A7), .hex(0x0B4F84), .hex(0x0B4F84))
         case .menuCardText: ColourDefinition(.role(.bodyText), .hex(0xF8F8F8), .role(.bodyText), .hex(0xF8F8F8))
+        case .menuCardHighlightText: ColourDefinition(.role(.onPrimary), .hex(0xF8F8F8), .role(.onPrimary), .hex(0xF8F8F8))
         case .menuCardMeta: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .role(.metaText))
         case .menuCardHeading: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .role(.metaText))
         case .menuCardFieldEdgeLit: ColourDefinition(.role(.menuCardMeta), .hex(0xE8E8E8, alpha: 0.5), .role(.menuCardMeta), .role(.menuCardMeta))

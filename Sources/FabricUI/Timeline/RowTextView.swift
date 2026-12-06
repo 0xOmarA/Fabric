@@ -201,6 +201,8 @@ nonisolated package struct RowMark: TranscriptInkMark {
         case pinTack(side: CGFloat, colour: ColourRole)
         /// Slack's Acrobat mark on a `side` point canvas in `colour`, filling the frame: a PDF card's tile.
         case pdfMark(side: CGFloat, colour: ColourRole)
+        /// Slack's trash on a `side` point canvas in `colour`, centred in the frame: a deleted message's tile.
+        case trash(side: CGFloat, colour: ColourRole)
     }
 
     /// The mark's frame in the row.
@@ -238,6 +240,8 @@ nonisolated package struct RowMark: TranscriptInkMark {
             .symbol(SlackComposerGlyph.caretDownFilled.image(side: side), ink: FabricColor.color(colour))
         case .pinTack(let side, let colour):
             .symbol(SlackMessageGlyph.pinTack.image(side: side), ink: FabricColor.color(colour))
+        case .trash(let side, let colour):
+            .symbol(SlackComposerGlyph.trash.image(side: side), ink: FabricColor.color(colour))
         case .pdfMark(let side, let colour):
             .symbol(SlackFileGlyph.pdfMark.image(side: side), ink: FabricColor.color(colour))
         }

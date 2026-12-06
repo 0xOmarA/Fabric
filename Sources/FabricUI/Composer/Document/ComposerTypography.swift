@@ -56,6 +56,8 @@ package struct ComposerTypography {
             .font: font,
             .foregroundColor: FabricColor.color(ink),
             .paragraphStyle: paragraphStyle(for: paragraph),
+            // Slack's box joins no letters, though the sent message does.
+            .ligature: 0,
         ]
         if let paragraph {
             attributes[.composerBlock] = ComposerBlockMarker(paragraph)

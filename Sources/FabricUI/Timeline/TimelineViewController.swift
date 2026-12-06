@@ -1862,7 +1862,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         let visible = scrollView.contentView.documentVisibleRect
-        let first = table.rows(in: visible).location
+        // The day is the one whose row lies under the stuck place, so a divider sticks the moment its pill reaches it.
+        let probe = NSRect(x: visible.minX, y: visible.minY + stickyDate.metrics.stickyProbe, width: visible.width, height: 1)
+        let first = table.rows(in: probe).location
         var placed: (separator: Int, top: CGFloat)?
         if displayed.indices.contains(first), let separator = displayed[...first].lastIndex(where: Self.isDaySeparator) {
             let next = displayed[(separator + 1)...].firstIndex(where: Self.isDaySeparator)

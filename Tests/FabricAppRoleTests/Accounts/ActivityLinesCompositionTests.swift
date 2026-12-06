@@ -66,11 +66,11 @@ struct ActivityLinesCompositionTests {
         await open.close()
 
         // Assert
-        #expect(atOnce == [.joinsAndLeaves])
+        #expect(atOnce == Self.standard.union([.joinsAndLeaves]))
         #expect(try Self.kinds(of: write) == ["joins_and_leaves": "hide"])
-        #expect(afterTheServer == [.joinsAndLeaves])
+        #expect(afterTheServer == Self.standard.union([.joinsAndLeaves]))
         #expect(storedBeforeSync == nil)
-        #expect(afterSync == [.joinsAndLeaves])
+        #expect(afterSync == Self.standard.union([.joinsAndLeaves]))
         #expect(puts == 1)
     }
 
@@ -88,17 +88,17 @@ struct ActivityLinesCompositionTests {
         let section = try await Self.section(of: open)
 
         // Act
-        section.perform(.set(.pins, .hide))
+        section.perform(.set(.joinsAndLeaves, .hide))
         let atOnce = Self.hidden(in: section)
-        await open.scene.settle { Self.refused(in: section) == .pins && Self.hidden(in: section).isEmpty }
+        await open.scene.settle { Self.refused(in: section) == .joinsAndLeaves && Self.hidden(in: section) == Self.standard }
         let afterRefusal = Self.hidden(in: section)
-        section.perform(.retry(.pins))
+        section.perform(.retry(.joinsAndLeaves))
         await open.scene.transport.waitForRequests(2, .put, prefix: Self.globalPath)
         await open.close()
 
         // Assert
-        #expect(atOnce == [.pins])
-        #expect(afterRefusal == [])
+        #expect(atOnce == Self.standard.union([.joinsAndLeaves]))
+        #expect(afterRefusal == Self.standard)
     }
 
     /// While the server does not answer, the choice applies on this Mac and stays, with no failure said; the edit goes
@@ -115,7 +115,7 @@ struct ActivityLinesCompositionTests {
         let section = try await Self.section(of: open)
 
         // Act
-        section.perform(.set(.deletedMessages, .hide))
+        section.perform(.set(.profileChanges, .hide))
         await open.scene.transport.waitForRequests(1, .put, prefix: Self.globalPath)
         await open.scene.settle { true }
         let waiting = Self.hidden(in: section)
@@ -124,9 +124,9 @@ struct ActivityLinesCompositionTests {
         await open.close()
 
         // Assert
-        #expect(waiting == [.deletedMessages])
+        #expect(waiting == Self.standard.union([.profileChanges]))
         #expect(refusedWhileWaiting == nil)
-        #expect(stored.hidden == [.deletedMessages])
+        #expect(stored.hidden == Self.standard.union([.profileChanges]))
     }
 
     /// A guest's account has no account data: Settings shows the guest line, the details show no Activity row, and the
@@ -444,6 +444,9 @@ struct ActivityLinesCompositionTests {
         }
         return section
     }
+
+    /// What Settings hides while the account states nothing: pins and deleted messages, as Slack shows neither.
+    static let standard: Set<ActivityLineKind> = [.pins, .deletedMessages]
 
     /// The kinds the section shows hidden.
     static func hidden(in section: ActivityLinesSettingsModel) -> Set<ActivityLineKind> {

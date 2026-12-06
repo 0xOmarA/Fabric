@@ -27,9 +27,10 @@ nonisolated package enum ActivityLineKind: String, Sendable, Hashable, CaseItera
     case unsupported
 
     /// Settings' choice while the document states none: pins hidden, as Slack adds no line when a message is pinned or
-    /// unpinned (its tack and "Pinned by" label say it), every other kind shown.
+    /// unpinned (its tack and "Pinned by" label say it), and deleted messages hidden, as Slack removes a deleted message
+    /// outright (a deleted thread root keeps its line, which no choice hides); every other kind shown.
     package var standardSetting: ActivityLineSetting {
-        self == .pins ? .hide : .show
+        self == .pins || self == .deletedMessages ? .hide : .show
     }
 }
 

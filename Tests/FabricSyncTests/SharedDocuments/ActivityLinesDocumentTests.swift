@@ -133,12 +133,13 @@ struct ActivityLinesDocumentTests {
         #expect(ActivityLineVisibility(settings: showingAll, conversation: .sameAsSettings) == .everything)
     }
 
-    /// Pin changes are hidden until Settings shows them, as Slack draws no line for a pin: an account without a document,
-    /// or with one that leaves pins out, hides only pins, and a document stating "show" for pins shows every kind.
-    @Test func pinLinesAreHiddenUntilSettingsShowsThem() throws {
+    /// Pin changes and deleted messages are hidden until Settings shows them, as Slack draws no line for a pin and removes
+    /// a deleted message: an account without a document, or with one that leaves them out, hides only those two, and a
+    /// document stating "show" for both shows every kind.
+    @Test func pinAndDeletedLinesAreHiddenUntilSettingsShowsThem() throws {
         // Arrange
         let silent = try Self.object(#"{"v":1,"kinds":{"joins_and_leaves":"hide"}}"#)
-        let showing = try Self.object(#"{"v":1,"kinds":{"pins":"show"}}"#)
+        let showing = try Self.object(#"{"v":1,"kinds":{"pins":"show","deleted_messages":"show"}}"#)
 
         // Act
         let standard = ActivityLineSettings.standard
@@ -146,10 +147,10 @@ struct ActivityLinesDocumentTests {
         let shown = ActivityLineSettings(stated: ActivityLineChoices.values(of: .present(showing), as: ActivityLineSetting.self).values, origin: .readable)
 
         // Assert
-        #expect(standard.hidden == [.pins])
-        #expect(leftOut.hidden == [.joinsAndLeaves, .pins])
+        #expect(standard.hidden == [.pins, .deletedMessages])
+        #expect(leftOut.hidden == [.joinsAndLeaves, .pins, .deletedMessages])
         #expect(shown.hidden.isEmpty)
-        #expect(ActivityLineVisibility(settings: standard, conversation: .sameAsSettings).hidden == [.pins])
+        #expect(ActivityLineVisibility(settings: standard, conversation: .sameAsSettings).hidden == [.pins, .deletedMessages])
     }
 
     /// Settings' choice shows on this Mac as soon as its edit is queued, before the server has it, and the server's copy
@@ -165,8 +166,8 @@ struct ActivityLinesDocumentTests {
         let after = try await unit.settings()
 
         // Assert
-        #expect(before.hidden == [.pins])
-        #expect(after.hidden == [.pins, .joinsAndLeaves])
+        #expect(before.hidden == [.pins, .deletedMessages])
+        #expect(after.hidden == [.pins, .deletedMessages, .joinsAndLeaves])
         #expect(after.origin == .readable)
     }
 

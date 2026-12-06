@@ -186,27 +186,31 @@ struct DatePillTests {
         #expect(instant == true && pill.isHidden)
     }
 
-    /// A new divider must push the pill out of its old day. Hiding it must clear its label while a divider can keep its rule.
+    /// A stuck pill keeps its place until the next day's pill comes within a pill of it, then gives way at once with no
+    /// push, as Slack's list swaps them. Hiding it must clear its label while a divider can keep its rule.
     @Test(arguments: ComponentGalleryAppearance.allCases, widths)
-    func departingPillClipsAndClears(appearance: ComponentGalleryAppearance, width: CGFloat) throws {
+    func stuckPillGivesWayToTheNextDayAndClears(appearance: ComponentGalleryAppearance, width: CGFloat) throws {
         // Arrange
         let view = Self.pill(appearance)
         let size = CGSize(width: width, height: 41)
         view.frame.size = size
-        let top = try #require(view.metrics.stickyTop(separatorTop: 0, nextSeparatorTop: 103.5, viewportTop: 100))
+        let metrics = view.metrics
+        let reach = DatePillMetrics.stickyInset + metrics.pillHeight - metrics.inlineTop
+        let top = try #require(metrics.stickyTop(separatorTop: 0, nextSeparatorTop: 100 + reach, viewportTop: 100))
         let layout = view.measure(label: "Wednesday", top: top)
 
         // Act
         _ = try Self.render(view, showing: .sticky(layout), size: size, appearance: appearance)
-        let visible = layout.frame.intersection(view.bounds)
-        let clipped = view.clipsToBounds
+        let stuck = layout.frame.minY
+        let arriving = metrics.stickyTop(separatorTop: 0, nextSeparatorTop: 100 + reach - 0.5, viewportTop: 100)
+        let notYet = metrics.stickyTop(separatorTop: 100 + metrics.stickyProbe, nextSeparatorTop: nil, viewportTop: 100)
         _ = try Self.render(view, showing: view.divider(label: nil), size: size, appearance: appearance)
         let ruleOnly = (showing: !view.isHidden, label: view.label)
         _ = try Self.render(view, showing: .hidden, size: size, appearance: appearance)
 
         // Assert
-        #expect(clipped && visible.height == 3.5)
-        #expect(view.metrics.stickyTop(separatorTop: 0, nextSeparatorTop: 100, viewportTop: 100) == nil)
+        #expect(top == DatePillMetrics.stickyInset && stuck == DatePillMetrics.stickyInset)
+        #expect(arriving == nil && notYet == nil)
         #expect(ruleOnly.showing && ruleOnly.label == nil)
         #expect(view.isHidden && view.label == nil && view.presentation.pill == nil)
     }

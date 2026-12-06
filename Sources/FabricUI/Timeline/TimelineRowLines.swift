@@ -951,7 +951,7 @@ nonisolated package enum TimelineRowLines {
     /// run names who did what ("Ava Chen and 2 others joined.", `RunSentence`) with its first change's time. A sentence
     /// longer than the column wraps at its spaces onto further 20 pt lines, as Slack's quiet rows do, the time after its
     /// last word (`systemLines`), so nothing is cut off in a narrow window. A removed message is Slack's tombstone
-    /// (`messages/020`, `states/076`): a 36 pt `tileFill` tile with the trash glyph where the avatar goes and "This message
+    /// (`messages/020`, `states/076`): a 36 pt `tombstoneTile` tile with Slack's trash glyph where the avatar goes and "This message
     /// was deleted." in the body's size beside it, its capitals centred on the tile's height by the font's own measures
     /// (`tombstoneBaseline`), with no name and no time.
     private static func systemRow(of item: TimelineItem, textWidth: CGFloat, height: CGFloat, context: TimelineRowContext) -> RowDrawing {
@@ -960,8 +960,8 @@ nonisolated package enum TimelineRowLines {
         let summary = TimelineText.summary(of: item.content, context: context)
         if case .redacted = item.content {
             let tile = NSRect(x: TimelineRowMetrics.leadingInset, y: TimelineRowMetrics.avatarTop, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.avatarSide)
-            drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 6, fill: .tileFill, edge: nil)))
-            drawing.marks.append(RowMark(frame: tile, shape: .symbol(.trash, size: 15, weight: .regular, colour: .metaText)))
+            drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: .tombstoneTile, edge: nil)))
+            drawing.marks.append(RowMark(frame: tile, shape: .trash(side: 20, colour: .tombstoneGlyph)))
             // Slack's tombstone names no one and shows no time: "This message was deleted." alone beside the tile, centred on it.
             let font = RowLineStyle.tombstone.font
             let summaryWidth = min(ceil(measure(summary, font: font)) + 1, max(textWidth, 0))

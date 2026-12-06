@@ -43,13 +43,24 @@ nonisolated package struct DatePillMetrics {
         separatorTop + inlineTop >= viewportTop + cover
     }
 
-    /// The sticky pill's top in viewport coordinates. The next day pushes the pill out of the viewport.
+    /// Where the stuck pill's edge stands under the list's top edge, as Slack's sticky divider sets its pill.
+    package static let stickyInset: CGFloat = 5
+
+    /// How far above a row's top the list looks for the day the stuck pill names: the row whose own pill has just
+    /// reached the stuck place.
+    package var stickyProbe: CGFloat { Self.stickyInset - inlineTop }
+
+    /// The stuck pill's top in viewport coordinates once its divider's own pill has passed the stuck place, or nil while
+    /// the next day's pill comes within a pill of it: that pill takes over, as Slack's list swaps one stuck pill for the
+    /// next without pushing it.
     package func stickyTop(separatorTop: CGFloat, nextSeparatorTop: CGFloat?, viewportTop: CGFloat) -> CGFloat? {
-        guard separatorTop < viewportTop else {
+        guard separatorTop + inlineTop < viewportTop + Self.stickyInset else {
             return nil
         }
-        let top = nextSeparatorTop.map { min(inlineTop, $0 - viewportTop - pillHeight) } ?? inlineTop
-        return top + pillHeight > 0 ? top : nil
+        if let next = nextSeparatorTop, next + inlineTop < viewportTop + Self.stickyInset + pillHeight {
+            return nil
+        }
+        return Self.stickyInset
     }
 }
 
