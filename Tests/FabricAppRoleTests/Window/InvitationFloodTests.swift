@@ -253,7 +253,7 @@ struct InvitationFloodTests {
         let menu = open.window.sidebarMenu(for: .room(item, in: .invitations))
         let titles = menu?.items.filter { !$0.isSeparatorItem }.map(\.title) ?? []
         let spoken: [String] = RoomListViewController.customActions(of: menu)?.map { $0.name } ?? []
-        let declineAll = menu?.items.first { $0.title == L10n.invitationsDeclineAll() }
+        let declineAll = menu?.items.first { $0.title == L10n.cardDeclineAllInvitations() }
         let leaves = { (room: RoomId) in transport.count(.post, "/_matrix/client/v3/rooms/\(room.rawValue)/leave") }
 
         // Act
@@ -274,7 +274,7 @@ struct InvitationFloodTests {
         await open.close()
 
         // Assert
-        #expect(titles == [AppCopy.declineInvite, L10n.invitationBlock(), L10n.invitationsDeclineAll()])
+        #expect(titles == [AppCopy.declineInvite, L10n.invitationBlock(), L10n.cardDeclineAllInvitations()])
         #expect(spoken == titles)
         #expect(afterCancel == [0, 0, 0, 0, 0])
         #expect(question?.message == L10n.invitationsDeclineAllQuestion(count: 3))
@@ -296,7 +296,7 @@ struct InvitationFloodTests {
         await open.scene.settle { open.session.list.displayed.filter { $0.section == .invites }.count == 2 }
         let item = try #require(open.session.list.displayed.first { $0.id == first })
         let menu = try #require(open.window.sidebarMenu(for: .room(item, in: .invitations)))
-        let bulk = try #require(menu.items.first { $0.title == L10n.invitationsDeclineAll() })
+        let bulk = try #require(menu.items.first { $0.title == L10n.cardDeclineAllInvitations() })
         let action = try #require(bulk.action)
 
         // Act

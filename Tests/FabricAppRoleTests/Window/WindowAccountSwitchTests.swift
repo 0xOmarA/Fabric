@@ -174,8 +174,9 @@ struct WindowAccountSwitchTests {
 
     /// The account tile's menu titles each account by its display name with its user ID as the subtitle, and an account
     /// whose display name is not known by its user ID alone, so no item names the user ID twice; the window's account
-    /// is checked, and Add Account… and Settings… follow a separator. The profile both accounts share names the user
-    /// "Noor Haddad"; the second account, not opened before the switch, has no name known until it is.
+    /// is checked, under the server's head and Preferences, and Add account… and Sign out… follow it. The profile both
+    /// accounts share names the user "Noor Haddad"; the second account, not opened before the switch, has no name known
+    /// until it is.
     @Test func accountMenuTitlesEachAccountByItsDisplayName() async throws {
         // Arrange
         let open = try await Self.launch { scene, _ in
@@ -198,8 +199,9 @@ struct WindowAccountSwitchTests {
         func describe(_ menu: NSMenu) -> [String] {
             menu.items.map { $0.isSeparatorItem ? "-" : "\($0.title)|\($0.subtitle ?? "")|\($0.state == .on ? "on" : "off")" }
         }
-        #expect(describe(atLaunch) == ["Noor Haddad|\(user)|on", "\(user)||off", "-", "Add Account…||off", "Settings…||off"])
-        #expect(describe(afterSwitch) == ["Noor Haddad|\(user)|off", "Noor Haddad|\(user)|on", "-", "Add Account…||off", "Settings…||off"])
+        #expect(describe(atLaunch).prefix(4).map { String($0.split(separator: "|").first ?? "") } == ["fabric.test", "-", "Preferences", "-"])
+        #expect(Array(describe(atLaunch).dropFirst(4)) == ["Noor Haddad|\(user)|on", "\(user)||off", "Add account…||off", "Sign out…||off"])
+        #expect(Array(describe(afterSwitch).dropFirst(4)) == ["Noor Haddad|\(user)|off", "Noor Haddad|\(user)|on", "Add account…||off", "Sign out…||off"])
         #expect(MainWindowController.accountSubtitle(user: user, named: true, guest: true) == "\u{2068}\(user)\u{2069} · Guest")
         #expect(MainWindowController.accountSubtitle(user: user, named: false, guest: true) == "Guest")
     }
@@ -535,8 +537,8 @@ struct WindowAccountSwitchTests {
         await open.close()
 
         // Assert
-        #expect(atLaunch == ["Noor Haddad|on", "\(user)|off", "-", "Add Account…|off", "Settings…|off"])
-        #expect(afterSwitch == ["Noor Haddad|off", "Noor Haddad|on", "-", "Add Account…|off", "Settings…|off"])
+        #expect(atLaunch == ["fabric.test|off", "-", "Preferences|off", "-", "Noor Haddad|on", "\(user)|off", "Add account…|off", "Sign out…|off"])
+        #expect(afterSwitch == ["fabric.test|off", "-", "Preferences|off", "-", "Noor Haddad|off", "Noor Haddad|on", "Add account…|off", "Sign out…|off"])
         #expect(afterSwitch == tile)
     }
 

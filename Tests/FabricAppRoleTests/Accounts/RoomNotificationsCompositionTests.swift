@@ -266,11 +266,11 @@ struct RoomNotificationsCompositionTests {
 
         // Assert
         #expect(Array(titles.prefix(3)) == ["Room details", "Copy", "Star room"])
-        #expect(before.contains(L10n.menuHideAlerts()))
+        #expect(before.contains(L10n.cardHideAlerts()))
         #expect(menu.items[heading].title == L10n.headerNotifyHeading())
         #expect(Array(titles.drop { $0 != L10n.headerNotifyHeading() }.dropFirst().prefix(levels.count)) == levels)
         #expect(levels.count == 3 && levels.last == "Hide alerts")
-        #expect(!titles.contains(L10n.menuHideAlerts()))
+        #expect(titles.filter { $0 == L10n.cardHideAlerts() }.count == 1)
         #expect(more == ["Edit default preferences"])
         #expect(titles.last == "Leave room")
         #expect(after?.alertsHidden == true)

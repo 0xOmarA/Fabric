@@ -29,12 +29,13 @@ struct SidebarMenusCompositionTests {
         }
         menu.delegate?.menuNeedsUpdate?(menu)
         await open.scene.settle { menu.gates?.leave == true }
-        return menu.items.filter { !$0.isHidden && !$0.isSeparatorItem }.map(\.title)
+        return menu.items.filter { !$0.isHidden && !$0.isSeparatorItem && $0.identifier != MenuCard.workspace }.map(\.title)
     }
 
-    /// An admin of a space sees every item of the space menu; a member without power sees Space Details…, Browse
-    /// Conversations and Leave Space…; a guest the same but Browse Conversations, which needs a full account (ES 1.4.7).
-    /// The tile's menu and the list header's are the same menu.
+    /// An admin of a space sees every item of the space menu in Slack's workspace menu's groups; a member without power
+    /// sees Browse conversations, Preferences, Space details…, Sign out… and Leave space…; a guest the same but Browse
+    /// conversations, which needs a full account (ES 1.4.7), with Remove guest account… for Sign out…. The tile's menu and
+    /// the list header's are the same menu.
     @Test func spaceMenuFollowsSpaceInfoGates() async throws {
         // Arrange
         let admin = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":100}}"#)
@@ -66,12 +67,12 @@ struct SidebarMenusCompositionTests {
         // Assert
         #expect(
             ownedHeader == [
-                L10n.menuSpaceDetails(), L10n.spaceMenuBrowse(), L10n.detailsInvitePeople(), L10n.detailsAddConversations(), L10n.spaceMenuSettings(),
-                L10n.detailsLeaveSpace(),
+                L10n.spaceMenuInviteTo(space: "Owned"), L10n.detailsAddConversations(), L10n.cardBrowseConversations(), L10n.menuPreferences(),
+                L10n.cardSpaceSettings(), L10n.cardSpaceDetails(), L10n.cardSignOut(), L10n.detailsLeaveSpace(),
             ])
-        #expect(plainHeader == [L10n.menuSpaceDetails(), L10n.spaceMenuBrowse(), L10n.detailsLeaveSpace()])
+        #expect(plainHeader == [L10n.cardBrowseConversations(), L10n.menuPreferences(), L10n.cardSpaceDetails(), L10n.cardSignOut(), L10n.detailsLeaveSpace()])
         #expect(tiles == plainHeader)
-        #expect(guestHeader == [L10n.menuSpaceDetails(), L10n.detailsLeaveSpace()])
+        #expect(guestHeader == [L10n.menuPreferences(), L10n.cardSpaceDetails(), L10n.cardRemoveGuestAccount(), L10n.detailsLeaveSpace()])
     }
 
     /// The composed list ends Rooms in its Add row, whose menu is Slack's Add channels menu in Fabric's words (the

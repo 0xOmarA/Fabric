@@ -1657,6 +1657,90 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A sidebar direct message row's right-click menu, last and in red: leaves the conversation after asking.
     case sidebarMenuLeaveConversation
 
+    /// A sidebar row's menu item and swipe, in Slack's sentence case: marks the conversation read.
+    case cardMarkAsRead
+
+    /// A sidebar row's menu item and swipe, in Slack's sentence case: marks the conversation unread.
+    case cardMarkAsUnread
+
+    /// A sidebar row's menu item and swipe, in Slack's sentence case: stops the conversation's alerts.
+    case cardHideAlerts
+
+    /// A sidebar row's menu item and swipe, in Slack's sentence case: brings the conversation's alerts back.
+    case cardShowAlerts
+
+    /// A sidebar row's menu item, in Slack's sentence case: moves the conversation to Low Priority.
+    case cardMoveToLowPriority
+
+    /// A sidebar row's menu item, in Slack's sentence case: takes the conversation out of Low Priority.
+    case cardRemoveFromLowPriority
+
+    /// The last item of a sidebar row's Tags submenu, in Slack's sentence case: asks for a tag's name.
+    case cardNewTag
+
+    /// A left or removed sidebar row's menu item, in Slack's sentence case: forgets the conversation after asking.
+    case cardForgetConversation
+
+    /// A left or removed sidebar row's menu item, in Slack's sentence case: takes the row out of the list after asking.
+    case cardRemoveFromList
+
+    /// A sidebar row's menu item on a room the user asked to join, in Slack's sentence case: withdraws the request.
+    case cardCancelRequest
+
+    /// An invitation row's menu item, in Slack's sentence case: declines every pending invitation.
+    case cardDeclineAllInvitations
+
+    /// A sidebar section heading's menu item, in Slack's sentence case: marks every room of the section read.
+    case cardMarkAllAsRead
+
+    /// A sidebar section heading's menu item, in Slack's sentence case: starts a new group or room.
+    case cardNewGroupOrRoom
+
+    /// A sidebar section heading's menu item, in Slack's sentence case: opens the public room directory.
+    case cardBrowsePublicRooms
+
+    /// A sidebar section heading's menu item, in Slack's sentence case: starts a new message.
+    case cardNewMessage
+
+    /// The workspace menu's item, in Slack's sentence case: opens the space's details.
+    case cardSpaceDetails
+
+    /// The workspace menu's item, in Slack's sentence case: lists the space's conversations.
+    case cardBrowseConversations
+
+    /// The workspace menu's item, in Slack's sentence case: opens the space's settings.
+    case cardSpaceSettings
+
+    /// The workspace and account menus' item, in Slack's sentence case: signs in another account.
+    case cardAddAccount
+
+    /// The profile menu's item, in Slack's sentence case: shows the user's own profile.
+    case cardViewProfile
+
+    /// The profile and workspace menus' item, in Slack's sentence case: opens the account's page, where signing out starts.
+    case cardSignOut
+
+    /// The profile and workspace menus' item for a guest, in Slack's sentence case: opens the account's page, where removing it starts.
+    case cardRemoveGuestAccount
+
+    /// The message menu's item on a hidden message, in Slack's sentence case: shows it.
+    case messageMenuShowMessage
+
+    /// The message menu's item on an unreadable message, in Slack's sentence case: opens the encryption settings.
+    case messageMenuEncryptionSettings
+
+    /// The message menu's item on a file or picture, in Slack's sentence case: saves it to a file.
+    case messageMenuSaveToFile
+
+    /// The message menu's item on a poll, in Slack's sentence case: shows who voted for what.
+    case messageMenuPollDetails
+
+    /// The message menu's item on a poll, in Slack's sentence case: ends it after asking.
+    case messageMenuEndPoll
+
+    /// The message menu's item on a file still uploading, in Slack's sentence case: stops the upload.
+    case messageMenuCancelUpload
+
     /// Conversation menu item and toolbar Call menu item that places a call sharing a screen or window.
     case menuShareMyScreen
 
@@ -11724,6 +11808,118 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .sidebarMenuLeaveConversation:
             return L10nTemplate(segments: [
                 .literal("Leave conversation"),
+            ])
+        case .cardMarkAsRead:
+            return L10nTemplate(segments: [
+                .literal("Mark as read"),
+            ])
+        case .cardMarkAsUnread:
+            return L10nTemplate(segments: [
+                .literal("Mark as unread"),
+            ])
+        case .cardHideAlerts:
+            return L10nTemplate(segments: [
+                .literal("Hide alerts"),
+            ])
+        case .cardShowAlerts:
+            return L10nTemplate(segments: [
+                .literal("Show alerts"),
+            ])
+        case .cardMoveToLowPriority:
+            return L10nTemplate(segments: [
+                .literal("Move to low priority"),
+            ])
+        case .cardRemoveFromLowPriority:
+            return L10nTemplate(segments: [
+                .literal("Remove from low priority"),
+            ])
+        case .cardNewTag:
+            return L10nTemplate(segments: [
+                .literal("New tag…"),
+            ])
+        case .cardForgetConversation:
+            return L10nTemplate(segments: [
+                .literal("Forget conversation…"),
+            ])
+        case .cardRemoveFromList:
+            return L10nTemplate(segments: [
+                .literal("Remove from list…"),
+            ])
+        case .cardCancelRequest:
+            return L10nTemplate(segments: [
+                .literal("Cancel request"),
+            ])
+        case .cardDeclineAllInvitations:
+            return L10nTemplate(segments: [
+                .literal("Decline all invitations…"),
+            ])
+        case .cardMarkAllAsRead:
+            return L10nTemplate(segments: [
+                .literal("Mark all as read"),
+            ])
+        case .cardNewGroupOrRoom:
+            return L10nTemplate(segments: [
+                .literal("New group or room…"),
+            ])
+        case .cardBrowsePublicRooms:
+            return L10nTemplate(segments: [
+                .literal("Browse public rooms…"),
+            ])
+        case .cardNewMessage:
+            return L10nTemplate(segments: [
+                .literal("New message"),
+            ])
+        case .cardSpaceDetails:
+            return L10nTemplate(segments: [
+                .literal("Space details…"),
+            ])
+        case .cardBrowseConversations:
+            return L10nTemplate(segments: [
+                .literal("Browse conversations"),
+            ])
+        case .cardSpaceSettings:
+            return L10nTemplate(segments: [
+                .literal("Space settings…"),
+            ])
+        case .cardAddAccount:
+            return L10nTemplate(segments: [
+                .literal("Add account…"),
+            ])
+        case .cardViewProfile:
+            return L10nTemplate(segments: [
+                .literal("View profile"),
+            ])
+        case .cardSignOut:
+            return L10nTemplate(segments: [
+                .literal("Sign out…"),
+            ])
+        case .cardRemoveGuestAccount:
+            return L10nTemplate(segments: [
+                .literal("Remove guest account…"),
+            ])
+        case .messageMenuShowMessage:
+            return L10nTemplate(segments: [
+                .literal("Show message"),
+            ])
+        case .messageMenuEncryptionSettings:
+            return L10nTemplate(segments: [
+                .literal("Encryption settings…"),
+            ])
+        case .messageMenuSaveToFile:
+            return L10nTemplate(segments: [
+                .literal("Save to file…"),
+            ])
+        case .messageMenuPollDetails:
+            return L10nTemplate(segments: [
+                .literal("Poll details"),
+            ])
+        case .messageMenuEndPoll:
+            return L10nTemplate(segments: [
+                .literal("End poll…"),
+            ])
+        case .messageMenuCancelUpload:
+            return L10nTemplate(segments: [
+                .literal("Cancel upload"),
             ])
         case .menuShareMyScreen:
             return L10nTemplate(segments: [
@@ -28013,6 +28209,230 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func sidebarMenuLeaveConversation(resolver: L10nResolver = .main) -> String {
         resolver.render(.sidebarMenuLeaveConversation, arguments: [])
+    }
+
+    /// A sidebar row's menu item and swipe, in Slack's sentence case: marks the conversation read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardMarkAsRead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardMarkAsRead, arguments: [])
+    }
+
+    /// A sidebar row's menu item and swipe, in Slack's sentence case: marks the conversation unread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardMarkAsUnread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardMarkAsUnread, arguments: [])
+    }
+
+    /// A sidebar row's menu item and swipe, in Slack's sentence case: stops the conversation's alerts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardHideAlerts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardHideAlerts, arguments: [])
+    }
+
+    /// A sidebar row's menu item and swipe, in Slack's sentence case: brings the conversation's alerts back.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardShowAlerts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardShowAlerts, arguments: [])
+    }
+
+    /// A sidebar row's menu item, in Slack's sentence case: moves the conversation to Low Priority.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardMoveToLowPriority(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardMoveToLowPriority, arguments: [])
+    }
+
+    /// A sidebar row's menu item, in Slack's sentence case: takes the conversation out of Low Priority.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardRemoveFromLowPriority(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardRemoveFromLowPriority, arguments: [])
+    }
+
+    /// The last item of a sidebar row's Tags submenu, in Slack's sentence case: asks for a tag's name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardNewTag(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardNewTag, arguments: [])
+    }
+
+    /// A left or removed sidebar row's menu item, in Slack's sentence case: forgets the conversation after asking.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardForgetConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardForgetConversation, arguments: [])
+    }
+
+    /// A left or removed sidebar row's menu item, in Slack's sentence case: takes the row out of the list after asking.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardRemoveFromList(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardRemoveFromList, arguments: [])
+    }
+
+    /// A sidebar row's menu item on a room the user asked to join, in Slack's sentence case: withdraws the request.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardCancelRequest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardCancelRequest, arguments: [])
+    }
+
+    /// An invitation row's menu item, in Slack's sentence case: declines every pending invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardDeclineAllInvitations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardDeclineAllInvitations, arguments: [])
+    }
+
+    /// A sidebar section heading's menu item, in Slack's sentence case: marks every room of the section read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardMarkAllAsRead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardMarkAllAsRead, arguments: [])
+    }
+
+    /// A sidebar section heading's menu item, in Slack's sentence case: starts a new group or room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardNewGroupOrRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardNewGroupOrRoom, arguments: [])
+    }
+
+    /// A sidebar section heading's menu item, in Slack's sentence case: opens the public room directory.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardBrowsePublicRooms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardBrowsePublicRooms, arguments: [])
+    }
+
+    /// A sidebar section heading's menu item, in Slack's sentence case: starts a new message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardNewMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardNewMessage, arguments: [])
+    }
+
+    /// The workspace menu's item, in Slack's sentence case: opens the space's details.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardSpaceDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardSpaceDetails, arguments: [])
+    }
+
+    /// The workspace menu's item, in Slack's sentence case: lists the space's conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardBrowseConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardBrowseConversations, arguments: [])
+    }
+
+    /// The workspace menu's item, in Slack's sentence case: opens the space's settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardSpaceSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardSpaceSettings, arguments: [])
+    }
+
+    /// The workspace and account menus' item, in Slack's sentence case: signs in another account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardAddAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardAddAccount, arguments: [])
+    }
+
+    /// The profile menu's item, in Slack's sentence case: shows the user's own profile.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardViewProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardViewProfile, arguments: [])
+    }
+
+    /// The profile and workspace menus' item, in Slack's sentence case: opens the account's page, where signing out starts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardSignOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardSignOut, arguments: [])
+    }
+
+    /// The profile and workspace menus' item for a guest, in Slack's sentence case: opens the account's page, where removing it starts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardRemoveGuestAccount(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardRemoveGuestAccount, arguments: [])
+    }
+
+    /// The message menu's item on a hidden message, in Slack's sentence case: shows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuShowMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuShowMessage, arguments: [])
+    }
+
+    /// The message menu's item on an unreadable message, in Slack's sentence case: opens the encryption settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuEncryptionSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuEncryptionSettings, arguments: [])
+    }
+
+    /// The message menu's item on a file or picture, in Slack's sentence case: saves it to a file.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuSaveToFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuSaveToFile, arguments: [])
+    }
+
+    /// The message menu's item on a poll, in Slack's sentence case: shows who voted for what.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuPollDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuPollDetails, arguments: [])
+    }
+
+    /// The message menu's item on a poll, in Slack's sentence case: ends it after asking.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuEndPoll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuEndPoll, arguments: [])
+    }
+
+    /// The message menu's item on a file still uploading, in Slack's sentence case: stops the upload.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuCancelUpload(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuCancelUpload, arguments: [])
     }
 
     /// Conversation menu item and toolbar Call menu item that places a call sharing a screen or window.

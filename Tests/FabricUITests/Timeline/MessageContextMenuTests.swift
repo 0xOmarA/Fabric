@@ -157,7 +157,7 @@ struct MessageContextMenuTests {
         }
         #expect(Array((menus["link"]?.titles ?? []).prefix(2)) == [L10n.actionOpenLink(), L10n.actionCopyLinkAddress()], "\(menus["link"]?.titles ?? [])")
         #expect(menus["text"]?.titles.contains(L10n.actionOpenLink()) == false)
-        #expect(menus["picture"]?.titles.contains(L10n.actionSaveToFile()) == true, "\(menus["picture"]?.titles ?? [])")
+        #expect(menus["picture"]?.titles.contains(L10n.messageMenuSaveToFile()) == true, "\(menus["picture"]?.titles ?? [])")
         #expect(
             menus["own message"].map { $0.titles.contains(L10n.actionsMenuEditMessage()) && $0.titles.contains(L10n.messageMenuDelete()) } == true,
             "\(menus["own message"]?.titles ?? [])")

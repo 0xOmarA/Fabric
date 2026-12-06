@@ -71,14 +71,14 @@ nonisolated package enum MessageMenu {
         case .delete: Entry(action: action, title: L10n.messageMenuDelete(), symbol: .trash, destructive: true)
         case .report: Entry(action: action, title: L10n.messageMenuReport(), symbol: .flag)
         case .loadMissing: Entry(action: action, title: L10n.timelineFixTryAgain(), symbol: .arrowDown)
-        case .showMessage: Entry(action: action, title: L10n.timelineShowMessage(), symbol: .eye)
+        case .showMessage: Entry(action: action, title: L10n.messageMenuShowMessage(), symbol: .eye)
         case .openEncryptionSettings:
-            Entry(action: action, title: L10n.timelineEncryptionSettings(), symbol: .checkmarkShield)
-        case .cancelUpload: Entry(action: action, title: L10n.actionCancelUpload(), symbol: .xmark, destructive: true)
-        case .saveToFile: Entry(action: action, title: L10n.actionSaveToFile(), symbol: .squareAndArrowDown)
+            Entry(action: action, title: L10n.messageMenuEncryptionSettings(), symbol: .checkmarkShield)
+        case .cancelUpload: Entry(action: action, title: L10n.messageMenuCancelUpload(), symbol: .xmark, destructive: true)
+        case .saveToFile: Entry(action: action, title: L10n.messageMenuSaveToFile(), symbol: .squareAndArrowDown)
         case .openInMaps: Entry(action: action, title: L10n.actionOpenInMaps(), symbol: .locationFill)
-        case .endPoll: Entry(action: action, title: L10n.actionEndPoll(), symbol: .chartBarXaxis)
-        case .pollDetails: Entry(action: action, title: L10n.actionPollDetails(), symbol: .chartBarXaxis)
+        case .endPoll: Entry(action: action, title: L10n.messageMenuEndPoll(), symbol: .chartBarXaxis)
+        case .pollDetails: Entry(action: action, title: L10n.messageMenuPollDetails(), symbol: .chartBarXaxis)
         case .open:
             // Opening is a double click or Space on the row, as in Slack, never a menu item; VoiceOver offers it.
             Entry(action: action, title: L10n.actionOpen(), symbol: .eye)

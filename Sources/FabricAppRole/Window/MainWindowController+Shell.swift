@@ -750,17 +750,32 @@ extension MainWindowController: MenuBarFacts {
         signedInAccounts.count >= 2 ? accountMenu(switchingOnly: true) : nil
     }
 
-    /// The account tile's menu (3.19): one item per signed-in account in Settings > Accounts' order, its display name as
-    /// title and the user ID as subtitle (" · Guest" after it for a guest), a checkmark on the window's account; an
-    /// account whose display name is not known (no stored member event names it, or its session is not open yet) is
-    /// titled with its user ID and has no subtitle but " Guest" for a guest, so no item names the user ID twice. An
-    /// account whose Dock badge value is above 0 shows it as the item's badge. Choosing another switches the window.
-    /// Then a separator, Add Account… and Settings….
+    /// The account tile's menu (3.19), grouped as Slack's workspace menu: the server's tile, name and address; Preferences
+    /// ⌘,; then one item per signed-in account in Settings > Accounts' order, its display name as title and the user ID
+    /// as subtitle (" · Guest" after it for a guest), a checkmark on the window's account; an account whose display name
+    /// is not known (no stored member event names it, or its session is not open yet) is titled with its user ID and has
+    /// no subtitle but " Guest" for a guest, so no item names the user ID twice. An account whose Dock badge value is
+    /// above 0 shows it as the item's badge. Choosing another switches the window. Then Add account… and Sign out….
     package func accountMenu(switchingOnly: Bool = false) -> NSMenu {
         let menu = NSMenu()
         menu.identifier = Self.accountMenuIdentifier
         let shown = session?.surface.key ?? storePageAccount
         let opened = openedSessions()
+        if !switchingOnly, let session {
+            let server = session.surface.account.userId.server.rawValue
+            let head = NSMenuItem(title: server, action: nil, keyEquivalent: "")
+            head.identifier = MenuCard.workspace
+            head.isEnabled = false
+            head.image = SpaceTileInitials.image(name: server, roomID: server, locale: parts.locale, side: MenuCard.personAvatar)
+            head.subtitle = signedInAccounts.first { $0.key == session.surface.key }.map { Self.serverAddress($0.homeserver.url) } ?? server
+            menu.addItem(head)
+            menu.addItem(.separator())
+            // Slack's Preferences with its keys, the window's Settings command.
+            let settings = NSMenuItem(title: L10n.menuPreferences(), action: FabricMenuAction.openSettings.selector, keyEquivalent: "")
+            Self.applyShortcut(WindowShortcuts.settings, to: settings)
+            menu.addItem(settings)
+            menu.addItem(.separator())
+        }
         for row in signedInAccounts {
             let user = row.userId.rawValue
             let accountSession = opened.first { $0.surface.key == row.key }
@@ -775,18 +790,26 @@ extension MainWindowController: MenuBarFacts {
             menu.addItem(item)
         }
         if switchingOnly { return menu }
-        if !signedInAccounts.isEmpty {
-            menu.addItem(.separator())
-        }
-        let add = NSMenuItem(title: L10n.accountMenuAddAccount(), action: #selector(MainWindowController.addAccountFromMenu(_:)), keyEquivalent: "")
+        let add = NSMenuItem(title: L10n.cardAddAccount(), action: #selector(MainWindowController.addAccountFromMenu(_:)), keyEquivalent: "")
         add.target = self
         Self.applyShortcut(NavigationShortcuts.addAccount, to: add)
         menu.addItem(add)
-        // Slack's Preferences with its keys, the window's Settings command.
-        let settings = NSMenuItem(title: L10n.menuPreferences(), action: FabricMenuAction.openSettings.selector, keyEquivalent: "")
-        Self.applyShortcut(WindowShortcuts.settings, to: settings)
-        menu.addItem(settings)
+        if let leave = signOutItem() {
+            menu.addItem(leave)
+        } else {
+            let settings = NSMenuItem(title: L10n.menuPreferences(), action: FabricMenuAction.openSettings.selector, keyEquivalent: "")
+            Self.applyShortcut(WindowShortcuts.settings, to: settings)
+            menu.addItem(settings)
+        }
         return menu
+    }
+
+    /// The workspace head's address under the server's name: the homeserver's host, with its port when it has one.
+    static func serverAddress(_ url: URL) -> String {
+        guard let host = url.host() else {
+            return url.absoluteString
+        }
+        return url.port.map { "\(host):\($0)" } ?? host
     }
 
     /// An account item's badge for its Dock badge value: the count, "99+" past 99, the dot for unread activity, none
@@ -993,8 +1016,8 @@ extension MainWindowController: MenuBarFacts {
 
     /// The own avatar's profile menu (3.3.4), in Slack's words: a disabled header with the display name (or the user ID),
     /// the presence line and the user ID; Update your status (full accounts only: a guest has no Status field, 3.24.1),
-    /// Set yourself as away or active (sending what the Settings checkbox sends), View Profile, Preferences ⌘,, a
-    /// separator, and Sign Out… (Remove Guest Account… for a guest), which opens Settings > Accounts, where 3.24's
+    /// Set yourself as away or active (sending what the Settings checkbox sends), View profile, Preferences ⌘,, a
+    /// separator, and Sign out… (Remove guest account… for a guest), which opens Settings > Accounts, where 3.24's
     /// departure flow starts.
     package func profileMenu() -> NSMenu {
         let menu = NSMenu()
@@ -1036,7 +1059,7 @@ extension MainWindowController: MenuBarFacts {
             Self.applyShortcut(NavigationShortcuts.onlineVisibility, to: show)
             menu.addItem(show)
         }
-        let profile = NSMenuItem(title: L10n.profileMenuViewProfile(), action: #selector(MainWindowController.viewOwnProfile(_:)), keyEquivalent: "")
+        let profile = NSMenuItem(title: L10n.cardViewProfile(), action: #selector(MainWindowController.viewOwnProfile(_:)), keyEquivalent: "")
         profile.target = self
         Self.applyShortcut(NavigationShortcuts.ownProfile, to: profile)
         menu.addItem(profile)
@@ -1045,13 +1068,23 @@ extension MainWindowController: MenuBarFacts {
         Self.applyShortcut(WindowShortcuts.settings, to: settings)
         menu.addItem(settings)
         menu.addItem(.separator())
-        let leave = NSMenuItem(
-            title: guest ? L10n.profileMenuRemoveGuest() : L10n.profileMenuSignOut(), action: #selector(MainWindowController.openDepartureSettings(_:)),
-            keyEquivalent: "")
+        if let leave = signOutItem() {
+            menu.addItem(leave)
+        }
+        return menu
+    }
+
+    /// Sign out… (Remove guest account… for a guest), opening the account's page where departure starts; nil without one.
+    func signOutItem() -> NSMenuItem? {
+        guard let session else {
+            return nil
+        }
+        let guest = session.capabilities.current.tokenAccess == .guest
+        let title = guest ? L10n.cardRemoveGuestAccount() : L10n.cardSignOut()
+        let leave = NSMenuItem(title: title, action: #selector(MainWindowController.openDepartureSettings(_:)), keyEquivalent: "")
         leave.target = self
         Self.applyShortcut(NavigationShortcuts.signOut, to: leave)
-        menu.addItem(leave)
-        return menu
+        return leave
     }
 
     /// Copies a command's current key into a contextual menu item when the menu opens.

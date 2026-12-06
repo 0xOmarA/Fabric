@@ -423,9 +423,9 @@ struct WindowHeaderTests {
         #expect(rows.allSatisfy { $0.image != nil } && create.identifier == MenuCard.tiles)
     }
 
-    /// The own avatar's menu: the user's header, with no separator under it as Slack's, Status… (a member's only: a guest has no Status field), Show When
-    /// I'm Online, View Profile, Settings…, and Sign Out… for a member or Remove Guest Account… for a guest; View Profile
-    /// shows the user's own profile.
+    /// The own avatar's menu: the user's header, with no separator under it as Slack's, Update your status (a member's
+    /// only: a guest has no Status field), View profile, Preferences, and Sign out… for a member or Remove guest
+    /// account… for a guest; View profile shows the user's own profile.
     @Test(arguments: [TokenAccess.member, .guest])
     func profileMenuMirrorsAccountSettings(_ access: TokenAccess) async throws {
         // Arrange
@@ -434,7 +434,7 @@ struct WindowHeaderTests {
         let titles = menu.items.map { $0.isSeparatorItem ? "-" : $0.title }
 
         // Act
-        let viewProfile = try #require(menu.items.first { $0.title == "View Profile" })
+        let viewProfile = try #require(menu.items.first { $0.title == "View profile" })
         let action = try #require(viewProfile.action)
         await open.scene.settled { _ = NSApplication.shared.sendAction(action, to: viewProfile.target, from: viewProfile) }
         await open.commandsSettled()
@@ -442,15 +442,17 @@ struct WindowHeaderTests {
         await open.close()
 
         // Assert
-        let leave = access == .guest ? "Remove Guest Account…" : "Sign Out…"
-        let status = access == .guest ? [] : ["Status…"]
-        #expect(titles == [AppScene.me.rawValue] + status + ["Show When I'm Online", "View Profile", "Settings…", "-", leave])
+        let leave = access == .guest ? "Remove guest account…" : "Sign out…"
+        #expect(titles.first == AppScene.me.rawValue)
+        #expect(titles.contains("Update your status") == (access != .guest))
+        #expect(Array(titles.suffix(4)) == ["View profile", "Preferences", "-", leave])
         #expect(menu.items.first?.isEnabled == false)
         #expect(shown == .profile(AppScene.me))
     }
 
-    /// The account tile's menu lists the signed-in account, checked, then Add Account… and Settings…; an account no
-    /// member event names is titled with its user ID and has no subtitle, so the ID is never shown twice.
+    /// The account tile's menu is Slack's workspace menu: the server's head, Preferences, then the signed-in account,
+    /// checked, Add account… and Sign out…; an account no member event names is titled with its user ID and has no
+    /// subtitle, so the ID is never shown twice.
     @Test func accountMenuListsTheAccountsWithTheWindowsChecked() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -460,9 +462,11 @@ struct WindowHeaderTests {
         await open.close()
 
         // Assert
-        #expect(menu.items.map { $0.isSeparatorItem ? "-" : $0.title } == [AppScene.me.rawValue, "-", "Add Account…", "Settings…"])
-        #expect(menu.items.first?.state == NSControl.StateValue.on)
-        #expect(menu.items.first?.subtitle == nil)
+        let titles = menu.items.map { $0.isSeparatorItem ? "-" : $0.title }
+        #expect(titles == ["fabric.test", "-", "Preferences", "-", AppScene.me.rawValue, "Add account…", "Sign out…"])
+        #expect(menu.items.first?.identifier == MenuCard.workspace && menu.items.first?.isEnabled == false)
+        #expect(menu.items[4].state == NSControl.StateValue.on)
+        #expect(menu.items[4].subtitle == nil)
     }
 
     /// When no order fits after the last stored favourite (one at order 1), the header's star gives the favourites fresh

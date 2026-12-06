@@ -32,7 +32,7 @@ struct SidebarSwipeCompositionTests {
 
         // Act
         let buttons = try Self.reveal(row, in: window)
-        let alerts = try #require(buttons.first { $0.title == L10n.menuHideAlerts() })
+        let alerts = try #require(buttons.first { $0.title == L10n.cardHideAlerts() })
         let overlap = Self.titleOverlaps(row, buttons: buttons)
         let originalTitleWouldOverlap = buttons.contains { row.convert(originalName, to: nil).intersects($0.convert($0.bounds, to: nil)) }
         let moved = row.partFrames.name.minX < originalName.minX
@@ -42,7 +42,7 @@ struct SidebarSwipeCompositionTests {
         let currentIndex = try #require(list.row(of: room))
         let currentRow = try #require(list.table.rowView(atRow: currentIndex, makeIfNecessary: true) as? RoomListRowView)
         let currentButtons = try Self.reveal(currentRow, in: window)
-        let renamed = currentButtons.contains { $0.title == L10n.menuShowAlerts() }
+        let renamed = currentButtons.contains { $0.title == L10n.cardShowAlerts() }
         let leave = try #require(currentButtons.first { $0.title == L10n.menuLeaveRoom() })
         let leaveClick = await open.scene.settled { Self.click(leave, in: window) }
         let listEntry = try #require(list.rows.first { $0.item?.id == room })
@@ -81,7 +81,7 @@ struct SidebarSwipeCompositionTests {
 
         // Act
         let buttons = try Self.reveal(row, in: window)
-        let button = try #require(buttons.first { $0.title == L10n.menuHideAlerts() })
+        let button = try #require(buttons.first { $0.title == L10n.cardHideAlerts() })
         let overlap = Self.titleOverlaps(row, buttons: buttons)
         let clicked = await open.scene.settled { Self.click(button, in: window) }
         await open.scene.settle { list.displayed.first { $0.id == room }?.alerts == .hidden }
@@ -95,7 +95,7 @@ struct SidebarSwipeCompositionTests {
         // Assert
         #expect(!before.alertsHidden && after.alertsHidden, "pass \(pass)")
         #expect(clicked && !overlap, "pass \(pass)")
-        #expect(nextButtons.contains { $0.title == L10n.menuShowAlerts() })
+        #expect(nextButtons.contains { $0.title == L10n.cardShowAlerts() })
         #expect(writes == 1)
     }
 
@@ -111,7 +111,7 @@ struct SidebarSwipeCompositionTests {
         let index = try #require(list.row(of: room))
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? RoomListRowView)
         let buttons = try Self.reveal(row, in: window)
-        let button = try #require(buttons.first { $0.title == L10n.menuHideAlerts() })
+        let button = try #require(buttons.first { $0.title == L10n.cardHideAlerts() })
 
         // Act
         let isKey = window.isKeyWindow
@@ -175,7 +175,7 @@ struct SidebarSwipeCompositionTests {
         // Assert
         #expect(dmTitles.contains(L10n.menuLeaveConversation()) && menuTitles.contains(L10n.sidebarMenuLeaveConversation()))
         #expect(dmTitles.filter { $0 != L10n.menuLeaveConversation() }.allSatisfy { menuTitles.contains($0) })
-        #expect(noticeTitles.contains(L10n.menuHideAlerts()))
+        #expect(noticeTitles.contains(L10n.cardHideAlerts()))
         #expect(!noticeTitles.contains(L10n.menuLeaveConversation()))
     }
 

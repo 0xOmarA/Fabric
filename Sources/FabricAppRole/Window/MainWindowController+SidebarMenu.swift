@@ -103,7 +103,7 @@ extension MainWindowController {
         if session.canDeclineBulkInvitations, session.list.displayed.filter({ $0.section == .invites && $0.standing != .knocked }).count > 1 {
             if !menu.items.isEmpty { menu.addItem(.separator()) }
             menu.addItem(identify(
-                DetailsMenuItem(title: L10n.invitationsDeclineAll()) { [weak session] in session?.declineAllInvitations() }, as: .declineAll))
+                DetailsMenuItem(title: L10n.cardDeclineAllInvitations()) { [weak session] in session?.declineAllInvitations() }, as: .declineAll))
         }
         return menu.items.isEmpty ? nil : menu
     }
@@ -147,11 +147,11 @@ extension MainWindowController {
             }
             if tags {
                 let low = item.lowPriority
-                let lowItem = DetailsMenuItem(title: low ? L10n.menuRemoveFromLowPriority() : L10n.menuMoveToLowPriority()) { [weak self] in
+                let lowItem = DetailsMenuItem(title: low ? L10n.cardRemoveFromLowPriority() : L10n.cardMoveToLowPriority()) { [weak self] in
                     self?.setLowPriority(room, to: !low, in: session)
                 }
                 let tagsItem = NSMenuItem(title: L10n.menuTags(), action: nil, keyEquivalent: "")
-                tagsItem.submenu = tagsMenu(of: room, in: session)
+                tagsItem.submenu = tagsMenu(of: room, in: session, newTag: L10n.cardNewTag())
                 first += [identify(lowItem, as: .lowPriority), identify(tagsItem, as: .tagMenu)]
             }
             groups.append(first)
@@ -174,14 +174,14 @@ extension MainWindowController {
             let name = RoomListText.title(item.title, locale: parts.locale)
             let last: NSMenuItem
             if account.availability(of: .forget) == .offered, !account.policy.forgetsOnLeave {
-                last = DetailsMenuItem(title: L10n.menuForgetConversation()) { [weak self, weak session] in
+                last = DetailsMenuItem(title: L10n.cardForgetConversation()) { [weak self, weak session] in
                     guard let self, let session else {
                         return
                     }
                     self.confirmForget(room, named: name, in: session)
                 }
             } else {
-                last = DetailsMenuItem(title: L10n.menuRemoveFromList()) { [weak self, weak session] in
+                last = DetailsMenuItem(title: L10n.cardRemoveFromList()) { [weak self, weak session] in
                     guard let self, let session else {
                         return
                     }
@@ -192,7 +192,7 @@ extension MainWindowController {
             let command: NavigationShortcuts.SidebarAction = account.availability(of: .forget) == .offered && !account.policy.forgetsOnLeave ? .forget : .remove
             groups = [[copyLinkItem(room, session: session)], [identify(last, as: command)]]
         case .knocked:
-            let cancel = DetailsMenuItem(title: L10n.sidebarCancelRequest()) { [weak self, weak session] in
+            let cancel = DetailsMenuItem(title: L10n.cardCancelRequest()) { [weak self, weak session] in
                 guard let session else {
                     return
                 }
@@ -203,9 +203,9 @@ extension MainWindowController {
         return Self.menu(of: groups)
     }
 
-    /// Copy Link to Conversation for `room`.
+    /// Copy link for `room`.
     private func copyLinkItem(_ room: RoomId, session: AccountSession) -> NSMenuItem {
-        identify(DetailsMenuItem(title: L10n.menuCopyConversationLink()) { [weak self, weak session] in
+        identify(DetailsMenuItem(title: L10n.sidebarMenuCopyLink()) { [weak self, weak session] in
             guard let session else {
                 return
             }
@@ -224,7 +224,6 @@ extension MainWindowController {
     /// Slack's Copy › for `room`, holding Copy link.
     private func copyMenuItem(_ room: RoomId, session: AccountSession) -> NSMenuItem {
         let link = copyLinkItem(room, session: session)
-        link.title = L10n.sidebarMenuCopyLink()
         let holder = NSMenuItem(title: L10n.headerCopyMenu(), action: nil, keyEquivalent: "")
         holder.submenu = NSMenu()
         holder.submenu?.addItem(link)
@@ -310,8 +309,8 @@ extension MainWindowController {
     // MARK: A section's menu
 
     /// A section header's menu, which its More actions button and a secondary click open, as Slack's section menu: for
-    /// the rooms New Group or Room… and Browse Public Rooms…, for direct messages New Message, each the File menu's own
-    /// item with its keys and gating; then Mark All as Read while one of the section's rooms is unread.
+    /// the rooms New group or room… and Browse public rooms…, for direct messages New message, each the File menu's own
+    /// item with its keys and gating; then Mark all as read while one of the section's rooms is unread.
     private func sectionMenu(of section: SidebarSectionID, session: AccountSession) -> NSMenu? {
         let creating: [FabricMenuAction] =
             switch section {
@@ -319,11 +318,19 @@ extension MainWindowController {
             case .directMessages: [.newMessage]
             case .invitations, .favourites, .userTag, .subspace, .lowPriority: []
             }
-        let items = creating.compactMap { fileMenuItem($0) }.filter { !$0.isHidden }
+        // The File menu's items in Slack's sentence case.
+        let words: [FabricMenuAction: String] = [
+            .newGroupOrRoom: L10n.cardNewGroupOrRoom(), .browsePublicRooms: L10n.cardBrowsePublicRooms(), .newMessage: L10n.cardNewMessage(),
+        ]
+        let items = creating.compactMap { action -> NSMenuItem? in
+            let item = fileMenuItem(action)
+            item?.title = words[action] ?? item?.title ?? ""
+            return item
+        }.filter { !$0.isHidden }
         var marking = markAllAsRead(in: section, session: session)
         // Starred has no other row, and Slack's heading always offers its menu: the item shows, dimmed.
         if section == .favourites, marking.isEmpty {
-            marking = [identify(NSMenuItem(title: L10n.sidebarMarkAllAsRead(), action: nil, keyEquivalent: ""), as: .readSection)]
+            marking = [identify(NSMenuItem(title: L10n.cardMarkAllAsRead(), action: nil, keyEquivalent: ""), as: .readSection)]
         }
         return Self.menu(of: [items, marking])
     }
@@ -363,7 +370,7 @@ extension MainWindowController {
         guard !unread.isEmpty else {
             return []
         }
-        let markAll = DetailsMenuItem(title: L10n.sidebarMarkAllAsRead()) { [weak self, weak session] in
+        let markAll = DetailsMenuItem(title: L10n.cardMarkAllAsRead()) { [weak self, weak session] in
             guard let session else {
                 return
             }
@@ -393,8 +400,8 @@ extension MainWindowController {
     }
 
     /// The Tags › submenu of `room`: every user tag of the account, whatever space or page the sidebar shows, by name,
-    /// each checked where the room has it and toggling it; then New Tag…, which asks for a name and tags the room.
-    func tagsMenu(of room: RoomId, in session: AccountSession) -> NSMenu {
+    /// each checked where the room has it and toggling it; then `newTag` (New Tag…), which asks for a name and tags the room.
+    func tagsMenu(of room: RoomId, in session: AccountSession, newTag: String = L10n.menuNewTag()) -> NSMenu {
         let menu = NSMenu(title: L10n.menuTags())
         let facts = userTagFacts(of: room, in: session)
         let own = facts.applied
@@ -419,7 +426,7 @@ extension MainWindowController {
             menu.addItem(.separator())
         }
         menu.addItem(
-            identify(DetailsMenuItem(title: L10n.menuNewTag()) { [weak self, weak session] in
+            identify(DetailsMenuItem(title: newTag) { [weak self, weak session] in
                 guard let session else {
                     return
                 }

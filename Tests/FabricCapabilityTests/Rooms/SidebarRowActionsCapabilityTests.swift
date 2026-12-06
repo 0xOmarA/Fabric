@@ -16,7 +16,7 @@ import Testing
 /// between its neighbours with the order tuwunel stores, with the drop look over the section that takes it and the
 /// refusing sections at 50 percent, and a favourite dragged onto Rooms loses `m.favourite`; a row's swipes are its
 /// menu's items, and none shows while the window is not the key window; a removed row's menu offers Forget, and where
-/// the server forgets with the removal it offers Remove from List…, which takes the row out of the list after its
+/// the server forgets with the removal it offers Remove from list…, which takes the row out of the list after its
 /// alert.
 ///
 /// Drags are played through the list's own table delegate with a scripted dragging info whose pasteboard holds what
@@ -194,7 +194,7 @@ struct SidebarRowActionsCapabilityTests {
             #expect(shownTrailing.isEmpty)
             #expect(swipes.map(\.kind) == [.markRead, .hideAlerts, .leave])
             #expect(swipes.map(\.kind.edge) == [.leading, .trailing, .trailing])
-            #expect(kinds.map(\.title) == ["Mark as Read", "Hide Alerts", "Leave"])
+            #expect(kinds.map(\.title) == ["Mark as read", "Hide alerts", "Leave"])
             #expect(kinds.map(\.destructive) == [false, false, true])
             #expect(kinds.first?.colour == .systemBlue)
             #expect(kinds.dropFirst().first?.colour == .systemIndigo)
@@ -202,7 +202,7 @@ struct SidebarRowActionsCapabilityTests {
         }
     }
 
-    /// Bob removes Alice from Plans: her row is held, with Copy Link to Conversation and Forget Conversation…, since
+    /// Bob removes Alice from Plans: her row is held, with Copy link and Forget conversation…, since
     /// tuwunel does not forget a room with a removal.
     @Test func removedRowOffersForgetWhereTheServerKeepsTheRoom() async throws {
         try await CapabilityScenario.run { scenario in
@@ -222,7 +222,7 @@ struct SidebarRowActionsCapabilityTests {
             let menu = try await app.contextMenu(ofRoom: room)
 
             // Assert
-            #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Copy Link to Conversation", "Forget Conversation…"])
+            #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Copy link", "Forget conversation…"])
         }
     }
 
@@ -248,13 +248,13 @@ struct SidebarRowActionsCapabilityTests {
 
             // Act
             let menu = try await app.contextMenu(ofRoom: room)
-            try await app.choose("Remove from List…", in: menu)
+            try await app.choose("Remove from list…", in: menu)
             try await app.settle("Plans gone from the list") { !session.list.rows.contains { $0.item?.id == room } }
             _ = try await bob.sendText("Elsewhere", to: quiet)
             try await app.settle("the next sync in") { (try? app.shownMessages().contains { $0.text == "Elsewhere" }) == true }
 
             // Assert
-            #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Copy Link to Conversation", "Remove from List…"])
+            #expect(menu.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Copy link", "Remove from list…"])
             #expect(app.prompts.confirmations.last?.message == "Remove “\u{2068}Plans\u{2069}” from the List?")
             #expect(!session.list.rows.contains { $0.item?.id == room })
         }

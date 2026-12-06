@@ -83,7 +83,7 @@ struct ConversationMenuTests {
 
         // Assert
         #expect(favouriteTitles[0] == favouriteTitles[1] && favouriteTitles[0]?.contains("Unstar room") == true)
-        #expect(lowTitles[0] == lowTitles[1] && lowTitles[0]?.contains("Remove from Low Priority") == true)
+        #expect(lowTitles[0] == lowTitles[1] && lowTitles[0]?.contains("Remove from low priority") == true)
         #expect(recorded == [.roomTags(open.rooms[0], .remove(.favourite))])
     }
 

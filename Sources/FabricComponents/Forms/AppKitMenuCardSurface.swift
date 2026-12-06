@@ -72,6 +72,12 @@ package enum AppKitMenuCardSurface {
     private static let personFirstLine: CGFloat = 33
     /// From the middle of the last line to the header's foot.
     private static let personFoot: CGFloat = 22.25
+    /// From the name's line top to the middle of the address in Slack's workspace header.
+    private static let workspaceFirstLine: CGFloat = 28
+    /// The workspace header's space under its photo.
+    private static let workspaceBottom: CGFloat = 8.75
+    /// The height of Slack's workspace header: its photo, with the name and address beside it.
+    package static let workspaceHeight: CGFloat = personTop + personAvatar + workspaceBottom
     /// From the card's edge to the name, past the photo.
     private static let personTextInset: CGFloat = 72
     /// The status field's inset from the card's sides.
@@ -206,6 +212,8 @@ package enum AppKitMenuCardSurface {
         package let tile: AppKitMenuCardTiles.Tile?
         /// Whether the row is Slack's account header: the photo, the name in the name font, the subtitle's lines under it.
         package let isPerson: Bool
+        /// Whether the account header is Slack's workspace header, its address closer under the name.
+        package let isWorkspace: Bool
         /// Whether the row is Slack's status field: a bordered box with the field glyph before the title.
         package let isField: Bool
         /// Whether the row is one of Slack's notification levels: check, 20 pt glyph, title and wrapped subtitle.
@@ -220,12 +228,13 @@ package enum AppKitMenuCardSurface {
             title: String, subtitle: String?, trailing: String?, image: NSImage?,
             isEnabled: Bool, isHighlighted: Bool, isDestructive: Bool, hasSubmenu: Bool, isInformation: Bool = false,
             isHeading: Bool = false, isChosen: Bool = false, tile: AppKitMenuCardTiles.Tile? = nil, isPerson: Bool = false,
-            isField: Bool = false, isLevel: Bool = false, indent: Int = 0, emphasis: String? = nil
+            isWorkspace: Bool = false, isField: Bool = false, isLevel: Bool = false, indent: Int = 0, emphasis: String? = nil
         ) {
             self.emphasis = emphasis
             self.isLevel = isLevel
             self.indent = indent
             self.isPerson = isPerson
+            self.isWorkspace = isWorkspace
             self.isField = isField
             self.tile = tile
             self.isInformation = isInformation
@@ -413,7 +422,7 @@ package enum AppKitMenuCardSurface {
                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         let lineText = ceil(look.hintFont.ascender - look.hintFont.descender)
         for (index, line) in (item.subtitle ?? "").split(separator: "\n").enumerated() {
-            let middle = top + personFirstLine + CGFloat(index) * personLine
+            let middle = top + (item.isWorkspace ? workspaceFirstLine : personFirstLine) + CGFloat(index) * personLine
             let text = NSMutableAttributedString(string: String(line), attributes: [.font: look.hintFont, .foregroundColor: look.heading, .paragraphStyle: paragraph])
             if line.hasPrefix(presenceMark), let presence = look.presence {
                 text.addAttribute(.foregroundColor, value: presence, range: NSRange(location: 0, length: (presenceMark as NSString).length))

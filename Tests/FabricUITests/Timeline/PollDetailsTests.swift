@@ -54,7 +54,7 @@ struct PollDetailsTests {
     }
 
     /// The menu offers Poll Details on an open disclosed poll and on an ended undisclosed one, never on an open
-    /// undisclosed one, whose voters stay hidden until it ends; its item reads "Poll Details" before End Poll….
+    /// undisclosed one, whose voters stay hidden until it ends; its item reads "Poll details" before End poll….
     @Test func pollDetailsIsOfferedWhileResultsShow() throws {
         // Arrange
         let ended = PollState.ended(by: try EventId("$end:example.org"))
@@ -68,7 +68,7 @@ struct PollDetailsTests {
 
         // Assert
         #expect(offered == [true, false, true])
-        #expect(MessageMenu.groups(of: [.endPoll, .pollDetails]).flatMap { $0 }.map(\.title) == ["Poll Details", "End Poll…"])
+        #expect(MessageMenu.groups(of: [.endPoll, .pollDetails]).flatMap { $0 }.map(\.title) == ["Poll details", "End poll…"])
     }
 
     /// A click on an answer's faces asks for Poll Details from them and never votes; the click that only brings Fabric

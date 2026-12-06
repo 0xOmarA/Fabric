@@ -352,7 +352,7 @@ struct PollCardTests {
         #expect(!offers(ended, try Self.room()))
         #expect(!offers(own, refused))
         #expect(!offers(own, .notRead))
-        #expect(MessageMenu.groups(of: [.endPoll]).flatMap { $0 }.map(\.title) == ["End Poll…"])
+        #expect(MessageMenu.groups(of: [.endPoll]).flatMap { $0 }.map(\.title) == ["End poll…"])
     }
 
     /// Rules read late redraw a poll whose End Poll… they change even when its voting stays: another person's poll, voted

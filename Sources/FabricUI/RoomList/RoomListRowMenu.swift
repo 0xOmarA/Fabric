@@ -47,10 +47,10 @@ nonisolated package enum RowSwipeKind: Sendable, Hashable, CaseIterable {
     /// Its title, the menu item's.
     package var title: String {
         switch self {
-        case .markRead: L10n.menuMarkAsRead()
-        case .markUnread: L10n.menuMarkAsUnread()
-        case .hideAlerts: L10n.menuHideAlerts()
-        case .showAlerts: L10n.menuShowAlerts()
+        case .markRead: L10n.cardMarkAsRead()
+        case .markUnread: L10n.cardMarkAsUnread()
+        case .hideAlerts: L10n.cardHideAlerts()
+        case .showAlerts: L10n.cardShowAlerts()
         case .leave: L10n.menuLeaveRoom()
         }
     }

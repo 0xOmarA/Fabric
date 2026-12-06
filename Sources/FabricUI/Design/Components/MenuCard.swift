@@ -70,6 +70,14 @@ package final class MenuCard {
     /// Marks Slack's account header: the image as the photo, the title as the name, each subtitle line under it.
     package static let person = NSUserInterfaceItemIdentifier("fabric.menu.person")
 
+    /// Marks Slack's workspace header: the account header with the address straight under the name and less below it.
+    package static let workspace = NSUserInterfaceItemIdentifier("fabric.menu.workspace")
+
+    /// Whether `item` is drawn as one of Slack's headers, an account's or a workspace's.
+    package static func isHeader(_ item: NSMenuItem) -> Bool {
+        item.identifier == person || item.identifier == workspace
+    }
+
     /// The identifier that marks Slack's status field: the item drawn as a bordered box with the smile before its title.
     package static let statusField = NSUserInterfaceItemIdentifier("fabric.menu.status-field")
 
@@ -447,7 +455,7 @@ package enum MenuCardLayout {
 
     /// Whether any of `items` shows a symbol before its title; an account header's photo is not one.
     package static func hasSymbols(_ items: [NSMenuItem]) -> Bool {
-        items.contains { $0.image != nil && $0.identifier != MenuCard.person }
+        items.contains { $0.image != nil && !MenuCard.isHeader($0) }
     }
 
     /// Whether `menu` is a menu of tiles (`MenuCard.tiles`).
@@ -490,6 +498,8 @@ package enum MenuCardLayout {
                         title: words(of: item).title, subtitle: item.subtitle, width: textWidth, font: font, hintFont: hintFont)
                 } else if item.identifier == MenuCard.heading {
                     AppKitMenuCardSurface.headingHeight
+                } else if item.identifier == MenuCard.workspace {
+                    AppKitMenuCardSurface.workspaceHeight
                 } else if item.identifier == MenuCard.person {
                     AppKitMenuCardSurface.personHeight(lines: item.subtitle.map { $0.split(separator: "\n").count } ?? 0)
                 } else if item.identifier == MenuCard.statusField {
@@ -559,7 +569,7 @@ package enum MenuCardLayout {
             return max(least, menu.minimumWidth, AppKitMenuCardTiles.width)
         }
         let tiles = isTiles(menu)
-        let fixed: Set<NSUserInterfaceItemIdentifier> = [MenuCard.information, MenuCard.person, MenuCard.statusField, MenuCard.level]
+        let fixed: Set<NSUserInterfaceItemIdentifier> = [MenuCard.information, MenuCard.person, MenuCard.workspace, MenuCard.statusField, MenuCard.level]
         let widest = menu.items.filter { !$0.isSeparatorItem && !$0.isHidden && !($0.identifier.map(fixed.contains) ?? false) }.map { item -> CGFloat in
             let words = words(of: item)
             let hint = Self.trailing(of: item).map { measure($0, font: hintFont) + 12 } ?? 0
@@ -751,7 +761,7 @@ package final class MenuCardView: NSView {
                 isEnabled: item.isEnabled, isHighlighted: highlighted == index, isDestructive: item.isDrawnAsDestructive,
                 hasSubmenu: item.submenu != nil, isInformation: item.identifier == MenuCard.information,
                 isHeading: item.identifier == MenuCard.heading, isChosen: (item.identifier == MenuCard.option || item.identifier == MenuCard.level) && item.state == .on,
-                tile: (item as? MenuCardTileItem)?.tile.resolved(), isPerson: item.identifier == MenuCard.person,
+                tile: (item as? MenuCardTileItem)?.tile.resolved(), isPerson: MenuCard.isHeader(item), isWorkspace: item.identifier == MenuCard.workspace,
                 isField: item.identifier == MenuCard.statusField, isLevel: item.identifier == MenuCard.level,
                 indent: item.indentationLevel, emphasis: item.cardEmphasis)
         }

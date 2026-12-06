@@ -63,7 +63,7 @@ struct SignInPresentationCompositionTests {
         #expect(closed && paneAfterClose == settingsPane)
     }
 
-    /// The rail's account tile opens its menu as Slack's menu card (A67), and Add Account… pressed in it as an assistive
+    /// The rail's account tile opens its menu as Slack's menu card (A67), and Add account… pressed in it as an assistive
     /// client presses a row opens the sign-in page over the window, as the system's menu did.
     @Test func addAccountChosenInTheAccountTilesCardOpensTheSignInPage() async throws {
         // Arrange
@@ -75,7 +75,7 @@ struct SignInPresentationCompositionTests {
         window.shell.rail.accountTile.performClick(nil)
         let card = try #require(MenuCard.showing(in: host))
         let rows = (card.view.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
-        let add = try #require(rows.first { $0.accessibilityLabel() == L10n.accountMenuAddAccount() })
+        let add = try #require(rows.first { $0.accessibilityLabel() == L10n.cardAddAccount() })
         let pressed = add.accessibilityPerformPress()
         await open.scene.settle { window.form != nil }
         let form = window.form

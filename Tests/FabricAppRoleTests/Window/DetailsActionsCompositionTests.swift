@@ -356,9 +356,9 @@ struct DetailsActionsCompositionTests {
         #expect(shown == meanings.map(\.words))
     }
 
-    /// The space tile's menu opens the space's sheet; Add Conversations… lists Room 1 (not yet in the space) and not
-    /// Room 0, and choosing Room 1 queues the space's edit and takes its row away; Browse Conversations closes the sheet
-    /// and opens the space browser in the conversation card, no sheet (A101).
+    /// The space tile's menu, headed by the space's name, opens the space's sheet from Space details…; Add Conversations…
+    /// lists Room 1 (not yet in the space) and not Room 0, and choosing Room 1 queues the space's edit and takes its row
+    /// away; Browse Conversations closes the sheet and opens the space browser in the conversation card, no sheet (A101).
     @Test func spaceTileMenuOpensTheSheetWhoseControlsAct() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2) { scene, account in
@@ -372,7 +372,7 @@ struct DetailsActionsCompositionTests {
 
         // Act
         let titles = menu.items.map(\.title)
-        menu.performActionForItem(at: 0)
+        menu.performActionForItem(at: try #require(menu.items.firstIndex { $0.title == L10n.cardSpaceDetails() }))
         await open.commandsSettled()
         let opened = window.details.room
         let sheet = try #require(window.details.sheet)
@@ -392,7 +392,7 @@ struct DetailsActionsCompositionTests {
         await open.close()
 
         // Assert
-        #expect(titles.first == L10n.menuSpaceDetails())
+        #expect(titles.first == "Work" && titles.contains(L10n.cardSpaceDetails()))
         #expect(opened == Self.space)
         #expect(offered == [.addConversation(open.rooms[1])])
         #expect(afterAdding.isEmpty)

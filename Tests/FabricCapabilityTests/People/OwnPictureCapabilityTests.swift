@@ -57,7 +57,7 @@ struct OwnPictureCapabilityTests {
             let accountMenu = window.accountMenu()
             let profileMenu = window.profileMenu()
             let shown = { () -> (account: NSImage?, profile: NSImage?) in
-                (accountMenu.items.first { $0.image != nil }?.image, profileMenu.items.first?.image)
+                (accountMenu.items.first { $0.image != nil && $0.identifier != MenuCard.workspace }?.image, profileMenu.items.first?.image)
             }
             try await app.settle("the menus' own pictures drawn") {
                 let images = shown()

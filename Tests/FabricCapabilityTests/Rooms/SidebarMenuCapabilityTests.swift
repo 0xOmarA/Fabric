@@ -44,7 +44,7 @@ struct SidebarMenuCapabilityTests {
             // Act
             let menu = try await app.contextMenu(ofRoom: room)
             let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
-            try await app.choose("Mark as Read", in: menu)
+            try await app.choose("Mark as read", in: menu)
             try await app.settle("Alice's receipt at tuwunel", untilAsync: {
                 (try? await scenario.server.served(room, as: alice))?.receipts.contains { $0.user == alice.userID } == true
             })
@@ -55,7 +55,7 @@ struct SidebarMenuCapabilityTests {
             // Assert
             let served = try await scenario.server.served(room, as: alice)
             let fullyRead = try await AccountStateCapabilityTests.roomData("m.fully_read", of: alice, in: room, through: app)
-            #expect(Array(titles.prefix(6)) == ["Room details", "Copy", "Star room", "Mark as Read", "Move to Low Priority", "Tags"])
+            #expect(Array(titles.prefix(6)) == ["Room details", "Copy", "Star room", "Mark as read", "Move to low priority", "Tags"])
             #expect(titles.last == "Leave room")
             #expect(served.receipts.filter { $0.user == alice.userID } == [CapabilityReceipt(user: alice.userID, event: reply, thread: nil)])
             #expect(served.notifications == 0)
@@ -86,7 +86,7 @@ struct SidebarMenuCapabilityTests {
 
             // Act
             let menu = try await app.contextMenu(ofRoom: room)
-            try await app.choose("Mark as Read", in: menu)
+            try await app.choose("Mark as read", in: menu)
             try await app.settle("Plans read at tuwunel", untilAsync: {
                 let served = try? await scenario.server.served(room, as: alice)
                 let fullyRead = try? await AccountStateCapabilityTests.roomData("m.fully_read", of: alice, in: room, through: app)
@@ -131,7 +131,7 @@ struct SidebarMenuCapabilityTests {
             let directMenu = try await app.contextMenu(ofRoom: withBob)
             let headerMenu = try await app.contextMenu(ofHeader: .directMessages)
             let headerTitles = headerMenu.items.map(\.title)
-            try await app.choose("Mark All as Read", in: headerMenu)
+            try await app.choose("Mark all as read", in: headerMenu)
             try await app.settle("both direct messages read") { !Self.unread(withBob, in: session) && !Self.unread(withCarol, in: session) }
             try await app.settle("Alice's receipts in both at tuwunel", untilAsync: {
                 let bobs = (try? await scenario.server.served(withBob, as: alice))?.receipts.contains { $0.user == alice.userID } == true
@@ -141,9 +141,9 @@ struct SidebarMenuCapabilityTests {
             let railMenu = try await app.contextMenu(ofSpace: space)
 
             // Assert
-            #expect(controlMenu.items.contains { $0.title == "Mark as Unread" })
-            #expect(directMenu.items.contains { $0.title == "Mark as Read" })
-            #expect(headerTitles == ["New Message", "", "Mark All as Read"])
+            #expect(controlMenu.items.contains { $0.title == "Mark as unread" })
+            #expect(directMenu.items.contains { $0.title == "Mark as read" })
+            #expect(headerTitles == ["New message", "", "Mark all as read"])
             #expect(try await scenario.server.served(withBob, as: alice).notifications == 0)
             #expect(try await scenario.server.served(withCarol, as: alice).notifications == 0)
             #expect(!railMenu.items.isEmpty)
@@ -168,7 +168,7 @@ struct SidebarMenuCapabilityTests {
             // Act
             let menu = try await app.contextMenu(ofRoom: room)
             let tags = try #require(menu.items.first { $0.title == "Tags" }?.submenu)
-            try await app.choose("New Tag…", in: tags)
+            try await app.choose("New tag…", in: tags)
             try await app.settle("the New Tag sheet") { if let form = window.form, case .newTag = form.kind { true } else { false } }
             let sheet = try #require(window.form?.window)
             sheet.contentView?.layoutSubtreeIfNeeded()
@@ -211,7 +211,7 @@ struct SidebarMenuCapabilityTests {
 
             // Act
             let actions = try Self.voiceOverActions(of: room, in: app)
-            let markAsRead = try #require(actions.first { $0.name == "Mark as Read" })
+            let markAsRead = try #require(actions.first { $0.name == "Mark as read" })
             await app.act { _ = markAsRead.handler?() }
             try await app.settle("Alice's receipt at tuwunel", untilAsync: {
                 (try? await scenario.server.served(room, as: alice))?.receipts.contains { $0.user == alice.userID && $0.event == message } == true
@@ -219,10 +219,10 @@ struct SidebarMenuCapabilityTests {
 
             // Assert
             let names = actions.map(\.name)
-            #expect(Array(names.prefix(5)) == ["Room details", "Copy: Copy link", "Star room", "Mark as Read", "Move to Low Priority"])
+            #expect(Array(names.prefix(5)) == ["Room details", "Copy: Copy link", "Star room", "Mark as read", "Move to low priority"])
             #expect(names.last == menu.items.last?.title)
             #expect(!names.contains("Notify you about…"))
-            #expect(names.contains("Tags: New Tag…"))
+            #expect(names.contains("Tags: New tag…"))
             #expect(!Self.unread(room, in: session))
         }
     }

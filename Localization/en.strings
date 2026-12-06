@@ -1739,6 +1739,90 @@
 /* A sidebar direct message row's right-click menu, last and in red: leaves the conversation after asking. */
 "sidebarMenuLeaveConversation" = "Leave conversation";
 
+/* A sidebar row's menu item and swipe, in Slack's sentence case: marks the conversation read. */
+"cardMarkAsRead" = "Mark as read";
+
+/* A sidebar row's menu item and swipe, in Slack's sentence case: marks the conversation unread. */
+"cardMarkAsUnread" = "Mark as unread";
+
+/* A sidebar row's menu item and swipe, in Slack's sentence case: stops the conversation's alerts. */
+"cardHideAlerts" = "Hide alerts";
+
+/* A sidebar row's menu item and swipe, in Slack's sentence case: brings the conversation's alerts back. */
+"cardShowAlerts" = "Show alerts";
+
+/* A sidebar row's menu item, in Slack's sentence case: moves the conversation to Low Priority. */
+"cardMoveToLowPriority" = "Move to low priority";
+
+/* A sidebar row's menu item, in Slack's sentence case: takes the conversation out of Low Priority. */
+"cardRemoveFromLowPriority" = "Remove from low priority";
+
+/* The last item of a sidebar row's Tags submenu, in Slack's sentence case: asks for a tag's name. */
+"cardNewTag" = "New tag…";
+
+/* A left or removed sidebar row's menu item, in Slack's sentence case: forgets the conversation after asking. */
+"cardForgetConversation" = "Forget conversation…";
+
+/* A left or removed sidebar row's menu item, in Slack's sentence case: takes the row out of the list after asking. */
+"cardRemoveFromList" = "Remove from list…";
+
+/* A sidebar row's menu item on a room the user asked to join, in Slack's sentence case: withdraws the request. */
+"cardCancelRequest" = "Cancel request";
+
+/* An invitation row's menu item, in Slack's sentence case: declines every pending invitation. */
+"cardDeclineAllInvitations" = "Decline all invitations…";
+
+/* A sidebar section heading's menu item, in Slack's sentence case: marks every room of the section read. */
+"cardMarkAllAsRead" = "Mark all as read";
+
+/* A sidebar section heading's menu item, in Slack's sentence case: starts a new group or room. */
+"cardNewGroupOrRoom" = "New group or room…";
+
+/* A sidebar section heading's menu item, in Slack's sentence case: opens the public room directory. */
+"cardBrowsePublicRooms" = "Browse public rooms…";
+
+/* A sidebar section heading's menu item, in Slack's sentence case: starts a new message. */
+"cardNewMessage" = "New message";
+
+/* The workspace menu's item, in Slack's sentence case: opens the space's details. */
+"cardSpaceDetails" = "Space details…";
+
+/* The workspace menu's item, in Slack's sentence case: lists the space's conversations. */
+"cardBrowseConversations" = "Browse conversations";
+
+/* The workspace menu's item, in Slack's sentence case: opens the space's settings. */
+"cardSpaceSettings" = "Space settings…";
+
+/* The workspace and account menus' item, in Slack's sentence case: signs in another account. */
+"cardAddAccount" = "Add account…";
+
+/* The profile menu's item, in Slack's sentence case: shows the user's own profile. */
+"cardViewProfile" = "View profile";
+
+/* The profile and workspace menus' item, in Slack's sentence case: opens the account's page, where signing out starts. */
+"cardSignOut" = "Sign out…";
+
+/* The profile and workspace menus' item for a guest, in Slack's sentence case: opens the account's page, where removing it starts. */
+"cardRemoveGuestAccount" = "Remove guest account…";
+
+/* The message menu's item on a hidden message, in Slack's sentence case: shows it. */
+"messageMenuShowMessage" = "Show message";
+
+/* The message menu's item on an unreadable message, in Slack's sentence case: opens the encryption settings. */
+"messageMenuEncryptionSettings" = "Encryption settings…";
+
+/* The message menu's item on a file or picture, in Slack's sentence case: saves it to a file. */
+"messageMenuSaveToFile" = "Save to file…";
+
+/* The message menu's item on a poll, in Slack's sentence case: shows who voted for what. */
+"messageMenuPollDetails" = "Poll details";
+
+/* The message menu's item on a poll, in Slack's sentence case: ends it after asking. */
+"messageMenuEndPoll" = "End poll…";
+
+/* The message menu's item on a file still uploading, in Slack's sentence case: stops the upload. */
+"messageMenuCancelUpload" = "Cancel upload";
+
 /* Conversation menu item and toolbar Call menu item that places a call sharing a screen or window. */
 "menuShareMyScreen" = "Share My Screen…";
 
