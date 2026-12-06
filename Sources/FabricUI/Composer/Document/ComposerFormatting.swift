@@ -43,8 +43,8 @@ extension NSAttributedString.Key {
 /// nested lists (HTML `ul` and `ol` inside `li`, the body's indented markers), so Tab and Shift-Tab nest an item.
 /// A list item or code line can also sit inside a quote (`quoted`), as Slack keeps lists and code in a quote.
 nonisolated struct ComposerParagraph: Sendable, Hashable {
-    /// The deepest list item: four levels, Slack's own limit for a list typed in its box.
-    static let maximumDepth = 3
+    /// The deepest list item: five levels, the deepest Slack's box has been seen to take.
+    static let maximumDepth = 4
 
     /// The block.
     let block: ComposerBlock
