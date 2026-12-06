@@ -227,7 +227,7 @@ nonisolated package enum TimelineRowMetrics {
         let blocks = interactions + failureBlock(of: item, textWidth: textWidth)
         let measured = heightOfRow(
             of: item, textHeight: textHeight, textWidth: textWidth, intro: intro, locale: locale, today: today, previews: previews,
-            historyKeys: historyKeys, blocks: blocks, interactions: interactions, scale: scale, pollVoting: pollVoting, mediaBox: mediaBox)
+            historyKeys: historyKeys, blocks: blocks, interactions: interactions, scale: scale, pollVoting: pollVoting, mediaBox: mediaBox, thread: thread)
         return TimelineRowMeasurement(height: measured, textWidth: textWidth, blocksHeight: blocks, reactions: reactions)
     }
 
@@ -243,7 +243,7 @@ nonisolated package enum TimelineRowMetrics {
     private static func heightOfRow(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState, locale: Locale, today: TranscriptToday,
         previews: CGFloat, historyKeys: HistoryKeysLine?, blocks: CGFloat, interactions: CGFloat, scale: TranscriptScale, pollVoting: PollVoting,
-        mediaBox: CGFloat
+        mediaBox: CGFloat, thread: ThreadSelection
     ) -> CGFloat {
         switch kind(of: item) {
         case .message:
@@ -290,7 +290,7 @@ nonisolated package enum TimelineRowMetrics {
                 let extra = CGFloat(TimelineRowLines.systemLineCount(of: item, textWidth: textWidth) - 1) * TimelineRowLines.compactLine
                 return compactHeight + extra + interactions
             }
-            return max(compactBodyBottom(of: item) + interactions + runBottom, avatarTop + avatarSide + runBottom)
+            return max(compactBodyBottom(of: item, in: thread) + interactions + runBottom, tombstoneTop(of: item, in: thread) + avatarSide + runBottom)
         case .intro: return TimelineRowLines.introHeight(of: intro, textWidth: textWidth, locale: locale, today: today)
         case .gap: return gapHeight
         case .daySeparator: return daySeparatorHeight
@@ -371,11 +371,29 @@ nonisolated package enum TimelineRowMetrics {
     /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's under its 36 pt
     /// tile, beside whose middle its sentence sits (Slack's tombstone puts "1 reply" below the tile, `messages/020`), every
     /// other system row's under its 36 pt band.
-    package static func compactBodyBottom(of item: TimelineItem) -> CGFloat {
+    package static func compactBodyBottom(of item: TimelineItem, in thread: ThreadSelection = .main) -> CGFloat {
         if case .redacted = item.content {
-            return avatarTop + avatarSide
+            return tombstoneTop(of: item, in: thread) + avatarSide + (isCardTombstone(item, in: thread) ? cardTombstoneDividerDrop : 0)
         }
         return compactHeight
+    }
+
+    /// How much higher a removed root sits in its own thread card: Slack's tombstone drops the root's extra top padding.
+    static let cardTombstoneRise: CGFloat = 8
+    /// How much further below its tile a removed root's "N replies" divider sits than under a message's last line.
+    static let cardTombstoneDividerDrop: CGFloat = 3
+
+    /// The top of a removed message's tile in `thread`'s timeline.
+    package static func tombstoneTop(of item: TimelineItem, in thread: ThreadSelection) -> CGFloat {
+        isCardTombstone(item, in: thread) ? avatarTop - cardTombstoneRise : avatarTop
+    }
+
+    /// Whether `item` is a removed root shown at the top of its own thread card.
+    static func isCardTombstone(_ item: TimelineItem, in thread: ThreadSelection) -> Bool {
+        guard case .redacted = item.content, let header = TimelineRowHeader.header(of: item.content) else {
+            return false
+        }
+        return RowInteractionsLayout.dividesReplies(header, in: thread)
     }
 }
 

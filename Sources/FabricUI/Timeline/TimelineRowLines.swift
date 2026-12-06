@@ -959,7 +959,8 @@ nonisolated package enum TimelineRowLines {
         let leading = TimelineRowMetrics.textLeading
         let summary = TimelineText.summary(of: item.content, context: context)
         if case .redacted = item.content {
-            let tile = NSRect(x: TimelineRowMetrics.leadingInset, y: TimelineRowMetrics.avatarTop, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.avatarSide)
+            let tileTop = TimelineRowMetrics.tombstoneTop(of: item, in: context.thread)
+            let tile = NSRect(x: TimelineRowMetrics.leadingInset, y: tileTop, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.avatarSide)
             drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: .tombstoneTile, edge: nil)))
             drawing.marks.append(RowMark(frame: tile, shape: .trash(side: 20, colour: .tombstoneGlyph)))
             // Slack's tombstone names no one and shows no time: "This message was deleted." alone beside the tile, centred on it.
@@ -968,7 +969,7 @@ nonisolated package enum TimelineRowLines {
             let lineHeight = ceil(font.ascender - font.descender) + 1
             drawing.lines.append(
                 RowLine(
-                    text: summary, frame: NSRect(x: leading, y: top(of: font, onBaseline: tombstoneBaseline(of: font)), width: summaryWidth, height: lineHeight),
+                    text: summary, frame: NSRect(x: leading, y: top(of: font, onBaseline: tombstoneBaseline(of: font) + tileTop - TimelineRowMetrics.avatarTop), width: summaryWidth, height: lineHeight),
                     style: .tombstone))
             return drawing
         }

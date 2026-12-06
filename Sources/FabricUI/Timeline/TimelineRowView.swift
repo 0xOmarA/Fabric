@@ -999,7 +999,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             measurement?.blocksHeight ?? TimelineRowMetrics.blocksHeight(of: item, reactions: reactions, textWidth: textWidth, in: configuration.context.thread)
         let bodyBottom =
             TimelineRowMetrics.kind(of: item) == .compact
-            ? TimelineRowMetrics.compactBodyBottom(of: item) : (measurement?.height ?? bounds.height) - TimelineRowMetrics.runBottom - blocks
+            ? TimelineRowMetrics.compactBodyBottom(of: item, in: configuration.context.thread) : (measurement?.height ?? bounds.height) - TimelineRowMetrics.runBottom - blocks
         layoutInteractions(
             nameTop: TimelineRowMetrics.lead(of: item, scale: scale) + TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, contextWidth: contextWidth, bodyBottom: bodyBottom, textWidth: textWidth,
             reactions: reactions, nameHeight: TimelineRowMetrics.nameLineHeight(at: scale))
