@@ -527,7 +527,7 @@ package final class DirectoriesPageController: NSViewController {
         viewIfLoaded?.needsLayout = true
     }
 
-    /// A menu of `choices`, the chosen one ticked.
+    /// A menu of `choices`, the chosen one marked as Slack marks it.
     private func menu(_ choices: [(title: String, choice: MenuChoice, on: Bool)]) -> NSMenu {
         let menu = NSMenu()
         for choice in choices {
@@ -535,6 +535,7 @@ package final class DirectoriesPageController: NSViewController {
             item.target = self
             item.representedObject = choice.choice
             item.state = choice.on ? .on : .off
+            item.identifier = MenuCard.option
             menu.addItem(item)
         }
         return menu
@@ -609,6 +610,10 @@ package final class DirectoriesPageController: NSViewController {
                     ink: FabricColor.resolved(.listButtonText, in: appearance).color)
             })
         if sort { select.toolTip = label }
+        // Slack's own menu card, the chosen choice in link ink after its check.
+        select.menuPresenter = { menu, _, view in
+            MenuCard.show(menu, from: view, placement: sort ? .belowTrailing : .belowLeading)
+        }
         return select
     }
 

@@ -2763,11 +2763,11 @@
 /* The Rooms tab's membership menu choice that lists every room, Slack's All channels. */
 "directoriesPageFilterAllRooms" = "All rooms";
 
-/* The Rooms tab's membership menu choice that lists the rooms the person is in. */
-"directoriesPageFilterJoined" = "Joined rooms";
+/* The Rooms tab's membership menu choice that lists the rooms the person is in, Slack's Channels you've joined. */
+"directoriesPageFilterJoined" = "Rooms you’ve joined";
 
-/* The Rooms tab's membership menu choice that lists the rooms the person is not in. */
-"directoriesPageFilterNotJoined" = "Rooms not joined";
+/* The Rooms tab's membership menu choice that lists the rooms the person is not in, Slack's Other channels. */
+"directoriesPageFilterNotJoined" = "Other rooms";
 
 /* The VoiceOver name of the Rooms tab's menu that narrows the rooms to public or private ones. */
 "directoriesPageTypeFilter" = "Room type";
@@ -2776,10 +2776,10 @@
 "directoriesPageFilterAnyType" = "Any room type";
 
 /* The Rooms tab's room type menu choice that lists the rooms anyone can join. */
-"directoriesPageFilterPublic" = "Public rooms";
+"directoriesPageFilterPublic" = "Public";
 
 /* The Rooms tab's room type menu choice that lists the rooms that need an invitation or a request. */
-"directoriesPageFilterPrivate" = "Private rooms";
+"directoriesPageFilterPrivate" = "Private";
 
 /* The VoiceOver name and tooltip of the Rooms tab's sort menu. */
 "directoriesPageSort" = "Sort";

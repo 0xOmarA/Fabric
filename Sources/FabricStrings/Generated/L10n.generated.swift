@@ -2629,10 +2629,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Rooms tab's membership menu choice that lists every room, Slack's All channels.
     case directoriesPageFilterAllRooms
 
-    /// The Rooms tab's membership menu choice that lists the rooms the person is in.
+    /// The Rooms tab's membership menu choice that lists the rooms the person is in, Slack's Channels you've joined.
     case directoriesPageFilterJoined
 
-    /// The Rooms tab's membership menu choice that lists the rooms the person is not in.
+    /// The Rooms tab's membership menu choice that lists the rooms the person is not in, Slack's Other channels.
     case directoriesPageFilterNotJoined
 
     /// The VoiceOver name of the Rooms tab's menu that narrows the rooms to public or private ones.
@@ -13102,11 +13102,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .directoriesPageFilterJoined:
             return L10nTemplate(segments: [
-                .literal("Joined rooms"),
+                .literal("Rooms you’ve joined"),
             ])
         case .directoriesPageFilterNotJoined:
             return L10nTemplate(segments: [
-                .literal("Rooms not joined"),
+                .literal("Other rooms"),
             ])
         case .directoriesPageTypeFilter:
             return L10nTemplate(segments: [
@@ -13118,11 +13118,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .directoriesPageFilterPublic:
             return L10nTemplate(segments: [
-                .literal("Public rooms"),
+                .literal("Public"),
             ])
         case .directoriesPageFilterPrivate:
             return L10nTemplate(segments: [
-                .literal("Private rooms"),
+                .literal("Private"),
             ])
         case .directoriesPageSort:
             return L10nTemplate(segments: [
@@ -30595,7 +30595,7 @@ package enum L10n {
         resolver.render(.directoriesPageFilterAllRooms, arguments: [])
     }
 
-    /// The Rooms tab's membership menu choice that lists the rooms the person is in.
+    /// The Rooms tab's membership menu choice that lists the rooms the person is in, Slack's Channels you've joined.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -30603,7 +30603,7 @@ package enum L10n {
         resolver.render(.directoriesPageFilterJoined, arguments: [])
     }
 
-    /// The Rooms tab's membership menu choice that lists the rooms the person is not in.
+    /// The Rooms tab's membership menu choice that lists the rooms the person is not in, Slack's Other channels.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
