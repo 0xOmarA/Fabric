@@ -7,16 +7,16 @@ import FabricTestTime
 import FabricUI
 import Testing
 
-/// B-24: a person's fold of a sidebar section moves, never snaps: its rows slide and fade over 250 ms and the section's
-/// caret turns through its quarter over 150 ms (DESIGN §2.10); under Reduce Motion both swap at once.
+/// A person's fold of a sidebar section changes its rows at once, as Slack's sidebar does, while the section's caret turns
+/// through its quarter over Slack's turn; under Reduce Motion the caret swaps at once too.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SidebarFoldMotionTests {
-    /// Folding the Rooms section, then unfolding it: each time the list asks the table for its slide over 250 ms and the
-    /// header's caret is turning, on a manual clock the test moves four steps into the fold before unfolding, so the
+    /// Folding the Rooms section, then unfolding it: each time the table holds the new rows in the same turn and the
+    /// header's caret is turning, on a manual clock the test moves two steps into the fold before unfolding, so the
     /// unfold turns back from part-way, where the caret is; the clock is waited on only while a turn runs, so a caret that
-    /// snaps fails at once. With the Mac's Reduce Motion on, the rows and the caret take their places at once instead.
-    @Test func aPersonsFoldSlidesTheRowsAndTurnsTheCaret() async throws {
+    /// snaps fails at once. With the Mac's Reduce Motion on, the caret takes its place at once instead.
+    @Test func aPersonsFoldChangesTheRowsAtOnceAndTurnsTheCaret() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let alpha = SidebarListControllerTests.id("alpha"), beta = SidebarListControllerTests.id("beta")
@@ -32,29 +32,31 @@ struct SidebarFoldMotionTests {
         let header = try #require(list.table.rowView(atRow: headerRow, makeIfNecessary: true) as? SidebarSectionHeaderView)
         header.caret.pause = { try await clock.sleep(for: $0) }
 
+        let rowsBefore = list.table.numberOfRows
+
         // Act
         list.toggle(.rooms)
-        let folded = (list.rowMotion, header.caret.isTurning, header.caretPointsAhead)
-        let steps = SectionCaretView.steps(for: 0.15)
-        for _ in 0..<(folded.1 ? 4 : 0) {
+        let folded = (list.table.numberOfRows, header.caret.isTurning, header.caretPointsAhead)
+        let seconds = SectionCaretView.turnSeconds
+        let steps = SectionCaretView.steps(for: seconds)
+        for _ in 0..<(folded.1 ? 2 : 0) {
             await clock.sleepers(atLeast: 1)
-            await clock.advance(by: .seconds(0.15 / Double(steps)))
+            await clock.advance(by: .seconds(seconds / Double(steps)))
         }
         await clock.sleepers(atLeast: folded.1 ? 1 : 0)
         let partWay = header.caret.turn
         list.toggle(.rooms)
-        let unfolded = (list.rowMotion, header.caret.isTurning, header.caretPointsAhead)
+        let unfolded = (list.table.numberOfRows, header.caret.isTurning, header.caretPointsAhead)
         window.close()
         await store.release()
 
         // Assert
+        #expect(folded.0 < rowsBefore && unfolded.0 == rowsBefore, "the rows fold and unfold in the toggle's turn")
         if reduced {
-            #expect(folded.0 == .none && !folded.1 && unfolded.0 == .none && !unfolded.1)
+            #expect(!folded.1 && !unfolded.1)
         } else {
-            #expect(folded.0 == .slide(seconds: 0.25), "the fold slides the rows: \(folded.0)")
             #expect(folded.1, "the caret turns over the fold instead of snapping")
-            #expect(partWay > 0.05 && partWay < 0.95, "four steps in, the caret is part-way through the quarter: \(partWay)")
-            #expect(unfolded.0 == .slide(seconds: 0.25), "the unfold slides the rows: \(unfolded.0)")
+            #expect(partWay > 0.05 && partWay < 0.95, "two steps in, the caret is part-way through the quarter: \(partWay)")
             #expect(unfolded.1, "the caret turns back over the unfold")
         }
         #expect(folded.2 && !unfolded.2)

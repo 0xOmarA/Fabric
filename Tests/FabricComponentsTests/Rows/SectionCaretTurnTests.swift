@@ -3,8 +3,8 @@ import FabricComponents
 import FabricTestTime
 import Testing
 
-/// B-24: a person's fold turns the section caret through its quarter over 150 ms (DESIGN §2.10), in steps a test can
-/// follow on a manual clock, where it used to snap; a zero duration, as Reduce Motion asks, swaps it at once.
+/// A person's fold turns the section caret through its quarter over Slack's turn, in steps a test can follow on a manual
+/// clock, where it used to snap; a zero duration, as Reduce Motion asks, swaps it at once.
 @MainActor
 @Suite
 struct SectionCaretTurnTests {
@@ -18,15 +18,16 @@ struct SectionCaretTurnTests {
         caret.pointsAhead = !ahead
         let clock = ManualClock()
         caret.pause = { try await clock.sleep(for: $0) }
-        let steps = SectionCaretView.steps(for: 0.15)
-        let step = Duration.seconds(0.15 / Double(steps))
+        let seconds = SectionCaretView.turnSeconds
+        let steps = SectionCaretView.steps(for: seconds)
+        let step = Duration.seconds(seconds / Double(steps))
         let ending = AsyncStream<Void>.makeStream()
         var endings = ending.stream.makeAsyncIterator()
         let start: CGFloat = ahead ? 0 : 1
         let target: CGFloat = ahead ? 1 : 0
 
         // Act
-        caret.point(ahead: ahead, turningFor: 0.15) {
+        caret.point(ahead: ahead, turningFor: seconds) {
             ending.continuation.yield()
             ending.continuation.finish()
         }

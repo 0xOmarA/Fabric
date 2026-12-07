@@ -1263,11 +1263,13 @@ extension MainWindowController: MenuBarFacts {
             }
             // The rows of the chosen view arrived: the rows, the pane's width and background, the rail's tile and the
             // list in place of Mentions change together, in this one turn, with nothing animated (DECISIONS.md, Motion).
+            let sides = self.pictureSidesForScopeSwitch()
             self.timeline.keepingReadingPlace(of: self.timeline.model) {
                 apply()
                 self.followListScope()
                 self.window?.layoutIfNeeded()
             }
+            self.holdSidesWithCurtain(sides)
         }
         followListScope()
     }

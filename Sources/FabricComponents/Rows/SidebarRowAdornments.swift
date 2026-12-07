@@ -64,13 +64,28 @@ package final class SectionCaretView: NSView {
         turning != nil
     }
 
+    /// Slack's caret turn for a person's fold, its sidebar's only motion there.
+    nonisolated package static let turnSeconds: TimeInterval = 0.1
+
+    /// How far a turn has eased at `progress` of its time, by the stylesheet's default `ease` curve Slack's caret takes.
+    nonisolated package static func eased(_ progress: Double) -> Double {
+        let (x1, y1, x2, y2) = (0.25, 0.1, 0.25, 1.0)
+        func bezier(_ t: Double, _ a: Double, _ b: Double) -> Double { 3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t }
+        var low = 0.0, high = 1.0
+        for _ in 0..<30 {
+            let middle = (low + high) / 2
+            if bezier(middle, x1, x2) < progress { low = middle } else { high = middle }
+        }
+        return bezier((low + high) / 2, y1, y2)
+    }
+
     /// How many steps a turn of `duration` seconds takes: one a display frame, at 60 a second.
     nonisolated package static func steps(for duration: TimeInterval) -> Int {
         max(1, Int((duration * 60).rounded(.up)))
     }
 
-    /// Points the caret toward the name or down, turning through 90° over `duration` seconds (DESIGN §2.10's 150 ms
-    /// for a person's fold, B-24), easing out, one step a display frame; zero, as Reduce Motion asks, swaps it at once.
+    /// Points the caret toward the name or down, turning through 90° over `duration` seconds (`turnSeconds` for a
+    /// person's fold), on Slack's ease, one step a display frame; zero, as Reduce Motion asks, swaps it at once.
     /// The turn starts where the caret is, or at `start` when its owner read the caret before giving it the new
     /// direction (the sidebar header restyles before it asks for the turn); a caret already pointing the new way does not
     /// turn. `ended` runs when the caret points its new way.
@@ -101,7 +116,7 @@ package final class SectionCaretView: NSView {
                     return
                 }
                 let progress = Double(index) / Double(steps)
-                self.turn = from + (target - from) * CGFloat(1 - (1 - progress) * (1 - progress))
+                self.turn = from + (target - from) * CGFloat(Self.eased(progress))
             }
             self?.turning = nil
             ended()

@@ -23,6 +23,8 @@ final class PaneCurtain {
     weak var model: TimelineModel?
     /// The chosen result's composer, whose draft read lifts it.
     weak var composer: ComposerController?
+    /// Pictures of the rail and the sidebar as they were before a scope switch, lifted with it.
+    var sides: [ConversationTransitionCover] = []
 
     /// A curtain waiting for `room`.
     init(room: RoomId, view: ConversationTransitionCover, bound: ModelTask) {
@@ -84,6 +86,45 @@ extension MainWindowController {
         view.cover(pane, in: window)
         (window as? ShellWindow)?.conversationCover = view
         return view
+    }
+
+    /// Pictures of the rail and the sidebar as the window draws them now, taken before a scope switch applies its rows; none
+    /// while a curtain already holds them or no conversation with rows shows.
+    func pictureSidesForScopeSwitch() -> [(view: NSView, cover: ConversationTransitionCover)] {
+        guard paneCurtain?.sides.isEmpty != false, shownFacts?.room != nil, !timeline.displayed.isEmpty else {
+            return []
+        }
+        return [shell.rail, shell.listPane.view].compactMap { view in pictureInPlace(view).map { (view, $0) } }
+    }
+
+    /// Lays `sides` over the rail and the sidebar when the switch lowered the curtain, so the rail, the rows, the selected
+    /// row and the conversation all change in the turn it lifts, as Slack switches workspaces; with no curtain everything
+    /// changed in this turn already and the pictures go.
+    func holdSidesWithCurtain(_ sides: [(view: NSView, cover: ConversationTransitionCover)]) {
+        guard let curtain = paneCurtain, curtain.sides.isEmpty, !sides.isEmpty else {
+            return
+        }
+        for side in sides {
+            side.cover.cover(side.view, in: window)
+        }
+        curtain.sides = sides.map(\.cover)
+    }
+
+    /// A picture of `view` as the window draws it, with what shows through it, sized to cover it.
+    private func pictureInPlace(_ view: NSView) -> ConversationTransitionCover? {
+        guard let host = window?.contentView, view.bounds.width > 0, view.bounds.height > 0 else {
+            return nil
+        }
+        let rect = view.convert(view.bounds, to: host)
+        guard let picture = host.bitmapImageRepForCachingDisplay(in: rect) else {
+            return nil
+        }
+        host.cacheDisplay(in: rect, to: picture)
+        let image = NSImage(size: rect.size)
+        image.addRepresentation(picture)
+        let cover = ConversationTransitionCover(frame: view.bounds, backing: .clear)
+        cover.image = image
+        return cover
     }
 
     /// A curtain's bound on the window's clock, past which it lifts whatever is read.
@@ -239,6 +280,7 @@ extension MainWindowController {
         curtain.bound.cancel()
         (window as? ShellWindow)?.conversationCover = nil
         curtain.view.lift()
+        for side in curtain.sides { side.lift() }
         session?.list.releaseSelectionLook()
         parts.recording.record(.paneShown(room: curtain.room, rows: timeline.displayed.count, loading: timeline.drawsLoading, .now()))
     }

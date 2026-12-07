@@ -446,6 +446,7 @@ package final class MainSplitViewController: NSSplitViewController {
             stackRightCard(true)
         }
         if !listItem.isCollapsed, width < list + content {
+            keepFocusOutOfList()
             listCollapse = .narrowWindow
             listItem.isCollapsed = true
         }
@@ -462,11 +463,20 @@ package final class MainSplitViewController: NSSplitViewController {
     /// takes keyboard focus, or the window itself when it has none. AppKit would otherwise hand it to the next key view
     /// of the loop, the toolbar's search field, whose focus opens its suggestions over the card (A84, DESIGN.md 3.32.5).
     private func keepFocusOutOfConversation() {
-        guard let window = FormKit.window(of: view), let focused = window.firstResponder as? NSView,
-              focused.isDescendant(of: conversationItem.viewController.view) else {
+        keepFocus(outOf: conversationItem.viewController.view, into: rightCardItem.viewController.view)
+    }
+
+    /// Focus in the list pane as it is about to hide goes to the window, not on to the search field and its suggestions.
+    private func keepFocusOutOfList() {
+        keepFocus(outOf: listItem.viewController.view, into: nil)
+    }
+
+    /// Focus inside `pane` goes to `next`'s first view that takes keyboard focus, or to the window itself.
+    private func keepFocus(outOf pane: NSView, into next: NSView?) {
+        guard let window = FormKit.window(of: view), let focused = window.firstResponder as? NSView, focused.isDescendant(of: pane) else {
             return
         }
-        window.makeFirstResponder(Self.firstFocusable(in: rightCardItem.viewController.view))
+        window.makeFirstResponder(next.flatMap(Self.firstFocusable(in:)))
     }
 
     /// The first view under `root`, depth first, that is shown and takes keyboard focus.
@@ -640,6 +650,7 @@ package final class MainSplitViewController: NSSplitViewController {
     /// Show Sidebar: the person collapses or shows the list pane.
     package func toggleListPane() {
         let collapse = !listItem.isCollapsed
+        if collapse { keepFocusOutOfList() }
         listCollapse = collapse ? .byPerson : .shown
         listItem.isCollapsed = collapse
         fitListToWindow()

@@ -1041,11 +1041,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         model?.setUnreadRows(needsUnreadRows)
     }
 
-    /// The section a person is folding or unfolding during this update: its rows slide over 250 ms and its caret turns
-    /// over 150 ms (DESIGN §2.10, B-24); nil for every other update and under Reduce Motion, which swap at once.
+    /// The section a person is folding or unfolding during this update, whose caret turns as Slack's does while its rows
+    /// change at once; nil for every other update and under Reduce Motion, which turns nothing.
     private var foldingSection: SidebarSectionID?
-    /// How the list's last update moved its rows (tests read it back).
-    package private(set) var rowMotion = SidebarRowMotion.none
 
     /// Shows the compact placeholder during first sync, as outstanding rows commit into its slots, in every scope; and
     /// while the account's list is empty but the account is not live yet, since its conversations may still arrive.
@@ -1486,26 +1484,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
             self.focusedMark = nil
         }
         restoringSelection = .restoring
-        rowMotion = foldingSection == nil ? .none : .slide(seconds: MotionToken.standard.seconds)
-        switch rowMotion {
-        case .none:
-            table.beginUpdates()
-            plan.apply(to: table)
-            table.endUpdates()
-        case .slide(let seconds):
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = seconds
-                table.beginUpdates()
-                plan.apply(to: table, animation: [.slideUp, .effectFade])
-                table.endUpdates()
-            }
-        }
+        // Slack's sidebar folds and unfolds a section's rows at once; only its caret turns.
+        table.beginUpdates()
+        plan.apply(to: table)
+        table.endUpdates()
         for index in plan.updates {
             switch (rows[index], table.rowView(atRow: index, makeIfNecessary: false)) {
             case (.room(let item, _), let view as RoomListRowView):
                 configure(view, with: item)
             case (.header(let header), let view as SidebarSectionHeaderView):
-                let turn = header.section == foldingSection ? MotionToken.quick.seconds : 0
+                let turn = header.section == foldingSection ? SectionCaretView.turnSeconds : 0
                 view.configure(header, listSize: environment.listSize, caretTurn: turn)
             case (.add(let section), let view as SidebarAddRowView):
                 view.configure(section, listSize: environment.listSize)
@@ -3025,11 +3013,3 @@ extension RoomListViewController {
     }
 }
 
-/// How an update of the sidebar's list moves its rows: at once, or sliding and fading over `seconds`, as a person's
-/// fold or unfold of a section does (DESIGN §2.10, B-24).
-package enum SidebarRowMotion: Equatable, Sendable {
-    /// The rows take their places at once.
-    case none
-    /// The rows slide and fade into their places over `seconds`.
-    case slide(seconds: TimeInterval)
-}
