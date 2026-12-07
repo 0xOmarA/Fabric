@@ -112,6 +112,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     }
     /// The skeleton cards, shown while the first read takes longer than 150 ms (C38: nothing for 150 ms, then skeletons).
     package private(set) var skeleton: SkeletonView?
+    /// Whether the skeleton shows in the first frame of the first read with no wait: a page opened in the card's place,
+    /// which Slack never shows blank.
+    package var skeletonAtOnce = false
     /// What the table did (tests and diagnostics).
     package private(set) var statistics = ThreadsTabStatistics()
     /// How many times each message row was configured, by row (tests: a reply arriving configures no other card's row).
@@ -254,6 +257,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         scrollView.frame = view.bounds.insetBy(dx: margin, dy: 0)
         emptyState?.frame = view.bounds
         layoutReadFailure()
+        if skeletonAtOnce, loading, skeleton == nil, view.bounds.width > 0 {
+            showSkeleton()
+        }
         if let width = layoutWidth, width != heightsWidth {
             measureAll(at: width)
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))
@@ -278,6 +284,11 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         framed = false
         framedLoading = false
         showLoading(false)
+        if skeletonAtOnce {
+            // The skeleton stands from the mount's frame until the first frame applies the read.
+            framedLoading = true
+            showLoading(true)
+        }
         showEmptyState(false)
         showReadFailure(nil)
         displayed = []
@@ -440,6 +451,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 }
             }
             if wasEmpty {
+                prepareTextInView()
                 table.reloadData()
                 statistics.reloads += 1
             } else {
@@ -536,6 +548,26 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         return TimelineKey(account: services.account, room: room, thread: .main)
     }
 
+    /// Typesets the words of the rows the first reload brings into view now, so no card draws a frame without them.
+    private func prepareTextInView() {
+        guard let width = layoutWidth else {
+            return
+        }
+        let layout = services.textLayout
+        var top: CGFloat = 0
+        for row in rows where top < scrollView.contentView.bounds.height {
+            top += rowMeasurements[row.id]?.height ?? 0
+            guard let item = row.item, let key = layoutTimeline(of: row.id.root) else {
+                continue
+            }
+            let texts = layout.unprepared([item], in: key, width: width)
+            texts.forEach { _ = layout.prepareNow($0, in: key) }
+            if !texts.isEmpty {
+                rowMeasurements[row.id] = measure(of: row, width: width)
+            }
+        }
+    }
+
     /// Prepares the text of the rows not yet prepared, then configures their views again.
     private func prepareText() {
         guard let width = layoutWidth else {
@@ -593,6 +625,13 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         skeleton?.removeFromSuperview()
         skeleton = nil
         guard now else {
+            return
+        }
+        if skeletonAtOnce {
+            // A view with no width yet shows it at its first layout.
+            if view.bounds.width > 0 {
+                showSkeleton()
+            }
             return
         }
         let clock = clock

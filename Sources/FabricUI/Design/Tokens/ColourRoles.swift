@@ -855,7 +855,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .controlEdge: ColourDefinition(.hex(0x1D1A20, alpha: 0.3), .white(0.28), .hex(0x6E6874), .white(0.55))
         case .headerButtonEdge: ColourDefinition(.hex(0xE9E9E9), .hex(0x2F3234), .hex(0x6E6874), .white(0.55))
         case .onPrimary: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
-        case .skeleton: ColourDefinition(.hex(0x2D1437, alpha: 0.06), .white(0.06), .hex(0x2D1437, alpha: 0.1), .white(0.1))
+        case .skeleton: ColourDefinition(.hex(0x2D1437, alpha: 0.06), .hex(0xEFE1F5, alpha: 0.08), .hex(0x2D1437, alpha: 0.1), .white(0.1))
         case .notEncryptedBadge: ColourDefinition(.hex(0x2D1437, alpha: 0.07), .white(0.09), .hex(0x2D1437, alpha: 0.07), .white(0.09))
         case .notEncryptedBadgeEdge: ColourDefinition(nil, nil, .role(.hairline), .role(.hairline))
         case .resultCard: ColourDefinition(.hex(0xFFFFFF), .hex(0x2A2D31), .hex(0xFFFFFF), .hex(0x2A2D31))

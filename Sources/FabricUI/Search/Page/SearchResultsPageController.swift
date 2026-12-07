@@ -3,7 +3,7 @@ package import FabricComponents
 package import FabricCore
 internal import FabricPlatform
 package import FabricPresentation
-package import FabricRuntime
+internal import FabricRuntime
 package import FabricTextLayout
 package import FabricSearch
 internal import FabricStrings
@@ -85,8 +85,6 @@ package final class SearchResultsPageController: NSViewController {
     private var textLayoutRunning = false
     /// The cards' width laid out last.
     private var cardWidth: CGFloat = 0
-    /// The clock the 150 ms before skeleton cards is measured on; none shows them at once.
-    package var clock: (any InstantClock)?
     /// The locale numbers and dates are written in.
     package var locale = Locale.autoupdatingCurrent
     /// The scroll view.
@@ -166,11 +164,7 @@ package final class SearchResultsPageController: NSViewController {
     private weak var facetOpener: NSView?
     /// Only the last requested text can populate the open picker.
     private var facetLookupSequence: UInt64 = 0
-    /// Whether the skeletons are due: 150 ms after loading began.
-    private var skeletonsDue = false
-    /// The loading whose skeleton timer runs.
-    private var skeletonTimer: ModelTask?
-    /// The page's own tasks: the skeleton timer.
+    /// The page's own tasks.
     private let tasks = ModelTasks()
     /// The scroll's observation, which asks for the next page near the end.
     private var scrollObservation: NotificationObservation?
@@ -657,16 +651,13 @@ package final class SearchResultsPageController: NSViewController {
         case .idle:
             displayedRequest = nil
         case .loading(let request, _):
-            // The header already says Searching. Swap the mounted results only when a filter's replacement arrives.
+            // Swap the mounted results only when a filter's replacement arrives; a new search shows Slack's skeletons in its first frame.
             if displayedRequest == request || keepsVisibleResults(during: request) {
-                stopSkeletonTimer()
                 return
             }
             displayedRequest = nil
             loading = true
-            startSkeletonTimer()
         case .shown(let shown):
-            stopSkeletonTimer()
             displayedRequest = shown.request
             items = shown.items
             if let unresolved = shown.page.unresolved.first {
@@ -682,17 +673,15 @@ package final class SearchResultsPageController: NSViewController {
                 )
             }
         case .failed(let request):
-            stopSkeletonTimer()
             if keepsVisibleResults(during: request) { return }
             displayedRequest = nil
             let query = SearchConversationQuery(request.text, conversation: conversationName).shown
             empty = (L10n.searchPageQueryUnavailable(query: UserText(query)), "", L10n.searchTryAgain())
         }
-        let showSkeletons = loading && (skeletonsDue || clock == nil)
-        if showSkeletons != !skeletons.isEmpty {
+        if loading != !skeletons.isEmpty {
             skeletons.forEach { $0.removeFromSuperview() }
-            skeletons = showSkeletons ? (0..<3).map { _ in
-                SkeletonPlaceholderRow(.searchResult, plate: searchResultPlate()) { appearance in
+            skeletons = loading ? (0..<SkeletonPlaceholderRow.Placement.searchCards).map { variant in
+                SkeletonPlaceholderRow(.searchResult, variant: variant, plate: searchResultPlate()) { appearance in
                     FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
                 }
             } : []
@@ -1114,24 +1103,6 @@ package final class SearchResultsPageController: NSViewController {
         }
     }
 
-    /// Starts the 150 ms before skeleton cards (3.6.6).
-    private func startSkeletonTimer() {
-        guard skeletonTimer == nil, let clock else {
-            return
-        }
-        skeletonsDue = false
-        let due = clock.now().advanced(by: .milliseconds(150))
-        skeletonTimer = tasks.spawnCancellable { [weak self] in
-            do {
-                try await clock.sleep(until: due)
-            } catch {
-                return
-            }
-            self?.skeletonsDue = true
-            self?.refresh()
-        }
-    }
-
     /// Announces the count of `shown` once for its search, kind and order, as soon as that count is known and while
     /// VoiceOver runs (DESIGN.md 3.6.8.6: "25 results" when the page opens, and the new count when a filter or the
     /// sort changes it; 3.32.6's medium priority).
@@ -1150,13 +1121,6 @@ package final class SearchResultsPageController: NSViewController {
     /// event-driven wait of a test, as the field's `settled()`.
     package func settled() async {
         await tasks.settled()
-    }
-
-    /// Stops the skeleton timer: the page answered.
-    private func stopSkeletonTimer() {
-        skeletonTimer?.cancel()
-        skeletonTimer = nil
-        skeletonsDue = false
     }
 
     /// Registers this page's controls while it is the current open results page.

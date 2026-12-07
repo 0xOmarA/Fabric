@@ -63,7 +63,8 @@ struct LoadingFeedbackGalleryTests {
         #expect(zip(layers, expected).allSatisfy { abs($0.0.opacity - $0.1) <= 0.001 })
     }
 
-    /// Search keeps its plate and line limits, while room lists retain their percentage widths.
+    /// Search draws Slack's skeleton message card at its fixed geometry with pulsing bars and a still avatar, while room
+    /// lists retain their percentage widths.
     @Test(arguments: SkeletonPlaceholderRow.Placement.allCases, ComponentGalleryAppearance.allCases)
     func loadingRowsKeepTheirGeometryWhenTheColumnNarrows(
         _ placement: SkeletonPlaceholderRow.Placement, _ appearance: ComponentGalleryAppearance
@@ -94,11 +95,26 @@ struct LoadingFeedbackGalleryTests {
         let narrowBars = narrowLayers.dropFirst().map(\.frame.width)
 
         // Assert
-        #expect(row.frame.size == CGSize(width: 180, height: search ? 72 : 64))
-        #expect(wideBars == (search ? [210, 420] : [176, 308]))
-        #expect(narrowBars == (search ? [110, 110] : [40, 70]))
-        #expect(narrowLayers.map(\.frame.minY) == (search ? [14, 18, 36] : [14, 20, 36]))
-        #expect(narrowLayers.map(\.cornerRadius) == (search ? [6, 4, 4] : [8, 4, 4]))
+        #expect(row.frame.size == CGSize(width: 180, height: search ? 154.5 : 64))
+        if search {
+            let card: [CGRect] = [
+                CGRect(x: 17, y: 22, width: 160, height: 8), CGRect(x: 17, y: 43.5, width: 36, height: 36),
+                CGRect(x: 61, y: 48.5, width: 120, height: 8), CGRect(x: 189, y: 48.5, width: 80, height: 8),
+                CGRect(x: 61, y: 71, width: 160, height: 8), CGRect(x: 225, y: 71, width: 160, height: 8), CGRect(x: 389, y: 71, width: 160, height: 8),
+                CGRect(x: 61, y: 93.5, width: 80, height: 8), CGRect(x: 145, y: 93.5, width: 80, height: 8),
+                CGRect(x: 61, y: 124, width: 80, height: 8), CGRect(x: 157, y: 124, width: 80, height: 8),
+            ]
+            let pulsing = narrowLayers.map { $0.animation(forKey: "fabric.skeleton.pulse") != nil }
+            let moves = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            #expect(wideLayers.map(\.frame) == card && narrowLayers.map(\.frame) == card)
+            #expect(narrowLayers.map(\.cornerRadius) == [4, 12] + Array(repeating: 4, count: 9))
+            #expect(pulsing == [moves, false] + Array(repeating: moves, count: 9), "\(pulsing)")
+        } else {
+            #expect(wideBars == [176, 308])
+            #expect(narrowBars == [40, 70])
+            #expect(narrowLayers.map(\.frame.minY) == [14, 20, 36])
+            #expect(narrowLayers.map(\.cornerRadius) == [8, 4, 4])
+        }
         #expect(narrowLayers.allSatisfy { $0.cornerCurve == (search ? .circular : .continuous) && $0.opacity == 1 })
         #expect(wideLayers.map(ObjectIdentifier.init) == narrowLayers.map(ObjectIdentifier.init))
         #expect(plate == nil || plate?.frame == row.bounds)

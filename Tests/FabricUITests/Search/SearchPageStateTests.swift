@@ -17,24 +17,18 @@ import Testing
 @MainActor
 @Suite
 struct SearchPageStateTests {
-    /// Mistake: skeleton cards drawn at once (they wait 150 ms on the clock), or the title, the row and "Searching…" held
-    /// back while the page loads.
-    @Test func loadingShowsSearchingAtOnceAndSkeletonsAfter150Milliseconds() async throws {
+    /// Slack's search shows its skeleton cards in the first frame of a new search and swaps them for the results in one.
+    /// Mistake: skeletons held back or fewer than Slack's five, the title, the row or "Searching…" held back while the
+    /// page loads, or skeletons left beside the results.
+    @Test func loadingShowsSearchingAndSlacksSkeletonsAtOnce() async throws {
         // Arrange
         let gate = AnswerGate()
-        let time = ManualTimeSource()
         let page = try Self.page { _ throws(SearchPageFailure) in await gate.pass() }
-        page.clock = TimeSourceInstantClock(time.timeSource)
 
         // Act
         page.model.search("pricing")
         page.refresh()
         let atOnce = (Self.plain(page.titleLabel.stringValue), page.chips.count, page.countLine.stringValue, page.skeletons.count)
-        await time.advance(by: .milliseconds(149))
-        let almost = page.skeletons.count
-        await time.advance(by: .milliseconds(1))
-        await page.settled()
-        let due = page.skeletons.count
         gate.open()
         await Self.until { if case .shown = page.model.state { true } else { false } }
         page.refresh()
@@ -43,9 +37,7 @@ struct SearchPageStateTests {
         #expect(atOnce.0 == "Results for: pricing")
         #expect(atOnce.1 > 5)
         #expect(atOnce.2 == "Searching…")
-        #expect(atOnce.3 == 0)
-        #expect(almost == 0)
-        #expect(due == 3)
+        #expect(atOnce.3 == 5)
         #expect(page.skeletons.isEmpty)
         #expect(!page.cards.isEmpty)
     }

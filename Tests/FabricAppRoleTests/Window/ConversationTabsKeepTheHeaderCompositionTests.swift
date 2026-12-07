@@ -192,6 +192,36 @@ struct ConversationTabsKeepTheHeaderCompositionTests {
         }
     }
 
+    /// Mistake: Threads chosen after Pins taking Pins off at once and showing the transcript between the two tabs
+    /// while Threads shows nothing yet, or leaving Pins behind once Threads shows.
+    @Test func aTabChosenAfterAnotherKeepsTheOtherUpUntilItShows() async throws {
+        // Arrange
+        let open = try await Layout.room.launch()
+        let controller = open.window
+        let pins = try #require(HeaderTab.allCases.firstIndex(of: .pins))
+        let threads = try #require(HeaderTab.allCases.firstIndex(of: .threads))
+        controller.header.tabs[pins].performClick(nil)
+        await open.scene.settle { Self.marked(in: controller.header) == .pins && controller.pane.showsTabContent }
+        let pinsView = try #require(controller.pane.tabContent?.view)
+
+        // Act
+        controller.header.tabs[threads].performClick(nil)
+        let waited = controller.threadsTab?.showsNothingYet == true
+        let pinsStayed = controller.pane.children.contains { $0.view === pinsView } && !pinsView.isHiddenOrHasHiddenAncestor
+        let transcriptHidden = controller.timeline.view.isHiddenOrHasHiddenAncestor
+        await open.scene.settle { Self.marked(in: controller.header) == .threads && controller.pane.showsTabContent }
+        let pinsGone = !controller.pane.children.contains { $0.view === pinsView }
+        let transcriptHiddenAfter = controller.timeline.view.isHiddenOrHasHiddenAncestor
+        await open.close()
+
+        // Assert
+        #expect(waited)
+        #expect(pinsStayed)
+        #expect(transcriptHidden)
+        #expect(pinsGone)
+        #expect(transcriptHiddenAfter)
+    }
+
     /// Messages after Threads shows the transcript as it was left: the same scroll offset, the same draft, and the
     /// keyboard in the message box.
     @Test func messagesComesBackAsItWasLeft() async throws {

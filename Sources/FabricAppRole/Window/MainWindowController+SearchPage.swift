@@ -46,7 +46,6 @@ extension MainWindowController {
             }
             page.refresh()
         }
-        page.clock = parts.clock
         page.locale = parts.locale
         page.poster = parts.poster
         page.screenReader = parts.screenReader

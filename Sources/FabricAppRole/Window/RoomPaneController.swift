@@ -55,6 +55,9 @@ package final class RoomPaneController: NSViewController {
     /// Whether `tabContent` shows nothing yet (`TabContentWait`): its view stays hidden and the messages stay up until
     /// it shows something, so no frame shows an empty tab.
     private var tabWaits = false
+    /// The tab shown before a chosen tab that shows nothing yet: it stays up in its place until the chosen tab shows
+    /// something, so no frame shows the messages between two tabs.
+    private var leavingTab: NSViewController?
     /// Whether a room status update leaves the substituted pane open.
     private var tabKeepsStatusUpdates = false
 
@@ -64,6 +67,11 @@ package final class RoomPaneController: NSViewController {
     /// Whether the tab's content shows in place of the message list and the composer.
     private var tabShows: Bool {
         tabContent != nil && !tabWaits
+    }
+    /// Whether a tab's content covers the message list and the composer: the chosen tab's, or the leaving tab's while
+    /// the chosen one shows nothing yet.
+    private var tabCovers: Bool {
+        tabShows || leavingTab != nil
     }
     /// Whether the chosen tab's content shows now: false while the messages still show, on the Messages tab or while a
     /// chosen tab's content shows nothing yet.
@@ -428,12 +436,10 @@ package final class RoomPaneController: NSViewController {
         let keyboardInTab = tabContent.map { shown in
             (hostWindow?.firstResponder as? NSView)?.isDescendant(of: shown.view) == true || hostWindow?.firstResponder === hostWindow
         } ?? false
-        if let shown = tabContent {
-            (shown as? any TabContentWait)?.mayShowSomething = nil
-            shown.view.isHidden = false
-            shown.view.removeFromSuperview()
-            shown.removeFromParent()
-        }
+        dropLeavingTab()
+        let previous = tabContent
+        let previousShowed = tabShows
+        (previous as? any TabContentWait)?.mayShowSomething = nil
         tabContent = controller
         tabWaits = false
         if let controller {
@@ -448,10 +454,18 @@ package final class RoomPaneController: NSViewController {
                     }
                     waiting.mayShowSomething = nil
                     self.tabWaits = false
+                    self.dropLeavingTab()
                     self.tabContent?.view.isHidden = false
                     self.showTabOrMessages()
                     self.tabContentShown()
                 }
+            }
+        }
+        if let previous {
+            if tabWaits, previousShowed {
+                leavingTab = previous
+            } else {
+                remove(previous)
             }
         }
         updateTimelineAttention()
@@ -461,7 +475,23 @@ package final class RoomPaneController: NSViewController {
         }
     }
 
-    /// Shows the tab's content, or the message list and the composer, as `tabShows` says.
+    /// Takes the leaving tab off the pane.
+    private func dropLeavingTab() {
+        guard let leaving = leavingTab else {
+            return
+        }
+        leavingTab = nil
+        remove(leaving)
+    }
+
+    /// Takes a tab's content off the pane.
+    private func remove(_ tab: NSViewController) {
+        tab.view.isHidden = false
+        tab.view.removeFromSuperview()
+        tab.removeFromParent()
+    }
+
+    /// Shows the tab's content, or the message list and the composer, as `tabCovers` says.
     private func showTabOrMessages() {
         guard isViewLoaded else {
             return
@@ -473,13 +503,13 @@ package final class RoomPaneController: NSViewController {
             {
                 focusTabContent(tabContent)
             }
-            timeline.view.isHidden = tabShows
-            composerSurface.isHidden = tabShows
+            timeline.view.isHidden = tabCovers
+            composerSurface.isHidden = tabCovers
         case .newConversation:
-            composerSurface.isHidden = tabShows
-            firstMessageNote.isHidden = tabShows
+            composerSurface.isHidden = tabCovers
+            firstMessageNote.isHidden = tabCovers
         case .status(let text):
-            status.show(tabShows ? nil : text)
+            status.show(tabCovers ? nil : text)
         }
         view.needsLayout = true
     }
@@ -508,8 +538,8 @@ package final class RoomPaneController: NSViewController {
         case .room(let composer):
             composerSurface.bind(composer)
             composerSurface.showReplacement(standingBar.flatMap { $0.isHidden ? nil : $0 })
-            timeline.view.isHidden = tabShows
-            composerSurface.isHidden = tabShows
+            timeline.view.isHidden = tabCovers
+            composerSurface.isHidden = tabCovers
             status.show(nil)
         case .newConversation(let composer, let line):
             standingBar?.removeFromSuperview()
@@ -530,7 +560,7 @@ package final class RoomPaneController: NSViewController {
             composerSurface.bind(nil)
             timeline.view.isHidden = true
             composerSurface.isHidden = true
-            status.show(tabShows ? nil : text)
+            status.show(tabCovers ? nil : text)
         }
         view.needsLayout = true
         restoreParkedEdit()

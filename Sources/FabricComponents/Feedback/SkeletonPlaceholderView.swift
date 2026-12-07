@@ -6,11 +6,14 @@ package struct SkeletonPlaceholderShape {
     package let frame: CGRect
     /// Its measured continuous-corner radius.
     package let radius: CGFloat
+    /// Whether it pulses as Slack's loading bars do, unless the person reduces motion.
+    package let pulses: Bool
 
     /// The screen supplies its loading layout as measured shapes.
-    package init(frame: CGRect, radius: CGFloat) {
+    package init(frame: CGRect, radius: CGFloat, pulses: Bool = false) {
         self.frame = frame
         self.radius = radius
+        self.pulses = pulses
     }
 }
 
@@ -41,7 +44,7 @@ nonisolated package enum SkeletonPlaceholderFade: Sendable, Hashable, CaseIterab
     }
 }
 
-/// The static C38 loading placeholder. Shapes are decorative parts of one named loading group.
+/// The C38 loading placeholder. Shapes are decorative parts of one named loading group.
 open class SkeletonPlaceholderView: NSView {
     /// Resolves the placeholder colour in its current appearance.
     private var ink: (NSAppearance) -> NSColor
@@ -78,11 +81,31 @@ open class SkeletonPlaceholderView: NSView {
             shapeLayer.cornerRadius = shape.radius
             shapeLayer.cornerCurve = cornerCurve
             shapeLayer.opacity = fade.opacity(top: shape.frame.minY, height: bounds.height)
+            Self.pulse(shapeLayer, shape.pulses && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         }
         for unused in kept.dropFirst(shapes.count) {
             unused.removeFromSuperlayer()
         }
         applyColours()
+    }
+
+    /// Slack's pulse on a loading bar: its opacity eases down and back once a second.
+    private static func pulse(_ layer: CALayer, _ on: Bool) {
+        let key = "fabric.skeleton.pulse"
+        guard on else {
+            layer.removeAnimation(forKey: key)
+            return
+        }
+        guard layer.animation(forKey: key) == nil else { return }
+        let pulse = CABasicAnimation(keyPath: "opacity")
+        pulse.fromValue = 1
+        pulse.toValue = 0.65
+        pulse.duration = 0.5
+        pulse.autoreverses = true
+        pulse.repeatCount = .infinity
+        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        pulse.isRemovedOnCompletion = false
+        layer.add(pulse, forKey: key)
     }
 
     /// Skeletons are never decoded from archives.
