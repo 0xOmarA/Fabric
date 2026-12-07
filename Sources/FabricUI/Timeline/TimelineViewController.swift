@@ -497,6 +497,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package internal(set) var statistics = TimelineViewStatistics()
     /// The Seen by section of the message menu open now, whose people take their pictures as they arrive.
     weak var openReceipts: MessageMenuReceipts?
+    /// The hovered message's readers, read when the hover lands so its menu opens with Seen by already filled in.
+    var hoverReaders: (event: EventId, seen: SeenBy)?
     /// The search result this timeline was opened at (3.6.5): its row flashes, then rests, its matched words marked.
     package internal(set) var searchJump: TimelineSearchJump?
     /// The number of the jump shown, so a flash that ends after another result was chosen changes nothing.

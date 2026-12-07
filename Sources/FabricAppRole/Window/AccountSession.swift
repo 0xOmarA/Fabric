@@ -16,6 +16,7 @@ internal import FabricProtocol
 internal import FabricStrings
 package import FabricUI
 internal import FabricTextLayout
+internal import FabricNotify
 internal import os
 
 /// The shown account of the main window (ES 1.8.2 to 1.8.7): its room list, the room shown in the timeline with its
@@ -217,6 +218,10 @@ package final class AccountSession {
     private var undeliveredWatch: UndeliveredScrollWatch?
     /// Draft restores and selection writes.
     private let tasks: ModelTasks
+    /// Each listed room's notification state, read ahead so a row's menu opens with its levels already in place.
+    var rowNotifyStates: [RoomId: RoomNotificationState] = [:]
+    /// Whether a read of `rowNotifyStates` is under way.
+    private var readingRowNotify = false
     /// Each conversation's switches of this Mac, which the activity line carry-over reads once.
     private let switches: ConversationPreferences
     /// Which activity lines each of the account's conversations leaves out (DESIGN 3.8.8), read before a conversation
@@ -384,6 +389,7 @@ package final class AccountSession {
         list.displayedChanged = { [weak self] in
             self?.updateFirstConversationCard()
             self?.learnRoomNames()
+            self?.readRowNotifyStates()
         }
         list.exploreUnjoined = { [weak self] space in
             guard let self, self.drawsInWindow, let owner = self.services.pane.hostWindow?.windowController as? MainWindowController,
@@ -975,6 +981,29 @@ package final class AccountSession {
 
     /// Room pills show the rooms' names as the account's list holds them, never the text a sender wrapped them in; a
     /// name the list gives after the rows were laid out (at launch, or a rename) reads the rows naming it anew.
+    /// Reads the notification state of each listed room the cache does not hold yet.
+    private func readRowNotifyStates() {
+        let rooms = list.displayed.filter { $0.standing == .member && $0.face == .room && rowNotifyStates[$0.id] == nil }.map(\.id)
+        guard !readingRowNotify, !rooms.isEmpty else {
+            return
+        }
+        readingRowNotify = true
+        let readers = surface.readers
+        let user = surface.account.userId
+        tasks.spawn { [weak self] in
+            let read = try? await readers.read { snapshot throws(StoreFailure) in
+                try rooms.map { room throws(StoreFailure) in try NotificationRulesReading.room(room, of: user, in: snapshot) }
+            }.value
+            guard let self else {
+                return
+            }
+            self.readingRowNotify = false
+            for state in read ?? [] where self.rowNotifyStates[state.room] == nil {
+                self.rowNotifyStates[state.room] = state
+            }
+        }
+    }
+
     private func learnRoomNames() {
         let renamed = services.timeline.environment.textLayout.names.learn(rooms: listModel.content.items.compactMap { item in
             guard case .plain(let name) = item.title else {

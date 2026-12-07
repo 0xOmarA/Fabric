@@ -49,6 +49,7 @@ extension TimelineViewController {
                 shown.setHovering(false)
             }
             hoveredItem = item.id
+            readReaders(of: item)
             placeHoverBar()
         } else if hoveredItem == row.item?.id, menuItem != row.item?.id {
             hideHoverBar()
@@ -621,8 +622,7 @@ extension TimelineViewController {
         }
         let sender = TimelineRowHeader.header(of: item.content)?.sender
         openReceipts = section
-        tasks.spawn { [weak self] in
-            let read = await model.readers(of: event)
+        let fill = { [weak self] (read: SeenBy) in
             let seen = sender.map(read.excluding) ?? read
             guard let self else {
                 return
@@ -634,6 +634,28 @@ extension TimelineViewController {
             section.fill(
                 seen, times: times, today: today, target: self, selector: #selector(self.seenByPersonChosen(_:)), photos: self.environment.people?.images ?? [:],
                 showAll: SeenByShowAll(event: event, sender: sender, action: #selector(self.showAllSeenBy(_:)), target: self))
+        }
+        let early = hoverReaders.flatMap { $0.event == event ? $0.seen : nil }
+        if let early {
+            fill(early)
+        }
+        tasks.spawn { [weak self] in
+            let read = await model.readers(of: event)
+            self?.hoverReaders = (event, read)
+            if read != early {
+                fill(read)
+            }
+        }
+    }
+
+    /// Reads the readers of the message `item` shows ahead of its menu, so the menu does not open on "Seen by" and change.
+    func readReaders(of item: TimelineItem) {
+        guard let event = MessageMenuReceipts.seenEvent(of: item), hoverReaders?.event != event, let model else {
+            return
+        }
+        tasks.spawn { [weak self] in
+            let read = await model.readers(of: event)
+            self?.hoverReaders = (event, read)
         }
     }
 

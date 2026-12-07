@@ -268,31 +268,46 @@ extension MainWindowController {
         return more
     }
 
-    /// Puts `room`'s levels, read from its notification state, between `heading` and `more` as Slack's one-line rows.
+    /// Puts `room`'s levels between `heading` and `more` as Slack's one-line rows: at once from the state read ahead, then
+    /// again from the store where it changed since.
     private func fillNotify(_ menu: NSMenu, between heading: NSMenuItem, and more: NSMenuItem, room: RoomId, session: AccountSession) {
+        let early = session.rowNotifyStates[room]
+        if let early {
+            placeNotify(early, in: menu, between: heading, and: more)
+        }
         let readers = session.surface.readers
         let user = session.surface.account.userId
-        tasks.spawn { [weak self, weak menu, weak heading, weak more] in
+        tasks.spawn { [weak self, weak menu, weak heading, weak more, weak session] in
             let read = try? await readers.read { snapshot throws(StoreFailure) in try NotificationRulesReading.room(room, of: user, in: snapshot) }.value
-            guard let state = read, let self, let menu, let heading, let more else {
+            guard let state = read else {
                 return
             }
-            let start = menu.index(of: heading)
-            guard start >= 0 else {
+            session?.rowNotifyStates[room] = state
+            guard state != early, let self, let menu, let heading, let more else {
                 return
             }
-            let (level, levels) = DetailsPlan.notifications(state)
-            let items = notifyLevelItems(levels, current: level, saving: nil, action: #selector(rowNotificationLevelChosen(_:)))
-            for item in items where levels.levels.indices.contains(item.tag) {
-                item.representedObject = RowLevelChoice(room: room, level: levels.levels[item.tag], current: level)
-                item.subtitle = nil
-            }
-            while menu.items.indices.contains(start + 1), menu.items[start + 1] !== more, !menu.items[start + 1].isSeparatorItem {
-                menu.removeItem(at: start + 1)
-            }
-            for (offset, item) in items.enumerated() {
-                menu.insertItem(item, at: start + 1 + offset)
-            }
+            self.placeNotify(state, in: menu, between: heading, and: more)
+        }
+    }
+
+    /// Replaces the rows between `heading` and `more` with the levels of `state`.
+    private func placeNotify(_ state: RoomNotificationState, in menu: NSMenu, between heading: NSMenuItem, and more: NSMenuItem) {
+        let start = menu.index(of: heading)
+        guard start >= 0 else {
+            return
+        }
+        let room = state.room
+        let (level, levels) = DetailsPlan.notifications(state)
+        let items = notifyLevelItems(levels, current: level, saving: nil, action: #selector(rowNotificationLevelChosen(_:)))
+        for item in items where levels.levels.indices.contains(item.tag) {
+            item.representedObject = RowLevelChoice(room: room, level: levels.levels[item.tag], current: level)
+            item.subtitle = nil
+        }
+        while menu.items.indices.contains(start + 1), menu.items[start + 1] !== more, !menu.items[start + 1].isSeparatorItem {
+            menu.removeItem(at: start + 1)
+        }
+        for (offset, item) in items.enumerated() {
+            menu.insertItem(item, at: start + 1 + offset)
         }
     }
 
@@ -304,9 +319,11 @@ extension MainWindowController {
         let alerts = session.alerts
         let ui = session.ui
         let setting = DetailsPlan.setting(for: choice.level)
-        tasks.spawn { [weak self] in
+        tasks.spawn { [weak self, weak session] in
             if case .failed(let failure) = await alerts.apply(.rule(.room(choice.room, setting))) {
                 PressRecording.refused(.notificationLevel, failure, inform: { ui.inform($0, on: self?.window) })
+            } else if let known = session?.rowNotifyStates[choice.room] {
+                session?.rowNotifyStates[choice.room] = RoomNotificationState(room: choice.room, setting: setting, defaultLevel: known.defaultLevel)
             }
         }
     }
