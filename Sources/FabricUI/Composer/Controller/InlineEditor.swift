@@ -18,7 +18,7 @@ internal import FabricSync
 ///
 /// ```swift
 /// let editor = InlineEditor(message: message, from: composer, formatting: formatting, in: timeline.key)
-/// editor.onEnd = { editor.saved ? timeline.hideInlineEditorOnceSaved() : timeline.hideInlineEditor(); focusComposer() }
+/// editor.onEnd = { editor.saved ? timeline.hideInlineEditorOnceSaved(then: focusComposer) : timeline.hideInlineEditor() }
 /// timeline.showInlineEditor(editor.view, for: message.event)
 /// ```
 package final class InlineEditor {

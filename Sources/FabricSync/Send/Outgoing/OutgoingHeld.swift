@@ -137,3 +137,21 @@ enum OutgoingHeldQuery: StoreQuery {
     /// Per timeline read of a room.
     var heat: StatementHeat { .hot }
 }
+
+/// The account's own edit while on its way, which its message's row shows at once as Slack's saved edit does.
+package enum OutgoingEditEcho {
+    /// The plaintext content of the edit `transaction` while it is on its way; nil once held, blocked or failed.
+    package static func content(of transaction: TransactionId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [UInt8]? {
+        guard case .found(let record) = try OutgoingRows.record(of: transaction, in: snapshot), record.kind == .edit else {
+            return nil
+        }
+        switch record.phase {
+        case .queued, .waiting, .uploading, .sending, .sent: break
+        case .blocked, .failed, .withdrawn: return nil
+        }
+        if case .found(let header) = try IntentRecords.header(of: record.intent, in: snapshot), OutgoingHeld.isHeld(header) {
+            return nil
+        }
+        return try snapshot.unseal(record.sealedContent, column: OutgoingContentSealing.column, rowKey: OutgoingContentSealing.rowKey(transaction))
+    }
+}

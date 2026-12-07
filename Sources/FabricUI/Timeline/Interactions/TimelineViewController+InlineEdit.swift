@@ -12,15 +12,15 @@ internal import FabricSync
 /// table tiles its rows; VoiceOver finds the editor as the last part of the edited message. As Slack does,
 /// the list scrolls the edited row into view when the editor opens and each time it grows, so typing never goes into a
 /// box out of sight; a list following the newest message keeps following it while the row grows or shrinks. A saved
-/// edit's editor stays over its row until the row shows the save, and the two change places in one frame.
+/// edit's editor stays over its row until the row shows the save (the queued edit's local echo), and the two change
+/// places with the focus's move to the composer in one frame.
 extension TimelineViewController {
     /// The box's top above the avatar's top: none, the two level as Slack's are (`message-actions/033`).
     static let inlineEditRaise: CGFloat = 0
     /// The space under the box to the row's bottom.
     static let inlineEditBottom: CGFloat = 8
-    /// The longest a saved edit's editor waits for its row to show the save. The rows show an edit once the server's echo
-    /// of it arrives, a fraction of a second after the save on a server that answers at once; past the wait the row shows
-    /// its message as it was until the echo comes.
+    /// The longest a saved edit's editor waits for its row to show the save. The rows show the queued edit as soon as the
+    /// timeline reads it, an update after the save; past the wait the row shows its message as the store has it.
     package static let inlineSaveWait = Duration.seconds(1)
 
     /// Shows `editor` in the row of `event`, replacing an editor shown before, and scrolls the row into view; whether the
@@ -71,15 +71,18 @@ extension TimelineViewController {
     /// reaches the rows, the editor stays over the row exactly as it was, its text as saved, and takes no clicks; the
     /// update that brings the saved message takes it away (`releaseSavedInlineEdit(arriving:)`), so the row goes from
     /// the editor to the saved text in one frame, as Slack's edit closes, never back to the old text first. A row that
-    /// already shows a change, or shows none within `inlineSaveWait`, gets its message back at once, as it is.
-    package func hideInlineEditorOnceSaved() {
+    /// already shows a change, or shows none within `inlineSaveWait`, gets its message back at once, as it is. `then`
+    /// runs as the editor goes, in that same update, unless something else took the focus from the editor meanwhile.
+    package func hideInlineEditorOnceSaved(then: @escaping @MainActor () -> Void = {}) {
         guard var placement = inlineEdit, !placement.awaitsSave,
             let row = displayed.first(where: { $0.id == placement.item }), Self.showsSameEdit(row.content, as: placement.opened)
         else {
             hideInlineEditor()
+            then()
             return
         }
         placement.awaitsSave = true
+        placement.afterSave = then
         placement.cover.takesInput = false
         inlineEdit = placement
         let clock = environment.clock
@@ -126,10 +129,15 @@ extension TimelineViewController {
         }
         inlineSaveDeadline?.cancel()
         inlineSaveDeadline = nil
+        let composer = inlineEdit.cover.editor.composer
+        let focused = composer.window.map { $0.firstResponder === composer.textView || $0.firstResponder === $0 } ?? false
         self.inlineEdit = nil
         inlineEdit.cover.removeFromSuperview()
         table.onTile = {}
         listEditorInItsRow()
+        if focused {
+            inlineEdit.afterSave?()
+        }
     }
 
     /// Whether `content` shows what `opened` showed, as far as an edit's save changes a row: a message's text, its author's
@@ -317,4 +325,6 @@ struct InlineEditPlacement {
     let opened: TimelineItemContent
     /// Whether the edit was saved and its editor waits for the row to show the save.
     var awaitsSave = false
+    /// What runs as a saved edit's editor goes: the host's focus move to its composer.
+    var afterSave: (@MainActor () -> Void)?
 }

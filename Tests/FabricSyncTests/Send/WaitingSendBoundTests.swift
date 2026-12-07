@@ -377,6 +377,31 @@ struct WaitingSendBoundTests {
         #expect(harness.server.puts.filter { $0.transaction == reaction.transaction }.isEmpty)
     }
 
+    /// An edit made offline echoes its content on its message's row while it waits, and none once held after the hour.
+    @Test func anEditEchoesWhileItWaitsAndNotOnceHeld() async throws {
+        // Arrange
+        let harness = try await HeldAct.harness()
+        let submitted = try await HeldAct.edit.submit(to: harness)
+        let run = try await PathRun.start(harness)
+        let echo = { () async throws -> String? in
+            let bytes = try await harness.read { snapshot throws(StoreFailure) in try OutgoingEditEcho.content(of: submitted.transaction, in: snapshot) }
+            return try bytes.map { try JSONDocument.parse($0).root.member("m.new_content").member("body").string() }
+        }
+
+        // Act
+        await harness.time.advance(by: .seconds(3_599))
+        try await run.settle()
+        let waiting = try await echo()
+        await harness.time.advance(by: .seconds(1))
+        try await run.settle()
+        let held = try await echo()
+        await run.stop()
+
+        // Assert
+        #expect(waiting == "edited")
+        #expect(held == nil)
+    }
+
     /// A held reaction, edit or deletion makes its room's send queue read `failed`, as a held message does (the sidebar's
     /// red mark, the Dock's Not Delivered); before the hold it read `pending`, and after Delete `empty`.
     @Test(arguments: HeldAct.allCases)

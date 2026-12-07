@@ -1254,10 +1254,15 @@ nonisolated struct SourceEventReader {
         }
     }
 
-    /// The confirmed edit of an event with its content, its authenticity when encrypted, and when it was sent.
+    /// The account's edit of an event on its way, else its confirmed edit, with its content, authenticity and time.
     private func edit(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> (source: EditSource, at: ServerInstant?) {
-        guard case .computed(let effective) = try RelationsRead.effectiveContent(of: event, in: snapshot),
-            case .edited(let editing) = effective.edit, case .interned(let reference) = try snapshot.lookup(editing),
+        guard case .computed(let effective) = try RelationsRead.effectiveContent(of: event, in: snapshot) else {
+            return (.unedited, nil)
+        }
+        if case .queued(let transaction) = effective.queuedEdit, let content = try OutgoingEditEcho.content(of: transaction, in: snapshot) {
+            return (.edited(.clear(EditEnvelope(raw: Array(#"{"content":"#.utf8) + content + Array("}".utf8)))), nil)
+        }
+        guard case .edited(let editing) = effective.edit, case .interned(let reference) = try snapshot.lookup(editing),
             let envelope = try snapshot.query(ReferencedEventQuery.byNid, reference.nid.value).first
         else {
             return (.unedited, nil)

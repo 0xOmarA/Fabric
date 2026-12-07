@@ -930,8 +930,9 @@ extension RoomPaneController: TimelineActionHandling {
             guard let self, let editor, self.inlineEditor === editor else {
                 return
             }
-            self.endInlineEdit()
-            self.focusComposer()
+            self.endInlineEdit { [weak self] in
+                self?.focusComposer()
+            }
         }
         editor.onHeightChanged = { [weak self] in
             self?.timeline.inlineEditorHeightChanged()
@@ -946,17 +947,18 @@ extension RoomPaneController: TimelineActionHandling {
     }
 
     /// Takes the edit in place away, if one is open, with its suggestions panel; a saved edit's editor stays over its row
-    /// until the row shows the save.
-    private func endInlineEdit() {
+    /// until the row shows the save; `then` runs once the editor is gone.
+    private func endInlineEdit(then: @escaping @MainActor () -> Void = {}) {
         guard let editor = inlineEditor else {
             return
         }
         inlineEditor = nil
         editor.close()
         if editor.saved {
-            timeline.hideInlineEditorOnceSaved()
+            timeline.hideInlineEditorOnceSaved(then: then)
         } else {
             timeline.hideInlineEditor()
+            then()
         }
     }
 
