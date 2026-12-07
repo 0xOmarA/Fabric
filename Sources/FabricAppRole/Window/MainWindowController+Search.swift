@@ -473,6 +473,7 @@ extension MainWindowController {
             search.landing = nil
             search.origin = SearchOrigin(account: session.surface.key, room: session.shownRoom, thread: session.shownThread ?? .main, anchor: readingAnchor())
             search.presenter.open(windowWidth: window?.frame.width ?? 0)
+            shell.rail.litsChosenTab = false
         } else {
             liftSearchCurtain()
             search.presenter.chose(false, windowWidth: window?.frame.width ?? 0)
@@ -506,6 +507,7 @@ extension MainWindowController {
         liftSearchCurtain()
         searchField.showsResultsPrefix(false)
         search.presenter.close()
+        shell.rail.litsChosenTab = true
         search.page.showUnreadableDateDraft(false)
         search.recommit = nil
         publisher.showsSearchPreview = false
@@ -821,6 +823,7 @@ extension MainWindowController {
         searchField.showsResultsPrefix(true)
         let width = window?.frame.width ?? 0
         search.presenter.open(windowWidth: width)
+        shell.rail.litsChosenTab = false
         let wide = width >= SearchLayout.stackBelow
         search.recommit = parked.committed
         if wide, parked.chosenShown {

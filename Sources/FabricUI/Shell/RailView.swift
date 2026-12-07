@@ -1040,12 +1040,18 @@ package final class RailView: NSView {
         RailTab.allCases.firstIndex(of: tab).map { tabReaches[$0] }
     }
 
+    /// Whether the chosen tab is lit: Slack's rail lights none while its search page covers the list.
+    package var litsChosenTab = true {
+        didSet { if litsChosenTab != oldValue { choose(chosenTab) } }
+    }
+
     /// Marks `tab` chosen, or no tab.
     package func choose(_ tab: RailTab?) {
         chosenTab = tab
+        let lit = litsChosenTab ? tab : nil
         for (tile, candidate) in zip(tabTiles, RailTab.allCases) {
-            tile.isChosen = candidate == tab
-            tile.setVoiceOverValue(candidate == tab)
+            tile.isChosen = candidate == lit
+            tile.setVoiceOverValue(candidate == lit)
         }
     }
 
