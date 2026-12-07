@@ -592,11 +592,18 @@ extension MainWindowController: MenuBarFacts {
         rail.onTabHover = { [weak self] tab, inside in
             self?.railTabHovered(tab, inside: inside)
         }
-        railPeek.content = { [weak self] tab in
-            self?.railPeekContent(for: tab)
+        rail.onAccountHover = { [weak self] inside in
+            self?.railAccountHovered(inside: inside)
+        }
+        railPeek.content = { [weak self] target in
+            switch target {
+            case .tab(let tab): self?.railPeekContent(for: tab)
+            case .account: self?.accountSwitcher()
+            }
         }
         rail.accountMenu = { [weak self] in
-            self?.accountMenu()
+            self?.railPeek.close()
+            return self?.accountMenu()
         }
         rail.createMenu = { [weak self] in
             self?.createMenu()

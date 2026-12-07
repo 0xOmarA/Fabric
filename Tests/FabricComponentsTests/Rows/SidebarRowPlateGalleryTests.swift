@@ -5,7 +5,7 @@ import Testing
 /// Verifies the sidebar's shared native row paint in each display appearance.
 @MainActor
 struct SidebarRowPlateGalleryTests {
-    /// Hover and selection must use the same measured plate. Header focus stays on the edge and DM focus stays inside.
+    /// Hover and selection must use the same measured plate. Headers and rows share the rows' inner focus ring; DM focus stays inside.
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func hoverSelectionAndFocusFollowTheirMeasuredOutlines(appearance: ComponentGalleryAppearance) throws {
         // Arrange
@@ -38,7 +38,7 @@ struct SidebarRowPlateGalleryTests {
         #expect(dm.plate.fillRect == CGRect(x: 0, y: 0, width: 260, height: 73))
         #expect(dm.plate.separatorRect == CGRect(x: 0, y: 72, width: 260, height: 1))
         #expect(firstSection.plate.fillRect == CGRect(x: 8, y: 0, width: 244, height: 24))
-        #expect(laterSection.plate.focusRect == CGRect(x: 8, y: 10, width: 244, height: 32))
+        #expect(laterSection.plate.focusRect == CGRect(x: 11, y: 13, width: 238, height: 26))
         #expect(Self.pixel(in: initialHome, x: 120, y: 14)?.alphaComponent == 0)
         #expect(Self.pixel(in: homeHover, x: 120, y: 14) != Self.pixel(in: homeSelection, x: 120, y: 14))
         #expect(Self.pixel(in: homeSelection, x: 4, y: 14)?.alphaComponent == 0)
@@ -47,7 +47,7 @@ struct SidebarRowPlateGalleryTests {
         #expect(Self.pixel(in: directMessage, x: 3, y: 36) == focus)
         #expect(Self.pixel(in: directMessage, x: 120, y: 72) == separator)
         #expect(Self.pixel(in: firstHeader, x: 7, y: 12)?.alphaComponent == 0)
-        #expect(Self.pixel(in: laterHeader, x: 7, y: 26) == focus)
+        #expect(Self.pixel(in: laterHeader, x: 11, y: 26) == focus)
         #expect(Self.pixel(in: laterHeader, x: 120, y: 4)?.alphaComponent == 0)
     }
 

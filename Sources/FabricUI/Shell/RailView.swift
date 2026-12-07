@@ -56,8 +56,6 @@ nonisolated package enum RailTileKind: Sendable, Hashable {
 nonisolated package struct RailAccount: Sendable, Hashable {
     /// The user ID, the account tile's VoiceOver label.
     package let user: String
-    /// The server's name, the account tile's tooltip, as Slack's workspace tile names its workspace.
-    package let server: String
     /// The first letter of the account's server name, uppercased.
     package let serverInitial: String
     /// The display name, for the own avatar's monogram and label.
@@ -66,7 +64,6 @@ nonisolated package struct RailAccount: Sendable, Hashable {
     /// The account of `user` on `server`, named `displayName`.
     package init(user: String, server: String, displayName: String?, locale: Locale) {
         self.user = user
-        self.server = server
         serverInitial = server.first.map { String($0).uppercased(with: locale) } ?? ""
         self.displayName = displayName
     }
@@ -264,7 +261,11 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
         isHovered = shown
         refresh()
+        onHoverChanged?(shown)
     }
+
+    /// Hears the hover come and go (the account tile's switcher card).
+    package var onHoverChanged: ((Bool) -> Void)?
 
     /// What a click and the hover reach beyond the tile's square, in the tile's coordinates: a tab tile's label and the
     /// gap above it, which `RailView` sets at each layout (the owner's report 15 of 2026-11-22: only the icon reacted).
@@ -395,10 +396,9 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// The currently drawn keyboard focus stroke and bounds, if visible.
     package var drawnFocusRing: (colour: CGColor?, bounds: CGRect)? { decoration.drawnFocusRing }
 
-    /// Shows the account's letter and tooltip.
+    /// Shows the account's letter; Slack's switcher card stands for its tooltip.
     package func show(account: RailAccount) {
         letter.stringValue = account.serverInitial
-        slackTooltip = SlackTooltip(account.server)
         setVoiceOverLabel(account.user)
         needsLayout = true
     }
@@ -854,6 +854,8 @@ package final class RailView: NSView {
     package var onTab: (RailTab) -> Void = { _ in }
     /// Called as the pointer comes onto a tab's item (true) and leaves it (false), for Slack's peek card.
     package var onTabHover: (RailTab, Bool) -> Void = { _, _ in }
+    /// Called as the pointer comes onto the account tile (true) and leaves it (false), for Slack's switcher card.
+    package var onAccountHover: (Bool) -> Void = { _ in }
     /// The account menu, opened from the account tile (3.19).
     package var accountMenu: () -> NSMenu? = { nil }
     /// The create menu, opened from the + circle.
@@ -886,6 +888,7 @@ package final class RailView: NSView {
         tooltipPlacement = .after
         accountTile.target = self
         accountTile.action = #selector(accountClicked(_:))
+        accountTile.onHoverChanged = { [weak self] inside in self?.onAccountHover(inside) }
         addSubview(accountTile)
         for (tile, label) in zip(tabTiles, tabLabels) {
             tile.target = self

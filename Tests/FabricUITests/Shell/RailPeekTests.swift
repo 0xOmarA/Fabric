@@ -17,12 +17,15 @@ struct RailPeekTests {
         let item = NSView(frame: NSRect(x: 0, y: 700, width: 67, height: 52))
         var waits: [@MainActor () -> Void] = []
         var asked: [RailTab] = []
+        /// What resting on the account shows.
+        var switcher: NSViewController?
 
         init() {
             window.isReleasedWhenClosed = false
             window.contentView?.addSubview(item)
             peek.schedule = { [unowned self] _, action in self.waits.append(action) }
-            peek.content = { [unowned self] tab in
+            peek.content = { [unowned self] target in
+                guard case .tab(let tab) = target else { return self.switcher }
                 self.asked.append(tab)
                 let controller = NSViewController()
                 controller.view = NSView()
@@ -113,6 +116,59 @@ struct RailPeekTests {
         // Assert
         #expect(tall == CGRect(x: 67, y: 978 - 193 - 636, width: 360, height: 636))
         #expect(short == CGRect(x: 67, y: 16, width: 360, height: 800 - 193 - 16))
+    }
+
+    /// Resting on the account tile shows Slack's workspace switcher once the delay passed: 360 pt wide, 4 pt from the
+    /// window's edge and 9.5 pt under the tile, as tall as its rows; leaving closes it.
+    @Test func theAccountRestShowsTheSwitcherUnderTheTile() throws {
+        // Arrange
+        let scene = Scene()
+        defer { scene.close() }
+        let tile = NSView(frame: NSRect(x: 17, y: 978 - 84, width: 36, height: 36))
+        scene.window.contentView?.addSubview(tile)
+        scene.switcher = AccountSwitcherCard(entries: [Self.entry("Me", shown: true) {}], addTitle: "Add account…") {}
+
+        // Act
+        scene.peek.rest(on: .account, item: tile)
+        scene.passDelays()
+        let shown = scene.peek.target
+        let body = try #require(scene.peek.popover?.content.view.frame)
+        scene.peek.leave(.account)
+        scene.passDelays()
+
+        // Assert
+        #expect(shown == .account && scene.asked.isEmpty)
+        #expect(body.size == CGSize(width: 360, height: 112))
+        #expect(RailPeek.accountFrame(under: tile.frame, height: 112) == CGRect(x: 4, y: 978 - 93.5 - 112, width: 360, height: 112))
+        #expect(!scene.peek.isShown)
+    }
+
+    /// The switcher lists each account with its keys, then Add account…; a row's click closes the card first, then runs
+    /// the row's action: the account's switch, or Add account.
+    @Test func theSwitcherRowsRunTheirActions() {
+        // Arrange
+        var ran: [String] = []
+        let card = AccountSwitcherCard(
+            entries: [Self.entry("Me", keys: "⌘1", shown: true) { ran.append("Me") }, Self.entry("Work", keys: "⌘2", shown: false) { ran.append("Work") }],
+            addTitle: "Add account…"
+        ) { ran.append("add") }
+        card.chosen = { ran.append("closed") }
+        _ = card.view
+
+        // Act
+        card.rows[1].press()
+        card.rows[2].press()
+
+        // Assert
+        #expect(card.rows.map(\.title) == ["Me", "Work", "Add account…"])
+        #expect(card.rows.map(\.keys) == ["⌘1", "⌘2", nil])
+        #expect(ran == ["closed", "Work", "closed", "add"])
+        #expect(card.preferredContentSize == CGSize(width: 360, height: 4 + 52 * 3 + 4))
+    }
+
+    /// An account entry named `name`.
+    static func entry(_ name: String, keys: String? = nil, shown: Bool, choose: @escaping @MainActor () -> Void) -> AccountSwitcherEntry {
+        AccountSwitcherEntry(tile: NSImage(size: CGSize(width: 36, height: 36)), name: name, server: "example.org", keys: keys, isShown: shown, choose: choose)
     }
 }
 

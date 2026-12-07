@@ -540,7 +540,7 @@ package final class MainWindowController: NSWindowController {
         toolbar.window = window
         connectHistoryButton()
         shouldCascadeWindows = false
-        window.setContentSize(Self.initialSize)
+        window.setContentSize(parts.windowSize ?? Self.initialSize)
         if case .onScreen = parts.presentation, !parts.screen.isRequested {
             MainWindowPlacement.restore(window)
         }

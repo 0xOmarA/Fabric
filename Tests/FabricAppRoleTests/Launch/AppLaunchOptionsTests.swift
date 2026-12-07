@@ -198,6 +198,25 @@ struct AppLaunchOptionsTests {
         #expect(others.allSatisfy { $0.windowCap == nil })
     }
 
+    /// The main window's first size is the default in a production bundle whatever `FABRIC_SUITE_WINDOW_SIZE` says; a
+    /// suite bundle takes `<width>x<height>` in positive whole points and keeps the default for anything else.
+    @Test func onlyASuiteBundleOpensItsWindowAtAGivenSize() throws {
+        // Arrange
+        let size = [AppLaunchOptions.windowSizeVariable: "1399x978"]
+
+        // Act
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: size, benchmarks: .included)
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated(size), benchmarks: .excluded)
+        let others = try ["0x978", "1399", "1399x978x1", "wide"].map { value in
+            try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated([AppLaunchOptions.windowSizeVariable: value]), benchmarks: .excluded)
+        }
+
+        // Assert
+        #expect(production.windowSize == nil)
+        #expect(suite.windowSize == CGSize(width: 1399, height: 978))
+        #expect(others.allSatisfy { $0.windowSize == nil })
+    }
+
     /// The display choice makes the window's display link and the timer choice a timer, so what the options read is
     /// what the window gets.
     @Test @MainActor func eachFramesChoiceMakesItsSource() {

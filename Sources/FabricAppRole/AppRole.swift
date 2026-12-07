@@ -161,7 +161,7 @@ package enum AppRole {
             parts: .production(
                 recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser,
                 files: options.files, attention: attention, activation: options.activation, links: options.links,
-                storedRowCap: options.windowCap),
+                storedRowCap: options.windowCap, windowSize: options.windowSize),
             interval: interval,
             signIn: options.signIn,
             call: options.call,

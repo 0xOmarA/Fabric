@@ -116,6 +116,9 @@ package struct InterfaceParts {
     /// The most stored rows a conversation's window grows to while they draw too few rows: a test copy's
     /// `FABRIC_SUITE_WINDOW_CAP`; nil, as in the shipping app, keeps `TimelineRows.storedCap`.
     package var storedRowCap: Int?
+    /// The size the main window opens at: a test copy's `FABRIC_SUITE_WINDOW_SIZE`; nil, as in the shipping app, keeps
+    /// the default.
+    package var windowSize: CGSize?
     /// Where the window hears that a menu began or ended tracking (`NSMenu.didBeginTrackingNotification`), to register
     /// it with the scopes of the accounts it names: the default center, where AppKit posts them, in the running app,
     /// which has one window. A test process holds many compositions side by side; each gets a center of its own there,
@@ -207,11 +210,12 @@ package struct InterfaceParts {
     /// the shipping app and silent stand-ins in a suite bundle; every request for a file through `files`, the system
     /// panels in the shipping app; the window's attention facts through `attention`, as observed unless a test copy's
     /// stand-in replaces them; the activator follows `activation`; a conversation's window grows to `storedRowCap` stored
-    /// rows, the shipped cap when nil.
+    /// rows, the shipped cap when nil; the main window opens at `windowSize`, the default when nil.
     package static func production(
         recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices, paths: FabricPaths,
         browser: AppBrowser = .system, files: FileChoiceSource = .panels, attention: AttentionReading = .observed,
-        activation: AppActivationChoice = .activates, links: AppLinkOpening = .system, storedRowCap: Int? = nil
+        activation: AppActivationChoice = .activates, links: AppLinkOpening = .system, storedRowCap: Int? = nil,
+        windowSize: CGSize? = nil
     ) -> InterfaceParts {
         let screen = WindowScreenPlacement.process
         let panels = files.panels
@@ -225,6 +229,7 @@ package struct InterfaceParts {
             timeZone: .system, conversations: .standardDefaults(), appActivity: ApplicationActivity(reading: attention), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
             sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels, attention: attention, links: links.opener(), callSurfaces: devices.callSurfaces)
         parts.storedRowCap = storedRowCap
+        parts.windowSize = windowSize
         parts.applyAppearance = { mode in
             NSApplication.shared.appearance = switch mode {
             case .auto: nil

@@ -1,6 +1,14 @@
 package import AppKit
 internal import FabricComponents
 
+/// What a peek card shows beside: a rail tab, or the account tile, whose card is Slack's workspace switcher.
+nonisolated package enum RailPeekTarget: Sendable, Hashable {
+    /// A tab.
+    case tab(RailTab)
+    /// The account tile.
+    case account
+}
+
 /// Slack's peek card beside a rail tab: once the pointer has been on a tab that is not the shown page for
 /// `railPeekDelay`, the app gives the tab's list (`content`) and it shows in a card right of the rail that takes clicks
 /// but never the keyboard. It stays while the pointer is on the tab or the card, and closes when the pointer leaves both,
@@ -12,9 +20,13 @@ package final class RailPeek {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { action() } }
     }
     /// The card's content for a tab, or nil when that tab peeks at nothing; the app sets it.
-    package var content: (@MainActor (RailTab) -> NSViewController?)?
+    package var content: (@MainActor (RailPeekTarget) -> NSViewController?)?
+    /// What the pointer is on, waiting or shown.
+    package private(set) var target: RailPeekTarget?
     /// The tab the pointer is on, waiting or shown.
-    package private(set) var tab: RailTab?
+    package var tab: RailTab? {
+        if case .tab(let tab) = target { tab } else { nil }
+    }
     /// The card, while shown.
     package private(set) var popover: CardPopover?
     /// The tab's item, which the card's window is found from.
@@ -38,6 +50,10 @@ package final class RailPeek {
     static let bottom: CGFloat = 16
     /// The card's corner radius, Slack's.
     static let radius: CGFloat = 12
+    /// The switcher's leading edge from the window's, Slack's.
+    static let accountLeading: CGFloat = 4
+    /// The room between the account tile and the switcher under it, Slack's.
+    static let accountGap: CGFloat = 9.5
     /// The time the pointer has to cross between the tab and the card.
     static let grace: TimeInterval = 0.15
 
@@ -51,25 +67,35 @@ package final class RailPeek {
 
     /// The pointer came onto `tab`'s `item`: its card shows after the delay, and one already shown for it stays.
     package func rest(on tab: RailTab, item: NSView) {
+        rest(on: .tab(tab), item: item)
+    }
+
+    /// The pointer came onto `target`'s `item`: its card shows after the delay, and one already shown for it stays.
+    package func rest(on target: RailPeekTarget, item: NSView) {
         turn &+= 1
-        if self.tab == tab, popover != nil {
+        if self.target == target, popover != nil {
             return
         }
-        if self.tab != tab {
+        if self.target != target {
             close()
-            self.tab = tab
+            self.target = target
             self.item = item
         }
         let number = turn
         schedule(MotionToken.railPeekDelay.seconds) { [weak self] in
-            guard let self, self.tab == tab, self.turn == number, self.popover == nil else { return }
-            self.show(tab)
+            guard let self, self.target == target, self.turn == number, self.popover == nil else { return }
+            self.show(target)
         }
     }
 
     /// The pointer left `tab`: its card closes unless the pointer comes back or reaches the card first.
     package func leave(_ tab: RailTab) {
-        guard self.tab == tab else { return }
+        leave(.tab(tab))
+    }
+
+    /// The pointer left `target`: its card closes unless the pointer comes back or reaches the card first.
+    package func leave(_ target: RailPeekTarget) {
+        guard self.target == target else { return }
         leaveSoon()
     }
 
@@ -87,12 +113,20 @@ package final class RailPeek {
         return CGRect(x: bounds.minX + leading, y: bounds.maxY - top - height, width: width, height: height)
     }
 
-    /// Shows `tab`'s card, if its content is given and its window shows.
-    private func show(_ tab: RailTab) {
+    /// The switcher's body under the account tile at `tile` (window coordinates), `height` tall.
+    package static func accountFrame(under tile: CGRect, height: CGFloat) -> CGRect {
+        CGRect(x: accountLeading, y: tile.minY - accountGap - height, width: AccountSwitcherCard.width, height: height)
+    }
+
+    /// Shows `target`'s card, if its content is given and its window shows.
+    private func show(_ target: RailPeekTarget) {
         guard let item, let window = FormKit.window(of: item), let host = window.contentView, !item.isHiddenOrHasHiddenAncestor,
-            let controller = content?(tab)
+            let controller = content?(target)
         else { return }
-        let body = Self.frame(in: CGRect(origin: .zero, size: host.bounds.size))
+        let body =
+            target == .account
+            ? Self.accountFrame(under: item.convert(item.bounds, to: nil), height: controller.preferredContentSize.height)
+            : Self.frame(in: CGRect(origin: .zero, size: host.bounds.size))
         guard body.height > 0 else { return }
         controller.preferredContentSize = body.size
         controller.view.frame = CGRect(origin: .zero, size: body.size)
@@ -136,7 +170,7 @@ package final class RailPeek {
     /// Forgets the card and the tab.
     private func reset() {
         popover = nil
-        tab = nil
+        target = nil
         item = nil
         insideCard = false
         watch?.remove()

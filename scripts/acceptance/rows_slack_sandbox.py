@@ -25,6 +25,9 @@ DEFAULT_INSTANCE = 147
 
 # The copy copies and pastes on a pasteboard of its own, never the owner's clipboard.
 PRIVATE_PASTEBOARD = {'FABRIC_SUITE_PRIVATE_PASTEBOARD': '1'}
+# The reference Slack's window: the copy opens at it, since a resize right after a move is cut to fit under the old top.
+WINDOW = (1399, 978)
+LAUNCH_ENV = {**PRIVATE_PASTEBOARD, 'FABRIC_SUITE_WINDOW_SIZE': f'{WINDOW[0]}x{WINDOW[1]}'}
 
 
 def state_folder(instance):
@@ -358,7 +361,7 @@ def slack_sandbox(t):
     for key in ('👍', '🎉', '❤️'):
         perform({'op': 'reaction', 'room': 'Alex Rivera', 'event_id': reaction_target, 'key': key}, None, users, rooms)
     arguments = ['-AppleInterfaceStyle', 'Dark'] + os.environ.get('SLACK_SANDBOX_APP_ARGS', '').split()
-    app = t.launch(agent=False, attention='attended', arguments=arguments, extra_env=PRIVATE_PASTEBOARD)
+    app = t.launch(agent=False, attention='attended', arguments=arguments, extra_env=LAUNCH_ENV)
     recovery = sign_in_with_recovery(t, app, server, owner)
     app.wait_for('the workspace space', 60, role='AXButton', exact="Omar's Workspace")
     app.press("role=AXButton;exact=Omar's Workspace")
@@ -367,7 +370,7 @@ def slack_sandbox(t):
     steps.wait_open(t, app, 'all-omars-workspace')
     if app.find(role='AXGroup', label='Fabric needs your permission to show notifications'):
         app.press('role=AXButton;exact=Dismiss')
-    app.resize(1399, 978)
+    app.resize(*WINDOW)
     state = {'pid': app.pid, 'runner_pid': os.getpid(), 'checkout': str(kit.REPO), 'driver_socket': str(app.socket), 'driver': str(kit.AXDRIVE), 'data_root': str(t.root), 'server_url': server.url, 'users': {key: {'user_id': u.user_id, 'token': u.token} for key, u in users.items()}, 'rooms': rooms, 'space': space, 'recovery_setup': recovery, 'events': {'thread_parent': parent, 'edited': edited}, 'instance': t.instance.number, 'state_folder': str(folder), 'bundle': str(t.bundle), 'build_id': kit.plist_value(t.bundle, 'FabricBuildID')}
     atomic_json(folder / 'state.json', state)
     try:
@@ -414,11 +417,11 @@ def relaunch(t, app, arguments):
     t.wait('the old copy to end', lambda: not app.alive(), 15)
     shutil.rmtree(kit.guarded_folder(t.bundle))
     kit.run(['/bin/cp', '-cR', str(source), str(t.bundle)])
-    app = t.launch(agent=False, attention='attended', arguments=arguments, extra_env=PRIVATE_PASTEBOARD)
+    app = t.launch(agent=False, attention='attended', arguments=arguments, extra_env=LAUNCH_ENV)
     t.wait('the in-app driver to answer', lambda: app.ax('tree', check=False, backend=backends.IN_APP).returncode == 0, 60)
     t.wait('the main window', lambda: app.find(role='AXWindow', quick=True), 60)
     if app.find(role='AXGroup', label='Fabric needs your permission to show notifications'):
         app.press('role=AXButton;exact=Dismiss')
-    app.resize(1399, 978)
+    app.resize(*WINDOW)
     print(f'  relaunched: build {built - started:.1f} s, swap and reopen {time.monotonic() - built:.1f} s, pid {app.pid}', flush=True)
     return app

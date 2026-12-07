@@ -5,6 +5,7 @@ package import FabricPlatform
 package import FabricRuntime
 package import FabricSearch
 package import FabricUI
+package import CoreGraphics
 package import Foundation
 
 /// The test-suite settings the app role honours after dispatch (backbone 1.4.1 "Test-suite arguments"), read only in a
@@ -41,6 +42,7 @@ package import Foundation
 /// | `FABRIC_SUITE_HISTORY_FETCH=on\|off` (environment) | the history sync runs (`HistoryFetchChoice`, read once here into `RuntimeEnvironment.historyFetch`); unset or any other value keeps it off in a test copy (production always runs it) |
 /// | `FABRIC_SUITE_SEARCH_ENGINE=blind-index\|search-file` (environment) | overrides the Advanced search preference for this launch; the agent's launchd job is given it too |
 /// | `FABRIC_SUITE_WINDOW_CAP=<count>` (environment) | a conversation's window grows to that many stored events while they draw too few rows, instead of `TimelineRows.storedCap` (10,000; never under the 400 a window reads), so a row reaches a window's ends ("Older messages", "Newer messages") with a stretch it can seed in seconds; anything but a positive whole number keeps the shipped cap |
+/// | `FABRIC_SUITE_WINDOW_SIZE=<width>x<height>` (environment) | the main window opens at that size in points instead of the default, so a runner never moves or resizes it after it shows |
 /// | `FABRIC_SUITE_TRUST=<file>` (environment, with `FABRIC_DATA_ROOT`) | the file's certificate authority (PEM or DER), a file strictly inside the data root, is trusted beside the system's anchors for servers on loopback addresses only (`SuiteTrust`, `ServerTrust`): a row's identity server over https with a certificate of its own, without touching the Mac's trust settings |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
@@ -59,6 +61,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package static let noAgentRegistration = "--no-agent-registration"
     /// The variable that gives a test copy's conversations a smaller window cap.
     package static let windowCapVariable = "FABRIC_SUITE_WINDOW_CAP"
+    /// The variable that opens a test copy's main window at another size.
+    package static let windowSizeVariable = "FABRIC_SUITE_WINDOW_SIZE"
 
     /// Where the data lives.
     package let root: AppDataRoot
@@ -113,6 +117,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let autoFill: SuiteAutoFillChoice
     /// The most stored events a conversation's window grows to (`FABRIC_SUITE_WINDOW_CAP`); nil keeps the shipped cap.
     package let windowCap: Int?
+    /// The size the main window opens at (`FABRIC_SUITE_WINDOW_SIZE`); nil keeps the default.
+    package let windowSize: CGSize?
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -133,9 +139,11 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels,
         attention: SuiteAttentionChoice = .observed, activation: AppActivationChoice = .activates, links: AppLinkOpening = .system, location: SuiteLocationChoice = .system,
         trust: ServerTrust = .system, systemEvents: SuiteSystemEvents = .none, searchEngine: SearchEngineChoice = .shipped,
-        autoFill: SuiteAutoFillChoice = .system, historyFetch: HistoryFetchChoice = .suiteDefault, windowCap: Int? = nil
+        autoFill: SuiteAutoFillChoice = .system, historyFetch: HistoryFetchChoice = .suiteDefault, windowCap: Int? = nil,
+        windowSize: CGSize? = nil
     ) {
         self.windowCap = windowCap
+        self.windowSize = windowSize
         self.searchEngine = searchEngine
         self.autoFill = autoFill
         self.historyFetch = historyFetch
@@ -237,7 +245,15 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             systemEvents: SuiteSystemEvents(environment[SuiteSystemEvents.variable]),
             searchEngine: SearchEngineChoice(suiteValue: environment[SearchEngineChoice.variable]) ?? searchPreference, autoFill: .off,
             historyFetch: HistoryFetchChoice(suiteValue: environment[HistoryFetchChoice.variable]) ?? .suiteDefault,
-            windowCap: environment[windowCapVariable].flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil })
+            windowCap: environment[windowCapVariable].flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil },
+            windowSize: environment[windowSizeVariable].flatMap(windowSize(from:)))
+    }
+
+    /// The size `value` names as `<width>x<height>` in whole points, nil unless both are positive.
+    static func windowSize(from value: String) -> CGSize? {
+        let parts = value.split(separator: "x").compactMap { Int($0) }
+        guard parts.count == 2, parts.allSatisfy({ $0 > 0 }) else { return nil }
+        return CGSize(width: parts[0], height: parts[1])
     }
 
     /// A test copy's link opener: always the recorder in its own data root, so no row and no click ever opens this Mac's

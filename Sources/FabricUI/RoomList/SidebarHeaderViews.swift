@@ -358,7 +358,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
             plate.drawFill(FabricColor.resolved(.listHover, in: appearance).color)
         }
         if keyboardFocused {
-            plate.drawFocus(FabricColor.resolved(.focusRing, in: appearance).color)
+            plate.drawFocus(FabricColor.resolved(.listFocusRing, in: appearance).color)
         }
     }
 

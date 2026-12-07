@@ -926,6 +926,8 @@ SearchPageLink legacy
 SearchResultsPageController legacy
 
 # Sources/FabricUI/Shell
+AccountSwitcherCard surface
+AccountSwitcherRowView part:AccountSwitcherCard
 CardHostController legacy
 ConversationCardController legacy
 ConversationHeaderView legacy

@@ -71,8 +71,9 @@ nonisolated package struct SidebarRowPlate: Sendable {
             inset = metrics.compactInset
             gap = sectionGap
             radius = metrics.sectionRadius
-            focusInset = 0
-            focusRadius = metrics.sectionRadius
+            // The keyboard's ring on a heading is the rows' ring, as Slack draws it.
+            focusInset = metrics.focusMargin + metrics.focusWidth / 2
+            focusRadius = metrics.compactRadius - metrics.focusWidth / 2
             separatorRect = nil
         }
         fillRect = CGRect(x: bounds.minX + inset, y: bounds.minY + gap, width: max(bounds.width - 2 * inset, 0), height: max(bounds.height - gap, 0))

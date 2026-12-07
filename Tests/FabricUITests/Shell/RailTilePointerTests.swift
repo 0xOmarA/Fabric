@@ -240,8 +240,9 @@ struct RailTilePointerTests {
         #expect(mentions.accessibilityLabel() != RailTab.mentions.label)
     }
 
-    /// Every rail tile Slack names on hover carries its tooltip, shown after the rail as Slack's: the account tile its
-    /// server's name, a space tile the space's name, the + "Create new"; the tabs carry none, their names being under them.
+    /// Every rail tile Slack names on hover carries its tooltip, shown after the rail as Slack's: a space tile the space's
+    /// name, the + "Create new"; the account tile carries none, Slack's switcher card standing for it, nor do the tabs,
+    /// their names being under them.
     @Test func railTilesCarrySlacksTooltipsAfterTheRail() throws {
         // Arrange
         let rail = RailView()
@@ -252,7 +253,7 @@ struct RailTilePointerTests {
         space.show(space: try RoomId("!space:example.org"), name: "Design", label: "Design, 1 mention", locale: Locale(identifier: "en_US_POSIX"))
 
         // Assert
-        #expect(rail.accountTile.slackTooltip?.title == "example.org")
+        #expect(rail.accountTile.slackTooltip == nil)
         #expect(space.slackTooltip?.title == "Design")
         #expect(rail.createTile.slackTooltip?.title == L10n.tooltipCreateNew())
         #expect(rail.tooltipPlacement?.side == .after)
