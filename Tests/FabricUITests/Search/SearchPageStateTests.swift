@@ -116,7 +116,7 @@ struct SearchPageStateTests {
 
         // Assert
         #expect(complete.emptyTitle.stringValue == "Nothing turned up")
-        #expect(complete.emptyHint.stringValue == "Try a shorter search or a different word.")
+        #expect(complete.emptyHint.stringValue == "You may want to try using different keywords, checking for typos, or adjusting filters.")
         #expect(complete.emptyTitle.font?.pointSize == 17)
         #expect(complete.emptyButton.isHidden)
         #expect(complete.note.isHidden)

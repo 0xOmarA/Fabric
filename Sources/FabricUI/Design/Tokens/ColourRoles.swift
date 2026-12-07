@@ -175,6 +175,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case searchCardHover
     /// The edges of the search page's cards, chips and pills, Slack's in dark; the hairline in light
     case searchCardEdge
+    /// A file card's edge under a search result, Slack's in dark; the hairline in light
+    case searchFileCardEdge
+    /// A file card's edge under the pointer, Slack's in dark; the hairline in light
+    case searchFileCardEdgeHover
     /// The search page's chips, their glyphs and the popover's names, Slack's primary content in dark; the name text in light
     case searchControlText
     /// The search page's count, a card's conversation and its pills, Slack's tertiary content in dark; the meta text in light
@@ -901,6 +905,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .searchCardFill: ColourDefinition(.role(.resultCard), .hex(0x212428), .role(.resultCard), .hex(0x212428))
         case .searchCardHover: ColourDefinition(.role(.rowHover), .hex(0xEFE1F5, alpha: 0.08), .role(.rowHover), .hex(0xEFE1F5, alpha: 0.08))
         case .searchCardEdge: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.3), .role(.hairline), .hex(0x797C81, alpha: 0.3))
+        case .searchFileCardEdge: ColourDefinition(.role(.hairline), .hex(0xD1D2D3, alpha: 0.1), .role(.hairline), .hex(0xD1D2D3, alpha: 0.1))
+        case .searchFileCardEdgeHover: ColourDefinition(.role(.hairline), .hex(0x797C81, alpha: 0.5), .role(.hairline), .hex(0x797C81, alpha: 0.5))
         case .searchControlText: ColourDefinition(.role(.nameText), .hex(0xF8F8F8), .role(.nameText), .hex(0xF8F8F8))
         case .searchSecondaryText: ColourDefinition(.role(.metaText), .hex(0x9A9B9E), .role(.metaText), .hex(0x9A9B9E))
         case .searchQuietText: ColourDefinition(.role(.metaText), .hex(0xB9BABD), .role(.metaText), .hex(0xB9BABD))

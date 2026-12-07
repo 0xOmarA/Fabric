@@ -6090,6 +6090,27 @@
 /* @args person:user, date:text */
 "searchPageSharedBy" = "Shared by %1$@ on %2$@";
 
+/* Second line of a file under a result shared today, as Slack's ("Shared by Sara Chen today"). */
+/* @args person:user */
+"searchPageSharedByToday" = "Shared by %1$@ today";
+
+/* Second line of a file under a result shared yesterday, as Slack's ("Shared by Sara Chen yesterday"). */
+/* @args person:user */
+"searchPageSharedByYesterday" = "Shared by %1$@ yesterday";
+
+/* A hovered file card's action that forwards its message, as Slack names it. */
+"searchFileShare" = "Share";
+
+/* A hovered file card's action that opens the file in the viewer, as Slack names it. */
+"searchFileDetails" = "File details";
+
+/* A hovered file card's second line, as Slack's ("View PNG in Slack"); kind is the file's extension in capitals. */
+/* @args kind:text */
+"searchFileViewHint" = "View %1$@ in Fabric";
+
+/* The kind a hovered file card names for a file whose name has no extension. */
+"searchFileKindFallback" = "file";
+
 /* Link of the coverage note listing every incomplete conversation. */
 "searchPageShowConversations" = "See gaps in search coverage";
 
@@ -6146,8 +6167,8 @@
 /* Title of an empty results page. */
 "searchPageNothing" = "Nothing turned up";
 
-/* Sentence under the title of an empty results page. */
-"searchPageNothingHint" = "Try a shorter search or a different word.";
+/* Sentence under the title of an empty results page, as Slack's. */
+"searchPageNothingHint" = "You may want to try using different keywords, checking for typos, or adjusting filters.";
 
 /* No matches within a date restriction. */
 "searchPageWidenDates" = "Try a wider date range.";

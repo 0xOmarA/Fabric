@@ -38,6 +38,10 @@ package final class SearchResultsPageController: NSViewController {
     package var forwarded: (SearchMessageResult) -> Void = { _ in }
     /// Copies a link to a result's message (its hover menu).
     package var copiedLink: (SearchMessageResult) -> Void = { _ in }
+    /// Saves a result's file (its file card's Download).
+    package var savedFile: (MediaItem, SearchMessageResult) -> Void = { _, _ in }
+    /// Opens a result's file in the viewer (its file card's File details).
+    package var openedFile: (MediaItem, SearchMessageResult) -> Void = { _, _ in }
     /// The result whose hover menu is open.
     private var menuResult: SearchMessageResult?
     /// The submitted query and the clauses the resolver could not identify.
@@ -47,11 +51,8 @@ package final class SearchResultsPageController: NSViewController {
     /// Asks the window's sheet for the first and the last day to search, starting on the days given, and hands on the
     /// days chosen (Date › Custom Range…, C-197); nil where no sheet can ask, and then More offers no Custom Range….
     package var chooseDateRange: ((_ initial: ClosedRange<Date>, _ chosen: @escaping @MainActor (ClosedRange<Date>) -> Void) -> Void)?
-    /// Pops a menu up in a view, its top-leading corner at a point of the view: AppKit's pop-up by default, replaced by
-    /// tests, which cannot run its loop.
-    package var popsMenu: (NSMenu, NSView, CGPoint) -> Void = { menu, view, point in
-        menu.popUp(positioning: nil, at: point, in: view)
-    }
+    /// Pops a menu up in a view, its top-leading corner at a point of the view, in place of the page's menu card (tests).
+    package var popsMenu: ((NSMenu, NSView, CGPoint) -> Void)?
     /// Told each time a pass of the cards' text layout ended and the page was laid out again (tests count them).
     package var textLaidOut: () -> Void = {}
     /// What the cards draw each message with, as its conversation does (the window's text layout, media and the
@@ -897,20 +898,27 @@ package final class SearchResultsPageController: NSViewController {
             return card.height
         }
         let event = card.result.record.event
-        let item = rowItem(of: card)
+        let held = rowItem(of: card)
+        // A file is drawn as Slack's result draws it: its caption as the text, the file as a card under it.
+        let fileRow = held.searchFileRow
+        let item = fileRow?.row ?? held
+        let words = Self.markedWords(of: card.result)
+        let files = fileRow.map { fileCards(of: card, file: $0.file, words: words) } ?? []
+        files.first?.showPicture(messageRows.media.image(for: held.id))
         let key = messageRows.layoutTimeline(of: card.result.record.room)
         let layout = messageRows.textLayout
-        let words = Self.markedWords(of: card.result)
-        var full = layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
+        // A file without a caption has no text line: its card follows the name line.
+        let captionless = fileRow?.captioned == false
+        var full = captionless ? nil : layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
         // Every card is typeset before it is placed, on screen or not: a card placed at a guessed height jumped to its
         // real one when it was scrolled to (Find Previous wrapping to the last result).
-        if full == nil, let row = layout.textRow(for: item, width: layoutWidth, highlighting: words) {
+        if full == nil, !captionless, let row = layout.textRow(for: item, width: layoutWidth, highlighting: words) {
             _ = layout.prepareNow(row, in: key)
             full = layout.preparedText(of: item, in: key, width: layoutWidth, highlighting: words)
         }
         // A picture or file without a caption has no text to measure: its row is the media alone, as in Pins.
-        let textless = full == nil && layout.textRow(for: item, width: layoutWidth, highlighting: words) == nil
-        let measured = full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth, highlighting: words) ?? (textless ? 0 : nil)
+        let textless = captionless || (full == nil && layout.textRow(for: item, width: layoutWidth, highlighting: words) == nil)
+        let measured = captionless ? 0 : full?.size.height ?? layout.textHeight(of: item, in: key, width: layoutWidth, highlighting: words) ?? (textless ? 0 : nil)
         let shown = full.map { full -> PreparedText in
             guard !card.whole else {
                 return full
@@ -929,6 +937,12 @@ package final class SearchResultsPageController: NSViewController {
         }
         let textHeight = shown?.size.height ?? measured ?? 0
         let cut = (full?.size.height ?? 0) > textHeight + 0.5
+        // Show more follows the folded text's last line, a space after it, as Slack's does.
+        card.foldAfter = shown?.lines.last.map { line in
+            let top = TimelineRowMetrics.contentTop(of: item)
+            let leading = TimelineRowMetrics.textLeading
+            return (leading + CGFloat(line.origin.x + line.metrics.width) + SearchPageMetrics.foldGap, top + CGFloat(line.origin.y), leading + CGFloat(layoutWidth.points))
+        }
         let handler = rowHandlers[event] ?? SearchPageRowHandler(
             timeline: messageRows.timeline(of: card.result.record.room), opens: { [weak self] target, timeline in self?.opensRegion(target, timeline) },
             retry: { item in messageRows.media.retry(item.id) })
@@ -937,9 +951,39 @@ package final class SearchResultsPageController: NSViewController {
         let configuration = TimelineRowConfiguration(
             item: item, prepared: shown, textHeight: textHeight, image: messageRows.media.image(for: item.id), context: messageRows.context, handler: handler,
             photos: messageRows.people?.images ?? [:])
-        card.showRow(configuration, height: rowHeight, cut: cut, marks: words)
+        card.showRow(configuration, height: rowHeight, cut: cut, marks: words, files: files, textless: captionless)
         card.showPills(for: model.items[event].flatMap { TimelineRowHeader.header(of: $0.content) })
         return card.height
+    }
+
+    /// The file card of `card`'s message: the one it shows, or a new one naming `file`, shared by its sender on its day.
+    private func fileCards(of card: SearchPageCardView, file: SearchAttachment, words: [String]) -> [SearchPageFileCard] {
+        if let shown = card.fileCards.first, shown.file == file {
+            return card.fileCards
+        }
+        let style = RelativeTimeStyle(formatter: TimeFormatter(calendar: model.calendar, locale: locale))
+        let shared = SearchPageWords.sharedBy(card.result.senderName, on: card.result.record.sent, now: model.now, style: style)
+        let made = SearchPageFileCard(file: file, shared: shared, marks: words, offersActions: true)
+        made.acted = { [weak self, weak card] action, button in
+            guard let self, let card else { return }
+            fileActed(action, in: card, from: button)
+        }
+        return [made]
+    }
+
+    /// An action over a hovered file card: Download and File details act on its file, Share and More as the result's own.
+    private func fileActed(_ action: SearchPageFileAction, in card: SearchPageCardView, from button: NSView) {
+        let media: MediaItem? = if case .media(let media) = rowItem(of: card).content { media } else { nil }
+        switch action {
+        case .download:
+            if let media { savedFile(media, card.result) }
+        case .details:
+            if let media { openedFile(media, card.result) }
+        case .share:
+            act(.forward, on: card.result, from: button)
+        case .more:
+            act(.more, on: card.result, from: button)
+        }
     }
 
     /// `item`'s text with its fragments joined (`SearchFragments`), typeset once for each of its layout keys.
@@ -1019,6 +1063,9 @@ package final class SearchResultsPageController: NSViewController {
         let items = model.items
         for file in fileRows {
             file.row.showPicture(items[file.event].flatMap { messageRows?.media.image(for: $0.id) })
+        }
+        for card in cards {
+            card.fileCards.first?.showPicture(items[card.result.record.event].flatMap { messageRows?.media.image(for: $0.id) })
         }
     }
 
@@ -1342,11 +1389,10 @@ package final class SearchResultsPageController: NSViewController {
         let defaultSort = model.sorts.contains(.relevance) ? .relevance : model.sorts.first
         for sort in model.sorts {
             let name = SearchPageWords.sort(sort)
-            let title = sort == defaultSort ? L10n.searchPageDefaultSort(order: name) : name
+            // Relevance's own name already says it is the default, as Slack's does.
+            let title = sort == defaultSort && sort != .relevance ? L10n.searchPageDefaultSort(order: name) : name
             let item = NSMenuItem(title: title, action: #selector(sortChosen(_:)), keyEquivalent: "")
-            if let command = SearchCallFileShortcuts.searchSorts.first(where: { $0.1 == sort })?.0 {
-                ShortcutBindings.shared.showKey(for: command, in: item)
-            }
+            item.identifier = MenuCard.option
             item.target = self
             item.representedObject = sort
             item.state = sort == model.sort ? .on : .off
@@ -1447,7 +1493,23 @@ package final class SearchResultsPageController: NSViewController {
 
     /// Pops `menu` up under `chip`.
     private func pop(_ menu: NSMenu, under view: NSView) {
-        popsMenu(menu, view, CGPoint(x: 0, y: view.bounds.height + 4))
+        popMenu(menu, in: view, at: CGPoint(x: 0, y: view.bounds.height + 4))
+    }
+
+    /// Pops `menu` up as Slack's menu card with its top-leading corner at `point` of `view`, AppKit's pop-up where no card
+    /// can show; `closed` hears it go.
+    private func popMenu(_ menu: NSMenu, in view: NSView, at point: CGPoint, closed: @escaping () -> Void = {}) {
+        if let popsMenu {
+            popsMenu(menu, view, point)
+            closed()
+            return
+        }
+        let local = view.isFlipped ? point : CGPoint(x: point.x, y: view.bounds.height - point.y)
+        let card = MenuCard.show(menu, from: view, placement: .at(view.convert(local, to: nil)), least: SearchPageMetrics.menuWidth) { _ in closed() }
+        if card == nil {
+            menu.popUp(positioning: nil, at: point, in: view)
+            closed()
+        }
     }
 
     /// Opens the people or conversations popover under `chip` (S13), writing `modifier` (From's `from:` and In's `in:`
@@ -1618,7 +1680,16 @@ package final class SearchResultsPageController: NSViewController {
 
     /// The sort's pop-up was pressed.
     @objc private func sortPressed(_ sender: NSView) {
-        pop(sortMenu(), under: sender)
+        // Slack's menu hangs from the whole sort line, "Sorted by" included, over the line's lower edge.
+        guard !sortPrefix.isHidden else {
+            pop(sortMenu(), under: sender)
+            return
+        }
+        let drop = SearchPageMetrics.sortMenuDrop
+        sortButton.opened = true
+        popMenu(sortMenu(), in: sortPrefix, at: CGPoint(x: drop.x, y: sortPrefix.bounds.height + drop.y)) { [weak self] in
+            self?.sortButton.opened = false
+        }
     }
 
     /// Clear Filters.
@@ -1654,7 +1725,7 @@ package final class SearchResultsPageController: NSViewController {
             pop(menu, under: note)
             return
         }
-        popsMenu(menu, note, CGPoint(x: line.minX, y: line.maxY + 4))
+        popMenu(menu, in: note, at: CGPoint(x: line.minX, y: line.maxY + 4))
     }
 
     /// A link of the coverage note.
@@ -1802,7 +1873,8 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         var x = lineStart
         var y = SearchPageMetrics.titleRow + SearchPageMetrics.rowTop
         let place: (CGFloat, CGFloat) -> CGRect = { viewWidth, height in
-            let fittedWidth = min(viewWidth, lineWidth)
+            // Each width on a half point, so the chips keep Slack's places along the row with crisp edges.
+            let fittedWidth = min((viewWidth * 2).rounded() / 2, lineWidth)
             if x > lineStart, x + fittedWidth > lineEnd {
                 x = lineStart
                 y += SearchPageMetrics.chipHeight + SearchPageMetrics.chipLineGap
@@ -1925,7 +1997,9 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
         }
         if !page.emptyTitle.isHidden {
             let minimum = y + SearchPageMetrics.stateGap
-            y = max(minimum, (visibleHeight + y) / 2 - SearchPageMetrics.stateLine * 2)
+            // Slack's empty state stands a fixed way under the sort line, not in the middle of the pane.
+            let underSort = page.sortPrefix.isHidden ? minimum : page.sortPrefix.frame.minY + SearchPageMetrics.emptyBelowSort
+            y = max(minimum, underSort)
             let width = min(SearchPageMetrics.stateColumn, lineWidth)
             let titleHeight: CGFloat
             if page.emptyGlyph.isHidden {

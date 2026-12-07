@@ -172,9 +172,13 @@ nonisolated package enum SearchPageWords {
         return L10n.searchPageRankedLine(count: grouped(bound, locale: locale))
     }
 
-    /// A file's second line under a result: "Shared by Sara Chen on Aug 21st".
+    /// A file's second line under a result: "Shared by Sara Chen today", "… yesterday", "… on Aug 21st".
     package static func sharedBy(_ person: String, on date: Date, now: Date, style: RelativeTimeStyle) -> String {
-        L10n.searchPageSharedBy(person: UserText(person), date: style.resultTime(of: date, now: now))
+        switch style.day(of: date, now: now) {
+        case .today: L10n.searchPageSharedByToday(person: UserText(person))
+        case .yesterday: L10n.searchPageSharedByYesterday(person: UserText(person))
+        case .thisWeek, .thisYear, .earlier: L10n.searchPageSharedBy(person: UserText(person), date: style.resultDay(of: date, now: now))
+        }
     }
 
     /// The note's date (C6): month and year before this year, day and month this year.

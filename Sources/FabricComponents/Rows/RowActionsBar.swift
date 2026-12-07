@@ -30,9 +30,10 @@ nonisolated package enum RowActionsBarMetrics {
     /// The space between the glyph's dots, their centres 6.25 units of 20 apart at 18 px.
     package static let glyphGap: CGFloat = 2.475
 
-    /// The box of a bar of `buttons` in a row of `bounds` whose y grows down, measured from the row's left edge.
-    package static func box(buttons: Int, inRow bounds: CGRect) -> CGRect {
-        let width = 2 * padding + CGFloat(buttons) * button
+    /// The box of a bar of `buttons` in a row of `bounds` whose y grows down, measured from the row's left edge, its last
+    /// button `lastWidth` wide when given.
+    package static func box(buttons: Int, inRow bounds: CGRect, lastWidth: CGFloat? = nil) -> CGRect {
+        let width = 2 * padding + CGFloat(buttons) * button - (buttons > 0 ? button - (lastWidth ?? button) : 0)
         return CGRect(x: bounds.maxX - trailing - width, y: bounds.minY + top, width: width, height: 2 * padding + button)
     }
 
@@ -58,6 +59,8 @@ nonisolated package enum RowActionsBarMetrics {
 package final class RowActionsBar: NSView {
     /// The buttons, leading to trailing.
     package let buttons: [NSView]
+    /// The last button's width, where it is narrower than the others as Slack's file card's More is.
+    private let lastWidth: CGFloat?
     /// The box's fill.
     package var fill: NSColor {
         didSet { needsDisplay = true }
@@ -67,9 +70,11 @@ package final class RowActionsBar: NSView {
         didSet { needsDisplay = true }
     }
 
-    /// A bar of `buttons`, its box filled with `fill` and ringed with `ring`, each resolved in the appearance that draws.
-    package init(buttons: [NSView], fill: NSColor, ring: NSColor) {
+    /// A bar of `buttons`, its box filled with `fill` and ringed with `ring`, each resolved in the appearance that draws, its
+    /// last button `lastWidth` wide when given.
+    package init(buttons: [NSView], fill: NSColor, ring: NSColor, lastWidth: CGFloat? = nil) {
         self.buttons = buttons
+        self.lastWidth = lastWidth
         self.fill = fill
         self.ring = ring
         super.init(frame: .zero)
@@ -105,9 +110,10 @@ package final class RowActionsBar: NSView {
     private func placeButtons() {
         let side = RowActionsBarMetrics.button
         var x = box.minX + RowActionsBarMetrics.padding
-        for button in buttons {
-            button.frame = CGRect(x: x, y: box.minY + RowActionsBarMetrics.padding, width: side, height: side)
-            x += side
+        for (index, button) in buttons.enumerated() {
+            let width = index == buttons.count - 1 ? lastWidth ?? side : side
+            button.frame = CGRect(x: x, y: box.minY + RowActionsBarMetrics.padding, width: width, height: side)
+            x += width
         }
     }
 

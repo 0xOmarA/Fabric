@@ -137,7 +137,7 @@ package final class SearchFilterChip: NSButton {
 
     /// The chip's width: padding, symbol, words, chevron or `xmark`, padding.
     override package var intrinsicContentSize: NSSize {
-        NSSize(width: ceil(face.width(words: words, end: end)), height: SearchPageMetrics.chipHeight)
+        NSSize(width: face.width(words: words, end: end), height: SearchPageMetrics.chipHeight)
     }
 
     /// This chip's face: More sets its words closer to its glyph.

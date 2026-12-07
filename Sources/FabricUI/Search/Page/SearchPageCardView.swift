@@ -33,6 +33,10 @@ package final class SearchPageCardView: SearchResultCardView {
     private var descriptionItem: (TimelineItem, TimelineRowContext)?
     /// Told when an action over the hovered card is pressed, with its button.
     package var acted: (SearchPageCardAction, NSView) -> Void = { _, _ in }
+    /// The message's files, under its text, as Slack's result draws them.
+    package private(set) var fileCards: [SearchPageFileCard] = []
+    /// The row with the file cards under it: the card's message while it has files.
+    private let body = FlippedContainerView()
 
     /// A card of `result`, dated against `now` in `style`.
     package init(result: SearchMessageResult, now: Date, style: RelativeTimeStyle, formatter: TimeFormatter, locale: Locale) {
@@ -77,7 +81,7 @@ package final class SearchPageCardView: SearchResultCardView {
             lead: SearchWords.contextLead(result.context), glyph: SearchWords.contextGlyph(result.context).map { $0.image(side: card.glyph) },
             text: SearchWords.contextShown(result.context),
             badges: [result.found == .serverOnly ? L10n.searchOnServerChip() : "", left])
-        showDate(date)
+        showDate(date, help: fullDate)
         showPills(Self.pills(replies: result.replies?.count ?? 0, reactions: []))
         nameLine = { [weak self] in self?.senderLine }
         row.isHidden = true
@@ -96,7 +100,7 @@ package final class SearchPageCardView: SearchResultCardView {
         let side = RowActionsBarMetrics.glyphSide
         let (image, label): (NSImage, String) = switch action {
         case .showBeside: (SlackComposerGlyph.openInWindow.image(side: side), L10n.searchResultShowBeside())
-        case .forward: (SlackComposerGlyph.shareMessage.image(side: side), L10n.messageMenuForward())
+        case .forward: (SlackComposerGlyph.shareMessage.image(side: side), L10n.searchFileShare())
         case .goToMessage: (SlackComposerGlyph.home.image(side: side), L10n.searchResultGoToMessage())
         case .more: (RowActionsBar.moreGlyph(), L10n.searchResultMoreActions())
         }
@@ -116,8 +120,9 @@ package final class SearchPageCardView: SearchResultCardView {
         acted(all[sender.tag], sender)
     }
 
-    /// The count pills Slack draws under a result's text: the replies, then the reactions' emoji, the account's first.
-    package static func pills(replies: Int, reactions: [ReactionItem]) -> [SearchResultPill] {
+    /// The count pills Slack draws under a result's text: the replies, then the reactions' emoji, the account's first, then
+    /// the files.
+    package static func pills(replies: Int, reactions: [ReactionItem], files: Int = 0) -> [SearchResultPill] {
         var pills: [SearchResultPill] = []
         if replies > 0 {
             pills.append(SearchResultPill(glyph: SlackComposerGlyph.comment.image(side: SearchPageMetrics.card.pillGlyph), words: "\(replies)"))
@@ -125,6 +130,9 @@ package final class SearchPageCardView: SearchResultCardView {
         let ordered = reactions.filter { $0.own != .none } + reactions.filter { $0.own == .none }
         if let first = ordered.first, !first.key.isEmpty {
             pills.append(SearchResultPill(glyph: nil, words: first.key, emoji: true))
+        }
+        if files > 0 {
+            pills.append(SearchResultPill(glyph: SlackComposerGlyph.attachment.image(side: SearchPageMetrics.card.pillGlyph), words: "\(files)"))
         }
         return pills
     }
@@ -135,7 +143,7 @@ package final class SearchPageCardView: SearchResultCardView {
         case .root(.exact(let count), _), .root(.approximate(atLeast: let count), _): Int(count)
         case .some(.none), nil: result.replies?.count ?? 0
         }
-        showPills(Self.pills(replies: replies, reactions: header?.reactions ?? []))
+        showPills(Self.pills(replies: replies, reactions: header?.reactions ?? [], files: fileCards.count))
     }
 
     /// Where the row's sender name ends and its baseline, in the row, once the row is laid out.
@@ -224,15 +232,45 @@ package final class SearchPageCardView: SearchResultCardView {
     }
 
     /// Draws the message through the conversation's row with `configuration`, `height` tall, its matched words marked,
-    /// with Show More under it while `cut`; nil shows no message (a page without the window's text layout).
-    package func showRow(_ configuration: TimelineRowConfiguration?, height: CGFloat, cut: Bool, marks: [String]) {
+    /// with Show More under it while `cut` and `files` under its text (under the name line when `textless`); nil shows no
+    /// message (a page without the window's text layout).
+    package func showRow(
+        _ configuration: TimelineRowConfiguration?, height: CGFloat, cut: Bool, marks: [String], files: [SearchPageFileCard] = [], textless: Bool = false
+    ) {
         drawsRow = configuration != nil
         if let configuration {
             row.configure(configuration)
             row.textView.matches = marks
         }
         row.isHidden = !drawsRow
-        showMessage(drawsRow ? row : nil, height: height, foldX: TimelineRowMetrics.textLeading, folded: cut && !whole)
+        if files.map(ObjectIdentifier.init) != fileCards.map(ObjectIdentifier.init) {
+            fileCards.forEach { $0.removeFromSuperview() }
+            fileCards = files
+            files.forEach(body.addSubview)
+        }
+        guard drawsRow, !files.isEmpty else {
+            showMessage(drawsRow ? row : nil, height: height, foldX: TimelineRowMetrics.textLeading, folded: cut && !whole)
+            return
+        }
+        // The files follow the text, one card under another, and the row's own bottom space follows the last.
+        if unsafe row.superview !== body {
+            body.addSubview(row)
+        }
+        let card = SearchPageMetrics.fileCard
+        let bottom = TimelineRowMetrics.runBottom
+        var y = textless ? TimelineRowLines.nameBaseline + card.belowName : height - bottom + card.gap
+        row.frame = CGRect(x: 0, y: 0, width: Self.rowWidth(of: self), height: textless ? y : height)
+        row.autoresizingMask = [.width]
+        for file in files {
+            file.frame = CGRect(x: TimelineRowMetrics.textLeading, y: y, width: card.width, height: card.height)
+            y += card.height + card.gap
+        }
+        showMessage(body, height: y - card.gap + bottom, foldX: TimelineRowMetrics.textLeading, folded: cut && !whole)
+    }
+
+    /// The row's width inside the card's message.
+    private static func rowWidth(of card: SearchPageCardView) -> CGFloat {
+        card.messageFrame.width
     }
 
     /// The width of the timeline row's text in a card `width` wide.
@@ -242,9 +280,10 @@ package final class SearchPageCardView: SearchResultCardView {
     }
 }
 
-/// A file under a card's text, as `search/022` draws it, and a file of the Files results (DESIGN 3.6.3): a 36 pt lead
-/// (the picture the conversation shows for it once there is one, else a document's or a picture's glyph), the name and
-/// its second line ("Shared by … on …" under a card, "sender · conversation · date" in the Files results).
+/// A file under a result's text, as Slack's result draws it, and a file of the Files results (DESIGN 3.6.3): a 36 pt lead
+/// (the picture the conversation shows for it once there is one, else a document's or a picture's glyph), the name with
+/// the query marked and its second line ("Shared by … on …" under a result, "sender · conversation · date" in the Files
+/// results), on a card whose edge lightens under the pointer.
 package final class SearchPageFileCard: NSView {
     /// The attachment variant of the common result plate.
     private let plate = searchResultPlate(attachment: true)
@@ -255,38 +294,106 @@ package final class SearchPageFileCard: NSView {
     /// The glyph of the file's kind, shown while there is no picture.
     private let glyph: NSImage
     /// The name.
-    private let name = searchLabel(FabricFont.font(size: 13.5, weight: .semibold, design: .standard))
+    private let name = searchLabel(FabricFont.font(size: 15, weight: .bold, design: .standard))
     /// "Shared by … on …".
-    package let shared = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
+    package let shared = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
+    /// The pointer's tracking area, which lightens the edge.
+    private var tracking: NSTrackingArea?
+    /// Slack's Download, Share, File details and More over the hovered card, for a file under a result.
+    private let actions: RowActionsBar?
+    /// The second line's words: who shared the file and when.
+    private let sharedBy: String
+    /// Told when one of the hovered card's actions is pressed, with its button, and with the card itself for a click.
+    package var acted: (SearchPageFileAction, NSView) -> Void = { _, _ in }
 
-    /// A card of `file`, shared as `sharedBy` says.
-    package init(file: SearchAttachment, shared sharedBy: String) {
+    /// A card of `file`, shared as `sharedBy` says, the words of `marks` marked in its name, with Slack's actions over it
+    /// while hovered when `offersActions`.
+    package init(file: SearchAttachment, shared sharedBy: String, marks: [String] = [], offersActions: Bool = false) {
         self.file = file
+        self.sharedBy = sharedBy
+        actions = offersActions
+            ? RowActionsBar(
+                buttons: SearchPageFileAction.allCases.map(Self.actionButton), fill: FabricColor.color(.cardBackground),
+                ring: FabricColor.color(.actionsBarRing), lastWidth: SearchPageMetrics.fileCard.moreWidth)
+            : nil
         glyph = FabricSymbol.image(SymbolUse(file.kind == .visual ? .photoFill : .docTextFill, SearchFileLeadView.glyphSide)) ?? NSImage()
-        lead = SearchFileLeadView(.glyph(glyph)) { appearance in
+        lead = SearchFileLeadView(Self.resting(file, glyph: glyph), radius: SearchPageMetrics.fileCard.leadRadius) { appearance in
             let look = DesignAppearance(appearance)
             return SearchFileLeadView.Look(
-                glyph: FabricColor.resolved(.metaText, in: look).color, edge: FabricColor.resolved(.hairline, in: look).color)
+                glyph: FabricColor.resolved(.metaText, in: look).color, edge: FabricColor.resolved(.hairline, in: look).color,
+                tile: FabricColor.resolved(.fileTilePDF, in: look).color, mark: FabricColor.resolved(.onPrimary, in: look).color)
         }
         super.init(frame: .zero)
         addSubview(plate)
-        name.stringValue = file.name
-        name.textColor = FabricColor.color(.bodyText)
+        name.attributedStringValue = Self.name(file.name, marks: marks)
+        name.lineBreakMode = .byTruncatingTail
         shared.stringValue = sharedBy
         shared.textColor = FabricColor.color(.metaText)
+        shared.lineBreakMode = .byTruncatingTail
         addSubview(lead)
         addSubview(name)
         addSubview(shared)
+        if let actions {
+            actions.isHidden = true
+            addSubview(actions)
+            for case let button as NSButton in actions.buttons {
+                button.target = self
+                button.action = #selector(actionPressed(_:))
+            }
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
         setAccessibilityLabel("\(file.name), \(sharedBy)")
     }
 
+    /// One of the hover actions: Slack's glyph on a message action, tagged with its case's index.
+    private static func actionButton(_ action: SearchPageFileAction) -> IconButton {
+        let side = RowActionsBarMetrics.glyphSide
+        let (image, label): (NSImage, String) = switch action {
+        case .download: (SlackComposerGlyph.fileDownload.image(side: side), L10n.mediaHoverDownload())
+        case .share: (SlackComposerGlyph.shareMessage.image(side: side), L10n.searchFileShare())
+        case .details: (SlackComposerGlyph.fileInfo.image(side: side), L10n.searchFileDetails())
+        case .more: (RowActionsBar.moreGlyph(), L10n.searchResultMoreActions())
+        }
+        let button = IconButton(image: image, tint: .messageActionGlyph, label: label, shape: .messageAction)
+        button.colours = IconButtonColours(
+            ink: FabricColor.color(.messageActionGlyph), hoverInk: FabricColor.color(.messageActionGlyphHover),
+            hover: FabricColor.color(.messageActionHover), pressed: FabricColor.color(.messageActionHover))
+        button.tag = SearchPageFileAction.allCases.firstIndex(of: action) ?? 0
+        return button
+    }
+
+    /// A hover action was pressed.
+    @objc private func actionPressed(_ sender: NSButton) {
+        let all = SearchPageFileAction.allCases
+        guard all.indices.contains(sender.tag) else { return }
+        acted(all[sender.tag], sender)
+    }
+
+    /// The name in the body's ink with the matched words in the page's match colours.
+    private static func name(_ name: String, marks: [String]) -> NSAttributedString {
+        let font = FabricFont.font(size: 15, weight: .bold, design: .standard)
+        let text = NSMutableAttributedString(string: name, attributes: [.font: font, .foregroundColor: FabricColor.color(.bodyText)])
+        for range in SearchSuggestionRules.matchedRanges(in: name, query: marks.joined(separator: " ")) {
+            text.addAttributes(
+                [.foregroundColor: FabricColor.color(.searchMatchText), .backgroundColor: FabricColor.color(.searchMatchFill)], range: NSRange(range, in: name))
+        }
+        return text
+    }
+
     /// Shows the file's picture as its conversation has it (C-62), or the glyph again when there is none.
     package func showPicture(_ image: CGImage?) {
-        let content: SearchFileLeadView.Content = image.map { .picture($0) } ?? .glyph(glyph)
+        let content: SearchFileLeadView.Content = image.map { .picture($0) } ?? Self.resting(file, glyph: glyph)
         guard content != lead.content else { return }
         lead.show(content)
+    }
+
+    /// The lead without a picture: Slack's PDF tile for a PDF, else the kind's glyph.
+    private static func resting(_ file: SearchAttachment, glyph: NSImage) -> SearchFileLeadView.Content {
+        guard file.kind == .document, (file.name as NSString).pathExtension.lowercased() == "pdf" else {
+            return .glyph(glyph)
+        }
+        return .tile(SlackFileGlyph.pdfMark.image(side: SearchFileLeadView.side))
     }
 
     /// Cards are built in code only.
@@ -294,20 +401,94 @@ package final class SearchPageFileCard: NSView {
         nil
     }
 
-    /// Places the lead and the name.
+    /// Places the lead and the words, centred on the card's height as Slack's 62 pt card has them.
     override package func layout() {
         super.layout()
         plate.frame = bounds
+        let card = SearchPageMetrics.fileCard
         let side = SearchFileLeadView.side
-        lead.frame = CGRect(x: 10, y: (bounds.height - side) / 2, width: side, height: side)
-        name.frame = CGRect(x: 56, y: bounds.height / 2 - 18, width: max(bounds.width - 66, 0), height: 18)
-        shared.frame = CGRect(x: 56, y: bounds.height / 2 + 1, width: max(bounds.width - 66, 0), height: 16)
+        let shift = ((bounds.height - card.height) / 2).rounded()
+        let padding = SearchPageMetrics.labelPadding
+        let width = max(bounds.width - card.wordsX - card.leadInset + padding, 0)
+        lead.frame = CGRect(x: card.leadInset, y: (bounds.height - side) / 2, width: side, height: side)
+        name.frame = CGRect(x: card.wordsX - padding, y: shift + card.nameTop, width: width, height: card.nameHeight)
+        shared.frame = CGRect(x: card.wordsX - padding, y: shift + card.sharedTop, width: width, height: card.sharedHeight)
+        if let actions {
+            let box = RowActionsBarMetrics.box(buttons: actions.buttons.count, inRow: .zero, lastWidth: card.moreWidth)
+            let placed = CGRect(x: bounds.width - card.actionsInset - box.width, y: card.actionsInset, width: box.width, height: box.height)
+            actions.frame = RowActionsBarMetrics.frame(around: placed)
+        }
     }
 
     /// Top-left coordinates.
     override package var isFlipped: Bool {
         true
     }
+
+    /// Tracks the pointer over the card.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    /// The pointer came over the card: its edge lightens and its actions show.
+    override package func mouseEntered(with event: NSEvent) {
+        plate.state = .hovered
+        guard let actions else { return }
+        actions.isHidden = false
+        shared.attributedStringValue = Self.viewHint(of: file.name)
+    }
+
+    /// The pointer left the card.
+    override package func mouseExited(with event: NSEvent) {
+        plate.state = .resting
+        guard let actions else { return }
+        actions.isHidden = true
+        shared.stringValue = sharedBy
+    }
+
+    /// A click on a card that offers actions opens its file, as Slack's does.
+    override package func mouseDown(with event: NSEvent) {
+        guard actions != nil else {
+            super.mouseDown(with: event)
+            return
+        }
+        acted(.details, self)
+    }
+
+    /// The hovered card's second line, as Slack's reads: "View PNG in Fabric", the file's kind in bold.
+    private static func viewHint(of name: String) -> NSAttributedString {
+        let kind = (name as NSString).pathExtension.uppercased()
+        let shown = kind.isEmpty ? L10n.searchFileKindFallback() : kind
+        let line = NSMutableAttributedString(string: L10n.searchFileViewHint(kind: shown), attributes: [
+            .font: FabricFont.font(size: 13, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText),
+        ])
+        let range = (line.string as NSString).range(of: shown)
+        if range.location != NSNotFound {
+            line.addAttribute(.font, value: FabricFont.font(size: 13, weight: .bold, design: .standard), range: range)
+        }
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        line.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: line.length))
+        return line
+    }
+}
+
+/// The actions over a hovered file card under a result, as Slack's file card offers them.
+package enum SearchPageFileAction: CaseIterable {
+    /// Saves the file.
+    case download
+    /// Forwards its message.
+    case share
+    /// Opens the file in the viewer.
+    case details
+    /// Opens the card's menu.
+    case more
 }
 
 /// The actions over a hovered result card, as Slack's result offers them.

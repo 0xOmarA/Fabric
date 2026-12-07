@@ -126,6 +126,9 @@ open class SearchResultCardView: NSView {
     /// Where the sender's name ends and its baseline, in the message view, once it is laid out; nil puts the
     /// conversation at the message's leading edge.
     package var nameLine: () -> (end: CGFloat, baseline: CGFloat)? = { nil }
+    /// Where Show more's words would start after the folded text's last line, that line's baseline and the text's end,
+    /// in the message view; Show more follows the text there, as Slack's does, when it fits, and takes its own line otherwise.
+    package var foldAfter: (x: CGFloat, baseline: CGFloat, end: CGFloat)?
     /// Told when Show more is pressed.
     package var unfold: () -> Void = {}
     /// Told a click on the card and its count (a double click opens it).
@@ -192,10 +195,16 @@ open class SearchResultCardView: NSView {
         needsLayout = true
     }
 
-    /// Shows the date at the trailing edge of the name line.
-    package func showDate(_ date: String) {
+    /// Shows the date at the trailing edge of the name line, `help` (the full date) under the pointer as Slack's says it.
+    package func showDate(_ date: String, help: String? = nil) {
         parts.date.stringValue = date
+        parts.date.toolTip = help
         needsLayout = true
+    }
+
+    /// The date's frame in the card, its words and its help tag.
+    package var shownDate: (frame: CGRect, words: String, help: String?) {
+        (parts.date.frame, parts.date.stringValue, parts.date.toolTip)
     }
 
     /// Shows the count pills under the text; none hides the row.
@@ -221,6 +230,14 @@ open class SearchResultCardView: NSView {
         needsLayout = true
     }
 
+    /// Show more's frame after the last line of the folded text, when it fits there.
+    private var inlineFold: CGRect? {
+        guard folded, let after = foldAfter else { return nil }
+        let size = parts.fold.intrinsicContentSize
+        guard after.x + size.width <= after.end else { return nil }
+        return CGRect(x: metrics.messageLeading + after.x, y: metrics.messageTop + after.baseline - parts.fold.baselineFromTop, width: size.width, height: size.height)
+    }
+
     /// The bottom of the message's text in the card.
     private var textBottom: CGFloat {
         metrics.messageTop + messageHeight - metrics.messageBottom
@@ -228,7 +245,7 @@ open class SearchResultCardView: NSView {
 
     /// The card's height: the message, Show more while folded, the pills and the space under them.
     package var height: CGFloat {
-        var bottom = textBottom + (folded ? parts.fold.intrinsicContentSize.height : 0)
+        var bottom = textBottom + (folded && inlineFold == nil ? parts.fold.intrinsicContentSize.height : 0)
         if !parts.pills.isHidden {
             bottom += metrics.pillsTop + metrics.pillsHeight
         }
@@ -257,13 +274,13 @@ open class SearchResultCardView: NSView {
         let line = nameLine()
         let font = parts.context.font ?? NSFont.systemFont(ofSize: 13)
         let baseline = frame.minY + (line?.baseline ?? 0)
-        let top = (baseline - font.ascender).rounded(.down)
+        let top = ((baseline - font.ascender) * 2).rounded() / 2
         var x = frame.minX + (line?.end ?? foldX) + metrics.contextGap
         let end = bounds.width - metrics.dateTrailing
         let dateWidth = ceil(parts.date.fittingSize.width)
         let dateFont = parts.date.font ?? font
         parts.date.frame = CGRect(
-            x: end - dateWidth + metrics.labelPadding, y: (baseline - dateFont.ascender).rounded(.down), width: dateWidth, height: metrics.labelHeight)
+            x: end - dateWidth + metrics.labelPadding, y: ((baseline - dateFont.ascender) * 2).rounded() / 2, width: dateWidth, height: metrics.labelHeight)
         if !lead.isHidden {
             lead.frame = CGRect(x: x - metrics.labelPadding, y: top, width: ceil(lead.fittingSize.width), height: metrics.labelHeight)
             x = lead.frame.maxX - metrics.labelPadding + metrics.glyphGap
@@ -285,7 +302,9 @@ open class SearchResultCardView: NSView {
             badgeX = badge.frame.maxX + metrics.badgeGap
         }
         var below = textBottom
-        if folded {
+        if let inline = inlineFold {
+            parts.fold.frame = inline
+        } else if folded {
             let size = parts.fold.intrinsicContentSize
             parts.fold.frame = CGRect(x: frame.minX + foldX, y: below, width: min(size.width, max(bounds.width - foldX, 0)), height: size.height)
             below = parts.fold.frame.maxY

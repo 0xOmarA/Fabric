@@ -160,7 +160,7 @@ package struct SearchCategoryChipLook {
 
     /// The chip's size for `words` with its chevron; nil for no words.
     func size(of words: String) -> NSSize? {
-        words.isEmpty ? nil : NSSize(width: ceil(face.width(words: words, end: .disclosure)), height: height)
+        words.isEmpty ? nil : NSSize(width: face.width(words: words, end: .disclosure), height: height)
     }
 
     /// Draws the chip of `words` with `symbol` in `bounds`.

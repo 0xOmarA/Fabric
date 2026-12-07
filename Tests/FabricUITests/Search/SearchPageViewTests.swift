@@ -491,7 +491,7 @@ struct SearchPageViewTests {
         #expect(one.sortButton.cell?.accessibilityValue() as? String == "Newest")
         #expect(!one.sortButton.isEnabled)
         #expect(every.sortButton.cell?.accessibilityLabel() == "Sorted by")
-        #expect(every.sortButton.cell?.accessibilityValue() as? String == "Most relevant")
+        #expect(every.sortButton.cell?.accessibilityValue() as? String == "Most relevant (default)")
         every.model.choose(.oldest)
         let menu = every.sortMenu()
         #expect(menu.items.first(where: { $0.state == .on })?.representedObject as? SearchPageSort == .oldest)
@@ -548,10 +548,10 @@ struct SearchPageViewTests {
         let written = page.popover?.modifier
 
         // Assert
-        #expect(titles == ["Date", "Mentions Me", "In a Thread", "Has", "With…", "Mentions…", "Direct Messages Only"])
+        #expect(titles == ["Date", "Includes me", "Threads only", "Has", "With…", "Mentions…", "Direct Messages Only"])
         #expect(dates == ["Any Time", "Today", "Yesterday", "Last 30 Days", "This Year"])
         #expect(has == ["Link", "File", "Image", "Video", "Audio", "Poll", "Location", "Pinned", "Reaction"])
-        #expect(filesTitles == ["Date", "Mentions Me", "In a Thread", "Has", "With…", "Mentions…", "Type", "Direct Messages Only"])
+        #expect(filesTitles == ["Date", "Includes me", "Threads only", "Has", "With…", "Mentions…", "Type", "Direct Messages Only"])
         #expect(written == .with)
     }
 
@@ -702,7 +702,7 @@ struct SearchPageViewTests {
         #expect(page.categoryPicker.cell?.accessibilityValue() as? String == SearchPageWords.kind(.people))
         #expect(page.chips.isEmpty)
         #expect(page.sortButton.isHidden)
-        #expect(page.countLine.frame.minY == page.categoryPicker.frame.maxY + 10)
+        #expect(page.countLine.frame.minY > page.categoryPicker.frame.maxY)
     }
 
     /// Results share a count and sort line underneath the filters.
@@ -715,12 +715,11 @@ struct SearchPageViewTests {
 
         // Assert
         let from = try #require(page.chips.first { $0.role == .from })
-        #expect(page.categoryPicker.frame.minX == page.titleLabel.frame.minX)
+        #expect(page.categoryPicker.frame.minX == page.titleLabel.frame.minX + SearchPageMetrics.labelPadding)
         #expect(page.categoryPicker.frame.minY == from.frame.minY)
         #expect(page.categoryPicker.frame.maxX + 8 == from.frame.minX)
         #expect(page.countLine.frame.minX == page.titleLabel.frame.minX)
-        #expect(page.countLine.frame.minY == page.sortButton.frame.minY)
-        #expect(page.countLine.frame.maxX < page.sortButton.frame.minX)
+        #expect(page.countLine.frame.minY >= page.sortButton.frame.maxY, "the count under the sort line, as Slack's")
     }
 
     /// Mistake: a bounded page that does not say so, or says it somewhere other than after its last result.

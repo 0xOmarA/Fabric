@@ -64,7 +64,7 @@ struct SearchCategoryPickerGalleryTests {
         try FrameGalleryPicture.write(bitmap, named: "search-category-chip-\(appearance)")
 
         // Assert
-        #expect(size == CGSize(width: ceil(face.width(words: "Messages", end: .disclosure)), height: 28))
+        #expect(size == CGSize(width: face.width(words: "Messages", end: .disclosure), height: 28))
         #expect(longMenu.intrinsicContentSize == size)
         #expect(abs((slots.mark?.minX ?? 0) - slots.words.maxX - 5) < 0.5)
         #expect(!picker.isBordered)

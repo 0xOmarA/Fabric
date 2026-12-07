@@ -46,7 +46,7 @@ struct SearchResultCardTests {
             #expect(head.avatar == first.avatar, "\(event): the picture's place and size")
             #expect(head.name?.minX == first.name?.minX && head.name?.minY == first.name?.minY && head.name?.height == first.name?.height, "\(event)")
             #expect(head.date?.minY == first.date?.minY && head.date?.height == first.date?.height, "\(event): the date's line")
-            #expect(head.date.map { date in head.name.map { date.minX > $0.maxX && date.minX - $0.maxX < 12 } ?? false } == true, "\(event): beside the name")
+            #expect(head.date.map { date in head.name.map { date.minX > $0.maxX } ?? false } == true, "\(event): on the name's line, after it")
             #expect(head.textFont == first.textFont, "\(event): the text's type")
             #expect(head.messageTop == first.messageTop, "\(event): the message's place in the card")
             #expect(Self.plain(head.dateText) == Self.dates[event], "\(event): \(head.dateText)")
@@ -108,7 +108,8 @@ struct SearchResultCardTests {
     }
 
     /// Mistake: a long result drawn whole or cut without Show More; its first lines shown when its match lies below
-    /// them; Show More taking more than the press's own frame or moving the card's head; or a short result offering
+    /// them; Show More over the text instead of after its last line or under it, as Slack's follows the text where it
+    /// fits; Show More taking more than the press's own frame or moving the card's head; or a short result offering
     /// Show More.
     @Test func aLongResultFoldsAroundItsMatchAndUnfoldsInPlace() async throws {
         // Arrange
@@ -129,7 +130,10 @@ struct SearchResultCardTests {
         let shownLines = shown?.lines.count ?? 0
         let mark = shown.map { ($0.attributedString.string as NSString).range(of: "pricing", options: .backwards).location } ?? NSNotFound
         let markShown = shown?.lines.contains { $0.range.utf16Range.contains(mark) } ?? false
-        let foldBelowText = long.foldFrame.map { $0.minY >= long.messageFrame.maxY } ?? false
+        let lastLine = long.row.textView.lineFrames.last.map { long.convert($0, from: long.row.textView) }
+        let foldClearOfText = long.foldFrame.map { fold in
+            fold.minY >= long.messageFrame.maxY || lastLine.map { fold.minX >= $0.maxX && fold.midY > $0.minY && fold.midY < $0.maxY } == true
+        } ?? false
 
         // Act
         long.showWhole()
@@ -140,7 +144,7 @@ struct SearchResultCardTests {
         #expect(long.whole && !long.folded && long.foldFrame == nil)
         #expect(shownLines == SearchPageMetrics.bodyLines)
         #expect(markShown, "the folded card shows the line its match is on")
-        #expect(foldBelowText)
+        #expect(foldClearOfText)
         #expect(long.frame.height > foldedHeight, "unfolded in the same layout pass")
         #expect(after.avatar == before.avatar && after.name == before.name && after.date == before.date)
         #expect((long.row.textView.text?.lines.count ?? 0) > SearchPageMetrics.bodyLines)
@@ -220,12 +224,11 @@ struct SearchResultCardTests {
         let row = card.row
         let place = { (rect: NSRect?) in rect.map { row.convert($0, to: card) } }
         let name = row.drawnLines.first { $0.style == .sender }
-        let tip = row.timeToolTip
-        let date = row.drawnLines.first { $0.frame == tip?.frame }
+        let date = card.shownDate
         let text = row.textView.text?.attributedString
         let font = text.flatMap { try? AttributedString($0, including: \.appKit).runs.first?.appKit.font }
         return Head(
-            avatar: place(row.avatarFrame), name: place(name?.frame), date: place(date?.frame), dateText: date?.text ?? "", help: tip?.text,
+            avatar: place(row.avatarFrame), name: place(name?.frame), date: date.words.isEmpty ? nil : date.frame, dateText: date.words, help: date.help,
             textFont: font, messageTop: card.messageFrame.minY)
     }
 

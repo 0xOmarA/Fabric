@@ -69,14 +69,20 @@ func searchResultPlate(attachment: Bool = false, onDraw: @escaping () -> Void = 
         let look = DesignAppearance(appearance)
         let tint: ColourRole? = switch state {
         case .resting: nil
-        case .hovered: .searchCardHover
+        case .hovered: attachment ? nil : .searchCardHover
         case .selected: .selectedCardTint
         case .pressed: .rowPressed
         }
+        // A file card keeps its fill under the pointer and lightens its edge, as Slack's does.
+        let edge: ColourRole = switch state {
+        case .selected: .accent
+        case .hovered where attachment: .searchFileCardEdgeHover
+        case .resting, .hovered, .pressed: attachment ? .searchFileCardEdge : .searchCardEdge
+        }
         return SearchResultPlateView.Look(
-            fill: FabricColor.resolved(attachment ? .tileFill : .searchCardFill, in: look).color,
+            fill: FabricColor.resolved(attachment ? .cardBackground : .searchCardFill, in: look).color,
             tint: tint.map { FabricColor.resolved($0, in: look).color },
-            edge: FabricColor.resolved(state == .selected ? .accent : .searchCardEdge, in: look).color)
+            edge: FabricColor.resolved(edge, in: look).color)
     }
 }
 

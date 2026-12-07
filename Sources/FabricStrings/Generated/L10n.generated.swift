@@ -5685,6 +5685,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st").
     case searchPageSharedBy
 
+    /// Second line of a file under a result shared today, as Slack's ("Shared by Sara Chen today").
+    case searchPageSharedByToday
+
+    /// Second line of a file under a result shared yesterday, as Slack's ("Shared by Sara Chen yesterday").
+    case searchPageSharedByYesterday
+
+    /// A hovered file card's action that forwards its message, as Slack names it.
+    case searchFileShare
+
+    /// A hovered file card's action that opens the file in the viewer, as Slack names it.
+    case searchFileDetails
+
+    /// A hovered file card's second line, as Slack's ("View PNG in Slack"); kind is the file's extension in capitals.
+    case searchFileViewHint
+
+    /// The kind a hovered file card names for a file whose name has no extension.
+    case searchFileKindFallback
+
     /// Link of the coverage note listing every incomplete conversation.
     case searchPageShowConversations
 
@@ -5736,7 +5754,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of an empty results page.
     case searchPageNothing
 
-    /// Sentence under the title of an empty results page.
+    /// Sentence under the title of an empty results page, as Slack's.
     case searchPageNothingHint
 
     /// No matches within a date restriction.
@@ -17780,6 +17798,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal(" on "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
+        case .searchPageSharedByToday:
+            return L10nTemplate(segments: [
+                .literal("Shared by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" today"),
+            ])
+        case .searchPageSharedByYesterday:
+            return L10nTemplate(segments: [
+                .literal("Shared by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" yesterday"),
+            ])
+        case .searchFileShare:
+            return L10nTemplate(segments: [
+                .literal("Share"),
+            ])
+        case .searchFileDetails:
+            return L10nTemplate(segments: [
+                .literal("File details"),
+            ])
+        case .searchFileViewHint:
+            return L10nTemplate(segments: [
+                .literal("View "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" in Fabric"),
+            ])
+        case .searchFileKindFallback:
+            return L10nTemplate(segments: [
+                .literal("file"),
+            ])
         case .searchPageShowConversations:
             return L10nTemplate(segments: [
                 .literal("See gaps in search coverage"),
@@ -17860,7 +17908,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageNothingHint:
             return L10nTemplate(segments: [
-                .literal("Try a shorter search or a different word."),
+                .literal("You may want to try using different keywords, checking for typos, or adjusting filters."),
             ])
         case .searchPageWidenDates:
             return L10nTemplate(segments: [
@@ -39454,6 +39502,57 @@ package enum L10n {
         resolver.render(.searchPageSharedBy, arguments: [.user(person), .plain(date)])
     }
 
+    /// Second line of a file under a result shared today, as Slack's ("Shared by Sara Chen today").
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageSharedByToday(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageSharedByToday, arguments: [.user(person)])
+    }
+
+    /// Second line of a file under a result shared yesterday, as Slack's ("Shared by Sara Chen yesterday").
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageSharedByYesterday(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageSharedByYesterday, arguments: [.user(person)])
+    }
+
+    /// A hovered file card's action that forwards its message, as Slack names it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFileShare(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFileShare, arguments: [])
+    }
+
+    /// A hovered file card's action that opens the file in the viewer, as Slack names it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFileDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFileDetails, arguments: [])
+    }
+
+    /// A hovered file card's second line, as Slack's ("View PNG in Slack"); kind is the file's extension in capitals.
+    ///
+    /// - Parameters:
+    ///   - kind: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFileViewHint(kind: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFileViewHint, arguments: [.plain(kind)])
+    }
+
+    /// The kind a hovered file card names for a file whose name has no extension.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFileKindFallback(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFileKindFallback, arguments: [])
+    }
+
     /// Link of the coverage note listing every incomplete conversation.
     ///
     /// - Parameters:
@@ -39596,7 +39695,7 @@ package enum L10n {
         resolver.render(.searchPageNothing, arguments: [])
     }
 
-    /// Sentence under the title of an empty results page.
+    /// Sentence under the title of an empty results page, as Slack's.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.

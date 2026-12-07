@@ -113,7 +113,7 @@ nonisolated package enum SearchPageMetrics {
     /// A one-line state takes this height; a wrapping failure can take more.
     static let stateLine: CGFloat = 24
     /// The space below the state heading.
-    static let stateGap: CGFloat = 6
+    static let stateGap: CGFloat = 4.5
     /// The widest the page's column is, centred in the pane; the title, the row, the lines and the cards share its edges.
     package static let widest: CGFloat = 1_152
     /// The least space each side of the column.
@@ -124,8 +124,22 @@ nonisolated package enum SearchPageMetrics {
     package static let cardGap: CGFloat = 8
     /// A card's corner radius.
     package static let cardRadius: CGFloat = 12
-    /// The attachment's inset plate uses the smaller corners shown inside C64.
-    static let fileCardRadius: CGFloat = 8
+    /// A file card's corners, as Slack's file card under a result.
+    static let fileCardRadius: CGFloat = 12
+    /// The least width of the page's menus (sort, More), as Slack's sort menu.
+    static let menuWidth: CGFloat = 282
+    /// The space between a folded result's last word and its Show more.
+    static let foldGap: CGFloat = 4
+    /// The empty state's title top under the sort line's top.
+    static let emptyBelowSort: CGFloat = 120
+    /// Where the sort menu's corner stands from the bottom leading corner of "Sorted by".
+    static let sortMenuDrop = CGPoint(x: 1.5, y: -2)
+    /// A file card under a result's text, as Slack's: its width and height, the space above the first and between
+    /// cards, the lead's inset, the words' leading edge, the name's and second line's tops, the lead's corners, and the
+    /// first card's top under the sender's baseline when the message has no text, the hover actions' inset and their More's width.
+    static let fileCard = (
+        width: CGFloat(300), height: CGFloat(62), gap: CGFloat(8), leadInset: CGFloat(13), wordsX: CGFloat(61), nameTop: CGFloat(10.5),
+        nameHeight: CGFloat(18), sharedTop: CGFloat(33), sharedHeight: CGFloat(16), leadRadius: CGFloat(8), belowName: CGFloat(12), actionsInset: CGFloat(12), moreWidth: CGFloat(28))
     /// The result's ordinary outline.
     static let cardStroke: CGFloat = 1
     /// The heavier outline of the selected result.

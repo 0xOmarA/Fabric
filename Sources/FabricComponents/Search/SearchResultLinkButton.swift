@@ -33,6 +33,10 @@ open class SearchResultLinkButton: ActionButtonView {
     private var faceFont: NSFont?
     /// Whether the action has a disclosure.
     private var showsDisclosure = false
+    /// Whether the disclosure points up, as Slack's does while its menu is open.
+    package var opened = false {
+        didSet { if opened != oldValue { needsDisplay = true } }
+    }
     /// An optional fixed accessibility name, such as the sort control's name.
     package var spokenName: String? {
         didSet { nameForAccessibility() }
@@ -82,6 +86,13 @@ open class SearchResultLinkButton: ActionButtonView {
         return CGSize(width: ceil(text + end), height: metrics.height)
     }
 
+    /// The words' baseline from the action's top, as `draw` places them.
+    package var baselineFromTop: CGFloat {
+        guard let faceFont else { return 0 }
+        let size = (shownWords as NSString).size(withAttributes: [.font: faceFont])
+        return (intrinsicContentSize.height - size.height) / 2 + faceFont.ascender
+    }
+
     /// Draws the same label and marker for the native actions.
     override public func draw(_ dirtyRect: NSRect) {
         guard let faceFont else {
@@ -93,7 +104,16 @@ open class SearchResultLinkButton: ActionButtonView {
         let size = words.size(withAttributes: attributes)
         words.draw(at: CGPoint(x: 0, y: (bounds.height - size.height) / 2), withAttributes: attributes)
         if showsDisclosure, let image = marker(colour) {
-            image.draw(in: CGRect(x: size.width + metrics.disclosureGap, y: (bounds.height - image.size.height) / 2, width: image.size.width, height: image.size.height))
+            let box = CGRect(x: size.width + metrics.disclosureGap, y: (bounds.height - image.size.height) / 2, width: image.size.width, height: image.size.height)
+            guard opened, let context = NSGraphicsContext.current?.cgContext else {
+                image.draw(in: box)
+                return
+            }
+            context.saveGState()
+            context.translateBy(x: 0, y: box.midY * 2)
+            context.scaleBy(x: 1, y: -1)
+            image.draw(in: box)
+            context.restoreGState()
         }
     }
 

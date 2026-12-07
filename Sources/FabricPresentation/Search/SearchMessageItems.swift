@@ -3,6 +3,7 @@ package import FabricE2EE
 package import FabricStore
 internal import FabricSync
 internal import FabricRichText
+internal import FabricProtocol
 internal import Foundation
 
 /// The shown message and the room's known names for the people it mentions.
@@ -126,5 +127,22 @@ nonisolated extension SearchMessageResult {
     /// The server's instant of a date.
     private static func instant(of date: Date) -> ServerInstant {
         ServerInstant(milliseconds: Int64((date.timeIntervalSince1970 * 1_000).rounded()))
+    }
+}
+
+extension TimelineItem {
+    /// A media message as a search result draws it, as Slack's result does: its caption alone as the row's text (none for
+    /// a file without one) and the file as a card under it; nil for any other row, a sticker or a voice message.
+    package var searchFileRow: (row: TimelineItem, file: SearchAttachment, captioned: Bool)? {
+        guard case .media(let media) = content, media.kind != .sticker, media.voice == nil else {
+            return nil
+        }
+        let document = media.caption?.document ?? RichContent.document(plainBody: "")
+        let message = MessageItem(
+            header: media.header, style: .text, document: document, mentions: media.caption?.mentions ?? MentionExtractor.mentions(in: document),
+            reply: media.reply, mentionsOfYou: media.mentionsOfYou)
+        let name = media.media.filename.flatMap { $0.isEmpty ? nil : $0 } ?? media.body.revealForDisplay()
+        let kind: SearchFileKind = media.kind == .image || media.kind == .video ? .visual : .document
+        return (TimelineItem(id: id, content: .message(message)), SearchAttachment(name: name, kind: kind), media.caption != nil)
     }
 }

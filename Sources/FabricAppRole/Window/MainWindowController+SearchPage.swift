@@ -71,6 +71,12 @@ extension MainWindowController {
         page.forwarded = { [weak self] result in
             self?.forwardEvent(result.record.event, in: TimelineKey(account: account, room: result.record.room, thread: .main))
         }
+        page.savedFile = { [weak self] media, result in
+            self?.saveMedia(media, in: TimelineKey(account: account, room: result.record.room, thread: .main))
+        }
+        page.openedFile = { [weak self] media, result in
+            self?.openMedia(media, in: TimelineKey(account: account, room: result.record.room, thread: .main))
+        }
         page.copiedLink = { [weak self] result in
             self?.pane.copyLink(to: result.record.event, in: result.record.room)
         }

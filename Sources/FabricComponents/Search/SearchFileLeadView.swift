@@ -12,13 +12,15 @@ package final class SearchFileLeadView: NSView {
         case glyph(NSImage)
         /// The file's picture, filling the square.
         case picture(CGImage)
+        /// A kind's mark filling the square on the kind's tile, as Slack draws a PDF.
+        case tile(NSImage)
 
         /// Two pictures are the same when they are the same image object; a glyph compares as an image.
         package static func == (lhs: Content, rhs: Content) -> Bool {
             switch (lhs, rhs) {
-            case (.glyph(let a), .glyph(let b)): a === b
+            case (.glyph(let a), .glyph(let b)), (.tile(let a), .tile(let b)): a === b
             case (.picture(let a), .picture(let b)): a === b
-            case (.glyph, .picture), (.picture, .glyph): false
+            default: false
             }
         }
     }
@@ -29,11 +31,17 @@ package final class SearchFileLeadView: NSView {
         package let glyph: NSColor
         /// The hairline around a picture.
         package let edge: NSColor
+        /// A tile's fill.
+        package let tile: NSColor
+        /// A tile's mark.
+        package let mark: NSColor
 
-        /// A look of the glyph's ink and the picture's edge.
-        package init(glyph: NSColor, edge: NSColor) {
+        /// A look of the glyph's ink, the picture's edge, and a tile's fill and mark.
+        package init(glyph: NSColor, edge: NSColor, tile: NSColor = .systemRed, mark: NSColor = .white) {
             self.glyph = glyph
             self.edge = edge
+            self.tile = tile
+            self.mark = mark
         }
     }
 
@@ -53,14 +61,15 @@ package final class SearchFileLeadView: NSView {
     /// What is shown now.
     package private(set) var content: Content
 
-    /// A lead showing `content`, its roles resolved by `looks`.
-    package init(_ content: Content, looks: @escaping (NSAppearance) -> Look) {
+    /// A lead showing `content`, its roles resolved by `looks`, its picture's corners `radius` round.
+    package init(_ content: Content, radius: CGFloat = SearchFileLeadView.radius, looks: @escaping (NSAppearance) -> Look) {
         self.content = content
         self.looks = looks
         super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
         wantsLayer = true
         picture.contentsGravity = .resizeAspectFill
-        picture.cornerRadius = Self.radius
+        picture.cornerRadius = radius
+        layer?.cornerRadius = radius
         picture.masksToBounds = true
         picture.borderWidth = 1
         layer?.addSublayer(picture)
@@ -79,7 +88,7 @@ package final class SearchFileLeadView: NSView {
     package func show(_ content: Content) {
         self.content = content
         switch content {
-        case .glyph(let image):
+        case .glyph(let image), .tile(let image):
             glyph.image = image
             glyph.isHidden = false
             picture.contents = nil
@@ -91,6 +100,12 @@ package final class SearchFileLeadView: NSView {
         }
         needsLayout = true
         needsDisplay = true
+        applyLook()
+    }
+
+    /// Whether a kind's tile is shown.
+    private var isTile: Bool {
+        if case .tile = content { true } else { false }
     }
 
     /// Whether a picture is shown.
@@ -102,7 +117,7 @@ package final class SearchFileLeadView: NSView {
     override package func layout() {
         super.layout()
         let inset = (bounds.width - Self.glyphSide) / 2
-        glyph.frame = bounds.insetBy(dx: max(inset, 0), dy: max((bounds.height - Self.glyphSide) / 2, 0))
+        glyph.frame = isTile ? bounds : bounds.insetBy(dx: max(inset, 0), dy: max((bounds.height - Self.glyphSide) / 2, 0))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         picture.frame = bounds
@@ -127,9 +142,10 @@ package final class SearchFileLeadView: NSView {
     /// Sets the glyph's ink and the picture's edge for the current appearance.
     private func applyLook() {
         let look = looks(effectiveAppearance)
-        glyph.contentTintColor = look.glyph
+        glyph.contentTintColor = isTile ? look.mark : look.glyph
         effectiveAppearance.performAsCurrentDrawingAppearance {
             picture.borderColor = look.edge.cgColor
+            layer?.backgroundColor = isTile ? look.tile.cgColor : nil
         }
     }
 
