@@ -121,7 +121,7 @@ struct ThemeTests {
 
         // Act
         let marks: [(ThemeColourRole, UInt32)] = [
-            (.railBadge, 0xCC9ED6), (.listCountPill, 0xCDA1DB), (.listSelectedText, 0xEFE1F5), (.railGlyph, 0xFFEAFF), (.railDot, 0xFFEAFF),
+            (.railBadge, 0xCFA1DE), (.listCountPill, 0xCDA1DB), (.listSelectedText, 0xEFE1F5), (.railGlyph, 0xFFEAFF), (.railDot, 0xFFEAFF),
             (.railRing, 0xFFEAFF),
         ]
         let results = marks.map { role, reference in

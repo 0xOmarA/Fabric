@@ -1042,8 +1042,8 @@ struct RailGeometryTests {
 
             // Assert
             #expect(window(rail.accountTile.frame) == CGRect(x: 18, y: 48, width: 36, height: 36))
-            #expect(tabs == [106, 174, 242].map { CGRect(x: 18, y: $0, width: 36, height: 36) })
-            #expect(window(rail.createTile.frame) == CGRect(x: 18, y: height - 108, width: 36, height: 36))
+            #expect(tabs == [109.5, 177.5, 245.5].map { CGRect(x: 18, y: $0, width: 36, height: 36) })
+            #expect(window(rail.createTile.frame) == CGRect(x: 18, y: height - 112, width: 36, height: 36))
             #expect(window(rail.profileTile.frame) == CGRect(x: 18, y: height - 60, width: 36, height: 36))
             #expect((rail.tabTiles + [rail.accountTile, rail.createTile, rail.profileTile]).allSatisfy { $0.frame.midX == 36 })
             #expect(rail.tabTiles.prefix(2).map { $0.image?.size } == [CGSize(width: 17, height: 17), CGSize(width: 17, height: 17)])

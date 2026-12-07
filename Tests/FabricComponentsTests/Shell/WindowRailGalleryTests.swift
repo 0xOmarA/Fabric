@@ -110,7 +110,7 @@ struct WindowRailGalleryTests {
         #expect(account.plate.ringStroke != nil && tab.plate.drawsChosen(palette.selected.cgColor))
         #expect(tab.native.layer?.borderWidth == (appearance.increasedContrast ? 1 : 0))
         #expect(mentions.plate.drawnFocusRing?.bounds.size == CGSize(width: 44, height: 44))
-        #expect(spaces[1].plate.plateBounds?.size == CGSize(width: 36, height: 36))
+        #expect(spaces[1].plate.plateBounds == spaces[1].native.bounds.insetBy(dx: -4, dy: -4))
         #expect(spaces[2].plate.dotFrame.midX > spaces[2].native.bounds.maxX)
     }
 
@@ -150,7 +150,7 @@ struct WindowRailGalleryTests {
         native.title = ""
         native.imagePosition = .imageOnly
         let plate = ActionButtonView.RailTileDecoration(
-            button: native, kind: kind, measure: .init(radius: radius, selectedRadius: 10, selectedOutset: 2, ringWidth: 2, ringRadius: 12),
+            button: native, kind: kind, measure: .init(radius: radius, ringWidth: 2, ringRadius: 12),
             font: .systemFont(ofSize: 14, weight: .heavy))
         plate.initials.stringValue = title
         return (native, plate)

@@ -193,7 +193,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case unreadMentionsCapsule
     /// railLabel: 11 semibold, one line ([C31]; [SM9]).
     case railLabel
-    /// railBadge: 11 bold, monospaced digits ([C29]).
+    /// railBadge: bold, monospaced digits, Slack's circle badge.
     case railBadge
     /// accountTileInitial: 20 heavy ([C31]).
     case accountTileInitial
@@ -441,7 +441,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .healthLine: TextStyle(12.5, .regular, lines: .atMost(1))
         case .unreadMentionsCapsule: TextStyle(12.5, .semibold, lines: .atMost(1))
         case .railLabel: TextStyle(11, .bold, lines: .atMost(1))
-        case .railBadge: TextStyle(11, .bold, design: .monospacedDigits)
+        case .railBadge: TextStyle(10, .bold, design: .monospacedDigits)
         case .accountTileInitial: TextStyle(20, .heavy)
         case .spaceTileInitial: TextStyle(20, .heavy)
         case .searchField: TextStyle(13.5, .regular, lines: .atMost(1))

@@ -21,10 +21,10 @@ struct SkeletonTintAndRowTests {
         let drawnRadius = RailTileButton.radius(of: .space(try RoomId("!space:example.org")))
 
         // Act
-        let view = SkeletonView(shapes: shapes, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: 32, height: 76))
+        let view = SkeletonView(shapes: shapes, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: 36, height: 80))
 
         // Assert
-        #expect(shapes.map(\.frame) == [CGRect(x: 0, y: 0, width: 32, height: 32), CGRect(x: 0, y: 44, width: 32, height: 32)])
+        #expect(shapes.map(\.frame) == [CGRect(x: 0, y: 0, width: 36, height: 36), CGRect(x: 0, y: 44, width: 36, height: 36)])
         #expect(shapes.map(\.frame.width) == [FabricMetric[.railSpaceTile], FabricMetric[.railSpaceTile]])
         #expect(shapes[1].frame.minY - shapes[0].frame.minY == drawnPitch)
         #expect(view.shapeLayers.map(\.cornerRadius) == [drawnRadius, drawnRadius] && drawnRadius == 8)

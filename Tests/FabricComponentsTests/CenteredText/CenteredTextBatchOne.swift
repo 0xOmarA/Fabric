@@ -126,7 +126,7 @@ extension Specimen {
             button.title = ""
             button.imagePosition = .imageOnly
             let plate = ActionButtonView.RailTileDecoration(
-                button: button, kind: .space, measure: .init(radius: 8, selectedRadius: 10, selectedOutset: 2, ringWidth: 2, ringRadius: 12),
+                button: button, kind: .space, measure: .init(radius: 8, ringWidth: 2, ringRadius: 12),
                 font: CenteredTextProbe.lato(14, .heavy))
             plate.initials.stringValue = "HI"
             plate.paint(.init(), colours: .init(

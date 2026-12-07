@@ -110,8 +110,8 @@ struct SideListsTests {
         designTile.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(rail.tiles.map(\.frame.size) == [CGSize(width: 32, height: 32), CGSize(width: 32, height: 32)])
-        #expect(rail.tiles.map(\.frame.minY) == [6, 50])
+        #expect(rail.tiles.map(\.frame.size) == [CGSize(width: 36, height: 36), CGSize(width: 36, height: 36)])
+        #expect(rail.tiles.map(\.frame.minY) == [4, 48])
         #expect(rail.tiles.allSatisfy { $0.layer?.cornerRadius == 8 })
         #expect(designTile.spaceFace == .initials(.initials("FD")))
         var tileFill: CGColor?
@@ -123,7 +123,7 @@ struct SideListsTests {
         #expect(photoTile.faceFill == nil && photoTile.drawnInitials == nil)
         #expect(beforePhoto == .initials(.initials("R")))
         #expect(avatars.asked.count == 1 && photoTile.spaceFace == .photo)
-        #expect(designTile.plateBounds == designTile.bounds.insetBy(dx: -2, dy: -2) && photoTile.plateBounds == nil)
+        #expect(designTile.plateBounds == designTile.bounds.insetBy(dx: -4, dy: -4) && photoTile.plateBounds == nil)
         window.close()
         await store.release()
     }
@@ -190,12 +190,12 @@ struct SideListsTests {
         let settled = [CGFloat(20), 30, 52, 70, 500].map { RailSpaceLayout.settled(offset: $0, maximum: 480) }
 
         // Assert
-        #expect(region.lowerBound == 0)
+        #expect(region.lowerBound == 2)
         #expect((region.upperBound - region.lowerBound).truncatingRemainder(dividingBy: 44) == 0)
         #expect(region.upperBound <= columnHeight && region.upperBound + 44 > columnHeight)
         #expect(region.lowerBound + RailSpaceLayout.tileTop(at: 0) == FabricMetric[.railSpaceTop])
         #expect(settled == [0, 44, 44, 88, 480])
-        #expect(RailSpaceLayout.fadeReach == 6)
+        #expect(RailSpaceLayout.fadeReach == 4)
     }
 
     /// Slack's workspace initials name a space tile: the first letter or digit of the name's first two words, uppercased;
@@ -405,8 +405,8 @@ struct SideListsTests {
         // Assert
         #expect(marks == [.mentions(2), .dot, SpaceTileMark.none, SpaceTileMark.none])
         #expect(count == 2)
-        #expect(dot.map { ($0.width, $0.midX) } .map { $0 == (7, 32 + 1.25) } == true)
-        #expect(dot.map { abs(abs($0.midY - (tileOf(dots)?.isFlipped == true ? 0 : 32)) - 1.75) < 0.01 } == true)
+        #expect(dot.map { ($0.width, $0.midX) } .map { $0 == (7, 36 + 1.25) } == true)
+        #expect(dot.map { abs(abs($0.midY - (tileOf(dots)?.isFlipped == true ? 0 : 36)) - 1.75) < 0.01 } == true)
         #expect(bare.0 == nil && bare.1 == nil)
         #expect(!rebuilt && tileOf(quiet)?.markDotFrame != nil)
         window.close()
@@ -644,7 +644,7 @@ struct SideListsTests {
 
         // Assert
         #expect(tileOf(third) === focusedTile && renamed === firstTile)
-        #expect(renamed?.toolTip == "Alpine" && renamed?.accessibilityLabel() == "Alpine")
+        #expect(renamed?.slackTooltip?.title == "Alpine" && renamed?.accessibilityLabel() == "Alpine")
         #expect(!focused || window.firstResponder === focusedTile)
         window.close()
         await store.release()

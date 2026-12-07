@@ -22,20 +22,14 @@ extension ActionButtonView {
         package struct Measure {
             /// The tile's own corner radius.
             package let radius: CGFloat
-            /// The selected space's surrounding tab radius.
-            package let selectedRadius: CGFloat
-            /// The additional space around a selected space.
-            package let selectedOutset: CGFloat
-            /// The stroke around a hovered account or profile.
+            /// The stroke around a hovered account or profile, or the chosen space.
             package let ringWidth: CGFloat
             /// The outer radius of that ring.
             package let ringRadius: CGFloat
 
             /// Supplies the same rail measures the shell uses to place controls.
-            package init(radius: CGFloat, selectedRadius: CGFloat, selectedOutset: CGFloat, ringWidth: CGFloat, ringRadius: CGFloat) {
+            package init(radius: CGFloat, ringWidth: CGFloat, ringRadius: CGFloat) {
                 self.radius = radius
-                self.selectedRadius = selectedRadius
-                self.selectedOutset = selectedOutset
                 self.ringWidth = ringWidth
                 self.ringRadius = ringRadius
             }
@@ -61,10 +55,12 @@ extension ActionButtonView {
             package let selectedEdge: CGColor?
             /// The account tile's thin ring at rest, where the theme draws one.
             package let accountEdge: CGColor?
+            /// The ring round the chosen space's tile.
+            package let spaceRing: NSColor
 
             /// Supplies the current rail roles.
             package init(glyph: NSColor, selected: NSColor, hover: NSColor, account: NSColor, initials: NSColor,
-                         dot: NSColor, create: NSColor, selectedEdge: CGColor?, accountEdge: CGColor? = nil) {
+                         dot: NSColor, create: NSColor, selectedEdge: CGColor?, accountEdge: CGColor? = nil, spaceRing: NSColor? = nil) {
                 self.glyph = glyph
                 self.selected = selected
                 self.hover = hover
@@ -74,6 +70,7 @@ extension ActionButtonView {
                 self.create = create
                 self.selectedEdge = selectedEdge
                 self.accountEdge = accountEdge
+                self.spaceRing = spaceRing ?? selected
             }
         }
 
@@ -119,7 +116,7 @@ extension ActionButtonView {
         private let face = CALayer()
         /// The hover ring or chosen space plate.
         private let ring = CAShapeLayer()
-        /// The account tile's ring just outside its edge.
+        /// The account and space tiles' ring just outside their edge.
         private let edge = CAShapeLayer()
         /// The press or hover fill above a tile.
         private let cover = CAShapeLayer()
@@ -134,6 +131,8 @@ extension ActionButtonView {
         package static let dotSide: CGFloat = 7
         /// Centre offset from the tile's top trailing corner.
         package static let dotOffset = CGPoint(x: 1.25, y: 1.75)
+        /// Size of the account-role type when a space uses two initials.
+        package static let twoInitialsSize: CGFloat = 19
         /// Size of the account-role type when a space uses three initials.
         package static let threeInitialsSize: CGFloat = 12
         /// The focus ring stroke.
@@ -183,7 +182,8 @@ extension ActionButtonView {
             } else {
                 button.layer?.addSublayer(ring)
             }
-            if kind == .account {
+            // Slack's workspace icons, the account's and a space's, carry the same thin edge.
+            if kind == .account || kind == .space {
                 edge.fillColor = nil
                 edge.lineWidth = 1
                 button.layer?.addSublayer(edge)
@@ -231,8 +231,10 @@ extension ActionButtonView {
             case .profile:
                 break
             }
-            ring.strokeColor = (kind == .account || kind == .profile) && (state.hovered || state.menuOpen) ? colours.hover.cgColor : nil
-            ring.fillColor = kind == .space && state.selected ? colours.selected.cgColor : nil
+            ring.strokeColor =
+                kind == .space ? (state.selected ? colours.spaceRing.cgColor : nil)
+                : (kind == .account || kind == .profile) && (state.hovered || state.menuOpen) ? colours.hover.cgColor : nil
+            ring.fillColor = nil
             edge.strokeColor = colours.accountEdge
             dot.fillColor = colours.dot.cgColor
             dot.isHidden = !state.unread
@@ -264,7 +266,8 @@ extension ActionButtonView {
             }
             // The whole tile, so the label's cell puts the initials' capitals on the tile's middle (`CentredLineCell`;
             // centring the label's own line box put them 0.78 pt low).
-            initials.frame = bounds
+            // Past the cell's own padding, so two wide initials such as "OW" are never clipped inside the tile.
+            initials.frame = bounds.insetBy(dx: -Self.ringGap, dy: 0)
             face.frame = bounds
             cover.frame = bounds
             cover.path = outline(bounds)
@@ -275,16 +278,11 @@ extension ActionButtonView {
             let focusOutset = Self.ringGap + Self.focusWidth / 2
             focus.frame = bounds
             focus.path = outline(bounds.insetBy(dx: -focusOutset, dy: -focusOutset), outset: focusOutset)
-            if kind == .space {
-                let outset = measure.selectedOutset
-                ring.lineWidth = 0
-                ring.path = Self.rounded(bounds.insetBy(dx: -outset, dy: -outset), radius: measure.selectedRadius)
-            } else {
-                let halfStroke = measure.ringWidth / 2
-                let outset = Self.ringGap + halfStroke
-                ring.lineWidth = measure.ringWidth
-                ring.path = Self.rounded(bounds.insetBy(dx: -outset, dy: -outset), radius: measure.ringRadius - halfStroke)
-            }
+            // The chosen space's ring is the account ring, as Slack rings its chosen workspace.
+            let halfStroke = measure.ringWidth / 2
+            let outset = Self.ringGap + halfStroke
+            ring.lineWidth = measure.ringWidth
+            ring.path = Self.rounded(bounds.insetBy(dx: -outset, dy: -outset), radius: measure.ringRadius - halfStroke)
         }
 
         /// The unread mark's frame in the button's own coordinate system.
@@ -297,12 +295,16 @@ extension ActionButtonView {
             return CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side)
         }
 
-        /// A mark pill centres 2 pt inward from the button's top trailing corner.
+        /// A mark pill stands above and past the button's top trailing corner, where Slack's rail sets its badge.
         package func badgeFrame(size: CGSize) -> CGRect {
             let bounds = button.bounds
-            let top = button.isFlipped ? bounds.minY + 2 - size.height / 2 : bounds.maxY - 2 - size.height / 2
-            return CGRect(x: bounds.maxX - 2 - size.width / 2, y: top, width: size.width, height: size.height).integral
+            let reach = Self.badgeReach
+            let top = button.isFlipped ? bounds.minY - reach.above : bounds.maxY + reach.above - size.height
+            return CGRect(x: bounds.maxX + reach.past - size.width, y: top, width: size.width, height: size.height).integral
         }
+
+        /// How far the badge's top edge stands above the tile and its trailing edge past it.
+        private static let badgeReach = (above: CGFloat(4), past: CGFloat(6))
 
         /// Turns the create glyph for an opened or closed menu, with zero duration for Reduce Motion. A turn that replaces
         /// one still running starts from the angle that one shows at `now` on the media clock.
@@ -366,8 +368,11 @@ extension ActionButtonView {
         package var ringStroke: CGColor? { ring.strokeColor }
         /// The monogram's displayed fill.
         package var faceFill: CGColor? { face.backgroundColor }
-        /// The selected plate, when a space shows it.
-        package var plateBounds: CGRect? { ring.fillColor == nil ? nil : ring.path?.boundingBoxOfPath }
+        /// The chosen space's ring's outer bounds, when a space shows it.
+        package var plateBounds: CGRect? {
+            guard kind == .space, ring.strokeColor != nil, let path = ring.path else { return nil }
+            return path.boundingBoxOfPath.insetBy(dx: -ring.lineWidth / 2, dy: -ring.lineWidth / 2)
+        }
         /// The focus outline visible around the tile.
         package var drawnFocusRing: (colour: CGColor?, bounds: CGRect)? {
             guard !focus.isHidden, let path = focus.path else { return nil }
@@ -377,7 +382,7 @@ extension ActionButtonView {
         /// Reports the current selected plate from its actual painted colour.
         package func drawsChosen(_ colour: CGColor) -> Bool {
             if kind == .tab || kind == .create { return button.layer?.backgroundColor == colour }
-            return kind == .space && ring.fillColor == colour
+            return kind == .space && ring.strokeColor == colour
         }
 
         /// A circle or rounded tile outline, with concentric radius outsets for the focus ring.

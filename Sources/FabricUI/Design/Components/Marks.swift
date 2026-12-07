@@ -20,7 +20,7 @@ nonisolated package enum CountPillStyle: Sendable, Hashable, CaseIterable {
     /// `listSelectedText` and the digits `listSelected`; on the selected row of a window that is not key, the fill
     /// `listSelectedInactiveText` and the digits the pane's opaque wash, so the pill stays legible on the receded pill.
     case list(MarkRow)
-    /// A rail tile's top trailing corner: `railBadge` with `railBadgeText`, 17 pt.
+    /// A rail tile's top trailing corner: `railBadge` with `railBadgeText`, Slack's circle badge.
     case rail
     /// An icon-only row: a 14 pt pill holding `at` 9 pt Bold, in the list pill's roles for its row.
     case iconOnly(MarkRow)

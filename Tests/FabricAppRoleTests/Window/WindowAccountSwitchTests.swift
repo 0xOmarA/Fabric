@@ -633,7 +633,8 @@ struct WindowAccountSwitchTests {
     /// A store that cannot open shows its full page ([S31], 3.3.5): no account session, the toolbar hidden, the list
     /// pane collapsed so the one card starts after the rail, the page's symbol, headline, sentence and Open Storage
     /// Settings… in the card, and only the account tile on the rail, which names the account whose store it is: its
-    /// server's letter's tooltip and VoiceOver label are the user ID, so another account can be chosen from it.
+    /// server's letter's VoiceOver label is the user ID, with no tooltip (Slack's switcher card stands for it), so another
+    /// account can be chosen from it.
     @Test func storeCannotOpenShowsTheFullPage() async throws {
         // Arrange
         let scene = try AppScene(time: nil, syncJitter: .none)
@@ -651,7 +652,7 @@ struct WindowAccountSwitchTests {
             window.session == nil, Self.isHidden(window.toolbar.state), window.split.listItem.isCollapsed, window.split.isRightCardShown,
             rail.accountTile.isHidden, (rail.tabTiles + [rail.createTile, rail.profileTile]).allSatisfy(\.isHidden)
         )
-        let tile = (rail.accountTile.toolTip, rail.accountTile.accessibilityLabel(), window.storePageAccount)
+        let tile = (untipped(rail.accountTile), rail.accountTile.accessibilityLabel(), window.storePageAccount)
         _ = await scene.quit(composition, run: run)
 
         // Assert
@@ -665,7 +666,7 @@ struct WindowAccountSwitchTests {
         #expect(page?.headlineLabel.stringValue == "Fabric Can't Read This Account")
         #expect(page?.sentenceLabels.map(\.stringValue) == [AppCopy.storeUnavailable])
         #expect(page?.primary?.title == AppCopy.openStorageSettings)
-        #expect(tile.0 == AppScene.me.rawValue)
+        #expect(tile.0)
         #expect(tile.1 == AppScene.me.rawValue)
         #expect(tile.2 == account.key)
     }
@@ -690,7 +691,7 @@ struct WindowAccountSwitchTests {
         await scene.runUntilFirstFrame()
         let window = try #require(composition.window)
         await scene.settle { window.storeWaitAccount == account.key || window.storePage != nil }
-        let held = (window.storePage == nil, window.session == nil, window.pane.content.statusText, window.shell.rail.accountTile.toolTip)
+        let held = (window.storePage == nil, window.session == nil, window.pane.content.statusText, untipped(window.shell.rail.accountTile))
         try lock.execute("ROLLBACK")
         lock.close()
         await scene.time.advance(by: MainWindowController.storeRetryWaits[0])
@@ -701,7 +702,7 @@ struct WindowAccountSwitchTests {
         // Assert
         #expect(held.0 && held.1, "\(held)")
         #expect(held.2 == BannerCopy.text(of: .openingAccount))
-        #expect(held.3 == AppScene.me.rawValue)
+        #expect(held.3)
         #expect(opened.0 == account.key)
         #expect(opened.1 && opened.2 == nil && opened.3 == false, "\(opened)")
     }
@@ -764,7 +765,7 @@ struct WindowAccountSwitchTests {
 
         // Act
         try await Self.choose(second, in: open)
-        let onPage = (window.session == nil, window.storePage?.kind, window.storePageAccount, checked(), window.shell.rail.accountTile.toolTip)
+        let onPage = (window.session == nil, window.storePage?.kind, window.storePageAccount, checked(), untipped(window.shell.rail.accountTile))
         try await Self.choose(first, in: open)
         await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let back = (window.session?.surface.key, window.storePage == nil, window.storePageAccount, checked())
@@ -778,7 +779,7 @@ struct WindowAccountSwitchTests {
         #expect(onPage.1 == .storeUnavailable)
         #expect(onPage.2 == second)
         #expect(onPage.3 == [second.rawValue])
-        #expect(onPage.4 == AppScene.me.rawValue)
+        #expect(onPage.4)
         #expect(back.0 == first)
         #expect(back.1)
         #expect(back.2 == nil)
@@ -819,4 +820,10 @@ enum StoreReturn: CaseIterable, Sendable {
     case activation
     /// A choice of the account in the account tile's menu.
     case accountMenu
+}
+
+/// Whether the account tile carries no tooltip of either kind, as Slack's workspace tile shows its switcher instead.
+@MainActor
+private func untipped(_ tile: RailTileButton) -> Bool {
+    tile.toolTip == nil && tile.slackTooltip == nil
 }

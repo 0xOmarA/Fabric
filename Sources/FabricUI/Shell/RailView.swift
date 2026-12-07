@@ -115,12 +115,15 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
     }
     /// Whether the tile draws the chosen look now, read from what its layers paint (tests and diagnostics): a tab tile's
-    /// `railTileSelected` square, a space tile's `railTileSelected` plate. A tile pressed draws the hover fill, not the
+    /// `railTileSelected` square, a space tile's `railSpaceRing` ring. A tile pressed draws the hover fill, not the
     /// chosen square (DECISIONS.md, Motion).
     package var drawsChosen: Bool {
         var selected = false
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            selected = decoration.drawsChosen(roleColour(.railTileSelected).cgColor)
+            let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+            let isSpace = if case .space = kind { true } else { false }
+            let chosen = isSpace ? FabricColor.resolved(.railSpaceRing, in: appearance).color : roleColour(.railTileSelected)
+            selected = decoration.drawsChosen(chosen.cgColor)
         }
         return selected
     }
@@ -140,9 +143,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
         return ActionButtonView.RailTileDecoration(
             button: self, kind: appearance,
-            measure: .init(radius: Self.radius(of: kind), selectedRadius: FabricMetric[.railTileRadius],
-                           selectedOutset: (FabricMetric[.railTile] - FabricMetric[.railSpaceTile]) / 2,
-                           ringWidth: FabricMetric[.railRing], ringRadius: FabricMetric[.railRingRadius]),
+            measure: .init(radius: Self.radius(of: kind), ringWidth: FabricMetric[.railRing], ringRadius: FabricMetric[.railRingRadius]),
             font: FabricFont.font(.accountTileInitial))
     }()
     /// The native text field that draws the resolved monogram.
@@ -519,7 +520,8 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// workspace initials keep 20 px for "OW" even where wide letters reach the tile's edges; 12 pt for three.
     package static func initialsFont(_ face: MonogramFace) -> NSFont {
         switch face.text.count {
-        case ...2: FabricFont.font(.accountTileInitial)
+        case ...1: FabricFont.font(.accountTileInitial)
+        case 2: FabricFont.font(size: ActionButtonView.RailTileDecoration.twoInitialsSize, weight: .bold, design: .standard)
         default: FabricFont.font(size: ActionButtonView.RailTileDecoration.threeInitialsSize, weight: .heavy, design: .standard)
         }
     }
@@ -633,7 +635,8 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
                         ? FabricColor.resolved(.railCreateGlyph, in: appearance).color : roleColour(.railGlyph), selected: roleColour(.railTileSelected), hover: roleColour(.railTileHover),
                     account: roleColour(.accountTile), initials: roleColour(.accountTileText), dot: roleColour(.railDot),
                     create: roleColour(.railCreateFill), selectedEdge: edge,
-                    accountEdge: FabricColor.draws(.railAccountEdge, in: appearance) ? FabricColor.resolved(.railAccountEdge, in: appearance).color.cgColor : nil),
+                    accountEdge: FabricColor.draws(.railAccountEdge, in: appearance) ? FabricColor.resolved(.railAccountEdge, in: appearance).color.cgColor : nil,
+                    spaceRing: FabricColor.resolved(.railSpaceRing, in: appearance).color),
                 image: glyph)
         }
     }

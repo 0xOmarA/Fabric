@@ -168,15 +168,15 @@
     },
     "railBadge": {
       "light": "#F9EDFF",
-      "dark": "#CC9ED6",
+      "dark": "#CFA1DE",
       "lightIC": "#F9EDFF",
-      "darkIC": "#CC9ED6"
+      "darkIC": "#CFA1DE"
     },
     "railBadgeText": {
       "light": "#3B0537",
-      "dark": "#300338",
+      "dark": "#200221",
       "lightIC": "#3B0537",
-      "darkIC": "#300338"
+      "darkIC": "#200221"
     },
     "railDot": {
       "light": "#FFFFFF",
