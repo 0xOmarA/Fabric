@@ -128,6 +128,14 @@ nonisolated package enum SearchPageMetrics {
     static let fileCardRadius: CGFloat = 12
     /// The least width of the page's menus (sort, More), as Slack's sort menu.
     static let menuWidth: CGFloat = 282
+    /// More's card and its submenus, as wide as Slack's filter card.
+    static let moreMenuWidth: CGFloat = 240
+    /// The side of the glyphs on More's rows.
+    static let moreGlyphSide: CGFloat = 16
+    /// Where More's card corner stands from the More chip's top-leading corner, as Slack's opens over the chip's foot.
+    static func moreMenuOffset(chipHeight: CGFloat) -> CGPoint {
+        CGPoint(x: -10, y: chipHeight - 4)
+    }
     /// The space between a folded result's last word and its Show more.
     static let foldGap: CGFloat = 4
     /// The empty state's title top under the sort line's top.

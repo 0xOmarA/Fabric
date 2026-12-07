@@ -17,6 +17,10 @@ package enum AppKitMenuCardSurface {
     package static let subtitledRowHeight: CGFloat = 46
     /// The space above the first row and below the last.
     package static let padding: CGFloat = 12
+    /// The space above the first row and below the last in Slack's filter menus.
+    package static let filterPadding: CGFloat = 8
+    /// How far above a row's usual line Slack's filter menus set its title.
+    package static let filterTitleRise: CGFloat = 1
     /// A separator's height: 8 pt, the 1 pt line, 8 pt.
     package static let separatorHeight: CGFloat = 17
     /// The symbol's leading inset and side.
@@ -244,6 +248,8 @@ package enum AppKitMenuCardSurface {
         package let emphasis: String?
         /// Whether the row is one of Slack's recent conversations: its picture or glyph, then its name in bold.
         package let isRecent: Bool
+        /// How far above the row's usual line its title and hint sit.
+        package let titleRise: CGFloat
 
         /// Creates the visible part of a native menu item.
         package init(
@@ -251,8 +257,9 @@ package enum AppKitMenuCardSurface {
             isEnabled: Bool, isHighlighted: Bool, isDestructive: Bool, hasSubmenu: Bool, isInformation: Bool = false,
             isHeading: Bool = false, isChosen: Bool = false, tile: AppKitMenuCardTiles.Tile? = nil, isPerson: Bool = false,
             isWorkspace: Bool = false, isField: Bool = false, isLevel: Bool = false, indent: Int = 0, emphasis: String? = nil,
-            isRecent: Bool = false
+            isRecent: Bool = false, titleRise: CGFloat = 0
         ) {
+            self.titleRise = titleRise
             self.isRecent = isRecent
             self.emphasis = emphasis
             self.isLevel = isLevel
@@ -526,7 +533,7 @@ package enum AppKitMenuCardSurface {
                 look.destructive
             } else { look.body }
         let quiet = lit ? look.selected : item.isChosen ? look.chosen : look.subtle
-        let lineTop = rect.minY + (rowHeight - ceil(look.font.ascender - look.font.descender)) / 2
+        let lineTop = rect.minY + (rowHeight - ceil(look.font.ascender - look.font.descender)) / 2 - item.titleRise
         if let image = item.image {
             let side = symbolSide
             let slot = NSRect(x: symbolInset, y: rect.minY + (rowHeight - side) / 2, width: side, height: side)

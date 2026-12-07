@@ -109,6 +109,8 @@ nonisolated package enum SlackComposerGlyph: CaseIterable, Sendable {
     case openInChannel
     case fileInfo
     case fileDownload
+    case searchMessage
+    case fileType
 
     /// One outline step in canvas points from the top left.
     enum Step {
@@ -163,7 +165,7 @@ nonisolated package enum SlackComposerGlyph: CaseIterable, Sendable {
     /// Whether the outline fills by the even-odd rule.
     private var usesEvenOdd: Bool {
         switch self {
-        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled, .edit, .table, .menu, .ellipsisVertical, .directMessages, .mentions, .threads, .plusFilled, .markAsUnread, .refine, .markSelectedRead, .entityInChannel, .caretDownFilled, .user, .channelChip, .linkChip, .threadsChip, .calendar, .home, .openInWindow, .emojiSmileys, .emojiFood, .emojiActivities, .emojiObjects, .emojiSymbols, .clock, .addReaction, .reactionAddPill, .detailsCopy, .prefsAppearance, .modeLight, .modeDark, .canvasBrowser, .canvasBrowserFilled, .sectionPlus, .quickSwitch, .compose, .paperPlane: true
+        case .italic, .strikethrough, .link, .numberedList, .bulletedList, .quote, .inlineCode, .codeBlock, .attach, .formatting, .emoji, .mention, .inlineHash, .inlineLock, .channelFilled, .person, .personFilled, .rooms, .roomsFilled, .edit, .table, .menu, .ellipsisVertical, .directMessages, .mentions, .threads, .plusFilled, .markAsUnread, .refine, .markSelectedRead, .entityInChannel, .caretDownFilled, .user, .channelChip, .linkChip, .threadsChip, .calendar, .home, .openInWindow, .emojiSmileys, .emojiFood, .emojiActivities, .emojiObjects, .emojiSymbols, .clock, .addReaction, .reactionAddPill, .detailsCopy, .prefsAppearance, .modeLight, .modeDark, .canvasBrowser, .canvasBrowserFilled, .sectionPlus, .quickSwitch, .compose, .paperPlane, .fileType: true
         default: false
         }
     }
@@ -171,6 +173,24 @@ nonisolated package enum SlackComposerGlyph: CaseIterable, Sendable {
     /// The outline.
     private var steps: [Step] {
         switch self {
+        case .searchMessage: [
+            .move(17, 10), .curve(16.999, 6.843, 14.885, 4.078, 11.839, 3.248), .curve(8.793, 2.419, 5.569, 3.731, 3.968, 6.451), .curve(2.366, 9.172, 2.784, 12.628, 4.987, 14.888),
+            .curve(7.19, 17.149, 10.634, 17.655, 13.395, 16.124), .line(13.523, 16.067), .curve(13.611, 16.039, 13.704, 16.026, 13.797, 16.03), .line(13.935, 16.05),
+            .line(16.73, 16.73), .line(16.05, 13.935), .line(16.03, 13.797), .curve(16.023, 13.657, 16.056, 13.518, 16.124, 13.395),
+            .curve(16.699, 12.356, 17.001, 11.188, 17, 10), .move(18.5, 10), .curve(18.5, 11.341, 18.183, 12.662, 17.575, 13.857), .line(18.479, 17.572),
+            .curve(18.541, 17.827, 18.466, 18.095, 18.281, 18.281), .curve(18.095, 18.466, 17.827, 18.541, 17.572, 18.479), .line(13.857, 17.575), .curve(10.466, 19.302, 6.34, 18.564, 3.757, 15.769),
+            .curve(1.174, 12.974, 0.764, 8.803, 2.753, 5.559), .curve(4.742, 2.314, 8.645, 0.787, 12.307, 1.82), .curve(15.97, 2.853, 18.5, 6.194, 18.5, 10),
+        ]
+        case .fileType: [
+            .move(2.5, 5.25), .line(2.5, 14.75), .curve(2.5, 16.821, 4.179, 18.5, 6.25, 18.5), .line(13.75, 18.5),
+            .curve(15.821, 18.5, 17.5, 16.821, 17.5, 14.75), .line(17.5, 6.917), .curve(17.5, 6.322, 17.307, 5.743, 16.95, 5.267), .line(14.95, 2.6),
+            .curve(14.431, 1.908, 13.616, 1.5, 12.75, 1.5), .line(6.25, 1.5), .curve(4.179, 1.5, 2.5, 3.179, 2.5, 5.25), .move(6.25, 17),
+            .curve(5.007, 17, 4, 15.993, 4, 14.75), .line(4, 5.25), .curve(4, 4.007, 5.007, 3, 6.25, 3), .line(12.75, 3),
+            .curve(13.143, 3, 13.514, 3.185, 13.75, 3.5), .line(15.75, 6.167), .curve(15.912, 6.383, 16, 6.647, 16, 6.917), .line(16, 14.75),
+            .curve(16, 15.993, 14.993, 17, 13.75, 17), .close, .move(11.75, 4), .curve(11.336, 4, 11, 4.336, 11, 4.75),
+            .line(11, 7.25), .curve(11, 7.664, 11.336, 8, 11.75, 8), .line(14.25, 8), .curve(14.664, 8, 15, 7.664, 15, 7.25),
+            .curve(15, 6.836, 14.664, 6.5, 14.25, 6.5), .line(12.5, 6.5), .line(12.5, 4.75), .curve(12.5, 4.336, 12.164, 4, 11.75, 4),
+        ]
         case .bold: [
             .move(11.093, 2), .curve(13.069, 2, 14.734, 3.476, 14.971, 5.438), .curve(14.99, 5.551, 14.999, 5.669, 15, 5.79), .line(14.998, 5.836),
             .line(15, 5.907), .curve(15.001, 7.132, 14.426, 8.287, 13.447, 9.024), .curve(15.557, 9.79, 16.812, 11.96, 16.425, 14.171), .curve(16.038, 16.382, 14.12, 17.996, 11.875, 18),

@@ -527,57 +527,67 @@ struct SearchPageViewTests {
         #expect(unheard.announcements.isEmpty)
     }
 
-    /// DESIGN.md 3.6.8.3 item 5. Mistake: More's items written as clauses ("has:file") rather than words, Date, Has,
-    /// With…, Mentions… or Direct Messages Only missing, Type offered outside Files, or With… opening a popover that
-    /// writes `from:`.
-    @Test func moreOffersTheDesignsFiltersInWords() async throws {
+    /// More as Slack's filter card. Mistake: its rows written as clauses ("has:file") or Fabric's old words rather than
+    /// Slack's, Includes me or Threads only still in More, Fabric's filters missing from Slack's submenus (Link and File
+    /// first under Message has, A direct message, In a thread and Pinned under Message is), File type offered outside
+    /// Files, With people opening a popover that writes `from:`, or a filter on shown unticked.
+    @Test func moreLaysFabricsFiltersOutInSlacksSubmenus() async throws {
         // Arrange
         let page = try Self.loadedPage()
         await Self.shown(page)
+        let submenu = { (title: String) in page.moreMenu().items.first { $0.title == title }?.submenu }
 
         // Act
         let titles = page.moreMenu().items.map(\.title)
-        let dates = page.moreMenu().items.first?.submenu?.items.map(\.title)
-        let has = page.moreMenu().items.first { $0.title == "Has" }?.submenu?.items.map(\.title)
+        let dates = submenu("Date")?.items.map(\.title)
+        let has = submenu("Message has")?.items.map(\.title)
+        let kinds = submenu("Message is")?.items.map(\.title)
+        let thread = try #require(submenu("Message is")?.items.first { $0.title == "In a thread" })
+        page.moreChosen(thread)
+        let ticked = submenu("Message is")?.items.first { $0.title == "In a thread" }
         page.model.choose(SearchResultKind.files)
         await Self.until { if case .shown(let shown) = page.model.state { shown.request.kind == .files } else { false } }
         page.refresh()
         let filesTitles = page.moreMenu().items.map(\.title)
-        let with = try #require(page.moreMenu().items.first { $0.title == "With…" })
+        let with = try #require(page.moreMenu().items.first { $0.title == "With people" })
         page.peopleChosen(with)
         let written = page.popover?.modifier
 
         // Assert
-        #expect(titles == ["Date", "Includes me", "Threads only", "Has", "With…", "Mentions…", "Direct Messages Only"])
-        #expect(dates == ["Any Time", "Today", "Yesterday", "Last 30 Days", "This Year"])
-        #expect(has == ["Link", "File", "Image", "Video", "Audio", "Poll", "Location", "Pinned", "Reaction"])
-        #expect(filesTitles == ["Date", "Includes me", "Threads only", "Has", "With…", "Mentions…", "Type", "Direct Messages Only"])
+        #expect(titles == ["With people", "Message has", "Message is", "Date"])
+        #expect(dates == ["Any time", "Today", "Yesterday", "Last 30 days", "This year"])
+        #expect(has == ["File", "Link", "Image", "Video", "Audio", "Poll", "Location", "Reaction"])
+        #expect(kinds == ["A direct message", "In a thread", "Pinned", "Mentions…"])
+        #expect(ticked?.state == .on)
+        #expect(ticked?.identifier == MenuCard.checkbox)
+        #expect(filesTitles == ["With people", "Message has", "Message is", "Date", "File type"])
         #expect(written == .with)
     }
 
-    /// C-197, More › Date › Custom Range…. Mistake: Custom Range… offered where no sheet can ask (an item that does
-    /// nothing), missing under Date where the window's sheet asks, the sheet starting anywhere but the last seven days
-    /// at first and the range searched after, or the days chosen not searched (Custom Range… left unchecked).
+    /// C-197, More › Date › Range…. Mistake: Range… offered where no sheet can ask (an item that does nothing), missing
+    /// under Date where the window's sheet asks, the sheet starting anywhere but the last seven days at first and the
+    /// range searched after, or the days chosen not searched (Range… left unchecked).
     @Test func customRangeAsksTheWindowsSheetAndSearchesTheDaysChosen() async throws {
         // Arrange
         let page = try Self.loadedPage()
         await Self.shown(page)
-        let without = page.moreMenu().items.first?.submenu?.items.map(\.title)
+        let dateMenu = { page.moreMenu().items.first { $0.title == "Date" }?.submenu }
+        let without = dateMenu()?.items.map(\.title)
         let day = { (day: Int) in Self.calendar.date(from: DateComponents(year: 2026, month: 11, day: day)) ?? .distantPast }
         let sheet = RangeSheet(answer: day(2)...day(5))
         page.chooseDateRange = { initial, chosen in sheet.ask(initial, chosen) }
 
         // Act
-        let dates = try #require(page.moreMenu().items.first?.submenu)
+        let dates = try #require(dateMenu())
         let custom = try #require(dates.items.last)
         page.customRangeChosen(custom)
         let written = page.model.text.text
-        let checked = page.moreMenu().items.first?.submenu?.items.last?.state
+        let checked = dateMenu()?.items.last?.state
         page.customRangeChosen(nil)
 
         // Assert
-        #expect(without == ["Any Time", "Today", "Yesterday", "Last 30 Days", "This Year"])
-        #expect(dates.items.map(\.title) == ["Any Time", "Today", "Yesterday", "Last 30 Days", "This Year", "", "Custom Range…"])
+        #expect(without == ["Any time", "Today", "Yesterday", "Last 30 days", "This year"])
+        #expect(dates.items.map(\.title) == ["Any time", "Today", "Yesterday", "Last 30 days", "This year", "", "Range…"])
         #expect(dates.items.dropFirst(5).first?.isSeparatorItem == true)
         #expect(sheet.asked.first == day(10)...day(16))
         #expect(written == "pricing after:2026-11-01 before:2026-11-06")

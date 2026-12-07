@@ -66,16 +66,20 @@ package final class SlackCheckboxView: NSView {
 
     /// The edge round the box, or the ticked box.
     override package func draw(_ dirtyRect: NSRect) {
-        let appearance = DesignAppearance(effectiveAppearance)
-        let box = NSRect(x: 0, y: 0, width: Self.side, height: Self.side)
-        let outer = NSBezierPath(roundedRect: box, xRadius: Self.radius, yRadius: Self.radius)
+        Self.drawBox(at: .zero, checked: checked, hovered: hovered, in: DesignAppearance(effectiveAppearance))
+    }
+
+    /// Draws the box with its top-leading corner at `origin` of a flipped view.
+    private static func drawBox(at origin: CGPoint, checked: Bool, hovered: Bool, in appearance: DesignAppearance) {
+        let box = NSRect(origin: origin, size: NSSize(width: side, height: side))
+        let outer = NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius)
         guard !checked else {
             FabricColor.resolved(hovered ? .checkboxCheckedHover : .checkboxChecked, in: appearance).color.setFill()
             outer.fill()
             let tick = NSBezierPath()
-            tick.move(to: NSPoint(x: box.width * 0.2, y: box.height * 0.5))
-            tick.line(to: NSPoint(x: box.width * 0.4, y: box.height * 0.7))
-            tick.line(to: NSPoint(x: box.width * 0.8, y: box.height * 0.2))
+            tick.move(to: NSPoint(x: box.minX + box.width * 0.2, y: box.minY + box.height * 0.5))
+            tick.line(to: NSPoint(x: box.minX + box.width * 0.4, y: box.minY + box.height * 0.7))
+            tick.line(to: NSPoint(x: box.minX + box.width * 0.8, y: box.minY + box.height * 0.2))
             tick.lineWidth = box.height * 0.16
             FabricColor.resolved(.checkboxMark, in: appearance).color.setStroke()
             tick.stroke()
@@ -84,7 +88,16 @@ package final class SlackCheckboxView: NSView {
         FabricColor.resolved(.checkboxEdge, in: appearance).color.setFill()
         outer.fill()
         FabricColor.resolved(.checkboxFill, in: appearance).color.setFill()
-        NSBezierPath(roundedRect: box.insetBy(dx: 1, dy: 1), xRadius: Self.radius - 1, yRadius: Self.radius - 1).fill()
+        NSBezierPath(roundedRect: box.insetBy(dx: 1, dy: 1), xRadius: radius - 1, yRadius: radius - 1).fill()
+    }
+
+    /// The box as a menu row's symbol, as Slack's filter menus show it: at the leading edge of a symbol-wide image as
+    /// tall as the box, drawn in the appearance it is drawn in.
+    package static func menuImage(checked: Bool) -> NSImage {
+        NSImage(size: NSSize(width: AppKitMenuCardSurface.symbolSide, height: side), flipped: true) { _ in
+            drawBox(at: .zero, checked: checked, hovered: false, in: DesignAppearance(NSAppearance.currentDrawing()))
+            return true
+        }
     }
 
     /// Redraws in the new appearance.

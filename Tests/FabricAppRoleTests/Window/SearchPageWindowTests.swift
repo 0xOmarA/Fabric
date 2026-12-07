@@ -90,7 +90,7 @@ struct SearchPageWindowTests {
         let first = try #require(calendar.date(byAdding: .day, value: -9, to: calendar.startOfDay(for: page.model.today())))
         let last = try #require(calendar.date(byAdding: .day, value: 3, to: first))
         open.scene.prompts.dateRange = .chosen(first...last)
-        let custom = try #require(page.moreMenu().items.first?.submenu?.items.last)
+        let custom = try #require(page.moreMenu().items.first { $0.title == "Date" }?.submenu?.items.last)
 
         // Act
         await open.scene.settled { page.customRangeChosen(custom) }
@@ -99,7 +99,7 @@ struct SearchPageWindowTests {
         await open.close()
 
         // Assert
-        #expect(custom.title == "Custom Range…")
+        #expect(custom.title == "Range…")
         #expect(starts.count == 1)
         let before = try #require(calendar.date(byAdding: .day, value: -1, to: first))
         let after = try #require(calendar.date(byAdding: .day, value: 1, to: last))

@@ -5523,8 +5523,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility label of the Custom Range… sheet's second calendar.
     case searchRangeToCalendar
 
-    /// Submenu of More: what a message holds (each chosen one is required).
-    case searchPageMoreHas
+    /// Submenu of More: what a message holds, in Slack's words.
+    case searchPageMoreMessageHas
+
+    /// Submenu of More: what kind of message it is (a direct message, in a thread, pinned).
+    case searchPageMoreMessageIs
+
+    /// Message is choice of More: messages in a thread.
+    case searchPageMoreInThread
+
+    /// Row of More opening the people picker that writes with:.
+    case searchPageMoreWithPeople
 
     /// Has choice of More: a link.
     case searchPageMoreHasLink
@@ -17496,7 +17505,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageMoreAnyTime:
             return L10nTemplate(segments: [
-                .literal("Any Time"),
+                .literal("Any time"),
             ])
         case .searchPageMoreToday:
             return L10nTemplate(segments: [
@@ -17508,15 +17517,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageMoreLast30Days:
             return L10nTemplate(segments: [
-                .literal("Last 30 Days"),
+                .literal("Last 30 days"),
             ])
         case .searchPageMoreThisYear:
             return L10nTemplate(segments: [
-                .literal("This Year"),
+                .literal("This year"),
             ])
         case .searchPageMoreCustomRange:
             return L10nTemplate(segments: [
-                .literal("Custom Range…"),
+                .literal("Range…"),
             ])
         case .searchRangeTitle:
             return L10nTemplate(segments: [
@@ -17546,9 +17555,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Last day searched"),
             ])
-        case .searchPageMoreHas:
+        case .searchPageMoreMessageHas:
             return L10nTemplate(segments: [
-                .literal("Has"),
+                .literal("Message has"),
+            ])
+        case .searchPageMoreMessageIs:
+            return L10nTemplate(segments: [
+                .literal("Message is"),
+            ])
+        case .searchPageMoreInThread:
+            return L10nTemplate(segments: [
+                .literal("In a thread"),
+            ])
+        case .searchPageMoreWithPeople:
+            return L10nTemplate(segments: [
+                .literal("With people"),
             ])
         case .searchPageMoreHasLink:
             return L10nTemplate(segments: [
@@ -17596,7 +17617,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageMoreType:
             return L10nTemplate(segments: [
-                .literal("Type"),
+                .literal("File type"),
             ])
         case .searchPageMoreTypeImages:
             return L10nTemplate(segments: [
@@ -17636,7 +17657,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .searchPageMoreDirectOnly:
             return L10nTemplate(segments: [
-                .literal("Direct Messages Only"),
+                .literal("A direct message"),
             ])
         case .searchPageClearFilters:
             return L10nTemplate(segments: [
@@ -39042,12 +39063,36 @@ package enum L10n {
         resolver.render(.searchRangeToCalendar, arguments: [])
     }
 
-    /// Submenu of More: what a message holds (each chosen one is required).
+    /// Submenu of More: what a message holds, in Slack's words.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func searchPageMoreHas(resolver: L10nResolver = .main) -> String {
-        resolver.render(.searchPageMoreHas, arguments: [])
+    package static func searchPageMoreMessageHas(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreMessageHas, arguments: [])
+    }
+
+    /// Submenu of More: what kind of message it is (a direct message, in a thread, pinned).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreMessageIs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreMessageIs, arguments: [])
+    }
+
+    /// Message is choice of More: messages in a thread.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreInThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreInThread, arguments: [])
+    }
+
+    /// Row of More opening the people picker that writes with:.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreWithPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreWithPeople, arguments: [])
     }
 
     /// Has choice of More: a link.

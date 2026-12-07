@@ -1378,7 +1378,10 @@ package final class SearchResultsPageController: NSViewController {
         case .from: openFacet(.people, under: sender)
         case .in: openFacet(.conversations, under: sender)
         case .toggle(let toggle): model.toggle(toggle)
-        case .more: pop(moreMenu(), under: sender)
+        case .more:
+            sender.opened = true
+            let offset = SearchPageMetrics.moreMenuOffset(chipHeight: sender.bounds.height)
+            popMenu(moreMenu(), in: sender, at: offset, least: SearchPageMetrics.moreMenuWidth) { [weak sender] in sender?.opened = false }
         case .chosen(let modifier): model.remove(modifier)
         }
     }
@@ -1401,17 +1404,71 @@ package final class SearchResultsPageController: NSViewController {
         return menu
     }
 
-    /// More's menu (DESIGN.md 3.6.8.3 item 5), each item checked when its filter is on: Date (Any Time, Today,
-    /// Yesterday, Last 30 Days, This Year), Has (each one ANDed), With… and Mentions… (the people popover, writing
-    /// `with:` and `mentions:`), Type while Files is chosen (any one of those checked), and Direct Messages Only.
+    /// More's menu as Slack's filter card, each checkbox ticked while its filter is on: With people (the people
+    /// picker writing `with:`); Message has (File, Link and Fabric's other `has:` values); Message is (A direct message,
+    /// In a thread, Pinned, and Mentions…, the picker writing `mentions:`); Date (its presets, then Range…); and File
+    /// type while Files is chosen.
     package func moreMenu() -> NSMenu {
-        let menu = NSMenu()
+        let menu = Self.filterMenu()
         let text = model.text
-        let dates = NSMenu()
+        let peopleCommands = Dictionary(uniqueKeysWithValues: SearchCallFileShortcuts.searchResultPeopleFilters.map { ($0.1, $0.0) })
+        func people(_ modifier: SearchModifier, _ words: String) -> NSMenuItem {
+            let item = NSMenuItem(title: words, action: #selector(peopleChosen(_:)), keyEquivalent: "")
+            if let command = peopleCommands[modifier] {
+                ShortcutBindings.shared.showKey(for: command, in: item)
+            }
+            item.target = self
+            item.representedObject = modifier
+            item.state = text.values(of: modifier).isEmpty ? .off : .on
+            return item
+        }
+        let with = people(.with, L10n.searchPageMoreWithPeople())
+        with.identifier = MenuCard.picker
+        with.image = Self.moreGlyph(.user)
+        menu.addItem(with)
+
+        let holds = Self.filterMenu()
+        let link = moreItem(L10n.searchPageMoreHasLink(), MoreChoice(modifier: .has, value: "link"), on: text.holds(.has, "link"))
+        if let command = SearchCallFileShortcuts.searchResultChips.first(where: { $0.1 == .toggle(.hasLink) })?.0 {
+            ShortcutBindings.shared.showKey(for: command, in: link)
+        }
+        let kinds = Self.filterMenu()
+        let types = Self.filterMenu()
+        var pinned: NSMenuItem?
+        var direct: NSMenuItem?
+        for (command, modifier, value) in SearchCallFileShortcuts.searchResultMoreChoices {
+            let item = moreItem(ShortcutCatalog.title(command), MoreChoice(modifier: modifier, value: value), on: text.holds(modifier, value))
+            ShortcutBindings.shared.showKey(for: command, in: item)
+            switch (modifier, value) {
+            case (.has, "pin"): pinned = item
+            case (.has, _): holds.addItem(item)
+            case (.type, _): types.addItem(item)
+            case (.is, _): direct = item
+            default: break
+            }
+        }
+        // Slack lists Link straight after File.
+        holds.insertItem(link, at: min(1, holds.items.count))
+        let thread = moreItem(L10n.searchPageMoreInThread(), MoreChoice(modifier: .is, value: "thread"), on: text.holds(.is, "thread"))
+        for item in [direct, thread, pinned].compactMap({ $0 }) {
+            kinds.addItem(item)
+        }
+        let mentions = people(.mentions, peopleCommands[.mentions].map(ShortcutCatalog.title) ?? L10n.searchPageMoreMentions())
+        MenuCard.makeCheckbox(mentions)
+        mentions.identifier = MenuCard.picker
+        kinds.addItem(mentions)
+        for item in holds.items + kinds.items + types.items where item !== mentions {
+            MenuCard.makeCheckbox(item)
+        }
+        menu.addItem(Self.submenu(L10n.searchPageMoreMessageHas(), holds, glyph: .searchMessage))
+        menu.addItem(Self.submenu(L10n.searchPageMoreMessageIs(), kinds, glyph: .searchMessage))
+
+        let dates = Self.filterMenu()
         let preset = model.datePreset
         for (command, choice) in SearchCallFileShortcuts.searchResultDates {
             let item = NSMenuItem(title: ShortcutCatalog.title(command), action: #selector(dateChosen(_:)), keyEquivalent: "")
             ShortcutBindings.shared.showKey(for: command, in: item)
+            item.identifier = MenuCard.option
             item.target = self
             item.representedObject = choice
             item.state = preset == choice ? .on : .off
@@ -1421,53 +1478,30 @@ package final class SearchResultsPageController: NSViewController {
             let command = SearchCallFileShortcuts.searchResultCustomRange
             let item = NSMenuItem(title: ShortcutCatalog.title(command), action: #selector(customRangeChosen(_:)), keyEquivalent: "")
             ShortcutBindings.shared.showKey(for: command, in: item)
+            item.identifier = MenuCard.option
             item.target = self
             item.state = preset == nil && model.customRange != nil ? .on : .off
             dates.addItem(.separator())
             dates.addItem(item)
         }
-        menu.addItem(Self.submenu(L10n.searchPageMoreDate(), dates))
-        for (modifier, value, title) in [
-            (SearchModifier.mentions, "me", SearchPageWords.toggle(.mentionsMe)),
-            (.is, "thread", SearchPageWords.toggle(.inThread)),
-        ] {
-            menu.addItem(moreItem(title, MoreChoice(modifier: modifier, value: value), on: text.holds(modifier, value)))
-        }
-        let holds = NSMenu()
-        let link = moreItem(L10n.searchPageMoreHasLink(), MoreChoice(modifier: .has, value: "link"), on: text.holds(.has, "link"))
-        if let command = SearchCallFileShortcuts.searchResultChips.first(where: { $0.1 == .toggle(.hasLink) })?.0 {
-            ShortcutBindings.shared.showKey(for: command, in: link)
-        }
-        holds.addItem(link)
-        let types = NSMenu()
-        var direct: NSMenuItem?
-        for (command, modifier, value) in SearchCallFileShortcuts.searchResultMoreChoices {
-            let choice = MoreChoice(modifier: modifier, value: value)
-            let item = moreItem(ShortcutCatalog.title(command), choice, on: text.holds(modifier, value))
-            ShortcutBindings.shared.showKey(for: command, in: item)
-            switch modifier {
-            case .has: holds.addItem(item)
-            case .type: types.addItem(item)
-            case .is: direct = item
-            default: break
-            }
-        }
-        menu.addItem(Self.submenu(L10n.searchPageMoreHas(), holds))
-        for (command, modifier) in SearchCallFileShortcuts.searchResultPeopleFilters {
-            let item = NSMenuItem(title: ShortcutCatalog.title(command), action: #selector(peopleChosen(_:)), keyEquivalent: "")
-            ShortcutBindings.shared.showKey(for: command, in: item)
-            item.target = self
-            item.representedObject = modifier
-            item.state = text.values(of: modifier).isEmpty ? .off : .on
-            menu.addItem(item)
-        }
+        menu.addItem(Self.submenu(L10n.searchPageMoreDate(), dates, glyph: .calendar))
         if model.kind == .files {
-            menu.addItem(Self.submenu(L10n.searchPageMoreType(), types))
-        }
-        if let direct {
-            menu.addItem(direct)
+            menu.addItem(Self.submenu(L10n.searchPageMoreType(), types, glyph: .fileType))
         }
         return menu
+    }
+
+    /// An empty menu drawn as Slack's filter card, as wide as Slack's.
+    private static func filterMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.identifier = MenuCard.filters
+        menu.minimumWidth = SearchPageMetrics.moreMenuWidth
+        return menu
+    }
+
+    /// One of Slack's 16 pt glyphs on More's rows.
+    private static func moreGlyph(_ glyph: SlackComposerGlyph) -> NSImage {
+        MenuCard.glyphImage(glyph.image(side: SearchPageMetrics.moreGlyphSide))
     }
 
     /// The More chip while the current results page offers it.
@@ -1484,10 +1518,11 @@ package final class SearchResultsPageController: NSViewController {
         return item
     }
 
-    /// An item titled `words` opening `submenu`.
-    private static func submenu(_ words: String, _ submenu: NSMenu) -> NSMenuItem {
+    /// An item titled `words` opening `submenu`, with Slack's `glyph` before its title.
+    private static func submenu(_ words: String, _ submenu: NSMenu, glyph: SlackComposerGlyph) -> NSMenuItem {
         let item = NSMenuItem(title: words, action: nil, keyEquivalent: "")
         item.submenu = submenu
+        item.image = moreGlyph(glyph)
         return item
     }
 
@@ -1498,14 +1533,16 @@ package final class SearchResultsPageController: NSViewController {
 
     /// Pops `menu` up as Slack's menu card with its top-leading corner at `point` of `view`, AppKit's pop-up where no card
     /// can show; `closed` hears it go.
-    private func popMenu(_ menu: NSMenu, in view: NSView, at point: CGPoint, closed: @escaping () -> Void = {}) {
+    private func popMenu(
+        _ menu: NSMenu, in view: NSView, at point: CGPoint, least: CGFloat = SearchPageMetrics.menuWidth, closed: @escaping () -> Void = {}
+    ) {
         if let popsMenu {
             popsMenu(menu, view, point)
             closed()
             return
         }
         let local = view.isFlipped ? point : CGPoint(x: point.x, y: view.bounds.height - point.y)
-        let card = MenuCard.show(menu, from: view, placement: .at(view.convert(local, to: nil)), least: SearchPageMetrics.menuWidth) { _ in closed() }
+        let card = MenuCard.show(menu, from: view, placement: .at(view.convert(local, to: nil)), least: least) { _ in closed() }
         if card == nil {
             menu.popUp(positioning: nil, at: point, in: view)
             closed()

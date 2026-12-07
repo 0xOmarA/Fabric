@@ -51,6 +51,23 @@ package final class MenuCard {
     /// trailing check mark.
     package static let option = NSUserInterfaceItemIdentifier("fabric.menu.option")
 
+    /// Marks one of Slack's filter checkboxes (`makeCheckbox(_:)`): Slack's box where a symbol goes, ticked while the
+    /// item's state is on, and no trailing check.
+    package static let checkbox = NSUserInterfaceItemIdentifier("fabric.menu.checkbox")
+
+    /// Marks a row opening a picker beside the card, as Slack's With people: drawn with a submenu's arrow, and no trailing
+    /// check.
+    package static let picker = NSUserInterfaceItemIdentifier("fabric.menu.picker")
+
+    /// Marks Slack's filter menus (search's More and its submenus): 8 pt above the first row and below the last.
+    package static let filters = NSUserInterfaceItemIdentifier("fabric.menu.filters")
+
+    /// Makes `item` one of Slack's filter checkboxes (`checkbox`), its box ticked as its state is.
+    package static func makeCheckbox(_ item: NSMenuItem) {
+        item.identifier = checkbox
+        item.image = SlackCheckboxView.menuImage(checked: item.state == .on)
+    }
+
     /// Marks one of Slack's notification levels: an option (its state on when chosen) drawn with its 20 pt glyph, its
     /// subtitle under its title over two lines where it needs them; without one, a plain row as a row card's levels.
     package static let level = NSUserInterfaceItemIdentifier("fabric.menu.level")
@@ -89,6 +106,11 @@ package final class MenuCard {
 
     /// Marks Slack's workspace header: the account header with the address straight under the name and less below it.
     package static let workspace = NSUserInterfaceItemIdentifier("fabric.menu.workspace")
+
+    /// Whether `item`'s row shows a submenu's arrow: it opens a submenu or a picker.
+    package static func showsArrow(_ item: NSMenuItem) -> Bool {
+        item.submenu != nil || item.identifier == picker
+    }
 
     /// Whether `item` is drawn as one of Slack's headers, an account's or a workspace's.
     package static func isHeader(_ item: NSMenuItem) -> Bool {
@@ -499,7 +521,7 @@ package enum MenuCardLayout {
     /// The space above `menu`'s first row and below its last: Slack's 12 pt, none in a menu of tiles, whose heading and
     /// rows meet the card's edges.
     package static func padding(of menu: NSMenu) -> CGFloat {
-        isTiles(menu) ? 0 : AppKitMenuCardSurface.padding
+        isTiles(menu) ? 0 : menu.identifier == MenuCard.filters ? AppKitMenuCardSurface.filterPadding : AppKitMenuCardSurface.padding
     }
 
     /// The rows of `menu` from the card's top: its shown items and separators, a separator never first, last or next to
@@ -576,7 +598,8 @@ package enum MenuCardLayout {
             if let words = badge.stringValue, !words.isEmpty { return words }
             return badge.itemCount > 0 ? badge.itemCount.formatted() : nil
         }
-        let check = item.state == .on && item.identifier != MenuCard.option && item.identifier != MenuCard.level ? "✓" : nil
+        let drawsOwnCheck = [MenuCard.option, MenuCard.level, MenuCard.checkbox, MenuCard.picker].contains(item.identifier)
+        let check = item.state == .on && !drawsOwnCheck ? "✓" : nil
         let parts = [words(of: item).trailing ?? hint(of: item), badge, check].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: "  ")
     }
@@ -610,7 +633,7 @@ package enum MenuCardLayout {
         let widest = menu.items.filter { !$0.isSeparatorItem && !$0.isHidden && !($0.identifier.map(fixed.contains) ?? false) }.map { item -> CGFloat in
             let words = words(of: item)
             let hint = Self.trailing(of: item).map { max(measure($0, font: hintFont), AppKitMenuCardSurface.hintBoxWidth) + 12 } ?? 0
-            let tail = hint + (item.submenu == nil ? 0 : AppKitMenuCardSurface.submenuArrowSlot)
+            let tail = hint + (MenuCard.showsArrow(item) ? AppKitMenuCardSurface.submenuArrowSlot : 0)
             let title = measure(words.title, font: item.identifier == MenuCard.heading ? hintFont : font)
             let leading =
                 tiles ? AppKitMenuCardTiles.titleInset
@@ -797,11 +820,12 @@ package final class MenuCardView: NSView {
             return AppKitMenuCardSurface.Item(
                 title: words.title, subtitle: item.subtitle, trailing: MenuCardLayout.trailing(of: item), image: item.image,
                 isEnabled: item.isEnabled, isHighlighted: highlighted == index, isDestructive: item.isDrawnAsDestructive,
-                hasSubmenu: item.submenu != nil, isInformation: item.identifier == MenuCard.information,
+                hasSubmenu: MenuCard.showsArrow(item), isInformation: item.identifier == MenuCard.information,
                 isHeading: item.identifier == MenuCard.heading, isChosen: (item.identifier == MenuCard.option || item.identifier == MenuCard.level) && item.state == .on,
                 tile: (item as? MenuCardTileItem)?.tile.resolved(), isPerson: MenuCard.isHeader(item), isWorkspace: item.identifier == MenuCard.workspace,
                 isField: item.identifier == MenuCard.statusField, isLevel: item.identifier == MenuCard.level,
-                indent: item.indentationLevel, emphasis: item.cardEmphasis, isRecent: item.identifier == MenuCard.recent)
+                indent: item.indentationLevel, emphasis: item.cardEmphasis, isRecent: item.identifier == MenuCard.recent,
+                titleRise: cardMenu.identifier == MenuCard.filters ? AppKitMenuCardSurface.filterTitleRise : 0)
         }
     }
 

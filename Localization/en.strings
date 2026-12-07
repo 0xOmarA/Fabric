@@ -5875,7 +5875,7 @@
 "searchPageMoreDate" = "Date";
 
 /* Date choice of More: no date filter. */
-"searchPageMoreAnyTime" = "Any Time";
+"searchPageMoreAnyTime" = "Any time";
 
 /* Date choice of More: messages sent today. */
 "searchPageMoreToday" = "Today";
@@ -5884,13 +5884,13 @@
 "searchPageMoreYesterday" = "Yesterday";
 
 /* Date choice of More: messages of today and the 29 days before it. */
-"searchPageMoreLast30Days" = "Last 30 Days";
+"searchPageMoreLast30Days" = "Last 30 days";
 
 /* Date choice of More: messages sent this year. */
-"searchPageMoreThisYear" = "This Year";
+"searchPageMoreThisYear" = "This year";
 
 /* Date choice of More: opens a sheet choosing the first and the last day searched. */
-"searchPageMoreCustomRange" = "Custom Range…";
+"searchPageMoreCustomRange" = "Range…";
 
 /* Title of the sheet Custom Range… opens, over two calendars. */
 "searchRangeTitle" = "Search a date range";
@@ -5913,8 +5913,17 @@
 /* Accessibility label of the Custom Range… sheet's second calendar. */
 "searchRangeToCalendar" = "Last day searched";
 
-/* Submenu of More: what a message holds (each chosen one is required). */
-"searchPageMoreHas" = "Has";
+/* Submenu of More: what a message holds, in Slack's words. */
+"searchPageMoreMessageHas" = "Message has";
+
+/* Submenu of More: what kind of message it is (a direct message, in a thread, pinned). */
+"searchPageMoreMessageIs" = "Message is";
+
+/* Message is choice of More: messages in a thread. */
+"searchPageMoreInThread" = "In a thread";
+
+/* Row of More opening the people picker that writes with:. */
+"searchPageMoreWithPeople" = "With people";
 
 /* Has choice of More: a link. */
 "searchPageMoreHasLink" = "Link";
@@ -5950,7 +5959,7 @@
 "searchPageMoreMentions" = "Mentions…";
 
 /* Submenu of More while Files is chosen: the kinds of file (any chosen one). */
-"searchPageMoreType" = "Type";
+"searchPageMoreType" = "File type";
 
 /* File type choice of More. */
 "searchPageMoreTypeImages" = "Images";
@@ -5980,7 +5989,7 @@
 "searchPageMoreTypeCode" = "Code";
 
 /* Item of More: only messages in direct conversations. */
-"searchPageMoreDirectOnly" = "Direct Messages Only";
+"searchPageMoreDirectOnly" = "A direct message";
 
 /* Link after the filter chips removing every filter and keeping the words. */
 "searchPageClearFilters" = "Clear Filters";

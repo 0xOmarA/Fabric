@@ -33,6 +33,10 @@ package final class SearchFilterChip: NSButton {
     package private(set) var words: String
     /// Whether it is chosen (filled).
     package private(set) var chosen: Bool
+    /// Whether the caret points up, as Slack's does while the chip's menu is open.
+    package var opened = false {
+        didSet { if opened != oldValue { needsDisplay = true } }
+    }
     /// The display contrast supplied by the page.
     var contrast: ContrastSetting = .standard {
         didSet { needsDisplay = true }
@@ -202,6 +206,19 @@ package final class SearchFilterChip: NSButton {
         return opensChoice ? .chevronDown : nil
     }
 
+    /// The caret `image`, turned upside down when `up`.
+    private static func caret(_ image: NSImage, up: Bool) -> NSImage {
+        guard up else { return image }
+        return NSImage(size: image.size, flipped: false) { rect in
+            let turn = NSAffineTransform()
+            turn.translateX(by: 0, yBy: rect.height)
+            turn.scaleX(by: 1, yBy: -1)
+            turn.concat()
+            image.draw(in: rect)
+            return true
+        }
+    }
+
     /// The words' font.
     static var font: NSFont {
         FabricFont.font(size: SearchPageMetrics.chipFontSize, weight: .bold, design: .standard)
@@ -223,7 +240,7 @@ package final class SearchFilterChip: NSButton {
         }
         let mark: NSImage? = trailing.flatMap {
             $0 == .chevronDown
-                ? SlackGlyphTint.image(.caretDownChip, side: SearchPageMetrics.chipTrailingSide, ink: ink)
+                ? Self.caret(SlackGlyphTint.image(.caretDownChip, side: SearchPageMetrics.chipTrailingSide, ink: ink), up: opened)
                 : FabricSymbol.image(SymbolUse($0, 9, .semibold), hierarchicalColour: ink)
         }
         face.draw(
