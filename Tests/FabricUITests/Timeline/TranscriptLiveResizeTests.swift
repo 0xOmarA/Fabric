@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricTextLayout
@@ -597,6 +598,63 @@ struct TranscriptLiveResizeTests {
         #expect(pinned, "the list kept its end")
         #expect(again == [0, 0, 0], "layouts at the same width laid rows out again: \(again)")
         #expect(settled.isEmpty, "\(settled.prefix(3))")
+    }
+
+    /// A width change in one step over a conversation short enough to show its intro, whose words wrap with the column:
+    /// the frame of the change gives the intro and every row its height at the new width, so the off-main job that
+    /// follows moves nothing (the shell pass's report: the list dropped some frames after the window narrowed).
+    @Test func theIntroTakesItsHeightInTheFrameOfAWidthChange() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "a-conversation-name-long-enough-to-wrap-the-intro", members: [ListsStore.alice, ListsStore.bob])
+        let create = ListsMessage(
+            "$create", in: Self.room, from: ListsStore.alice, type: "m.room.create", content: #"{"room_version":"11"}"#, at: Self.start - 1_000, stateKey: "")
+        try await store.sync([create] + (try Self.conversation(3)))
+        let window = TimelineWindow(store: store)
+        let host = ResizingWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 900), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        host.isReleasedWhenClosed = false
+        host.contentViewController = window.timeline
+        host.setContentSize(NSSize(width: 900, height: 900))
+        let timeline = window.timeline
+        let model = window.model(of: Self.room)
+        timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        await window.run { timeline.rowContext.intro != .unknown }
+        _ = await window.settle(model)
+        let intro = try #require(timeline.displayed.firstIndex { $0.content == .boundary(.roomStart) }, "the intro shows")
+        let wide = timeline.table.rect(ofRow: intro).height
+        var moved: [String] = []
+
+        // Act
+        host.setContentSize(NSSize(width: 420, height: 900))
+        host.layoutIfNeeded()
+        timeline.view.layoutSubtreeIfNeeded()
+        let frame = Self.stale(timeline, in: host, model: model)
+        let narrow = timeline.table.rect(ofRow: intro).height
+        let tops = Self.tops(timeline)
+        _ = await window.settle(model)
+        host.layoutIfNeeded()
+        let settledTops = Self.tops(timeline)
+        for (row, top) in tops {
+            if let settled = settledTops[row], abs(top - settled) > 0.5 {
+                moved.append("\(row): \(top) to \(settled)")
+            }
+        }
+        host.close()
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(narrow > wide, "the intro's words wrap at the narrow width: \(wide) to \(narrow)")
+        #expect(frame.isEmpty, "the frame of the change: \(frame.prefix(3))")
+        #expect(moved.isEmpty, "rows moved after the frame of the change: \(moved)")
+    }
+
+    /// Where each row's top lies below the viewport's top, by row.
+    static func tops(_ timeline: TimelineViewController) -> [TimelineRowID: CGFloat] {
+        Dictionary(uniqueKeysWithValues: timeline.displayed.indices.map { index in
+            (timeline.displayed[index].id, timeline.table.rect(ofRow: index).minY - timeline.scrollView.contentView.bounds.minY)
+        })
     }
 
     /// Two width changes in one step each, the second before the off-main job the first started has applied (the panel

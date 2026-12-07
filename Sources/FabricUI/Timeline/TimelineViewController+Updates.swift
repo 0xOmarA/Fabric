@@ -481,10 +481,11 @@ extension TimelineViewController {
                 continue
             }
             guard let row = environment.textLayout.textRow(for: item, width: width) else {
-                // A picture or a video without text follows the column too (its tile is fitted to it), so its recorded
-                // height follows the width as the tile it draws does.
-                if Self.followsWidthWithoutText(item) || rowMeasurements[item.id]?.reactions != nil {
-                    rowMeasurements[item.id] = measure(of: item, width: width, key: model.key)
+                // A row without typeset text follows the column too (a picture's tile, the intro's words, a card), so it
+                // takes its height at the width in this frame, where the off-main pass would find it and move the list.
+                let measured = measure(of: item, width: width, key: model.key)
+                if Self.followsWidthWithoutText(item) || measured != rowMeasurements[item.id] {
+                    rowMeasurements[item.id] = measured
                     changed.insert(index)
                 }
                 continue
