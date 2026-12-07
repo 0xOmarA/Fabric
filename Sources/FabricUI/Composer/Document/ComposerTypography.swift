@@ -168,9 +168,10 @@ package struct ComposerTypography {
         max(2, (pointSize * 4 / 15).rounded())
     }
 
-    /// How far code sits inside its box on the leading and trailing side (the message list's `codeInset`).
+    /// How far code sits inside its box on the leading and trailing side, its border included (the message list's
+    /// `codeInset`).
     var codeInset: Double {
-        (pointSize * 8 / 15).rounded()
+        (pointSize * 8 / 15).rounded() + 1
     }
 
     /// Where the text of `paragraph` starts: after its marker for a list item, after the bar for a quote, inside the

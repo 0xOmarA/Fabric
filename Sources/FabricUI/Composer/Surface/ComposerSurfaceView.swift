@@ -99,6 +99,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package var body: ComposerFieldPlate { fieldChrome.body }
     /// The text area.
     private let textScroll = ListScrollView()
+    /// Slack's track beside a draft that runs past the editor's limit.
+    private lazy var textTrack = ComposerTextTrack(following: textScroll)
+    /// Whether the track showed at the last measure.
+    private var trackShown = false
     /// The native editor's pass-through placeholder.
     package let placeholderField = ComposerPlaceholderLabel.overlay()
     /// The + circle's disc.
@@ -294,9 +298,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         textScroll.automaticallyAdjustsContentInsets = false
         textScroll.drawsBackground = false
         textScroll.borderType = .noBorder
-        textScroll.hasVerticalScroller = true
-        textScroll.autohidesScrollers = true
-        textScroll.scrollerStyle = .overlay
+        // The text's scroll shows on Slack's track (`ComposerTextTrack`), not on a scroller of its own.
+        textScroll.hasVerticalScroller = false
         // Slack's composer tooltips stand above their buttons.
         tooltipPlacement = .above
         plusButton.slackTooltip = SlackTooltip(L10n.tooltipAttach())
@@ -875,14 +878,18 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return ComposerMeasure(glassHeight: fixed + minimumTextHeight, textHeight: minimumTextHeight, documentHeight: minimumTextHeight, chipRows: chipRows)
         }
         statistics.textMeasures &+= 1
-        let bottoms = view.lineBottoms(width: textWidth + 2 * ComposerNativeEditor.caretInset)
         let windowHeight = unsafe window?.contentView?.bounds.height
+        let (bottoms, tracked) = ComposerTextTrack.fit(width: textWidth + 2 * ComposerNativeEditor.caretInset, windowHeight: windowHeight, shown: &trackShown) {
+            view.lineBottoms(width: $0)
+        }
         let height = ComposerLayout.glassHeight(
             lineBottoms: bottoms, fillRows: fills, chipRows: chipRows,
             cardHeight: max(cardHeight - uploadBandHeight, 0), bodyLineHeight: lineHeight, windowHeight: windowHeight)
         let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
         let textHeight = max(height.glass - fixed, minimumTextHeight)
-        return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, documentHeight: max(textHeight, TextScaling.roundedUpToHalf(bottoms.last ?? 0)), chipRows: chipRows)
+        return ComposerMeasure(
+            glassHeight: fixed + textHeight, textHeight: textHeight, documentHeight: max(textHeight, TextScaling.roundedUpToHalf(bottoms.last ?? 0)),
+            chipRows: chipRows, tracked: tracked)
     }
 
     /// Places the glass, its content and the strip.
@@ -957,9 +964,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             view.frame = CGRect(x: inset, y: y, width: max(0, glassWidth - 2 * inset), height: present.height)
             y += present.height
         }
+        let track = measured.tracked ? ComposerTextTrack.width : 0
         let textFrame = CGRect(
-            x: ComposerLayout.textInset, y: ComposerLayout.textTop(under: leadingFills), width: ComposerLayout.textWidth(glassWidth: glassWidth),
+            x: ComposerLayout.textInset, y: ComposerLayout.textTop(under: leadingFills), width: max(ComposerLayout.textWidth(glassWidth: glassWidth) - track, 0),
             height: measured.textHeight)
+        textTrack.place(measured.tracked ? CGRect(
+            x: glassWidth - ComposerLayout.edgeWidth - ComposerTextTrack.width, y: textFrame.minY - ComposerTextTrack.padding,
+            width: ComposerTextTrack.width, height: textFrame.height + 2 * ComposerTextTrack.padding) : nil)
         if let composer {
             composer.textView.placeViewport(in: textScroll, textFrame: textFrame, documentHeight: measured.documentHeight)
         } else {
@@ -1646,6 +1657,8 @@ struct ComposerMeasure {
     let documentHeight: CGFloat
     /// The chip rows.
     let chipRows: Int
+    /// Whether the text runs past the editor's limit, which shows Slack's track beside a narrower text column.
+    var tracked = false
 }
 
 extension ComposerSurfaceView: NSMenuDelegate {

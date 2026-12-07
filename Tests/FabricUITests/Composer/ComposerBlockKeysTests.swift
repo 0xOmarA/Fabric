@@ -358,4 +358,21 @@ struct ComposerBlockKeysTests {
         #expect(nested == ["\u{2022}", "\u{25E6}"])
         #expect(keyboard.document == flat)
     }
+
+    /// A fence typed on an empty list item ends the list and opens a code block below it, as in Slack's box.
+    @Test func fenceOnAListItemEndsTheList() {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("- item before fence\n")
+
+        // Act
+        keyboard.type("```let x = 1")
+
+        // Assert
+        #expect(keyboard.document == RichDocument(blocks: [
+            .list(.bulleted, items: [[.paragraph([.text("item before fence")])]]),
+            .codeBlock(.unspecified, UserText("let x = 1")),
+        ]))
+    }
 }

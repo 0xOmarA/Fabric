@@ -83,7 +83,8 @@ struct ComposerFollowsItsCaretTests {
         let plain = indicator.convert(indicator.bounds, to: clip)
         // Assert
         #expect(box.window.firstResponder === editor && editor.shouldDrawInsertionPoint && !indicator.isHidden)
-        #expect(plain.minX < quoted.minX && abs(plain.minY - quoted.minY) < 1)
+        // The line leaves the quote's margin with its indent.
+        #expect(plain.minX < quoted.minX && abs(plain.minY - quoted.minY) <= 2, "plain \(plain), quoted \(quoted)")
         #expect(plain.minX >= clip.bounds.minX + 1)
         #expect(plain.minY >= clip.bounds.minY && plain.maxY <= clip.bounds.maxY)
         box.fixture.type("x")

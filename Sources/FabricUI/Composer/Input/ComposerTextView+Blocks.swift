@@ -42,7 +42,10 @@ extension ComposerTextView {
             let line = lines[index]
             let divided = line.paragraph?.block == .divider || lines[index - 1].paragraph?.block == .divider
             let gap = divided ? 0 : max(margins[index - 1].below, margins[index].above)
-            return gap + (Self.isCode(line) && line.startsBlock ? typography.codePadding : 0)
+            guard Self.isCode(line), line.startsBlock else { return gap }
+            // TextKit puts the code line's own spacing above it where Slack's margin counts from the line before's.
+            let room = { (paragraph: ComposerParagraph?) in self.typography.paragraphStyle(for: paragraph).lineSpacing }
+            return gap + typography.codePadding + room(lines[index - 1].paragraph) - room(line.paragraph)
         }
         var changes: [(NSRange, NSParagraphStyle)] = []
         for (index, line) in lines.enumerated() {

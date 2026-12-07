@@ -65,6 +65,10 @@ package final class InlineEditorView: ComposerFlippedView {
     package let edge = ComposerFieldEdge(colour: ComposerFieldPalette.inlineOutline)
     /// The text area.
     private let textScroll = NSScrollView()
+    /// Slack's track beside text that runs past the editor's limit.
+    private lazy var textTrack = ComposerTextTrack(following: textScroll)
+    /// Whether the track showed at the last measure.
+    private var trackShown = false
     /// The formatting bar along the box's top: the message box's own bar, its band and its cells.
     package private(set) lazy var formattingRow = ComposerFormattingRow(
         target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)))
@@ -134,9 +138,8 @@ package final class InlineEditorView: ComposerFlippedView {
         box.layer?.masksToBounds = true
         addSubview(box)
         textScroll.drawsBackground = false
-        textScroll.hasVerticalScroller = true
-        textScroll.autohidesScrollers = true
-        textScroll.scrollerStyle = .overlay
+        // The text's scroll shows on Slack's track (`ComposerTextTrack`), not on a scroller of its own.
+        textScroll.hasVerticalScroller = false
         textScroll.borderType = .noBorder
         let view = composer.textView
         view.drawsBackground = false
@@ -205,13 +208,18 @@ package final class InlineEditorView: ComposerFlippedView {
         let fixed = textTopInBox + Self.textBottom + Self.toolRowHeight
         let windowHeight = unsafe window?.contentView?.bounds.height
         let available = windowHeight.map(ComposerLayout.textRoom(windowHeight:)) ?? cardHeight * ComposerLayout.capShare - fixed
-        let bottoms = lineBottoms(width: width)
+        let bottoms = fittedLines(width: width).bottoms
         let bodyLine = composer.textView.typography.lineHeight(of: nil)
         let visible = ComposerLayout.visibleTextLines(bottoms, room: available, bodyLineHeight: bodyLine)
         let bottom = max(bodyLine, TextScaling.roundedUpToHalf(visible == 0 ? bodyLine : bottoms[visible - 1]))
         // Slack's editor stops at its limit, not at a line, once the text runs past it.
         let overflowing = windowHeight != nil && (bottoms.last ?? 0) > available
         return fixed + (overflowing ? max(available, bottom) : bottom)
+    }
+
+    /// The text's line bottoms in a view `width` wide, at the width it lays out at, and whether the track shows beside it.
+    private func fittedLines(width: CGFloat) -> (bottoms: [CGFloat], tracked: Bool) {
+        ComposerTextTrack.fit(width: width, windowHeight: unsafe window?.contentView?.bounds.height, shown: &trackShown) { lineBottoms(width: $0) }
     }
 
     /// The height of a failed save's reason with its gap above, in a view `width` wide; zero with none.
@@ -241,8 +249,13 @@ package final class InlineEditorView: ComposerFlippedView {
         formattingRow.frame = CGRect(x: 0, y: 0, width: width, height: Self.barHeight)
         let top = textTopInBox
         let textHeight = max(0, boxHeight - top - Self.textBottom - Self.toolRowHeight)
-        let textFrame = CGRect(x: Self.textInset, y: top, width: max(width - 2 * Self.textInset, 0), height: textHeight)
-        composer.textView.placeViewport(in: textScroll, textFrame: textFrame, documentHeight: TextScaling.roundedUpToHalf(lineBottoms(width: width).last ?? 0))
+        let fitted = fittedLines(width: width)
+        let track = fitted.tracked ? ComposerTextTrack.width : 0
+        let textFrame = CGRect(x: Self.textInset, y: top, width: max(width - 2 * Self.textInset - track, 0), height: textHeight)
+        textTrack.place(track > 0 ? CGRect(
+            x: width - ComposerLayout.edgeWidth - track, y: top - ComposerTextTrack.padding, width: track,
+            height: textHeight + 2 * ComposerTextTrack.padding) : nil)
+        composer.textView.placeViewport(in: textScroll, textFrame: textFrame, documentHeight: TextScaling.roundedUpToHalf(fitted.bottoms.last ?? 0))
         let buttonsTop = boxHeight - Self.buttonsInset - Self.buttonHeight
         let centre = buttonsTop + Self.buttonHeight / 2
         let cell = Self.cell

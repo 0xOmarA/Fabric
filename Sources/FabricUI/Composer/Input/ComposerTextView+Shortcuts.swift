@@ -132,9 +132,9 @@ extension ComposerTextView {
         let typedLength = caret - paragraph.location
         let current = self.paragraph(at: paragraph.location)
         let instant = character != " "
-        // A fence opens code on a quote's line, which keeps it in the quote, and on a quoted item, which leaves the quote.
-        let fenceInQuote = character == "`" && (current?.block == .quote || (current?.quoted == true && current?.block.isListItem == true))
-        let takes = instant ? current == nil || fenceInQuote : Self.takesBlockShortcuts(current?.block)
+        // A fence opens code on a quote's line, which keeps it in the quote, and on a list item, which leaves the list.
+        let fenceOnBlock = character == "`" && (current?.block == .quote || current?.block.isListItem == true)
+        let takes = instant ? current == nil || fenceOnBlock : Self.takesBlockShortcuts(current?.block)
         guard takes, typedLength > 0, typedLength <= Self.longestBlockMarker else {
             return false
         }
