@@ -36,8 +36,10 @@ extension TimelineViewController {
         for index in mentioning {
             rowMeasurements[displayed[index].id] = measure(of: displayed[index], width: width, key: model.key)
         }
-        table.noteHeightOfRows(withIndexesChanged: mentioning)
-        reconfigure(rows: mentioning)
+        RowHeightChange.commit {
+            table.noteHeightOfRows(withIndexesChanged: mentioning)
+            reconfigure(rows: mentioning)
+        }
         restore(before, keeping: .unchangedRow)
     }
 
@@ -126,21 +128,24 @@ extension TimelineViewController {
         let changed = IndexSet(displayed.indices.filter { index in
             historyKeysMoved.contains(displayed[index].id) || (introMoved && Self.showsIntro(displayed[index]))
         }).union(IndexSet(plan.updates)).union(previewChanges)
-        if !changed.isEmpty {
-            table.noteHeightOfRows(withIndexesChanged: changed)
-            table.placeRowViews(afterUpdate: true)
-            reconfigure(rows: changed)
-        }
-        if !wasEmpty, !renamed.isEmpty {
-            // A name that arrived late (a mentioned person's lookup answered): only the rows whose pills name them read
-            // anew, in place, where the reader left them (owner report R14).
-            let mentioning = Self.rows(mentioning: renamed, in: displayed).subtracting(changed)
-            reconfigure(rows: mentioning)
-            table.noteHeightOfRows(withIndexesChanged: mentioning)
-        }
-        if restyled {
-            // Every kept row was measured and typeset in the old style: each takes its new height and lines.
-            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
+        // A row's new height (a reaction, an edit, a late name) lands in this frame rather than easing in.
+        RowHeightChange.commit {
+            if !changed.isEmpty {
+                table.noteHeightOfRows(withIndexesChanged: changed)
+                table.placeRowViews(afterUpdate: true)
+                reconfigure(rows: changed)
+            }
+            if !wasEmpty, !renamed.isEmpty {
+                // A name that arrived late (a mentioned person's lookup answered): only the rows whose pills name them
+                // read anew, in place, where the reader left them (owner report R14).
+                let mentioning = Self.rows(mentioning: renamed, in: displayed).subtracting(changed)
+                reconfigure(rows: mentioning)
+                table.noteHeightOfRows(withIndexesChanged: mentioning)
+            }
+            if restyled {
+                // Every kept row was measured and typeset in the old style: each takes its new height and lines.
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
+            }
         }
         if restyled {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
@@ -255,9 +260,11 @@ extension TimelineViewController {
             for index in changed {
                 rowMeasurements[displayed[index].id] = measure(of: displayed[index], width: width, key: model.key)
             }
-            table.noteHeightOfRows(withIndexesChanged: changed)
-            table.placeRowViews(afterUpdate: true)
-            reconfigure(rows: changed)
+            RowHeightChange.commit {
+                table.noteHeightOfRows(withIndexesChanged: changed)
+                table.placeRowViews(afterUpdate: true)
+                reconfigure(rows: changed)
+            }
             restore(before, keeping: .unchangedRow)
         }
         followPreviews()
@@ -345,8 +352,10 @@ extension TimelineViewController {
         for index in rows {
             rowMeasurements[displayed[index].id] = measure(of: displayed[index], width: width, key: model.key)
         }
-        table.noteHeightOfRows(withIndexesChanged: rows)
-        reconfigure(rows: rows)
+        RowHeightChange.commit {
+            table.noteHeightOfRows(withIndexesChanged: rows)
+            reconfigure(rows: rows)
+        }
         restore(before)
         rowHeightsChanged()
     }
@@ -371,8 +380,10 @@ extension TimelineViewController {
         heightsWidth = .width(width)
         laidOutAt = [:]
         shownStyle = environment.textLayout.style.revision
-        table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
-        reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
+        RowHeightChange.commit {
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
+            reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
+        }
         restore(before)
         viewportChanged()
         rowHeightsChanged()

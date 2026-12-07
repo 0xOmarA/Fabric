@@ -305,6 +305,9 @@ nonisolated package enum UnreadHold: Sendable, Equatable {
     /// Mark as Read (the bar's button, Escape) was pressed: no line and no bar while the store still counts what the
     /// receipt is about to clear.
     case dismissed
+    /// The window showed nothing unread while the person read it: messages arriving meanwhile get no line and no bar, as
+    /// Slack's open channel takes them in, until the window is away or a message is marked unread.
+    case caughtUp
 
     /// Where the line and the bar say unread starts, given the store's answer `live`: nothing once the store counts
     /// nothing, else what is held.
@@ -315,15 +318,15 @@ nonisolated package enum UnreadHold: Sendable, Equatable {
         switch self {
         case .live: return live
         case .held(let key, let since): return .event(key, since)
-        case .dismissed: return .nothingUnread
+        case .dismissed, .caughtUp: return .nothingUnread
         }
     }
 
     /// The hold after a window read showed `shown` while the store counted anything unread (`anythingUnread`), or nil
-    /// when it stays: the first answer is held, and the hold ends when the store counts nothing.
+    /// when it stays: the first answer is held, and once the store counts nothing the window is caught up.
     package func next(shown: UnreadStartPosition, anythingUnread: Bool) -> UnreadHold? {
         guard anythingUnread else {
-            return self == .live ? nil : .live
+            return self == .caughtUp ? nil : .caughtUp
         }
         guard case .live = self, case .event(let key, let since) = shown else {
             return nil

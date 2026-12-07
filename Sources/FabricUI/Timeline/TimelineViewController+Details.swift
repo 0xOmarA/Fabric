@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 internal import FabricPresentation
 internal import FabricTextLayout
 
@@ -34,8 +35,10 @@ extension TimelineViewController {
         }
         keepingReadingPlace(of: model) {
             rowMeasurements[id] = measure(of: displayed[index], width: width, key: model.key)
-            table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
-            reconfigure(rows: IndexSet(integer: index))
+            RowHeightChange.commit {
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+                reconfigure(rows: IndexSet(integer: index))
+            }
         }
         rowHeightsChanged()
     }

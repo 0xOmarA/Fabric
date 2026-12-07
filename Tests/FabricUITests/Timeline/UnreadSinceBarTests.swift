@@ -426,7 +426,8 @@ struct UnreadSinceBarTests {
     }
 
     /// What the window holds of where unread starts: the first answer is held while anything is unread, Mark as Read
-    /// shows nothing until the store counts nothing, and nothing counted lets the hold go.
+    /// shows nothing until the store counts nothing, and nothing counted leaves the window caught up, showing nothing for
+    /// what arrives after.
     @Test func theHoldKeepsTheFirstAnswerUntilNothingIsUnread() {
         // Arrange
         let early = UnreadSince(count: 20, atLeast: false, firstSent: ServerInstant(milliseconds: 1))
@@ -438,16 +439,18 @@ struct UnreadSinceBarTests {
         // Act
         let starts = [
             UnreadHold.live.start(live: moved), held.start(live: moved), held.start(live: .nothingUnread), UnreadHold.dismissed.start(live: moved),
+            UnreadHold.caughtUp.start(live: moved),
         ]
         let nexts = [
             UnreadHold.live.next(shown: first, anythingUnread: true), held.next(shown: first, anythingUnread: true),
             held.next(shown: .nothingUnread, anythingUnread: false), UnreadHold.dismissed.next(shown: .nothingUnread, anythingUnread: true),
             UnreadHold.dismissed.next(shown: .nothingUnread, anythingUnread: false), UnreadHold.live.next(shown: .nothingUnread, anythingUnread: false),
+            UnreadHold.caughtUp.next(shown: .nothingUnread, anythingUnread: true),
         ]
 
         // Assert
-        #expect(starts == [moved, first, .nothingUnread, .nothingUnread])
-        #expect(nexts == [held, nil, .live, nil, .live, nil])
+        #expect(starts == [moved, first, .nothingUnread, .nothingUnread, .nothingUnread])
+        #expect(nexts == [held, nil, .caughtUp, nil, .caughtUp, .caughtUp, nil])
     }
 
     /// While the window is away every read shows the store's answer and holds it, so a message read elsewhere never stays
@@ -477,6 +480,29 @@ struct UnreadSinceBarTests {
         #expect(askedOnReturn == [true, false])
         #expect(shownBack == [movedAgain, movedAgain])
         #expect(shownReading == [first, first, first])
+    }
+
+    /// A message arriving while the person reads a window that showed nothing unread gets no line and no bar, as Slack's
+    /// open channel takes it in, so the line never comes and goes with the window's own receipt; once the window was away,
+    /// what arrived shows on return.
+    @Test func aMessageArrivingInACaughtUpWindowGetsNoLine() {
+        // Arrange
+        let since = UnreadSince(count: 1, atLeast: false, firstSent: ServerInstant(milliseconds: 1))
+        let arrived = UnreadStartPosition.event(OrderKey(major: 30), since)
+        let box = UnreadHoldBox()
+
+        // Act
+        let opened = box.take(live: .nothingUnread, opensAtReadPosition: false).shown
+        let whileReading = box.take(live: arrived, opensAtReadPosition: false).shown
+        let afterReceipt = box.take(live: .nothingUnread, opensAtReadPosition: false).shown
+        box.away()
+        let whileAway = box.take(live: arrived, opensAtReadPosition: false).shown
+        let asked = box.returned()
+        let back = box.take(live: arrived, opensAtReadPosition: false).shown
+
+        // Assert
+        #expect([opened, whileReading, afterReceipt] == [.nothingUnread, .nothingUnread, .nothingUnread])
+        #expect(whileAway == arrived && asked && back == arrived)
     }
 
     /// The main count the sidebar shows for the conversation.
