@@ -522,9 +522,22 @@ extension TimelineViewController {
             if HoverBarCells.isDeletedRoot(item) {
                 openDeletedRootMenu(of: row, from: anchor, placement: placement, pressingMore: true)
             } else {
-                openMessageMenu(of: row, from: anchor, placement: placement)
+                openMessageMenu(of: row, from: anchor, placement: placement, menu: row.messageMenu(leaving: Self.barActions(hoverBar.cells)))
             }
         }
+    }
+
+    /// The actions the bar's `cells` offer, which its More menu leaves to the bar as Slack's does.
+    private static func barActions(_ cells: [TimelineHoverBar.Cell]) -> Set<TimelineRowAction> {
+        Set(cells.compactMap { cell -> TimelineRowAction? in
+            switch cell {
+            case .addReaction: .react
+            case .reply: .reply
+            case .replyInThread, .viewThread: .replyInThread
+            case .forward: .forward
+            case .emoji, .openInConversation, .more: nil
+            }
+        })
     }
 
     /// The message menu (C65) of the shown row `id`, built from its item, so it exists whether or not the row is

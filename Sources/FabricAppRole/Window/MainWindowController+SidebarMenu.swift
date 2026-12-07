@@ -328,36 +328,40 @@ extension MainWindowController {
 
     // MARK: A section's menu
 
-    /// A section header's menu, which its More actions button and a secondary click open, as Slack's section menu: under
-    /// the section's name, for the rooms New group or room… and Browse public rooms…, for direct messages New message,
-    /// each the File menu's own item with its keys and gating; then Mark all as read while one of its rooms is unread.
+    /// A section header's menu, which its More actions button and a secondary click open, as Slack's section menu: the
+    /// section's name as its heading, then for the rooms New group or room… and Browse public rooms…, for direct
+    /// messages Start direct message, for Starred Create a room, each the File menu's own item with its gating but no keys;
+    /// then Mark all as read while one of the section's rooms is unread.
     private func sectionMenu(of section: SidebarSectionID, session: AccountSession) -> NSMenu? {
         let creating: [FabricMenuAction] =
             switch section {
             case .rooms: [.newGroupOrRoom, .browsePublicRooms]
             case .directMessages: [.newMessage]
-            case .invitations, .favourites, .userTag, .subspace, .lowPriority: []
+            case .favourites: [.newGroupOrRoom]
+            case .invitations, .userTag, .subspace, .lowPriority: []
             }
-        // The File menu's items in Slack's sentence case.
+        // The File menu's items in Slack's sentence case, Starred's and direct messages' with Slack's glyphs.
+        let starred = section == .favourites
         let words: [FabricMenuAction: String] = [
-            .newGroupOrRoom: L10n.cardNewGroupOrRoom(), .browsePublicRooms: L10n.cardBrowsePublicRooms(), .newMessage: L10n.cardNewMessage(),
+            .newGroupOrRoom: starred ? L10n.cardCreateRoom() : L10n.cardNewGroupOrRoom(), .browsePublicRooms: L10n.cardBrowsePublicRooms(),
+            .newMessage: L10n.cardNewMessage(),
         ]
+        let glyphs: [FabricMenuAction: SlackGlyph] = starred ? [.newGroupOrRoom: .hash] : [.newMessage: .directMessagesSection]
         let items = creating.compactMap { action -> NSMenuItem? in
             let item = fileMenuItem(action)
             item?.title = words[action] ?? item?.title ?? ""
+            // No keys shown, as Slack's section menu shows none.
+            item?.keyEquivalent = ""
+            if let glyph = glyphs[action] {
+                item?.image = MenuCard.centredGlyphImage(glyph.image(label: ""))
+            }
             return item
         }.filter { !$0.isHidden }
-        var marking = markAllAsRead(in: section, session: session)
-        // Starred has no other row, and Slack's heading always offers its menu: the item shows, dimmed.
-        if section == .favourites, marking.isEmpty {
-            marking = [identify(NSMenuItem(title: L10n.cardMarkAllAsRead(), action: nil, keyEquivalent: ""), as: .readSection)]
-        }
-        guard !items.isEmpty || !marking.isEmpty else {
+        let groups = [items, markAllAsRead(in: section, session: session)].filter { !$0.isEmpty }
+        guard let first = groups.first else {
             return nil
         }
-        // Slack heads a section's menu with the section's name over its first group.
-        let heading = MenuCard.headingItem(section.title)
-        return items.isEmpty ? Self.menu(of: [[heading] + marking]) : Self.menu(of: [[heading] + items, marking])
+        return Self.menu(of: [[MenuCard.headingItem(section.title)] + first] + groups.dropFirst())
     }
 
     /// The menu of a section's Add row, as Slack's Add channels opens it (the reference Slack, 2026-12-05): for the rooms

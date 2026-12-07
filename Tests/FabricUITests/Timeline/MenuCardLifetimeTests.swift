@@ -108,6 +108,27 @@ struct MenuCardLifetimeTests {
         #expect(afterLeaving == (false, false), "\(afterLeaving)")
     }
 
+    /// The hover bar's More leaves out what the bar offers, as Slack's More menu does, while the row's own menu keeps it.
+    @Test func theMoreMenuLeavesTheBarsActionsToTheBar() async throws {
+        // Arrange
+        let scene = try await Self.scene()
+        let row = try #require(scene.window.timeline.shownRowView(of: scene.first) as? TimelineRowView)
+        scene.card.close(.cancelled)
+        let onBar: Set<TimelineRowAction> = [.react, .reply, .replyInThread, .forward]
+
+        // Act
+        let full = (row.messageMenu()?.items ?? []).map(\.title)
+        let more = (row.messageMenu(leaving: onBar)?.items ?? []).map(\.title)
+        scene.window.close()
+        await scene.store.release()
+
+        // Assert
+        let barTitles = onBar.map(\.title)
+        #expect(full.contains(TimelineRowAction.reply.title), "\(full)")
+        #expect(!more.contains { barTitles.contains($0) }, "\(more)")
+        #expect(more.first != "", "\(more)")
+    }
+
     /// A row view's own menu (a secondary click's, the hover bar's More) kept while another room took the timeline's place
     /// and AppKit reused the row view for that room's message: Reply chosen from it then performs nothing, neither on the
     /// message it was opened for nor on the one the row view shows now.

@@ -67,6 +67,19 @@ package final class MenuCard {
         return image
     }
 
+    /// The template `glyph` centred in a symbol-sized square, so a card draws it at its own size where Slack's section
+    /// menus draw their glyphs.
+    package static func centredGlyphImage(_ glyph: NSImage) -> NSImage {
+        let size = glyph.size
+        let side = AppKitMenuCardSurface.symbolSide
+        let image = NSImage(size: CGSize(width: side, height: side), flipped: false) { _ in
+            glyph.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     /// Marks one of Slack's recent conversations (its History card): a taller row of the item's picture or template glyph
     /// and its title in bold.
     package static let recent = NSUserInterfaceItemIdentifier("fabric.menu.recent")
@@ -126,10 +139,11 @@ package final class MenuCard {
         /// Under a glyph button, 10 pt clear of it, the card's first title 4 pt inside the button's leading edge, where
         /// the glyph's ink starts, as Slack opens its sidebar header's gear menu.
         case belowGlyph
-        /// Beside `anchor`'s trailing edge, its top at the anchor's top, or its bottom at the anchor's bottom where it
-        /// does not fit below (the rail's own avatar, whose menu Slack opens beside the rail).
+        /// Over `anchor`'s trailing part, its top just above the anchor's middle, or its bottom just below it where it
+        /// does not fit below, as Slack opens a section heading's menu from its ⋮ button.
         case besideTrailing
-        /// As `besideTrailing`, farther from the anchor, as Slack opens its account menu beside the rail's own avatar.
+        /// Clear of `anchor`'s trailing edge, its top at the anchor's top, or its bottom at the anchor's bottom where it does
+        /// not fit below, as Slack opens its account menu beside the rail's own avatar.
         case besideAvatar
         /// Beside `anchor`'s trailing edge and 15 pt clear of it, its top at the anchor's top, raised only as far as it
         /// must be to end 10 pt above the window's bottom, as Slack opens its Create menu beside the rail's + (the
@@ -334,9 +348,13 @@ package final class MenuCard {
             let y = MenuCardViewport.openingY(
                 downFrom: lower(anchorBottom, 10), upTo: lower(anchorTop, -10), height: size.height, in: bounds, flipped: flipped)
             origin = NSPoint(x: anchorFrame.minX + 4 - MenuCardLayout.titleInset(of: view.cardMenu), y: y)
-        case .besideTrailing, .besideAvatar:
+        case .besideTrailing:
+            let middle = (anchorTop + anchorBottom) / 2
+            let y = MenuCardViewport.openingY(downFrom: lower(middle, -6), upTo: lower(middle, 6), height: size.height, in: bounds, flipped: flipped)
+            origin = NSPoint(x: anchorFrame.midX + 6, y: y)
+        case .besideAvatar:
             let y = MenuCardViewport.openingY(downFrom: anchorTop, upTo: anchorBottom, height: size.height, in: bounds, flipped: flipped)
-            origin = NSPoint(x: anchorFrame.maxX + (placement == .besideAvatar ? 12 : 4), y: y)
+            origin = NSPoint(x: anchorFrame.maxX + 12, y: y)
         case .besideRail:
             let y = flipped ? min(anchorTop, bounds.maxY - Self.railLift - size.height) : max(anchorTop - size.height, bounds.minY + Self.railLift)
             origin = NSPoint(x: anchorFrame.maxX + Self.railGap, y: y)
@@ -762,7 +780,8 @@ package final class MenuCardView: NSView {
             nameFont: FabricFont.font(size: 15, weight: .black, design: .standard), name: FabricColor.color(.bodyText),
             fieldFill: FabricColor.color(.cardBackground), placeholder: FabricColor.color(.menuCardPlaceholder),
             fieldGlyph: SlackComposerGlyph.statusSmile.image(side: 20), fieldEdge: FabricColor.color(.draftCardEdge),
-            fieldEdgeLit: FabricColor.color(.menuCardFieldEdgeLit), presence: FabricColor.color(.directoryPresence))
+            fieldEdgeLit: FabricColor.color(.menuCardFieldEdgeLit), presence: FabricColor.color(.directoryPresence),
+            workspaceNameFont: FabricFont.font(size: 15, weight: .bold, design: .standard))
         let tiles: AppKitMenuCardTiles.Look? =
             MenuCardLayout.isTiles(cardMenu)
             ? AppKitMenuCardTiles.Look(

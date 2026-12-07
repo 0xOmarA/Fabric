@@ -425,8 +425,8 @@ struct WindowHeaderTests {
     }
 
     /// The own avatar's menu: the user's header, with no separator under it as Slack's, Update your status (a member's
-    /// only: a guest has no Status field), View profile, Preferences, and Sign out… for a member or Remove guest
-    /// account… for a guest; View profile shows the user's own profile.
+    /// only: a guest has no Status field), Profile, Preferences, and Sign out… for a member or Remove guest
+    /// account… for a guest; Profile shows the user's own profile.
     @Test(arguments: [TokenAccess.member, .guest])
     func profileMenuMirrorsAccountSettings(_ access: TokenAccess) async throws {
         // Arrange
@@ -435,7 +435,7 @@ struct WindowHeaderTests {
         let titles = menu.items.map { $0.isSeparatorItem ? "-" : $0.title }
 
         // Act
-        let viewProfile = try #require(menu.items.first { $0.title == "View profile" })
+        let viewProfile = try #require(menu.items.first { $0.title == "Profile" })
         let action = try #require(viewProfile.action)
         await open.scene.settled { _ = NSApplication.shared.sendAction(action, to: viewProfile.target, from: viewProfile) }
         await open.commandsSettled()
@@ -446,7 +446,7 @@ struct WindowHeaderTests {
         let leave = access == .guest ? "Remove guest account…" : "Sign out…"
         #expect(titles.first == AppScene.me.rawValue)
         #expect(titles.contains("Update your status") == (access != .guest))
-        #expect(Array(titles.suffix(4)) == ["View profile", "Preferences", "-", leave])
+        #expect(Array(titles.suffix(4)) == ["Profile", "Preferences", "-", leave])
         #expect(menu.items.first?.isEnabled == false)
         #expect(shown == .profile(AppScene.me))
     }

@@ -1803,7 +1803,10 @@
 "cardBrowsePublicRooms" = "Browse public rooms…";
 
 /* A sidebar section heading's menu item, in Slack's sentence case: starts a new message. */
-"cardNewMessage" = "New message";
+"cardNewMessage" = "Start direct message";
+
+/* The Starred sidebar section heading's menu item, as Slack's Create a channel: starts a new room. */
+"cardCreateRoom" = "Create a room";
 
 /* The workspace menu's item, in Slack's sentence case: opens the space's details. */
 "cardSpaceDetails" = "Space details…";
@@ -1818,7 +1821,7 @@
 "cardAddAccount" = "Add account…";
 
 /* The profile menu's item, in Slack's sentence case: shows the user's own profile. */
-"cardViewProfile" = "View profile";
+"cardViewProfile" = "Profile";
 
 /* The profile and workspace menus' item, in Slack's sentence case: opens the account's page, where signing out starts. */
 "cardSignOut" = "Sign out…";

@@ -1050,8 +1050,8 @@ extension MainWindowController: MenuBarFacts {
 
     /// The own avatar's profile menu (3.3.4), in Slack's words: a disabled header with the display name (or the user ID),
     /// the presence line and the user ID; Update your status (full accounts only: a guest has no Status field, 3.24.1),
-    /// Set yourself as away or active (sending what the Settings checkbox sends), View profile, Preferences ⌘,, a
-    /// separator, and Sign out… (Remove guest account… for a guest), which opens Settings > Accounts, where 3.24's
+    /// Set yourself as away or active (sending what the Settings checkbox sends), a separator, Profile, Preferences ⌘,,
+    /// a separator, and Sign out… (Remove guest account… for a guest), which opens Settings > Accounts, where 3.24's
     /// departure flow starts.
     package func profileMenu() -> NSMenu {
         let menu = NSMenu()
@@ -1092,6 +1092,8 @@ extension MainWindowController: MenuBarFacts {
             show.isEnabled = presence.isKnown
             Self.applyShortcut(NavigationShortcuts.onlineVisibility, to: show)
             menu.addItem(show)
+            // Slack's presence group ends here, its Profile group follows.
+            menu.addItem(.separator())
         }
         let profile = NSMenuItem(title: L10n.cardViewProfile(), action: #selector(MainWindowController.viewOwnProfile(_:)), keyEquivalent: "")
         profile.target = self

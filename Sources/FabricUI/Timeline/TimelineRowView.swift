@@ -1389,14 +1389,15 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// The message menu (C65): the row's actions in Slack's order, which the context menu and the hover bar's More open,
     /// ending with the message's delivery and who has seen it (`MessageMenuReceipts`); an unsent message's is its fix menu.
-    package func messageMenu() -> NSMenu? {
+    /// The hover bar's More leaves out the actions in `leaving`, which its cells offer, as Slack's More menu does.
+    package func messageMenu(leaving: Set<TimelineRowAction> = []) -> NSMenu? {
         guard let configuration else {
             return nil
         }
         if let fixes = fixMenu {
             return fixes
         }
-        let actions = TimelineRowAction.available(for: configuration.item, in: configuration.context)
+        let actions = TimelineRowAction.available(for: configuration.item, in: configuration.context).filter { !leaving.contains($0) }
         let item = configuration.item
         let timeline = configuration.handler?.shownTimeline
         let menu =

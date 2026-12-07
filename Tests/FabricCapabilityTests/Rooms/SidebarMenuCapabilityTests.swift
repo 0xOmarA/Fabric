@@ -104,7 +104,7 @@ struct SidebarMenuCapabilityTests {
     }
 
     /// A Control-click opens the same menu on a room row; a direct message row has its menu; the Direct messages
-    /// header's menu offers New Message, then Mark All as Read while one of its conversations is unread, which reads
+    /// header's menu offers its heading and Start direct message, then Mark All as Read while one of its conversations is unread, which reads
     /// both at tuwunel; a right-click on a space in the rail opens the space's menu.
     @Test func controlClickHeaderAndRailMenusOpenAndAct() async throws {
         try await CapabilityScenario.run { scenario in
@@ -143,7 +143,7 @@ struct SidebarMenuCapabilityTests {
             // Assert
             #expect(controlMenu.items.contains { $0.title == "Mark as unread" })
             #expect(directMenu.items.contains { $0.title == "Mark as read" })
-            #expect(headerTitles == ["New message", "", "Mark all as read"])
+            #expect(headerTitles == ["Direct messages", "Start direct message", "", "Mark all as read"])
             #expect(try await scenario.server.served(withBob, as: alice).notifications == 0)
             #expect(try await scenario.server.served(withCarol, as: alice).notifications == 0)
             #expect(!railMenu.items.isEmpty)

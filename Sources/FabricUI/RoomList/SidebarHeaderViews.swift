@@ -397,8 +397,8 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         FabricMenuAction.browsePublicRooms.send(from: sender)
     }
 
-    /// More actions: the section's menu as Slack's menu card beside the button, top edges aligned; the buttons stay
-    /// shown until it closes.
+    /// More actions: the section's menu as Slack's menu card over the button's trailing part; the buttons stay shown
+    /// until it closes.
     @objc private func moreClicked(_ sender: NSButton) {
         guard let header, let menu = sectionMenu(header) else {
             return

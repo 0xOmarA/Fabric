@@ -153,6 +153,8 @@ package enum AppKitMenuCardSurface {
         package let nameFont: NSFont?
         /// The account header's name ink; `body` without one.
         package let name: NSColor?
+        /// The workspace header's name font, drawn in `body` ink; `nameFont` without one.
+        package let workspaceNameFont: NSFont?
         /// The status field's fill; the card's without one.
         package let fieldFill: NSColor?
         /// The status field's words; `subtle` without one.
@@ -172,8 +174,9 @@ package enum AppKitMenuCardSurface {
             highlight: NSColor, selected: NSColor, body: NSColor, subtle: NSColor, destructive: NSColor,
             heading: NSColor, chosen: NSColor, check: NSImage?, submenuArrow: NSImage? = nil, nameFont: NSFont? = nil,
             name: NSColor? = nil, fieldFill: NSColor? = nil, placeholder: NSColor? = nil, fieldGlyph: NSImage? = nil,
-            fieldEdge: NSColor? = nil, fieldEdgeLit: NSColor? = nil, presence: NSColor? = nil
+            fieldEdge: NSColor? = nil, fieldEdgeLit: NSColor? = nil, presence: NSColor? = nil, workspaceNameFont: NSFont? = nil
         ) {
+            self.workspaceNameFont = workspaceNameFont
             self.presence = presence
             self.fieldEdge = fieldEdge
             self.fieldEdgeLit = fieldEdgeLit
@@ -435,9 +438,10 @@ package enum AppKitMenuCardSurface {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
         let width = max(rect.maxX - trailingInset - personTextInset, 1)
-        let nameFont = look.nameFont ?? look.font
+        let nameFont = (item.isWorkspace ? look.workspaceNameFont : nil) ?? look.nameFont ?? look.font
+        let nameInk = item.isWorkspace ? look.body : look.name ?? look.body
         let top = rect.minY + personTop - 1
-        let name = NSAttributedString(string: item.title, attributes: [.font: nameFont, .foregroundColor: look.name ?? look.body, .paragraphStyle: paragraph])
+        let name = NSAttributedString(string: item.title, attributes: [.font: nameFont, .foregroundColor: nameInk, .paragraphStyle: paragraph])
         let nameText = ceil(nameFont.ascender - nameFont.descender)
         name.draw(with: NSRect(x: personTextInset, y: top + (personNameLine - nameText) / 2, width: width, height: nameText + 1),
                   options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])

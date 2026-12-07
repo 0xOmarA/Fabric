@@ -16,8 +16,6 @@ extension MainWindowController {
     static let historyCardWidth: CGFloat = 360
     /// How far the card's leading edge stands before the clock's.
     static let historyCardLead: CGFloat = 18
-    /// How far the card's top rises over the clock's foot.
-    static let historyCardRise: CGFloat = 2
     /// A recent conversation's picture.
     static let historyCardPicture: CGFloat = 20
     /// A room's mark in the card.
@@ -70,11 +68,11 @@ extension MainWindowController {
             guard let item = listed[room] ?? recentItems[room] else { continue }
             menu.addItem(historyCardItem(of: item, avatars: session.avatars))
         }
-        // The clock is in the title bar, outside the window's content, where the card shows: it opens at the clock's corner.
+        // The clock is in the title bar, outside the window's content, where the card shows: it opens at the clock's foot.
         let button = toolbar.band.historyMenu
         guard let content = window?.contentView else { return }
         let frame = button.convert(button.bounds, to: nil)
-        let corner = NSPoint(x: frame.minX - Self.historyCardLead, y: frame.minY + Self.historyCardRise)
+        let corner = NSPoint(x: frame.minX - Self.historyCardLead, y: frame.minY)
         MenuCard.show(menu, from: content, placement: .fromTitleBar(corner), least: Self.historyCardWidth)
     }
 

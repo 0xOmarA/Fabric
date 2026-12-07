@@ -1723,6 +1723,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A sidebar section heading's menu item, in Slack's sentence case: starts a new message.
     case cardNewMessage
 
+    /// The Starred sidebar section heading's menu item, as Slack's Create a channel: starts a new room.
+    case cardCreateRoom
+
     /// The workspace menu's item, in Slack's sentence case: opens the space's details.
     case cardSpaceDetails
 
@@ -11931,7 +11934,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .cardNewMessage:
             return L10nTemplate(segments: [
-                .literal("New message"),
+                .literal("Start direct message"),
+            ])
+        case .cardCreateRoom:
+            return L10nTemplate(segments: [
+                .literal("Create a room"),
             ])
         case .cardSpaceDetails:
             return L10nTemplate(segments: [
@@ -11951,7 +11958,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .cardViewProfile:
             return L10nTemplate(segments: [
-                .literal("View profile"),
+                .literal("Profile"),
             ])
         case .cardSignOut:
             return L10nTemplate(segments: [
@@ -28470,6 +28477,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func cardNewMessage(resolver: L10nResolver = .main) -> String {
         resolver.render(.cardNewMessage, arguments: [])
+    }
+
+    /// The Starred sidebar section heading's menu item, as Slack's Create a channel: starts a new room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func cardCreateRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardCreateRoom, arguments: [])
     }
 
     /// The workspace menu's item, in Slack's sentence case: opens the space's details.
