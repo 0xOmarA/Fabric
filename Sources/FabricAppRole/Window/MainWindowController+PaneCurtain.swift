@@ -23,8 +23,10 @@ final class PaneCurtain {
     weak var model: TimelineModel?
     /// The chosen result's composer, whose draft read lifts it.
     weak var composer: ComposerController?
-    /// Pictures of the rail and the sidebar as they were before a scope switch, lifted with it.
+    /// The sidebar's picture from before a scope switch, lifted with it.
     var sides: [ConversationTransitionCover] = []
+    /// Whether the rail keeps the selection it had before a scope switch until the lift, its badges and hover live.
+    var holdsRail = false
 
     /// A curtain waiting for `room`.
     init(room: RoomId, view: ConversationTransitionCover, bound: ModelTask) {
@@ -88,26 +90,41 @@ extension MainWindowController {
         return view
     }
 
-    /// Pictures of the rail and the sidebar as the window draws them now, taken before a scope switch applies its rows; none
-    /// while a curtain already holds them or no conversation with rows shows.
-    func pictureSidesForScopeSwitch() -> [(view: NSView, cover: ConversationTransitionCover)] {
-        guard paneCurtain?.sides.isEmpty != false, shownFacts?.room != nil, !timeline.displayed.isEmpty else {
-            return []
+    /// The sidebar's picture, the split's layout and the rail's selection before a scope switch applies its rows; nil with nothing to hold.
+    func holdScopeSwitchStart() -> ScopeSwitchHold? {
+        guard paneCurtain?.sides.isEmpty != false, shownFacts?.room != nil, !timeline.displayed.isEmpty,
+              let sidebar = pictureInPlace(shell.listPane.view) else {
+            return nil
         }
-        return [shell.rail, shell.listPane.view].compactMap { view in pictureInPlace(view).map { (view, $0) } }
+        return ScopeSwitchHold(sidebar: sidebar, railTab: shell.rail.chosenTab, railSpace: session?.rail.chosen, directMessagesLayout: split.directMessagesLayout)
     }
 
-    /// Lays `sides` over the rail and the sidebar when the switch lowered the curtain, so the rail, the rows, the selected
-    /// row and the conversation all change in the turn it lifts, as Slack switches workspaces; with no curtain everything
-    /// changed in this turn already and the pictures go.
-    func holdSidesWithCurtain(_ sides: [(view: NSView, cover: ConversationTransitionCover)]) {
-        guard let curtain = paneCurtain, curtain.sides.isEmpty, !sides.isEmpty else {
+    /// Under a lowered curtain, the sidebar shows its picture, the split its layout and the rail its old selection, live, until the lift.
+    func holdWithCurtain(_ hold: ScopeSwitchHold?) {
+        guard let hold, let curtain = paneCurtain, curtain.sides.isEmpty else {
+            // With no curtain to wait for, the layout the switch held back applies now.
+            if hold != nil { followSidebarPalette() }
             return
         }
-        for side in sides {
-            side.cover.cover(side.view, in: window)
+        // DMs widens the list pane; its width waits for the lift too, as the pictures were taken at the old one.
+        split.showDirectMessagesLayout(hold.directMessagesLayout)
+        split.view.layoutSubtreeIfNeeded()
+        hold.sidebar.frame = shell.listPane.view.bounds
+        hold.sidebar.cover(shell.listPane.view, in: window)
+        curtain.sides = [hold.sidebar]
+        shell.rail.choose(hold.railTab)
+        session?.rail.mark(hold.railSpace)
+        curtain.holdsRail = true
+    }
+
+    /// The rail and the split take the selection and layout of what the window shows now, unless a lock chose none meanwhile.
+    private func releaseRail() {
+        guard let session, !shell.rail.isLocked else {
+            return
         }
-        curtain.sides = sides.map(\.cover)
+        shell.rail.choose(session.railSelection.tab)
+        session.markChosenSpace()
+        followSidebarPalette()
     }
 
     /// A picture of `view` as the window draws it, with what shows through it, sized to cover it.
@@ -281,6 +298,7 @@ extension MainWindowController {
         (window as? ShellWindow)?.conversationCover = nil
         curtain.view.lift()
         for side in curtain.sides { side.lift() }
+        if curtain.holdsRail { releaseRail() }
         session?.list.releaseSelectionLook()
         parts.recording.record(.paneShown(room: curtain.room, rows: timeline.displayed.count, loading: timeline.drawsLoading, .now()))
     }
@@ -289,4 +307,16 @@ extension MainWindowController {
     package var paneCurtainShows: Bool {
         paneCurtain != nil
     }
+}
+
+/// What a scope switch holds until the pane curtain lifts: the sidebar's picture and the rail's selection before it.
+struct ScopeSwitchHold {
+    /// The sidebar as it was drawn.
+    let sidebar: ConversationTransitionCover
+    /// The rail tab lit before.
+    let railTab: RailTab?
+    /// The space ringed before.
+    let railSpace: RoomId?
+    /// Whether the split had the DMs layout before.
+    let directMessagesLayout: Bool
 }

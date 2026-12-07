@@ -194,7 +194,10 @@ extension MainWindowController {
         guard let session, offered(.browseSpace, in: session), session.drawsInWindow else {
             return
         }
-        let model = SpaceExplorerModel(space: space, browser: session.surface.admin.spaces(access: session.capabilities.current.tokenAccess), time: parts.time)
+        // A space explored before starts from the rows it showed then, refreshed behind them; only a first visit loads empty.
+        let model = session.spaceExplorers[space]
+            ?? SpaceExplorerModel(space: space, browser: session.surface.admin.spaces(access: session.capabilities.current.tokenAccess), time: parts.time)
+        session.spaceExplorers[space] = model
         let facts = shownFacts?.room == space ? shownFacts : nil
         let name = spaceName(of: space, in: session) ?? facts.map { conversationName(of: space, facts: $0, in: session) } ?? ""
         let account = session.surface.key

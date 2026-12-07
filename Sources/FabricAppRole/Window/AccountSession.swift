@@ -2,6 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
+internal import FabricComponents
 internal import FabricStore
 internal import FabricSync
 internal import FabricWork
@@ -1093,6 +1094,10 @@ package final class AccountSession {
     private var scopeRooms: [RoomListFilter: RoomId] = [:]
     /// Whether the Home scope changed since the rows last reached the window.
     private var scopeChanged = false
+    /// Each space's explorer, kept so a reopened explorer starts from the rows it last showed.
+    package var spaceExplorers: [RoomId: SpaceExplorerModel] = [:]
+    /// Whether the account may add conversations to each space, as last read, so an explorer's footer is whole at once.
+    package var spaceAddRights: [RoomId: Bool] = [:]
 
     /// Whether the Home scope changed since the last call.
     package func takeScopeChange() -> Bool {
@@ -1118,19 +1123,24 @@ package final class AccountSession {
             }
         } else if listView.tab == .home {
             if shownRoom == nil, let room = lastHomeRoom, list.displayed.contains(where: { $0.id == room }) {
-                open(room, origin: .selection)
+                open(room, origin: reopenOrigin)
             }
         } else if listView.tab == .directMessages {
             if list.displayed.contains(where: { $0.id == shownRoom }) { return }
             // Slack's DMs page opens the last DM read there, else the most recent one.
             if let room = lastDirectRoom, list.displayed.contains(where: { $0.id == room }) {
-                open(room, origin: .selection)
+                open(room, origin: reopenOrigin)
             } else if let recent = list.displayed.first?.id {
-                open(recent, origin: .selection)
+                open(recent, origin: reopenOrigin)
             } else if shownRoom != nil {
                 showNoRoom()
             }
         }
+    }
+
+    /// A reopened conversation keeps the keyboard in the list only when the list has it; else its composer takes it.
+    private var reopenOrigin: OpenOrigin {
+        list.table.hasKeyboardFocus ? .selection : .pointer
     }
 
     /// A rail tab or its View menu item chose `tab`: the list shows the filter `SessionListView` gives for it.
@@ -1177,10 +1187,21 @@ package final class AccountSession {
     /// and the rows change in one frame), through `markChosenSpace()`.
     package func chooseFilter(_ filter: RoomListFilter) {
         personNavigated(nil)
+        if case .space(let space) = filter { readSpaceAddRights(space) }
         if filter != listModel.filter {
             listModel.setFilter(filter)
         }
         filterChanged()
+    }
+
+    /// Reads whether the account may add conversations to `space` while its rows are read; `then` hears the answer.
+    package func readSpaceAddRights(_ space: RoomId, then: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        let forms = surface.forms
+        ui.spawn { [weak self] _ in
+            let may = await forms.mayAddRooms(to: space)
+            self?.spaceAddRights[space] = may
+            then(may)
+        }
     }
 
     /// Marks the space whose conversations the list shows, or none: a space tile is lit only while the Home view shows

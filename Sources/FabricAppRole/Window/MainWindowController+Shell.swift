@@ -1263,13 +1263,15 @@ extension MainWindowController: MenuBarFacts {
             }
             // The rows of the chosen view arrived: the rows, the pane's width and background, the rail's tile and the
             // list in place of Mentions change together, in this one turn, with nothing animated (DECISIONS.md, Motion).
-            let sides = self.pictureSidesForScopeSwitch()
+            let hold = self.holdScopeSwitchStart()
+            self.holdingScopeSwitch = hold != nil
             self.timeline.keepingReadingPlace(of: self.timeline.model) {
                 apply()
                 self.followListScope()
                 self.window?.layoutIfNeeded()
             }
-            self.holdSidesWithCurtain(sides)
+            self.holdingScopeSwitch = false
+            self.holdWithCurtain(hold)
         }
         followListScope()
     }
@@ -1352,6 +1354,9 @@ extension MainWindowController: MenuBarFacts {
         shell.listPane.wash.sidebarPalette = palette
         session?.list.sidebarPalette = palette
         windowHealth.refreshSidebarPalette()
+        guard !holdingScopeSwitch else {
+            return
+        }
         split.showDirectMessagesLayout(session?.listView.tab == .directMessages)
         followBesideClose()
     }
@@ -1389,7 +1394,7 @@ extension MainWindowController: MenuBarFacts {
         if tab == .home, let session {
             session.chooseView(.home)
             followListScope()
-            focus.focus(.roomList)
+            focusListAfterRailTab()
             return
         }
         let action: FabricMenuAction =
@@ -1403,7 +1408,15 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         followListScope()
-        focus.focus(.roomList)
+        focusListAfterRailTab()
+    }
+
+    /// The list takes the keyboard after a rail tab only from the rail or from nothing; a click leaves the composer focused, as Slack's rail does.
+    private func focusListAfterRailTab() {
+        guard let window, let responder = window.firstResponder else { return }
+        if responder === window || (responder as? NSView)?.isDescendant(of: shell.rail) == true {
+            focus.focus(.roomList)
+        }
     }
 
     /// The answers of keys whose item is hidden or disabled (3.29.5): ⌥⌘M for a guest with a joined conversation shown

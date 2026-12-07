@@ -150,7 +150,7 @@ package final class SpaceBrowserPageController: NSViewController {
             self.draw(self.model.state)
         }
         follower?.update()
-        if placement == .page, case .idle = model.state.activity, model.state.children.isEmpty {
+        if placement == .page, case .idle = model.state.activity {
             model.load()
         }
     }
@@ -288,7 +288,7 @@ package final class SpaceBrowserPageController: NSViewController {
                     }
                 }
                 var rows: [NSView] = roomRows
-                if state.activity == .loading, index == groups.count - 1 {
+                if state.activity == .loading, !state.rereadsShownRows, index == groups.count - 1 {
                     rows += (0..<3).map { _ in makeDirectoryLoadingRow() }
                 }
                 views.append(DirectoryPageController.container(rows: rows))
@@ -306,7 +306,7 @@ package final class SpaceBrowserPageController: NSViewController {
                 item.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
             }
         }
-        showFooter(for: state.activity, hasJoinableRooms: !joinable.isEmpty)
+        showFooter(for: state.rereadsShownRows ? .idle : state.activity, hasJoinableRooms: !joinable.isEmpty)
         showQuestion(state.activity)
     }
 

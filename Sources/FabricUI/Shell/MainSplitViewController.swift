@@ -295,6 +295,8 @@ package final class MainSplitViewController: NSSplitViewController {
             return
         }
         splitView.setPosition(splitView.bounds.width - width - trailingGutter, ofDividerAt: splitViewItems.count - 2)
+        // The items take their new widths in this pass, not the next frame's, so no card shows past the window's edge.
+        splitView.layoutSubtreeIfNeeded()
     }
 
     /// The drag area: 8 pt centred on each divider, over the gutter.
@@ -423,6 +425,7 @@ package final class MainSplitViewController: NSSplitViewController {
             return
         }
         splitView.setPosition(width, ofDividerAt: 0)
+        splitView.layoutSubtreeIfNeeded()
     }
 
     /// Fits the panes into a split view `width` wide, as the window narrows or widens (3.3.3), so no pane is ever

@@ -211,6 +211,11 @@ nonisolated package struct SpaceExplorerState: Sendable, Equatable {
     package let notice: SpaceExplorerNotice?
     /// The children whose join from this list is queued and not answered yet: never shown as joined (C-153).
     package var queued: Set<RoomId> = []
+
+    /// The first page is read again under the rows already shown, which stand as they are until it lands.
+    package var rereadsShownRows: Bool {
+        activity == .loading && !hasMore && !children.isEmpty
+    }
 }
 
 /// The model of the space explorer (ES 1.8.1): pages of children, a join or a request to join per child, and "Join all
@@ -267,10 +272,10 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
         loads.runningTasks + joins.runningTasks
     }
 
-    /// Loads the first page.
+    /// Loads the first page; rows already shown stay until it arrives, so a reopened explorer never shows skeletons.
     package func load() {
         nextBatch = nil
-        fetch(after: nil, appending: [])
+        fetch(after: nil, appending: [], showing: state.children)
     }
 
     /// Loads the next page.
@@ -435,9 +440,10 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
     }
 
     /// Requests a page and appends it to `earlier`; `activity` says whether Join All's question waits for it.
-    private func fetch(after: String?, appending earlier: [SpaceChild], activity: SpaceExplorerActivity = .loading) {
+    private func fetch(after: String?, appending earlier: [SpaceChild], showing shown: [SpaceChild]? = nil, activity: SpaceExplorerActivity = .loading) {
         let forQuestion = activity == .findingAll
-        move(to: SpaceExplorerState(children: earlier, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: activity, notice: nil, queued: state.queued))
+        let held = shown ?? earlier
+        move(to: SpaceExplorerState(children: held, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: activity, notice: nil, queued: state.queued))
         let browser = browser
         let space = space
         loads.start(limit: Self.limit, operation: { await browser.children(of: space, after: after) }) { [weak self] end in
@@ -462,11 +468,11 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
             case .finished(.failed(let failure)):
                 move(
                     to: SpaceExplorerState(
-                        children: earlier, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .failed(failure), queued: state.queued))
+                        children: held, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .failed(failure), queued: state.queued))
             case .timedOut:
                 move(
                     to: SpaceExplorerState(
-                        children: earlier, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .timedOut, queued: state.queued))
+                        children: held, hasMore: after != nil, joined: state.joined, knocked: state.knocked, activity: .idle, notice: .timedOut, queued: state.queued))
             }
         }
     }

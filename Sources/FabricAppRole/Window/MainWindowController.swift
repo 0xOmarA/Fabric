@@ -154,6 +154,8 @@ package final class MainWindowController: NSWindowController {
     /// The picture of the conversation shown before, over the pane while the window switches conversations
     /// (`lowerPaneCurtain`).
     var paneCurtain: PaneCurtain?
+    /// A scope switch is applying its rows over a held picture: the split's layout and the header's close wait for the lift.
+    var holdingScopeSwitch = false
     /// Follows the shown one-to-one conversation's person's presence.
     var peerPresenceWatch: PeerPresenceWatch?
     /// Follows the trust of the shown conversation's people and of an open profile's person (DESIGN.md 3.14.5).

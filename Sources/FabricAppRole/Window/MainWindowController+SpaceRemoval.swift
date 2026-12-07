@@ -10,17 +10,19 @@ extension MainWindowController {
     /// Gives `page`, the browser of `space`, its Remove from Space and its Add Conversations… once the account's power in
     /// the space is read; a person below the space's `m.space.child` level sees neither.
     func offerRemoval(from space: RoomId, on page: SpaceBrowserPageController, in session: AccountSession) {
-        let forms = session.surface.forms
         let placement = session.surface.admin.spacePlacement
-        session.ui.spawn { [weak self, weak page] ui in
-            guard await forms.mayAddRooms(to: space), let page else {
+        let offer: (Bool) -> Void = { [weak self, weak page] may in
+            guard let page else { return }
+            guard may else {
+                page.addConversations = nil
+                page.remove = nil
                 return
             }
             page.addConversations = { [weak self] in
                 self?.openSpaceDetails(space, then: .addConversations)
             }
             page.remove = { [weak self, weak page] child in
-                ui.spawn { ui in
+                session.ui.spawn { ui in
                     switch await placement.remove(child.id, from: space) {
                     case .queued:
                         page?.model.removed(child.id)
@@ -32,5 +34,8 @@ extension MainWindowController {
                 }
             }
         }
+        // The answer read while the space's rows were read builds the footer with the page; a fresh read follows it.
+        if let known = session.spaceAddRights[space] { offer(known) }
+        session.readSpaceAddRights(space) { may in offer(may) }
     }
 }
