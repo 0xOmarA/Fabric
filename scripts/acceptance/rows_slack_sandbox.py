@@ -110,6 +110,94 @@ def image_bytes():
     return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('!2I5B', width, height, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b'')
 
 
+def seed_spaces(users, rooms):
+    """Seeds a real space tree beside the workspace: Northwind Labs, with a photo, the subspaces Engineering (holding
+    Platform a level deeper) and Design, joined and unjoined rooms (suggested and not), a private room, a room with
+    unreads and a mention, a direct conversation, a long room name; and the small Book Club with no photo. Adds every
+    room to `rooms` by name and returns their IDs."""
+    owner, alex, sam, jordan = users['omar'], users['alex'], users['sam'], users['jordan']
+
+    def space(name, by=owner, photo=None):
+        content = {'name': name, 'preset': 'public_chat', 'visibility': 'public', 'creation_content': {'type': 'm.space'}}
+        if photo:
+            content['initial_state'] = [{'type': 'm.room.avatar', 'state_key': '', 'content': {'url': photo}}]
+        room = by.call('POST', '/_matrix/client/v3/createRoom', content)['room_id']
+        if by is not owner:
+            owner.join(room)
+        return room
+
+    def room(name, by=owner, public=True, joined=True, topic=None):
+        content = {'name': name, 'preset': 'public_chat' if public else 'private_chat', 'visibility': 'public' if public else 'private'}
+        if topic:
+            content['topic'] = topic
+        made = by.call('POST', '/_matrix/client/v3/createRoom', content)['room_id']
+        if joined and by is not owner:
+            if not public:
+                by.invite(made, owner.user_id)
+            owner.join(made)
+        return made
+
+    def place(parent, child, suggested=False, by=owner):
+        by.call('PUT', f'/_matrix/client/v3/rooms/{matrix.quote(parent)}/state/m.space.child/{matrix.quote(child)}',
+                {'via': ['localhost'], 'suggested': suggested})
+
+    photo = upload(owner, image_bytes(), 'image/png', 'northwind.png')
+    labs = space('Northwind Labs', photo=photo)
+    engineering, design, platform = space('Engineering'), space('Design'), space('Platform')
+    book = space('Book Club')
+    made = {}
+    made['general'] = room('general', topic='Company-wide announcements and work-based matters')
+    made['random'] = room('random', by=alex)
+    made['leadership'] = room('leadership', public=False)
+    made['launch-planning'] = room('launch-planning', by=alex)
+    made['customer-feedback'] = room('customer-feedback', by=sam, joined=False)
+    made['events'] = room('events', by=jordan, joined=False)
+    made['backend'] = room('backend', by=alex)
+    made['frontend'] = room('frontend')
+    made['infrastructure-reliability-and-incident-response-coordination'] = room('infrastructure-reliability-and-incident-response-coordination', by=sam)
+    made['deploys'] = room('deploys', by=alex, joined=False)
+    made['brand'] = room('brand', by=jordan)
+    made['design-crit'] = room('design-crit', by=jordan, joined=False)
+    made['fiction'] = room('fiction', by=sam)
+    made['nonfiction'] = room('nonfiction', by=sam, joined=False)
+    for user in (alex, sam, jordan):
+        for name in ('general', 'leadership', 'frontend'):
+            if name == 'leadership':
+                owner.invite(made[name], user.user_id)
+            user.join(made[name])
+    dm = sam.create_room('Sam Green', invite=[owner.user_id], direct=True, preset='trusted_private_chat')
+    owner.join(dm)
+    direct = owner.call('GET', f'/_matrix/client/v3/user/{matrix.quote(owner.user_id)}/account_data/m.direct')
+    direct.setdefault(sam.user_id, []).append(dm)
+    owner.call('PUT', f'/_matrix/client/v3/user/{matrix.quote(owner.user_id)}/account_data/m.direct', direct)
+    made['Sam Green'] = dm
+    for name in ('general', 'random', 'leadership', 'launch-planning'):
+        place(labs, made[name])
+    place(labs, made['customer-feedback'], suggested=True)
+    place(labs, made['events'])
+    place(labs, dm)
+    place(labs, engineering)
+    place(labs, design)
+    for name in ('backend', 'frontend', 'infrastructure-reliability-and-incident-response-coordination'):
+        place(engineering, made[name])
+    place(engineering, platform)
+    place(platform, made['deploys'], suggested=True)
+    place(design, made['brand'])
+    place(design, made['design-crit'], suggested=True)
+    place(book, made['fiction'])
+    place(book, made['nonfiction'])
+    for body in ('Morning all, standup notes are in the doc', 'Release train leaves at 3'):
+        send(alex, made['general'], {'msgtype': 'm.text', 'body': body})
+    send(alex, made['launch-planning'], {'msgtype': 'm.text', 'body': 'Omar Abdulla can you review the launch checklist?',
+         'm.mentions': {'user_ids': [owner.user_id]}, 'format': 'org.matrix.custom.html',
+         'formatted_body': f'<a href="https://matrix.to/#/{owner.user_id}">Omar Abdulla</a> can you review the launch checklist?'})
+    send(sam, made['infrastructure-reliability-and-incident-response-coordination'], {'msgtype': 'm.text', 'body': 'Pager rotation updated'})
+    send(sam, dm, {'msgtype': 'm.text', 'body': 'Lunch on Thursday?'})
+    made.update({'Northwind Labs': labs, 'Engineering': engineering, 'Design': design, 'Platform': platform, 'Book Club': book})
+    rooms.update(made)
+    return made
+
+
 def perform(req, app, users, rooms):
     global prior_frontmost
     op = req['op']
@@ -154,6 +242,8 @@ def perform(req, app, users, rooms):
             raise ValueError('unsupported driver command')
         result = app.ax(command, *req.get('args', []), backend=backends.IN_APP)
         return {'stdout': result.stdout, 'stderr': result.stderr}
+    if op == 'seed_spaces':
+        return {'rooms': seed_spaces(users, rooms)}
     if op == 'open_room':
         name = req['room']
         if name not in rooms:

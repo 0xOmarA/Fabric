@@ -25,7 +25,8 @@ Commands:
 user, room, mentions, thread, reply_to and formatted_body), edit (body,
 event_id), reaction (event_id, key), typing (typing boolean, optional
 timeout_ms), presence (presence, optional status), mark_read (event_id),
-open_room (room), and driver (command and args). Users are omar, alex, sam
+open_room (room), driver (command and args), and seed_spaces (a space tree: Northwind Labs
+with subspaces, joined and unjoined rooms and a DM, and the small Book Club; its rooms then open by name). Users are omar, alex, sam
 and jordan. Rooms are all-omars-workspace, design-reference and Alex Rivera.
 For example: request '{"op":"typing","user":"alex","typing":true}'
 """

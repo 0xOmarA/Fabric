@@ -666,6 +666,16 @@ nonisolated package enum SpaceTileInitials {
         }
     }
 
+    /// The space's photo as an image `side` points square, with its rail tile's corners.
+    @MainActor
+    package static func image(photo: CGImage, side: CGFloat) -> NSImage {
+        NSImage(size: CGSize(width: side, height: side), flipped: false) { rect in
+            NSBezierPath(roundedRect: rect, xRadius: side * iconRadius, yRadius: side * iconRadius).addClip()
+            NSGraphicsContext.current?.cgContext.draw(photo, in: rect)
+            return true
+        }
+    }
+
     /// The icon's corner radius as a share of its side.
     private static let iconRadius: CGFloat = 0.22
 

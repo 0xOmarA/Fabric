@@ -77,7 +77,7 @@ struct SidebarMenusCompositionTests {
 
     /// The composed list ends Rooms in its Add row, whose menu is Slack's Add channels menu in Fabric's words (the
     /// reference Slack, 2026-12-05): Create a new group or room and Browse public rooms, sending the File menu's New
-    /// Group or Room… and Browse Public Rooms… actions through the responder chain, with no keys shown.
+    /// Group or Room… and Browse Public Rooms… actions to the window's router, with no keys shown.
     @Test func addRoomsRowOffersCreateAndBrowse() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
@@ -92,8 +92,27 @@ struct SidebarMenusCompositionTests {
         // Assert
         #expect(items.map(\.title) == [L10n.sidebarAddRoomsCreate(), L10n.sidebarAddRoomsBrowse()])
         #expect(items.map(\.action) == [FabricMenuAction.newGroupOrRoom.selector, FabricMenuAction.browsePublicRooms.selector])
-        #expect(items.allSatisfy { $0.keyEquivalent.isEmpty && $0.target == nil && !$0.isHidden })
+        #expect(items.allSatisfy { $0.keyEquivalent.isEmpty && $0.target != nil && !$0.isHidden })
         #expect(last == .add(.rooms))
+    }
+
+    /// A section heading's menu opens under the section's name, as Slack's section menus do, with its first group under
+    /// it and no rule between them.
+    @Test func sectionMenuIsHeadedBySectionName() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2)
+        let list = open.session.list
+        await open.scene.settle { list.rows.contains { $0.id == .header(.rooms) } }
+
+        // Act
+        let heading = list.rows.first { $0.id == .header(.rooms) }
+        let items = heading.flatMap(list.rowMenu)?.items ?? []
+        await open.close()
+
+        // Assert
+        #expect(items.first?.identifier == MenuCard.heading)
+        #expect(items.first?.title == SidebarSectionID.rooms.title)
+        #expect(items.dropFirst().prefix(2).map { $0.action } == [FabricMenuAction.newGroupOrRoom.selector, FabricMenuAction.browsePublicRooms.selector])
     }
 
     /// The Home list draws Slack's rows (DESIGN.md 3.4.4, round 3 of the Slack match): one-line 28 pt rows, never the

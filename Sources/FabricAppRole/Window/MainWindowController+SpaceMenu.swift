@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricAccount
 package import FabricCore
+internal import FabricComponents
 internal import FabricPresentation
 internal import FabricStrings
 internal import FabricUI
@@ -47,6 +48,7 @@ extension MainWindowController {
             head.identifier = MenuCard.workspace
             head.isEnabled = false
             head.image = SpaceTileInitials.image(name: name, roomID: space.rawValue, locale: parts.locale, side: MenuCard.personAvatar)
+            showSpacePhoto(of: space, on: head)
             head.subtitle = session.map { Self.spaceAddress(alias: nil, session: $0) }
             menu.header = head
         }
@@ -56,6 +58,20 @@ extension MainWindowController {
             details: details, browse: browse, invite: invite, add: add, preferences: preferences, settings: settings, signOut: signOutItem(), leave: leave)
         menu.apply(SpaceMenuGates(facts: nil, account: session?.capabilities.current))
         return menu
+    }
+
+    /// Puts the space's photo on the menu's head once decoded, as its rail tile shows it; the head keeps the demand.
+    private func showSpacePhoto(of space: RoomId, on head: NSMenuItem) {
+        guard let session, let photo = session.rail.displayed.first(where: { $0.id == space })?.avatar else { return }
+        let side = MenuCard.personAvatar
+        let picture = PersonPicture()
+        picture.changed = { [weak head] state in
+            if let head, let pixels = state.pixels {
+                head.image = SpaceTileInitials.image(photo: pixels, side: side)
+            }
+        }
+        head.representedObject = picture
+        picture.observe(photo, pixels: PersonPictureSize.avatar(side).pixels, from: session.avatars)
     }
 
     /// The space selected in Home or directly under the keyboard in the rail.

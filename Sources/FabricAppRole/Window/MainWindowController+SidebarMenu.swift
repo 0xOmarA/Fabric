@@ -328,9 +328,9 @@ extension MainWindowController {
 
     // MARK: A section's menu
 
-    /// A section header's menu, which its More actions button and a secondary click open, as Slack's section menu: for
-    /// the rooms New group or room… and Browse public rooms…, for direct messages New message, each the File menu's own
-    /// item with its keys and gating; then Mark all as read while one of the section's rooms is unread.
+    /// A section header's menu, which its More actions button and a secondary click open, as Slack's section menu: under
+    /// the section's name, for the rooms New group or room… and Browse public rooms…, for direct messages New message,
+    /// each the File menu's own item with its keys and gating; then Mark all as read while one of its rooms is unread.
     private func sectionMenu(of section: SidebarSectionID, session: AccountSession) -> NSMenu? {
         let creating: [FabricMenuAction] =
             switch section {
@@ -352,7 +352,12 @@ extension MainWindowController {
         if section == .favourites, marking.isEmpty {
             marking = [identify(NSMenuItem(title: L10n.cardMarkAllAsRead(), action: nil, keyEquivalent: ""), as: .readSection)]
         }
-        return Self.menu(of: [items, marking])
+        guard !items.isEmpty || !marking.isEmpty else {
+            return nil
+        }
+        // Slack heads a section's menu with the section's name over its first group.
+        let heading = MenuCard.headingItem(section.title)
+        return items.isEmpty ? Self.menu(of: [[heading] + marking]) : Self.menu(of: [[heading] + items, marking])
     }
 
     /// The menu of a section's Add row, as Slack's Add channels opens it (the reference Slack, 2026-12-05): for the rooms
