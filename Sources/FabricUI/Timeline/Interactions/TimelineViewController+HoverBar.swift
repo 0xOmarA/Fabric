@@ -528,7 +528,7 @@ extension TimelineViewController {
     }
 
     /// The actions the bar's `cells` offer, which its More menu leaves to the bar as Slack's does.
-    private static func barActions(_ cells: [TimelineHoverBar.Cell]) -> Set<TimelineRowAction> {
+    package static func barActions(_ cells: [TimelineHoverBar.Cell]) -> Set<TimelineRowAction> {
         Set(cells.compactMap { cell -> TimelineRowAction? in
             switch cell {
             case .addReaction: .react
@@ -538,6 +538,11 @@ extension TimelineViewController {
             case .emoji, .openInConversation, .more: nil
             }
         })
+    }
+
+    /// What the rows offer on `item` in this timeline's room, whether or not it is shown here (a Pins card's menu).
+    package func offeredActions(for item: TimelineItem) -> [TimelineRowAction] {
+        TimelineRowAction.available(for: item, in: rowContext)
     }
 
     /// The message menu (C65) of the shown row `id`, built from its item, so it exists whether or not the row is

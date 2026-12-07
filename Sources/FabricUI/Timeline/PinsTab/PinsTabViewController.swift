@@ -46,6 +46,10 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     private let copyText: (TimelineItem) -> Void
     /// Does a hover bar cell's action on a pinned message, with the cell to anchor a picker to (`PinsTabHoverBar`).
     let act: (TimelineRowAction, TimelineItem, NSView?) -> Void
+    /// What the conversation offers on a pinned message, from which the card's menu takes Edit message and Delete message.
+    package var offered: (TimelineItem) -> [TimelineRowAction] = { _ in [] }
+    /// The item that turns the account's notifications for a message's replies off or on; nil when it cannot be read.
+    package var repliesNotificationItem: (EventId) async -> NSMenuItem? = { _ in nil }
     /// The hovered card's bar.
     let hoverBar = TimelineHoverBar()
     /// The pinned event whose card shows the bar.
@@ -488,48 +492,62 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         shownPins.compactMap { cards[$0.event] }.filter { !$0.isHidden }
     }
 
-    /// The menu of `event`'s card, drawn as the message menu of the transcript and Threads is (C-403: the same message
-    /// gave two different menus one tab apart): View in conversation, which shows the message where it can be replied to
-    /// and reacted to, in a group of its own while the message shows; then its entries, words and symbols, Copy text and
-    /// Copy link; then Unpin where the account may change the list, in a group of its own as Pin is in the message menu.
-    package func menu(of event: EventId) -> NSMenu {
-        let menu = NSMenu()
-        var group: Int?
-        if shownPins.contains(where: { if case .shown(event, _) = $0 { true } else { false } }) {
-            let item = MessageMenu.styledItem(title: L10n.pinsMenuViewInConversation(), symbol: .arrowRight, action: #selector(PinMenuTarget.choose(_:)))
-            let target = PinMenuTarget { [weak self] in self?.openPin(event) }
-            item.target = target
-            item.representedObject = target
-            menu.addItem(item)
-            group = -1
+    /// The menu of `event`'s card in Slack's Pins card's groups, drawn as the message menu of the transcript and Threads
+    /// is (C-403): Edit message; `follow`, the replies' notifications; Copy link and Copy message; Unpin where the account
+    /// may change the list; Delete message.
+    package func menu(of event: EventId, follow: NSMenuItem? = nil) -> NSMenu {
+        let actions = actions(of: event)
+        let performs = Dictionary(actions.map { ($0.action, $0.perform) }, uniquingKeysWith: { first, _ in first })
+        let menu =
+            MessageMenu.menu(of: actions.map(\.action), target: self, selector: #selector(PinMenuTarget.choose(_:))) { action in
+                PinMenuTarget(performs[action] ?? {})
+            } ?? NSMenu()
+        for item in menu.items {
+            item.target = item.representedObject as? PinMenuTarget
         }
-        for action in actions(of: event) {
-            let entry = MessageMenu.entry(action.action)
-            let groupOfAction = action.action == .unpin ? 1 : 0
-            if let group, group != groupOfAction {
-                menu.addItem(.separator())
-            }
-            group = groupOfAction
-            let item = MessageMenu.styledItem(title: entry.title, symbol: entry.symbol, action: #selector(PinMenuTarget.choose(_:)))
-            let target = PinMenuTarget(action.perform)
-            item.target = target
-            item.representedObject = target
-            menu.addItem(item)
+        if let follow {
+            MessageMenu.insertReplies(follow, in: menu)
         }
         return menu
+    }
+
+    /// Opens `event`'s card menu from `anchor` at `placement` once the replies' notification choice is read, calling
+    /// `closed` when it goes; false when there is nothing to offer.
+    @discardableResult
+    func showMenu(of event: EventId, from anchor: NSView, placement: MenuCard.Placement, closed: @escaping () -> Void = {}) -> Bool {
+        guard !actions(of: event).isEmpty else {
+            return false
+        }
+        let notifications = repliesNotificationItem
+        tasks.spawn { [weak self, weak anchor] in
+            let follow = await notifications(event)
+            guard let self, let anchor, self.cards[event] != nil else {
+                closed()
+                return
+            }
+            if MenuCard.show(self.menu(of: event, follow: follow), from: anchor, placement: placement, onClose: { _ in closed() }) == nil {
+                closed()
+            }
+        }
+        return true
     }
 
     /// Opens `event`'s card menu as the message menu opens on a secondary click: the menu card with its corner at `point`
     /// of the window. False when there is nothing to offer or `card` has no window.
     @discardableResult
     package func openMenu(of event: EventId, from card: NSView, at point: NSPoint) -> Bool {
-        MenuCard.show(menu(of: event), from: card, placement: .at(point)) != nil
+        FormKit.window(of: card) != nil && showMenu(of: event, from: card, placement: .at(point))
     }
 
     /// The actions of `event`'s card, in the menu's order, each with its message-menu action, its title and what it does.
     func actions(of event: EventId) -> [(action: TimelineRowAction, title: String, perform: () -> Void)] {
         var actions: [(action: TimelineRowAction, title: String, perform: () -> Void)] = []
-        if let item = shownPins.first(where: { $0.event == event }).flatMap(Self.item(of:)), case .message = item.content {
+        let item = shownPins.first(where: { $0.event == event }).flatMap(Self.item(of:))
+        let offer = item.map(offered) ?? []
+        if let item, offer.contains(.edit) {
+            actions.append((.edit, MessageMenu.entry(.edit).title, { [weak self] in self?.act(.edit, item, nil) }))
+        }
+        if let item, case .message = item.content {
             actions.append((.copy, MessageMenu.entry(.copy).title, { [weak self] in self?.copyText(item) }))
         }
         // A pin whose event ID is outside the identifier grammar has no link (`LinkableIdentifier`), so no Copy link.
@@ -538,6 +556,9 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         }
         if offersUnpin {
             actions.append((.unpin, MessageMenu.entry(.unpin).title, { [weak self] in self?.unpin(event) }))
+        }
+        if let item, offer.contains(.delete) {
+            actions.append((.delete, MessageMenu.entry(.delete).title, { [weak self] in self?.act(.delete, item, nil) }))
         }
         return actions
     }

@@ -149,13 +149,14 @@ package enum AppKitFormLayout {
     @discardableResult
     package static func installSheet(
         in surface: NSView, width: CGFloat, inset: CGFloat, title: NSView, subtitle: NSView?, close: NSView,
-        body: NSStackView, titleGap: CGFloat, notice: NSView?, leading: NSView?, actions: [NSView], height: CGFloat? = nil
+        body: NSStackView, titleGap: CGFloat, notice: NSView?, leading: NSView?, actions: [NSView], height: CGFloat? = nil, dialog: Bool = false
     ) -> NSLayoutConstraint {
         let header = column([title] + [subtitle].compactMap { $0 }, spacing: subtitleGap)
         let footer = makeFooter(leading: leading, actions: actions)
+        footer.spacing = dialog ? Dialog.actionGap : actionGap
         let stack = column([header, body] + [notice].compactMap { $0 } + [footer], spacing: noticeGap)
-        stack.setCustomSpacing(footerGap, after: notice ?? body)
-        stack.setCustomSpacing(body.arrangedSubviews.isEmpty ? 0 : titleGap, after: header)
+        stack.setCustomSpacing(dialog ? Dialog.footerGap : footerGap, after: notice ?? body)
+        stack.setCustomSpacing(body.arrangedSubviews.isEmpty ? 0 : dialog ? Dialog.titleGap : titleGap, after: header)
         close.translatesAutoresizingMaskIntoConstraints = false
         surface.addSubview(stack)
         surface.addSubview(close)
@@ -164,14 +165,14 @@ package enum AppKitFormLayout {
             widthConstraint,
             stack.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: inset),
             stack.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -inset),
-            stack.topAnchor.constraint(equalTo: surface.topAnchor, constant: inset),
-            stack.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -inset),
+            stack.topAnchor.constraint(equalTo: surface.topAnchor, constant: dialog ? Dialog.titleTop : inset),
+            stack.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: dialog ? -Dialog.bottom : -inset),
             header.trailingAnchor.constraint(lessThanOrEqualTo: stack.trailingAnchor, constant: -headerClearance),
             body.widthAnchor.constraint(equalTo: stack.widthAnchor),
             footer.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            close.widthAnchor.constraint(equalToConstant: closeTarget),
-            close.heightAnchor.constraint(equalToConstant: closeTarget),
-            close.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -inset + closeOverhang),
+            close.widthAnchor.constraint(equalToConstant: dialog ? Dialog.closeSide : closeTarget),
+            close.heightAnchor.constraint(equalToConstant: dialog ? Dialog.closeSide : closeTarget),
+            close.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: dialog ? -Dialog.closeInset : -inset + closeOverhang),
             centreClose(close, on: title),
         ])
         if let height {
@@ -184,6 +185,25 @@ package enum AppKitFormLayout {
             view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }
         return widthConstraint
+    }
+
+    /// Slack's dialog anatomy (`c-dialog`), which its confirmations and Add link share: the title's top, the close
+    /// target and the footer.
+    package enum Dialog {
+        /// The title line's top.
+        package static let titleTop: CGFloat = 20.5
+        /// The space from the title line to the body.
+        package static let titleGap: CGFloat = 22.5
+        /// The close target's side.
+        package static let closeSide: CGFloat = 36
+        /// The close target's distance from the trailing edge.
+        package static let closeInset: CGFloat = 16
+        /// The space after the body and before the actions.
+        package static let footerGap: CGFloat = 20
+        /// The space under the actions.
+        package static let bottom: CGFloat = 20
+        /// The space between footer actions.
+        package static let actionGap: CGFloat = 12
     }
 
     /// Slack's modal anatomy (`c-sk-modal`): sides, header, close target and footer.

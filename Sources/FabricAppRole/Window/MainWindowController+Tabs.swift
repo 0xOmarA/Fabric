@@ -210,6 +210,9 @@ extension MainWindowController {
         threads.act = { [weak self] action, item, _, anchor in
             self?.actOnCardMessage(action, item, anchor: anchor, in: conversation)
         }
+        threads.repliesNotificationItem = { [weak self] root in
+            await self?.repliesNotificationItem(root: root, in: conversation)
+        }
         threads.show(
             ThreadListModel(
                 room: room,
@@ -334,12 +337,14 @@ extension MainWindowController {
             copyLink: { [weak self] event in self?.pane.copyLink(to: event, in: room) },
             copyText: { [weak self] item in self?.pane.copyText(of: item) },
             act: { [weak self] action, item, anchor in self?.actOnCardMessage(action, item, anchor: anchor, in: conversation) })
+        tab.offered = { [weak self] item in self?.timeline.offeredActions(for: item) ?? [] }
+        tab.repliesNotificationItem = { [weak self] event in await self?.repliesNotificationItem(root: event, in: conversation) }
         pane.showTabContent(tab)
     }
 
     /// A hover bar cell of a Pins or Threads card on `item` of `conversation`: Add Reaction asks from the cell, Reply in
-    /// Thread opens the message's thread beside the tab, Forward… offers the conversations, and Reply shows the message in
-    /// the Messages tab, as a link to it does, and begins the reply there.
+    /// Thread opens the message's thread beside the tab, Forward… offers the conversations, Reply and Edit message show the
+    /// message in the Messages tab, as a link to it does, and begin there, and Delete message asks as the transcript's does.
     func actOnCardMessage(_ action: TimelineRowAction, _ item: TimelineItem, anchor: NSView?, in conversation: TimelineKey) {
         guard let event = item.shownEvent else {
             return
@@ -354,11 +359,14 @@ extension MainWindowController {
             case .newThread(let root), .withinThread(let root, _): openThread(root, in: conversation)
             case .withheld: break
             }
-        case .reply:
+        case .reply, .edit:
+            // Edit message, from a Pins card's menu, edits the message where it shows in the conversation.
             tasks.spawn { [weak self] in
                 await self?.showStoredEvent(event, in: conversation.room, of: conversation.account)
-                self?.pane.perform(.reply, on: item, in: conversation)
+                self?.pane.perform(action, on: item, in: conversation)
             }
+        case .delete:
+            pane.perform(.delete, on: item, in: conversation)
         default:
             break
         }

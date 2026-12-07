@@ -65,6 +65,10 @@ extension MainWindowController {
             guard let self, let room = threads?.room(of: root) else { return }
             actOnCardMessage(action, item, anchor: anchor, in: TimelineKey(account: account, room: room, thread: .main))
         }
+        threads.repliesNotificationItem = { [weak self, weak threads] root in
+            guard let room = threads?.room(of: root) else { return nil }
+            return await self?.repliesNotificationItem(root: root, in: TimelineKey(account: account, room: room, thread: .main))
+        }
         threads.show(
             ThreadListModel(
                 scope: .participated, own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account),

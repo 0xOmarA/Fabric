@@ -1319,8 +1319,8 @@ package final class TimelineRowView: TranscriptRowChrome {
         configuration?.handler?.hoverChanged(self, hovering: hovering)
     }
 
-    /// A secondary click (a right click, a two-finger tap, a control-click) anywhere on the message opens its context
-    /// menu (`contextMenu(for:)`) as Slack's card at the pointer, the card More opens (H14). A handler that shows no card
+    /// A secondary click (a right click, a two-finger tap, a control-click) anywhere on the message but a reaction pill
+    /// opens its context menu (`contextMenu(for:)`) as Slack's card at the pointer, the card More opens (H14). A handler that shows no card
     /// (search results, the Pins and Threads tabs) gets the system's menu instead, and the row keeps its hover look while
     /// it is open.
     package override func menu(for event: NSEvent) -> NSMenu? {
@@ -1336,10 +1336,11 @@ package final class TimelineRowView: TranscriptRowChrome {
     }
 
     /// The context menu of a secondary click `event`: the message menu's items (`messageMenu`), led by Open Link and Copy
-    /// Link Address when the click was on a link (Open Link alone on a pill). An unsent message's is its fix menu
+    /// Link Address when the click was on a link (Open Link alone on a pill); none on a reaction pill. An unsent message's is its fix menu
     /// (DESIGN 3.12.3).
     package func contextMenu(for event: NSEvent) -> NSMenu? {
-        guard let menu = messageMenu() else {
+        // A reaction pill opens none: Slack shows only its hover card there.
+        guard !pills.hasPill(atWindowPoint: event.locationInWindow), let menu = messageMenu() else {
             return nil
         }
         if fixMenu == nil, !messageText.isHidden, let target = messageText.linkTarget(at: event.locationInWindow) {

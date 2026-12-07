@@ -1714,16 +1714,13 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A sidebar section heading's menu item, in Slack's sentence case: marks every room of the section read.
     case cardMarkAllAsRead
 
-    /// A sidebar section heading's menu item, in Slack's sentence case: starts a new group or room.
-    case cardNewGroupOrRoom
-
-    /// A sidebar section heading's menu item, in Slack's sentence case: opens the public room directory.
-    case cardBrowsePublicRooms
+    /// A sidebar section heading's menu item, as Slack's Browse channels: opens the public room directory.
+    case cardBrowseRooms
 
     /// A sidebar section heading's menu item, in Slack's sentence case: starts a new message.
     case cardNewMessage
 
-    /// The Starred sidebar section heading's menu item, as Slack's Create a channel: starts a new room.
+    /// A sidebar section heading's menu item, as Slack's Create a channel: starts a new group or room.
     case cardCreateRoom
 
     /// The workspace menu's item, in Slack's sentence case: opens the space's details.
@@ -4991,9 +4988,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The message menu's item that takes the message off the conversation's pinned messages, in Slack's sentence case (DESIGN.md C65).
     case messageMenuUnpin
-
-    /// The Pins tab card menu's first item: shows the pinned message in the conversation's Messages tab, where it can be replied to and reacted to (C-403).
-    case pinsMenuViewInConversation
 
     /// The message menu's item that shows the event's source, in Slack's sentence case (DESIGN.md C65).
     case messageMenuViewSource
@@ -11942,13 +11936,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Mark all as read"),
             ])
-        case .cardNewGroupOrRoom:
+        case .cardBrowseRooms:
             return L10nTemplate(segments: [
-                .literal("New group or room…"),
-            ])
-        case .cardBrowsePublicRooms:
-            return L10nTemplate(segments: [
-                .literal("Browse public rooms…"),
+                .literal("Browse rooms"),
             ])
         case .cardNewMessage:
             return L10nTemplate(segments: [
@@ -16783,10 +16773,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .messageMenuUnpin:
             return L10nTemplate(segments: [
                 .literal("Unpin from room"),
-            ])
-        case .pinsMenuViewInConversation:
-            return L10nTemplate(segments: [
-                .literal("View in conversation"),
             ])
         case .messageMenuViewSource:
             return L10nTemplate(segments: [
@@ -28503,20 +28489,12 @@ package enum L10n {
         resolver.render(.cardMarkAllAsRead, arguments: [])
     }
 
-    /// A sidebar section heading's menu item, in Slack's sentence case: starts a new group or room.
+    /// A sidebar section heading's menu item, as Slack's Browse channels: opens the public room directory.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func cardNewGroupOrRoom(resolver: L10nResolver = .main) -> String {
-        resolver.render(.cardNewGroupOrRoom, arguments: [])
-    }
-
-    /// A sidebar section heading's menu item, in Slack's sentence case: opens the public room directory.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func cardBrowsePublicRooms(resolver: L10nResolver = .main) -> String {
-        resolver.render(.cardBrowsePublicRooms, arguments: [])
+    package static func cardBrowseRooms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.cardBrowseRooms, arguments: [])
     }
 
     /// A sidebar section heading's menu item, in Slack's sentence case: starts a new message.
@@ -28527,7 +28505,7 @@ package enum L10n {
         resolver.render(.cardNewMessage, arguments: [])
     }
 
-    /// The Starred sidebar section heading's menu item, as Slack's Create a channel: starts a new room.
+    /// A sidebar section heading's menu item, as Slack's Create a channel: starts a new group or room.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -37583,14 +37561,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func messageMenuUnpin(resolver: L10nResolver = .main) -> String {
         resolver.render(.messageMenuUnpin, arguments: [])
-    }
-
-    /// The Pins tab card menu's first item: shows the pinned message in the conversation's Messages tab, where it can be replied to and reacted to (C-403).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func pinsMenuViewInConversation(resolver: L10nResolver = .main) -> String {
-        resolver.render(.pinsMenuViewInConversation, arguments: [])
     }
 
     /// The message menu's item that shows the event's source, in Slack's sentence case (DESIGN.md C65).

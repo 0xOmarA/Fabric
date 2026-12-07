@@ -85,10 +85,10 @@ extension PinsTabViewController {
         case .more:
             hoverBar.pressMore(true)
             let bar = hoverBar.convert(hoverBar.bounds, to: nil)
-            let shown = MenuCard.show(menu(of: event), from: anchor, placement: .belowBar(bar)) { [weak self] _ in
+            let shown = showMenu(of: event, from: anchor, placement: .belowBar(bar)) { [weak self] in
                 self?.hoverBar.pressMore(false)
             }
-            if shown == nil {
+            if !shown {
                 hoverBar.pressMore(false)
             }
         case .addReaction, .emoji:

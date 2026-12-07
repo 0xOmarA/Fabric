@@ -97,6 +97,21 @@ nonisolated package enum MessageMenu {
         }
     }
 
+    /// Puts `follow`, the replies' notifications, in a group of its own after Edit message, else first, as Slack's Pins
+    /// card's menu does.
+    @MainActor
+    package static func insertReplies(_ follow: NSMenuItem, in menu: NSMenu) {
+        if menu.items.first?.title == entry(.edit).title {
+            menu.insertItem(follow, at: 1)
+            menu.insertItem(.separator(), at: 1)
+        } else {
+            if !menu.items.isEmpty {
+                menu.insertItem(.separator(), at: 0)
+            }
+            menu.insertItem(follow, at: 0)
+        }
+    }
+
     /// The menu of `actions`, each item sending `selector` to `target` with its action boxed as the represented object.
     @MainActor
     package static func menu(of actions: [TimelineRowAction], target: AnyObject, selector: Selector, box: (TimelineRowAction) -> Any) -> NSMenu? {

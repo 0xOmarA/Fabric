@@ -141,6 +141,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     var cardBarScroll: NotificationObservation?
     /// The root of the card the bar shows over, nil while it shows over none.
     package internal(set) var hoveredCard: EventId?
+    /// The item that turns the account's notifications for a root's replies off or on; nil when it cannot be read.
+    package var repliesNotificationItem: (EventId) async -> NSMenuItem? = { _ in nil }
+    /// The bar's More menu, opened once the replies' notification choice is read.
+    let menuTasks = ModelTasks()
     /// Takes the card's menu in place of the menu card the bar's More opens (tests read the menu instead of tracking it).
     package var popUpCardMenu: ((NSMenu, NSView) -> Void)?
     /// Called after every update the table applied, before any text is prepared again (tests read every update's frame).

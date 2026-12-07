@@ -49,7 +49,7 @@ struct PinsTabCapabilityTests {
             // Assert
             #expect(emptyBody == L10n.pinsTabEmptyBody())
             #expect(listed == [first, second])
-            #expect(menu == [L10n.pinsMenuViewInConversation(), "", L10n.messageMenuCopy(), L10n.messageMenuCopyLink()])
+            #expect(menu == [L10n.messageMenuCopyLink(), L10n.messageMenuCopy()])
             #expect(actions == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink()])
             #expect(afterUnpin == [second])
             #expect(try await scenario.server.pinnedEvents(of: room, as: bob.account) == [second])

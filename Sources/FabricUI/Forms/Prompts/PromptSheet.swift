@@ -4,8 +4,8 @@ internal import FabricComponents
 /// One of the main window's questions or messages (the app role's `SheetPrompts`) drawn as Slack draws its own confirm
 /// dialogs, never the
 /// system's alert (DESIGN.md 3.30.1; `states/046`, `states/049`, `states/051`, `states/055`, `states/058`, `states/059`):
-/// [C67]'s modal anatomy (`FormSheetView`), 480 pt wide on `cardBackground`, the question in 22 pt Lato Bold with the
-/// close ×, the detail in 15 pt `bodyText`, then the question's own control (Slack's checkbox with its line in 13 pt
+/// Slack's dialog anatomy (`FormSheetView`'s `dialog`), 480 pt wide on `cardBackground`, the question in 22 pt Lato
+/// Black `bodyText` with Slack's close ×, the detail in 15 pt `bodyText`, then the question's own control (Slack's checkbox with its line in 13 pt
 /// `metaText`, New Message's 45.5 pt field, Forward…'s conversation menu), and the footer's buttons trailing: Cancel
 /// outlined, then the confirming button filled, Slack's green, or its red for a question that destroys something. The
 /// filled button's white title is 15 pt Semibold, as Slack's reads lighter than its Bold "Cancel". A message has one
@@ -44,10 +44,6 @@ package final class PromptSheet: FormSheetController {
     package private(set) var control: NSView?
     /// The labelled fields of a question that asks for several values (Add Link's Text and Link), top to bottom.
     package private(set) var fields: [FormTextBox] = []
-    /// A labelled value shown above the fields that the sheet does not edit (Add Link's selected text), and its line.
-    private var preview: (label: String, text: String)?
-    /// The muted, unboxed line showing `preview`'s text.
-    package private(set) var previewLine: NSTextField?
     /// The line under the fields that says why the values can't be used, hidden until it has something to say.
     package private(set) var errorLabel: NSTextField?
     /// Ends the sheet with a response; the asker sets it before the sheet begins.
@@ -88,14 +84,14 @@ package final class PromptSheet: FormSheetController {
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
 
-    /// A sheet asking `question` with `fields` under its detail, each under its label, the first that `focused` names
-    /// taking the focus (Add Link: Text, then Link); `preview`, when given, shows a value above them as a muted line.
-    package init(question: PromptQuestion, preview: (label: String, text: String)? = nil, fields: [(label: String, box: FormTextBox)], focused: Int = 0) {
+    /// A sheet `width` wide (the prompts' own without one) asking `question` with `fields` under its detail, each under
+    /// its label, the first that `focused` names taking the focus (Add Link: Text, then Link).
+    package init(question: PromptQuestion, fields: [(label: String, box: FormTextBox)], focused: Int = 0, width: CGFloat? = nil) {
         kind = .fields(question, labels: fields.map(\.label), focused: focused)
         inputRule = nil
         super.init()
-        self.preview = preview
         self.fields = fields.map(\.box)
+        contentWidth = width
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
 
@@ -196,7 +192,7 @@ package final class PromptSheet: FormSheetController {
         case .fields(let question, let labels, _):
             title = question.title
             closeLabel = FormsCopy.close
-            body = detail(question.detail) + previewGroup() + zip(labels, fields).map { FormKit.labelled($0, $1) } + [makeErrorLine()]
+            body = detail(question.detail) + [fieldColumn(labels)]
             footer(question)
         case .alert(let alertTitle, let text, let ok, let other):
             title = alertTitle
@@ -238,7 +234,9 @@ package final class PromptSheet: FormSheetController {
         if !opensUnringed, let primary = buttons.first(where: { $0.keyEquivalent == "\r" }) {
             primary.ringFollowsFocus = true
         }
-        show(FormSheetView(width: contentWidth ?? Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: openingResponder)
+        show(
+            FormSheetView(width: contentWidth ?? Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel, dialog: true),
+            firstResponder: openingResponder)
         // The sheet's window takes this title, which names it for VoiceOver (`SheetWindow`).
         self.title = title
         if let field, inputRule != nil {
@@ -333,22 +331,30 @@ package final class PromptSheet: FormSheetController {
         view.layoutSubtreeIfNeeded()
     }
 
-    /// The preview's label over its text in `metaText`, unboxed as Slack shows Add link's selection; nothing without one.
-    private func previewGroup() -> [NSView] {
-        guard let preview else {
-            return []
-        }
-        let line = FormKit.label(preview.text, font: FormKit.bodyFont, ink: .metaText)
-        line.setAccessibilityLabel(preview.label)
-        previewLine = line
-        // The line sits nearer its label and further from the field under it than a field does, as in Slack.
-        let group = FormKit.labelled(preview.label, line, after: [FormKit.gap(0)])
-        group.setCustomSpacing(FormKit.labelGap - 9, after: group.arrangedSubviews[0])
-        group.setCustomSpacing(6, after: line)
-        return [group]
-    }
 
     /// The detail in 15 pt `bodyText`, or nothing for an empty one.
+    /// Each field under its label, spaced as Slack's dialog spaces them, with the error line under the last.
+    private func fieldColumn(_ labels: [String]) -> NSView {
+        let groups: [NSView] = zip(labels, fields).map { label, box in
+            let group = FormKit.labelled(label, box)
+            group.setCustomSpacing(Self.fieldLabelGap, after: group.arrangedSubviews[0])
+            return group
+        }
+        let column = FormKit.column(groups + [makeErrorLine()], spacing: Self.fieldGap)
+        if let last = groups.last {
+            column.setCustomSpacing(Self.errorGap, after: last)
+        }
+        FormKit.fillWidth(column)
+        return column
+    }
+
+    /// The space from a field's label to its box in Slack's dialog.
+    private static let fieldLabelGap: CGFloat = 10
+    /// The space from one field's box to the next field's label in Slack's dialog.
+    private static let fieldGap: CGFloat = 22
+    /// The space from the last field to the error line, which with it fills Slack's gap above the actions.
+    private static let errorGap: CGFloat = 4
+
     private func detail(_ text: String) -> [NSView] {
         guard !text.isEmpty else {
             return []

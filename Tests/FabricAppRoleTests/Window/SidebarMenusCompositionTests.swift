@@ -97,7 +97,7 @@ struct SidebarMenusCompositionTests {
     }
 
     /// A section heading's menu opens under the section's name, as Slack's section menus do, with its first group under
-    /// it and no rule between them.
+    /// it in Slack's words (Create a room, Browse rooms) and no rule between them.
     @Test func sectionMenuIsHeadedBySectionName() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
@@ -113,6 +113,7 @@ struct SidebarMenusCompositionTests {
         #expect(items.first?.identifier == MenuCard.heading)
         #expect(items.first?.title == SidebarSectionID.rooms.title)
         #expect(items.dropFirst().prefix(2).map { $0.action } == [FabricMenuAction.newGroupOrRoom.selector, FabricMenuAction.browsePublicRooms.selector])
+        #expect(items.dropFirst().prefix(2).map(\.title) == [L10n.cardCreateRoom(), L10n.cardBrowseRooms()])
     }
 
     /// The Home list draws Slack's rows (DESIGN.md 3.4.4, round 3 of the Slack match): one-line 28 pt rows, never the

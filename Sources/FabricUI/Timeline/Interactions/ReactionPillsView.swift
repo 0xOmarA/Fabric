@@ -72,6 +72,13 @@ package final class ReactionPillsView: NSView {
         return pills.first { $0.frame.contains(location) }?.toolTip
     }
 
+    /// Whether `point` (window coordinates) is on a reaction pill, where a secondary click opens no menu as in Slack.
+    package func hasPill(atWindowPoint point: CGPoint) -> Bool {
+        guard !isHidden else { return false }
+        let location = strip.convert(point, from: nil)
+        return pills.contains { !$0.isHidden && $0.frame.contains(location) }
+    }
+
     /// Whether the Add Reaction pill shows.
     package var showsAddPill: Bool {
         !addPill.isHidden

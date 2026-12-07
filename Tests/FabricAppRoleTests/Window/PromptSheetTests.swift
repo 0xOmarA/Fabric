@@ -44,7 +44,7 @@ struct PromptSheetTests {
 
         // Assert
         #expect(!classes.contains { $0.contains("NSAlert") }, "\(classes)")
-        #expect(look.title == FabricFont.font(.sheetTitle).fontName && look.title?.hasPrefix("Lato") == true)
+        #expect(look.title == FormSheetView.modalTitleFont.fontName && look.title?.hasPrefix("Lato") == true)
         #expect(look.detail == "Lato-Regular" && look.box == "Lato-Regular")
         #expect(look.line?.fontName == "Lato-Regular" && look.line?.pointSize == 13)
         #expect(look.styles == [.outlined, .destructive] && look.titles == ["Cancel", "Remove"])
@@ -102,8 +102,8 @@ struct PromptSheetTests {
         #expect(sheets.sheets.isEmpty && !message.isShown)
     }
 
-    /// Add Link is Slack's Add link sheet: the selection as a muted line under Text, then Link, labelled for VoiceOver,
-    /// the focus in Link; an address Fabric can't link to keeps the sheet open and says why under the
+    /// Add Link is Slack's Add link sheet, as wide as Slack's: Text, a field holding the selection, then Link, labelled
+    /// for VoiceOver, the focus in Link; an address Fabric can't link to keeps the sheet open and says why under the
     /// fields; a usable one answers the words and the address once and ends the sheet.
     @Test func addLinkAsksForTheWordsAndTheAddress() throws {
         // Arrange
@@ -116,7 +116,8 @@ struct PromptSheetTests {
         let address = try #require(sheet.fields.last)
 
         // Act
-        let labels = [sheet.previewLine?.accessibilityLabel()] + sheet.fields.map { $0.field.accessibilityLabel() }
+        let labels = sheet.fields.map { $0.field.accessibilityLabel() }
+        let width = sheet.view.fittingSize.width
         let focused = sheet.window.initialFirstResponder === address.field
         address.field.stringValue = "javascript:alert(1)"
         address.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: address.field))
@@ -128,8 +129,9 @@ struct PromptSheetTests {
         sheet.confirmButton?.performClick(nil)
 
         // Assert
-        #expect(sheet.fields.count == 1)
-        #expect(sheet.previewLine?.stringValue == "release notes")
+        #expect(sheet.fields.count == 2)
+        #expect(sheet.fields.first?.field.stringValue == "release notes")
+        #expect(width == SheetPrompts.linkSheetWidth, "\(width)")
         #expect(labels == [L10n.composerLinkText(), L10n.composerLinkAddress()])
         #expect(focused)
         #expect(sheet.confirmButton?.title == L10n.composerLinkSave())

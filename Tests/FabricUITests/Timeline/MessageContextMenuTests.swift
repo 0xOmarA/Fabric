@@ -82,10 +82,11 @@ struct MessageContextMenuTests {
         return (String(describing: Swift.type(of: hit)), chain.lazy.compactMap { ($0 as? TimelineRowView)?.contextMenu(for: event) ?? $0.menu(for: event) }.first)
     }
 
-    /// A secondary click on a message's text, its empty area, its avatar, its link, its reaction, on a picture and on one's
-    /// own message opens that message's context menu with its actions; on the link the menu leads with Open Link and
-    /// Copy Link Address; Edit and Delete only on one's own; Save to File… on the picture; a control-click the table keeps
-    /// opens the same menu; Reply chosen in it replies to that message, and Copy Link Address copies the link's address.
+    /// A secondary click on a message's text, its empty area, its avatar, its link, on a picture and on one's own message
+    /// opens that message's context menu with its actions, and on a reaction pill none, as Slack's opens none there; on
+    /// the link the menu leads with Open Link and Copy Link Address; Edit and Delete only on one's own; Save to File… on
+    /// the picture; a control-click the table keeps opens the same menu; Reply chosen in it replies to that message, and
+    /// Copy Link Address copies the link's address.
     /// The linked message reads "see site now" with "site" the link, so its text is clicked on "see", at the line's start.
     /// Delete on one's own message shows only once the room's rules were read (`RoomCapabilitiesModel`), a read of its own
     /// that lands after the rows: the wait covers the read, never what it allows, so the items stay the assertions' to check.
@@ -115,7 +116,6 @@ struct MessageContextMenuTests {
             ("empty area", linked.convert(NSPoint(x: linked.bounds.maxX - 24, y: linked.bounds.midY), to: nil), linked),
             ("avatar", middle(linked.avatarFrame, linked), linked),
             ("link", NSPoint(x: linkFrame.midX, y: linkFrame.midY), linked),
-            ("reaction", middle(linked.firstPillFrame, linked), linked),
             ("picture", middle(picture.mediaFrame, picture), picture),
             ("own message", middle(mine.textFrames.last, mine), mine),
         ]
@@ -134,6 +134,7 @@ struct MessageContextMenuTests {
                 linkedMenu = found.menu
             }
         }
+        let onReaction = Self.contextMenu(at: try #require(middle(linked.firstPillFrame, linked)), in: window)
         let control = Self.contextMenu(at: try #require(places[1].1), in: window, modifiers: .control)
         let reply = try #require(linkedMenu?.items.firstIndex { $0.title == L10n.actionReply() })
         linkedMenu?.performActionForItem(at: reply)
@@ -151,7 +152,8 @@ struct MessageContextMenuTests {
             let titles = menus[name]?.titles ?? []
             #expect(Set(others).isSubset(of: Set(titles)), "the \(name) (hit \(menus[name]?.hit ?? "-")): \(titles)")
         }
-        for name in ["text", "empty area", "avatar", "link", "reaction"] {
+        #expect(onReaction.menu == nil, "the reaction (hit \(onReaction.hit)): \((onReaction.menu?.items ?? []).map(\.title))")
+        for name in ["text", "empty area", "avatar", "link"] {
             let titles = menus[name]?.titles ?? []
             #expect(titles.contains(L10n.messageMenuCopy()) && !titles.contains(L10n.actionsMenuEditMessage()) && !titles.contains(L10n.messageMenuDelete()), "the \(name): \(titles)")
         }

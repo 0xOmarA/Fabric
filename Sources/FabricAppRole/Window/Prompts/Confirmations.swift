@@ -756,8 +756,11 @@ package final class SheetPrompts: WindowPrompting {
 
 /// The composer's Add Link as Slack asks it.
 extension SheetPrompts {
-    /// Slack's Add link sheet on `window`: Text, starting with `text` (the selection), and Link, which has the focus
-    /// when the text is already there; Add Link refuses an address Fabric can't link to and says why under the
+    /// Slack's Add link dialog's width.
+    package static let linkSheetWidth: CGFloat = 520
+
+    /// Slack's Add link sheet on `window`: Text, a field starting with `text` (the selection), and Link, which has the
+    /// focus when the text is already there; Add Link refuses an address Fabric can't link to and says why under the
     /// fields, and Return in either field presses it.
     @discardableResult
     package func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
@@ -765,16 +768,12 @@ extension SheetPrompts {
             answer(.cancelled)
             return .gone
         }
-        // Selected text shows as Slack's muted, unboxed line above Link; with none, Text is a field to type the words in.
-        let words = text.isEmpty ? FormTextBox(text: text, placeholder: L10n.composerLinkText()) : nil
-        let address = FormTextBox(placeholder: "")
+        let words = FormTextBox(dialogInput: text, placeholder: "")
+        let address = FormTextBox(dialogInput: "", placeholder: "")
         let question = PromptQuestion(title: L10n.composerLinkTitle(), detail: "", confirm: L10n.composerLinkSave(), cancel: AppCopy.cancel, reach: .onlyHere)
-        let sheet =
-            if let words {
-                PromptSheet(question: question, fields: [(L10n.composerLinkText(), words), (L10n.composerLinkAddress(), address)], focused: 0)
-            } else {
-                PromptSheet(question: question, preview: (L10n.composerLinkText(), text), fields: [(L10n.composerLinkAddress(), address)])
-            }
+        let sheet = PromptSheet(
+            question: question, fields: [(L10n.composerLinkText(), words), (L10n.composerLinkAddress(), address)], focused: text.isEmpty ? 0 : 1,
+            width: Self.linkSheetWidth)
         _ = sheet.view
         let validate = { (text: String) in (try? LinkURL(text)) == nil ? L10n.composerLinkInvalid() : nil }
         var rejectedAddress = false
@@ -794,7 +793,7 @@ extension SheetPrompts {
                 sheet?.updateFieldError(validate(text))
             }
         }
-        for box in [words, address].compactMap(\.self) {
+        for box in [words, address] {
             box.onReturn = { [weak sheet] in
                 sheet?.confirmButton?.performClick(nil)
             }
@@ -804,7 +803,7 @@ extension SheetPrompts {
                 answer(.cancelled)
                 return
             }
-            answer(.link(url, text: words?.field.stringValue ?? text))
+            answer(.link(url, text: words.field.stringValue))
         }
     }
 }

@@ -1796,16 +1796,13 @@
 /* A sidebar section heading's menu item, in Slack's sentence case: marks every room of the section read. */
 "cardMarkAllAsRead" = "Mark all as read";
 
-/* A sidebar section heading's menu item, in Slack's sentence case: starts a new group or room. */
-"cardNewGroupOrRoom" = "New group or room…";
-
-/* A sidebar section heading's menu item, in Slack's sentence case: opens the public room directory. */
-"cardBrowsePublicRooms" = "Browse public rooms…";
+/* A sidebar section heading's menu item, as Slack's Browse channels: opens the public room directory. */
+"cardBrowseRooms" = "Browse rooms";
 
 /* A sidebar section heading's menu item, in Slack's sentence case: starts a new message. */
 "cardNewMessage" = "Start direct message";
 
-/* The Starred sidebar section heading's menu item, as Slack's Create a channel: starts a new room. */
+/* A sidebar section heading's menu item, as Slack's Create a channel: starts a new group or room. */
 "cardCreateRoom" = "Create a room";
 
 /* The workspace menu's item, in Slack's sentence case: opens the space's details. */
@@ -5340,9 +5337,6 @@
 
 /* The message menu's item that takes the message off the conversation's pinned messages, in Slack's sentence case (DESIGN.md C65). */
 "messageMenuUnpin" = "Unpin from room";
-
-/* The Pins tab card menu's first item: shows the pinned message in the conversation's Messages tab, where it can be replied to and reacted to (C-403). */
-"pinsMenuViewInConversation" = "View in conversation";
 
 /* The message menu's item that shows the event's source, in Slack's sentence case (DESIGN.md C65). */
 "messageMenuViewSource" = "View source";

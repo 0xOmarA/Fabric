@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricAccount
+internal import FabricComponents
 internal import FabricCore
 internal import FabricJSON
 internal import FabricNotify
@@ -329,8 +330,8 @@ extension MainWindowController {
     // MARK: A section's menu
 
     /// A section header's menu, which its More actions button and a secondary click open, as Slack's section menu: the
-    /// section's name as its heading, then for the rooms New group or room… and Browse public rooms…, for direct
-    /// messages Start direct message, for Starred Create a room, each the File menu's own item with its gating but no keys;
+    /// section's name as its heading, then for the rooms Create a room and Browse rooms, for direct messages Start direct
+    /// message, for Starred Create a room, each with Slack's glyph and the File menu's own action and gating but no keys;
     /// then Mark all as read while one of the section's rooms is unread.
     private func sectionMenu(of section: SidebarSectionID, session: AccountSession) -> NSMenu? {
         let creating: [FabricMenuAction] =
@@ -340,20 +341,22 @@ extension MainWindowController {
             case .favourites: [.newGroupOrRoom]
             case .invitations, .userTag, .subspace, .lowPriority: []
             }
-        // The File menu's items in Slack's sentence case, Starred's and direct messages' with Slack's glyphs.
-        let starred = section == .favourites
+        // The File menu's items in Slack's words, each with Slack's glyph.
         let words: [FabricMenuAction: String] = [
-            .newGroupOrRoom: starred ? L10n.cardCreateRoom() : L10n.cardNewGroupOrRoom(), .browsePublicRooms: L10n.cardBrowsePublicRooms(),
-            .newMessage: L10n.cardNewMessage(),
+            .newGroupOrRoom: L10n.cardCreateRoom(), .browsePublicRooms: L10n.cardBrowseRooms(), .newMessage: L10n.cardNewMessage(),
         ]
-        let glyphs: [FabricMenuAction: SlackGlyph] = starred ? [.newGroupOrRoom: .hash] : [.newMessage: .directMessagesSection]
+        let glyphs: [FabricMenuAction: NSImage] = [
+            .newGroupOrRoom: MenuCard.centredGlyphImage(SlackGlyph.hash.image(label: "")),
+            .browsePublicRooms: SlackComposerGlyph.rooms.image(side: AppKitMenuCardSurface.symbolSide),
+            .newMessage: MenuCard.centredGlyphImage(SlackGlyph.directMessagesSection.image(label: "")),
+        ]
         let items = creating.compactMap { action -> NSMenuItem? in
             let item = fileMenuItem(action)
             item?.title = words[action] ?? item?.title ?? ""
             // No keys shown, as Slack's section menu shows none.
             item?.keyEquivalent = ""
             if let glyph = glyphs[action] {
-                item?.image = MenuCard.centredGlyphImage(glyph.image(label: ""))
+                item?.image = glyph
             }
             return item
         }.filter { !$0.isHidden }

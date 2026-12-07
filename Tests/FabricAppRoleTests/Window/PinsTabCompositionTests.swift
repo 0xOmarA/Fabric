@@ -69,10 +69,10 @@ struct PinsTabCompositionTests {
         #expect(countAfter == 2)
     }
 
-    /// Where the account's power reaches the pinned list's level, a card's menu is View in conversation, then the message
-    /// menu's Copy text and Copy link, then Unpin, each in a group of its own (C-403: one menu for the same message in
-    /// every tab), its VoiceOver actions the same less View in conversation (the card's own press), and Unpin sends one `PUT` of the list without the message; where it does not, they are Copy text and Copy link
-    /// alone, the empty-list wording says pinned messages appear here, and the message menu offers no Pin either.
+    /// Where the account's power reaches the pinned list's level, a card's menu is the message menu's Copy link and Copy
+    /// message, then Unpin, then a moderator's Delete message, in Slack's Pins card's groups (C-403: one menu for the same
+    /// message in every tab), its VoiceOver actions Copy text, Copy link, Unpin and Delete message, and Unpin sends one `PUT` of the list without the message; where it does
+    /// not, they are Copy link and Copy text alone, the empty-list wording says pinned messages appear here, and the message menu offers no Pin either.
     @Test func unpinInThePinnedListNeedsThePowerToPin() async throws {
         // Arrange
         let mighty = try await Self.launch(state: [Self.moderator, Self.pins(#"["$a:fabric.test"]"#)]) { scene, _ in
@@ -102,41 +102,14 @@ struct PinsTabCompositionTests {
         await weak.close()
 
         // Assert
-        #expect(mightyMenu == [L10n.pinsMenuViewInConversation(), "", L10n.messageMenuCopy(), L10n.messageMenuCopyLink(), "", L10n.messageMenuUnpin()])
-        #expect(mightyActions == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink(), L10n.messageMenuUnpin()])
+        #expect(mightyMenu == [L10n.messageMenuCopyLink(), L10n.messageMenuCopy(), "", L10n.messageMenuUnpin(), "", L10n.messageMenuDelete()])
+        #expect(mightyActions == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink(), L10n.messageMenuUnpin(), L10n.messageMenuDelete()])
         #expect(write?.path == PinsCompositionTests.pinsPath)
         #expect(try PinsCompositionTests.pinned(in: write) == [])
-        #expect(weakMenu == [L10n.pinsMenuViewInConversation(), "", L10n.messageMenuCopy(), L10n.messageMenuCopyLink()])
+        #expect(weakMenu == [L10n.messageMenuCopyLink(), L10n.messageMenuCopy()])
         #expect(weakActions == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink()])
         #expect(messageMenu.isEmpty == false)
         #expect(!messageMenu.contains(L10n.messageMenuPin()) && !messageMenu.contains(L10n.messageMenuUnpin()), "\(messageMenu)")
-    }
-
-    /// A card's menu opens with View in conversation in a group of its own, and choosing it shows the Messages tab at
-    /// that message, where it can be replied to and reacted to (C-403: the Pins menu had no way to the message).
-    @Test func pinsCardMenuViewsTheMessageInTheConversation() async throws {
-        // Arrange
-        let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$a:fabric.test","$b:fabric.test"]"#)])
-        let window = open.window
-        try Self.press(L10n.headerTabPins(), in: window)
-        await open.scene.settle { window.pinsTab?.shownCards.count == 2 }
-        let tab = try #require(window.pinsTab)
-        let b = try EventId("$b:fabric.test")
-        let menu = tab.menu(of: b)
-        let titles = menu.items.map(\.title)
-        let view = try #require(menu.items.first { $0.title == L10n.pinsMenuViewInConversation() })
-
-        // Act
-        menu.performActionForItem(at: menu.index(of: view))
-        await open.scene.settle { window.shownTab == .messages && window.timeline.searchJump?.event == b }
-        let shown = window.shownTab
-        let jumped = window.timeline.searchJump?.event
-        await open.close()
-
-        // Assert
-        #expect(titles == [L10n.pinsMenuViewInConversation(), "", L10n.messageMenuCopy(), L10n.messageMenuCopyLink(), "", L10n.messageMenuUnpin()])
-        #expect(shown == .messages)
-        #expect(jumped == b)
     }
 
     /// The room pins a message the store lacks, which the server has, one it answers 404 for, a message, a state event
@@ -324,7 +297,7 @@ struct PinsTabCompositionTests {
         #expect(reads.first == transcriptRead)
         #expect(reads.last?.contains("second pinned") == true)
         #expect(roles == [.button, .button])
-        #expect(actions == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink(), L10n.messageMenuUnpin()])
+        #expect(actions == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink(), L10n.messageMenuUnpin(), L10n.messageMenuDelete()])
         #expect(help == "2")
         #expect(sweep.findings.isEmpty, "\(sweep.findings.joined(separator: "\n"))")
     }

@@ -78,14 +78,45 @@ extension ThreadListViewController {
         return cardBar.bounds.contains(point)
     }
 
-    /// The bar's More was pressed: the hovered card's menu opens as a menu card clear of the bar, as the transcript's
-    /// does, More drawn pressed while it shows.
+    /// The bar's More was pressed: the hovered message's menu, less what the bar's cells offer, opens as a menu card clear
+    /// of the bar, as the transcript's does, More drawn pressed while it shows; on the root it holds the replies'
+    /// notifications too, as Slack's Threads card's More does. The card's menu stands in for a message with no row.
     func pressCardMore(_ anchor: NSView) {
         guard let root = hoveredCard else {
             return
         }
-        let menu = cardMenu(of: root)
+        let message = hoveredMessage
+        let base = message.flatMap(messageRowView(showing:))?.messageMenu(leaving: TimelineViewController.barActions(cardBar.cells))
+        let deleted = message.map(HoverBarCells.isDeletedRoot) ?? false
+        let notifications = message?.shownEvent == root ? repliesNotificationItem : nil
+        cardBar.pressMore(true)
+        menuTasks.spawn { [weak self, weak anchor] in
+            let follow = await notifications?(root)
+            guard let self, let anchor, self.hoveredCard == root else {
+                self?.cardBar.pressMore(false)
+                return
+            }
+            let menu = base ?? self.cardMenu(of: root)
+            if let follow {
+                // A deleted root's menu holds Mark unread alone, which Slack's follows in one group.
+                if deleted { menu.addItem(follow) } else { MessageMenu.insertReplies(follow, in: menu) }
+            }
+            self.openCardMenu(menu, from: anchor)
+        }
+    }
+
+    /// The table's row view showing `item` in a card, nil while it is scrolled out.
+    private func messageRowView(showing item: TimelineItem) -> TimelineRowView? {
+        guard let row = rows.firstIndex(where: { $0.item?.id == item.id }) else {
+            return nil
+        }
+        return table.rowView(atRow: row, makeIfNecessary: false) as? TimelineRowView
+    }
+
+    /// Opens `menu` from the bar's More `anchor`, More drawn pressed while it shows.
+    private func openCardMenu(_ menu: NSMenu, from anchor: NSView) {
         if let popUpCardMenu {
+            cardBar.pressMore(false)
             popUpCardMenu(menu, anchor)
             return
         }

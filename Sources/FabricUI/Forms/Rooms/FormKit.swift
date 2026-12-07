@@ -126,9 +126,11 @@ package enum FormKit {
     }
 
     /// A confirm dialog's filled primary button of `style` (green or destructive): `dialogButton`'s size with
-    /// `dialogFilledFont`.
+    /// `dialogFilledFont`, its corners Slack's (`c-dialog__go`).
     package static func dialogFilledButton(_ title: String, style: ContentButtonStyle, minimumWidth: CGFloat = 0) -> FormButton {
-        button(title, style: style, height: dialogButtonHeight, minimumWidth: max(minimumWidth, dialogButtonMinimumWidth), font: dialogFilledFont)
+        button(
+            title, style: style, height: dialogButtonHeight, minimumWidth: max(minimumWidth, dialogButtonMinimumWidth), font: dialogFilledFont,
+            radius: dialogButtonRadius)
     }
 
     /// The width an outlined dialog footer button takes for `title`: its title's, at least the footer's least.
@@ -552,6 +554,18 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         (field as? SheetLineTextField)?.caretInk = .nameText
     }
 
+    /// Slack's dialog field (`c-input_text`): one line of body text, its edge giving way to the focus ring.
+    package convenience init(dialogInput text: String, placeholder: String) {
+        self.init(
+            text: text, placeholder: placeholder, icon: nil, iconGap: nil, restEdge: .dialogFieldEdge, placeholderInk: .placeholder,
+            lines: 1, height: Self.inputHeight, radius: FormKit.dialogButtonRadius, textInk: .nameText, font: FormKit.bodyFont)
+        clearsEdgeOnFocus = true
+        focusBand = ComponentSlackFocus.edge
+        (field as? SheetLineTextField)?.caretInk = .nameText
+    }
+
+    /// Slack's dialog field's height.
+    package static let inputHeight: CGFloat = 36
     /// Slack's large dialog field's height.
     package static let dialogHeight: CGFloat = 44
     /// Slack's large dialog field's corner radius.
@@ -875,17 +889,19 @@ package final class FormSheetView: FormSurfaceView {
 
     /// A sheet `width` wide titled `title` (made of `titleParts` when given), with an optional `subtitle` view, the
     /// `body` views `titleGap` under the title, the footer's `step` and `buttons`, and an optional `notice` above the
-    /// footer. `modal` lays it out in Slack's modal anatomy instead, the body `titleGap` from the header's foot.
+    /// footer. `modal` lays it out in Slack's modal anatomy instead, the body `titleGap` from the header's foot;
+    /// `dialog` in Slack's dialog anatomy, its title and close as the modal's.
     package init(
         width: CGFloat, title: String, titleParts: [NSView] = [], subtitle: NSView? = nil, body views: [NSView], spacing: CGFloat = 16, step: String? = nil,
         buttons: [FormButton], notice: NSView? = nil, closeLabel: String = FormsCopy.close, titleGap: CGFloat = FormKit.titleGap,
-        height: CGFloat? = nil, modal: Bool = false
+        height: CGFloat? = nil, modal: Bool = false, dialog: Bool = false
     ) {
         // The whole title, on as many lines as it needs: a question is never cut mid-sentence (V1N-11, V1N-15).
-        let titleFont = modal ? Self.modalTitleFont : FabricFont.font(.sheetTitle)
-        titleLabel = FormKit.label(title, font: titleFont, ink: modal ? .bodyText : .nameText, lines: 0)
+        let slack = modal || dialog
+        let titleFont = slack ? Self.modalTitleFont : FabricFont.font(.sheetTitle)
+        titleLabel = FormKit.label(title, font: titleFont, ink: slack ? .bodyText : .nameText, lines: 0)
         titleLabel.setVoiceOverHeading()
-        close = modal
+        close = slack
             ? FormButton(image: SlackDialogGlyph.close.image(side: Self.modalCloseGlyph), label: closeLabel, ink: .iconButtonGlyph, radius: FormKit.dialogButtonRadius)
             : FormButton(symbol: SymbolUse(.xmark, 15, .medium), label: closeLabel, ink: .metaText)
         close.action = #selector(NSResponder.cancelOperation(_:))
@@ -915,7 +931,7 @@ package final class FormSheetView: FormSurfaceView {
         } else {
             widthConstraint = AppKitFormLayout.installSheet(
                 in: self, width: width, inset: FabricMetric[.sheetPadding], title: titleRow, subtitle: subtitle, close: close,
-                body: body, titleGap: titleGap, notice: notice, leading: self.step, actions: buttons, height: height
+                body: body, titleGap: titleGap, notice: notice, leading: self.step, actions: buttons, height: height, dialog: dialog
             )
         }
     }
