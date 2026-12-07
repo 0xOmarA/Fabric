@@ -800,8 +800,6 @@ extension MainWindowController: MenuBarFacts {
     package func accountMenu(switchingOnly: Bool = false) -> NSMenu {
         let menu = NSMenu()
         menu.identifier = Self.accountMenuIdentifier
-        let shown = session?.surface.key ?? storePageAccount
-        let opened = openedSessions()
         if !switchingOnly, let session {
             let server = session.surface.account.userId.server.rawValue
             let head = NSMenuItem(title: server, action: nil, keyEquivalent: "")
@@ -817,7 +815,23 @@ extension MainWindowController: MenuBarFacts {
             menu.addItem(settings)
             menu.addItem(.separator())
         }
-        for row in signedInAccounts {
+        accountItems().forEach(menu.addItem)
+        if switchingOnly { return menu }
+        accountActions().forEach(menu.addItem)
+        if signOutItem() == nil {
+            let settings = NSMenuItem(title: L10n.menuPreferences(), action: FabricMenuAction.openSettings.selector, keyEquivalent: "")
+            Self.applyShortcut(WindowShortcuts.settings, to: settings)
+            menu.addItem(settings)
+        }
+        return menu
+    }
+
+    /// One item per signed-in account, in Settings > Accounts' order, as `accountMenu` describes them; choosing another
+    /// switches the window.
+    package func accountItems() -> [NSMenuItem] {
+        let shown = session?.surface.key ?? storePageAccount
+        let opened = openedSessions()
+        return signedInAccounts.map { row in
             let user = row.userId.rawValue
             let accountSession = opened.first { $0.surface.key == row.key }
             let name = accountSession?.ownName.map(MenuText.name)
@@ -828,21 +842,16 @@ extension MainWindowController: MenuBarFacts {
             item.state = row.key == shown ? .on : .off
             item.show(person: row.userId, photo: accountSession?.ownPhoto, from: accountSession?.avatars, side: FabricMetric[.accountMenuAvatar])
             item.badge = Self.accountBadge(accountBadges[row.key] ?? .hidden)
-            menu.addItem(item)
+            return item
         }
-        if switchingOnly { return menu }
+    }
+
+    /// Add account… and Sign out… under the accounts, as Slack's workspace menu ends wherever it opens.
+    package func accountActions() -> [NSMenuItem] {
         let add = NSMenuItem(title: L10n.cardAddAccount(), action: #selector(MainWindowController.addAccountFromMenu(_:)), keyEquivalent: "")
         add.target = self
         Self.applyShortcut(NavigationShortcuts.addAccount, to: add)
-        menu.addItem(add)
-        if let leave = signOutItem() {
-            menu.addItem(leave)
-        } else {
-            let settings = NSMenuItem(title: L10n.menuPreferences(), action: FabricMenuAction.openSettings.selector, keyEquivalent: "")
-            Self.applyShortcut(WindowShortcuts.settings, to: settings)
-            menu.addItem(settings)
-        }
-        return menu
+        return [add] + [signOutItem()].compactMap(\.self)
     }
 
     /// The workspace head's address under the server's name: the homeserver's host, with its port when it has one.
@@ -1306,7 +1315,11 @@ extension MainWindowController: MenuBarFacts {
         }
         let railChanged = shell.rail.chosenTab != session.railSelection.tab
         shell.rail.choose(session.railSelection.tab)
-        if session.takeScopeChange() || railChanged { session.restoreRailConversation() }
+        if session.takeScopeChange() || railChanged {
+            session.restoreRailConversation()
+            // Directories keeps to the space shown, as Slack's Browse and People keep to the workspace.
+            session.directoryPage?.readJoinedRooms()
+        }
         session.markChosenSpace()
     }
 

@@ -33,9 +33,9 @@ struct SidebarMenusCompositionTests {
     }
 
     /// An admin of a space sees every item of the space menu in Slack's workspace menu's groups; a member without power
-    /// sees Browse conversations, Preferences, Space details…, Sign out… and Leave space…; a guest the same but Browse
-    /// conversations, which needs a full account (ES 1.4.7), with Remove guest account… for Sign out…. The tile's menu and
-    /// the list header's are the same menu.
+    /// sees Browse conversations, Preferences, Space details…, Home's account block (the account, Add account…, Sign
+    /// out…) and Leave space…; a guest the same but Browse conversations, which needs a full account (ES 1.4.7), with
+    /// Remove guest account… for Sign out…. The tile's menu and the list header's are the same menu.
     @Test func spaceMenuFollowsSpaceInfoGates() async throws {
         // Arrange
         let admin = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":100}}"#)
@@ -52,6 +52,7 @@ struct SidebarMenusCompositionTests {
         await member.scene.settle { member.session.rail.tiles.count == 2 }
 
         // Act
+        let accounts = member.window.accountItems().map(\.title) + [L10n.cardAddAccount()]
         let ownedHeader = await Self.shown(member.window.spaceMenu(of: Self.owned), in: member)
         let plainHeader = await Self.shown(member.window.spaceMenu(of: Self.plain), in: member)
         var tiles: [String] = []
@@ -61,6 +62,7 @@ struct SidebarMenusCompositionTests {
         await member.close()
         let guest = try await OpenWindow.launch(rooms: 1, access: .guest) { scene, account in try await spaces(scene, account) }
         await guest.scene.settle { guest.session.rail.tiles.count == 2 }
+        let guestAccounts = guest.window.accountItems().map(\.title) + [L10n.cardAddAccount()]
         let guestHeader = await Self.shown(guest.window.spaceMenu(of: Self.plain), in: guest)
         await guest.close()
 
@@ -68,11 +70,13 @@ struct SidebarMenusCompositionTests {
         #expect(
             ownedHeader == [
                 L10n.spaceMenuInviteTo(space: "Owned"), L10n.detailsAddConversations(), L10n.cardBrowseConversations(), L10n.menuPreferences(),
-                L10n.cardSpaceSettings(), L10n.cardSpaceDetails(), L10n.cardSignOut(), L10n.detailsLeaveSpace(),
-            ])
-        #expect(plainHeader == [L10n.cardBrowseConversations(), L10n.menuPreferences(), L10n.cardSpaceDetails(), L10n.cardSignOut(), L10n.detailsLeaveSpace()])
+                L10n.cardSpaceSettings(), L10n.cardSpaceDetails(),
+            ] + accounts + [L10n.cardSignOut(), L10n.detailsLeaveSpace()])
+        #expect(
+            plainHeader == [L10n.cardBrowseConversations(), L10n.menuPreferences(), L10n.cardSpaceDetails()] + accounts + [L10n.cardSignOut(), L10n.detailsLeaveSpace()])
         #expect(tiles == plainHeader)
-        #expect(guestHeader == [L10n.menuPreferences(), L10n.cardSpaceDetails(), L10n.cardRemoveGuestAccount(), L10n.detailsLeaveSpace()])
+        #expect(accounts.count == 2)
+        #expect(guestHeader == [L10n.menuPreferences(), L10n.cardSpaceDetails()] + guestAccounts + [L10n.cardRemoveGuestAccount(), L10n.detailsLeaveSpace()])
     }
 
     /// The composed list ends Rooms in its Add row, whose menu is Slack's Add channels menu in Fabric's words (the

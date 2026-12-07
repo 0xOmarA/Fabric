@@ -144,6 +144,21 @@ extension MainWindowController {
         return read ?? []
     }
 
+    /// The people joined to `space` or to any room or subspace under it, as Slack's People lists a workspace's members;
+    /// empty when the store is unreadable.
+    nonisolated static func members(of space: RoomId, account: UserId, readers: ReaderPool) async -> Set<UserId> {
+        let read = try? await readers.read { snapshot throws(StoreFailure) -> Set<UserId> in
+            let rooms = Set(try SpaceChildren.ordered(of: space, in: snapshot)).union(try SpaceChildren.descendants(of: space, in: snapshot))
+            let facts = RoomFacts(account: account)
+            var joined: Set<UserId> = []
+            for room in rooms.union([space]) {
+                joined.formUnion(try facts.members(of: room, in: snapshot).members.lazy.filter { $0.membership == .join }.map(\.user))
+            }
+            return joined
+        }.value
+        return read ?? []
+    }
+
     /// The non-empty string at `key` of `room`'s current `type` state.
     private nonisolated static func stateText(
         _ type: String, _ key: JSONKey, of room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction
@@ -183,6 +198,10 @@ extension MainWindowController {
             spaceRooms: { [weak session, readers = surface.readers] in
                 guard let session, case .space(let space) = session.listModel.filter else { return nil }
                 return await Self.rooms(of: space, readers: readers)
+            },
+            spaceMembers: { [weak session, readers = surface.readers] in
+                guard let session, case .space(let space) = session.listModel.filter else { return nil }
+                return await Self.members(of: space, account: own, readers: readers)
             })
         weak var page: DirectoriesPageController?
         let actions = DirectoriesPageController.Actions(

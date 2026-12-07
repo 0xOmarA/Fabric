@@ -438,6 +438,31 @@ struct RoomBrowserCompositionTests {
         #expect(names == ["Room 0"])
     }
 
+    /// People lists everyone the account knows on Home and, once the sidebar shows a space, the space's members alone, as
+    /// Slack's People keeps to its workspace: Carol, in a room outside the space, leaves the open page's list.
+    @Test func peopleInASpaceKeepToItsMembers() async throws {
+        // Arrange
+        let open = try await Self.launch(space: "Work", spaceChildren: [0], crowdedIn: [1])
+        let carol = try UserId("@carol:fabric.test")
+        let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
+        #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
+        let directory = try #require(open.window.directoryPage)
+        directory.show(.people)
+        await open.scene.settle { directory.people.people.contains { $0.user == carol } }
+        let onHome = directory.people.people.map(\.user)
+
+        // Act
+        open.session.listModel.setFilter(.space(try RoomId("!space:fabric.test")))
+        await open.scene.settle { !directory.people.people.isEmpty && !directory.people.people.contains { $0.user == carol } }
+        let inSpace = directory.people.people.map(\.user)
+        await open.close()
+
+        // Assert
+        #expect(onHome.contains(carol) && onHome.contains(AppScene.me))
+        #expect(!inSpace.contains(carol) && inSpace.contains(AppScene.me), "\(inSpace)")
+        #expect(Set(inSpace).isSubset(of: Set(onHome)))
+    }
+
     /// Sends Escape through the shell’s ordinary event handler.
     private static func pressEscape(in window: NSWindow) {
         let event = NSEvent.keyEvent(
@@ -446,9 +471,12 @@ struct RoomBrowserCompositionTests {
         if let event { window.sendEvent(event) }
     }
 
-    /// An open account with two joined rooms, the space `space` of the rooms at `spaceChildren` when named, and one public result.
-    private static func launch(rule: String = "public", readable: Bool = false, space: String? = nil, spaceChildren: [Int] = []) async throws -> OpenWindow {
-        let open = try await OpenWindow.launch(rooms: 2, space: space, spaceChildren: spaceChildren) { scene, account in
+    /// An open account with two joined rooms, the space `space` of the rooms at `spaceChildren` when named, Carol in the
+    /// rooms of `crowdedIn`, and one public result.
+    private static func launch(
+        rule: String = "public", readable: Bool = false, space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = []
+    ) async throws -> OpenWindow {
+        let open = try await OpenWindow.launch(rooms: 2, space: space, spaceChildren: spaceChildren, crowdedIn: crowdedIn) { scene, account in
             try await scene.recordFacts(versions: ["v1.15"], of: account.key)
             scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.15"]}"#)
         }

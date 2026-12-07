@@ -8,8 +8,9 @@ internal import FabricUI
 
 /// The space menu (DESIGN.md 3.5.2): one menu for a space tile's secondary click and the list header's name and chevron
 /// in a space scope, grouped as Slack's workspace menu: the space's picture, name and address; Invite people to the
-/// space, Add conversations…, Browse conversations; Preferences ⌘,, Space settings…, Space details…; Sign out…, Leave
-/// space…; each gated item under the gate of the same item in [S13]'s Space Info.
+/// space, Add conversations…, Browse conversations; Preferences ⌘,, Space settings…, Space details…; the signed-in
+/// accounts, Add account… and Sign out…, as Home's menu ends; Leave space…; each gated item under the gate of the same
+/// item in [S13]'s Space Info.
 ///
 /// The gates come from the space's details facts, which are read from the store, so the menu shows its ungated items at
 /// once and the gated ones when the read lands (fast enough that the menu is still opening); a menu opened again shows
@@ -55,7 +56,8 @@ extension MainWindowController {
         let preferences = NSMenuItem(title: L10n.menuPreferences(), action: FabricMenuAction.openSettings.selector, keyEquivalent: "")
         Self.applyShortcut(WindowShortcuts.settings, to: preferences)
         menu.install(
-            details: details, browse: browse, invite: invite, add: add, preferences: preferences, settings: settings, signOut: signOutItem(), leave: leave)
+            details: details, browse: browse, invite: invite, add: add, preferences: preferences, settings: settings,
+            accounts: accountItems() + accountActions(), leave: leave)
         menu.apply(SpaceMenuGates(facts: nil, account: session?.capabilities.current))
         return menu
     }
@@ -193,14 +195,15 @@ nonisolated package final class SpaceMenu: NSMenu, NSMenuDelegate {
     /// Adds the items in the menu's order, in Slack's workspace menu's groups.
     @MainActor func install(
         details: NSMenuItem, browse: NSMenuItem, invite: NSMenuItem, add: NSMenuItem, preferences: NSMenuItem, settings: NSMenuItem,
-        signOut: NSMenuItem?, leave: NSMenuItem
+        accounts: [NSMenuItem], leave: NSMenuItem
     ) {
         gated = [(browse, \.browse), (invite, \.invite), (add, \.add), (settings, \.settings), (leave, \.leave)]
         if let header {
             addItem(header)
             addItem(.separator())
         }
-        let groups = [[invite, add, browse], [preferences, settings, details], [signOut, leave].compactMap(\.self)]
+        // Home's account block, as Slack's workspace menu reads the same wherever it opens; the space's Leave after it.
+        let groups = [[invite, add, browse], [preferences, settings, details], accounts, [leave]].filter { !$0.isEmpty }
         for (index, group) in groups.enumerated() {
             if index > 0 {
                 addItem(.separator())
