@@ -37,15 +37,19 @@ extension ComposerTextView {
         guard let storage, storage.length > 0, !hasMarkedText() else {
             return
         }
+        let room = { (paragraph: ComposerParagraph?) in self.typography.paragraphStyle(for: paragraph).lineSpacing }
+        // TextKit puts a code block's own line spacing above its first line where Slack's margin counts from the line
+        // before's; an empty last line already sits below the line before's.
+        let roomShift = { (index: Int) -> CGFloat in
+            guard index > 0, Self.isCode(lines[index]), lines[index].startsBlock else { return 0 }
+            return room(lines[index - 1].paragraph) - room(lines[index].paragraph)
+        }
         let above = lines.indices.map { index -> CGFloat in
             guard index > 0 else { return 0 }
             let line = lines[index]
             let divided = line.paragraph?.block == .divider || lines[index - 1].paragraph?.block == .divider
             let gap = divided ? 0 : max(margins[index - 1].below, margins[index].above)
-            guard Self.isCode(line), line.startsBlock else { return gap }
-            // TextKit puts the code line's own spacing above it where Slack's margin counts from the line before's.
-            let room = { (paragraph: ComposerParagraph?) in self.typography.paragraphStyle(for: paragraph).lineSpacing }
-            return gap + typography.codePadding + room(lines[index - 1].paragraph) - room(line.paragraph)
+            return gap + (Self.isCode(line) && line.startsBlock ? typography.codePadding : 0) + roomShift(index)
         }
         var changes: [(NSRange, NSParagraphStyle)] = []
         for (index, line) in lines.enumerated() {
@@ -57,7 +61,7 @@ extension ComposerTextView {
             // An empty last code line holds no paragraph to carry the space its box needs, so the line before carries it.
             let emptyNext = !last && lines[index + 1].range.length == 0 && index + 2 == lines.count && Self.isCode(lines[index + 1])
             let before = above[index]
-            let after = (!last && Self.isCode(line) && line.endsBlock ? typography.codePadding : 0) + (emptyNext ? above[index + 1] : 0)
+            let after = (!last && Self.isCode(line) && line.endsBlock ? typography.codePadding : 0) + (emptyNext ? above[index + 1] - roomShift(index + 1) : 0)
         guard let style = storage.rulerAttributes(in: NSRange(location: range.location, length: 1))[.paragraphStyle] as? NSParagraphStyle,
                 style.paragraphSpacingBefore != before || style.paragraphSpacing != after, let changed = style.mutableCopy() as? NSMutableParagraphStyle
             else {

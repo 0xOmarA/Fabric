@@ -375,4 +375,23 @@ struct ComposerBlockKeysTests {
             .codeBlock(.unspecified, UserText("let x = 1")),
         ]))
     }
+
+    /// A code block opened by a fence and still empty leaves the line above it, its marks and the box's height where the
+    /// filled block does, after a list item, plain text and a quote.
+    @Test(arguments: ["- item before fence\n", "plain line\n", ">said\n"])
+    func anEmptyCodeBlockLaysOutAsAFilledOne(before: String) {
+        // Arrange
+        let empty = ComposerKeyboard()
+        defer { empty.close() }
+        let filled = ComposerKeyboard()
+        defer { filled.close() }
+
+        // Act
+        empty.type(before + "```")
+        filled.type(before + "```let x = 1")
+
+        // Assert
+        #expect(empty.marks.map(\.rect) == filled.marks.map(\.rect))
+        #expect(empty.view.lineBottoms(width: 480).last == filled.view.lineBottoms(width: 480).last)
+    }
 }

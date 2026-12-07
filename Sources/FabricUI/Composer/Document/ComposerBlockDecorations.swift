@@ -190,6 +190,7 @@ enum ComposerMarkPainter {
         let origin = view.textContainerOrigin
         let typography = view.typography
         var rows: [Row] = []
+        let emptyLast = view.emptyLastLineSpacing
         layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
             let frame = fragment.layoutFragmentFrame
@@ -198,7 +199,7 @@ enum ComposerMarkPainter {
             // typographic bounds leave out the room its paragraph's fixed line height adds.
             for (index, line) in lines.enumerated() {
                 let top = frame.minY + line.typographicBounds.minY
-                let bottom = index + 1 < lines.count ? frame.minY + lines[index + 1].typographicBounds.minY : frame.maxY + ComposerTextView.trailingSpacing(of: fragment)
+                let bottom = index + 1 < lines.count ? frame.minY + lines[index + 1].typographicBounds.minY : frame.maxY + ComposerTextView.trailingSpacing(of: fragment, emptyLastLine: emptyLast)
                 rows.append(Row(minY: top + origin.y, maxY: max(bottom, top + line.typographicBounds.height) + origin.y, start: start + line.characterRange.location))
             }
             return true
@@ -242,7 +243,9 @@ enum ComposerMarkPainter {
             switch line.paragraph?.block {
             case .bulletedItem, .numberedItem:
                 if let list = line.list {
-                    let rows = lineRows.first.map { (top: $0.minY, bottom: $0.maxY) } ?? (top: top, bottom: bottom)
+                    // The marker centres on its item's own line, also when an empty last line shares the item's fragment.
+                    let rows = lineRows.first.map { (top: $0.minY, bottom: min($0.maxY, $0.minY + typography.lineHeight(of: line.paragraph?.block))) }
+                        ?? (top: top, bottom: bottom)
                     let x = markerX(of: list, paragraph: line.paragraph, left: left, typography: typography)
                     marks.append(ComposerDrawnMark(kind: .marker(list.marker), rect: CGRect(x: x, y: rows.top, width: typography.markerBox, height: rows.bottom - rows.top)))
                 }

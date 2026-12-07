@@ -517,12 +517,13 @@ extension ComposerTextView {
         // reading the document extent or scrolling to a selection beyond the current viewport.
         layout.ensureLayout(for: layout.documentRange)
         var bottom: CGFloat = 0
+        let emptyLast = emptyLastLineSpacing
         layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             let top = fragment.layoutFragmentFrame.minY
             for line in fragment.textLineFragments {
                 bottom = max(bottom, top + line.typographicBounds.maxY)
             }
-            bottom = max(bottom, fragment.layoutFragmentFrame.maxY + Self.trailingSpacing(of: fragment))
+            bottom = max(bottom, fragment.layoutFragmentFrame.maxY + Self.trailingSpacing(of: fragment, emptyLastLine: emptyLast))
             return true
         }
         return bottom + blockEnds.bottom
@@ -538,6 +539,7 @@ extension ComposerTextView {
             return []
         }
         layout.ensureLayout(for: layout.documentRange)
+        let emptyLast = emptyLastLineSpacing
         var bottoms: [CGFloat] = []
         layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             let frame = fragment.layoutFragmentFrame
@@ -545,7 +547,7 @@ extension ComposerTextView {
             // A line reaches down to the next line of its fragment, the last to the fragment's foot, so the spacing
             // below each line belongs to it.
             for (index, line) in lines.enumerated() {
-                let bottom = index + 1 < lines.count ? frame.minY + lines[index + 1].typographicBounds.minY : frame.maxY + Self.trailingSpacing(of: fragment)
+                let bottom = index + 1 < lines.count ? frame.minY + lines[index + 1].typographicBounds.minY : frame.maxY + Self.trailingSpacing(of: fragment, emptyLastLine: emptyLast)
                 bottoms.append(max(bottom, frame.minY + line.typographicBounds.maxY, bottoms.last ?? 0))
             }
             return true
@@ -555,11 +557,21 @@ extension ComposerTextView {
     }
 
     /// The line spacing a paragraph keeps below its last line, which TextKit leaves out of the fragment's frame: the
-    /// composer's paragraphs put half their room there (`ComposerTypography.paragraphStyle(for:)`).
-    static func trailingSpacing(of fragment: NSTextLayoutFragment) -> CGFloat {
+    /// composer's paragraphs put half their room there (`ComposerTypography.paragraphStyle(for:)`). An empty last line
+    /// TextKit lays out in the fragment before it keeps its own block's room, `emptyLastLine`.
+    static func trailingSpacing(of fragment: NSTextLayoutFragment, emptyLastLine: CGFloat) -> CGFloat {
+        let lines = fragment.textLineFragments
+        if lines.count > 1, let last = lines.last, last.characterRange.length == 0 {
+            return emptyLastLine
+        }
         guard let paragraph = fragment.textElement as? NSTextParagraph, paragraph.attributedString.length > 0 else { return 0 }
         let style = paragraph.attributedString.rulerAttributes(in: NSRange(location: 0, length: 1))[.paragraphStyle] as? NSParagraphStyle
         return style?.lineSpacing ?? 0
+    }
+
+    /// The room an empty last line keeps below it, its block's.
+    var emptyLastLineSpacing: CGFloat {
+        typography.paragraphStyle(for: blockMarks().lines.last?.paragraph).lineSpacing
     }
 
     /// What the caret's line is, for the Return rules.
