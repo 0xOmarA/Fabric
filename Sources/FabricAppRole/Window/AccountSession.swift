@@ -1048,6 +1048,8 @@ package final class AccountSession {
     /// tile is clicked again): it becomes the Home view's scope and the Home view shows (3.5.1).
     package func chooseScope(_ scope: RoomListFilter) {
         let before = (filter: listModel.filter, tab: listView.tab)
+        if let room = shownRoom, !showsPreview, before.tab == .home { scopeRooms[before.filter] = room }
+        scopeChanged = scope != before.filter
         listView.scoped(scope)
         chooseFilter(scope)
         announceView(after: before)
@@ -1056,11 +1058,29 @@ package final class AccountSession {
     /// The last conversations selected in the account's two room lists.
     private var lastDirectRoom: RoomId?
     private var lastHomeRoom: RoomId?
+    /// The last conversation shown in each Home scope, which Slack reopens when its workspace is chosen again.
+    private var scopeRooms: [RoomListFilter: RoomId] = [:]
+    /// Whether the Home scope changed since the rows last reached the window.
+    private var scopeChanged = false
+
+    /// Whether the Home scope changed since the last call.
+    package func takeScopeChange() -> Bool {
+        defer { scopeChanged = false }
+        return scopeChanged
+    }
 
     /// Restores the conversation belonging to the rows that just reached the window.
     package func restoreRailConversation() {
         guard !showsPreview, !listView.showsUnreads else { return }
-        if listView.tab == .home {
+        if listView.tab == .home, case .space = listModel.filter {
+            if list.displayed.contains(where: { $0.id == shownRoom }) { return }
+            // Slack opens a workspace on its last conversation, else its first, with focus in the composer.
+            if let room = scopeRooms[listModel.filter], list.displayed.contains(where: { $0.id == room }) {
+                open(room, origin: .pointer)
+            } else if let first = list.rows.lazy.compactMap({ row -> RoomId? in if case .room(let item, _) = row { item.id } else { nil } }).first {
+                open(first, origin: .pointer)
+            }
+        } else if listView.tab == .home {
             if shownRoom == nil, let room = lastHomeRoom, list.displayed.contains(where: { $0.id == room }) {
                 open(room, origin: .selection)
             }

@@ -1297,7 +1297,7 @@ extension MainWindowController: MenuBarFacts {
         }
         let railChanged = shell.rail.chosenTab != session.railSelection.tab
         shell.rail.choose(session.railSelection.tab)
-        if railChanged { session.restoreRailConversation() }
+        if session.takeScopeChange() || railChanged { session.restoreRailConversation() }
         session.markChosenSpace()
     }
 
