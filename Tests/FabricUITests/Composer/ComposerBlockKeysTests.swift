@@ -394,4 +394,27 @@ struct ComposerBlockKeysTests {
         #expect(empty.marks.map(\.rect) == filled.marks.map(\.rect))
         #expect(empty.view.lineBottoms(width: 480).last == filled.view.lineBottoms(width: 480).last)
     }
+
+    /// A line left empty after a code block sits where its first letter puts it, also once that letter is deleted, as
+    /// Slack's empty paragraph does.
+    @Test func anEmptyLineAfterACodeBlockLaysOutAsATypedOne() {
+        // Arrange
+        let keyboards = (0..<3).map { _ in ComposerKeyboard() }
+        defer { keyboards.forEach { $0.close() } }
+        for keyboard in keyboards {
+            keyboard.type("line before\n```let x = 1\n")
+            keyboard.view.toggleComposerCodeBlock(nil)
+        }
+
+        // Act
+        keyboards[1].type("l")
+        keyboards[2].type("l")
+        keyboards[2].backspace(1)
+
+        // Assert
+        let (empty, typed, deleted) = (keyboards[0], keyboards[1], keyboards[2])
+        #expect(empty.marks.map(\.rect) == typed.marks.map(\.rect))
+        #expect(empty.view.lineBottoms(width: 480).last == typed.view.lineBottoms(width: 480).last)
+        #expect(deleted.view.lineBottoms(width: 480) == empty.view.lineBottoms(width: 480))
+    }
 }

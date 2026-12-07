@@ -14,6 +14,8 @@ extension ComposerTextView {
     /// The text or a block changed: the marks are drawn again and VoiceOver hears of a new block at the caret.
     func blocksChanged() {
         syncBlockSpacing()
+        // A deleted line's spacing must not stay in the typing attributes, which TextKit lays the empty last line out by.
+        syncTrailingTypingAttributes()
         marksValid = false
         needsDisplay = true
         speakCaretBlock()
@@ -38,10 +40,10 @@ extension ComposerTextView {
             return
         }
         let room = { (paragraph: ComposerParagraph?) in self.typography.paragraphStyle(for: paragraph).lineSpacing }
-        // TextKit puts a code block's own line spacing above its first line where Slack's margin counts from the line
-        // before's; an empty last line already sits below the line before's.
+        // TextKit puts a line's own line spacing above it where Slack's margin counts from the line before's, which
+        // differs where a code block starts or ends; an empty last line already sits below the line before's.
         let roomShift = { (index: Int) -> CGFloat in
-            guard index > 0, Self.isCode(lines[index]), lines[index].startsBlock else { return 0 }
+            guard index > 0, Self.isCode(lines[index]) ? lines[index].startsBlock : Self.isCode(lines[index - 1]) else { return 0 }
             return room(lines[index - 1].paragraph) - room(lines[index].paragraph)
         }
         let above = lines.indices.map { index -> CGFloat in
@@ -58,8 +60,8 @@ extension ComposerTextView {
                 continue
             }
             let last = index + 1 == lines.count
-            // An empty last code line holds no paragraph to carry the space its box needs, so the line before carries it.
-            let emptyNext = !last && lines[index + 1].range.length == 0 && index + 2 == lines.count && Self.isCode(lines[index + 1])
+            // An empty last line by a code block holds no paragraph to carry the space above it, so the line before carries it.
+            let emptyNext = !last && lines[index + 1].range.length == 0 && index + 2 == lines.count && (Self.isCode(line) || Self.isCode(lines[index + 1]))
             let before = above[index]
             let after = (!last && Self.isCode(line) && line.endsBlock ? typography.codePadding : 0) + (emptyNext ? above[index + 1] - roomShift(index + 1) : 0)
         guard let style = storage.rulerAttributes(in: NSRange(location: range.location, length: 1))[.paragraphStyle] as? NSParagraphStyle,
