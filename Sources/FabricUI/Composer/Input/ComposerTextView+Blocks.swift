@@ -16,6 +16,7 @@ extension ComposerTextView {
         syncBlockSpacing()
         // A deleted line's spacing must not stay in the typing attributes, which TextKit lays the empty last line out by.
         syncTrailingTypingAttributes()
+        relayOutEmptyLastLine()
         marksValid = false
         needsDisplay = true
         speakCaretBlock()
@@ -54,16 +55,19 @@ extension ComposerTextView {
             return gap + (Self.isCode(line) && line.startsBlock ? typography.codePadding : 0) + roomShift(index)
         }
         var changes: [(NSRange, NSParagraphStyle)] = []
+        emptyLineRoom = 0
         for (index, line) in lines.enumerated() {
             let range = NSRange(location: line.range.location, length: min(line.range.length + 1, storage.length - line.range.location))
             guard range.length > 0 else {
                 continue
             }
             let last = index + 1 == lines.count
-            // An empty last line by a code block holds no paragraph to carry the space above it, so the line before carries it.
-            let emptyNext = !last && lines[index + 1].range.length == 0 && index + 2 == lines.count && (Self.isCode(line) || Self.isCode(lines[index + 1]))
+            // An empty last line holds no paragraph to carry the space above it, so the line before carries it.
+            let emptyNext = !last && lines[index + 1].range.length == 0 && index + 2 == lines.count
             let before = above[index]
-            let after = (!last && Self.isCode(line) && line.endsBlock ? typography.codePadding : 0) + (emptyNext ? above[index + 1] - roomShift(index + 1) : 0)
+            let carried = emptyNext ? above[index + 1] - roomShift(index + 1) : 0
+            if emptyNext { emptyLineRoom = carried }
+            let after = (!last && Self.isCode(line) && line.endsBlock ? typography.codePadding : 0) + carried
         guard let style = storage.rulerAttributes(in: NSRange(location: range.location, length: 1))[.paragraphStyle] as? NSParagraphStyle,
                 style.paragraphSpacingBefore != before || style.paragraphSpacing != after, let changed = style.mutableCopy() as? NSMutableParagraphStyle
             else {
@@ -81,6 +85,23 @@ extension ComposerTextView {
             storage.addAttribute(.paragraphStyle, value: style, range: range)
         }
         storage.endEditing()
+    }
+
+    /// Lays the empty last line out afresh with the line before it: TextKit keeps its old place after a change of
+    /// block or spacing that edits no text, and sometimes without the line before's spacing.
+    private func relayOutEmptyLastLine() {
+        guard let layout = textLayoutManager, let content = textContentStorage, let storage, storage.length > 0,
+            (string as NSString).character(at: storage.length - 1) == 0x0A
+        else {
+            return
+        }
+        let start = (string as NSString).paragraphRange(for: NSRange(location: storage.length - 1, length: 0)).location
+        guard let from = content.location(content.documentRange.location, offsetBy: start),
+            let range = NSTextRange(location: from, end: content.documentRange.endLocation)
+        else {
+            return
+        }
+        layout.invalidateLayout(for: range)
     }
 
     /// Whether `line` is a code block's.

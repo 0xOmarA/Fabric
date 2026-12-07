@@ -195,18 +195,13 @@ enum ComposerMarkPainter {
             let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
             let frame = fragment.layoutFragmentFrame
             let lines = fragment.textLineFragments
-            // The space an empty last line in this fragment keeps above it, which is not its row's.
-            let spacing = (fragment.textElement as? NSTextParagraph).flatMap { paragraph in
-                paragraph.attributedString.length > 0
-                    ? paragraph.attributedString.rulerAttributes(in: NSRange(location: 0, length: 1))[.paragraphStyle] as? NSParagraphStyle : nil
-            }?.paragraphSpacing ?? 0
             // Each row reaches down to the next row of its fragment, the last to the fragment's foot: a line's own
             // typographic bounds leave out the room its paragraph's fixed line height adds.
             for (index, line) in lines.enumerated() {
                 let top = frame.minY + line.typographicBounds.minY
                 let nextEmpty = index + 2 == lines.count && lines[index + 1].characterRange.length == 0
                 let bottom = index + 1 < lines.count
-                    ? frame.minY + lines[index + 1].typographicBounds.minY - (nextEmpty ? spacing : 0)
+                    ? frame.minY + lines[index + 1].typographicBounds.minY - (nextEmpty ? view.emptyLineRoom : 0)
                     : frame.maxY + ComposerTextView.trailingSpacing(of: fragment, emptyLastLine: emptyLast)
                 rows.append(Row(minY: top + origin.y, maxY: max(bottom, top + line.typographicBounds.height) + origin.y, start: start + line.characterRange.location))
             }

@@ -545,9 +545,12 @@ extension ComposerTextView {
             let frame = fragment.layoutFragmentFrame
             let lines = fragment.textLineFragments
             // A line reaches down to the next line of its fragment, the last to the fragment's foot, so the spacing
-            // below each line belongs to it.
+            // below each line belongs to it, but not the space an empty last line keeps above it.
             for (index, line) in lines.enumerated() {
-                let bottom = index + 1 < lines.count ? frame.minY + lines[index + 1].typographicBounds.minY : frame.maxY + Self.trailingSpacing(of: fragment, emptyLastLine: emptyLast)
+                let nextEmpty = index + 2 == lines.count && lines[index + 1].characterRange.length == 0
+                let bottom = index + 1 < lines.count
+                    ? frame.minY + lines[index + 1].typographicBounds.minY - (nextEmpty ? emptyLineRoom : 0)
+                    : frame.maxY + Self.trailingSpacing(of: fragment, emptyLastLine: emptyLast)
                 bottoms.append(max(bottom, frame.minY + line.typographicBounds.maxY, bottoms.last ?? 0))
             }
             return true

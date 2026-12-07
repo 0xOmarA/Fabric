@@ -13,17 +13,20 @@ package final class SlackScroller: NSScroller {
         package let edge: NSColor
         /// The thumb.
         package let thumb: NSColor
+        /// The line down the track's trailing side, where it has one.
+        package let end: NSColor
 
         /// Inks for the tracked style.
-        package init(track: NSColor, edge: NSColor, thumb: NSColor) {
+        package init(track: NSColor, edge: NSColor, thumb: NSColor, end: NSColor) {
             self.track = track
             self.edge = edge
             self.thumb = thumb
+            self.end = end
         }
     }
 
     /// The tracked style's inks; the app sets them once to colours that follow the appearance.
-    package static var trackInks = TrackInks(track: .controlBackgroundColor, edge: .separatorColor, thumb: .tertiaryLabelColor)
+    package static var trackInks = TrackInks(track: .controlBackgroundColor, edge: .separatorColor, thumb: .tertiaryLabelColor, end: .separatorColor)
 
     /// Whether the bar is Slack's always-shown track with its thumb, as Preferences' pane has, in place of the overlay.
     package var tracked = false {
@@ -32,6 +35,11 @@ package final class SlackScroller: NSScroller {
             needsDisplay = true
             placeThumb()
         }
+    }
+
+    /// Whether the tracked style draws a line in the room it leaves at the trailing side, as Slack's message box does.
+    package var drawsTrackEnd = false {
+        didSet { placeThumb() }
     }
 
     /// The thumb's ink.
@@ -44,6 +52,8 @@ package final class SlackScroller: NSScroller {
     private let track = CALayer()
     /// The line down the track's leading side.
     private let trackEdge = CALayer()
+    /// The line in the room left at the track's trailing side.
+    private let trackEnd = CALayer()
 
     /// The thumb's width across the bar.
     package static let thumbWidth: CGFloat = 8
@@ -202,14 +212,18 @@ package final class SlackScroller: NSScroller {
         defer { CATransaction.commit() }
         if track.superlayer !== host { host.addSublayer(track) }
         if trackEdge.superlayer !== track { track.addSublayer(trackEdge) }
+        if trackEnd.superlayer !== host { host.addSublayer(trackEnd) }
         track.isHidden = !tracked
+        trackEnd.isHidden = !(tracked && drawsTrackEnd)
         let rect = Self.trackRect(of: self)
         track.frame = rect
         let leftToRight = userInterfaceLayoutDirection != .rightToLeft
         trackEdge.frame = CGRect(x: leftToRight ? 0 : rect.width - 1, y: 0, width: 1, height: rect.height)
+        trackEnd.frame = CGRect(x: leftToRight ? rect.maxX : rect.minX - Self.trackedEdge, y: rect.minY, width: Self.trackedEdge, height: rect.height)
         effectiveAppearance.performAsCurrentDrawingAppearance {
             self.track.backgroundColor = Self.trackInks.track.cgColor
             self.trackEdge.backgroundColor = Self.trackInks.edge.cgColor
+            self.trackEnd.backgroundColor = Self.trackInks.end.cgColor
         }
     }
 

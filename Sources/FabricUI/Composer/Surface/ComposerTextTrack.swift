@@ -20,6 +20,7 @@ final class ComposerTextTrack: NSObject {
         self.scroll = scroll
         super.init()
         scroller.tracked = true
+        scroller.drawsTrackEnd = true
         scroller.isHidden = true
         scroller.target = self
         scroller.action = #selector(dragged(_:))

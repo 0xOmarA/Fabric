@@ -189,6 +189,8 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// The room above a code block that opens the text and below the block that ends it, which TextKit's paragraph
     /// spacing leaves out at the text's ends.
     var blockEnds: (top: CGFloat, bottom: CGFloat) = (0, 0)
+    /// The space the line before an empty last line carries for it, which is not that line's own.
+    var emptyLineRoom: CGFloat = 0
     /// Hears every change of the formats at the caret or selection, a typing state included (⌘B with nothing selected),
     /// so the formatting bar's pressed cells follow them.
     package var formatsChanged: @MainActor () -> Void = {}

@@ -747,6 +747,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case scrollerTrackEdge
     /// The thumb on that track
     case scrollerTrackThumb
+    /// The line between that track and a message box's edge
+    case scrollerTrackEnd
     /// The rules under the shortcuts panel's search field, headings and rows
     case shortcutRule
     /// The Directories Rooms tab's banner fill
@@ -1074,6 +1076,7 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .scrollerTrack: ColourDefinition(.hex(0xFAFAFA), .hex(0x2C2C2C), .hex(0xFFFFFF), .hex(0x000000))
         case .scrollerTrackEdge: ColourDefinition(.hex(0xE8E8E8), .hex(0x3D3D3D), .hex(0x8A8A8A), .hex(0x8A8A8A))
         case .scrollerTrackThumb: ColourDefinition(.hex(0xC1C1C1), .hex(0x6B6B6B), .hex(0x5E5E5E), .hex(0xBDBDBD))
+        case .scrollerTrackEnd: ColourDefinition(.hex(0xDADADA), .hex(0x515151), .hex(0x8A8A8A), .hex(0x8A8A8A))
         case .shortcutRule: ColourDefinition(.role(.hairline), .hex(0x35373B), .role(.hairline), .role(.hairline))
         case .directoryBannerFill: ColourDefinition(.role(.selectedCardTint), .hex(0x001A2D), .role(.selectedCardTint), .hex(0x001A2D))
         case .directoryBannerEdge: ColourDefinition(.role(.hairline), .hex(0x253846), .role(.hairline), .hex(0x253846))
