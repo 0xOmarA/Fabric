@@ -157,6 +157,7 @@ def main():
     recording = sub.add_parser('record', parents=[common])
     recording.add_argument('name')
     recording.add_argument('seconds', type=float)
+    recording.add_argument('--panels', action='store_true', help="also capture the app's panels and menus over the window")
     flicker = sub.add_parser('flicker', parents=[common])
     flicker.add_argument('folder')
     for name in ('tree', 'look', 'press', 'keys', 'rows', 'pointer', 'key-look', 'inventory'):
@@ -225,7 +226,7 @@ def main():
         current = state()
         if not current:
             raise RuntimeError('sandbox is not running')
-        slack_sandbox_record.record(args.name, args.seconds, current['pid'])
+        slack_sandbox_record.record(args.name, args.seconds, current['pid'], args.panels)
     elif args.command == 'flicker':
         import slack_sandbox_record
         slack_sandbox_record.flicker(args.folder)

@@ -55,8 +55,15 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
    guard CGPreflightScreenCaptureAccess() else { fputs("capture refused: Screen Recording is not granted\n", stderr); exit(2) }
    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
    guard let w = content.windows.filter({ $0.owningApplication?.processID == pid && $0.frame.width > 400 && $0.frame.height > 300 }).max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { throw NSError(domain:"no test window",code:3) }
-   let filter = SCContentFilter(desktopIndependentWindow: w)
    let config = SCStreamConfiguration()
+   var filter = SCContentFilter(desktopIndependentWindow: w)
+   if CommandLine.arguments.count > 4 && CommandLine.arguments[4] == "panels" {
+    // The app's own panels and menus too, cut to the main window's rect on its display.
+    let mid = CGPoint(x: w.frame.midX, y: w.frame.midY)
+    guard let d = content.displays.first(where: { $0.frame.contains(mid) }) else { throw NSError(domain:"no display",code:4) }
+    filter = SCContentFilter(display: d, including: content.windows.filter { $0.owningApplication?.processID == pid })
+    config.sourceRect = CGRect(x: w.frame.minX - d.frame.minX, y: w.frame.minY - d.frame.minY, width: w.frame.width, height: w.frame.height)
+   }
    config.width = Int(w.frame.width * 2); config.height = Int(w.frame.height * 2)
    config.minimumFrameInterval = CMTime(value: 1, timescale: 120)
    config.pixelFormat = kCVPixelFormatType_32BGRA; config.showsCursor = false
@@ -80,9 +87,10 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
 '''
 
 
-def executable():
+def executable(panels=False):
     WORK.mkdir(parents=True, exist_ok=True)
-    source, binary = WORK / 'window-recorder.swift', WORK / 'window-recorder'
+    stem = 'window-recorder-panels' if panels else 'window-recorder'
+    source, binary = WORK / (stem + '.swift'), WORK / stem
     if not binary.exists() or not source.exists() or source.read_text() != SWIFT:
         source.write_text(SWIFT)
         result = subprocess.run(['/usr/bin/xcrun', 'swiftc', '-parse-as-library', '-swift-version', '5', str(source), '-o', str(binary)], capture_output=True, text=True, timeout=180)
@@ -91,23 +99,54 @@ def executable():
     return binary
 
 
-def record(name, seconds, pid):
+def record(name, seconds, pid, panels=False):
     import re
     if not re.fullmatch(r'[A-Za-z0-9_-]+', name) or not 0.2 <= seconds <= 60:
         raise ValueError('record takes a name and a duration between 0.2 and 60 seconds')
     if not shutil.which('ffmpeg'):
         raise RuntimeError('ffmpeg is required to extract frames')
-    binary = executable()
+    binary = executable(panels)
     folder = CAPTURES / name
     folder.mkdir(parents=True, exist_ok=False)
+    # One capture at a time across every instance: concurrent ScreenCaptureKit streams stall each other.
+    import fcntl
+    lock = open(WORK / 'recorder.lock', 'w')
+    deadline = time.time() + 300
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except BlockingIOError:
+            if time.time() > deadline:
+                raise RuntimeError('another recording held the recorder for five minutes')
+            time.sleep(0.25)
+    try:
+        _capture(folder, seconds, pid, binary, panels)
+    finally:
+        lock.close()
+
+
+def _capture(folder, seconds, pid, binary, panels=False):
     video = folder / 'window.mov'
-    process = subprocess.Popen([str(binary), str(pid), str(seconds), str(video)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
-    line = process.stdout.readline().strip()
-    if line != 'READY':
-        out, err = process.communicate(timeout=30)
-        raise RuntimeError('recording did not start: ' + line + out + err)
-    print('Recording ' + str(folder), flush=True)
-    out, err = process.communicate(timeout=seconds + 60)
+    process = subprocess.Popen([str(binary), str(pid), str(seconds), str(video)] + (['panels'] if panels else []), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+    import threading
+    watchdog = threading.Timer(seconds + 45, process.kill)
+    watchdog.start()
+    try:
+        line = process.stdout.readline().strip()
+        if line != 'READY':
+            out, err = process.communicate(timeout=30)
+            raise RuntimeError('recording did not start: ' + line + out + err)
+        print('Recording ' + str(folder), flush=True)
+        out, err = process.communicate(timeout=seconds + 30)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        raise RuntimeError('the recorder stalled and was stopped; record again')
+    finally:
+        watchdog.cancel()
+    if process.returncode and process.returncode < 0:
+        raise RuntimeError('the recorder stalled and was stopped; record again')
     if process.returncode:
         raise RuntimeError('recording failed: ' + err[-1000:])
     data = json.loads(out.strip().splitlines()[-1])
