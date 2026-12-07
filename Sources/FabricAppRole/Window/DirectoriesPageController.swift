@@ -25,6 +25,8 @@ package final class DirectoriesPageController: NSViewController {
         let ownPerson: () -> SearchPerson
         /// The known people matching the words, nil when they could not be read.
         let knownPeople: (String) async -> [SearchPerson]?
+        /// The known people already read for the account, which People shows at once; nil before the read ends.
+        let seededPeople: () -> [SearchPerson]?
         /// The homeserver's people matching the words, nil where the account may not ask or the server failed.
         let directoryPeople: (String) async -> [SearchPerson]?
         /// The rooms the account is joined to, private ones included.
@@ -49,6 +51,7 @@ package final class DirectoriesPageController: NSViewController {
         /// Sources from their parts.
         package init(
             own: UserId, ownPerson: @escaping () -> SearchPerson, knownPeople: @escaping (String) async -> [SearchPerson]?,
+            seededPeople: @escaping () -> [SearchPerson]? = { nil },
             directoryPeople: @escaping (String) async -> [SearchPerson]?, joinedRooms: @escaping () async -> [PublicRoomSummary],
             presence: @escaping @MainActor () -> (UserId) -> DetailsMemberPresence?,
             photos: any RoomAvatarImages, sleep: @escaping (Duration) async throws -> Void, tasks: ModelTasks, bannerClosed: Bool = false,
@@ -60,6 +63,7 @@ package final class DirectoriesPageController: NSViewController {
             self.own = own
             self.ownPerson = ownPerson
             self.knownPeople = knownPeople
+            self.seededPeople = seededPeople
             self.directoryPeople = directoryPeople
             self.joinedRooms = joinedRooms
             self.presence = presence
@@ -242,6 +246,12 @@ package final class DirectoriesPageController: NSViewController {
             model.search(text: "", server: nil)
         }
         follower?.update()
+        // The people read as the session started fill the grid in the first frame; skeleton cards stand in until a read ends.
+        if let seeded = sources.seededPeople() {
+            showPeople(known: seeded, directory: [], text: "")
+        } else {
+            people.showLoading()
+        }
         searchPeople()
         readJoinedRooms()
     }
@@ -1147,7 +1157,19 @@ package final class DirectoriesPeopleGrid {
     /// Shows `people`, `own` marked as the account's, with each one's presence.
     func show(_ people: [SearchPerson], own: UserId, presence: (UserId) -> DetailsMemberPresence?) {
         self.people = people
+        document.showLoading(false)
         document.show(people, own: own, presence: presence, photos: photos) { [weak self] person in self?.open(person) }
+        fit()
+    }
+
+    /// Whether skeleton cards stand in the grid's place (tests and diagnostics).
+    var showsLoading: Bool {
+        document.showsLoading
+    }
+
+    /// Shows skeleton cards in the grid's place until the first people arrive.
+    func showLoading() {
+        document.showLoading(true)
         fit()
     }
 
@@ -1768,6 +1790,42 @@ private final class DirectoriesPeopleGridView: NSView {
 
     /// The cards, one a person shown.
     private var cards: [DirectoriesPersonCardView] = []
+    /// The skeleton cards shown before the first people arrive.
+    private var loading: SkeletonPlaceholderView?
+    /// How many skeleton cards stand in the grid.
+    private static let loadingCards = 8
+    /// Whether the skeleton cards stand in the grid's place.
+    var showsLoading: Bool {
+        loading != nil
+    }
+
+    /// Shows or takes away the skeleton cards: a still photo square and a pulsing name bar each.
+    func showLoading(_ on: Bool) {
+        guard on != (loading != nil) else { return }
+        loading?.removeFromSuperview()
+        loading = nil
+        guard on else { return }
+        let shown = SkeletonPlaceholderView(shapes: [], fade: .none, label: "", frame: bounds) { appearance in
+            FabricColor.resolved(.skeleton, in: DesignAppearance(appearance)).color
+        }
+        shown.hideFromVoiceOver(because: .loading)
+        addSubview(shown)
+        loading = shown
+        needsLayout = true
+    }
+
+    /// The skeleton cards' shapes on the grid of a view `width` wide.
+    private static func loadingShapes(in width: CGFloat) -> [SkeletonPlaceholderShape] {
+        let grid = grid(in: width)
+        return (0..<loadingCards).flatMap { index -> [SkeletonPlaceholderShape] in
+            let x = grid.x + CGFloat(index % grid.columns) * (grid.card + gap)
+            let y = 1 + CGFloat(index / grid.columns) * (grid.card + infoHeight + gap)
+            return [
+                SkeletonPlaceholderShape(frame: CGRect(x: x, y: y, width: grid.card, height: grid.card), radius: DirectoriesPersonCardView.radius),
+                SkeletonPlaceholderShape(frame: CGRect(x: x + 16, y: y + grid.card + 16, width: min(120, max(grid.card - 32, 0)), height: 8), radius: 4, pulses: true),
+            ]
+        }
+    }
 
     /// Top-left coordinates.
     override var isFlipped: Bool {
@@ -1811,15 +1869,20 @@ private final class DirectoriesPeopleGridView: NSView {
 
     /// The height the cards take in a view `width` wide, with the room after the last row.
     func height(in width: CGFloat) -> CGFloat {
-        guard !cards.isEmpty else { return 0 }
+        let count = loading == nil ? cards.count : Self.loadingCards
+        guard count > 0 else { return 0 }
         let grid = Self.grid(in: width)
-        let rows = (cards.count + grid.columns - 1) / grid.columns
+        let rows = (count + grid.columns - 1) / grid.columns
         return 1 + CGFloat(rows) * (grid.card + Self.infoHeight + Self.gap) + 1
     }
 
     /// The cards on their grid, each frame reaching a point past the card for its ring.
     override func layout() {
         super.layout()
+        if let loading {
+            loading.frame = bounds
+            loading.show(Self.loadingShapes(in: bounds.width), fade: .none)
+        }
         let grid = Self.grid(in: bounds.width)
         for (index, card) in cards.enumerated() {
             let column = index % grid.columns

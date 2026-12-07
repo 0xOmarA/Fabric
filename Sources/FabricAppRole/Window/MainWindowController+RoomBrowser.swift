@@ -167,14 +167,45 @@ extension MainWindowController {
         return (try? content[key]?.string()).flatMap { $0.isEmpty ? nil : $0 }
     }
 
+    /// Reads the account's known people ahead of Directories' first open, so its People grid mounts filled; while the
+    /// account has no rooms yet, it reads again as the room list changes, the first rooms bringing their members.
+    func readKnownPeople(of session: AccountSession) {
+        let read = knownPeople(of: session)
+        tasks.spawn { [weak self, weak session] in
+            guard let people = await read(""), let session, session.knownPeople == nil else { return }
+            let rooms = withObservationTracking {
+                session.listModel.content.items
+            } onChange: { [weak self, weak session] in
+                MainActor.assumeIsolated {
+                    guard let self, let session, session.knownPeople == nil else { return }
+                    self.readKnownPeople(of: session)
+                }
+            }
+            if !people.isEmpty || !rooms.isEmpty {
+                session.knownPeople = people
+            }
+        }
+    }
+
+    /// The account's known people whose names begin with the words, as People lists them; nil when unreadable.
+    private func knownPeople(of session: AccountSession) -> (String) async -> [SearchPerson]? {
+        let echo = parts.echoClock
+        let resolver = session.surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: { TimeFormatter.date(of: echo.now()) })
+        return { text in
+            do throws(StoreFailure) {
+                return try await resolver.people(beginning: text, limit: 200).map { SearchPerson(user: $0.userID, name: $0.displayName) }
+            } catch {
+                return nil
+            }
+        }
+    }
+
     /// The Directories page of `session`'s account, with the preview and new-room sheet where the account may have them.
     private func makeDirectoriesPage(in session: AccountSession) -> DirectoriesPageController {
         let surface = session.surface
         let account = surface.key
         let own = surface.account.userId
         let model = DirectoryModel(directory: surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities, time: parts.time)
-        let echo = parts.echoClock
-        let resolver = surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: { TimeFormatter.date(of: echo.now()) })
         let people = searchPeople(of: session)
         let clock = OpenedClock.continuous(of: parts.time)
         let sources = DirectoriesPageController.Sources(
@@ -182,13 +213,8 @@ extension MainWindowController {
             ownPerson: { [weak session] in
                 SearchPerson(user: own, name: session?.ownName?.revealForDisplay() ?? own.rawValue, photo: session?.ownPhoto)
             },
-            knownPeople: { text in
-                do throws(StoreFailure) {
-                    return try await resolver.people(beginning: text, limit: 200).map { SearchPerson(user: $0.userID, name: $0.displayName) }
-                } catch {
-                    return nil
-                }
-            },
+            knownPeople: knownPeople(of: session),
+            seededPeople: { [weak session] in session?.knownPeople },
             directoryPeople: { text in await people.directory(matching: text) },
             joinedRooms: { [readers = surface.readers, locale = parts.locale] in
                 await Self.joinedDirectoryRooms(of: own, readers: readers, locale: locale) ?? []

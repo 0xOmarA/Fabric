@@ -37,6 +37,40 @@ struct RoomBrowserCompositionTests {
         return #"{"next_batch":"s-joined","rooms":{"join":{"\#(id)":{"state":{"events":[\#(create),\#(name),\#(rule),\#(alice)]},"timeline":{"events":[\#(own)],"limited":false}}}}}"#
     }()
 
+    /// Mistake: Directories' first open mounting People with an empty grid while its own read runs, instead of the
+    /// people read as the session started, or, before that read ends, with neither people nor skeleton cards.
+    @Test func directoriesFirstOpenShowsThePeopleReadAtTheStartOrSkeletons() async throws {
+        // Arrange
+        let open = try await Self.launch(crowdedIn: [0])
+        let session = try #require(open.window.session)
+        await open.scene.settle { session.knownPeople != nil }
+
+        // Act
+        open.window.presentDirectory(tab: .people)
+        let directory = try #require(open.window.directoryPage)
+        _ = directory.view
+        let shownAtOnce = directory.people.people.map(\.user)
+        let skeletonWithSeed = directory.people.showsLoading
+        await open.scene.settle { true }
+        let shownAfterRead = directory.people.people.map(\.user)
+        open.window.closeRoomBrowser()
+        session.directoryPage = nil
+        session.knownPeople = nil
+        open.window.presentDirectory(tab: .people)
+        let unseeded = try #require(open.window.directoryPage)
+        _ = unseeded.view
+        let skeletonWithoutSeed = unseeded.people.showsLoading && unseeded.people.people.isEmpty
+        await open.scene.settle { !unseeded.people.people.isEmpty }
+        let skeletonAfterRead = unseeded.people.showsLoading
+        await open.close()
+
+        // Assert
+        #expect(!shownAtOnce.isEmpty && shownAtOnce == shownAfterRead, "\(shownAtOnce) then \(shownAfterRead)")
+        #expect(!skeletonWithSeed)
+        #expect(skeletonWithoutSeed)
+        #expect(!skeletonAfterRead)
+    }
+
     /// The rail and File commands share a pane that leaves the account’s search intact.
     @Test func browseAndPickLeaveTheSidebarUsableAndKeepTheSearchEditor() async throws {
         // Arrange

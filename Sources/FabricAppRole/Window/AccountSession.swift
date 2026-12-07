@@ -37,6 +37,8 @@ package final class AccountSession {
     package let surface: AccountSurface
     /// The directory keeps its search field and results while the person visits other panes in this session.
     var directoryPage: DirectoriesPageController?
+    /// The account's known people, read as the session starts, so Directories' People shows them on its first open.
+    var knownPeople: [SearchPerson]?
     /// Independent Activity navigation for this account, kept when the main window shows another account.
     var activityPage: ActivityInboxController?
     /// What the account may do (ES 1.4.7), from its registry row's access and its stored server facts: every model

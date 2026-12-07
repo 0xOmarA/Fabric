@@ -11,7 +11,7 @@ internal import Foundation
 /// | `tree <pid> [depth]` | one JSON line per element of the windows: path, role, subrole, title, description, value, placeholder, identifier, enabled, focused, actions, valueSettable, children |
 /// | `find <pid> <query>` | the JSON line of the element the query matches |
 /// | `press <pid> <query>`, `action <pid> <query> <action>` | performs the action, after the answer, so an action that opens a modal loop never holds the answer |
-/// | `set <pid> <query> <text>`, `focus <pid> <query>`, `select <pid> <query>` | sets the value, the focus, the selected row |
+/// | `set <pid> <query> <text>`, `focus <pid> <query>`, `select <pid> <query>` | sets the value, the focus, the selected row; on a scroll area or its scroll bar, a fraction from 0 to 1 scrolls it there |
 /// | `menu <pid> <item>[/<item>...]` | presses a menu bar item by its titles, after the answer |
 /// | `popup-items <pid> <query>` | the items of the menu the element carries (`MenuCapture`), one JSON line each: path, title, enabled, state, separator, submenu, hidden, alternate; validated by the app, never shown |
 /// | `popup-pick <pid> <query> <item>[/<item>...]` | performs that item of the menu the element opens, after the answer; refuses a disabled item |
@@ -624,7 +624,10 @@ package enum SuiteDriverCommands {
     /// element is, or the text view it is) becomes its window's first responder, and the text replaces the field
     /// editor's contents through `insertText`, the path a keystroke takes, so the app's own change handling runs.
     /// False when a client may not set the value.
-    static func setText(_ text: String, on element: AccessibilityElement, application: NSApplication) -> Bool {
+    package static func setText(_ text: String, on element: AccessibilityElement, application: NSApplication) -> Bool {
+        if let fraction = Double(text), let scrollView = (element.object as? NSScrollView) ?? (element.object as? NSScroller)?.enclosingScrollView {
+            return scroll(scrollView, to: fraction)
+        }
         guard element.set("AXValue", to: text) else {
             return false
         }
@@ -647,6 +650,19 @@ package enum SuiteDriverCommands {
             return true
         }
         return false
+    }
+
+    /// Scrolls `scrollView` to `fraction` of the way down, as its own scrolling does. False outside 0 to 1.
+    private static func scroll(_ scrollView: NSScrollView, to fraction: Double) -> Bool {
+        guard (0...1).contains(fraction), let document = scrollView.documentView else {
+            return false
+        }
+        let clip = scrollView.contentView
+        let range = max(document.frame.height - clip.bounds.height, 0)
+        let y = document.isFlipped ? range * fraction : range * (1 - fraction)
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
+        scrollView.reflectScrolledClipView(clip)
+        return true
     }
 
     /// The content and attached toolbar that receive input in one window.
