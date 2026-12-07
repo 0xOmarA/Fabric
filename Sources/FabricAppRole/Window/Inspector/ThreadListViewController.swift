@@ -3,6 +3,7 @@ package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
+internal import Observation
 internal import FabricStrings
 package import FabricSync
 package import FabricTextLayout
@@ -141,6 +142,16 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     var cardBarScroll: NotificationObservation?
     /// The root of the card the bar shows over, nil while it shows over none.
     package internal(set) var hoveredCard: EventId?
+    /// What the account may do, which the cards' rows offer their actions under.
+    package var accountCapabilities: () -> AccountCapabilities = { .member }
+    /// Reads a room's power rules live, which the rows of that room's cards offer their actions under.
+    package var makeRoomRules: (RoomId) -> RoomCapabilitiesModel? = { _ in nil }
+    /// Each card room's rules, read once per room while the list shows.
+    var roomRules: [RoomId: RoomCapabilitiesModel] = [:]
+    /// The rows' reconfiguration after a room's rules change.
+    private let rulesTasks = ModelTasks()
+    /// Does a card message's menu action in the window: the action, the message and its card's root.
+    package var performRowAction: (TimelineRowAction, TimelineItem, EventId) -> Void = { _, _, _ in }
     /// The item that turns the account's notifications for a root's replies off or on; nil when it cannot be read.
     package var repliesNotificationItem: (EventId) async -> NSMenuItem? = { _ in nil }
     /// The bar's More menu, opened once the replies' notification choice is read.
@@ -636,7 +647,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 TimelineRowConfiguration(
                     item: item, prepared: services.textLayout.preparedText(of: item, in: key, width: width),
                     textHeight: services.textLayout.textHeight(of: item, in: key, width: width) ?? 0, image: nil,
-                    context: TimelineRowContext(backward: .idle, freshness: .live, names: services.textLayout.mentionNames, locale: locale, thread: .thread(root: row.id.root)),
+                    context: TimelineRowContext(
+                        backward: .idle, freshness: .live, names: services.textLayout.mentionNames, locale: locale, capabilities: accountCapabilities(),
+                        room: rowRules(of: row.id.root), thread: .thread(root: row.id.root), linkedRoom: room(of: row.id.root)),
                     handler: self, photos: services.people?.images ?? [:], columnWidth: CGFloat(width.points), measurement: measurement))
             statistics.rowConfigurations += 1
             configured[row.id, default: 0] += 1
@@ -687,6 +700,39 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         case .person: return nil
         case .room(.open): return SlackGlyph.hash.image(scale: side / SlackGlyph.hash.size.height, label: "")
         case .room(.closed): return SlackGlyph.padlock.image(scale: side / SlackGlyph.padlock.size.height, label: "")
+        }
+    }
+
+    /// The power rules of the room of `root`'s card as last read, its rows configured again whenever they change.
+    private func rowRules(of root: EventId) -> RowRoomCapabilities {
+        guard let room = room(of: root) else {
+            return .notRead
+        }
+        if let rules = roomRules[room] {
+            return .read(rules.current)
+        }
+        guard let rules = makeRoomRules(room) else {
+            return .notRead
+        }
+        roomRules[room] = rules
+        follow(rules)
+        return .read(rules.current)
+    }
+
+    /// Configures the message rows again whenever `rules` change, while the list keeps them.
+    private func follow(_ rules: RoomCapabilitiesModel) {
+        _ = withObservationTracking {
+            rules.current
+        } onChange: { [weak self, weak rules] in
+            MainActor.assumeIsolated {
+                self?.rulesTasks.onNextTurn { [weak self, weak rules] in
+                    guard let self, let rules, self.roomRules[rules.room] === rules else {
+                        return
+                    }
+                    self.follow(rules)
+                    self.reconfigure(IndexSet(self.rows.indices.filter { self.rows[$0].item != nil }))
+                }
+            }
         }
     }
 
@@ -903,8 +949,8 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
     }
 }
 
-/// A card's rows act as the conversation's do where slice 1 offers it: the replies bar and "Show N more replies" open the
-/// thread card; every other action is not offered here yet.
+/// A card's rows act as the conversation's do: the replies bar and "Show N more replies" open the thread card, and the
+/// message menu's actions go to the window.
 extension ThreadListViewController: TimelineRowHandling {
     /// The Threads tab shows no single timeline: a menu built in another one does not act.
     package var shownTimeline: TimelineKey? {
@@ -922,8 +968,13 @@ extension ThreadListViewController: TimelineRowHandling {
         }
     }
 
-    /// Row actions are not offered in the Threads tab yet.
-    package func perform(_ action: TimelineRowAction, on item: TimelineItem) {}
+    /// A card message's menu action goes to the window with its card's root.
+    package func perform(_ action: TimelineRowAction, on item: TimelineItem) {
+        guard let root = rows.first(where: { $0.item?.id == item.id })?.id.root else {
+            return
+        }
+        performRowAction(action, item, root)
+    }
 
     /// Links open nothing from the Threads tab yet.
     package func open(_ target: RegionTarget) {}

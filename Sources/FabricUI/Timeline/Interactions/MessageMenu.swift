@@ -97,11 +97,13 @@ nonisolated package enum MessageMenu {
         }
     }
 
-    /// Puts `follow`, the replies' notifications, in a group of its own after Edit message, else first, as Slack's Pins
-    /// card's menu does.
+    /// Puts `follow`, the replies' notifications, where Slack's message menu has it: after Mark unread in its group, else
+    /// in a group of its own after Edit message, else first.
     @MainActor
     package static func insertReplies(_ follow: NSMenuItem, in menu: NSMenu) {
-        if menu.items.first?.title == entry(.edit).title {
+        if let unread = menu.items.firstIndex(where: { $0.title == entry(.markUnreadFromHere).title }) {
+            menu.insertItem(follow, at: unread + 1)
+        } else if menu.items.first?.title == entry(.edit).title {
             menu.insertItem(follow, at: 1)
             menu.insertItem(.separator(), at: 1)
         } else {

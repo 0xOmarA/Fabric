@@ -100,8 +100,8 @@ struct ThreadsTabMenuCompositionTests {
 
     /// Over a card's root the pointer brings Slack's Threads view bar (C51): Add Reaction, Open in conversation, View
     /// thread, Forward…, Reply and More, rising over the card's top edge 18 pt inside its trailing edge; its More opens the
-    /// root's message menu less the bar's actions, with the replies' notifications, as Slack's does; over the field between
-    /// cards it goes. The card's top offers View thread and Copy Link to VoiceOver as actions, and View thread there opens
+    /// root's message menu less the bar's actions, with Mark unread and the replies' notifications, as Slack's does, its
+    /// items going to the window; over the field between cards it goes. The card's top offers View thread and Copy Link to VoiceOver as actions, and View thread there opens
     /// the thread. Nothing another person sees is sent.
     @Test func aCardsMoreButtonShowsOnHoverWithTheCardsMenu() async throws {
         // Arrange
@@ -116,7 +116,13 @@ struct ThreadsTabMenuCompositionTests {
         let gap = try #require(tab.rows.firstIndex { $0.id.root == root && $0.id.place == .gap })
         let message = try #require(tab.rows.firstIndex { $0.id.root == root && $0.item != nil })
         var popped: [String] = []
-        tab.popUpCardMenu = { menu, _ in popped = menu.items.map(\.title) }
+        var poppedMenu: NSMenu?
+        var performed: [TimelineRowAction] = []
+        tab.popUpCardMenu = { menu, _ in
+            popped = menu.items.map(\.title)
+            poppedMenu = menu
+        }
+        tab.performRowAction = { action, _, _ in performed.append(action) }
         let topView = try #require(tab.table.rowView(atRow: top, makeIfNecessary: true))
         let target = try #require(topView.subviews.compactMap { $0 as? RowPressTarget }.first { !$0.isHidden })
         let sentBefore = Self.seenByOthers(in: open)
@@ -128,6 +134,9 @@ struct ThreadsTabMenuCompositionTests {
         let edge = tab.table.rect(ofRow: top)
         tab.cardBar.cellButtons.last?.performClick(nil)
         await open.scene.settle { !popped.isEmpty }
+        if let menu = poppedMenu, let unread = menu.items.firstIndex(where: { $0.title == L10n.messageMenuMarkUnread() }) {
+            menu.performActionForItem(at: unread)
+        }
         tab.hoverCard(atRow: gap)
         let goneOverField = tab.cardBar.isHidden && tab.hoveredCard == nil
         let actions = target.accessibilityCustomActions() ?? []
@@ -147,6 +156,8 @@ struct ThreadsTabMenuCompositionTests {
         #expect(popped.contains(L10n.messageMenuCopyLink()), "\(popped)")
         #expect(popped.contains { [L10n.activityInboxUnfollowThread(), L10n.activityInboxFollowThread()].contains($0) }, "\(popped)")
         #expect(!popped.contains { barActions.contains($0) }, "\(popped)")
+        #expect(popped.contains(L10n.messageMenuMarkUnread()), "\(popped)")
+        #expect(performed == [.markUnreadFromHere])
         #expect(goneOverField)
         #expect(actions.map(\.name) == titles)
         #expect(opened)

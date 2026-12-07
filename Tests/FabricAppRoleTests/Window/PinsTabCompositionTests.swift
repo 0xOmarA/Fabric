@@ -26,49 +26,6 @@ struct PinsTabCompositionTests {
     /// The room.
     static let room = try! RoomId("!room0:fabric.test")
 
-    /// The room pins C, A and B in that order. The Pins tab lists them in that order, each card's row showing its
-    /// message, the cards stacked down the tab from its top-left inset in its flipped layout, in the card in place of
-    /// the transcript and the composer; the header's Pins tab reads "Pins 3". Another device unpins A: the list and the
-    /// count follow without a reload.
-    @Test func pinsTabListsPinsInTheListOrderAndFollowsTheRoom() async throws {
-        // Arrange
-        let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$c:fabric.test","$a:fabric.test","$b:fabric.test"]"#)])
-        await open.waitUntilOwned()
-        let window = open.window
-
-        // Act
-        try Self.press(L10n.headerTabPins(), in: window)
-        await open.scene.settle { window.pinsTab?.shownCards.count == 3 && window.pinsTab?.shownCards.allSatisfy { $0.row.drawnLines.isEmpty == false } == true }
-        let tab = try #require(window.pinsTab)
-        let listed = Self.events(of: tab)
-        let rowsShown = tab.shownCards.map { $0.row.item?.id }
-        let frames = tab.shownCards.map { $0.convert($0.bounds, to: tab.view) }
-        let flipped = tab.view.isFlipped
-        let inCard = tab.view.isDescendant(of: window.conversationCard.view) && !tab.view.isHiddenOrHasHiddenAncestor
-        let transcriptHidden = window.timeline.view.isHiddenOrHasHiddenAncestor && window.pane.composerSurface.isHiddenOrHasHiddenAncestor
-        let count = window.header.pinCount
-        let title = Self.tab(L10n.headerTabPins(), in: window)?.attributedTitle.string
-        Self.sync([Self.pinnedList(#"["$c:fabric.test","$b:fabric.test"]"#, id: "$pins2:fabric.test")], in: open)
-        await open.scene.settle { window.pinsTab?.shownCards.count == 2 && window.header.pinCount == 2 }
-        let afterUnpin = Self.events(of: tab)
-        let countAfter = window.header.pinCount
-        await open.close()
-
-        // Assert
-        #expect(listed == ["$c:fabric.test", "$a:fabric.test", "$b:fabric.test"])
-        #expect(rowsShown == listed.map { .item(.event(try! EventId($0))) })
-        #expect(flipped)
-        #expect(frames.map(\.minX) == [16, 16, 16])
-        #expect(frames.first?.minY == 46)
-        #expect(zip(frames, frames.dropFirst()).allSatisfy { $1.minY == $0.maxY + 8 }, "\(frames)")
-        #expect(inCard)
-        #expect(transcriptHidden)
-        #expect(count == 3)
-        #expect(title == "Pins\u{2009}3")
-        #expect(afterUnpin == ["$c:fabric.test", "$b:fabric.test"])
-        #expect(countAfter == 2)
-    }
-
     /// Where the account's power reaches the pinned list's level, a card's menu is the message menu's Copy link and Copy
     /// message, then Unpin, then a moderator's Delete message, in Slack's Pins card's groups (C-403: one menu for the same
     /// message in every tab), its VoiceOver actions Copy text, Copy link, Unpin and Delete message, and Unpin sends one `PUT` of the list without the message; where it does

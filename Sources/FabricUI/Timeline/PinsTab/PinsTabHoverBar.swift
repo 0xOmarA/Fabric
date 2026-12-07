@@ -93,7 +93,7 @@ extension PinsTabViewController {
             }
         case .addReaction, .emoji:
             act(.react, item, anchor)
-        case .replyInThread, .viewThread:
+        case .replyInThread, .viewThread, .replyToThread:
             act(.replyInThread, item, anchor)
         case .forward:
             act(.forward, item, anchor)

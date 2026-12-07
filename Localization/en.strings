@@ -5191,6 +5191,9 @@
 /* The replies bar's trailing words while it is hovered (DESIGN.md C53). */
 "actionsViewThread" = "View thread";
 
+/* A deleted thread root's hover bar cell, in Slack's words there: opens the thread. */
+"actionsReplyToThread" = "Reply to thread";
+
 /* The Threads tab hover bar's button that goes to the message in its conversation, its tooltip and VoiceOver name (Slack's Open in channel, DESIGN.md C51). */
 "actionsOpenInConversation" = "Open in conversation";
 

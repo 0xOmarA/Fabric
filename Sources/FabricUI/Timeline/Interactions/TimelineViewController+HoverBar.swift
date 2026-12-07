@@ -505,13 +505,10 @@ extension TimelineViewController {
         case .emoji(let key): interact(.toggleReaction(key), on: item, anchor: anchor)
         case .addReaction: interact(.addReaction, on: item, anchor: anchor)
         case .reply: perform(.reply, on: item)
-        case .replyInThread, .viewThread:
+        case .replyToThread:
             // A deleted root's cell opens its thread, as its replies bar does.
-            if HoverBarCells.isDeletedRoot(item) {
-                interact(.openThread, on: item, anchor: anchor)
-            } else {
-                perform(.replyInThread, on: item)
-            }
+            interact(.openThread, on: item, anchor: anchor)
+        case .replyInThread, .viewThread: perform(.replyInThread, on: item)
         case .forward: perform(.forward, on: item)
         case .openInConversation:
             // Only the Threads tab's bar offers it; the transcript already shows the message.
@@ -533,7 +530,7 @@ extension TimelineViewController {
             switch cell {
             case .addReaction: .react
             case .reply: .reply
-            case .replyInThread, .viewThread: .replyInThread
+            case .replyInThread, .viewThread, .replyToThread: .replyInThread
             case .forward: .forward
             case .emoji, .openInConversation, .more: nil
             }

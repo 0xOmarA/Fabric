@@ -684,11 +684,11 @@ extension RoomPaneController: TimelineActionHandling {
         case .report:
             reportEvent(event, timeline)
         case .markUnreadFromHere:
-            // The conversation's own line: a thread's rows never offer it (`TimelineRowAction.available`).
-            guard timeline.thread == .main else {
+            // The conversation's own line: of a thread's rows only its root offers it (`TimelineRowAction.available`).
+            guard timeline.thread == .main || timeline.thread == .thread(root: event) else {
                 return
             }
-            markUnreadFrom(event, timeline)
+            markUnreadFrom(event, TimelineKey(account: timeline.account, room: timeline.room, thread: .main))
         case .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .chooseSmallerFile, .learnMore, .contactAdministrator, .contactServerSupport, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
             .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions, .pollDetails:

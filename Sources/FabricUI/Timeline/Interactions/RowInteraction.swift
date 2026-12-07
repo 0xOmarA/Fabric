@@ -85,7 +85,7 @@ nonisolated package enum HoverBarCells {
         }
         // Slack's deleted root offers its thread and More in the conversation, Add to-do left out.
         if isDeletedRoot(item) {
-            return context.thread == .main ? ([.replyInThread, .more], []) : ([], [])
+            return context.thread == .main ? ([.replyToThread, .more], []) : ([], [])
         }
         var cells: [TimelineHoverBar.Cell] = []
         var disabled: Set<TimelineHoverBar.Cell> = []

@@ -17,6 +17,8 @@ extension ThreadListViewController {
     package static let rootBarRise: CGFloat = 15
     /// The root's cells, in Slack's order.
     package static let rootBarCells: [TimelineHoverBar.Cell] = [.addReaction, .openInConversation, .viewThread, .forward, .reply, .more]
+    /// A deleted root's cells, Slack's without Add to-do, as the transcript's deleted root leaves it out.
+    package static let deletedRootBarCells: [TimelineHoverBar.Cell] = [.openInConversation, .viewThread, .more]
     /// A reply's cells, in Slack's order: the root's without Open in Conversation and View thread.
     static let replyBarCells: [TimelineHoverBar.Cell] = [.addReaction, .forward, .reply, .more]
 
@@ -34,7 +36,9 @@ extension ThreadListViewController {
         // The root's message starts at the card's edge, over the card's top; a reply's bar rises as the transcript's does.
         let isRoot = message == span.lowerBound + 1
         let top = isRoot ? table.rect(ofRow: span.lowerBound) : table.rect(ofRow: message)
-        let cells = isRoot ? Self.rootBarCells : Self.replyBarCells
+        // The card's root carries no thread mark, so a deleted root is a deleted message at the root's place.
+        let deletedRoot: Bool = if case .redacted = item.content { isRoot } else { false }
+        let cells = !isRoot ? Self.replyBarCells : deletedRoot ? Self.deletedRootBarCells : Self.rootBarCells
         let rise = isRoot ? Self.rootBarRise : FabricMetric[.hoverBarRise]
         let width = TimelineHoverBar.width(of: cells)
         let height = TimelineHoverBar.height
@@ -79,27 +83,25 @@ extension ThreadListViewController {
     }
 
     /// The bar's More was pressed: the hovered message's menu, less what the bar's cells offer, opens as a menu card clear
-    /// of the bar, as the transcript's does, More drawn pressed while it shows; on the root it holds the replies'
-    /// notifications too, as Slack's Threads card's More does. The card's menu stands in for a message with no row.
+    /// of the bar, as the transcript's does, More drawn pressed while it shows, with the thread's replies' notifications,
+    /// as Slack's Threads card's More has on the root and each reply. The card's menu stands in for a message with no row.
     func pressCardMore(_ anchor: NSView) {
         guard let root = hoveredCard else {
             return
         }
         let message = hoveredMessage
         let base = message.flatMap(messageRowView(showing:))?.messageMenu(leaving: TimelineViewController.barActions(cardBar.cells))
-        let deleted = message.map(HoverBarCells.isDeletedRoot) ?? false
-        let notifications = message?.shownEvent == root ? repliesNotificationItem : nil
+        let notifications = repliesNotificationItem
         cardBar.pressMore(true)
         menuTasks.spawn { [weak self, weak anchor] in
-            let follow = await notifications?(root)
+            let follow = await notifications(root)
             guard let self, let anchor, self.hoveredCard == root else {
                 self?.cardBar.pressMore(false)
                 return
             }
             let menu = base ?? self.cardMenu(of: root)
             if let follow {
-                // A deleted root's menu holds Mark unread alone, which Slack's follows in one group.
-                if deleted { menu.addItem(follow) } else { MessageMenu.insertReplies(follow, in: menu) }
+                MessageMenu.insertReplies(follow, in: menu)
             }
             self.openCardMenu(menu, from: anchor)
         }
@@ -144,7 +146,7 @@ extension ThreadListViewController {
             if let event = item.shownEvent {
                 goToMessage(event)
             }
-        case .viewThread, .replyInThread:
+        case .viewThread, .replyInThread, .replyToThread:
             if let event = item.shownEvent, event != root {
                 openThreadAt(root, event)
             } else {

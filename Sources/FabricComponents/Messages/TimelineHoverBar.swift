@@ -46,6 +46,8 @@ package final class TimelineHoverBar: NSView {
         case openInConversation
         /// Open the message's thread (Slack's View thread, in its Threads view).
         case viewThread
+        /// Open a deleted root's thread (Slack's Reply to thread there).
+        case replyToThread
         /// Open the message menu.
         case more
     }

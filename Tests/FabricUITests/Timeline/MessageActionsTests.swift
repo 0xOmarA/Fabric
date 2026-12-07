@@ -97,8 +97,8 @@ struct MessageActionsTests {
         #expect(markerCells.cells.isEmpty)
     }
 
-    /// A deleted thread root offers Slack's bar in the conversation, its thread then More (Add to-do left out), and none
-    /// in its thread card; its menu holds Mark unread alone, the window adding the thread's notification choice.
+    /// A deleted thread root offers Slack's bar in the conversation, Reply to thread then More (Add to-do left out), and
+    /// none in its thread card; its menu holds Mark unread alone, the window adding the thread's notification choice.
     @Test func deletedRootOffersItsThreadAndMarkUnread() throws {
         // Arrange
         var header = try Self.header(Self.root)
@@ -111,10 +111,30 @@ struct MessageActionsTests {
         let actions = TimelineRowAction.available(for: root, capabilities: .member, room: .notRead)
 
         // Assert
-        #expect(main.cells == [.replyInThread, .more])
+        #expect(main.cells == [.replyToThread, .more])
         #expect(main.disabled.isEmpty)
         #expect(inCard.cells.isEmpty)
         #expect(actions == [.markUnreadFromHere])
+    }
+
+    /// In a thread's view its root offers Mark unread, which marks the conversation, and a reply does not; a deleted
+    /// root there, which a Threads card shows with no thread mark, offers Mark unread alone, as Slack's deleted root.
+    @Test func aThreadsRootOffersMarkUnreadAndItsRepliesDoNot() throws {
+        // Arrange
+        let thread = ThreadSelection.thread(root: Self.root)
+        let root = Self.row(try Self.header(Self.root))
+        let reply = Self.row(try Self.header())
+        let deleted = TimelineItem(id: .item(.event(Self.root)), content: .redacted(try Self.header(Self.root)))
+
+        // Act
+        let rootActions = TimelineRowAction.available(for: root, capabilities: .member, room: .notRead, thread: thread)
+        let replyActions = TimelineRowAction.available(for: reply, capabilities: .member, room: .notRead, thread: thread)
+        let deletedActions = TimelineRowAction.available(for: deleted, capabilities: .member, room: .notRead, thread: thread)
+
+        // Assert
+        #expect(rootActions.contains(.markUnreadFromHere))
+        #expect(!replyActions.contains(.markUnreadFromHere))
+        #expect(deletedActions == [.markUnreadFromHere])
     }
 
     /// A message waiting for its keys and an undecryptable one offer no React in their menu, so their bar holds no emoji

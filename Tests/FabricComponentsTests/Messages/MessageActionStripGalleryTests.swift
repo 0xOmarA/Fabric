@@ -23,6 +23,7 @@ struct MessageActionStripGalleryTests {
             case .reply: .init("Reply", image: NSImage(systemSymbolName: "arrowshape.turn.up.left", accessibilityDescription: nil))
             case .openInConversation: .init("Open in conversation", image: NSImage(systemSymbolName: "number", accessibilityDescription: nil))
             case .viewThread: .init("View thread", image: NSImage(systemSymbolName: "text.bubble", accessibilityDescription: nil))
+            case .replyToThread: .init("Reply to thread", image: NSImage(systemSymbolName: "text.bubble", accessibilityDescription: nil))
             case .more: .init("More Actions", image: NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil))
             }
         }

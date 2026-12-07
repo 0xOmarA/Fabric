@@ -587,7 +587,10 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         for item: TimelineItem, capabilities: AccountCapabilities, room: RowRoomCapabilities, forwarding: ForwardReach = .unknown,
         thread: ThreadSelection = .main, linkedRoom: RoomId? = nil, serverSupportAvailable: Bool = false
     ) -> [TimelineRowAction] {
-        everyAction(for: item, serverSupportAvailable: serverSupportAvailable).filter { action in
+        // A deleted message that roots the thread shown is Slack's deleted root there too.
+        let deletedRoot: Bool = if case .redacted = item.content, let event = item.shownEvent { thread == .thread(root: event) } else { false }
+        let every = deletedRoot ? [.markUnreadFromHere] : everyAction(for: item, serverSupportAvailable: serverSupportAvailable)
+        return every.filter { action in
             guard action != .copyLink || hasLink(item, in: linkedRoom) else {
                 return false
             }
@@ -595,7 +598,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
                 return false
             }
             let own = TimelineRowHeader.header(of: item.content)?.authorship == .own
-            return permits(action, own: own, capabilities: capabilities, room: room, forwarding: forwarding, thread: thread)
+            // A thread's root stands in the conversation too, so Mark unread from it marks the conversation.
+            let isRoot = item.shownEvent.map { thread == .thread(root: $0) } ?? false
+            return permits(action, own: own, capabilities: capabilities, room: room, forwarding: forwarding, thread: isRoot ? .main : thread)
         }
     }
 
