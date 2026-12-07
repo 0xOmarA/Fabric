@@ -44,7 +44,7 @@ struct SlackTranscriptTests {
     /// A system row is Slack's quiet 36 pt row with its sentence on a baseline 8 pt into a 20 pt line; a removed message
     /// is the tombstone, the trash tile at the avatar's place and Slack's "This message was deleted." beside it in the
     /// body's size, its capitals centred on the tile's height (not on the name row's line, at the tile's top: the owner's
-    /// report), alone: no name and no time (`states/076`, `messages/020`); the thread card draws it the same way.
+    /// report), alone: no name and no time (`states/076`, `messages/020`); the thread card draws it the same way, higher.
     @Test func systemRowsAndTheTombstoneAreSlacks() throws {
         // Arrange
         let header = try Self.header("$gone")
@@ -71,7 +71,8 @@ struct SlackTranscriptTests {
         #expect(abs(capitalsMiddle - tile.frame.midY) < 0.25, "capitals' middle \(capitalsMiddle), tile's middle \(tile.frame.midY)")
         let cardTile = try #require(inCard.marks.first)
         let cardSentence = try #require(inCard.lines.first)
-        #expect(cardTile.frame == tile.frame && cardSentence.frame == sentence.frame)
+        let rise = TimelineRowMetrics.cardTombstoneRise
+        #expect(cardTile.frame == tile.frame.offsetBy(dx: 0, dy: -rise) && cardSentence.frame == sentence.frame.offsetBy(dx: 0, dy: -rise))
     }
 
     /// A folded run is Slack's quiet row in words (`messages/013`, `034`): who did what, one sentence per kind in the order

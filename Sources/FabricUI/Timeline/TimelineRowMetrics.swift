@@ -379,9 +379,9 @@ nonisolated package enum TimelineRowMetrics {
     }
 
     /// How much higher a removed root sits in its own thread card: Slack's tombstone drops the root's extra top padding.
-    static let cardTombstoneRise: CGFloat = 8
+    package static let cardTombstoneRise: CGFloat = 8
     /// How much further below its tile a removed root's "N replies" divider sits than under a message's last line.
-    static let cardTombstoneDividerDrop: CGFloat = 3
+    package static let cardTombstoneDividerDrop: CGFloat = 3
 
     /// The top of a removed message's tile in `thread`'s timeline.
     package static func tombstoneTop(of item: TimelineItem, in thread: ThreadSelection) -> CGFloat {

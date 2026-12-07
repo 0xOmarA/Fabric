@@ -137,7 +137,7 @@ nonisolated package enum MessageMenu {
     }
 
     /// The side of Slack's message menu glyphs.
-    static let glyphSide: CGFloat = 18
+    package static let glyphSide: CGFloat = 18
 
     /// Slack's glyph for `action`'s row where Slack's message menu has the same row; nil keeps Fabric's symbol.
     static func slackGlyph(of action: TimelineRowAction) -> SlackComposerGlyph? {

@@ -129,8 +129,9 @@ struct RowInteractionKindsTests {
     }
 
     /// A removed message that roots a thread keeps its replies bar in the conversation (the way into its replies), under
-    /// its 36 pt tile as Slack's tombstone keeps it (`messages/020`), and its divider as the thread card's root, which runs
-    /// from under the avatar's edge to 22 pt before the row's end, in a band shorter than the bar's, as Slack's does.
+    /// its 36 pt tile as Slack's tombstone keeps it (`messages/020`), and its divider as the thread card's root, the tile
+    /// seated higher and the divider further below it, which runs from under the avatar's edge to 22 pt before the row's
+    /// end, in a band shorter than the bar's, as Slack's does.
     @Test func removedThreadRootKeepsItsRepliesBar() throws {
         // Arrange
         let handler = SilentRowHandler()
@@ -157,7 +158,8 @@ struct RowInteractionKindsTests {
         #expect(row.repliesBar.frame.minY == TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide + RowInteractionsLayout.repliesAbove)
         #expect(!cardRow.repliesBar.isHidden)
         #expect(cardRow.repliesBar.style == .divider)
-        let tile = TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide
+        // The card seats its tile higher and its divider further below it.
+        let tile = TimelineRowMetrics.avatarTop - TimelineRowMetrics.cardTombstoneRise + TimelineRowMetrics.avatarSide + TimelineRowMetrics.cardTombstoneDividerDrop
         #expect(cardHeight == tile + RowInteractionsLayout.dividerAbove + RowInteractionsLayout.dividerHeight + TimelineRowMetrics.runBottom)
         #expect(cardHeight < TimelineRowMetrics.height(of: removed, textHeight: 0, textWidth: textWidth))
         let start = TimelineRowMetrics.leadingInset - ReplySummaryLayout.leadingInset

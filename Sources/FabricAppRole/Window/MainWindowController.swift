@@ -717,6 +717,9 @@ package final class MainWindowController: NSWindowController {
         pane.markUnreadFrom = { [weak self] event, timeline in
             self?.markConversationUnread(from: event, timeline)
         }
+        pane.repliesNotificationItem = { [weak self] root, timeline in
+            await self?.repliesNotificationItem(root: root, in: timeline)
+        }
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
         }
@@ -1992,6 +1995,11 @@ private final class TimelineActionRelay: TimelineActionHandling {
     /// Forwards a conversation's Mark as Read.
     func markRead(_ timeline: TimelineKey) {
         target?.markRead(timeline)
+    }
+
+    /// Forwards the read of a thread's notification choice.
+    func repliesNotificationItem(root: EventId, in timeline: TimelineKey) async -> NSMenuItem? {
+        await target?.repliesNotificationItem(root: root, in: timeline)
     }
 }
 

@@ -46,13 +46,14 @@ package enum ActivityPreferences {
             effect: .changes([.activityInbox: [.room(room)]]))
     }
 
-    /// Resolves the current inherited or explicit choice for a visible root on this account.
+    /// Resolves the current inherited or explicit choice for a visible root on this account, a deleted root kept for its
+    /// replies included, whose menu still offers it as Slack's does.
     package static func follows(
         _ root: EventId, in room: RoomId, by user: UserId, snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> Bool? {
         guard case .interned(let reference) = try snapshot.lookup(root), case .interned(let nid) = try snapshot.lookup(room),
             reference.container == nid, case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot), meta.ownMembership == .joined,
-            let event = try snapshot.query(StoredEventQuery.byNid, reference.nid).first, event.redaction != .redacted
+            let event = try snapshot.query(StoredEventQuery.byNid, reference.nid).first
         else { return nil }
         let state = try snapshot.query(ActivityThreadRead(), Parameters(nid, reference.nid)).first
         switch state?.follow ?? .inherit {

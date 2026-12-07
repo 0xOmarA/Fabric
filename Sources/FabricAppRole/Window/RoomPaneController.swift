@@ -111,6 +111,9 @@ package final class RoomPaneController: NSViewController {
     package var reportEvent: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Mark Unread from Here on a message of the conversation's timeline.
     package var markUnreadFrom: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// The item that turns notifications for a thread's replies off or on, read from the account's choice (the window
+    /// reads it); none by default.
+    package var repliesNotificationItem: (EventId, TimelineKey) async -> NSMenuItem? = { _, _ in nil }
     /// Try Again on an unsent message: the window sends it again with its transaction ID (DESIGN 3.12.3).
     package var retryOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Asks for consent before sending a message that was held and then kept unencrypted.
@@ -543,6 +546,14 @@ extension RoomPaneController: TimelineActionHandling {
             return
         }
         openRow(timeline.displayed[row], in: model.key)
+    }
+
+    /// The thread `root`'s notification item for a row's menu, while the window draws the rows of `timeline`.
+    package func repliesNotificationItem(root: EventId, in timeline: TimelineKey) async -> NSMenuItem? {
+        guard drawsRows(of: timeline) else {
+            return nil
+        }
+        return await repliesNotificationItem(root, timeline)
     }
 
     /// Marks the conversation of `timeline` read, while the window draws its rows (a locked account's page marks nothing).

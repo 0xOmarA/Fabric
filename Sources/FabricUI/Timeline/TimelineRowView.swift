@@ -336,7 +336,9 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// The open thread root's accent at the leading edge.
     private func applyThreadBar() {
-        showThreadChrome(thread == .openBeside && rowTakesHover && jumpFlash != .flashing, ink: FabricColor.color(.threadRootBar))
+        // A deleted root keeps only its open-thread tint, with no leading bar, as Slack's does.
+        let deleted = configuration.map { HoverBarCells.isDeletedRoot($0.item) } ?? false
+        showThreadChrome(thread == .openBeside && rowTakesHover && !deleted && jumpFlash != .flashing, ink: FabricColor.color(.threadRootBar))
     }
 
     /// The parts `layout()` frames from the row's left edge and then mirrors in a right-to-left language.
@@ -1054,18 +1056,20 @@ package final class TimelineRowView: TranscriptRowChrome {
             focus: FabricColor.color(.messageFocusRing))
     }
 
-    /// Whether hover draws on this row: message rows only, never dividers, the New line, gaps or system rows (C51), and
-    /// never a pinned one, whose tint Slack leaves as it is.
+    /// Whether hover draws on this row: message rows and a deleted thread root in the conversation, never dividers, the
+    /// New line, gaps or other system rows (C51), and never a pinned one, whose tint Slack leaves as it is.
     private var rowTakesHover: Bool {
-        guard let item = configuration?.item else {
+        guard let configuration else {
             return false
         }
+        let item = configuration.item
         if TimelineRowHeader.header(of: item.content)?.pinned.isPinned == true {
             return false
         }
         switch TimelineRowMetrics.kind(of: item) {
         case .message, .echo, .media, .file, .notice, .poll: return true
-        case .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: return false
+        case .compact: return HoverBarCells.isDeletedRoot(item) && configuration.context.thread == .main
+        case .roomChange, .intro, .gap, .daySeparator, .readMarker: return false
         }
     }
 

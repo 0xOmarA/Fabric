@@ -685,6 +685,32 @@ extension MainWindowController {
         }
     }
 
+    /// The item that turns the account's notifications for the replies of `root` in `timeline`'s room off or on, read as
+    /// the thread card's ⋯ reads it; nil for another account's timeline or when the choice cannot be read.
+    func repliesNotificationItem(root: EventId, in timeline: TimelineKey) async -> NSMenuItem? {
+        guard let session, session.surface.key == timeline.account else {
+            return nil
+        }
+        let readers = session.surface.readers
+        let user = session.surface.account.userId
+        let room = timeline.room
+        guard
+            let follows = try? await readers.read({ snapshot throws(StoreFailure) in
+                try ActivityPreferences.follows(root, in: room, by: user, snapshot: snapshot)
+            }).value, self.session === session
+        else {
+            return nil
+        }
+        let ui = session.ui
+        let item = session.activityThreadItem(root: root, room: room, follows: follows) { [weak self] in
+            ui.inform(L10n.activityInboxSaveFailed(), on: self?.window)
+        }
+        // Slack's message menu draws its bell, struck through while the replies notify.
+        let glyph: SlackComposerGlyph = follows ? .levelOff : .prefsNotifications
+        item.image = MenuCard.glyphImage(glyph.image(side: MessageMenu.glyphSide))
+        return item
+    }
+
     /// The message menu of the open thread's root, built from the root's item whether or not its row is scrolled into
     /// the card; nil while no thread is open.
     package func threadRootMenu() -> NSMenu? {

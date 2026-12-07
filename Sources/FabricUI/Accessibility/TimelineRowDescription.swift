@@ -709,7 +709,11 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             let fix: [TimelineRowAction] =
                 UndecryptableText.fix(of: reason, remedies: UndecryptableRemedies(thisMac: .unverified, keyStorage: true)) == nil ? [] : [.openEncryptionSettings]
             return why + fix + [.copyLink, .viewSource]
-        case .stateChange, .verificationRequest, .redacted, .awaitingDecryption, .unsupported:
+        case .redacted:
+            // Slack's deleted root offers Mark unread (the window adds its thread's notifications); one Settings shows
+            // keeps its link and source.
+            return HoverBarCells.isDeletedRoot(item) ? [.markUnreadFromHere] : [.copyLink, .viewSource]
+        case .stateChange, .verificationRequest, .awaitingDecryption, .unsupported:
             return [.copyLink, .viewSource]
         case .fromUnverifiedDevice:
             // Nothing that would read, answer, copy or show the hidden content: its source is its content.

@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricE2EE
 import FabricRichText
+import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
@@ -94,6 +95,26 @@ struct MessageActionsTests {
         #expect(!relatedCells.cells.contains(.replyInThread))
         #expect(removedCells.cells.isEmpty)
         #expect(markerCells.cells.isEmpty)
+    }
+
+    /// A deleted thread root offers Slack's bar in the conversation, its thread then More (Add to-do left out), and none
+    /// in its thread card; its menu holds Mark unread alone, the window adding the thread's notification choice.
+    @Test func deletedRootOffersItsThreadAndMarkUnread() throws {
+        // Arrange
+        var header = try Self.header(Self.root)
+        header.thread = .root(replies: .exact(1), participation: .no)
+        let root = TimelineItem(id: .item(.event(Self.root)), content: .redacted(header))
+
+        // Act
+        let main = HoverBarCells.cells(for: root, context: Self.context())
+        let inCard = HoverBarCells.cells(for: root, context: Self.context(thread: .thread(root: Self.root)))
+        let actions = TimelineRowAction.available(for: root, capabilities: .member, room: .notRead)
+
+        // Assert
+        #expect(main.cells == [.replyInThread, .more])
+        #expect(main.disabled.isEmpty)
+        #expect(inCard.cells.isEmpty)
+        #expect(actions == [.markUnreadFromHere])
     }
 
     /// A message waiting for its keys and an undecryptable one offer no React in their menu, so their bar holds no emoji

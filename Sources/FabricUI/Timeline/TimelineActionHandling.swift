@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricPresentation
+package import FabricCore
 package import FabricTextLayout
 
 /// Where the timeline sends what the user asks a row for (ES 1.8.5): reply, react, edit and the other row actions go
@@ -20,6 +21,9 @@ package protocol TimelineActionHandling: AnyObject {
     func openRow(_ item: TimelineItem, in timeline: TimelineKey)
     /// Marks the conversation of `timeline` read: the bar's Mark as Read, Escape in the transcript (R10).
     func markRead(_ timeline: TimelineKey)
+    /// The item that turns the account's notifications for the replies of the thread `root` of `timeline` off or on,
+    /// read from its choice; nil when the handler keeps no such choice or it cannot be read.
+    func repliesNotificationItem(root: EventId, in timeline: TimelineKey) async -> NSMenuItem?
 }
 
 extension TimelineActionHandling {
@@ -28,4 +32,7 @@ extension TimelineActionHandling {
 
     /// A handler that marks nothing read ignores it.
     package func markRead(_ timeline: TimelineKey) {}
+
+    /// A handler that keeps no thread's notification choice offers none.
+    package func repliesNotificationItem(root: EventId, in timeline: TimelineKey) async -> NSMenuItem? { nil }
 }

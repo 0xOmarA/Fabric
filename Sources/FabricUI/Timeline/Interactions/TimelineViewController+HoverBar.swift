@@ -366,12 +366,43 @@ extension TimelineViewController {
 
     /// A secondary click on `row` at `point`: its message menu opens there.
     package func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool {
-        openMessageMenu(of: row, from: row, placement: .at(point))
+        if let item = row.item, HoverBarCells.isDeletedRoot(item) {
+            return openDeletedRootMenu(of: row, from: row, placement: .at(point), pressingMore: false)
+        }
+        return openMessageMenu(of: row, from: row, placement: .at(point))
     }
 
     /// A secondary click's menu opens as the More card at the pointer, More itself not pressed (H14).
     package func openContextMenu(_ menu: NSMenu, of row: TimelineRowView, at point: NSPoint) -> Bool {
-        openMessageMenu(of: row, from: row, placement: .at(point), menu: menu, pressingMore: false)
+        if let item = row.item, HoverBarCells.isDeletedRoot(item) {
+            return openDeletedRootMenu(of: row, from: row, placement: .at(point), pressingMore: false)
+        }
+        return openMessageMenu(of: row, from: row, placement: .at(point), menu: menu, pressingMore: false)
+    }
+
+    /// Opens a deleted root's menu once its thread's notification choice is read, that choice last, as Slack's menu
+    /// ends with Turn off notifications for replies; without one the menu opens as it is.
+    @discardableResult
+    private func openDeletedRootMenu(of row: TimelineRowView, from anchor: NSView, placement: MenuCard.Placement, pressingMore: Bool) -> Bool {
+        guard let item = row.item, let root = item.shownEvent, let key = model?.key else {
+            return false
+        }
+        let actions = environment.actions
+        tasks.spawn { [weak self, weak row, weak anchor] in
+            let follow = await actions.repliesNotificationItem(root: root, in: key)
+            guard let self, let row, let anchor, row.item?.id == item.id, self.model?.key == key else {
+                return
+            }
+            let menu = row.messageMenu() ?? NSMenu()
+            if let follow {
+                menu.addItem(follow)
+            }
+            guard !menu.items.isEmpty else {
+                return
+            }
+            self.openMessageMenu(of: row, from: anchor, placement: placement, menu: menu, pressingMore: pressingMore)
+        }
+        return true
     }
 
     /// The message menu card closed: More is no longer pressed, and the hover is decided again where the pointer was last
@@ -474,14 +505,25 @@ extension TimelineViewController {
         case .emoji(let key): interact(.toggleReaction(key), on: item, anchor: anchor)
         case .addReaction: interact(.addReaction, on: item, anchor: anchor)
         case .reply: perform(.reply, on: item)
-        case .replyInThread, .viewThread: perform(.replyInThread, on: item)
+        case .replyInThread, .viewThread:
+            // A deleted root's cell opens its thread, as its replies bar does.
+            if HoverBarCells.isDeletedRoot(item) {
+                interact(.openThread, on: item, anchor: anchor)
+            } else {
+                perform(.replyInThread, on: item)
+            }
         case .forward: perform(.forward, on: item)
         case .openInConversation:
             // Only the Threads tab's bar offers it; the transcript already shows the message.
             break
         case .more:
             // Clear of the bar, which stays whole while its menu shows (the owner's decision of 2026-11-24).
-            openMessageMenu(of: row, from: anchor, placement: .belowBar(hoverBar.convert(hoverBar.bounds, to: nil)))
+            let placement = MenuCard.Placement.belowBar(hoverBar.convert(hoverBar.bounds, to: nil))
+            if HoverBarCells.isDeletedRoot(item) {
+                openDeletedRootMenu(of: row, from: anchor, placement: placement, pressingMore: true)
+            } else {
+                openMessageMenu(of: row, from: anchor, placement: placement)
+            }
         }
     }
 

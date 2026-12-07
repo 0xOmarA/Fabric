@@ -83,6 +83,10 @@ nonisolated package enum HoverBarCells {
         guard offersBar(item) else {
             return ([], [])
         }
+        // Slack's deleted root offers its thread and More in the conversation, Add to-do left out.
+        if isDeletedRoot(item) {
+            return context.thread == .main ? ([.replyInThread, .more], []) : ([], [])
+        }
         var cells: [TimelineHoverBar.Cell] = []
         var disabled: Set<TimelineHoverBar.Cell> = []
         let gating = ReactionGating.of(context)
@@ -160,8 +164,9 @@ nonisolated package enum HoverBarCells {
         })
     }
 
-    /// Whether `item`'s row has a hover bar: messages, media, locations, polls and placeholders of messages do; system
-    /// rows, dividers, the New line, gaps and failed messages do not (their fixes are the failure glyph's menu).
+    /// Whether `item`'s row has a hover bar: messages, media, locations, polls, placeholders of messages and a deleted
+    /// thread root do; system rows, dividers, the New line, gaps and failed messages do not (their fixes are the failure
+    /// glyph's menu).
     package static func offersBar(_ item: TimelineItem?) -> Bool {
         guard let item else {
             return false
@@ -169,14 +174,25 @@ nonisolated package enum HoverBarCells {
         switch item.content {
         case .message, .media, .location, .poll, .awaitingDecryption, .undecryptable, .fromUnverifiedDevice:
             return true
+        case .redacted:
+            return isDeletedRoot(item)
         case .outgoing(let echo):
             switch echo.phase {
             case .failed, .blocked, .withdrawn: return false
             case .queued, .waiting, .uploading, .sending, .sent: return true
             }
-        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .unsupported, .gap, .windowEdge, .boundary, .daySeparator, .readMarker:
+        case .call, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .windowEdge, .boundary, .daySeparator, .readMarker:
             return false
         }
+    }
+
+    /// Whether `item` is a deleted message kept for its thread's replies (Slack's tombstone), the one deleted message
+    /// the transcript shows unless Settings shows them all.
+    package static func isDeletedRoot(_ item: TimelineItem) -> Bool {
+        guard case .redacted(let header) = item.content, case .root = header.thread else {
+            return false
+        }
+        return true
     }
 
     /// Whether the account may send a message in the room (membership `join`, the level of the type on the wire, not an

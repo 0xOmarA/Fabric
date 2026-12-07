@@ -151,6 +151,35 @@ struct ActivityInboxTests {
         await owner.release()
     }
 
+    /// A deleted root kept for its replies keeps its follow choice, which its menu offers as Slack's does, and an explicit
+    /// off still wins over the sender's own thread.
+    @Test func deletedRootKeepsItsFollowChoice() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        try await owner.createRoom(Self.release, members: [Self.ben])
+        let root = TestEvent.text("$own-root", from: LedgerFixture.me, "Plans")
+        let reply = TestEvent.text("$ben-reply", from: Self.ben, "Noted", thread: root.id)
+        try await owner.sync(Self.release, [root, reply], origin: LedgerOrigins.live())
+        try await owner.redact(Self.release, root.id)
+
+        // Act
+        let read = { () async throws -> Bool? in
+            try await owner.read { snapshot throws(StoreFailure) in
+                try ActivityPreferences.follows(root.id, in: Self.release, by: LedgerFixture.me, snapshot: snapshot)
+            }
+        }
+        let inherited = try await read()
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try ActivityPreferences.setFollow(.off, root: root.id, room: Self.release, in: &txn)
+        }
+        let turnedOff = try await read()
+
+        // Assert
+        #expect(inherited == true)
+        #expect(turnedOff == false)
+        await owner.release()
+    }
+
     /// A sync gap fill uses the same pagination importer as history browsing, but only the former witnessed an arrival.
     @Test func notificationGapFillIsUnreadAndHistoryBrowsingStaysRead() async throws {
         // Arrange
