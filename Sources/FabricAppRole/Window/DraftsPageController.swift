@@ -3,6 +3,7 @@ package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 package import FabricRichText
+internal import FabricProtocol
 internal import FabricRuntime
 package import FabricStore
 internal import FabricStrings
@@ -367,6 +368,10 @@ package final class DraftsPageController: NSViewController {
         }
         if case .message(let item) = content {
             return Self.oneLine(VisibleText.shown(of: item.document))
+        }
+        // Slack's Sent tab names a file alone, with no "File:" ahead of it.
+        if case .media(let media) = content, media.kind == .file {
+            return Self.oneLine(media.media.fileName(body: media.body.revealForDisplay()).value)
         }
         let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: sources.formatter.locale, remedies: .unknown)
         return Self.oneLine(TimelineText.summary(of: content, context: context))
