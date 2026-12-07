@@ -398,9 +398,10 @@ extension ActionButtonView {
         /// Resolves the create mark into the backing layer's ink.
         private static func tinted(_ image: NSImage?, _ colour: NSColor) -> NSImage? {
             guard let image else { return nil }
+            // The ink's alpha goes into the coverage, so a translucent ink leaves none of the template's black.
             return NSImage(size: image.size, flipped: false) { @Sendable rect in
-                image.draw(in: rect)
-                colour.set()
+                image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: colour.alphaComponent)
+                colour.withAlphaComponent(1).set()
                 rect.fill(using: .sourceAtop)
                 return true
             }

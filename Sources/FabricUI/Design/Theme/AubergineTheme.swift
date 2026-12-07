@@ -46,7 +46,7 @@ nonisolated extension FabricTheme {
             railTileSelectedEdge: Four(nil, nil, ThemeColour(0xFFFFFF), ThemeColour(0xFFFFFF)),
             bandSearchFill: Four(ThemeColour(0x6A416B), ThemeColour(0xEFE1F5, alpha: 0.31), ThemeColour(0x7A527B), ThemeColour(0x7D5C82)),
             railTileHover: Four(.white(0.14), .white(0.12), .white(0.2), .white(0.18)),
-            railCreateFill: Four(.white(0.22), .white(0.2), .white(0.28), .white(0.26)),
+            railCreateFill: Four(.white(0.22), ThemeColour(0xEFE1F5, alpha: 0.25), .white(0.28), .white(0.26)),
             railHairline: Four(.white(0.26), .white(0.16), .white(0.5), .white(0.4)),
             railBadge: Four(ThemeColour(0xF9EDFF), ThemeColour(0xCC9ED6), ThemeColour(0xF9EDFF), ThemeColour(0xCC9ED6)),
             railBadgeText: Four(ThemeColour(0x3B0537), ThemeColour(0x300338), ThemeColour(0x3B0537), ThemeColour(0x300338)),

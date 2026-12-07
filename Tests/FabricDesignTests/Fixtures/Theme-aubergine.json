@@ -156,7 +156,7 @@
     },
     "railCreateFill": {
       "light": "#FFFFFF 22%",
-      "dark": "#FFFFFF 20%",
+      "dark": "#EFE1F5 25%",
       "lightIC": "#FFFFFF 28%",
       "darkIC": "#FFFFFF 26%"
     },

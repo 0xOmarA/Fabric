@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricStrings
 import FabricUI
 import Testing
 
@@ -237,5 +238,24 @@ struct RailTilePointerTests {
         #expect(locked.4 == nil && locked.5 == "Quiet")
         #expect(unlocked.0 == 1 && unlocked.1 == 2 && unlocked.2 != nil)
         #expect(mentions.accessibilityLabel() != RailTab.mentions.label)
+    }
+
+    /// Every rail tile Slack names on hover carries its tooltip, shown after the rail as Slack's: the account tile its
+    /// server's name, a space tile the space's name, the + "Create new"; the tabs carry none, their names being under them.
+    @Test func railTilesCarrySlacksTooltipsAfterTheRail() throws {
+        // Arrange
+        let rail = RailView()
+        let space = Self.tile(.space(try RoomId("!space:example.org")))
+
+        // Act
+        rail.accountTile.show(account: RailAccount(user: "@me:example.org", server: "example.org", displayName: "Me", locale: Locale(identifier: "en_US_POSIX")))
+        space.show(space: try RoomId("!space:example.org"), name: "Design", label: "Design, 1 mention", locale: Locale(identifier: "en_US_POSIX"))
+
+        // Assert
+        #expect(rail.accountTile.slackTooltip?.title == "example.org")
+        #expect(space.slackTooltip?.title == "Design")
+        #expect(rail.createTile.slackTooltip?.title == L10n.tooltipCreateNew())
+        #expect(rail.tooltipPlacement?.side == .after)
+        #expect(rail.tabTiles.allSatisfy { $0.slackTooltip == nil })
     }
 }

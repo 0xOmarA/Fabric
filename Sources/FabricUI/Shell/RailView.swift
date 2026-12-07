@@ -54,8 +54,10 @@ nonisolated package enum RailTileKind: Sendable, Hashable {
 
 /// What the rail shows of the window's account: the account tile's letter and tooltip, and the own avatar.
 nonisolated package struct RailAccount: Sendable, Hashable {
-    /// The user ID, the account tile's tooltip.
+    /// The user ID, the account tile's VoiceOver label.
     package let user: String
+    /// The server's name, the account tile's tooltip, as Slack's workspace tile names its workspace.
+    package let server: String
     /// The first letter of the account's server name, uppercased.
     package let serverInitial: String
     /// The display name, for the own avatar's monogram and label.
@@ -64,6 +66,7 @@ nonisolated package struct RailAccount: Sendable, Hashable {
     /// The account of `user` on `server`, named `displayName`.
     package init(user: String, server: String, displayName: String?, locale: Locale) {
         self.user = user
+        self.server = server
         serverInitial = server.first.map { String($0).uppercased(with: locale) } ?? ""
         self.displayName = displayName
     }
@@ -383,6 +386,9 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// The cover's fill, absent while hidden.
     package var coverFill: CGColor? { decoration.coverFill }
 
+    /// The + of the create tile: Slack's 20-unit plus icon at its full 20 px, as the rail draws it.
+    private static let createGlyphWidth: CGFloat = 20
+
     /// The hover ring around an account or profile tile.
     package var ringStroke: CGColor? { decoration.ringStroke }
 
@@ -392,8 +398,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// Shows the account's letter and tooltip.
     package func show(account: RailAccount) {
         letter.stringValue = account.serverInitial
-        // Slack's workspace tile shows no tooltip.
-        toolTip = nil
+        slackTooltip = SlackTooltip(account.server)
         setVoiceOverLabel(account.user)
         needsLayout = true
     }
@@ -481,7 +486,8 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
         letter.stringValue = initials.text
         letter.font = Self.initialsFont(initials)
-        // Slack's workspace switcher shows no tooltip; VoiceOver still reads the name.
+        // The space's name, as Slack's workspace tile names its workspace; VoiceOver reads the label with the mark.
+        slackTooltip = SlackTooltip(name)
         setAccessibilityLabel(label)
         spaceName = label
         applyMark()
@@ -617,14 +623,15 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
             }
             let glyph = switch kind {
             case .tab(let tab): tab.glyph(selected: isChosen)
-            case .create: FabricSymbol.image(SymbolUse(.plus, 16))
+            case .create: SlackGlyph.plus.image(width: Self.createGlyphWidth, label: L10n.railCreate())
             case .account, .profile, .space: nil as NSImage?
             }
             decoration.paint(
                 .init(selected: isChosen, pressed: isPressed, hovered: isHovered, menuOpen: isMenuOpen,
                       focused: showsFocusRing, unread: markDotFrame != nil, photo: spaceFace == .photo),
                 colours: .init(
-                    glyph: roleColour(.railGlyph), selected: roleColour(.railTileSelected), hover: roleColour(.railTileHover),
+                    glyph: kind == .create && !isHovered && !isPressed && !isMenuOpen && !showsFocusRing
+                        ? FabricColor.resolved(.railCreateGlyph, in: appearance).color : roleColour(.railGlyph), selected: roleColour(.railTileSelected), hover: roleColour(.railTileHover),
                     account: roleColour(.accountTile), initials: roleColour(.accountTileText), dot: roleColour(.railDot),
                     create: roleColour(.railCreateFill), selectedEdge: edge,
                     accountEdge: FabricColor.draws(.railAccountEdge, in: appearance) ? FabricColor.resolved(.railAccountEdge, in: appearance).color.cgColor : nil),
