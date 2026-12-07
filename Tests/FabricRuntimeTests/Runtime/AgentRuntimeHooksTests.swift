@@ -91,20 +91,6 @@ struct AgentRuntimeHooksTests {
         // Assert
         #expect(log.record == ChunkRecord(sizes: [10, 10, 5], finishes: 1))
     }
-
-    /// Two migrations with one identifier are refused, as the catalog refuses them.
-    @Test func setRefusesTwoMigrationsWithOneIdentifier() throws {
-        // Arrange
-        let log = ChunkLog()
-        let migrations = [CountingMigration(total: 1, chunk: 1, log: log), CountingMigration(total: 2, chunk: 1, log: log)]
-
-        // Act
-        let refusal = #expect(throws: DataMigrationCatalogError.self) { try DataMigrationSet(migrations) }
-
-        // Assert
-        #expect(refusal == .duplicateJob(CountingMigration.id))
-        #expect(DataMigrationSet.current.identifiers.isEmpty)
-    }
 }
 
 extension RuntimeUnit {

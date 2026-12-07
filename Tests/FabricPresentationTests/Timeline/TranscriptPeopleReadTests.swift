@@ -109,8 +109,9 @@ struct TranscriptPeopleReadTests {
     }
 
     /// A picture's row draws its file name, never its caption, so a pill in a highlighted picture's caption says
-    /// nothing on screen: a caption holding a pill of the account's user and one holding `@room` each keep the badge and
-    /// start a run, as a picture with a plain caption does.
+    /// nothing on screen: a caption holding a pill of the account's user and one holding `@room` each keep the badge, as
+    /// a picture with a plain caption does, and run on from the sender's message before it, since a mention no longer
+    /// starts a run.
     @Test func captionPillsOfAHighlightedPictureKeepTheBadge() async throws {
         // Arrange
         let store = try await PresentationStore.make()
@@ -133,7 +134,7 @@ struct TranscriptPeopleReadTests {
         #expect(pictures[1]?.content.mediaItem?.caption?.mentions.room == .present)
         #expect(pictures.map { $0?.content.mediaItem?.mentionsOfYou.highlight } == [.highlighted, .highlighted])
         #expect(pictures.map { $0?.content.mediaItem?.mentionsOfYou.badge } == [.shown, .shown])
-        #expect(pictures.map { $0?.placement.run } == [.first, .first])
+        #expect(pictures.map { $0?.placement.run } == [.continuation, .continuation])
         await store.release()
     }
 

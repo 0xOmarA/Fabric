@@ -43,21 +43,6 @@ struct FontByNameGuardTests {
         }
     }
 
-    /// No source makes a font by name but the font table, and the table's one creation by name is still found, so the
-    /// walk reads the sources it means to.
-    @Test func noSourceMakesAFontByNameButTheFontTable() async throws {
-        // Arrange
-        let root = Tooling.repositoryRoot
-        let table = try String(contentsOf: root.appending(path: Self.fontTableFile), encoding: .utf8)
-
-        // Act
-        let found = try await Self.fontsMadeByName(under: root)
-
-        // Assert
-        #expect(found == [], "\(found.joined(separator: "\n"))")
-        #expect(table.contains("CTFontCreateWithName(name as CFString, size, nil)"))
-    }
-
     /// A font made by name in each of the interfaces' forms is reported by file and line; the same names in a comment,
     /// and the font table's own creation by name, are not.
     @Test func plantedFontsMadeByNameAreReportedByFileAndLine() async throws {

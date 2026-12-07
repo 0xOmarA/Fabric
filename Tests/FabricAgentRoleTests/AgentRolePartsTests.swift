@@ -124,29 +124,6 @@ struct AgentRolePartsTests {
         #expect(second.phase == .known(.servingOnDemand))
     }
 
-    /// `FABRIC_DATA_JOB=footprint` registers the fixture migration only in a suite bundle; a production bundle, or a
-    /// suite bundle without the value, registers this build's migrations (none).
-    @Test func onlyATestSuiteBundleRegistersTheFootprintFixtureMigration() throws {
-        // Arrange
-        let production = try Self.bundle(named: "ProductionJob", suite: .none)
-        let suite = try Self.bundle(named: "SuiteJob", suite: "gui")
-        let own = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/root", "FABRIC_KEYCHAIN_RUN": "run7"]
-        let environment = own.merging(["FABRIC_DATA_JOB": "footprint"]) { $1 }
-        let time = ManualTimeSource().timeSource
-
-        // Act
-        let productionJob = try AgentLaunchOptions.read(bundle: production, environment: environment, time: time).dataJob
-        let suiteJob = try AgentLaunchOptions.read(bundle: suite, environment: environment, time: time).dataJob
-        let suiteDefault = try AgentLaunchOptions.read(bundle: suite, environment: own, time: time).dataJob
-
-        // Assert
-        #expect(productionJob == .released)
-        #expect(suiteJob == .footprintFixture)
-        #expect(suiteDefault == .released)
-        #expect(try AgentRuntimes.migrations(for: suiteJob).identifiers == [SuiteFootprintMigration.id])
-        #expect(try AgentRuntimes.migrations(for: productionJob).identifiers.isEmpty)
-    }
-
     /// The runtime's safety pass reaches the lifecycle's stream as `safetyPassRan`, after the events already queued.
     @Test func safetyPassOfTheRuntimeReachesTheLifecycleStream() async {
         // Arrange

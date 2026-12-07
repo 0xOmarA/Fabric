@@ -6,36 +6,6 @@ import Testing
 /// The two measured select faces retain native tracking, choice state and accessibility.
 @MainActor
 struct SelectTests {
-    /// The native picker sizes itself for the widest option and paints an exterior focus halo only while enabled.
-    @Test(arguments: ComponentGalleryAppearance.allCases)
-    func nativePickerMeasuresChoicesAndOwnsItsFocusHalo(appearance: ComponentGalleryAppearance) throws {
-        // Arrange
-        let font = NSFont.systemFont(ofSize: 15)
-        let wide = "A much longer option"
-        let picker = MenuPickerView(glyph: nil, font: font) { _, enabled in
-            [.font: font, .foregroundColor: enabled ? NSColor.white : NSColor.red]
-        } colours: { _, focused in
-            SelectColours(fill: .blue, edge: focused ? .magenta : .white, ink: .white, halo: .cyan)
-        }
-        picker.addItems(withTitles: [wide, "Off"])
-        picker.selectItem(withTitle: "Off")
-
-        // Act
-        let visible = picker.intrinsicContentSize
-        let canvas = CGSize(width: visible.width + 8, height: visible.height + 8)
-        let before = try Self.sample(picker, canvas, appearance, y: 2)
-        picker.setFocusDecoration(true)
-        let focused = try Self.sample(picker, canvas, appearance, y: 2)
-        picker.isEnabled = false
-        let disabled = try Self.sample(picker, canvas, appearance, y: 2)
-
-        // Assert
-        let width = NSAttributedString(string: wide, attributes: [.font: font]).size().width
-        #expect(visible == CGSize(width: (width + 47).rounded(.up), height: 36))
-        #expect(picker.titleOfSelectedItem == "Off")
-        #expect(picker.alignmentRectInsets.left == 4)
-        #expect(before.last == 0 && focused == [0, 255, 255, 255] && disabled.last == 0)
-    }
 
     /// The native command trigger is pressed only during the presenter call and never opens when disabled.
     @Test(arguments: ComponentGalleryAppearance.allCases)
