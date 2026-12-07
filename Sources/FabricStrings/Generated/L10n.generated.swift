@@ -5253,6 +5253,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The room list's preview of a latest message that arrived without encryption in an encrypted conversation.
     case roomPreviewNotEncrypted
 
+    /// The DMs list's preview of the account's own latest message, as Slack's "You: …".
+    case roomPreviewYours
+
     /// Room preview of a latest message from a device its owner has not verified; the message itself is never shown.
     case roomPreviewFromUnverifiedDevice
 
@@ -17127,6 +17130,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomPreviewNotEncrypted:
             return L10nTemplate(segments: [
                 .literal("Not encrypted: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .roomPreviewYours:
+            return L10nTemplate(segments: [
+                .literal("You: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .roomPreviewFromUnverifiedDevice:
@@ -38234,6 +38242,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomPreviewNotEncrypted(preview: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomPreviewNotEncrypted, arguments: [.user(preview)])
+    }
+
+    /// The DMs list's preview of the account's own latest message, as Slack's "You: …".
+    ///
+    /// - Parameters:
+    ///   - preview: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewYours(preview: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewYours, arguments: [.user(preview)])
     }
 
     /// Room preview of a latest message from a device its owner has not verified; the message itself is never shown.

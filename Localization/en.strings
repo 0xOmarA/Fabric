@@ -5616,6 +5616,10 @@
 /* @args preview:user */
 "roomPreviewNotEncrypted" = "Not encrypted: %1$@";
 
+/* The DMs list's preview of the account's own latest message, as Slack's "You: …". */
+/* @args preview:user */
+"roomPreviewYours" = "You: %1$@";
+
 /* Room preview of a latest message from a device its owner has not verified; the message itself is never shown. */
 /* @args sender:user */
 "roomPreviewFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";

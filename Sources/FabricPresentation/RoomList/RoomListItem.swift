@@ -209,6 +209,8 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     /// The latest message arrived in clear in a room this Mac knows to be encrypted: "Not encrypted: " before its text
     /// or "Attachment" (`LatestMessageSource.notEncrypted`).
     case notEncrypted(ClearPreview)
+    /// The account's own latest message, its text or an attachment, said after "You:" as Slack's DMs list does.
+    case yours(ClearPreview)
     /// The latest message was redacted.
     case redacted
     /// The latest message is media without text.

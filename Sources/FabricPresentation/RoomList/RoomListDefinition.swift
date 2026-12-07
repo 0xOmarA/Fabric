@@ -399,6 +399,12 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             case .media: return .notEncrypted(.media)
             case .undecryptable, .redacted, .none: break
             }
+        case .yours:
+            switch summary.preview {
+            case .text(let text): return .yours(.text(text))
+            case .media: return .yours(.media)
+            case .undecryptable, .redacted, .none: break
+            }
         case .ordinary: break
         }
         return switch (summary.preview, summary.latest) {

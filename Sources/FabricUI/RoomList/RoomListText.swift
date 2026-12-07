@@ -60,6 +60,8 @@ nonisolated package enum RoomListText {
         case .fromUnverifiedDevice(let sender): L10n.roomPreviewFromUnverifiedDevice(sender: sender)
         case .notEncrypted(.text(let text)): L10n.roomPreviewNotEncrypted(preview: text)
         case .notEncrypted(.media): L10n.roomPreviewNotEncrypted(preview: UserText(L10n.roomPreviewAttachment()))
+        case .yours(.text(let text)): L10n.roomPreviewYours(preview: text)
+        case .yours(.media): L10n.roomPreviewYours(preview: UserText(L10n.roomPreviewAttachment()))
         case .redacted: L10n.timelineRedacted()
         case .media: L10n.roomPreviewAttachment()
         case .outgoing: L10n.timelineSending()

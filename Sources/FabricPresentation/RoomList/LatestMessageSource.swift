@@ -15,6 +15,8 @@ nonisolated package enum LatestMessageSource: Sendable, Hashable {
     /// A message that arrived in clear in a room this Mac knows to be encrypted (`ClearArrival`): its preview is prefixed
     /// "Not encrypted", as its row is marked.
     case notEncrypted
+    /// The account's own message, which Slack's DMs list prefixes "You:".
+    case yours
 }
 
 /// Checks the stored preview against the current decryption and reads event types the summary leaves to presentation.
@@ -81,7 +83,7 @@ nonisolated struct LatestMessageReader {
                 return .notEncrypted
             }
         }
-        return .ordinary
+        return sender == own.user ? .yours : .ordinary
     }
 
     /// What a latest event the summary previews as nothing says (DC 10.3: "one that presentation describes from its
