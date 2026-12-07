@@ -1678,14 +1678,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
         placeUnreadLandingCover()
     }
 
-    /// Mark as Read on the bar: the conversation is marked read as Conversation › Mark as Read marks it, and the bar
-    /// and the New line go at once.
+    /// Mark as Read on the bar: the conversation is marked read as Conversation › Mark as Read marks it while anything
+    /// is unread, and the bar and the New line go at once, also when they stayed after everything was read.
     @objc package func markConversationRead(_ sender: Any?) {
-        guard let model, case .main = model.thread, model.anythingUnread else {
+        guard let model, case .main = model.thread, model.anythingUnread || model.showsUnreadStart else {
             return
         }
+        let unread = model.anythingUnread
         model.markedRead()
-        environment.actions.markRead(model.key)
+        if unread {
+            environment.actions.markRead(model.key)
+        }
     }
 
     /// The conversation of this timeline was marked unread from one of its messages: the New line and the bar move to it
@@ -1694,10 +1697,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
         model?.markedUnread()
     }
 
-    /// Escape in the transcript with no message chosen marks the conversation read while it has unread messages (Slack's
-    /// Escape, the lead's decision for R10); false when there is nothing to mark, so the key goes on.
+    /// Escape in the transcript with no message chosen marks the conversation read while it has unread messages or shows
+    /// the New line (Slack's Escape, the lead's decision for R10); false when there is nothing to mark, so the key goes on.
     func escapeMarksRead() -> Bool {
-        guard let model, case .main = model.thread, model.anythingUnread else {
+        guard let model, case .main = model.thread, model.anythingUnread || model.showsUnreadStart else {
             return false
         }
         markConversationRead(nil)

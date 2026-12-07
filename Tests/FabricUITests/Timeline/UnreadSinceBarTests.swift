@@ -274,9 +274,10 @@ struct UnreadSinceBarTests {
     }
 
     /// While the person reads the window (key and visible), reading some of the unread messages (the receipt moves to
-    /// `$m20`) moves neither the New line nor the bar's words; reading them all (the receipt at `$m300`) takes the line
-    /// and the bar away in the same update.
-    @Test func theLineAndTheBarStayWhileSomeAreReadAndGoTogetherWhenAllAre() async throws {
+    /// `$m20`) and then all of them (the receipt at `$m300`) moves neither the New line nor the bar's words, as Slack's
+    /// stay while the channel is open; Mark as Read then takes both away without marking anything again, and the
+    /// conversation opened again shows neither.
+    @Test func theLineAndTheBarStayWhileTheConversationIsReadAndGoWhenItIsLeft() async throws {
         // Arrange
         let store = try await Self.storeReadUpTo("$m10")
         let window = TimelineWindow(store: store)
@@ -287,6 +288,8 @@ struct UnreadSinceBarTests {
         let recorder = BarRecorder(window.timeline)
         window.timeline.onApplied = { recorder.record() }
         let words = window.timeline.unreadBar.words.stringValue
+        let first = TimelineRowID.item(.event(try EventId("$m11")))
+        let firstBefore = window.timeline.topOffset(of: first)
 
         // Act
         let readsBefore = model.windowReads
@@ -297,29 +300,41 @@ struct UnreadSinceBarTests {
             counted = try await Self.mainCount(store)
         }
         _ = await window.settle(model)
-        let readAfterReceipt = model.windowReads > readsBefore
-        let partly = recorder.updates
-        let lineAfterPart = window.timeline.displayed.firstIndex { $0.content == .readMarker }.map { window.timeline.displayed[$0 + 1].id }
-        let first = TimelineRowID.item(.event(try EventId("$m11")))
-        let firstBefore = window.timeline.topOffset(of: first)
+        let partlyCounted = counted
         try await store.receipt(Self.room, from: StartCase.me, at: "$m300")
-        await window.run { window.timeline.displayed.allSatisfy { $0.content != .readMarker } }
+        for _ in 0..<50 where counted != 0 {
+            _ = await window.settle(model)
+            counted = try await Self.mainCount(store)
+        }
         _ = await window.settle(model)
-        let all = recorder.updates.dropFirst(partly.count)
+        let readAfterReceipts = model.windowReads > readsBefore
+        let updates = recorder.updates
+        let lineAfterAll = window.timeline.displayed.firstIndex { $0.content == .readMarker }.map { window.timeline.displayed[$0 + 1].id }
+        let wordsAfterAll = window.timeline.unreadBar.isHidden ? nil : window.timeline.unreadBar.words.stringValue
         let firstAfter = window.timeline.topOffset(of: first)
+        window.timeline.unreadBar.markRead.performClick(nil)
+        _ = await window.settle(model)
+        let lineAfterMark = window.timeline.displayed.contains { $0.content == .readMarker }
+        let barAfterMark = !window.timeline.unreadBar.isHidden && window.timeline.unreadBar.isDescendant(of: window.timeline.view)
+        let marked = window.actions.markedRead
+        let again = window.model(of: Self.room, anchor: .readPosition)
+        window.timeline.show(again, history: window.pagination)
+        _ = await window.settle(again)
+        let lineOnReturn = window.timeline.displayed.contains { $0.content == .readMarker }
+        let barOnReturn = !window.timeline.unreadBar.isHidden && window.timeline.unreadBar.isDescendant(of: window.timeline.view)
         window.close()
         await store.release()
 
         // Assert
-        #expect(counted == 280)
-        #expect(readAfterReceipt)
-        #expect(partly.allSatisfy { $0.words == words && $0.lineOffset != nil }, "\(partly)")
-        #expect(lineAfterPart == .item(.event(try EventId("$m11"))))
-        #expect(!all.isEmpty)
-        #expect(all.allSatisfy { ($0.words == nil) == ($0.lineOffset == nil) }, "the line and the bar went apart: \(Array(all))")
-        #expect(all.last?.words == nil)
+        #expect(partlyCounted == 280 && counted == 0)
+        #expect(readAfterReceipts)
+        #expect(updates.allSatisfy { $0.words == words && $0.lineOffset != nil }, "\(updates)")
+        #expect(lineAfterAll == first)
+        #expect(wordsAfterAll == words)
         #expect(firstBefore != nil)
-        #expect(firstAfter.map { after in firstBefore.map { abs(after - $0) <= Self.lineHeight } ?? false } == true, "the window moved: \(String(describing: firstBefore)) to \(String(describing: firstAfter))")
+        #expect(firstAfter.map { after in firstBefore.map { abs(after - $0) < 1 } ?? false } == true, "the window moved: \(String(describing: firstBefore)) to \(String(describing: firstAfter))")
+        #expect(!lineAfterMark && !barAfterMark && marked.isEmpty, "\(marked)")
+        #expect(!lineOnReturn && !barOnReturn)
     }
 
     /// Mark as Read on the bar of the window the person reads asks the app to mark the conversation read once, and the
@@ -425,10 +440,10 @@ struct UnreadSinceBarTests {
         #expect(words == input.expected(formatter, Self.firstSent))
     }
 
-    /// What the window holds of where unread starts: the first answer is held while anything is unread, Mark as Read
-    /// shows nothing until the store counts nothing, and nothing counted leaves the window caught up, showing nothing for
-    /// what arrives after.
-    @Test func theHoldKeepsTheFirstAnswerUntilNothingIsUnread() {
+    /// What the window holds of where unread starts: the first answer is held while the person reads, even once nothing
+    /// is unread; Mark as Read shows nothing until the store counts nothing, and a window holding nothing is then caught
+    /// up, showing nothing for what arrives after.
+    @Test func theHoldKeepsTheFirstAnswerWhileThePersonReads() {
         // Arrange
         let early = UnreadSince(count: 20, atLeast: false, firstSent: ServerInstant(milliseconds: 1))
         let late = UnreadSince(count: 5, atLeast: false, firstSent: ServerInstant(milliseconds: 2))
@@ -449,8 +464,8 @@ struct UnreadSinceBarTests {
         ]
 
         // Assert
-        #expect(starts == [moved, first, .nothingUnread, .nothingUnread, .nothingUnread])
-        #expect(nexts == [held, nil, .caughtUp, nil, .caughtUp, .caughtUp, nil])
+        #expect(starts == [moved, first, first, .nothingUnread, .nothingUnread])
+        #expect(nexts == [held, nil, nil, nil, .caughtUp, .caughtUp, nil])
     }
 
     /// While the window is away every read shows the store's answer and holds it, so a message read elsewhere never stays

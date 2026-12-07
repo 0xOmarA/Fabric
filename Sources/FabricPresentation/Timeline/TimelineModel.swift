@@ -449,6 +449,15 @@ package final class TimelineModel: Observable {
         return shownOutput?.anythingUnread ?? false
     }
 
+    /// Whether the window shows the New line and the bar, which stay while the person reads even once nothing is unread
+    /// (R10).
+    package var showsUnreadStart: Bool {
+        guard case .main = thread, case .event = shownOutput?.unreadStart else {
+            return false
+        }
+        return true
+    }
+
     /// The output the window shows, if any.
     private var shownOutput: TimelineOutput? {
         switch content {

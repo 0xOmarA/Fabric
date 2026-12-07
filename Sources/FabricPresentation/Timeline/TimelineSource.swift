@@ -290,9 +290,9 @@ nonisolated package enum ReadMarkerSource: Sendable, Equatable {
 
 /// What a conversation's window holds of where its unread messages start (R10): while the person may be reading the
 /// window, the New line and the bar over the transcript stay where they were when the conversation was opened (or when the
-/// person came back to it), whatever is read meanwhile, until the store counts nothing unread or Mark as Read is pressed
-/// (owner report R10, the lead's decisions 2026-11-17 and 2026-11-22). While the window is away, they follow the store
-/// (`UnreadHoldBox.away()`).
+/// person came back to it), whatever is read meanwhile, even once the store counts nothing unread, until the conversation
+/// is left or Mark as Read is pressed, as Slack's do (owner report R10, the lead's decisions 2026-11-17, 2026-11-22 and
+/// 2026-12-07). While the window is away, they follow the store (`UnreadHoldBox.away()`).
 ///
 /// ```swift
 /// let shown = parameters.unread.start(live: try UnreadStart.first(room: nid, roomId: room, account: me, in: snapshot))
@@ -309,12 +309,9 @@ nonisolated package enum UnreadHold: Sendable, Equatable {
     /// Slack's open channel takes them in, until the window is away or a message is marked unread.
     case caughtUp
 
-    /// Where the line and the bar say unread starts, given the store's answer `live`: nothing once the store counts
-    /// nothing, else what is held.
+    /// Where the line and the bar say unread starts, given the store's answer `live`: what is held, whatever the store
+    /// counts now, else the store's answer until something is held.
     package func start(live: UnreadStartPosition) -> UnreadStartPosition {
-        guard live != .nothingUnread else {
-            return .nothingUnread
-        }
         switch self {
         case .live: return live
         case .held(let key, let since): return .event(key, since)
@@ -323,10 +320,14 @@ nonisolated package enum UnreadHold: Sendable, Equatable {
     }
 
     /// The hold after a window read showed `shown` while the store counted anything unread (`anythingUnread`), or nil
-    /// when it stays: the first answer is held, and once the store counts nothing the window is caught up.
+    /// when it stays: the first answer is held while the person reads; a window holding nothing is caught up once the
+    /// store counts nothing.
     package func next(shown: UnreadStartPosition, anythingUnread: Bool) -> UnreadHold? {
         guard anythingUnread else {
-            return self == .caughtUp ? nil : .caughtUp
+            switch self {
+            case .held, .caughtUp: return nil
+            case .live, .dismissed: return .caughtUp
+            }
         }
         guard case .live = self, case .event(let key, let since) = shown else {
             return nil
@@ -366,7 +367,7 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
     package init() {}
 
     /// What a read shows given the store's answer `live`, and the message the window landed on when it opens at the
-    /// read position (`opensAtReadPosition`); the first answer is held from now on, until the store counts nothing.
+    /// read position (`opensAtReadPosition`); the first answer is held from now on, while the person reads.
     package func take(live: UnreadStartPosition, opensAtReadPosition: Bool) -> (shown: UnreadStartPosition, landing: OrderKey?) {
         state.withLock { state in
             let shown: UnreadStartPosition
