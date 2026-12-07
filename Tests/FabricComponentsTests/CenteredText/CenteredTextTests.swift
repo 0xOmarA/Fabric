@@ -198,6 +198,28 @@ struct CenteredTextTests {
     /// A sidebar row's swipe actions (report 6), at their natural width with icons, at the equal width without, and on a
     /// narrow sidebar, in every appearance: each title's capitals lie in the middle of its coloured area, and each
     /// area's icon and title, as one group, lie in its middle across.
+    /// A line wider than its box stays centred on it where the cell centres overflow (Slack's workspace initials, cut
+    /// alike at both edges), and starts at the box's leading edge where it does not.
+    @Test func anOverflowingLineCentresOnItsBoxOnlyWhenAsked() {
+        // Arrange
+        let box = NSRect(x: 0, y: 0, width: 20, height: 20)
+        func rect(centring: Bool) -> NSRect {
+            let cell = CentredLineCell(textCell: "WWW")
+            cell.font = NSFont.systemFont(ofSize: 20, weight: .heavy)
+            cell.alignment = .center
+            cell.centresOverflow = centring
+            return cell.drawingRect(forBounds: box)
+        }
+
+        // Act
+        let centred = rect(centring: true)
+        let plain = rect(centring: false)
+
+        // Assert
+        #expect(centred.width > box.width && abs(centred.midX - box.midX) < 0.5)
+        #expect(plain.width <= box.width && plain.minX >= box.minX)
+    }
+
     @Test(arguments: [true, false], [1.0, 0.75, 0.55])
     func swipeActionsCentreTheirWordsInTheirAreas(rtl: Bool, share: Double) throws {
         for appearance in ComponentGalleryAppearance.allCases {

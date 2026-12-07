@@ -1072,13 +1072,18 @@ package final class AccountSession {
     /// Restores the conversation belonging to the rows that just reached the window.
     package func restoreRailConversation() {
         guard !showsPreview, !listView.showsUnreads else { return }
-        if listView.tab == .home, case .space = listModel.filter {
+        if listView.tab == .home, case .space(let space) = listModel.filter {
             if list.displayed.contains(where: { $0.id == shownRoom }) { return }
             // Slack opens a workspace on its last conversation, else its first, with focus in the composer.
             if let room = scopeRooms[listModel.filter], list.displayed.contains(where: { $0.id == room }) {
                 open(room, origin: .pointer)
             } else if let first = list.rows.lazy.compactMap({ row -> RoomId? in if case .room(let item, _) = row { item.id } else { nil } }).first {
                 open(first, origin: .pointer)
+            } else if let explore = list.exploreUnjoined(space) {
+                // A space with no conversation joined shows what it offers, never another space's conversation.
+                explore()
+            } else if shownRoom != nil {
+                showNoRoom()
             }
         } else if listView.tab == .home {
             if shownRoom == nil, let room = lastHomeRoom, list.displayed.contains(where: { $0.id == room }) {

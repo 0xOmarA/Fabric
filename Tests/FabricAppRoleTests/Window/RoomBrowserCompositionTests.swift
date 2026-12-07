@@ -418,6 +418,26 @@ struct RoomBrowserCompositionTests {
         #expect(!shownAfter && kept && !shownAgain)
     }
 
+    /// Rooms opened while the sidebar shows a space lists that space's rooms alone, as Slack's Browse keeps to its
+    /// workspace: the space's joined room, not the account's other room nor the server's public room.
+    @Test func roomsInASpaceKeepToTheSpace() async throws {
+        // Arrange
+        let open = try await Self.launch(space: "Work", spaceChildren: [0])
+        open.session.listModel.setFilter(.space(try RoomId("!space:fabric.test")))
+        let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
+
+        // Act
+        #expect(open.window.router.perform(.browsePublicRooms, sender: browse) == .delivered)
+        let directory = try #require(open.window.directoryPage)
+        directory.show(.rooms)
+        await open.scene.settle { directory.model.state.rooms.count == 1 && directory.model.isSettled && directory.rooms.rows.count == 1 }
+        let names = directory.rooms.rows.map(\.name)
+        await open.close()
+
+        // Assert
+        #expect(names == ["Room 0"])
+    }
+
     /// Sends Escape through the shell’s ordinary event handler.
     private static func pressEscape(in window: NSWindow) {
         let event = NSEvent.keyEvent(
@@ -426,9 +446,9 @@ struct RoomBrowserCompositionTests {
         if let event { window.sendEvent(event) }
     }
 
-    /// An open account with two joined rooms and one public result.
-    private static func launch(rule: String = "public", readable: Bool = false) async throws -> OpenWindow {
-        let open = try await OpenWindow.launch(rooms: 2) { scene, account in
+    /// An open account with two joined rooms, the space `space` of the rooms at `spaceChildren` when named, and one public result.
+    private static func launch(rule: String = "public", readable: Bool = false, space: String? = nil, spaceChildren: [Int] = []) async throws -> OpenWindow {
+        let open = try await OpenWindow.launch(rooms: 2, space: space, spaceChildren: spaceChildren) { scene, account in
             try await scene.recordFacts(versions: ["v1.15"], of: account.key)
             scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.15"]}"#)
         }

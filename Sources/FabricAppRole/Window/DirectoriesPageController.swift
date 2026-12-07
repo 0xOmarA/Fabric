@@ -29,6 +29,9 @@ package final class DirectoriesPageController: NSViewController {
         let directoryPeople: (String) async -> [SearchPerson]?
         /// The rooms the account is joined to, private ones included.
         let joinedRooms: () async -> [PublicRoomSummary]
+        /// The rooms of the space the sidebar shows, at every depth, which Rooms keeps to as Slack's Browse keeps to its
+        /// workspace; nil on Home, where every room lists.
+        let spaceRooms: () async -> Set<RoomId>?
         /// Each call reads the people's presence once.
         let presence: @MainActor () -> (UserId) -> DetailsMemberPresence?
         /// The people's pictures.
@@ -45,9 +48,11 @@ package final class DirectoriesPageController: NSViewController {
             own: UserId, ownPerson: @escaping () -> SearchPerson, knownPeople: @escaping (String) async -> [SearchPerson]?,
             directoryPeople: @escaping (String) async -> [SearchPerson]?, joinedRooms: @escaping () async -> [PublicRoomSummary],
             presence: @escaping @MainActor () -> (UserId) -> DetailsMemberPresence?,
-            photos: any RoomAvatarImages, sleep: @escaping (Duration) async throws -> Void, tasks: ModelTasks, bannerClosed: Bool = false
+            photos: any RoomAvatarImages, sleep: @escaping (Duration) async throws -> Void, tasks: ModelTasks, bannerClosed: Bool = false,
+            spaceRooms: @escaping () async -> Set<RoomId>? = { nil }
         ) {
             self.bannerClosed = bannerClosed
+            self.spaceRooms = spaceRooms
             self.own = own
             self.ownPerson = ownPerson
             self.knownPeople = knownPeople
@@ -151,6 +156,8 @@ package final class DirectoriesPageController: NSViewController {
     private var roomsEmptyKey: String?
     /// The rooms the account is joined to, as last read.
     private var joinedRooms: [PublicRoomSummary] = []
+    /// The shown space's rooms, as last read; nil on Home.
+    private var spaceRooms: Set<RoomId>?
     /// The directory's joined rooms when the joined rooms were last read.
     private var joinedSeen: Set<RoomId> = []
     /// Whether a read of the joined rooms runs.
@@ -288,17 +295,20 @@ package final class DirectoriesPageController: NSViewController {
         }
     }
 
-    /// Reads the account's joined rooms again, then lists them.
+    /// Reads the account's joined rooms and the shown space's rooms again, then lists them.
     package func readJoinedRooms() {
         guard !readingJoined else { return }
         readingJoined = true
         joinedSeen = model.state.joined
         let read = sources.joinedRooms
+        let readSpace = sources.spaceRooms
         sources.tasks.spawn { [weak self] in
             let rooms = await read()
+            let inSpace = await readSpace()
             guard let self else { return }
             readingJoined = false
             joinedRooms = rooms
+            spaceRooms = inSpace
             drawRooms()
         }
     }
@@ -337,7 +347,8 @@ package final class DirectoriesPageController: NSViewController {
         if let link = DirectoryAddress.link(typed) {
             items.append(.address(link, typed))
         }
-        items += roomFilter.apply(to: DirectoriesRoomText.merged(joined: joined, directory: directory), joined: isJoined).map { .room($0) }
+        let listed = DirectoriesRoomText.merged(joined: joined, directory: directory).filter { spaceRooms?.contains($0.id) ?? true }
+        items += roomFilter.apply(to: listed, joined: isJoined).map { .room($0) }
         if !items.isEmpty, let notice = listingNotice(state) {
             items.append(.notice(notice.text, retries: notice.retries))
         }

@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricNotify
 import FabricPresentation
@@ -214,6 +215,14 @@ struct SideListsTests {
             .initials("FD"), .initials("R"), .initials("S4"), .emoji("🚀"), .initials("BF"), .initials("X"), .initials("S10"), .initials("S11"),
             .initials("S12"),
         ])
+    }
+
+    /// A space tile sets one or two initials in the account tile's type, as Slack keeps its workspace initials' size for
+    /// "OW", and three in the smaller type that fits them.
+    @Test func spaceTileInitialsKeepTheAccountTilesTypeUpToTwo() {
+        let account = FabricFont.font(.accountTileInitial)
+        let sizes = ["R", "OW", "S10"].map { RailTileButton.initialsFont(.initials($0)).pointSize }
+        #expect(sizes == [account.pointSize, account.pointSize, ActionButtonView.RailTileDecoration.threeInitialsSize])
     }
 
     /// Spaces whose initials would read alike are told apart (A99): numbered names take their first letter and number,

@@ -134,8 +134,6 @@ extension ActionButtonView {
         package static let dotSide: CGFloat = 7
         /// Centre offset from the tile's top trailing corner.
         package static let dotOffset = CGPoint(x: 1.25, y: 1.75)
-        /// Size of the account-role type when a space uses two initials.
-        package static let twoInitialsSize: CGFloat = 15
         /// Size of the account-role type when a space uses three initials.
         package static let threeInitialsSize: CGFloat = 12
         /// The focus ring stroke.
@@ -171,6 +169,9 @@ extension ActionButtonView {
             if kind == .account || kind == .space {
                 initials.font = font
                 initials.alignment = .center
+                // Two wide initials overflow the tile as Slack's do, cut alike at both edges.
+                (initials.cell as? CentredLineCell)?.centresOverflow = true
+                initials.clipsToBounds = true
                 initials.setAccessibilityElement(false)
                 initials.cell?.setAccessibilityElement(false)
                 button.addSubview(initials)

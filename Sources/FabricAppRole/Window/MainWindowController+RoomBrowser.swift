@@ -131,6 +131,19 @@ extension MainWindowController {
         }
     }
 
+    /// The rooms of `space` at every depth, as its sidebar sections list them, its subspaces left out as Slack's Browse
+    /// lists channels alone; empty when the store is unreadable.
+    nonisolated static func rooms(of space: RoomId, readers: ReaderPool) async -> Set<RoomId> {
+        let read = try? await readers.read { snapshot throws(StoreFailure) -> Set<RoomId> in
+            let all = Set(try SpaceChildren.ordered(of: space, in: snapshot)).union(try SpaceChildren.descendants(of: space, in: snapshot))
+            return try all.filter { room throws(StoreFailure) in
+                guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else { return true }
+                return summary.kind != .space
+            }
+        }.value
+        return read ?? []
+    }
+
     /// The non-empty string at `key` of `room`'s current `type` state.
     private nonisolated static func stateText(
         _ type: String, _ key: JSONKey, of room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction
@@ -166,7 +179,11 @@ extension MainWindowController {
                 await Self.joinedDirectoryRooms(of: own, readers: readers, locale: locale) ?? []
             },
             presence: Self.memberPresence(in: session), photos: peoplePhotos,
-            sleep: { try await clock.sleep(for: $0) }, tasks: tasks, bannerClosed: parts.preferences.roomsBannerDismissed)
+            sleep: { try await clock.sleep(for: $0) }, tasks: tasks, bannerClosed: parts.preferences.roomsBannerDismissed,
+            spaceRooms: { [weak session, readers = surface.readers] in
+                guard let session, case .space(let space) = session.listModel.filter else { return nil }
+                return await Self.rooms(of: space, readers: readers)
+            })
         weak var page: DirectoriesPageController?
         let actions = DirectoriesPageController.Actions(
             openRoom: { [weak self] link in

@@ -515,12 +515,11 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         refresh()
     }
 
-    /// The initials' type on a space tile: the account tile's 20 pt Heavy for one letter or an emoji, 15 pt for two,
-    /// 12 pt for three, so a space's initials always sit inside the 36 pt tile as Slack's workspace initials do.
-    static func initialsFont(_ face: MonogramFace) -> NSFont {
+    /// The initials' type on a space tile: the account tile's 20 pt Heavy for one letter, two or an emoji, as Slack's
+    /// workspace initials keep 20 px for "OW" even where wide letters reach the tile's edges; 12 pt for three.
+    package static func initialsFont(_ face: MonogramFace) -> NSFont {
         switch face.text.count {
-        case ...1: FabricFont.font(.accountTileInitial)
-        case 2: FabricFont.font(size: ActionButtonView.RailTileDecoration.twoInitialsSize, weight: .heavy, design: .standard)
+        case ...2: FabricFont.font(.accountTileInitial)
         default: FabricFont.font(size: ActionButtonView.RailTileDecoration.threeInitialsSize, weight: .heavy, design: .standard)
         }
     }

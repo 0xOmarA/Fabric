@@ -6,6 +6,9 @@ public import AppKit
 open class CentredLineCell: NSTextFieldCell {
     /// The text system's line measures.
     private static let layout = NSLayoutManager()
+    /// Whether a line wider than the box stays centred on it, so the box cuts both ends alike (Slack's workspace
+    /// initials); off, AppKit's rectangle cuts the end.
+    public var centresOverflow = false
 
     /// The line's rectangle: AppKit's across, and down so the capitals' middle lies on the middle of `rect`.
     override open func drawingRect(forBounds rect: NSRect) -> NSRect {
@@ -17,7 +20,9 @@ open class CentredLineCell: NSTextFieldCell {
         let line = Self.layout.defaultLineHeight(for: font)
         // A text field draws from the top (`NSTextField.isFlipped`).
         let top = rect.midY - (baseline - font.capHeight / 2)
-        return NSRect(x: base.minX, y: (top * 2).rounded() / 2, width: base.width, height: line)
+        let width = centresOverflow ? max(base.width, attributedStringValue.size().width.rounded(.up)) : base.width
+        let x = width > base.width ? rect.midX - width / 2 : base.minX
+        return NSRect(x: x, y: (top * 2).rounded() / 2, width: width, height: line)
     }
 
     /// Draws the line itself from the top of `drawingRect(forBounds:)`, with the text system's line layout, so its
