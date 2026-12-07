@@ -262,7 +262,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
             scrim.frame = host.bounds
             scrim.autoresizingMask = [.width, .height]
             host.addSubview(scrim, positioned: .above, relativeTo: nil)
-            scrim.fadeIn()
+            scrim.fadeIn(edges: usesSlackOverlay)
             presentedScrim = scrim
         }
         placeOver(shell)

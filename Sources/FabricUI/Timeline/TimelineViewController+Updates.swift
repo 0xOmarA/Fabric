@@ -498,11 +498,11 @@ extension TimelineViewController {
     }
 
     /// Whether `item`'s row has no text to measure and still changes height with the column: a picture or a video, whose
-    /// tile is fitted to the column, and an echo of one sent without words.
+    /// tile is fitted to the column, an echo of one sent without words, and the intro, whose sentence wraps in it.
     static func followsWidthWithoutText(_ item: TimelineItem) -> Bool {
         switch TimelineRowMetrics.kind(of: item) {
-        case .media, .echo: true
-        case .message, .file, .notice, .poll, .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: false
+        case .media, .echo, .intro: true
+        case .message, .file, .notice, .poll, .roomChange, .compact, .gap, .daySeparator, .readMarker: false
         }
     }
 

@@ -211,8 +211,7 @@ final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress, Ow
         self.reaction = reaction
         card = HoverCardContent.of(reaction, gating: gating, locale: locale)
         let own = reaction.own != .none
-        let pending: Bool = if case .sending = reaction.own { true } else { false }
-        face = ReactionPillView(selected: own, pending: pending, palette: Self.palette(selected: own))
+        face = ReactionPillView(selected: own, palette: Self.palette(selected: own))
         super.init(frame: .zero)
         wantsLayer = true
         addSubview(face)
@@ -230,13 +229,12 @@ final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress, Ow
             face.pressed = false
         }
         let own = reaction.own != .none
-        let pending: Bool = if case .sending = reaction.own { true } else { false }
         if self.reaction.own == .none && own {
             motionAtPlacement = motionAtPlacement ?? motion
         }
         self.reaction = reaction
         card = nextCard
-        face.showState(selected: own, pending: pending, palette: Self.palette(selected: own))
+        face.showState(selected: own, palette: Self.palette(selected: own))
         isEnabled = isButton
         setAccessibilityRole(isButton ? .button : .staticText)
         setVoiceOverLabel(L10n.a11yReaction(reaction: EmojiNames.reaction(reaction.key), count: Int(clamping: reaction.count)))

@@ -117,7 +117,14 @@ package final class PeoplePicker {
         case .unavailable, .timedOut:
             show(asTyped(typed, besides: [], chosen: chosen), notice: L10n.peopleSearchDirectoryFailed(server: server), allowsRetry: true)
         case .searching:
-            show(style.offersTypedID ? asTyped(typed, besides: [], chosen: chosen) : [], searching: true)
+            let kept = stillMatching(typed, chosen: chosen)
+            let typedRow = style.offersTypedID ? asTyped(typed, besides: kept.map(\.user), chosen: chosen) : []
+            if kept.isEmpty {
+                show(typedRow, searching: true)
+            } else {
+                let highlighted = panel.current.flatMap { current in kept.firstIndex { $0.user == current.user } } ?? 0
+                show(kept + typedRow, highlighted: highlighted)
+            }
         case .found(let people, let failure):
             let found = people.filter { !chosen.contains($0.user) }
             var list = PersonSuggestion.list(found.map { ($0.user, $0.displayName?.revealForDisplay(), $0.photo) }, showsEveryID: style.showsEveryID)
@@ -135,6 +142,24 @@ package final class PeoplePicker {
                 }
             show(list, notice: notice, allowsRetry: failed)
         }
+    }
+
+    /// The people the panel shows whose name or user ID (before its server) still holds every word of `typed`, kept
+    /// while the search for it runs, so the list narrows in place as Slack's does rather than giving way to the
+    /// searching row at each key.
+    private func stillMatching(_ typed: String, chosen: Set<UserId>) -> [PersonSuggestion] {
+        guard !panel.isHidden, panel.searching == nil, panel.notice == nil else {
+            return []
+        }
+        let words = typed.split(whereSeparator: \.isWhitespace).map(String.init)
+        let kept = panel.suggestions.filter { suggestion in
+            guard let name = suggestion.name, !chosen.contains(suggestion.user) else {
+                return false
+            }
+            let localpart = suggestion.user.rawValue.dropFirst().prefix { $0 != ":" }
+            return words.allSatisfy { name.localizedStandardContains($0) || localpart.localizedStandardContains($0) }
+        }
+        return PersonSuggestion.list(kept.map { ($0.user, $0.name, $0.photo) }, showsEveryID: style.showsEveryID)
     }
 
     /// The typed text as its own suggestion when it is a full Matrix ID that `found` does not hold and nobody chose

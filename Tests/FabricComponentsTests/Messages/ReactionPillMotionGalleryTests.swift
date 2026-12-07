@@ -80,7 +80,7 @@ struct ReactionPillMotionGalleryTests {
 
     /// A selected capsule with placed text and a stationary native hit rectangle.
     private static func face() -> ReactionPillView {
-        let face = ReactionPillView(selected: true, pending: false) { _ in
+        let face = ReactionPillView(selected: true) { _ in
             ReactionPillPalette(fill: .textBackgroundColor, edge: .labelColor, count: .labelColor)
         }
         let strip = ReactionLayout(

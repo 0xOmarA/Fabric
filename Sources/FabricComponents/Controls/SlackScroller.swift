@@ -113,10 +113,12 @@ package final class SlackScroller: NSScroller {
         trackPane()
     }
 
-    /// A pane out of a window has no visible part: the area follows it into one.
+    /// A pane out of a window has no visible part: the area follows it into one, and the inks take the window's look
+    /// before its first frame rather than after it.
     override package func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         trackPane()
+        placeThumb()
     }
 
     /// A new size can follow a new pane size: the area follows.

@@ -363,8 +363,9 @@ package final class ModalScrimView: AppKitFormSurface {
         leaving ? nil : super.hitTest(point)
     }
 
-    /// Fades the dim in from nothing; what stands on the scrim, its ring and its shadow show whole from the first frame.
-    package func fadeIn() {
+    /// Fades the dim in from nothing; what stands on the scrim shows whole from the first frame, and so do its ring and
+    /// shadow unless `edges`, for a modal in a window of its own that can land a frame later, which brings them in with the dim.
+    package func fadeIn(edges: Bool = false) {
         guard let layer, let dim = layer.backgroundColor, dim.alpha > 0 else {
             return
         }
@@ -375,6 +376,18 @@ package final class ModalScrimView: AppKitFormSurface {
         fade.timingFunction = CAMediaTimingFunction(name: .linear)
         ReachableHover.holdFirstFrame(fade)
         layer.add(fade, forKey: Self.fadeKey)
+        guard edges else {
+            return
+        }
+        for edge in [ringLayer, shadowLayer] {
+            let rise = CABasicAnimation(keyPath: "opacity")
+            rise.fromValue = 0
+            rise.toValue = 1
+            rise.duration = Self.fadeDuration
+            rise.timingFunction = CAMediaTimingFunction(name: .linear)
+            ReachableHover.holdFirstFrame(rise)
+            edge.add(rise, forKey: Self.fadeKey)
+        }
     }
 
     /// Takes the scrim off its window: what stands on it, its ring and its shadow at once, then the dim fading out.

@@ -27,18 +27,12 @@ package enum ReactionPillFace {
     private static let edge: CGFloat = 1
     /// The stronger inside edge while the control is held.
     private static let pressedEdge: CGFloat = 2
-    /// An in-flight reaction is dimmed while it waits for the server.
-    private static let pendingAlpha: CGFloat = 0.6
 
     /// Draws the C49 capsule and key in the measured pill.
     fileprivate static func draw(
         _ pill: ReactionLayout.Pill, in bounds: CGRect, palette: ReactionPillPalette,
-        hoveredOwn: Bool, pending: Bool, pressed: Bool = false
+        hoveredOwn: Bool, pressed: Bool = false
     ) {
-        let context = NSGraphicsContext.current?.cgContext
-        context?.saveGState()
-        defer { context?.restoreGState() }
-        context?.setAlpha(pending ? pendingAlpha : 1)
         let shape = capsule(in: bounds, inset: pressed ? pressedEdge / 2 : edgeInset)
         palette.fill.setFill()
         // The fill reaches the pill's edge, as Slack's does, under the inside stroke.
@@ -50,13 +44,7 @@ package enum ReactionPillFace {
     }
 
     /// Paints the count at its measured origin. Only this label moves during its roll.
-    fileprivate static func drawCount(_ pill: ReactionLayout.Pill, color: NSColor, pending: Bool) {
-        let context = NSGraphicsContext.current?.cgContext
-        context?.saveGState()
-        defer { context?.restoreGState() }
-        if pending {
-            context?.setAlpha(pendingAlpha)
-        }
+    fileprivate static func drawCount(_ pill: ReactionLayout.Pill, color: NSColor) {
         NSAttributedString(string: pill.label.count, attributes: [.font: pill.countFont, .foregroundColor: color]).draw(at: pill.countOrigin)
     }
 
@@ -92,15 +80,13 @@ package enum ReactionPillFace {
     }
 }
 
-/// The passive face shared by an ordinary, selected, or pending reaction (DESIGN C49).
+/// The passive face shared by an ordinary or selected reaction (DESIGN C49); one still in flight shows whole, as Slack's does.
 /// Its host owns the native control, capability and accessible action that govern the same measured capsule.
 package final class ReactionPillView: NSView {
     /// The capsule and label positions assigned by its strip.
     private var geometry: ReactionLayout.Pill?
     /// Whether this account owns a reaction to this message.
     private var selected: Bool
-    /// Whether its reaction change is still in flight.
-    private var pending: Bool
     /// Resolves the capsule's colours for the current hover state and appearance.
     private var palette: (Bool) -> ReactionPillPalette
     /// The native count layer moves independently of the capsule's outline.
@@ -130,9 +116,8 @@ package final class ReactionPillView: NSView {
     }
 
     /// Creates the face independently of the host's input handling.
-    package init(selected: Bool, pending: Bool, palette: @escaping (Bool) -> ReactionPillPalette) {
+    package init(selected: Bool, palette: @escaping (Bool) -> ReactionPillPalette) {
         self.selected = selected
-        self.pending = pending
         self.palette = palette
         super.init(frame: .zero)
         wantsLayer = true
@@ -161,10 +146,9 @@ package final class ReactionPillView: NSView {
     }
 
     /// Updates an existing capsule without replacing its native control.
-    package func showState(selected: Bool, pending: Bool, palette: @escaping (Bool) -> ReactionPillPalette) {
-        guard selected != self.selected || pending != self.pending else { return }
+    package func showState(selected: Bool, palette: @escaping (Bool) -> ReactionPillPalette) {
+        guard selected != self.selected else { return }
         self.selected = selected
-        self.pending = pending
         self.palette = palette
         updateCount()
         needsDisplay = true
@@ -206,7 +190,6 @@ package final class ReactionPillView: NSView {
     private func updateCount() {
         count.geometry = geometry
         count.color = palette(hovered || pressed).count
-        count.pending = pending
         count.needsDisplay = true
     }
 
@@ -215,7 +198,7 @@ package final class ReactionPillView: NSView {
         guard let geometry else { return }
         ReactionPillFace.draw(
             geometry, in: bounds, palette: palette(hovered || pressed),
-            hoveredOwn: selected && hovered, pending: pending, pressed: pressed)
+            hoveredOwn: selected && hovered, pressed: pressed)
     }
 
     /// Uses the current appearance's palette when the capsule next draws.
@@ -232,8 +215,6 @@ private final class ReactionCountView: NSView {
     var geometry: ReactionLayout.Pill?
     /// The count’s ink.
     var color: NSColor = .clear
-    /// An in-flight reaction is dimmed.
-    var pending = false
 
     /// The count matches the capsule’s coordinate system.
     override var isFlipped: Bool { true }
@@ -244,7 +225,7 @@ private final class ReactionCountView: NSView {
     /// Paints the measured count.
     override func draw(_ dirtyRect: NSRect) {
         if let geometry {
-            ReactionPillFace.drawCount(geometry, color: color, pending: pending)
+            ReactionPillFace.drawCount(geometry, color: color)
         }
     }
 }

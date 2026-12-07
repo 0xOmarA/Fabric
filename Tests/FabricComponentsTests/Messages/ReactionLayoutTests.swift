@@ -68,11 +68,7 @@ struct ReactionLayoutTests {
         let corner = pixels.prefix(4)
 
         // Assert
-        if state == .pending {
-            #expect(opacity >= 150 && opacity <= 156)
-        } else {
-            #expect(opacity == 255)
-        }
+        #expect(opacity == 255)
         #expect(corner == Data([0, 0, 0, 0]))
         #expect(size.height == 24 && size.width > 24)
         if state == .resting || state == .pressed {
@@ -132,7 +128,7 @@ struct ReactionLayoutTests {
     /// The production face with the fixture's current appearance and state.
     static func face(pill: ReactionLayout.Pill, state: ReactionFaceState) -> ReactionPillView {
         let selected = state == .selected || state == .selectedHovered || state == .pending
-        let face = ReactionPillView(selected: selected, pending: state == .pending) { hovered in
+        let face = ReactionPillView(selected: selected) { hovered in
             ReactionPillPalette(fill: selected ? .systemBlue : .controlBackgroundColor, edge: hovered ? .labelColor : .separatorColor, count: .labelColor)
         }
         face.hovered = state == .hovered || state == .selectedHovered
@@ -160,7 +156,7 @@ enum ReactionFaceState: CaseIterable, Sendable {
     case selected
     /// A selected reaction from the account under the pointer.
     case selectedHovered
-    /// The account's reaction is still in flight.
+    /// The account's reaction is still in flight: it paints whole, as Slack's does.
     case pending
     /// The room does not allow this account to toggle the reaction.
     case disabled

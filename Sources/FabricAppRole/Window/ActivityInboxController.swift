@@ -419,7 +419,8 @@ final class ActivityInboxController: NSViewController {
         }
         switch action {
         case .selectTab(let tab):
-            if tab != selected { select(tab) }
+            // The outgoing view's rows stay until the new view's are read, as Slack's tabs never blank the list.
+            if tab != selected { select(tab, keepingPage: true) }
         case .addView: showViewChoices()
         case .settings: showSettingsMenu()
         case .showAllActivity:

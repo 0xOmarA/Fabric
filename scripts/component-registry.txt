@@ -124,6 +124,7 @@ TabDocument legacy
 
 # Sources/FabricComponents/Controls
 SlackScroller kit:scroller
+SlackScrollerProbe part:SlackScroller
 EnterKeycapView kit:enter-keycap
 AccessibleSearchCell legacy
 AccessibleSecureFieldView legacy

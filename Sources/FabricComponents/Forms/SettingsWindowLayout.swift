@@ -193,14 +193,50 @@ package struct SlackScrollerInstaller: NSViewRepresentable {
     }
 
     /// A blank probe.
-    package func makeNSView(context: Context) -> NSView {
-        NSView(frame: .zero)
+    package func makeNSView(context: Context) -> SlackScrollerProbe {
+        SlackScrollerProbe(tracked: tracked)
     }
 
     /// Installs the scroller once the probe is in its scroll view.
-    package func updateNSView(_ view: NSView, context: Context) {
+    package func updateNSView(_ view: SlackScrollerProbe, context: Context) {
+        view.install()
         DispatchQueue.main.async {
-            SlackScroller.install(in: view.enclosingScrollView, tracked: tracked)
+            view.install()
         }
+    }
+}
+
+/// A blank view that gives the scroll view it lands in Slack's scroller as it arrives, so a new pane's first frame
+/// never shows AppKit's own.
+package final class SlackScrollerProbe: NSView {
+    /// Whether the scroller draws Preferences' always-shown track.
+    private let tracked: Bool
+
+    /// A probe installing the overlay scroller, or the tracked one.
+    init(tracked: Bool) {
+        self.tracked = tracked
+        super.init(frame: .zero)
+    }
+
+    /// Built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Installs the scroller in the scroll view the probe now sits in, if any.
+    func install() {
+        SlackScroller.install(in: enclosingScrollView, tracked: tracked)
+    }
+
+    /// The probe reached its scroll view: the scroller goes in before the pane draws.
+    override package func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        install()
+    }
+
+    /// The probe reached a window, its scroll view with it.
+    override package func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        install()
     }
 }

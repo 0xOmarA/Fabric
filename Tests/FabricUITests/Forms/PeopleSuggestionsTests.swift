@@ -51,6 +51,51 @@ struct PeopleSuggestionsTests {
         #expect(box.tokens.text == "ava" && box.tokens.tokens.isEmpty)
     }
 
+    /// Typing on while people show keeps those still matching, with no searching row, until the newer search answers.
+    @Test func typingOnNarrowsTheShownPeopleWhileTheSearchRuns() async throws {
+        // Arrange
+        let release = Gate()
+        let alex = try UserId("@alex:example.org")
+        let omar = try UserId("@omar:example.org")
+        var script = ScriptedRoomGateways.Script()
+        script.people = { typed in
+            if typed == "al" {
+                await release.wait()
+                return PeopleSearchResult(people: [PersonResult(user: alex, displayName: UserText("Alex Rivera"), source: .local)], serverFailure: nil)
+            }
+            return PeopleSearchResult(
+                people: [
+                    PersonResult(user: alex, displayName: UserText("Alex Rivera"), source: .local),
+                    PersonResult(user: omar, displayName: UserText("Omar Abdulla"), source: .local),
+                ], serverFailure: nil)
+        }
+        let gateways = ScriptedRoomGateways(script)
+        let model = PeopleSuggestionsModel(finder: gateways, time: ManualTimeSource().timeSource)
+        let box = PeopleFieldBox(placeholder: "Add people")
+        let picker = PeoplePicker(box: box, people: model, server: "example.org")
+        let stack = NSStackView(views: [box, picker.panel])
+        stack.orientation = .vertical
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView = stack
+        box.tokens.text = "a"
+        box.tokens.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: box.tokens.input))
+        await model.settled()
+        stack.layoutSubtreeIfNeeded()
+
+        // Act
+        box.tokens.text = "al"
+        box.tokens.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: box.tokens.input))
+        stack.layoutSubtreeIfNeeded()
+        let whileSearching = (picker.panel.suggestions.map(\.user), picker.panel.searching, picker.panel.isHidden)
+        release.open()
+        await model.settled()
+        stack.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(whileSearching.0 == [alex] && whileSearching.1 == nil && !whileSearching.2)
+        #expect(picker.panel.suggestions.map(\.user) == [alex])
+    }
+
     /// A pasted user ID after an earlier entry is searched on its own; the people search's profile lookup suggests the
     /// user, and choosing them replaces the entry with their ID, ready for the next one.
     @Test func pastedUserIdIsSuggestedAndChoosingItCompletesTheEntry() async throws {
