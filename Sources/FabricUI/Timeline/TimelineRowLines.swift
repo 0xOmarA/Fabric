@@ -234,7 +234,12 @@ nonisolated package enum TimelineRowLines {
             if case .call(let call) = item.content, TimelineRowMetrics.isCallStart(call) {
                 return callRow(of: item, width: width, textWidth: textWidth, height: height, context: context)
             }
-            return systemRow(of: item, textWidth: textWidth, height: height, context: context)
+            var drawing = systemRow(of: item, textWidth: textWidth, height: height, context: context)
+            if case .redacted = item.content, thread == .openBeside {
+                // A deleted root whose thread is open keeps Slack's open-thread tint, under its tile.
+                drawing.marks.insert(RowMark(frame: NSRect(x: 0, y: 0, width: width, height: height), shape: .rounded(radius: 0, fill: .threadRootTint, edge: nil)), at: 0)
+            }
+            return drawing
         case .intro:
             return introRow(textWidth: textWidth, context: context)
         case .gap:
