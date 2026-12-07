@@ -544,6 +544,10 @@ package final class SheetPrompts: WindowPrompting {
         // question before was ending stayed off screen, so a two-step question never showed its second step (B11).
         if window is SheetWindow {
             sheetWindow.presentsAtOnce = true
+        } else if window is ShellWindow, sheetWindow.centeredSize == nil {
+            // Slack's dialog shows and goes in one frame, only the dim behind it fading, where AppKit's sheet slid and faded.
+            let size = sheet.preferredContentSize
+            sheetWindow.centeredSize = size == .zero ? sheetWindow.frame.size : size
         }
         let shown = self.shown(sheetWindow, on: window)
         let answer = PromptAnswerOnce { response in

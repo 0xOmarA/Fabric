@@ -196,14 +196,19 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
 
     /// Whether an in-window modal (Delete Message's dim layer, the media viewer) shows over the field.
     package var showsModal: Bool {
-        subviews.contains { $0 is ModalScrimView || $0 is MediaViewerView }
+        subviews.contains(where: Self.isModal)
+    }
+
+    /// Whether `view` is an in-window modal showing: a dim layer not already fading out, or the media viewer.
+    private static func isModal(_ view: NSView) -> Bool {
+        (view as? ModalScrimView).map { !$0.leaving } ?? (view is MediaViewerView)
     }
 
     /// What assistive applications reach in the field: only the dim layer of an in-window modal while one shows over it
     /// (Delete Message, `ModalScrimView`) or the media viewer (`MediaViewerView`, DESIGN.md C71), so VoiceOver stays
     /// inside it as the mouse and the keyboard do; otherwise the field's content.
     override package func accessibilityChildren() -> [Any]? {
-        if let scrim = subviews.last(where: { $0 is ModalScrimView || $0 is MediaViewerView }) {
+        if let scrim = subviews.last(where: Self.isModal) {
             return [scrim]
         }
         // A split divider's stop is read inside its split group (K7), not beside it.

@@ -206,6 +206,7 @@ package final class DeleteMessageModal {
         modal.scrim.frame = content.bounds
         modal.scrim.autoresizingMask = [.width, .height]
         content.addSubview(modal.scrim, positioned: .above, relativeTo: nil)
+        modal.scrim.fadeIn()
         modal.isShown = true
         let size = modal.card.fittingSize
         modal.card.frame = NSRect(x: (content.bounds.width - size.width) / 2, y: (content.bounds.height - size.height) / 2, width: size.width, height: size.height)
@@ -245,7 +246,7 @@ package final class DeleteMessageModal {
             return
         }
         isShown = false
-        scrim.removeFromSuperview()
+        scrim.fadeOut()
         if let monitor {
             NSEvent.removeMonitor(monitor)
         }
@@ -279,6 +280,10 @@ package final class ModalScrimView: AppKitFormSurface {
     private let shadowLayer = CALayer()
     /// The modal size and scale the shadow image was drawn for.
     private var shadowDrawn: (size: CGSize, scale: CGFloat)?
+    /// Whether the scrim is fading out on its way off the window: it takes no clicks and no longer stands for a modal.
+    package private(set) var leaving = false
+    /// Slack's overlay fade (`.c-sk-overlay:before`, linear): only the dim fades, the modal on it shows and goes whole.
+    package static let fadeDuration: TimeInterval = 0.08
 
     /// Dims the background in `role`, or, `clear`, only takes its clicks, as Slack's Preferences.
     package init(clear: Bool = false, role: ColourRole = .modalScrim) {
@@ -352,6 +357,56 @@ package final class ModalScrimView: AppKitFormSurface {
     package override func mouseDown(with event: NSEvent) {
         onClick()
     }
+
+    /// A scrim fading out takes no clicks.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        leaving ? nil : super.hitTest(point)
+    }
+
+    /// Fades the dim in from nothing; what stands on the scrim, its ring and its shadow show whole from the first frame.
+    package func fadeIn() {
+        guard let layer, let dim = layer.backgroundColor, dim.alpha > 0 else {
+            return
+        }
+        let fade = CABasicAnimation(keyPath: "backgroundColor")
+        fade.fromValue = dim.copy(alpha: 0)
+        fade.toValue = dim
+        fade.duration = Self.fadeDuration
+        fade.timingFunction = CAMediaTimingFunction(name: .linear)
+        ReachableHover.holdFirstFrame(fade)
+        layer.add(fade, forKey: Self.fadeKey)
+    }
+
+    /// Takes the scrim off its window: what stands on it, its ring and its shadow at once, then the dim fading out.
+    package func fadeOut() {
+        guard !leaving else {
+            return
+        }
+        leaving = true
+        subviews.forEach { $0.removeFromSuperview() }
+        ringAround = nil
+        guard unsafe window != nil, let layer, let dim = layer.backgroundColor, dim.alpha > 0 else {
+            removeFromSuperview()
+            return
+        }
+        let from = layer.presentation()?.backgroundColor ?? dim
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated { self?.removeFromSuperview() }
+        }
+        let fade = CABasicAnimation(keyPath: "backgroundColor")
+        fade.fromValue = from
+        fade.toValue = dim.copy(alpha: 0)
+        fade.duration = Self.fadeDuration
+        fade.timingFunction = CAMediaTimingFunction(name: .linear)
+        fade.fillMode = .forwards
+        fade.isRemovedOnCompletion = false
+        layer.add(fade, forKey: Self.fadeKey)
+        CATransaction.commit()
+    }
+
+    /// The key of the dim's fade.
+    private static let fadeKey = "fabric.scrim.fade"
 }
 
 /// The modal's card.

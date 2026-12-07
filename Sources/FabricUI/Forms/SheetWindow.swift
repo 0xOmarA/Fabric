@@ -51,7 +51,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     private var presentedScrim: ModalScrimView?
     /// Follows the main window's size while the sheet shows at once.
     private var presentedResize: NotificationObservation?
-    /// Centres a Slack modal again when its content changes its height.
+    /// Centres a centered dialog again when its content changes its height.
     private var ownResize: NotificationObservation?
     /// The parent's focused control before this dialog took the keyboard.
     private weak var previousFocus: NSResponder?
@@ -262,6 +262,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
             scrim.frame = host.bounds
             scrim.autoresizingMask = [.width, .height]
             host.addSubview(scrim, positioned: .above, relativeTo: nil)
+            scrim.fadeIn()
             presentedScrim = scrim
         }
         placeOver(shell)
@@ -271,7 +272,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
             guard let self, let shell else { return }
             self.placeOver(shell)
         }
-        if usesSlackOverlay {
+        if centeredSize != nil {
             ownResize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: self, delivery: .duringPost) {
                 [weak self, weak shell] in
                 guard let self, let shell, let preferred = self.centeredSize, preferred.height != self.frame.height else { return }
@@ -343,7 +344,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         replacementSize = nil
         presentedResize = nil
         ownResize = nil
-        presentedScrim?.removeFromSuperview()
+        presentedScrim?.fadeOut()
         presentedScrim = nil
         shell.removeChildWindow(self)
         orderOut(nil)
