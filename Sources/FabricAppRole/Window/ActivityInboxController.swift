@@ -67,6 +67,7 @@ final class ActivityInboxController: NSViewController {
     var showSettings: () -> Void = {}
     var detach: () -> Void = {}
     var keyboardTarget: NSView { feed.keyboardTarget }
+    var activityFeed: ActivityFeedPane { feed }
 
     init(session: AccountSession) {
         self.session = session
@@ -187,7 +188,7 @@ final class ActivityInboxController: NSViewController {
     /// True while the feed's native control, rather than the source conversation, owns the keyboard.
     var ownsKeyboardFocus: Bool {
         guard let responder = FormKit.window(of: view)?.firstResponder as? NSView else { return false }
-        return responder.isDescendant(of: feed)
+        return feed.containsControl(responder)
     }
 
     /// Finds the adjacent visible activity in the shown query without wrapping at its ends.

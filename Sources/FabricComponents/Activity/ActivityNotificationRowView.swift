@@ -260,18 +260,25 @@ package final class ActivityNotificationRowView: NSTableCellView {
         placeInitials(in: avatar.frame)
         let line = 22.5 * style.scale
         let small = 16.25 * style.scale
-        place(sender, x: 44 + shift, lineTop: top + 13.2, line: line, width: min(ceil(sender.attributedStringValue.size().width), 144))
-        place(reason, CGRect(x: 196 + shift, y: top + 14.5, width: 20, height: 20))
+        let width = bounds.width - shift
+        let timeWidth = min(width * 0.22, ceil(timestamp.attributedStringValue.size().width))
+        let timeX = bounds.width - 20 - timeWidth
+        place(timestamp, x: timeX, lineTop: top + 17.2, line: small, width: timeWidth)
+        let senderX = 44 + shift
+        let senderWidth = min(144, floor(width * 0.22))
+        place(sender, x: senderX, lineTop: top + 13.2, line: line,
+              width: min(ceil(sender.attributedStringValue.size().width), senderWidth))
+        let reasonX = senderX + senderWidth + 8
+        place(reason, CGRect(x: reasonX, y: top + 14.5, width: 20, height: 20))
         reason.isHidden = reason.image == nil
-        let width = bounds.width
-        let timeWords = min(66, ceil(timestamp.attributedStringValue.size().width))
-        place(timestamp, x: width - 19.5 - timeWords, lineTop: top + 17.2, line: small, width: timeWords)
-        let hasContext = !context.stringValue.isEmpty
-        context.isHidden = !hasContext
+        let x = reasonX + (reason.isHidden ? 0 : 28)
+        let trailing = timeX - 12
+        let showsContext = !context.stringValue.isEmpty && trailing - x >= 350
+        context.isHidden = !showsContext
         stateLabel.isHidden = true
-        place(context, x: width - 314, lineTop: top + 17.2, line: small, width: 224)
-        let x = 224 + shift
-        let end = hasContext ? width - 330 : width - 90
+        let contextWidth = min(224, floor((trailing - x) / 2))
+        place(context, x: trailing - contextWidth, lineTop: top + 17.2, line: small, width: contextWidth)
+        let end = showsContext ? trailing - contextWidth - 16 : trailing
         wordsFrame = CGRect(x: x, y: top + 13.2, width: max(1, end - x), height: line)
         place(checkbox, CGRect(x: 22, y: top + 17, width: 16, height: 16))
     }
@@ -302,7 +309,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         super.draw(dirtyRect)
         guard let row else { return }
         let content = contentFrame
-        let fill: NSColor? = hovered || row.opened || keyboardFocused ? style.hover : nil
+        let fill: NSColor? = row.opened ? style.selection : hovered || keyboardFocused ? style.hover : nil
         if let fill {
             fill.setFill()
             content.fill(using: .sourceOver)
@@ -310,7 +317,12 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let shift = isSelecting || row.checked ? Self.selectionShift : 0
         style.border.setFill()
         CGRect(x: shift, y: bounds.maxY - 1, width: bounds.width - shift, height: 1).fill(using: .sourceOver)
-        if keyboardFocused {
+        if row.opened {
+            style.accent.setFill()
+            let leading = userInterfaceLayoutDirection == .rightToLeft ? content.maxX - 2 : content.minX
+            CGRect(x: leading, y: content.minY, width: 2, height: max(0, content.height - 1)).fill(using: .sourceOver)
+        }
+        if keyboardFocused, !row.opened {
             NSColor.keyboardFocusIndicatorColor.setStroke()
             let ring = NSBezierPath(rect: content.insetBy(dx: 1, dy: 1).offsetBy(dx: 0, dy: -0.5))
             ring.lineWidth = 2

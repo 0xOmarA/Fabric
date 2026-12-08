@@ -222,10 +222,7 @@ extension MainWindowController {
     }
 
     private var activityHasListFocus: Bool {
-        guard session?.listView.tab == .mentions, let activityInbox,
-            let responder = window?.firstResponder as? NSView
-        else { return false }
-        return responder === activityInbox.keyboardTarget || responder.isDescendant(of: activityInbox.view)
+        session?.listView.tab == .mentions && activityInbox?.ownsKeyboardFocus == true
     }
 
     private func stepRailDestination(by offset: Int) {

@@ -56,11 +56,14 @@ package final class MainWindowController: NSWindowController {
     /// Whether Activity is presenting a conversation or thread as its detail.
     var activitySourceShown = false {
         didSet {
-            if activitySourceShown != oldValue { followBesideClose() }
+            guard activitySourceShown != oldValue else { return }
+            threadCard.header.closesToActivity = activitySourceShown
+            followBesideClose()
         }
     }
     /// The captured Activity membership awaiting its explicitly opened source's first visible frame.
     var activitySourceReading: ActivitySourceReading?
+    var activityDetailReveal: ModelTask?
     var activityReplySource: ActivityReplySource?
     var activityWindows: [AccountKey: NSWindowController] = [:]
     /// The thread card (DESIGN.md C54), shown in the right card while a thread is open.
@@ -1774,6 +1777,7 @@ extension MainWindowController: DestinationNavigating {
     /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     package func startNavigation(keepingRoomBrowser: Bool = false) -> Int {
+        cancelActivityDetailReveal()
         activitySourceReading = nil
         activityReplySource = nil
         endAccountSwitchCover()
@@ -1827,7 +1831,7 @@ extension MainWindowController: DestinationNavigating {
     /// window (`AccountSession.openingAnchor(for:)`).
     func show(
         _ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord,
-        navigation: Int? = nil, then: @escaping (AccountSession) -> Void = { _ in }
+        navigation: Int? = nil, focusConversation: Bool = true, then: @escaping (AccountSession) -> Void = { _ in }
     ) {
         let ticket = navigation ?? startNavigation()
         closeRoomBrowser()
@@ -1838,7 +1842,7 @@ extension MainWindowController: DestinationNavigating {
             }
             session.show(
                 room, anchor: anchor == .readPosition ? session.openingAnchor(for: room) : anchor,
-                thread: thread, focusConversation: true)
+                thread: thread, focusConversation: focusConversation)
             parts.recording.record(.navigated(record))
             then(session)
             return
@@ -1876,7 +1880,7 @@ extension MainWindowController: DestinationNavigating {
             }
             opened.show(
                 room, anchor: anchor == .readPosition ? opened.openingAnchor(for: room) : anchor,
-                thread: thread, focusConversation: true)
+                thread: thread, focusConversation: focusConversation)
             self.parts.recording.record(.navigated(record))
             then(opened)
         }

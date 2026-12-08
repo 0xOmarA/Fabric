@@ -19,6 +19,8 @@ extension MainWindowController {
 
     private func selectActivity(mentions: Bool) {
         guard let session, session.ui.isLive, lockedSlots.state == .active else { return }
+        if activitySourceShown || activityDetailReveal != nil { activityInbox?.detailClosed() }
+        cancelActivityDetailReveal()
         activitySourceReading = nil
         activityReplySource = nil
         closeRoomBrowser()
@@ -47,8 +49,10 @@ extension MainWindowController {
             if pane.tabContent === controller { pane.showTabContent(nil) }
             session.sidebar.showReplacement(controller)
             split.showActivityLayout(detail: true)
+            shell.showActivityHeader(for: controller.activityFeed)
             if let window { focus.register(controller.keyboardTarget, as: .roomList, in: window) }
         } else {
+            shell.showActivityHeader(for: nil)
             clearInspector()
             session.sidebar.showReplacement(nil)
             split.showActivityLayout(detail: false)
@@ -69,7 +73,10 @@ extension MainWindowController {
     }
 
     func leaveActivityInbox() {
+        if activitySourceShown || activityDetailReveal != nil { activityInbox?.detailClosed() }
+        cancelActivityDetailReveal()
         activityReplySource = nil
+        shell.showActivityHeader(for: nil)
         if let controller = activityInbox {
             if pane.tabContent === controller { pane.showTabContent(nil) }
             if session?.sidebar.replacement === controller { session?.sidebar.showReplacement(nil) }
@@ -125,6 +132,7 @@ extension MainWindowController {
         }
         controller.closeUnavailableTarget = { [weak self, weak controller] in
             guard let self, self.activityInbox === controller else { return }
+            self.cancelActivityDetailReveal()
             _ = self.returnFromActivityDetail()
         }
         controller.showSettings = { [weak self] in self?.openSettings(.notifications, account: account) }
@@ -155,12 +163,21 @@ extension MainWindowController {
             bringForward()
         } else {
             guard self.session === session, lockedSlots.state == .active else { return }
-            activitySourceShown = true
-            showActivityFeed(true)
+            clearInspector(returningToActivity: false)
+            split.showRightCard(false)
         }
-        switch group.open {
+        let navigation = startNavigation()
+        let target = action == .detail && !detached ? group.preview.target : group.open
+        let waitsForTranscript: Bool
+        if case .message(_, _, nil) = target {
+            waitsForTranscript = action == .detail && !detached && showsActivityFeedOnly
+        } else {
+            waitsForTranscript = false
+        }
+        if action != .home, !detached, !waitsForTranscript { presentActivityDetail() }
+        let keepsFeedFocus = action == .detail && !detached && !split.listItem.isCollapsed
+        switch target {
         case .message(let room, let event, let thread):
-            let navigation = startNavigation()
             let timeline = thread.map(ThreadSelection.thread) ?? .main
             activitySourceReading = ActivitySourceReading(account: account, event: EventKey(room: room, event: event),
                                                           thread: timeline, members: Set(group.members))
@@ -171,23 +188,78 @@ extension MainWindowController {
                     direct: group.isDirect, members: Set(group.members))
             }
             if let replyRoot {
-                showEvent(event, in: room, of: account, thread: .thread(root: replyRoot), navigation: navigation)
+                showEvent(event, in: room, of: account, thread: .thread(root: replyRoot), navigation: navigation,
+                          focusConversation: !keepsFeedFocus)
             } else {
                 show(room, of: account, anchor: .around(event), thread: .main, record: .event(account, room, event),
-                     navigation: navigation) { [weak self] _ in
+                     navigation: navigation, focusConversation: !keepsFeedFocus && !waitsForTranscript) { [weak self] _ in
                     guard let self else { return }
                     self.timeline.flashSearchResult(event, marks: [])
-                    if action == .reply, let field = self.pane.composer?.textView, field.isEditable, FormKit.window(of: field) === self.window {
+                    if waitsForTranscript {
+                        self.waitForActivityDetail()
+                    } else if action == .reply, let field = self.pane.composer?.textView, field.isEditable,
+                              FormKit.window(of: field) === self.window {
                         self.window?.makeFirstResponder(field)
                     }
                 }
             }
             acknowledgeActivitySource(in: publisher.facts)
         case .invitation(let room):
-            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: navigation,
+                 focusConversation: !keepsFeedFocus)
         case .invitationUnavailable:
             break
         }
+        if keepsFeedFocus { activityInbox?.focusRows() }
+    }
+
+    private func presentActivityDetail() {
+        if !activitySourceShown {
+            activitySourceShown = true
+            showActivityFeed(true)
+        }
+        showMessagesTab()
+    }
+
+    /// Leaves the feed in place until the selected conversation can draw, with a bound for slow history reads.
+    private func waitForActivityDetail() {
+        guard let model = timeline.model else { return }
+        let clock = OpenedClock.continuous(of: parts.time)
+        activityDetailReveal = tasks.spawnCancellable { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.searchCurtainBound)
+            } catch {
+                return
+            }
+            self?.revealActivityDetail()
+        }
+        followFirstScreen(of: model)
+        revealActivityDetailIfReady()
+    }
+
+    func revealActivityDetailIfReady() {
+        guard activityDetailReveal != nil, let model = timeline.model, shownFacts?.room == model.room,
+              pane.composer?.draftRestored != false else { return }
+        if case .loading = model.content { return }
+        revealActivityDetail()
+    }
+
+    private func revealActivityDetail() {
+        cancelActivityDetailReveal()
+        guard showsActivityFeedOnly else { return }
+        presentActivityDetail()
+        window?.contentView?.layoutSubtreeIfNeeded()
+        timeline.drawNow()
+        if split.listItem.isCollapsed {
+            window?.makeFirstResponder(timeline.table)
+        } else {
+            activityInbox?.focusRows()
+        }
+    }
+
+    func cancelActivityDetailReveal() {
+        activityDetailReveal?.cancel()
+        activityDetailReveal = nil
     }
 
     func activityOccurrences(from composer: ComposerController, in mode: ComposerMode) -> Set<String> {

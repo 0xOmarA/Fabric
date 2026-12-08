@@ -51,7 +51,7 @@ extension MainWindowController {
     /// rows, to `room`; nothing when nothing was shown, the same conversation is shown again, or the list showed no row.
     /// A picture already up stays (the conversation before the last switch), now waiting for `room`.
     func lowerPaneCurtain(switchingTo room: RoomId?) {
-        guard let room, let before = shownFacts?.room, before != room, !timeline.displayed.isEmpty else {
+        guard !showsActivityFeedOnly, let room, let before = shownFacts?.room, before != room, !timeline.displayed.isEmpty else {
             return
         }
         if let curtain = paneCurtain {
@@ -161,6 +161,7 @@ extension MainWindowController {
     /// first screen whole (`TimelineViewController.firstScreenWhole`: its first rows, and nothing still on its way to the
     /// top of a short conversation); the picture's bound lifts it anyway.
     func liftPaneCurtainIfReady() {
+        revealActivityDetailIfReady()
         revealChosenResultIfReady()
         guard let curtain = paneCurtain, session?.shownRoom == curtain.room, shownFacts?.room == curtain.room, timeline.model?.room == curtain.room,
             timeline.firstScreenWhole
@@ -213,7 +214,7 @@ extension MainWindowController {
     }
 
     /// Looks again whenever `model`'s read or the shown composer's draft read lands.
-    private func followFirstScreen(of model: TimelineModel) {
+    func followFirstScreen(of model: TimelineModel) {
         model.contentApplied = { [weak self] in
             self?.liftPaneCurtainIfReady()
         }

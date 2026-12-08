@@ -13,18 +13,21 @@ nonisolated package struct CardPlacement: Sendable, Hashable {
     package var follows: CardNeighbour
     /// Whether the card stands apart from the container, as Slack's docked panes do, its rim over its own fill.
     package var standsApart: Bool
+    /// Activity uses a single divider inside its shared header and body.
+    package var activityDetail: Bool
 
     /// A placement; the conversation card alone is the trailing card in the floating layout by default, after the
     /// list pane.
     package init(
         layout: CardLayout = .floating, isLeadingPane: Bool = false, isTrailingPane: Bool = true, follows: CardNeighbour = .listPane,
-        standsApart: Bool = false
+        standsApart: Bool = false, activityDetail: Bool = false
     ) {
         self.layout = layout
         self.isLeadingPane = isLeadingPane
         self.isTrailingPane = isTrailingPane
         self.follows = follows
         self.standsApart = standsApart
+        self.activityDetail = activityDetail
     }
 
     /// The separation 2.9.12 gives the card in this placement. Above the narrow width the list pane and the cards are
@@ -40,6 +43,7 @@ nonisolated package struct CardPlacement: Sendable, Hashable {
         if appearance.isHighContrast {
             return .edge
         }
+        if activityDetail { return follows == .field ? .none : .leadingHairline }
         switch layout {
         case .floating, .fullScreen:
             if appearance.isDark {

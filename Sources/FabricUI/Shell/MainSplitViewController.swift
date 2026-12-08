@@ -54,6 +54,10 @@ package final class MainSplitViewController: NSSplitViewController {
     package private(set) var listCollapse = ListPaneCollapse.shown
     /// Activity has its own width and collapses to a single detail below its split breakpoint.
     private var activityDetail: Bool?
+    private var preferredActivityWidth: CGFloat?
+    private static let activitySplitMinimum: CGFloat = 800
+    private static let activityFeedMinimum: CGFloat = 360
+    private static let activityFeedMaximum: CGFloat = 760
     private var previousListCollapse: ListPaneCollapse?
     private var previousListWidth: CGFloat = 0
     /// Whether the list pane holds the DMs page, which opens wider than Home's sidebar (`directMessagesShare`).
@@ -215,7 +219,11 @@ package final class MainSplitViewController: NSSplitViewController {
     override package func splitView(_ splitView: NSSplitView, constrainSplitPosition proposedPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
         if dividerIndex == 0, !listItem.isCollapsed {
             if activityDetail == true {
-                return min(max(proposedPosition, listItem.minimumThickness), listItem.maximumThickness)
+                let width = min(max(proposedPosition, listItem.minimumThickness), listItem.maximumThickness)
+                if (splitView as? RightCardPlacement.ClearSplitView)?.isTrackingDivider == true {
+                    preferredActivityWidth = width
+                }
+                return width
             }
             if directMessagesLayout {
                 if (splitView as? RightCardPlacement.ClearSplitView)?.isTrackingDivider == true {
@@ -404,7 +412,13 @@ package final class MainSplitViewController: NSSplitViewController {
     /// Moves the same split divider a pointer drag uses.
     package func resizeList(by direction: Int) {
         guard let width = keyboardListWidth(by: direction), canResizeList(by: direction) else { return }
-        if directMessagesLayout { directMessagesFollowsWindow = false } else { listFollowsWindow = false }
+        if activityDetail == true {
+            preferredActivityWidth = width
+        } else if directMessagesLayout {
+            directMessagesFollowsWindow = false
+        } else {
+            listFollowsWindow = false
+        }
         splitView.setPosition(width, ofDividerAt: 0)
         layoutChanged()
     }
@@ -412,14 +426,26 @@ package final class MainSplitViewController: NSSplitViewController {
     /// Gives the shown list pane Slack's share of the window (`listWidth(forWindowWidth:)`) while it follows the window:
     /// the shell calls it after the split view's width changes, and the pane calls it as it comes back.
     package func fitListToWindow() {
+        guard !exchangingRightCard, !listItem.isCollapsed else { return }
+        if activityDetail == true {
+            let available = splitView.bounds.width
+            guard available >= Self.activitySplitMinimum else { return }
+            let width = preferredActivityWidth ?? ((available - trailingGutter) / 2).rounded()
+            positionList(at: min(max(width, listItem.minimumThickness), listItem.maximumThickness))
+            return
+        }
         let follows = directMessagesLayout ? directMessagesFollowsWindow : listFollowsWindow
-        guard follows, !exchangingRightCard, activityDetail == nil, !listItem.isCollapsed, windowWidth > 0 else {
+        guard follows, activityDetail == nil, windowWidth > 0 else {
             return
         }
         if directMessagesLayout {
             listItem.maximumThickness = max(Self.listMaximum, windowWidth - FabricMetric[.railWidth] - Self.contentMinimum)
         }
         let width = directMessagesLayout ? Self.directMessagesWidth(forWindowWidth: windowWidth) : Self.listWidth(forWindowWidth: windowWidth)
+        positionList(at: width)
+    }
+
+    private func positionList(at width: CGFloat) {
         splitView.layoutSubtreeIfNeeded()
         guard abs(listItem.viewController.view.frame.width - width) >= 0.5 else {
             return
@@ -599,6 +625,7 @@ package final class MainSplitViewController: NSSplitViewController {
         }
         activityDetail = detail
         fitActivity(width: splitView.bounds.width)
+        fitListToWindow()
     }
 
     /// Return the shared split item to Home's independent sidebar sizing.
@@ -617,14 +644,13 @@ package final class MainSplitViewController: NSSplitViewController {
     }
 
     private func fitActivity(width: CGFloat) {
-        let showsSplit = activityDetail == true && width >= 800
+        let showsSplit = activityDetail == true && width >= Self.activitySplitMinimum && listCollapse != .search
         if showsSplit {
-            listItem.minimumThickness = 360
-            listItem.maximumThickness = min(760, width - 400)
-            let wasHidden = listItem.isCollapsed
+            listItem.minimumThickness = Self.activityFeedMinimum
+            listItem.maximumThickness = min(Self.activityFeedMaximum, width - Self.contentMinimum - trailingGutter)
             listItem.isCollapsed = false
-            if wasHidden { splitView.setPosition(min(max(width * 0.55, 360), listItem.maximumThickness), ofDividerAt: 0) }
         } else {
+            if !listItem.isCollapsed, activityDetail == true, listCollapse != .search { keepFocusOutOfList() }
             listItem.isCollapsed = true
         }
     }
@@ -646,7 +672,7 @@ package final class MainSplitViewController: NSSplitViewController {
             return
         }
         listCollapse = .shown
-        listItem.isCollapsed = false
+        if activityDetail != nil { fitActivity(width: splitView.bounds.width) } else { listItem.isCollapsed = false }
         fitListToWindow()
     }
 

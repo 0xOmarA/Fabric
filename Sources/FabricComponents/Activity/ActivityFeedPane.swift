@@ -20,6 +20,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     /// The page header the host supplies, drawn under the title row's controls and the tabs.
     private let header: NSView?
+    private let headerBand = FlippedContainerView(frame: .zero)
     private let heading = NSTextField(labelWithString: "Activity")
     private let settings = ActivityFeedPane.iconButton()
     private let density: ActivityDensityToggle
@@ -97,8 +98,11 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         configureActions()
         configureList()
         configureFeedback()
-        if let header { addSubview(header) }
-        for view in [heading, settings, density, tabs, addView, viewOverflow, bulk, query, scroll, emptyEmoji, emptyHeading, empty, emptyLink, notice, olderMentions] + actions + [overflow] {
+        headerBand.wantsLayer = true
+        if let header { headerBand.addSubview(header) }
+        for view in [heading, settings, density, tabs, addView, viewOverflow] { headerBand.addSubview(view) }
+        addSubview(headerBand)
+        for view in [bulk, query, scroll, emptyEmoji, emptyHeading, empty, emptyLink, notice, olderMentions] + actions + [overflow] {
             addSubview(view)
         }
         heading.isHidden = header != nil
@@ -377,7 +381,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     package func updateStyle(_ style: ActivityFeedStyle) {
         self.style = style
-        layer?.backgroundColor = style.surface.cgColor
+        updateSurface()
         heading.font = style.headingFont
         heading.textColor = style.ink
         for button in iconButtons {
@@ -409,8 +413,32 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     package override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        effectiveAppearance.performAsCurrentDrawingAppearance { layer?.backgroundColor = style.surface.cgColor }
+        updateSurface()
         table.needsDisplay = true
+    }
+
+    private func updateSurface() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let fill = style.surface.cgColor
+            layer?.backgroundColor = fill
+            headerBand.layer?.backgroundColor = fill
+        }
+    }
+
+    /// Reuses the title and tabs across the two panes without moving the feed toolbar or table.
+    package func placeHeader(in host: NSView?, inset: CGFloat = 0) {
+        let parent = host ?? self
+        let moved = unsafe headerBand.superview !== parent
+        if moved { parent.addSubview(headerBand, positioned: .below, relativeTo: nil) }
+        let y = parent.isFlipped ? inset : parent.bounds.height - Self.headerHeight - inset
+        let frame = CGRect(x: inset, y: y, width: max(0, parent.bounds.width - 2 * inset), height: Self.headerHeight)
+        guard moved || headerBand.frame != frame else { return }
+        headerBand.frame = frame
+        layoutHeader()
+    }
+
+    package func containsControl(_ view: NSView) -> Bool {
+        view.isDescendant(of: self) || view.isDescendant(of: headerBand)
     }
 
     /// Keeps open detail and table focus independent. Opening a row is always an explicit operation.
@@ -711,13 +739,16 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     package override func layout() {
         super.layout()
+        if unsafe headerBand.superview === self {
+            headerBand.frame = CGRect(x: 0, y: 0, width: bounds.width, height: Self.headerHeight)
+        }
         layoutHeader()
         let top = layoutToolbar(start: Self.toolbarTop)
         layoutContent(start: top)
     }
 
     private func layoutHeader() {
-        let width = bounds.width
+        let width = headerBand.bounds.width
         header?.frame = CGRect(x: 0, y: 0, width: width, height: Self.headerHeight)
         let titleHeight = ceil(heading.intrinsicContentSize.height)
         place(heading, x: 14, y: Self.titleLineTop + (22.5 - titleHeight) / 2, w: width - 140, h: titleHeight)
@@ -908,7 +939,8 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     private func place(_ view: NSView, x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat) {
         let width = max(0, w)
-        let leading = userInterfaceLayoutDirection == .rightToLeft ? bounds.maxX - x - width : x
+        let parentWidth = unsafe view.superview?.bounds.width ?? bounds.width
+        let leading = userInterfaceLayoutDirection == .rightToLeft ? parentWidth - x - width : x
         view.frame = CGRect(x: leading, y: y, width: width, height: h)
     }
 

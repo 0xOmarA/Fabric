@@ -47,11 +47,21 @@ package final class ThreadCardHeader: ThreadPanelHeader {
     package var stacked = false {
         didSet {
             guard stacked != oldValue else { return }
-            back.isHidden = !stacked
-            room.isHidden = !stacked
-            close.isHidden = stacked
-            needsLayout = true
+            updateCloseControl()
         }
+    }
+
+    package var closesToActivity = false {
+        didSet {
+            if closesToActivity != oldValue { updateCloseControl() }
+        }
+    }
+
+    private func updateCloseControl() {
+        back.isHidden = !stacked || closesToActivity
+        close.isHidden = !back.isHidden
+        room.isHidden = !stacked
+        needsLayout = true
     }
 
     /// An empty header.
@@ -115,10 +125,12 @@ package final class ThreadCardHeader: ThreadPanelHeader {
         super.layout()
         layoutHeader()
         guard stacked else { return }
-        more.frame = close.frame
-        let side = Self.buttonSide
-        back.frame = CGRect(x: Self.backLeading, y: ((Self.titleRow - side) / 2).rounded(), width: side, height: side)
-        title.frame.origin.x = back.frame.maxX + Self.stackedGap
+        if !closesToActivity {
+            more.frame = close.frame
+            let side = Self.buttonSide
+            back.frame = CGRect(x: Self.backLeading, y: ((Self.titleRow - side) / 2).rounded(), width: side, height: side)
+            title.frame.origin.x = back.frame.maxX + Self.stackedGap
+        }
         let end = more.frame.minX - ThreadPanelHeaderMetrics.titleClearance
         let size = room.fittingSize
         let start = title.frame.maxX + Self.roomGap

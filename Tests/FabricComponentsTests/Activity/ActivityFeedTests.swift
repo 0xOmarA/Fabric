@@ -116,7 +116,7 @@ struct ActivityFeedTests {
         // Arrange
         let feed = ActivityFeedPane()
         feed.show(ActivityFeedState(tabs: [.init(id: "threads", title: "Threads", unread: 2)], selectedTab: "threads", rows: []))
-        let strip = try #require(feed.subviews.compactMap { $0 as? TabStripView }.first)
+        let strip = try #require(feed.subviews.flatMap(\.subviews).compactMap { $0 as? TabStripView }.first)
         let button = try #require(strip.buttons.first)
         let counted = button.accessibilityLabel()
 

@@ -39,6 +39,8 @@ package final class ShellRootController: NSViewController {
     package let split: MainSplitViewController
     /// The keyboard focus stop above the split view’s pointer-controlled divider.
     package let sidebarDivider = SidebarResizeHandle()
+    private let activityHeaderClip = SidebarFrameClip()
+    private weak var activityFeed: ActivityFeedPane?
     /// The layout applied last.
     package private(set) var layout = CardLayout.floating
     /// Supplies the window width for the global toolbar, independently of the panels below it.
@@ -258,6 +260,13 @@ package final class ShellRootController: NSViewController {
         return FabricMetric.isFloating(windowWidth: width, floatingAllowed: ShellLayout.floatingAllowed) ? .floating : .edgeToEdge
     }
 
+    package func showActivityHeader(for feed: ActivityFeedPane?) {
+        guard activityFeed !== feed else { return }
+        activityFeed?.placeHeader(in: nil)
+        activityFeed = feed
+        placeCards()
+    }
+
     /// Gives each card its insets and placement, and the list pane its corners, for the layout and what is open: the
     /// cards meet the list pane and each other (`cardSharedInset`), and the trailing card stops `cardGutter` before the
     /// window's trailing edge above the narrow width.
@@ -271,21 +280,53 @@ package final class ShellRootController: NSViewController {
         let afterCard = split.splitViewItems.prefix { $0 !== split.conversationItem }.dropFirst().contains { !$0.isCollapsed }
         let stacked = split.rightCardStacked
         let docked = rightShown && !stacked && rightCardDocks
+        let activityDetail = activityFeed != nil && !afterCard && split.listCollapse != .search
+        let activityHeaderHeight = placeActivityHeader(shown: activityDetail && listShown, gutter: gutter)
         // Docked in Slack's container, the right card floats alone after the gutter, and the conversation card closes.
         let apart = docked && floating
         listPane.corners = floating ? .floating : .edgeToEdge
         conversationCard.insets = CardInsets(leading: shared, trailing: rightShown && !apart ? shared : gutter)
         conversationCard.card.placement = CardPlacement(
             layout: layout, isLeadingPane: !listShown && !afterCard, isTrailingPane: !rightShown || apart,
-            follows: afterCard ? .card : listShown ? .listPane : .field)
+            follows: afterCard ? .card : listShown ? .listPane : .field, activityDetail: activityDetail)
+        let activitySeam = activityDetail && listShown ? ShellCardMetrics.overlayLineWidth : 0
+        conversationCard.card.seamTop = activityHeaderHeight
+        conversationCard.contentInset = CardContentInset(leading: activitySeam, top: activityHeaderHeight)
         rightCard.insets = CardInsets(leading: shared, trailing: gutter)
         // Stacked in the conversation card's place (a window too narrow for both), the right card follows what the
         // conversation card followed.
         rightCard.card.placement = CardPlacement(
             layout: layout, isLeadingPane: stacked && !listShown || apart, isTrailingPane: true,
-            follows: stacked ? (listShown ? .listPane : .field) : apart ? .field : .card, standsApart: apart)
-        placeConversationHeader(besideRightCard: rightShown && !stacked && !docked)
-        placeSidebarDivider(shown: listShown)
+            follows: stacked ? (listShown ? .listPane : .field) : apart ? .field : .card, standsApart: apart,
+            activityDetail: activityDetail && stacked)
+        placeConversationHeader(besideRightCard: rightShown && !stacked && !docked, top: activityHeaderHeight)
+        placeSidebarDivider(shown: listShown, top: activityHeaderHeight)
+    }
+
+    private func placeActivityHeader(shown: Bool, gutter: CGFloat) -> CGFloat {
+        guard shown, let activityFeed else {
+            if unsafe activityHeaderClip.superview != nil {
+                activityFeed?.placeHeader(in: nil)
+                activityHeaderClip.removeFromSuperview()
+            }
+            return 0
+        }
+        let frame = split.view.frame
+        let inset = ShellCardMetrics.overlayLineWidth
+        let height = ActivityFeedPane.headerHeight + inset
+        let rightToLeft = field.userInterfaceLayoutDirection == .rightToLeft
+        activityHeaderClip.frame = CGRect(x: frame.minX + (rightToLeft ? gutter : 0), y: frame.minY,
+                                          width: max(0, frame.width - gutter), height: height)
+        if unsafe activityHeaderClip.superview == nil {
+            activityHeaderClip.outline = { bounds, _ in
+                let radius = FabricMetric[.cardRadius]
+                let radii = CornerRadii(topLeading: radius, topTrailing: radius, bottomLeading: 0, bottomTrailing: 0)
+                return FloatingCardSurface.path(in: bounds, radii: radii, flipped: true)
+            }
+            field.addSubview(activityHeaderClip, positioned: .above, relativeTo: split.view)
+        }
+        activityFeed.placeHeader(in: activityHeaderClip, inset: inset)
+        return height
     }
 
     /// How far Slack's thread pane runs on under the container's trailing rim.
@@ -294,7 +335,7 @@ package final class ShellRootController: NSViewController {
     /// Beside the right card, the conversation's header reaches over it as Slack's channel header and tabs reach over
     /// its thread pane: the header is lent to the field above both cards, and the right card's content and divider start
     /// under it. The content also starts after the divider column a card after another draws.
-    private func placeConversationHeader(besideRightCard beside: Bool) {
+    private func placeConversationHeader(besideRightCard beside: Bool, top: CGFloat) {
         let card = rightCard.card
         let separation = card.placement.separation(in: card.designAppearance)
         let seam = separation == .rimAfterCard || separation == .leadingHairline ? ShellCardMetrics.overlayLineWidth : 0
@@ -302,8 +343,8 @@ package final class ShellRootController: NSViewController {
         let under = beside ? Self.paneUnderRim : 0
         guard let slots = conversationCard.content as? ConversationCardSlotsController, beside, slots.drawsHeader, let header = slots.headerView else {
             (conversationCard.content as? ConversationCardSlotsController)?.lendHeader(to: nil)
-            rightCard.contentInset = CardContentInset(leading: seam, underTrailingRim: under)
-            card.seamTop = 0
+            rightCard.contentInset = CardContentInset(leading: seam, top: top, underTrailingRim: under)
+            card.seamTop = top
             return
         }
         let height = ConversationHeaderView.height
@@ -332,14 +373,14 @@ package final class ShellRootController: NSViewController {
     }
 
     /// Places the focus stop over the existing drag gutter, without changing its hit testing.
-    private func placeSidebarDivider(shown: Bool) {
+    private func placeSidebarDivider(shown: Bool, top: CGFloat) {
         sidebarDivider.isHidden = !shown
         guard shown else { return }
         let pane = listPane.view.convert(listPane.view.bounds, to: field)
         let edge = field.userInterfaceLayoutDirection == .rightToLeft ? pane.minX : pane.maxX
         let reach = MainSplitViewController.dragReach
         let gutter = split.view.frame
-        sidebarDivider.frame = CGRect(x: edge - reach, y: gutter.minY, width: reach * 2, height: gutter.height)
+        sidebarDivider.frame = CGRect(x: edge - reach, y: gutter.minY + top, width: reach * 2, height: max(0, gutter.height - top))
         sidebarDivider.setAccessibilityValue(Int(pane.width.rounded()))
         // Accessibility reads only the gap between the list pane and the conversation card, so the stop lies over
         // neither (K7); with no gap, the edge itself, as the split view's own dividers (no thickness) are read.
@@ -347,7 +388,7 @@ package final class ShellRootController: NSViewController {
         let rightToLeft = field.userInterfaceLayoutDirection == .rightToLeft
         let gapStart = rightToLeft ? card.maxX : edge
         let gapEnd = rightToLeft ? edge : card.minX
-        let band = CGRect(x: gapStart, y: gutter.minY, width: max(gapEnd - gapStart, 0), height: gutter.height)
+        let band = CGRect(x: gapStart, y: gutter.minY + top, width: max(gapEnd - gapStart, 0), height: max(0, gutter.height - top))
         sidebarDivider.accessibilityBand = sidebarDivider.convert(band, from: field)
     }
 }

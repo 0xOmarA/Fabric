@@ -115,11 +115,13 @@ extension MainWindowController {
     /// the conversation hides thread replies; any other event centres the conversation on it. A thread `thread` names
     /// is taken as it is; for `.main` the store says where the event sits, and an event it does not hold yet is looked
     /// at again once the conversation's focus has placed it.
-    func showEvent(_ event: EventId, in room: RoomId, of account: AccountKey, thread: ThreadSelection, navigation: Int? = nil) {
+    func showEvent(_ event: EventId, in room: RoomId, of account: AccountKey, thread: ThreadSelection, navigation: Int? = nil,
+                   focusConversation: Bool = true) {
         let record = NavigationRecord.event(account, room, event)
         let ticket = navigation ?? startNavigation()
         if case .thread(let root) = thread {
-            showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket, flash: true)
+            showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket, flash: true,
+                            focusConversation: focusConversation)
             return
         }
         tasks.spawn { [weak self] in
@@ -167,17 +169,19 @@ extension MainWindowController {
 
     /// Shows the conversation of `room` around `root` and opens its thread in the card at `event`.
     private func showThreadEvent(
-        _ event: EventId, root: EventId, in room: RoomId, of account: AccountKey, record: NavigationRecord, navigation: Int, flash: Bool
+        _ event: EventId, root: EventId, in room: RoomId, of account: AccountKey, record: NavigationRecord, navigation: Int, flash: Bool,
+        focusConversation: Bool = true
     ) {
         let key = TimelineKey(account: account, room: room, thread: .main)
-        let jump = ThreadCardJump(event: event, flash: flash, focusConversation: true)
+        let jump = ThreadCardJump(event: event, flash: flash, focusConversation: focusConversation, focusComposer: focusConversation)
         if let session, session.surface.key == account, session.shownRoom == room, session.shownThread == .main,
             timeline.model?.key == key, isSignedIn(account) {
             showMessagesTab()
             parts.recording.record(.navigated(record))
             openThread(root, in: key, jump: jump, navigation: navigation)
         } else {
-            show(room, of: account, anchor: .liveEnd, thread: .main, record: record, navigation: navigation) { [weak self] _ in
+            show(room, of: account, anchor: .liveEnd, thread: .main, record: record, navigation: navigation,
+                 focusConversation: focusConversation) { [weak self] _ in
                 self?.openThread(root, in: key, jump: jump, navigation: navigation)
             }
         }
@@ -267,7 +271,7 @@ extension MainWindowController {
         }
         threadCardOpening = nil
         if place == nil, let current = threadCard.content, current.room == timeline.room, current.root == root, split.isRightCardShown {
-            threadCard.focusComposer()
+            if jump?.focusComposer != false { threadCard.focusComposer() }
             applyThreadJump(jump, root: root)
             return
         }
@@ -516,7 +520,7 @@ extension MainWindowController {
             sideCard.view.layoutSubtreeIfNeeded()
         }
         threadCard.timeline.drawNow(restoring: opening.place)
-        threadCard.focusComposer()
+        if opening.jump?.focusComposer != false { threadCard.focusComposer() }
         applyThreadJump(opening.jump, root: root)
     }
 
@@ -590,7 +594,7 @@ extension MainWindowController {
     /// Closes the thread card, its composer's draft saved at once (as `releaseThreadForOtherContent()` saves it), so the
     /// thread opened again shows what was typed in its last 2 s. When F6 gave the card focus, focus returns to the owner
     /// it came from, as Escape in the right card does (3.32.5); otherwise it goes to the conversation's timeline.
-    package func closeThread() {
+    package func closeThread(returningToActivity: Bool = true) {
         threadCardOpening = nil
         guard case .thread = inspector.content else {
             return
@@ -601,7 +605,7 @@ extension MainWindowController {
         inspector.clear()
         threadCard.clear()
         timeline.openThreadRoot = nil
-        if returnFromActivityDetail() { return }
+        if returningToActivity, returnFromActivityDetail() { return }
         releaseRightCardFocus(otherwise: timeline.table)
     }
 
@@ -632,8 +636,8 @@ extension MainWindowController {
     /// Empties the right card's body. A thread shown there closes as its close button closes it: the card hides, its
     /// header leaves the slot and its timeline and composer let go of the thread, so no dead header stays over an
     /// empty body and no other account's thread stays alive.
-    func clearInspector() {
-        closeThread()
+    func clearInspector(returningToActivity: Bool = true) {
+        closeThread(returningToActivity: returningToActivity)
         inspector.clear()
     }
 
@@ -784,11 +788,13 @@ struct ThreadCardJump {
     let flash: Bool
     /// Whether to centre the adjoining transcript at the root after the root is available.
     let focusConversation: Bool
+    let focusComposer: Bool
 
     /// A destination in a thread, optionally linked from the adjoining transcript.
-    init(event: EventId, flash: Bool, focusConversation: Bool = false) {
+    init(event: EventId, flash: Bool, focusConversation: Bool = false, focusComposer: Bool = true) {
         self.event = event
         self.flash = flash
         self.focusConversation = focusConversation
+        self.focusComposer = focusComposer
     }
 }

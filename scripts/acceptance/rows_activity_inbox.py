@@ -1413,7 +1413,7 @@ def activity_card_text_click(t):
     app.press(f"path={rail['path']}")
 
     for density, room in rooms.items():
-        app.press(f"role=AXRadioButton;exact={density}")
+        app.press(f"role=AXButton;exact={density}")
         body = f"Please review the {density.lower()} notification"
         send(bob, room, {"msgtype": "m.text", "body": body, "m.mentions": {"user_ids": [alice.user_id]}})
         row = t.wait(f"the {density} notification", lambda: next(
@@ -1485,6 +1485,16 @@ def activity_close_detail(t):
                 for node in feed_rows(app)) and not app.find(role="AXButton", exact=close_name, quick=True), 15)
             t.check(search_frame() == resting, "closing the detail keeps the search field in place")
         capture(app, f"activity-closed-{width}")
+
+    app.resize(1280, 800)
+    for text, close_name in ((thread, "Close Thread"), (mention, "Close Conversation"), (dm, "Close Conversation")):
+        row = t.wait(f"{text} while navigating beside the feed", lambda: next(
+            (node for node in feed_rows(app) if text in kit.name_of(node)), None), 12)
+        app.press(f"role=AXButton;id={row['identifier']}")
+        app.wait_for(f"the close control for {text}", 12, role="AXButton", exact=close_name)
+        t.wait(f"{text} in the open source", lambda: rows_b4_b5.timeline_rows(app, text), 20)
+        if close_name == "Close Conversation":
+            t.check(not app.find(role="AXButton", exact="Close Thread", quick=True), "the previous thread has left the detail")
 
 
 @kit.row("V988", "The sidebar keeps its pointing hand over a selected channel and the next channel", unlocked=True)
