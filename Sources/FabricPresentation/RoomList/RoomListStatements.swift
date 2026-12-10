@@ -92,8 +92,8 @@ nonisolated enum DirectMessagePageQuery: StoreQuery {
     /// Direct chats and the server notices room, optionally restricted to unread rooms.
     case page
 
-    /// The probe limit, the account's user ID, and whether to restrict the page to unread rooms.
-    typealias Bindings = Parameters<Int64, String, Int64>
+    /// The probe limit, the account's user ID, the unread-only flag and the candidate offset.
+    typealias Bindings = Parameters<Int64, String, Int64, Int64>
     /// One row with its date.
     typealias Row = DatedDirectMessageRow
 
@@ -102,7 +102,7 @@ nonisolated enum DirectMessagePageQuery: StoreQuery {
         """
         SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
                u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind,
-               preview.origin_ts, coalesce(created.origin_ts, membership.origin_ts) AS room_ts
+               preview.origin_ts, coalesce(created.origin_ts, membership.origin_ts) AS room_ts, s.directness
         FROM room_list_entry AS e
         JOIN room_ref AS r ON r.room_nid = e.room_nid
         JOIN room_summary AS s ON s.room_nid = e.room_nid
@@ -114,10 +114,13 @@ nonisolated enum DirectMessagePageQuery: StoreQuery {
         LEFT JOIN room_state AS m ON preview.event_nid IS NULL AND created.event_nid IS NULL
             AND m.room_nid = e.room_nid AND m.type = 'm.room.member' AND m.state_key = ?2
         LEFT JOIN event AS membership ON membership.event_nid = m.event_nid
-        WHERE (s.directness = 2 OR e.section = 5)
+        WHERE (s.directness = 2 OR e.section = 5 OR
+            (s.kind = 1 AND e.section <> 1 AND h.room_nid IS NULL AND s.name_source = 3
+                AND json_array_length(CAST(s.display_name AS TEXT), '$.heroes') = 1
+                AND json_extract(CAST(s.display_name AS TEXT), '$.others') = 0))
           AND (?3 = 0 OR e.section = 1 OR u.unread > 0 OR u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
         ORDER BY preview.origin_ts DESC, room_ts DESC, r.room_id
-        LIMIT ?1
+        LIMIT ?1 OFFSET ?4
         """
     }
 
@@ -131,11 +134,14 @@ nonisolated struct DatedDirectMessageRow: SQLRowDecodable {
     let row: RoomListRow
     /// The date of the preview or the fallback from room state.
     let date: DirectMessageDate
+    /// Whether account data already marks this conversation as direct.
+    let directness: Directness
 
     /// Decodes the regular room columns followed by the two timestamp columns.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         self.row = try RoomListRow(row: row)
         date = try DirectMessageDate(preview: row.optionalInt64(12), room: row.optionalInt64(13))
+        directness = try row.code(Directness.self, 14)
     }
 }
 

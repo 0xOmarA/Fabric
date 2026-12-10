@@ -1,5 +1,6 @@
 package import FabricCore
 internal import FabricJSON
+internal import FabricProtocol
 package import FabricStore
 
 /// Who a conversation is drawn as wherever it is drawn as a picture: the sidebar's rows, the conversation header, the
@@ -46,6 +47,26 @@ package enum ConversationFace: Sendable, Hashable {
 
 /// Reads `ConversationFace`.
 package enum ConversationFaces {
+    /// An unnamed, invite-only room with one known current peer can be listed as a DM even when account data omits it.
+    package static func unmarkedDirectPeer<Store: UnreadReading & ~Copyable>(
+        of room: RoomId, own: UserId, summary: RoomSummaryRecord, joinRule: JoinRuleReading, in store: borrowing Store
+    ) throws(StoreFailure) -> UserId? {
+        guard summary.kind == .room, joinRule == .rule("invite"),
+            case .heroes(let heroes, others: 0) = summary.displayName, heroes.count == 1
+        else { return nil }
+        let facts = RoomFacts(account: own)
+        // The summary can carry the peer's picture. Only a photo set on the room establishes its own identity.
+        if summary.avatar != nil, case .content(let content) = try facts.state("m.room.avatar", of: room, in: store),
+            (try? RoomAvatarContent(json: content))?.url != nil
+        {
+            return nil
+        }
+        if case .one(let peer) = try otherPeople(of: room, own: own, facts: facts, requiringKnownCount: true, in: store) {
+            return peer
+        }
+        return nil
+    }
+
     /// Who `room` is drawn as for the account `own`, read with its `summary`: whether the account's data marks it direct,
     /// and whether it has a name, an address or a picture of its own (the summary's name source and avatar, so a room
     /// with its own identity costs no read at all: the sidebar's first frame runs no statement more for it).
@@ -83,14 +104,19 @@ package enum ConversationFaces {
     /// The room's people besides `own`: its current members (joined or invited); with none, the one who left (a person
     /// who left a one-to-one conversation is still its person). While the member index is partial, the server's counts
     /// and heroes decide.
-    private static func otherPeople<Store: UnreadReading & ~Copyable>(of room: RoomId, own: UserId, facts: RoomFacts, in store: borrowing Store)
-        throws(StoreFailure) -> OtherPeople
+    private static func otherPeople<Store: UnreadReading & ~Copyable>(
+        of room: RoomId, own: UserId, facts: RoomFacts, requiringKnownCount: Bool = false, in store: borrowing Store
+    ) throws(StoreFailure) -> OtherPeople
     {
         let set = try facts.members(of: room, in: store)
         let others = set.members.filter { $0.user != own }
         let current = Set(others.filter { $0.membership == .join || $0.membership == .invite }.map(\.user))
         let former = Set(others.filter { $0.membership == .leave || $0.membership == .ban }.map(\.user))
         guard case .partial = set.completeness, let hint = try summary(of: room, in: store), let joined = hint.joined else {
+            if requiringKnownCount {
+                guard case .complete = set.completeness else { return .none }
+                return people(current: current, former: [])
+            }
             if case .complete = set.completeness, others.isEmpty, set.members.contains(where: { $0.user == own && $0.membership == .join }) {
                 return .alone
             }
@@ -101,6 +127,7 @@ package enum ConversationFaces {
         let heroes = hint.heroes.subtracting([own])
         switch counted {
         case 0:
+            if requiringKnownCount { return .none }
             if former.isEmpty, heroes.isEmpty, joined == 1, (hint.invited ?? 0) == 0 {
                 return .alone
             }

@@ -45,6 +45,52 @@ struct SidebarListControllerTests {
         list.rows.compactMap { $0.item?.id }
     }
 
+    @Test func unmarkedPrivateOneToOneConversationAppearsInHomeAndDMs() async throws {
+        let store = try await ListsStore.make()
+        let direct = Self.id("unmarked-dm"), channel = Self.id("named-channel"), publicRoom = Self.id("public-pair")
+        let group = Self.id("private-group"), branded = Self.id("branded-room"), partial = Self.id("partial-room")
+        let otherRooms = [channel, publicRoom, group, branded, partial]
+        try await store.joinAll([
+            ListsRoom(room: direct, name: "", members: [ListsStore.alice]),
+            ListsRoom(room: channel, name: "Support", members: [ListsStore.alice]),
+            ListsRoom(room: publicRoom, name: "", members: [ListsStore.alice]),
+            ListsRoom(room: group, name: "", members: [ListsStore.alice, ListsStore.bob]),
+            ListsRoom(room: branded, name: "", members: [ListsStore.alice], avatar: "room-photo"),
+            ListsRoom(room: partial, name: "", members: [ListsStore.alice], memberLoading: .lazy),
+        ])
+        let rules = ([direct] + otherRooms).enumerated().map { index, room in
+            ListsMessage("$rule\(index)", in: room, from: ListsStore.alice, type: "m.room.join_rules",
+                         content: room == publicRoom ? #"{"join_rule":"public"}"# : #"{"join_rule":"invite"}"#,
+                         at: 1_700_000_001_000, stateKey: "")
+        }
+        let portrait = ListsMessage("$peer-photo", in: direct, from: ListsStore.alice, type: "m.room.member",
+                                    content: #"{"membership":"join","displayname":"Alice","avatar_url":"mxc://example.org/peer"}"#,
+                                    at: 1_700_000_002_000, stateKey: ListsStore.alice.rawValue)
+        let newer = [publicRoom, branded, partial].enumerated().map { index, room in
+            ListsMessage("$recent\(index)", in: room, body: "Recent room message", at: 1_700_000_003_000 + Int64(index))
+        }
+        try await store.sync(newer, state: rules + [portrait])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == otherRooms.count + 1 && window.scheduler.state == .paused }
+
+        #expect(Self.index(of: direct, in: .directMessages, list) != nil)
+        #expect(Self.index(of: direct, in: .rooms, list) == nil)
+        #expect(otherRooms.allSatisfy { Self.index(of: $0, in: .rooms, list) != nil })
+        #expect(list.displayed.first(where: { $0.id == direct })?.face == .person(ListsStore.alice))
+
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && window.scheduler.state == .paused }
+        #expect(Self.drawn(list) == [direct])
+
+        let definition = RoomListDefinition(own: ListsStore.own)
+        let parameters = RoomListParameters(filter: .people, rows: PageRows(clamping: 1), locale: Locale(identifier: "en_US_POSIX"))
+        let first = try await store.readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
+        #expect(definition.build(first, parameters: parameters, prior: .nothingShown).items.map(\.id) == [direct])
+        window.close()
+        await store.release()
+    }
+
     /// The empty Direct Messages pane is drawn as Home's (V2N-2: it was a grey line and a button): the glyph, the title,
     /// the sentence and New Message, whose button takes the pane's own tone: Aqua on the light DMs pane in light
     /// mode (it took the purple list's Dark Aqua and drew a white title on the light pane), Dark Aqua on the dark one.

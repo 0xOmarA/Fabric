@@ -60,13 +60,13 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case .all: rows = try snapshot.query(RoomListPageQuery.all, probe)
         case .unread: rows = try snapshot.query(RoomListPageQuery.unread, probe)
         case .people:
-            let dated = try snapshot.query(DirectMessagePageQuery.page, FabricStore.Parameters(probe, own.user.rawValue, Int64(0)))
+            let dated = try directMessages(limit: probe, unreadOnly: false, in: snapshot)
             rows = dated.map(\.row)
             for entry in dated {
                 dates[entry.row.room] = entry.date
             }
             if dated.count > limit.value, parameters.unreadRows {
-                let unread = try snapshot.query(DirectMessagePageQuery.page, FabricStore.Parameters(Int64(limit.value), own.user.rawValue, Int64(1)))
+                let unread = try directMessages(limit: Int64(limit.value), unreadOnly: true, in: snapshot)
                 for entry in unread {
                     dates[entry.row.room] = entry.date
                 }
@@ -81,6 +81,38 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             rows = try snapshot.query(KeyedRoomListQuery.space, FabricStore.Parameters(nid.value, probe))
         }
         return try read(rows: rows, extra: unreadDirect, dates: dates, parameters: parameters, limit: limit, tags: tags, snapshot: snapshot)
+    }
+
+    /// Filters candidates before counting them toward the page, including its continuation probe.
+    private func directMessages(limit: Int64, unreadOnly: Bool, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [DatedDirectMessageRow] {
+        let facts = RoomFacts(account: own.user)
+        var dated: [DatedDirectMessageRow] = []
+        var offset: Int64 = 0
+        while dated.count < limit {
+            let candidates = try snapshot.query(
+                DirectMessagePageQuery.page, FabricStore.Parameters(limit, own.user.rawValue, unreadOnly ? Int64(1) : Int64(0), offset))
+            for entry in candidates {
+                let room = entry.row.room
+                if entry.directness == .direct || entry.row.section == .serverNotices {
+                    dated.append(entry)
+                } else if case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot),
+                    try inferredDirectPeer(of: entry.row, summary: summary, rule: facts.joinRule(of: room, in: snapshot), in: snapshot) != nil
+                {
+                    dated.append(entry)
+                }
+                if dated.count == limit { return dated }
+            }
+            if candidates.count < limit { break }
+            offset += Int64(candidates.count)
+        }
+        return dated
+    }
+
+    private func inferredDirectPeer(
+        of row: RoomListRow, summary: RoomSummaryRecord, rule: JoinRuleReading, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> UserId? {
+        guard summary.directness != .direct, row.section != .invites, row.standing == .member else { return nil }
+        return try ConversationFaces.unmarkedDirectPeer(of: row.room, own: own.user, summary: summary, joinRule: rule, in: snapshot)
     }
 
     /// The crash point a space's list read reaches, indexed by the reads of the process (C-143): a debug copy launched
@@ -134,9 +166,15 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             var people = DirectPeople.none
             var peerAside: ServerName?
             var face = ConversationFace.room
+            var inferredDirect = false
             if case .summarised(let record) = summary {
                 // Who the row is drawn as, by the one rule the header and the intro follow (`ConversationFaces`).
-                face = try ConversationFaces.face(of: row.room, own: own.user, summary: record, in: snapshot)
+                if let peer = try inferredDirectPeer(of: row, summary: record, rule: rule, in: snapshot) {
+                    face = .person(peer)
+                    inferredDirect = true
+                } else {
+                    face = try ConversationFaces.face(of: row.room, own: own.user, summary: record, in: snapshot)
+                }
                 people = try Self.people(of: face, in: row.room, own: own.user, facts: facts, snapshot: snapshot)
                 // A person from another server named like someone the account shares a conversation with: their server,
                 // dimmed after the name (`PersonAsides.lookAlike`).
@@ -158,7 +196,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
                     personAvatar: people.avatar, directOthers: people.others, peerAside: peerAside, face: face,
                     directMessageDate: dates[row.room],
-                    outgoingWait: outgoingWait, stack: people.stack, ownName: ownName))
+                    outgoingWait: outgoingWait, stack: people.stack, ownName: ownName, inferredDirect: inferredDirect))
         }
         return RoomListPage(entries: entries, continuation: page.continuation,
                             scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot), accountTags: tags)
@@ -337,7 +375,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 avatar: summary.avatar.map(RoomAvatar.media) ?? .none,
                 preview: entry.standing == .knocked ? .requestSent : preview(of: summary, latest: entry.latest, inviter: entry.inviter, wait: entry.outgoingWait),
                 badge: RoomBadge(row.unread),
-                directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health, kind: summary.kind,
+                directness: entry.inferredDirect ? .direct : summary.directness, encryption: summary.encryption,
+                sendQueue: row.sendQueue, health: row.health, kind: summary.kind,
                 access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp,
                 directMessageDate: entry.directMessageDate, standing: entry.standing,
                 otherMembers: otherMembers(named: summary.displayName) ?? (entry.groupLead != nil ? entry.directOthers : nil), directPeer: entry.directPeer,
@@ -589,6 +628,8 @@ nonisolated package struct RoomListEntry: Sendable {
     package var stack: [StackMember] = []
     /// The account's name when the row is the account's own conversation, which it is named by; nil for any other room.
     package var ownName: UserText? = nil
+    /// The sidebar recognizes an unmarked one-to-one conversation.
+    package var inferredDirect = false
 }
 
 /// The people a direct conversation's row draws: its one other person, or a group's first other member, with that
