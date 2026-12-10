@@ -178,7 +178,8 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case windowCorner
     /// 2.4: Slack's container: the list pane's leading corners and the trailing card's top trailing corner; the trailing card's bottom trailing corner concentric with the window (20 − 4 = 16, minimum 6)
     case cardRadius
-    /// 2.4: while `cardGutter` is 0, every card and list pane corner except the leading pane's top leading corner and the trailing card's top trailing corner (which keep `cardRadius`) and the trailing card's bottom trailing corner (which takes the window's 20); in Slack's container every corner two panes share
+    /// 2.4: while `cardGutter` is 0, every card and list pane corner except the exposed top corners, which keep
+    /// `cardRadius`. Also used for corners shared by two panes.
     case cardRadiusEdge
     /// 2.4: every avatar, monogram and skeleton block
     case avatarRadius

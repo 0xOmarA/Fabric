@@ -134,6 +134,24 @@ struct StateAndMarkTests {
         #expect(card.appliedSeparation == CardSeparation.none && card.edgeWidth == 0)
     }
 
+    /// An edge-to-edge card fills the corner beneath the window's own clipping, in either reading direction.
+    @Test(arguments: [true, false]) func narrowCardFillsTheWindowsBottomCorner(leftToRight: Bool) throws {
+        let field = SRGBValue(hex: 0xC00080)
+        let host = SurfaceHost(colour: field, size: CGSize(width: 120, height: 80))
+        host.appearance = NSAppearance(named: .darkAqua)
+        let card = FloatingCardView(options: .fixed(.standard), frame: host.bounds)
+        card.userInterfaceLayoutDirection = leftToRight ? .leftToRight : .rightToLeft
+        card.placement = CardPlacement(layout: .edgeToEdge)
+        host.addSubview(card)
+        card.layoutSubtreeIfNeeded()
+
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let trailing = leftToRight ? 237 : 2
+        let fill = FabricColor.resolved(.cardBackground, in: .dark)
+        #expect(grid[x: trailing, y: 157].deltaE(to: fill) < 1)
+        #expect(grid[x: trailing, y: 2].deltaE(to: field) < 1)
+    }
+
     /// 2.9.12 in dark: the divider between the conversation card and the thread card is Slack's grey `paneDivider`,
     /// 1 pt (2 px), in the thread card's first column: the conversation card draws no rim along its trailing edge and
     /// the thread card none along its leading edge, while both keep their rims along the top.

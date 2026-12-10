@@ -73,9 +73,8 @@ nonisolated package struct CardPlacement: Sendable, Hashable {
 
     /// The radii 2.4 gives the card here. Above the narrow width and in full screen every outer corner of the container
     /// takes `cardRadius`, Slack's: the leading pane's leading corners and the trailing card's trailing corners,
-    /// the bottom trailing one included, as Slack's container keeps it there; a corner the card shares
-    /// with a neighbour is square. Edge to edge, `cardRadius` only at the leading pane's top leading and the trailing card's top trailing corner, the
-    /// window's corner at the trailing card's bottom trailing corner, every other corner square.
+    /// and a corner shared with a neighbour is square. Edge to edge, only the exposed top corners take `cardRadius`.
+    /// The card fills the lower corner so macOS can clip it with the window's own outline.
     package var radii: CornerRadii {
         let card = FabricMetric[.cardRadius]
         let square = FabricMetric[.cardRadiusEdge]
@@ -87,8 +86,7 @@ nonisolated package struct CardPlacement: Sendable, Hashable {
         case .edgeToEdge:
             return CornerRadii(
                 topLeading: isLeadingPane ? card : square,
-                topTrailing: isTrailingPane ? card : square, bottomLeading: square,
-                bottomTrailing: isTrailingPane ? FabricMetric[.windowCorner] : square)
+                topTrailing: isTrailingPane ? card : square, bottomLeading: square, bottomTrailing: square)
         }
     }
 }
@@ -139,10 +137,7 @@ nonisolated package enum CardLayout: Sendable, Hashable, CaseIterable {
 /// light and `cardRim` in dark inside Slack's container, `cardShadow` or the rim and `cardHighlight` for a card that
 /// floats alone, and `cardEdge` under Increase Contrast. Used by the conversation and right cards.
 ///
-/// On macOS 27 the card overrides `cornerConfiguration` with the placement's fixed corners and, edge to edge, the
-/// trailing card's bottom trailing corner `.containerConcentric` with the window; R1's on-screen probe settles whether
-/// the split view resolves the concentric corner to the window's. Offscreen, where there is no window corner, the
-/// placement's radii apply.
+/// On macOS 27 the card reports the same corners through `cornerConfiguration` that it uses to paint its surface.
 ///
 /// ```swift
 /// let card = FloatingCardView(options: .shared)
@@ -194,31 +189,16 @@ package final class FloatingCardView: FloatingCardSurface {
         registration?.cancel()
     }
 
-    /// 2.4's corner configuration: the placement's fixed corners, and edge to edge the trailing card's bottom trailing
-    /// corner concentric with the window's.
+    /// The placement's corners mapped to AppKit's physical edges.
     @available(macOS 27.0, *)
     override package var cornerConfiguration: NSViewCornerConfiguration? {
-        cardCornerConfiguration()
-    }
-
-    /// The configuration of the placement: `radii`' corners; edge to edge, the trailing card's bottom trailing corner
-    /// concentric with the window's.
-    @available(macOS 27.0, *)
-    private func cardCornerConfiguration() -> NSViewCornerConfiguration {
-        let card = NSViewCornerRadius.fixed(FabricMetric[.cardRadius])
-        let square = NSViewCornerRadius.fixed(0)
+        let radii = placement.radii
         let leftToRight = userInterfaceLayoutDirection == .leftToRight
-        let leading = placement.isLeadingPane ? card : square
-        let trailing = placement.isTrailingPane ? card : square
-        let window: NSViewCornerRadius
-        switch placement.layout {
-        case .floating, .fullScreen: window = trailing
-        case .edgeToEdge: window = placement.isTrailingPane ? .containerConcentric : square
-        }
-        let bottomLeading = placement.layout == .edgeToEdge ? square : leading
         return .corners(
-            topLeftRadius: leftToRight ? leading : trailing, topRightRadius: leftToRight ? trailing : leading,
-            bottomLeftRadius: leftToRight ? bottomLeading : window, bottomRightRadius: leftToRight ? window : bottomLeading)
+            topLeftRadius: .fixed(leftToRight ? radii.topLeading : radii.topTrailing),
+            topRightRadius: .fixed(leftToRight ? radii.topTrailing : radii.topLeading),
+            bottomLeftRadius: .fixed(leftToRight ? radii.bottomLeading : radii.bottomTrailing),
+            bottomRightRadius: .fixed(leftToRight ? radii.bottomTrailing : radii.bottomLeading))
     }
 
     /// Lays out again when the system resolves the corners anew.
@@ -226,13 +206,6 @@ package final class FloatingCardView: FloatingCardSurface {
     override package func viewDidChangeEffectiveCornerRadii() {
         super.viewDidChangeEffectiveCornerRadii()
         needsLayout = true
-    }
-
-    /// The radii the card draws: the placement's (2.4). `effectiveCornerRadii` is not read: under strict memory safety
-    /// the SDK's accessor is an unsafe construct outside BB 1.6's island files, and the placement gives the same
-    /// values; R1's on-screen probe compares the two on a real window.
-    package var resolvedRadii: CornerRadii {
-        placement.radii
     }
 
     /// The current look, with the contrast setting owned by this window.
@@ -266,7 +239,7 @@ package final class FloatingCardView: FloatingCardSurface {
                 colour: value.colour.withAlpha(1).color.cgColor, opacity: Float(value.colour.alpha), radius: value.blur / 2, offsetY: value.offsetY)
         } : []
         applyPaint(FloatingCardPaint(
-            fill: fill.color.cgColor, radii: resolvedRadii, edge: edge?.color.cgColor,
+            fill: fill.color.cgColor, radii: placement.radii, edge: edge?.color.cgColor,
             edgeWidth: role.flatMap { $0.strokeWidth(in: appearance) } ?? 0,
             openLeadingEdge: separation == .rimAfterNeighbour || separation == .rimAfterCard, openTrailingEdge: placement.opensTrailingEdge(in: appearance),
             seam: seam, highlight: highlight, lineWidth: ShellCardMetrics.overlayLineWidth, shadows: shadows, seamTop: seamTop))
