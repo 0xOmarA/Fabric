@@ -561,7 +561,7 @@ extension MainWindowController: MenuBarFacts {
     /// field is the search controller's (`configureSearch(for:)`).
     func configureShell() {
         shell.sidebarDivider.onTab = { [weak self] direction in self?.cycleRegions(direction) ?? .notHandled }
-        for button in [header.star, header.find] {
+        for button in [header.star, header.find, toolbar.band.back, toolbar.band.forward, toolbar.band.help] {
             button.target = router
         }
         header.headerMenu = { [weak self] in

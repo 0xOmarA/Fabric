@@ -133,8 +133,6 @@ package final class MainWindowController: NSWindowController {
     var searchNamings = 0
     /// Each account's recent searches for the new suggestions panel, in memory until their store step (O6, V4).
     var panelRecentSearches: [AccountKey: InMemoryRecentSearches] = [:]
-    /// Follows the window's full-screen state, so the cards keep 12 pt corners in full screen.
-    private var fullScreenObservation: NotificationObservation?
     /// Follows every menu's tracking, so each menu the window opens is registered with the scope of the accounts it may
     /// name while it is open (`menuBegan(_:)`).
     private var menuObservations: [NotificationObservation] = []
@@ -649,14 +647,10 @@ package final class MainWindowController: NSWindowController {
         installCallShortcuts(in: window.shortcuts)
         configureShell()
         registerMessageShortcuts(in: window)
-        fullScreenObservation = NotificationObservation(
-            center: .default, names: [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification], object: window,
-            delivery: .duringPost
-        ) { [weak self] in
-            guard let self, let window = self.window else {
-                return
-            }
-            self.shell.isFullScreen = window.styleMask.contains(.fullScreen)
+        router.fullScreenChanged = { [weak self] fullScreen in
+            guard let self else { return }
+            shell.isFullScreen = fullScreen
+            toolbar.useFullScreenField(fullScreen ? shell.field : nil)
         }
         followMenus()
         appearanceObservation = window.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] window, _ in

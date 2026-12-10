@@ -47,6 +47,8 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
 
     /// What the window does when it is minimised, brought back or covered: the ring mirrors follow it (DESIGN.md 3.25.3).
     package var moved: @MainActor () -> Void = {}
+    /// Updates the shell when the window finishes entering or leaving full screen.
+    package var fullScreenChanged: @MainActor (Bool) -> Void = { _ in }
     /// Whether a sheet or alert is up on the window, which disables every item but the app-wide ones and the sheet's own
     /// (3.29.2).
     package var windowUnderSheet: @MainActor () -> Bool = { false }
@@ -81,6 +83,14 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
     /// The window was covered or uncovered, another Space included.
     package func windowDidChangeOcclusionState(_ notification: Notification) {
         moved()
+    }
+
+    package func windowDidEnterFullScreen(_ notification: Notification) {
+        fullScreenChanged(true)
+    }
+
+    package func windowDidExitFullScreen(_ notification: Notification) {
+        fullScreenChanged(false)
     }
 
     /// Registers `responder` for `actions`; actions the responder does not implement are left out (and logged), so the

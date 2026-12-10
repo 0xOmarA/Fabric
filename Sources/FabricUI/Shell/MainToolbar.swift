@@ -35,6 +35,12 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     }
     /// What the toolbar shows.
     package private(set) var state = ToolbarState.shown
+    /// Full screen draws the band inside the field, over the same background as the panes.
+    private var bandInContent = false
+    private lazy var nativeBandSizing = [
+        band.heightAnchor.constraint(equalToConstant: ToolbarBandView.controlHeight),
+        band.widthAnchor.constraint(greaterThanOrEqualToConstant: 240),
+    ]
     /// Whether Back and Forward have somewhere to go.
     package private(set) var navigation = ToolbarNavigation(back: .disabled, forward: .disabled)
     /// How often the toolbar brought its items to its state: once when it is built and once for each `apply`.
@@ -123,6 +129,30 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
         rebuild()
     }
 
+    /// AppKit can give its full-screen toolbar a separate background, so place the same controls over the field.
+    package func useFullScreenField(_ field: FieldView?) {
+        let inContent = field != nil
+        guard bandInContent != inContent else { return }
+        bandInContent = inContent
+        band.setAccessibilityElement(inContent)
+        band.setAccessibilityRole(inContent ? .toolbar : nil)
+        if let field {
+            rebuild()
+            window?.toolbar = nil
+            NSLayoutConstraint.deactivate(nativeBandSizing)
+            band.translatesAutoresizingMaskIntoConstraints = true
+            let height = ToolbarBandView.controlHeight
+            let top = ((FabricMetric[.toolbarBand] - height) / 2).rounded()
+            band.frame = NSRect(x: 0, y: top, width: field.bounds.width, height: height)
+            band.autoresizingMask = [.width, .maxYMargin]
+            field.addSubview(band, positioned: .below, relativeTo: nil)
+        } else {
+            band.removeFromSuperview()
+            rebuild()
+            window?.toolbar = toolbar
+        }
+    }
+
     /// Enables Back and Forward by where the window's history can go.
     package func history(_ navigation: ToolbarNavigation) {
         self.navigation = navigation
@@ -142,7 +172,8 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     /// Brings the toolbar's items to the state.
     private func rebuild() {
         rebuilds += 1
-        let wanted = Self.identifiers(for: state)
+        let wanted = bandInContent ? [] : Self.identifiers(for: state)
+        band.isHidden = bandInContent && state == .hidden
         toolbar.isVisible = !wanted.isEmpty
         if currentIdentifiers != wanted {
             while !toolbar.items.isEmpty {
@@ -174,10 +205,7 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
             // A lower bound alone lets the toolbar stretch the band over the room it has (an upper bound, even a large
             // one, makes it measure the band at nothing).
             band.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                band.heightAnchor.constraint(equalToConstant: ToolbarBandView.controlHeight),
-                band.widthAnchor.constraint(greaterThanOrEqualToConstant: 240),
-            ])
+            NSLayoutConstraint.activate(nativeBandSizing)
             item.view = band
             item.autovalidates = false
             return item

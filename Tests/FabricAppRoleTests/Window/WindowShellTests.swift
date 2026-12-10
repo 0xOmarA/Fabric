@@ -99,6 +99,45 @@ struct WindowShellTests {
         #expect(MainToolbar.identifiers(for: .hidden).isEmpty)
     }
 
+    @Test func fullScreenPlacesTheLiveToolbarOverTheFieldAndRestoresItOnExit() throws {
+        let scene = try AppScene()
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        let toolbar = controller.toolbar
+        let field = controller.shell.field
+        controller.present()
+        window.layoutIfNeeded()
+        try #require(window.toolbar === toolbar.toolbar)
+
+        NotificationCenter.default.post(name: NSWindow.didEnterFullScreenNotification, object: window)
+        window.setContentSize(NSSize(width: 1500, height: 900))
+        window.layoutIfNeeded()
+        #expect(controller.shell.isFullScreen)
+        #expect(window.toolbar == nil)
+        #expect(toolbar.band.isDescendant(of: field))
+        #expect(toolbar.band.accessibilityRole() == .toolbar)
+        #expect(toolbar.band.frame.width == field.bounds.width)
+        #expect(toolbar.band.frame.maxY <= controller.shell.rail.frame.minY)
+        if let folder = ProcessInfo.processInfo.environment["FABRIC_COMPONENT_GALLERY_DIR"] {
+            let bitmap = try GalleryRenderer.bitmap(of: field)
+            let png = try #require(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: URL(fileURLWithPath: folder).appendingPathComponent("full-screen-toolbar.png"))
+        }
+        toolbar.band.help.performClick(nil)
+        #expect(controller.statistics.helpOpened == 1)
+        toolbar.apply(.hidden)
+        #expect(toolbar.band.isHidden)
+        toolbar.apply(.shown)
+        #expect(!toolbar.band.isHidden)
+
+        NotificationCenter.default.post(name: NSWindow.didExitFullScreenNotification, object: window)
+        window.layoutIfNeeded()
+        #expect(!controller.shell.isFullScreen)
+        #expect(window.toolbar === toolbar.toolbar)
+        #expect(toolbar.item(MainToolbar.bandItem)?.view === toolbar.band)
+        #expect(!toolbar.band.isDescendant(of: field))
+    }
+
     /// The root field holds the rail, split view and keyboard resize handle. The split's items are the list pane
     /// (a plain item, never the system's sidebar, Slack's share of the window by default, 181 to 451), the conversation card (at least 400 pt)
     /// and the right card (collapsed; at least 320 pt plus the trailing gutter), every one

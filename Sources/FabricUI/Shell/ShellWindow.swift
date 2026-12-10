@@ -39,8 +39,7 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// is asked whether it takes keyboard focus: the Mac's setting in the running app, a test's value otherwise, so the
     /// key-view loop and F6's stops never depend on the Mac a test runs on (3.0, 3.32.5).
     package var keyboardNavigation: @MainActor () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
-    /// The toolbar's own content (the band), which lives outside the content view: its controls follow the window's
-    /// Keyboard Navigation setting too.
+    /// The toolbar's own content (the band), which follows the window's Keyboard Navigation setting in either mode.
     package weak var toolbarContent: NSView?
     /// Whether the window's sheet holder shows a sheet: the window's controller hands over where its sheets begin
     /// (AppKit's own attached sheet in the running app, a test's stand-in queue otherwise).
@@ -246,7 +245,12 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
             linkedStops = stops.map(WeakKeyView.init)
             return
         }
-        let items = toolbar?.items.compactMap(\.view) ?? []
+        let items: [NSView]
+        if let toolbarContent, toolbarContent.isDescendant(of: content) {
+            items = [toolbarContent]
+        } else {
+            items = toolbar?.items.compactMap(\.view) ?? []
+        }
         let chain = KeyViewLoop.chain(toolbar: items, regions: keyViewRegions(), rest: content)
         KeyViewLoop.link(chain, replacing: linkedStops.compactMap(\.view))
         linkedStops = chain.stops.map(WeakKeyView.init)
