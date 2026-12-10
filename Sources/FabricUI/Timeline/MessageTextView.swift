@@ -808,10 +808,23 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             press = .region(region.target, start: point)
             return
         }
-        press = .selecting(start: point)
+        let byWord = event.clickCount == 2
+        press = .selecting(start: point, byWord: byWord)
         underline(nil)
         onSelectionBegan?()
-        select(prepared.range(from: point, to: point))
+        select(selectionRange(at: point, in: prepared, byWord: byWord))
+    }
+
+    /// Uses AppKit's double-click boundaries and limits them to the part of the message that is shown.
+    private func selectionRange(at point: LayoutPoint, in text: PreparedText, byWord: Bool) -> FabricTextLayout.TextRange {
+        if byWord, let index = text.glyphIndex(at: point), let first = text.lines.first, let last = text.lines.last {
+            let plain = NSAttributedString(string: text.attributedString.string)
+            let word = plain.doubleClick(at: index.utf16Offset)
+            let start = max(word.location, first.range.lowerBound.utf16Offset)
+            let end = min(NSMaxRange(word), last.range.upperBound.utf16Offset)
+            return text.snapped(start..<end)
+        }
+        return text.range(from: point, to: point)
     }
 
     /// A drag selection that leaves this message: the transcript extends it through the messages the pointer reaches,
@@ -825,10 +838,14 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// Selects from where the drag started to this text's end (`towardEnd`) or its start, as the first message of a
     /// selection that goes on through the next messages (B-130).
     package func selectFromPress(towardEnd: Bool) {
-        guard let prepared, case .selecting(let start) = press else {
+        guard let prepared, case .selecting(let start, let byWord) = press else {
             return
         }
-        select(prepared.range(from: start, towardEnd: towardEnd))
+        let anchor = selectionRange(at: start, in: prepared, byWord: byWord)
+        let range = towardEnd
+            ? anchor.lowerBound.utf16Offset..<prepared.fullRange.upperBound.utf16Offset
+            : prepared.fullRange.lowerBound.utf16Offset..<anchor.upperBound.utf16Offset
+        select(prepared.snapped(range))
     }
 
     /// Selects from this text's start (`fromStart`) or its end to the pointer at `windowPoint`, as the message a drag
@@ -868,16 +885,26 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
         let point = layoutPoint(of: event)
         switch press {
-        case .selecting(let start), .region(_, let start):
-            press = .selecting(start: start)
-            underline(nil)
-            if onDragAcross?(event.locationInWindow) == true {
-                return
-            }
-            select(prepared.range(from: start, to: point))
+        case .selecting(let start, let byWord):
+            dragSelection(from: start, to: point, in: prepared, byWord: byWord, windowPoint: event.locationInWindow)
+        case .region(_, let start):
+            press = .selecting(start: start, byWord: false)
+            dragSelection(from: start, to: point, in: prepared, byWord: false, windowPoint: event.locationInWindow)
         case .idle:
             return
         }
+    }
+
+    private func dragSelection(from start: LayoutPoint, to point: LayoutPoint, in text: PreparedText, byWord: Bool, windowPoint: NSPoint) {
+        underline(nil)
+        guard onDragAcross?(windowPoint) != true else {
+            return
+        }
+        let anchor = selectionRange(at: start, in: text, byWord: byWord)
+        let end = selectionRange(at: point, in: text, byWord: byWord)
+        let lower = min(anchor.lowerBound, end.lowerBound)
+        let upper = max(anchor.upperBound, end.upperBound)
+        select(text.snapped(lower.utf16Offset..<upper.utf16Offset))
     }
 
     /// Ends a press: a click on a region activates it; a click that selected nothing (it ended where it began, on no
@@ -893,9 +920,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         switch ended {
         case .region(let target, _):
             activate(target)
-        case .selecting(let start):
+        case .selecting(let start, let byWord):
             let end = layoutPoint(of: event)
-            if event.clickCount == 1, abs(end.x - start.x) < Self.clickSlop, abs(end.y - start.y) < Self.clickSlop {
+            if !byWord, event.clickCount == 1, abs(end.x - start.x) < Self.clickSlop, abs(end.y - start.y) < Self.clickSlop {
                 onPlainClick?()
             }
         case .idle:
@@ -1225,8 +1252,8 @@ nonisolated private enum PressState {
     case idle
     /// A press on a region, which activates it if released without dragging.
     case region(RegionTarget, start: LayoutPoint)
-    /// A drag selection from this point.
-    case selecting(start: LayoutPoint)
+    /// A selection from this point, by word after a double-click.
+    case selecting(start: LayoutPoint, byWord: Bool)
 }
 
 /// A message's matched words, read by the in-app marks as a text field's marked runs are (H4).

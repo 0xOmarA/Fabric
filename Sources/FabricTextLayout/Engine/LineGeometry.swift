@@ -38,6 +38,18 @@ struct GlyphMap {
         ranges = lines.map(\.range.utf16Range)
     }
 
+    /// The source offset of the glyph under the point, if it falls on selectable text.
+    func sourceOffset(at point: LayoutPoint) -> Int? {
+        guard let glyphs = lines.first(where: { point.y >= $0.line.top && point.y < $0.line.bottom }) else {
+            return nil
+        }
+        let x = point.x - glyphs.line.origin.x
+        return glyphs.extents.first { glyph in
+            let end = glyph.x + glyph.advance
+            return x >= min(glyph.x, end) && x < max(glyph.x, end)
+        }?.stringIndex
+    }
+
     /// The positions in `ranges` of the ranges that share a UTF-16 unit with `wanted`, found by binary search.
     ///
     /// The typesetter hands out lines in text order, each starting where the one before ended, so the ranges are

@@ -5,6 +5,7 @@ import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
+import FabricTextLayout
 import FabricUI
 import Testing
 
@@ -263,6 +264,42 @@ struct TimelineClickSelectionTests {
         let timeView = try #require(onTime, "time: nothing")
         #expect(timeView.isDescendant(of: row) && passesPressUp(timeView), "time: \(type(of: timeView))")
     }
+
+    @Test func doubleClickingTheTrailingEdgeOfAWordSelectsThatWord() async throws {
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Clicks", members: [ListsStore.alice])
+        try await store.sync(Self.events())
+        let window = TimelineWindow(store: store)
+        let model = await window.show(Self.room)
+        await window.run { model.backward == .idle && window.scheduler.state == .paused }
+        let field = Self.hostInTheMainWindowsField(window)
+        let table = window.timeline.table
+        let index = try #require(Self.index(of: "$m0", in: window))
+        let row = try #require(table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView)
+        let prepared = try #require(row.textView.text)
+        let word = prepared.snapped(9..<16)
+        let rect = try #require(prepared.selectionRects(for: word).first)
+        let point = row.textView.convert(NSPoint(x: rect.maxX - 0.25, y: rect.y + rect.height / 2), to: nil)
+        let hit = try #require(field.hitTest(point) as? MessageTextView)
+
+        for count in 1...2 {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try #require(NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: count, pressure: 1))
+                if type == .leftMouseDown {
+                    hit.mouseDown(with: event)
+                } else {
+                    hit.mouseUp(with: event)
+                }
+            }
+            #expect(hit.selectedText == (count == 1 ? nil : "message"))
+        }
+        #expect(table.selectedRowIndexes.isEmpty)
+        window.close()
+        await store.release()
+    }
+
     /// Selecting text by dragging across a message still works and highlights no row: a press, a drag and a release
     /// across the message's text, sent to the view the window's hit test finds under the press, leave the text with a
     /// selection (it offers the selection to Services, which it does only while it has one), and no row is selected or

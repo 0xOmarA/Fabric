@@ -18,6 +18,11 @@ extension PreparedText {
         return boundaries.floor(clamped)
     }
 
+    /// The start of the grapheme under the point, using the glyph itself rather than the nearest caret position.
+    package func glyphIndex(at point: LayoutPoint) -> TextIndex? {
+        glyphs.sourceOffset(at: point).map(boundaries.floor)
+    }
+
     /// The interactive region under `point` while every spoiler is covered: a covered spoiler wins over the link or pill
     /// inside it, so the first press reveals it (`region(at:revealed:)`).
     package func region(at point: LayoutPoint) -> InteractiveRegion? {
