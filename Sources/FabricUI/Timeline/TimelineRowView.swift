@@ -182,14 +182,16 @@ package final class TimelineRowView: TranscriptRowChrome {
             target.onOpen = { [weak self] user in
                 self?.openSender(user)
             }
-        }
-        senderPictureTarget.onRest = { [weak self] view, user in
-            guard let user else {
-                ProfileHoverCard.shared.leave(view)
-                return
+            target.onRest = { [weak self] view, user in
+                guard let user, let timeline = self?.configuration?.handler?.shownTimeline else {
+                    TimelineHoverPreview.shared.leave(view)
+                    return
+                }
+                TimelineHoverPreview.shared.rest(on: view, target: .user(user), in: timeline, anchor: view.bounds, alignLeading: true)
             }
-            guard let timeline = self?.configuration?.handler?.shownTimeline else { return }
-            ProfileHoverCard.shared.rest(on: view, person: user, in: timeline)
+        }
+        senderPictureTarget.onOpen = { [weak self] user in
+            self?.interact(.openProfileCard(user), anchor: nil)
         }
         media.onAction = { [weak self] in
             self?.mediaTileAction()
@@ -275,6 +277,13 @@ package final class TimelineRowView: TranscriptRowChrome {
         spinner.isDisplayedWhenStopped = false
         messageText.onActivate = { [weak self] target in
             self?.configuration?.handler?.open(target)
+        }
+        messageText.onMentionHover = { [weak self] view, mention in
+            guard let mention, let timeline = self?.configuration?.handler?.shownTimeline else {
+                TimelineHoverPreview.shared.leave(view)
+                return
+            }
+            TimelineHoverPreview.shared.rest(on: view, target: mention.target, in: timeline, anchor: mention.anchor, alignLeading: false)
         }
         messageText.onPlainClick = { [weak self] in
             guard let self else {
@@ -1169,6 +1178,9 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// released here with the text.
     package override func prepareForReuse() {
         super.prepareForReuse()
+        for anchor in [senderPictureTarget, senderNameTarget, messageText] as [NSView] {
+            TimelineHoverPreview.shared.discard(anchor)
+        }
         closeWhy()
         configuration = nil
         pills.reset()
@@ -1867,8 +1879,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         messageText.revealAllSpoilers()
     }
 
-    /// The sender's picture or name was clicked, or the message's Show Profile chosen: the sender's profile opens as a
-    /// pill of them opens it, the card where a click was, the person page otherwise.
+    /// Opens the sender's profile the same way as activating a mention.
     private func openSender(_ user: UserId) {
         configuration?.handler?.open(.mention(.user(user)))
     }

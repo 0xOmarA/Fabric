@@ -24,6 +24,8 @@ internal import FabricStrings
 package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// What activating a link, pill or disclosure does; spoilers are revealed in place.
     package var onActivate: (RegionTarget) -> Void = { _ in }
+    /// The person or room mention under the pointer, anchored to the hit fragment of its text.
+    var onMentionHover: ((MessageTextView, (target: MentionTarget, anchor: CGRect)?) -> Void)?
     /// The drawing role for plain runs, including a notice's body or the `metaText` of a pending echo (DESIGN 3.12.1).
     package var textRole = ColourRole.bodyText {
         didSet {
@@ -169,7 +171,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         if !codeCopies.contains(where: { !$0.button.isHidden && $0.button.frame.contains(convert(point, from: nil)) }) {
             pointerCursor.follow(region == nil ? .arrow : .pointingHand)
         }
-        underline(region.flatMap(linkIndex(of:)))
+        followRegion(region, at: point)
     }
 
     /// Shows the copy button of the code block under `point` (window coordinates) and hides the others.
@@ -221,7 +223,25 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// two links' rectangles and nothing else, and nothing is laid out again.
     package func pointerIsAt(_ point: CGPoint?) {
         showCodeCopy(at: point)
-        underline(point.flatMap(reachableRegion(at:)).flatMap(linkIndex(of:)))
+        followRegion(point.flatMap(reachableRegion(at:)), at: point)
+    }
+
+    private func followRegion(_ index: Int?, at point: CGPoint?) {
+        underline(index.flatMap(linkIndex(of:)))
+        guard let onMentionHover else { return }
+        guard let point, let index, let region = prepared?.interactiveRegions[index],
+            case .mention(let target, _) = region.target else {
+            onMentionHover(self, nil)
+            return
+        }
+        switch target {
+        case .user, .room:
+            let local = convert(point, from: nil)
+            let anchor = region.rects.lazy.map(\.cgRect).first { $0.contains(local) }
+            onMentionHover(self, anchor.map { (target, $0) })
+        case .event, .roomNotification:
+            onMentionHover(self, nil)
+        }
     }
 
     /// The rows moved under a pointer that may not have (a scroll, the rows changing): `text`, the message text under
@@ -229,6 +249,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     package static func pointerRested(at point: CGPoint?, over text: MessageTextView?, in container: NSView) {
         if let lit, lit !== text, lit.isDescendant(of: container) {
             lit.pointerIsAt(nil)
+        }
+        if let owner = TimelineHoverPreview.shared.owner as? MessageTextView, owner !== text, owner.isDescendant(of: container) {
+            TimelineHoverPreview.shared.leave(owner)
         }
         text?.pointerIsAt(point)
     }
@@ -428,6 +451,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             resumeInlineImages()
             return
         }
+        TimelineHoverPreview.shared.discard(self)
         releaseInlineImages(from: inlineImages)
         prepared = text
         selection = .none
@@ -455,6 +479,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             show(text)
             return
         }
+        TimelineHoverPreview.shared.discard(self)
         prepared = text
         for tip in inline.tips {
             tip.removeFromSuperview()

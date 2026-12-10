@@ -27,6 +27,8 @@ nonisolated package enum RowInteraction: Sendable, Equatable {
     case openLinkPicture(MediaItem)
     /// Open Poll Details for the row's poll (DESIGN C44): its message menu's item, or a click on an answer's voters.
     case pollDetails
+    /// Open the compact profile card from the sender's picture.
+    case openProfileCard(UserId)
 }
 
 extension TimelineActionHandling {

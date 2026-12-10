@@ -59,11 +59,14 @@ extension MainWindowController {
 
     /// Handles a row's interaction in `timeline`.
     func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
-        guard let session, session.surface.key == timeline.account, let event = item.shownEvent else {
+        guard let session, session.surface.key == timeline.account else {
             return
         }
-        switch interaction {
-        case .toggleReaction(let key):
+        switch (interaction, item.shownEvent) {
+        case (.openProfileCard(let user), _):
+            statistics.navigations += 1
+            showProfile(user, of: timeline.account, in: timeline.room)
+        case (.toggleReaction(let key), let event?):
             let actions = session.actions
             let ui = session.ui
             tasks.spawn { [weak self] in
@@ -74,16 +77,16 @@ extension MainWindowController {
                     await MainWindowController.sayRefusal(of: removal, removed: .reaction, actions: actions) { ui.inform($0, detail: $1, on: self?.window) }
                 }
             }
-        case .addReaction:
+        case (.addReaction, let event?):
             react(to: event, in: timeline, anchor: anchor)
-        case .openThread:
+        case (.openThread, let event?):
             // The replies line under the message was clicked: it keeps its place as the panel opens (Motion rule 5).
             openThread(event, in: timeline, jump: nil, rootAnchor: anchor is RepliesBarView ? .repliesLine : .top)
-        case .showOriginal(let original):
+        case (.showOriginal(let original), .some):
             showOriginal(original, of: item, in: timeline)
-        case .openLinkPicture(let picture):
+        case (.openLinkPicture(let picture), .some):
             openLinkPicture(picture, in: timeline, drawn: (anchor as? LinkPreviewCardView)?.card?.image?.image)
-        case .vote(let selections):
+        case (.vote(let selections), let event?):
             let actions = session.actions
             session.ui.spawn { [weak self] ui in
                 do {
@@ -93,8 +96,10 @@ extension MainWindowController {
                     ui.inform(L10n.pollNotRecorded(), on: self?.window)
                 }
             }
-        case .pollDetails:
+        case (.pollDetails, let event?):
             showPollDetails(of: item, event: event, in: timeline, anchor: anchor)
+        case (_, nil):
+            return
         }
     }
 

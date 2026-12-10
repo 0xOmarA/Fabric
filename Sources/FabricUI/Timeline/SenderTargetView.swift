@@ -3,7 +3,7 @@ package import FabricComponents
 package import FabricCore
 
 /// The click target over a message's sender: their picture, or their name (DESIGN.md 3.13.3, Slack's message
-/// header). A click on it opens the sender's profile card where it was clicked, as a pill of them does; the pointer
+/// header). A click on it opens the sender's profile as a pill of them does. The pointer
 /// shows the pointing hand over it where a click would reach it (`PointerCursor`), and the name is underlined while
 /// the pointer is on it now (`ListPointerLight`: one lit part in the window, decided again after every scroll). It draws nothing else: the row draws the picture and the name under it. It takes its own
 /// mouse-down, and the first click of a window that is not key; a plain view (the picture's, the drawn name) passes
@@ -14,7 +14,7 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
     package var sender: UserId?
     /// Opens `sender`'s profile.
     package var onOpen: (UserId) -> Void = { _ in }
-    /// The pointer came onto the picture (its sender) or left it (nil): the hover card follows.
+    /// The pointer came onto the sender's name or picture, or left it (nil).
     package var onRest: ((SenderTargetView, UserId?) -> Void)?
     /// The pointer's shape over it.
     package let pointerCursor = PointerCursor()
@@ -28,12 +28,11 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
     /// (`ListPointerLight`). A picture target shows no underline and never lights. `hit` is the window's hit at `point`
     /// when the caller has it.
     package func pointerIsAt(_ point: CGPoint?, hit: WindowHit? = nil) {
-        let lit: Bool
-        if let point, sender != nil, case .name = part, !isHiddenOrHasHiddenAncestor {
-            lit = bounds.contains(convert(point, from: nil)) && receivesClick(at: point, given: hit)
-        } else {
-            lit = false
-        }
+        let reached = point.map { point in
+            sender != nil && !isHiddenOrHasHiddenAncestor && bounds.contains(convert(point, from: nil)) && receivesClick(at: point, given: hit)
+        } ?? false
+        onRest?(self, reached ? sender : nil)
+        let lit = if case .name = part { reached } else { false }
         guard lit != isHovered else {
             return
         }
@@ -71,16 +70,15 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
     /// The pointer came over it: the underline follows.
     package override func mouseEntered(with event: NSEvent) {
         pointerIsAt(event.locationInWindow)
-        if case .picture = part, let sender {
-            onRest?(self, sender)
-        }
     }
 
     /// The pointer moved over it.
     package override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
-        pointerCursor.follow(cursor(at: event.locationInWindow))
-        pointerIsAt(event.locationInWindow)
+        let point = event.locationInWindow
+        let hit = windowHit(at: point)
+        pointerCursor.follow(sender != nil && receivesClick(at: point, given: hit) ? .pointingHand : .arrow)
+        pointerIsAt(point, hit: hit)
     }
 
     /// The pointer left it: the underline goes, and a hand it set goes back to the arrow.
@@ -88,7 +86,6 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
         super.mouseExited(with: event)
         pointerCursor.leave()
         pointerIsAt(nil)
-        onRest?(self, nil)
     }
 
     /// Joined or left a window: only a part in a window can be under the pointer, and one taken out (its row scrolled
@@ -97,7 +94,7 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
         super.viewDidMoveToWindow()
         ListPointerLight.part(self, isShown: FormKit.window(of: self) != nil)
         if FormKit.window(of: self) == nil {
-            onRest?(self, nil)
+            TimelineHoverPreview.shared.discard(self)
         }
     }
 

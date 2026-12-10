@@ -1083,9 +1083,8 @@ struct ProfileCardCompositionTests {
     }
 
     /// A click on a person in a timeline (a user pill or a sender, in a thread or a result of another conversation) reaches
-    /// the window through the room pane's person route: the card opens where the click landed and names the person as the
-    /// conversation of that timeline does, not as the shown one, as the generic link route would.
-    @Test func aClickOnAPersonInATimelineOpensTheirCardNamedAsThatConversationDoes() async throws {
+    /// the window through the room pane and opens the side panel with the name from that timeline.
+    @Test func aClickOnAPersonInATimelineOpensTheirPanelNamedAsThatConversationDoes() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
             try await scene.name(AppScene.alice, "Alice One", in: try RoomId("!room0:fabric.test"), of: account.key)
@@ -1097,14 +1096,14 @@ struct ProfileCardCompositionTests {
 
         // Act
         window.pane.open(.mention(.user(AppScene.alice)), in: TimelineKey(account: open.account.key, room: open.rooms[0], thread: .main))
-        await open.scene.settle { window.details.card != nil }
-        let named = window.details.card?.content.name
-        let panel = window.details.panel
+        await open.scene.settle { window.details.panel?.content.name == "Alice One" }
+        let named = window.details.panel?.content.name
+        let sidePanelShown = window.split.isRightCardShown && window.details.card == nil
         await open.close()
 
         // Assert
         #expect(named == "Alice One")
-        #expect(panel == nil)
+        #expect(sidePanelShown)
     }
 
     /// A person clicked in a conversation other than the shown one (a thread or a result of another room) is named on

@@ -675,6 +675,7 @@ ProfileCardController legacy
 ProfileCardView legacy
 ProfilePanelController legacy
 ProfilePanelHeaderView legacy
+RoomHoverPreviewController surface
 
 # Sources/FabricUI/Focus
 KeyViewLeaf legacy

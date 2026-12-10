@@ -7645,6 +7645,10 @@
 /* The room preview sheet: its title for VoiceOver and the window list. */
 "roomPreviewTitle" = "Conversation Preview";
 
+/* The activity date in a room mention's hover preview. */
+/* @args date:text */
+"roomHoverLastActivity" = "Last activity %1$@";
+
 /* The room preview sheet: the line under the room's card when its messages can be read only after joining. */
 "roomPreviewJoinToSee" = "Join to see messages";
 

@@ -18,6 +18,8 @@ package final class CardPopover {
     package enum Placement: Sendable, Hashable {
         /// Under the rect, leading edges aligned (a row's Ask to Join).
         case below
+        /// Above the anchor, switching below near the top edge of the display.
+        case above(alignLeading: Bool)
         /// After the rect, tops aligned (a person clicked in a conversation).
         case trailing
         /// `gap` after the rect, its top `rise` above the rect's (a hover card beside a message's picture).
@@ -55,6 +57,7 @@ package final class CardPopover {
     private var observations: [NotificationObservation] = []
     /// The contrast the frame's look reads.
     private let setting: CardPopoverSetting
+    private let usesWindowShadow: Bool
 
     /// The display options' contrast. A window whose appearance reports Increase Contrast needs none; an offscreen
     /// render, whose appearance never does, gets it from its host as a form surface does (`FormSurfaceView.contrast`).
@@ -68,8 +71,9 @@ package final class CardPopover {
     }
 
     /// A card holding `content` at its preferred size (or its view's fitting size), filled with `fill`.
-    package init(content: NSViewController, fill: ColourRole = .cardBackground) {
+    package init(content: NSViewController, fill: ColourRole = .cardBackground, usesWindowShadow: Bool = false) {
         self.content = content
+        self.usesWindowShadow = usesWindowShadow
         let view = content.view
         var size = content.preferredContentSize
         if size.width <= 0 || size.height <= 0 {
@@ -79,9 +83,10 @@ package final class CardPopover {
         view.frame = CGRect(origin: .zero, size: size)
         let setting = CardPopoverSetting()
         self.setting = setting
-        frame = CardPopoverFrame(content: view) { appearance in
+        let padding = usesWindowShadow ? CardPopoverFrame.ring : CardPopoverFrame.margin
+        frame = CardPopoverFrame(content: view, padding: padding) { appearance in
             let palette = DesignAppearance(appearance, contrast: setting.contrast)
-            let shadow = CardShadow.shadows(in: palette).last.map {
+            let shadow = (usesWindowShadow ? nil : CardShadow.shadows(in: palette).last).map {
                 CardPopoverFrame.Shadow(ink: $0.colour.color, radius: $0.blur / 2, offset: CGSize(width: 0, height: -$0.offsetY / 2))
             }
             return CardPopoverFrame.Look(fill: FabricColor.resolved(fill, in: palette).color,
@@ -110,6 +115,7 @@ package final class CardPopover {
         anchorRect = rect
         self.placement = placement
         let panel = CardPopoverPanel(contentRect: panelRect(size: size, view: view, window: window))
+        panel.hasShadow = usesWindowShadow
         panel.takesKeyboard = takesKeyboard
         panel.appearance = view.effectiveAppearance
         panel.contentView = frame
@@ -161,7 +167,7 @@ package final class CardPopover {
 
     /// Resizes the open panel in place, preserving its key view and anchoring its top to the same control.
     package func resizeContent(to contentSize: CGSize) {
-        let size = CardPopoverFrame.size(for: contentSize)
+        let size = CardPopoverFrame.size(for: contentSize, padding: frame.padding)
         guard let panel, let view = anchorView, let window = panel.parent, panel.frame.size != size else { return }
         panel.setFrame(panelRect(size: size, view: view, window: window), display: true, animate: false)
     }
@@ -169,11 +175,17 @@ package final class CardPopover {
     /// Positions the card against its original anchor and keeps it on the available screen.
     private func panelRect(size: CGSize, view: NSView, window: NSWindow) -> CGRect {
         let anchor = window.convertToScreen(view.convert(anchorRect, to: nil))
-        let margin = CardPopoverFrame.margin
+        let margin = frame.padding
         var origin: CGPoint
         switch placement {
         case .below:
             origin = CGPoint(x: anchor.minX - margin, y: anchor.minY - Self.gap - size.height + margin)
+        case .above(let alignLeading):
+            let rightToLeft = view.userInterfaceLayoutDirection == .rightToLeft
+            let x = alignLeading ? (rightToLeft ? anchor.maxX - size.width + margin : anchor.minX - margin) : anchor.midX - size.width / 2
+            let y = anchor.maxY + Self.gap - margin
+            let aboveFits = window.screen.map { y + size.height - margin <= $0.visibleFrame.maxY } ?? true
+            origin = CGPoint(x: x, y: aboveFits ? y : anchor.minY - Self.gap - size.height + margin)
         case .trailing:
             origin = CGPoint(x: anchor.maxX + Self.gap - margin, y: anchor.maxY - size.height + margin)
         case .beside(let gap, let rise):

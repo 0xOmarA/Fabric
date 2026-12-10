@@ -2,16 +2,17 @@ import AppKit
 import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricRichText
 import FabricUI
 import Testing
 
-/// Slack's member hover card over a message's picture (`ProfileHoverCard`): resting on the picture for the tooltip
+/// Slack's member hover card over a message's picture (`TimelineHoverPreview`): resting on the picture for the tooltip
 /// delay asks the app for the card, leaving first asks for nothing, and the card's buttons follow whose it is.
 ///
 /// The delays are the injected `schedule`, so no test waits on a clock; no card reaches the screen.
 @MainActor
 @Suite(.serialized)
-struct ProfileHoverCardTests {
+struct TimelineHoverPreviewTests {
     /// The timeline the pictures are in.
     static let timeline = TimelineKey(account: try! AccountKey("0123456789abcdef0123456789abcdef"), room: try! RoomId("!room:fabric.test"), thread: .main)
     /// The person whose picture it is.
@@ -20,15 +21,19 @@ struct ProfileHoverCardTests {
     /// A hover card whose delays wait until `passDelays`, and the people it was asked to show.
     @MainActor
     final class Scene {
-        let cards = ProfileHoverCard.shared
+        let cards = TimelineHoverPreview.shared
         let picture = NSView(frame: NSRect(x: 0, y: 0, width: 36, height: 36))
         var waits: [@MainActor () -> Void] = []
-        var revealed: [UserId] = []
+        var revealed: [MentionTarget] = []
+        let originalSchedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void
+        let originalReveal: (@MainActor (TimelineHoverPreview.Request, NSView) -> Void)?
 
         init() {
+            originalSchedule = cards.schedule
+            originalReveal = cards.reveal
             cards.close()
             cards.schedule = { [unowned self] _, action in self.waits.append(action) }
-            cards.reveal = { [unowned self] user, _, _ in self.revealed.append(user) }
+            cards.reveal = { [unowned self] request, _ in self.revealed.append(request.target) }
         }
 
         /// Every delay asked for so far passes.
@@ -40,7 +45,8 @@ struct ProfileHoverCardTests {
 
         func close() {
             cards.close()
-            cards.reveal = nil
+            cards.reveal = originalReveal
+            cards.schedule = originalSchedule
         }
     }
 
@@ -58,13 +64,13 @@ struct ProfileHoverCardTests {
         defer { scene.close() }
 
         // Act
-        scene.cards.rest(on: scene.picture, person: Self.zoe, in: Self.timeline)
+        scene.cards.rest(on: scene.picture, target: .user(Self.zoe), in: Self.timeline, anchor: scene.picture.bounds, alignLeading: true)
         let early = scene.revealed
         scene.passDelays()
 
         // Assert
         #expect(early.isEmpty, "the card was asked for before the delay")
-        #expect(scene.revealed == [Self.zoe])
+        #expect(scene.revealed == [.user(Self.zoe)])
     }
 
     /// Leaving the picture before the delay has passed asks for nothing.
@@ -74,7 +80,7 @@ struct ProfileHoverCardTests {
         defer { scene.close() }
 
         // Act
-        scene.cards.rest(on: scene.picture, person: Self.zoe, in: Self.timeline)
+        scene.cards.rest(on: scene.picture, target: .user(Self.zoe), in: Self.timeline, anchor: scene.picture.bounds, alignLeading: true)
         scene.cards.leave(scene.picture)
         scene.passDelays()
         scene.passDelays()
@@ -82,6 +88,20 @@ struct ProfileHoverCardTests {
         // Assert
         #expect(scene.revealed.isEmpty)
         #expect(scene.cards.owner == nil)
+    }
+
+    /// Moving between two pills of the same message invalidates the earlier request.
+    @Test func movingBetweenMentionsOnlyRevealsTheCurrentTarget() throws {
+        let scene = Scene()
+        defer { scene.close() }
+        let room = MentionTarget.room(.alias(try RoomAlias("#build:fabric.test")), via: [])
+        let next = CGRect(x: 40, y: 0, width: 30, height: 16)
+        scene.cards.rest(on: scene.picture, target: .user(Self.zoe), in: Self.timeline, anchor: scene.picture.bounds, alignLeading: false)
+        scene.cards.rest(on: scene.picture, target: room, in: Self.timeline, anchor: next, alignLeading: false)
+        scene.cards.rest(on: scene.picture, target: room, in: Self.timeline, anchor: next, alignLeading: false)
+        #expect(scene.waits.count == 2)
+        scene.passDelays()
+        #expect(scene.revealed == [room])
     }
 
     /// The user's own card offers Set a status and Upload Photo and names no user ID; anyone else's offers Message alone.

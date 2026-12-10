@@ -1,19 +1,26 @@
 package import AppKit
 internal import FabricComponents
-package import FabricCore
 package import FabricPresentation
+package import FabricRichText
 
-/// Slack's member hover card (`p-member_profile_hover_card`) over a message's picture: once the pointer has rested on
-/// the picture for the tooltip delay, the app builds the person's card (`reveal`) and it shows beside the picture in a
-/// card that takes clicks but never the keyboard. It stays while the pointer is on the picture or the card, and closes
-/// when the pointer leaves both, on a click elsewhere, a key or a scroll. At most one shows.
+/// The interactive preview of a person or room in a transcript. Only one preview can follow the pointer.
 @MainActor
-package final class ProfileHoverCard {
+package final class TimelineHoverPreview {
     /// The app's hover card.
-    package static let shared = ProfileHoverCard()
+    package static let shared = TimelineHoverPreview()
 
-    /// Builds the card of the person whose picture `view` is, in `timeline`, and shows it (`show`); the app sets it.
-    package var reveal: (@MainActor (UserId, TimelineKey, NSView) -> Void)?
+    package struct Request: Equatable {
+        package let target: MentionTarget
+        package let timeline: TimelineKey
+        let anchor: CGRect
+        let leading: Bool
+        fileprivate let id: UInt64
+    }
+
+    /// The window supplies the display data and actions for the target.
+    package var reveal: (@MainActor (Request, NSView) -> Void)?
+    private var request: Request?
+    private var overAnchor = false
     /// Runs `action` after `delay` seconds; tests replace it.
     package var schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, action in
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { action() } }
@@ -33,10 +40,6 @@ package final class ProfileHoverCard {
     /// Closes the card on a click elsewhere, a key or a scroll.
     private var monitor: Any?
 
-    /// Slack's gap between the picture and the card.
-    static let gap: CGFloat = 8
-    /// How far above the picture's top the card's photo starts.
-    static let photoRise: CGFloat = 4
     /// The time the pointer has to cross between the picture and the card.
     static let grace: TimeInterval = 0.15
 
@@ -48,43 +51,58 @@ package final class ProfileHoverCard {
         popover != nil
     }
 
-    /// The pointer rests on `view`, the picture of `user` in `timeline`: the card shows after the tooltip delay, and one
-    /// already shown for it stays.
-    package func rest(on view: NSView, person user: UserId, in timeline: TimelineKey) {
-        turn &+= 1
-        if owner === view, popover != nil {
+    /// Resting over the same target keeps its original delay. A different pill in the same text starts a new request.
+    package func rest(on view: NSView, target: MentionTarget, in timeline: TimelineKey, anchor: CGRect, alignLeading: Bool) {
+        if owner === view, let request, request.target == target, request.timeline == timeline, request.anchor == anchor {
+            if !overAnchor {
+                overAnchor = true
+                turn &+= 1
+            }
             return
         }
-        if owner !== view {
-            close()
-            owner = view
-            listen()
-        }
-        let number = turn
+        close()
+        owner = view
+        overAnchor = true
+        let pending = Request(target: target, timeline: timeline, anchor: anchor, leading: alignLeading, id: turn)
+        request = pending
+        listen()
         schedule(MotionToken.tooltipDelay.seconds) { [weak self, weak view] in
-            guard let self, let view, self.owner === view, self.turn == number, self.popover == nil else { return }
-            self.reveal?(user, timeline, view)
+            guard let self, let view, self.wants(pending, over: view), self.popover == nil else { return }
+            self.reveal?(pending, view)
         }
     }
 
-    /// The pointer left `view`: its card closes unless the pointer comes back or reaches the card first.
+    /// Leaving before the read answers cancels it. A visible card gives the pointer time to cross the gap.
     package func leave(_ view: NSView) {
-        guard owner === view else { return }
-        leaveSoon()
+        guard owner === view, overAnchor else { return }
+        overAnchor = false
+        if popover == nil {
+            close()
+        } else {
+            leaveSoon()
+        }
     }
 
-    /// Shows `card` beside `view`, if the pointer still rests there, keeping `kept` until it closes.
-    package func show(_ card: ProfileCardController, beside view: NSView, keeping kept: AnyObject? = nil) {
-        guard owner === view, popover == nil, FormKit.window(of: view) != nil, !view.isHiddenOrHasHiddenAncestor else { return }
-        let popover = CardPopover(content: card)
+    package func wants(_ request: Request, over view: NSView) -> Bool {
+        owner === view && self.request == request && overAnchor
+    }
+
+    /// A reused or detached view can no longer anchor its preview.
+    package func discard(_ view: NSView) {
+        if owner === view { close() }
+    }
+
+    package func show(_ card: NSViewController, for request: Request, over view: NSView, keeping kept: AnyObject? = nil) {
+        guard wants(request, over: view), popover == nil, FormKit.window(of: view) != nil, !view.isHiddenOrHasHiddenAncestor else { return }
+        // Keep the panel off adjacent mentions. Its shadow belongs outside its hit area.
+        let popover = CardPopover(content: card, usesWindowShadow: true)
         self.popover = popover
         self.kept = kept
         popover.onClose = { [weak self, weak popover] in
             guard let self, let popover, self.popover === popover else { return }
             self.reset()
         }
-        let rise = card.photoTop + Self.photoRise
-        popover.show(relativeTo: view.bounds, of: view, placement: .beside(gap: Self.gap, rise: rise), takesKeyboard: false)
+        popover.show(relativeTo: request.anchor, of: view, placement: .above(alignLeading: request.leading), takesKeyboard: false)
         let watch = CardWatch { [weak self] inside in
             guard let self else { return }
             self.insideCard = inside
@@ -96,7 +114,7 @@ package final class ProfileHoverCard {
         }
         let frame = popover.frame
         let area = NSTrackingArea(
-            rect: frame.bounds.insetBy(dx: CardPopoverFrame.margin, dy: CardPopoverFrame.margin),
+            rect: frame.bounds.insetBy(dx: frame.padding, dy: frame.padding),
             options: [.mouseEnteredAndExited, .activeAlways], owner: watch, userInfo: nil)
         frame.addTrackingArea(area)
         watch.area = area
@@ -117,7 +135,7 @@ package final class ProfileHoverCard {
         turn &+= 1
         let number = turn
         schedule(Self.grace) { [weak self] in
-            guard let self, self.turn == number, !self.insideCard else { return }
+            guard let self, self.turn == number, !self.overAnchor, !self.insideCard else { return }
             self.close()
         }
     }
@@ -127,7 +145,7 @@ package final class ProfileHoverCard {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]) { event in
             MainActor.assumeIsolated {
-                let card = ProfileHoverCard.shared
+                let card = TimelineHoverPreview.shared
                 if event.window == nil || event.window !== card.popover?.panel {
                     card.close()
                 }
@@ -140,6 +158,8 @@ package final class ProfileHoverCard {
     private func reset() {
         popover = nil
         owner = nil
+        request = nil
+        overAnchor = false
         kept = nil
         insideCard = false
         watch?.remove()

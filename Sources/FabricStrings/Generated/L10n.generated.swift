@@ -7137,6 +7137,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The room preview sheet: its title for VoiceOver and the window list.
     case roomPreviewTitle
 
+    /// The activity date in a room mention's hover preview.
+    case roomHoverLastActivity
+
     /// The room preview sheet: the line under the room's card when its messages can be read only after joining.
     case roomPreviewJoinToSee
 
@@ -19941,6 +19944,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomPreviewTitle:
             return L10nTemplate(segments: [
                 .literal("Conversation Preview"),
+            ])
+        case .roomHoverLastActivity:
+            return L10nTemplate(segments: [
+                .literal("Last activity "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .roomPreviewJoinToSee:
             return L10nTemplate(segments: [
@@ -43523,6 +43531,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomPreviewTitle(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomPreviewTitle, arguments: [])
+    }
+
+    /// The activity date in a room mention's hover preview.
+    ///
+    /// - Parameters:
+    ///   - date: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomHoverLastActivity(date: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomHoverLastActivity, arguments: [.plain(date)])
     }
 
     /// The room preview sheet: the line under the room's card when its messages can be read only after joining.

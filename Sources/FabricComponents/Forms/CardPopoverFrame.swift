@@ -8,6 +8,8 @@ package final class CardPopoverFrame: NSView {
     package static let margin: CGFloat = 24
     /// The ring's width outside the card's fill, as Slack's box-shadow ring.
     package static let ring: CGFloat = 1
+    /// How much space this card reserves inside its panel for its outline and shadow.
+    package let padding: CGFloat
 
     /// This card's corner radius, `radius` unless a host's panel is squarer.
     package var cornerRadius: CGFloat = CardPopoverFrame.radius {
@@ -60,11 +62,12 @@ package final class CardPopoverFrame: NSView {
     }
 
     /// A frame round `content`.
-    package init(content: NSView, look: @escaping (NSAppearance) -> Look) {
+    package init(content: NSView, padding: CGFloat = CardPopoverFrame.margin, look: @escaping (NSAppearance) -> Look) {
         self.content = content
         self.look = look
+        self.padding = padding
         content.translatesAutoresizingMaskIntoConstraints = true
-        super.init(frame: CGRect(origin: .zero, size: Self.size(for: content.frame.size)))
+        super.init(frame: CGRect(origin: .zero, size: Self.size(for: content.frame.size, padding: padding)))
         wantsLayer = true
         layer?.masksToBounds = false
         card.wantsLayer = true
@@ -91,8 +94,8 @@ package final class CardPopoverFrame: NSView {
     }
 
     /// The frame's size for content of `size`.
-    package static func size(for size: CGSize) -> CGSize {
-        CGSize(width: size.width + 2 * margin, height: size.height + 2 * margin)
+    package static func size(for size: CGSize, padding: CGFloat = CardPopoverFrame.margin) -> CGSize {
+        CGSize(width: size.width + 2 * padding, height: size.height + 2 * padding)
     }
 
     /// Top-left coordinates.
@@ -103,7 +106,7 @@ package final class CardPopoverFrame: NSView {
     /// Places the card and its content inside the margin, and colours the card, its edge and its shadow.
     override package func layout() {
         super.layout()
-        let rect = bounds.insetBy(dx: Self.margin, dy: Self.margin)
+        let rect = bounds.insetBy(dx: padding, dy: padding)
         card.frame = rect
         content.frame = card.bounds
         let palette = look(effectiveAppearance)
