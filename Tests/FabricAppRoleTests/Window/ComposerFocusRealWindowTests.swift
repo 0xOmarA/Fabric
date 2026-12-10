@@ -196,9 +196,7 @@ struct ComposerFocusRealWindowTests {
         #expect(Self.allFocused(results), "\(results)")
     }
 
-    /// A click on another conversation's row with the keyboard in the box (real-window row A16, step 4): the picture of
-    /// the conversation shown before covers the pane while the next one is read, and once it lifts the new conversation's
-    /// box has the keyboard, as in Slack; neither the list nor the room shown before keeps it.
+    /// A click on another conversation's row gives its composer the keyboard before its messages arrive.
     @Test func openingAnotherRoomByPointerFromTheBoxLeavesTheKeyboardInTheNewBox() async throws {
         // Arrange
         let open = try await Self.launch()
@@ -207,8 +205,9 @@ struct ComposerFocusRealWindowTests {
 
         // Act
         open.session.open(open.rooms[1], origin: .pointer)
-        let covered = open.controller.paneCurtainShows
-        let underCover = open.window.firstResponder === open.session.list.table
+        let newBox = try #require(open.controller.pane.composer)
+        #expect(!open.controller.paneCurtainShows)
+        #expect(open.window.firstResponder === newBox.textView)
         await open.scene.settle { open.controller.pane.composer?.model.room == open.rooms[1] && !open.controller.paneCurtainShows }
         let after = open.controller.pane.composer
         let responder = open.window.firstResponder.map { String(describing: type(of: $0)) } ?? "nothing"
@@ -217,8 +216,6 @@ struct ComposerFocusRealWindowTests {
 
         // Assert
         #expect(typing)
-        #expect(covered, "the switch drew no picture of the room shown before, so this proves nothing")
-        #expect(!underCover, "the list took the keyboard while the picture covered the pane")
         #expect(after !== before)
         #expect(inNewBox, "after the switch the keyboard is on \(responder)")
     }

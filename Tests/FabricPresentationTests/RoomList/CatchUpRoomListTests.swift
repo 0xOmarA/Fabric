@@ -21,7 +21,7 @@ struct CatchUpRoomListTests {
     }
 
     /// A list open before a catch-up: the catch-up's one commit carries a missed message in each of six rooms, and the
-    /// list's next application shows all six rooms, newest first, each with its missed message as its preview.
+    /// list's next application shows all six rooms in display order, each with its missed message as its preview.
     @Test func catchUpShowsEveryRoomWithItsMissedMessageAsItsPreview() async throws {
         // Arrange
         let store = try await PresentationStore.composed()
@@ -40,7 +40,7 @@ struct CatchUpRoomListTests {
         let previews = Dictionary(uniqueKeysWithValues: model.content.items.map { ($0.id, $0.preview) })
 
         // Assert
-        #expect(model.content.items.map(\.id) == rooms.reversed())
+        #expect(model.content.items.map(\.id) == rooms)
         #expect(previews == Dictionary(uniqueKeysWithValues: rooms.enumerated().map { ($0.element, RoomPreview.text(UserText("missed \($0.offset)"))) }))
         await store.release()
     }

@@ -94,8 +94,19 @@ open class TimelineTableSurface: NSTableView {
         placeRowViews()
     }
 
+    private var defersContentPreparation = false
+
+    /// Coalesces AppKit's viewport preparations while an opening computes its final scroll position.
+    package func deferContentPreparation(during update: () -> Void) {
+        let wasDeferred = defersContentPreparation
+        defersContentPreparation = true
+        defer { defersContentPreparation = wasDeferred }
+        update()
+    }
+
     /// Prepares the rows around a new scroll position, then puts every row view on its row.
     override public func prepareContent(in rect: NSRect) {
+        guard !defersContentPreparation else { return }
         super.prepareContent(in: rect)
         placeRowViews()
     }

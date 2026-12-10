@@ -281,31 +281,21 @@ extension MainWindowController {
         opening.rootAnchor = rootAnchor
         threadCardOpening = opening
         let heldRoot = self.timeline.model?.room == timeline.room ? TimelineItem.row(.item(.event(root)), in: self.timeline.displayed) : nil
-        if let heldRoot, place == nil {
-            // The card shows once its thread holds the replies its root counts, from the store or the server, so its
-            // first frame has them, in one frame with the conversation's new width (the owner's report of 2026-11-24 and
-            // ledger B-11: the reply arrived 169 ms after the card). Past `threadRepliesWait` it shows what it has.
-            opening.heldRoot = heldRoot
-            showHeldRootAfterTheWait(opening)
+        let expectsReplies: Bool = if let heldRoot, case .root(let count, _)? = TimelineRowHeader.header(of: heldRoot.content)?.thread {
+            count != .exact(0)
+        } else {
+            false
         }
-        waitForThreadRoot(thread.model)
-    }
-
-    /// Shows the card with what the thread holds when its replies have not all come after `threadRepliesWait`: the root
-    /// the conversation draws, and the replies read so far.
-    private func showHeldRootAfterTheWait(_ opening: ThreadCardOpening) {
-        let clock = OpenedClock.continuous(of: parts.time)
-        tasks.spawn { [weak self, weak opening] in
-            guard (try? await clock.sleep(for: .seconds(MotionToken.threadRepliesWait.seconds))) != nil,
-                let self, let opening, self.isCurrent(opening), let held = opening.heldRoot, let session = self.session
-            else { return }
-            self.showThread(opening, rootItem: held, session: session)
+        if let heldRoot, place == nil, !expectsReplies {
+            showThread(opening, rootItem: heldRoot, session: session)
+        } else {
+            thread.model.contentApplied = { [weak self, weak model = thread.model] in
+                if let model {
+                    self?.waitForThreadRoot(model)
+                }
+            }
+            waitForThreadRoot(thread.model)
         }
-    }
-
-    /// How many replies of the thread of `root` the thread's model holds now.
-    private static func replies(in model: TimelineModel, root: EventId) -> Int {
-        model.rows.filter { $0.shownEvent != nil && $0.shownEvent != root }.count
     }
 
     /// Once the local read has no root, the requested thread's right card takes over while the event is fetched.
@@ -408,32 +398,8 @@ extension MainWindowController {
         else {
             return
         }
-        let content = withObservationTracking {
-            model.content
-        } onChange: { [weak self, weak model] in
-            MainActor.assumeIsolated {
-                self?.tasks.onNextTurn { [weak self, weak model] in
-                    if let model {
-                        self?.waitForThreadRoot(model)
-                    }
-                }
-            }
-        }
-        if opening.heldRoot != nil, case .loading = content {
-            return
-        }
-        if let held = opening.heldRoot, case .loaded = content,
-            Self.replies(in: model, root: opening.root) < ThreadCardController.expectedReplies(in: held) || model.waitsForThreadStart
-        {
-            // The store holds fewer replies than the root counts, or the thread's first open still asks the server for
-            // them (DC 8.5): wait for them (`threadRepliesWait` at most).
-            return
-        }
+        let content = model.content
         guard case .read(let item?) = model.threadRoot else {
-            if let held = opening.heldRoot {
-                showThread(opening, rootItem: held, session: session)
-                return
-            }
             if opening.attempt == 0 {
                 switch content {
                 case .loaded, .failedKeeping, .failed: showPendingThreadRoot(opening, in: session)
@@ -473,6 +439,7 @@ extension MainWindowController {
 
     /// Swaps the header, rows and composer in one turn, at the root or at the place history saved.
     private func showThread(_ opening: ThreadCardOpening, rootItem: TimelineItem, session: AccountSession) {
+        opening.model.contentApplied = {}
         threadCardOpening = nil
         saveThreadDraft()
         yieldProfilePanel()
@@ -759,9 +726,6 @@ final class ThreadCardOpening {
     var readAfterFetch: UInt64?
     /// Whether this attempt has ended in a visible failure.
     var didFail = false
-    /// The root as the conversation draws it, when it does: the card shows it alone if the thread's first read is slower
-    /// than the clear 150 ms.
-    var heldRoot: TimelineItem?
     /// What of the root's row the conversation keeps in place as the card opens and closes.
     var rootAnchor = ThreadRootAnchor.top
 

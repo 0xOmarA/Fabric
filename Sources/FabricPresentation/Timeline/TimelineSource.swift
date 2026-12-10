@@ -568,7 +568,10 @@ nonisolated struct TimelineSnapshot {
                 case (nil, .nothingUnread): nil
                 }
             if let landed {
-                windowRows = try fromFirstUnread(FocusPosition(sequence: main.sequence, order: landed), count: count, in: snapshot)
+                // Keep the normal read-position window: asking for a second page immediately can move the anchor
+                // away from the New line before the reader scrolls.
+                let readableRows = max(count, Int64(TimelineRows.page.value))
+                windowRows = try fromFirstUnread(FocusPosition(sequence: main.sequence, order: landed), count: readableRows, in: snapshot)
             } else {
                 windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
             }

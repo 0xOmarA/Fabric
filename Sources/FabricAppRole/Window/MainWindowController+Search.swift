@@ -46,8 +46,7 @@ package final class WindowSearch {
     /// Results that gave way to a navigation the person asked for (`searchGivesWay()`), parked again at the history
     /// entry that navigation lands on, so Back from there shows them; the person's next navigation drops it.
     var landing: ((HistoryEntry?) -> ParkedSearch)?
-    /// A chosen result held out of the window until its conversation can show whole, if any.
-    var waitingReveal: SearchReveal?
+    var previewPreparation: ModelTask?
 
     /// Search over an account's results page and window presentation.
     init(
@@ -69,42 +68,6 @@ package final class WindowSearch {
         presenter.isOpen
     }
 
-    /// Whether a chosen result is held out of the window until it can show whole (tests).
-    package var holdsChosenResult: Bool {
-        waitingReveal != nil
-    }
-}
-
-/// A result's event and the query's words in it, which its row flashes and marks once it shows (3.6.5).
-struct SearchResultFlash {
-    /// The result's event.
-    let event: EventId
-    /// The words its text marks.
-    let marks: [String]
-}
-
-/// A chosen result whose conversation waits, the results alone as they were, until it can show whole.
-@MainActor
-final class SearchReveal {
-    /// The conversation chosen.
-    let room: RoomId
-    /// Its timeline, read around the result.
-    weak var model: TimelineModel?
-    /// Its composer, whose draft read it waits for.
-    weak var composer: ComposerController?
-    /// The result's flash, for a message.
-    let flash: SearchResultFlash?
-    /// The bound past which it shows whatever is read.
-    let bound: ModelTask
-
-    /// A result in `room` waiting on `model` and `composer`.
-    init(room: RoomId, model: TimelineModel, composer: ComposerController?, flash: SearchResultFlash?, bound: ModelTask) {
-        self.room = room
-        self.model = model
-        self.composer = composer
-        self.flash = flash
-        self.bound = bound
-    }
 }
 
 /// What the content area showed when the results opened (3.6.6): the account and its conversation, the timeline (main
@@ -475,7 +438,6 @@ extension MainWindowController {
             search.presenter.open(windowWidth: window?.frame.width ?? 0)
             shell.rail.litsChosenTab = false
         } else {
-            liftSearchCurtain()
             search.presenter.chose(false, windowWidth: window?.frame.width ?? 0)
         }
         search.recommit = nil
@@ -504,7 +466,8 @@ extension MainWindowController {
         guard let search, search.isOpen else {
             return
         }
-        liftSearchCurtain()
+        search.previewPreparation?.cancel()
+        search.previewPreparation = nil
         searchField.showsResultsPrefix(false)
         search.presenter.close()
         shell.rail.litsChosenTab = true
@@ -612,9 +575,7 @@ extension MainWindowController {
         guard let search, search.isOpen else {
             return false
         }
-        // A result held until it can show counts as shown in the place it will take.
-        let held = search.waitingReveal != nil && SearchLayout.arrangement(windowWidth: window?.frame.width ?? 0, chosen: true) == .conversationOnly
-        return search.presenter.arrangement == .conversationOnly || held
+        return search.presenter.arrangement == .conversationOnly
     }
 
     /// Whether search holds Back and Forward: while the results are open, no step walks the room history behind them,
@@ -742,7 +703,8 @@ extension MainWindowController {
             _ = returnFromActivityDetail()
             return
         }
-        liftSearchCurtain()
+        search.previewPreparation?.cancel()
+        search.previewPreparation = nil
         search.presenter.closeBeside(windowWidth: window?.frame.width ?? 0)
         window?.makeFirstResponder(search.page.document)
         refreshNavigation()
@@ -754,7 +716,8 @@ extension MainWindowController {
         guard let search, search.isOpen else {
             return
         }
-        liftSearchCurtain()
+        search.previewPreparation?.cancel()
+        search.previewPreparation = nil
         search.presenter.chose(false, windowWidth: window?.frame.width ?? 0)
         window?.makeFirstResponder(search.page.document)
         refreshNavigation()
@@ -800,7 +763,7 @@ extension MainWindowController {
         let query = search.page.model.text.text
         let origin = search.origin
         let focus = search.returnFocus
-        let shown = chosenShown ?? (search.presenter.chosen || search.waitingReveal != nil)
+        let shown = chosenShown ?? search.presenter.chosen
         let scroll = search.page.scrollOffset
         return { at in
             ParkedSearch(
@@ -845,18 +808,29 @@ extension MainWindowController {
         guard let search else {
             return
         }
-        search.origin?.navigated = true
-        let curtained = curtains(destination)
-        // With the results alone, the conversation stays out until it can show whole; a preview beside them is pictured.
-        let holds = curtained && search.presenter.arrangement == .resultsOnly
-        if !holds, curtained, case .event(_, let room, _, _) = destination {
-            lowerSearchCurtain(for: room)
+        search.previewPreparation?.cancel()
+        guard case .event(let account, let room, let event, let thread) = destination, let session, session.surface.key == account else {
+            presentSearchResult(destination, marks: marks, prepared: nil)
+            return
         }
+        // The search card stays usable while its surrounding messages are read.
+        search.previewPreparation = tasks.spawnCancellable { [weak self, weak search, weak session] in
+            let prepared = await session?.prepareOpening(of: room, at: .around(event), thread: thread)
+            guard !Task.isCancelled, let self, let search, self.search === search, search.isOpen,
+                  self.session === session, self.lockedSlots.state == .active else { return }
+            search.previewPreparation = nil
+            self.presentSearchResult(destination, marks: marks, prepared: prepared)
+        }
+    }
+
+    private func presentSearchResult(_ destination: Destination, marks: [String]?, prepared: PreparedTimelineOpening?) {
+        guard let search else { return }
+        search.origin?.navigated = true
         search.previewing = true
         // A preview until Return or a double click opens it for real: no read receipt, read marker or typing notice.
         publisher.showsSearchPreview = true
         session?.showsPreview = true
-        showSearchResult(destination, beside: true)
+        showSearchResult(destination, beside: true, prepared: prepared)
         session?.showsPreview = false
         search.previewing = false
         // The conversation shown again replaced the view that had the keyboard (its composer): the results keep it, so
@@ -864,29 +838,15 @@ extension MainWindowController {
         if let window, window.firstResponder === window || window.firstResponder == nil {
             window.makeFirstResponder(search.page.document)
         }
-        let flash: SearchResultFlash? =
-            if case .event(_, _, let event, _) = destination { SearchResultFlash(event: event, marks: marks ?? search.marks(of: event)) } else { nil }
-        if holds {
-            holdChosenResult(flash)
-            refreshNavigation()
-            return
-        }
         search.presenter.chose(true, windowWidth: window?.frame.width ?? 0)
-        if let flash {
-            timeline.flashSearchResult(flash.event, marks: flash.marks)
+        if case .event(_, _, let event, _) = destination {
+            timeline.flashSearchResult(event, marks: marks ?? search.marks(of: event))
         }
-        if curtained {
-            awaitSearchResult()
+        if prepared != nil, timeline.displayed.isEmpty, let model = timeline.model, case .loaded = model.content {
+            conversationCard.view.layoutSubtreeIfNeeded()
+            timeline.drawNow()
         }
         refreshNavigation()
-    }
-
-    /// Whether choosing `destination` shows it in this window's account at once, so its picture can wait for it.
-    private func curtains(_ destination: Destination) -> Bool {
-        guard case .event(let account, _, _, _) = destination, let session, session.surface.key == account else {
-            return false
-        }
-        return isSignedIn(account)
     }
 
     /// Shows a result's `destination` at once. A result knows its thread, so nothing is looked up in the store, as
@@ -895,7 +855,7 @@ extension MainWindowController {
     /// closed while they are open (3.6.6); once chosen with Return it opens as every jump to a thread reply does, the
     /// conversation around the root with the thread card at the reply (3.8). Each shows before this returns, so the
     /// preview's flags, the flash and the history entry Back parks the results at all see the result shown.
-    private func showSearchResult(_ destination: Destination, beside: Bool) {
+    private func showSearchResult(_ destination: Destination, beside: Bool, prepared: PreparedTimelineOpening? = nil) {
         guard case .event(let account, let room, let event, let thread) = destination else {
             navigate(to: destination)
             return
@@ -905,7 +865,7 @@ extension MainWindowController {
             return
         }
         statistics.navigations += 1
-        show(room, of: account, anchor: .around(event), thread: thread, record: .event(account, room, event))
+        show(room, of: account, anchor: .around(event), thread: thread, record: .event(account, room, event), interactive: true, prepared: prepared)
     }
 
     /// Return or a double-click on a result: it becomes the window's conversation and search closes; Back shows the

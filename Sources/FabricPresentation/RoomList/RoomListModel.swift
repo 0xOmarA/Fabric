@@ -38,6 +38,10 @@ package final class RoomListModel: Observable {
     private var storedContent = RoomListContent.loading
     /// The query parameters that produced the loaded page.
     private var loadedParameters: RoomListParameters?
+    /// First pages of recently visited scopes, so returning to one can draw while the current read runs.
+    private var recentPages = RecencyStore<RoomListParameters, LoadedRoomList>(capacity: 6)
+    private var preparedPage: (RoomListParameters, LoadedRoomList, CommitLatch)?
+    private var preparingPage: RoomListParameters?
     /// The parameters of the most recent failing read, while its result is still shown.
     private var failedFilter: RoomListFilter?
     /// The freshness shown beside the list.
@@ -122,20 +126,57 @@ package final class RoomListModel: Observable {
         return room
     }
 
+    /// Whether the displayed page has been read for the current filter since it was chosen.
+    package var hasCurrentPage: Bool {
+        loadedParameters?.filter == filter
+    }
+
     /// The query's counts (tests and diagnostics).
     package var statistics: LiveQueryStatistics {
         query.statistics
     }
 
     /// Shows `filter`, starting again from the first page.
-    package func setFilter(_ filter: RoomListFilter) {
+    @discardableResult
+    package func setFilter(_ filter: RoomListFilter) -> Bool {
         let current = query.parameters
         let next = RoomListParameters(filter: filter, rows: .roomListFirstPage, locale: current.locale, unreadRows: current.unreadRows)
-        guard next != current else { return }
+        guard next != current else { return false }
+        var hasPage = false
         registrar.withMutation(of: self, keyPath: \.filter) {
-            query.update(next)
+            if let (parameters, page, dirty) = preparedPage, parameters == next {
+                registrar.withMutation(of: self, keyPath: \.content) {
+                    storedContent = .loaded(page)
+                    loadedParameters = dirty.isSet ? nil : next
+                }
+                hasPage = true
+                preparedPage = nil
+            } else if let cached = recentPages.touch(next) {
+                registrar.withMutation(of: self, keyPath: \.content) {
+                    storedContent = .loaded(cached)
+                    loadedParameters = nil
+                }
+                hasPage = true
+            }
+            query.update(next, readImmediately: true)
             failedFilter = nil
         }
+        return hasPage
+    }
+
+    /// Reads the first page of another rail view without disturbing the displayed list.
+    @discardableResult
+    package func prepareFilter(_ filter: RoomListFilter) async -> RoomListOutput? {
+        let current = query.parameters
+        let next = RoomListParameters(filter: filter, rows: .roomListFirstPage, locale: current.locale, unreadRows: current.unreadRows)
+        guard filter != current.filter, preparingPage == nil else { return nil }
+        if let cached = recentPages.touch(next) { return cached.output }
+        if let entry = preparedPage, entry.0 == next, !entry.2.isSet { return entry.1.output }
+        preparingPage = next
+        defer { preparingPage = nil }
+        guard let (snapshot, dirty) = await query.prepare(next), query.parameters.filter != filter else { return nil }
+        preparedPage = (next, LoadedRoomList(output: snapshot.value, version: snapshot.version), dirty)
+        return snapshot.value
     }
 
     /// Whether the read adds the unread rooms past its page, for the sidebar's Unread filter and collapsed sections.
@@ -179,7 +220,13 @@ package final class RoomListModel: Observable {
             }
         registrar.withMutation(of: self, keyPath: \.content) {
             storedContent = next
-            if case .output = application { loadedParameters = query.parameters }
+            if case .output(let output, let version) = application {
+                let parameters = query.parameters
+                loadedParameters = parameters
+                if parameters.rows == .roomListFirstPage {
+                    recentPages.set(LoadedRoomList(output: output, version: version), for: parameters)
+                }
+            }
             switch next {
             case .failed, .failedKeeping: failedFilter = query.parameters.filter
             case .loading, .loaded: failedFilter = nil

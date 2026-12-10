@@ -38,9 +38,10 @@ extension TimelineViewController {
     /// Shows what the transcript says while it has no row (`TranscriptLoadState`): the failure at once, the waiting line
     /// after C38's clear first 150 ms, or nothing.
     func updateLoadState(of model: TimelineModel) {
-        let wanted = TranscriptLoadState.of(
+        let state = TranscriptLoadState.of(
             slot: environment.slot, showsRows: !displayed.isEmpty, jumping: jumpStatus.status != .hidden, older: model.olderRows,
             arrivals: expectsArrivals)
+        let wanted = state == .waiting && !showsOpeningIndicator ? .hidden : state
         guard wanted != wantedLoadState else {
             return
         }

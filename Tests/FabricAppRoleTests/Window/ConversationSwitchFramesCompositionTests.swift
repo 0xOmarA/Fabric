@@ -8,13 +8,8 @@ import FabricUI
 import Foundation
 import Testing
 
-/// Switching conversations, frame by frame (the owner's report of 2026-11-18, "the app seems to be full of these
-/// flickers"): from the moment the switch is asked for until the new conversation shows its rows, every frame either
-/// still shows the old conversation whole (its header over its rows) or the new one whole; never the new header over the
-/// old conversation's rows, and never a conversation pane with no row while the conversation has messages. Measured
-/// before the fix: four frames, the old header over an empty list, then the new header over an empty list, between
-/// the two conversations. A frame under the picture the window lays over the pane while it switches
-/// (`MainWindowController.paneCurtainShows`) shows the conversation the picture was taken of.
+/// An open immediately changes the conversation header. The transcript may briefly have no messages while the local
+/// read finishes, but all visible rows belong to the room named in the header.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ConversationSwitchFramesCompositionTests {
@@ -46,12 +41,9 @@ struct ConversationSwitchFramesCompositionTests {
     }
 
     /// What is wrong with `frame` of a switch to `to` from `from`: the new header over another conversation's rows, rows
-    /// of two conversations, or no row at all.
+    /// of two conversations.
     static func faults(of frame: PaneFrame, from: String, to: String) -> [String] {
         var found: [String] = []
-        if frame.count == 0 || frame.rows == "none" {
-            found.append("an empty frame")
-        }
         if frame.rows.contains("+") {
             found.append("rows of two conversations")
         }
@@ -64,19 +56,13 @@ struct ConversationSwitchFramesCompositionTests {
         return found
     }
 
-    /// The frames of the pane from choosing `room` as the keyboard does until `name` shows whole and the picture of the
-    /// conversation shown before is gone; a frame under the picture shows the conversation the picture was taken of.
+    /// The frames from choosing the room to the first view of its messages.
     static func switchFrames(_ open: OpenWindow, to room: RoomId, named name: String, names: [String: String]) async -> [PaneFrame] {
         let window = open.window
         var frames: [PaneFrame] = []
-        var uncovered: PaneFrame?
         let record = {
             window.window?.contentView?.layoutSubtreeIfNeeded()
-            let drawn = Self.frame(open, names: names)
-            let now = window.paneCurtainShows ? uncovered ?? drawn : drawn
-            if !window.paneCurtainShows {
-                uncovered = drawn
-            }
+            let now = Self.frame(open, names: names)
             if frames.last != now {
                 frames.append(now)
             }
@@ -84,6 +70,8 @@ struct ConversationSwitchFramesCompositionTests {
         record()
         open.session.open(room, origin: .keyboard)
         record()
+        #expect(!window.paneCurtainShows)
+        #expect(frames.last?.header == name)
         await open.scene.settle {
             record()
             return frames.last?.header == name && frames.last?.rows == name && !window.paneCurtainShows
@@ -91,10 +79,8 @@ struct ConversationSwitchFramesCompositionTests {
         return frames
     }
 
-    /// Room 0 shown with its twenty messages; Room 1 chosen as the keyboard does: in every frame until Room 1 shows its
-    /// rows, the pane shows one conversation whole, never an empty list. While the picture of the conversation shown
-    /// before covers the pane, that conversation is what a frame shows.
-    @Test func switchingConversationsNeverShowsAnEmptyOrMixedFrame() async throws {
+    /// A keyboard open updates the header immediately and shows only the selected room's messages.
+    @Test func switchingConversationsShowsTheNewHeaderBeforeAnyNewRows() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 20)
         await open.waitUntilOwned()
@@ -108,14 +94,12 @@ struct ConversationSwitchFramesCompositionTests {
 
         // Assert
         #expect(faults.isEmpty, "\(frames.count) frames: \(frames)")
-        #expect(frames.count == 2, "the old conversation whole, then the new one whole: \(frames)")
+        #expect(frames.last?.rows == "Room 1")
     }
 
-    /// Room 1 holds twenty messages, then 450 joins and name changes of ten people, which fold to one line (rows B29 and
-    /// B41: a first window of such a conversation draws its folded line alone, and the gate of 2026-11-18 saw a
-    /// conversation opened again draw none of its messages for two frames). Opened from Room 0 for the first time, then
-    /// again after Room 0: until it shows whole, the pane shows Room 0 whole, never Room 1's folded line alone or no row.
-    @Test func aConversationWhoseNewestStretchFoldsShowsWholeOpenedFirstAndAgain() async throws {
+    /// The first cached messages can be preceded by hundreds of events that fold into one line. Opening and returning
+    /// both eventually draw the messages while keeping the destination's header.
+    @Test func aConversationWhoseNewestStretchFoldsReachesItsMessages() async throws {
         // Arrange
         let room = try RoomId("!room1:fabric.test")
         let people = (0..<10).map { "@person\($0):fabric.test" }
@@ -140,7 +124,7 @@ struct ConversationSwitchFramesCompositionTests {
 
         // Assert
         #expect(faults.isEmpty, "first \(first), again \(again)")
-        #expect(first.count == 2, "Room 0 whole, then Room 1 whole: \(first)")
-        #expect(again.count == 2, "Room 0 whole, then Room 1 whole: \(again)")
+        #expect(first.last?.rows == "Room 1")
+        #expect(again.last?.rows == "Room 1")
     }
 }

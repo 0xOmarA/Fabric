@@ -174,13 +174,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         clipsToBounds = false
         lines.clipsToBounds = false
         layerContentsRedrawPolicy = .onSetNeedsDisplay
-        for view in [
-            lines, avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
-            replyQuote, pills, repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
-            timeUnderline, mediaButtons, editedTip,
-        ] as [NSView] {
-            addSubview(view)
-        }
+        addSubview(lines)
         openTarget.isHidden = true
         for target in [senderPictureTarget, senderNameTarget] {
             target.isHidden = true
@@ -872,7 +866,10 @@ package final class TimelineRowView: TranscriptRowChrome {
             return
         }
         mirrored.begin(parts)
-        defer { mirrored.end(parts, LayoutMirror(self)) }
+        defer {
+            mirrored.end(parts, LayoutMirror(self))
+            attachVisibleParts()
+        }
         let width = contentWidth
         let measurement = configuration.measurement
         let textWidth = measurement?.textWidth ?? configuration.columnWidth
@@ -1009,6 +1006,21 @@ package final class TimelineRowView: TranscriptRowChrome {
             reactions: reactions, nameHeight: TimelineRowMetrics.nameLineHeight(at: scale))
         layoutChrome()
         applyThreadBar()
+    }
+
+    /// Keeps controls for other kinds of messages out of AppKit's mounted view hierarchy.
+    private func attachVisibleParts() {
+        let parts = parts
+        var nextMounted: NSView?
+        for part in parts.reversed() {
+            let mightHover = part === mediaButtons && !media.isHidden
+            if !part.isDescendant(of: self), !part.isHidden || mightHover {
+                addSubview(part, positioned: nextMounted == nil ? .above : .below, relativeTo: nextMounted)
+            }
+            if part.isDescendant(of: self) {
+                nextMounted = part
+            }
+        }
     }
 
     /// Shows the inline date or just its rule while the viewport covers or replaces the pill.

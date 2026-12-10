@@ -308,6 +308,18 @@ package final class RoomListViewController: NSViewController, FrameClient {
         nil
     }
 
+    /// Warms a likely next conversation only on physical pointer movement.
+    package var roomUnderPointerChanged: (RoomId?) -> Void = { _ in }
+
+    /// The conversations immediately before and after the selected row, in display order.
+    package var nearbyConversations: [RoomId] {
+        let index = table.selectedRow
+        guard rows.indices.contains(index) else { return [] }
+        let next = rows.dropFirst(index + 1).lazy.compactMap { $0.item?.id }.first
+        let previous = rows.prefix(index).reversed().lazy.compactMap { $0.item?.id }.first
+        return [next, previous].compactMap { $0 }
+    }
+
     /// Builds the header, the scroll view and the table.
     package override func loadView() {
         hover.element = { [weak self] point in self?.hoverRow(at: point) }
@@ -321,6 +333,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
         hover.changed = { [weak self] _, _ in
             self?.updateRowCursor()
             self?.showHover()
+        }
+        hover.pointerMoved = { [weak self] row in
+            guard let self else { return }
+            if case .room(let room, _) = row {
+                roomUnderPointerChanged(room)
+            } else {
+                roomUnderPointerChanged(nil)
+            }
         }
         table.didTrackClick = { [weak self] in
             guard let self else { return }
@@ -598,6 +618,18 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// One frame: re-reads the model and applies its rows, holding or freezing moves as the policy says.
     package func frame(_ tick: FrameTick) {
         frameRequest = .idle
+        draw()
+    }
+
+    /// Applies a prepared sidebar page in the turn of the rail click.
+    package func drawPreparedScope() -> Bool {
+        guard let model, case .loaded(let page) = model.content, !Self.sameView(page.output.scope, scope),
+              !table.isTrackingPress, dragSource == nil else { return false }
+        draw()
+        return Self.sameView(page.output.scope, scope)
+    }
+
+    private func draw() {
         guard !table.isTrackingPress, dragSource == nil, let model else {
             return
         }
@@ -607,15 +639,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
             updateScopedRetry(model.failedSpace)
         }
         let (target, scope, sections) = observedItems(of: model)
+        // A cached page for a scope the user already left can still be in the model until the next read lands.
+        guard scope.matches(model.filter) || Self.sameView(scope, self.scope) else { return }
         let nextSpace = SidebarSpace(sections, locale: environment.locale)
         if !Self.sameView(scope, self.scope) {
             presentScope(scope) {
                 self.clearFind()
                 self.takeScope(scope, of: model)
                 self.space = nextSpace
-                self.rows = []
-                self.table.reloadData()
-                self.apply(target)
+                self.apply(target, replacingScope: true)
                 self.pending = .none
             }
             return
@@ -840,6 +872,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// so Up, Down, Left and Right go on from the selected row, not from a header the cursor was left on.
     package func select(_ room: RoomId?, in section: SidebarSectionID? = nil) {
         let moved = room != selectedRoom || (room != nil && section != nil && section != selectedSection)
+        let previousSection = selectedSection
+        let clearsCursor = cursorRoom != nil
         cursorRoom = nil
         if room != nil, let section {
             selectedSection = section
@@ -849,8 +883,23 @@ package final class RoomListViewController: NSViewController, FrameClient {
         selectedRoom = room
         if moved {
             focus(nil)
+            finishSelection(from: previousSection)
+        } else if clearsCursor {
+            restoreSelection()
+            showKeyboardFocus()
         }
-        reloadRows()
+    }
+
+    /// A selection changes the row set only when a collapsed section or the unread filter keeps a selected row.
+    private func finishSelection(from previousSection: SidebarSectionID?) {
+        let folded = collapsed
+        if filter.unread || [previousSection, selectedSection].compactMap({ $0 }).contains(where: folded.contains)
+            || (selectedRoom != nil && selectedSection == nil) {
+            reloadRows()
+        } else {
+            restoreSelection()
+            showKeyboardFocus()
+        }
     }
 
     /// Left or Right in the list: collapses or expands the focused section, which is the focused header's or else the
@@ -1473,9 +1522,23 @@ package final class RoomListViewController: NSViewController, FrameClient {
     }
 
     /// Applies `list` in one update, keeping the selected room selected.
-    private func apply(_ list: [RoomListItem]) {
+    private func apply(_ list: [RoomListItem], replacingScope: Bool = false) {
         displayed = list
-        reloadRows(keepingScrollPosition: true)
+        if replacingScope {
+            rows = layoutRows()
+            previewLines = measurePreviews(rows, earlier: previewLines)
+            statistics.previewsTypeset += previewLines.typeset
+            restoringSelection = .restoring
+            table.reloadData()
+            restoringSelection = .idle
+            restoreSelection()
+            showKeyboardFocus()
+            rowsMovedUnderThePointer()
+            updateMentionsCapsule()
+            loadMoreIfNeeded()
+        } else {
+            reloadRows(keepingScrollPosition: true)
+        }
         statistics.applications += 1
         displayedChanged()
     }
@@ -2116,11 +2179,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         if rows.indices.contains(index), case .room(let item, let section) = rows[index], item.id != selectedRoom || selectionCovered {
+            let previousSection = selectedSection
             cursorRoom = nil
             selectedRoom = item.id
             selectedSection = section
             environment.open(item.id, .pointer)
-            reloadRows()
+            finishSelection(from: previousSection)
             return
         }
         guard rows.indices.contains(index), case .header(let header) = rows[index] else {
@@ -2561,12 +2625,12 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         }
         cursorRoom = nil
         showKeyboardFocus()
+        let previousSection = selectedSection
         selectedRoom = item.id
         selectedSection = section
         focus(nil)
-        let origin: OpenOrigin = table.isMovingKeyboardCursor ? .selection : .pointer
-        environment.open(item.id, origin)
-        reloadRows()
+        environment.open(item.id, .pointer)
+        finishSelection(from: previousSection)
     }
 }
 

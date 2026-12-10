@@ -63,7 +63,6 @@ package final class MainWindowController: NSWindowController {
     }
     /// The captured Activity membership awaiting its explicitly opened source's first visible frame.
     var activitySourceReading: ActivitySourceReading?
-    var activityDetailReveal: ModelTask?
     var activityReplySource: ActivityReplySource?
     var activityWindows: [AccountKey: NSWindowController] = [:]
     /// The thread card (DESIGN.md C54), shown in the right card while a thread is open.
@@ -152,17 +151,15 @@ package final class MainWindowController: NSWindowController {
     }
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
-    /// The picture of the conversation shown before, over the pane while the window switches conversations
-    /// (`lowerPaneCurtain`).
+    /// The picture that covers an explicit room or search preview while its replacement gets ready.
     var paneCurtain: PaneCurtain?
-    /// A scope switch is applying its rows over a held picture: the split's layout and the header's close wait for the lift.
-    var holdingScopeSwitch = false
     /// Follows the shown one-to-one conversation's person's presence.
     var peerPresenceWatch: PeerPresenceWatch?
     /// Follows the trust of the shown conversation's people and of an open profile's person (DESIGN.md 3.14.5).
     var peopleTrust: PeopleTrustWatch?
     /// The shown conversation's pinned messages, which the header's Pins tab counts and lists (DESIGN.md 3.7.3, 3.13.7).
     var shownPins: ShownPins?
+    var preparedTabs: PreparedConversationTabs?
     /// The bell's choice the server has not answered yet, with its conversation: the bell's menu checks it and says it
     /// is being saved until the answer (C-392).
     var pendingNotificationLevel: (room: RoomId, level: DetailsNotificationLevel)?
@@ -552,6 +549,9 @@ package final class MainWindowController: NSWindowController {
         conversationCard.slots.fill(.header, with: ViewSlotController(content: header))
         timeline.firstRowsShown = { [weak self] in
             self?.liftPaneCurtainIfReady()
+            self?.session?.prepareNearbyConversations()
+            self?.prepareConversationTabs()
+            self?.keepPreparedActivityPageAttached()
         }
         timeline.firstScreenChanged = { [weak self] in
             self?.liftPaneCurtainIfReady()
@@ -1110,12 +1110,14 @@ package final class MainWindowController: NSWindowController {
         guard let leaving = session, leaving !== next else {
             return
         }
+        preparedTabs = nil
         if case .addAccount? = form?.kind {
             closeForm(presentingHeld: false)
         }
         closeRoomBrowser()
         leaveActivityInbox()
-        activityInbox = nil
+        pane.keepTabAttached(nil)
+        leaving.activityPage?.pause()
         if firstRun?.account == leaving.surface.key {
             firstRun?.finished()
         }
@@ -1132,6 +1134,8 @@ package final class MainWindowController: NSWindowController {
     package func launchFrameDrawn() {
         launchFrameShown = true
         if let session {
+            session.prepareRailList(.directMessages)
+            keepPreparedActivityPageAttached()
             followRecentEmoji(of: session)
             followUndecryptableRemedies(of: session)
         }
@@ -1771,7 +1775,6 @@ extension MainWindowController: DestinationNavigating {
     /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     package func startNavigation(keepingRoomBrowser: Bool = false) -> Int {
-        cancelActivityDetailReveal()
         activitySourceReading = nil
         activityReplySource = nil
         endAccountSwitchCover()
@@ -1825,7 +1828,8 @@ extension MainWindowController: DestinationNavigating {
     /// window (`AccountSession.openingAnchor(for:)`).
     func show(
         _ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord,
-        navigation: Int? = nil, focusConversation: Bool = true, then: @escaping (AccountSession) -> Void = { _ in }
+        navigation: Int? = nil, focusConversation: Bool = true, interactive: Bool = false, prepared: PreparedTimelineOpening? = nil,
+        then: @escaping (AccountSession) -> Void = { _ in }
     ) {
         let ticket = navigation ?? startNavigation()
         closeRoomBrowser()
@@ -1836,7 +1840,7 @@ extension MainWindowController: DestinationNavigating {
             }
             session.show(
                 room, anchor: anchor == .readPosition ? session.openingAnchor(for: room) : anchor,
-                thread: thread, focusConversation: focusConversation)
+                thread: thread, focusConversation: focusConversation, interactive: interactive, prepared: prepared)
             parts.recording.record(.navigated(record))
             then(session)
             return
@@ -1874,7 +1878,7 @@ extension MainWindowController: DestinationNavigating {
             }
             opened.show(
                 room, anchor: anchor == .readPosition ? opened.openingAnchor(for: room) : anchor,
-                thread: thread, focusConversation: focusConversation)
+                thread: thread, focusConversation: focusConversation, interactive: interactive)
             self.parts.recording.record(.navigated(record))
             then(opened)
         }

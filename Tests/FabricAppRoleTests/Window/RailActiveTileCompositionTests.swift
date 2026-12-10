@@ -98,6 +98,23 @@ struct RailActiveTileCompositionTests {
         #expect(selectedValue == true, "Home's VoiceOver value after DMs then Home: \(String(describing: homeTile.accessibilityValue()))")
     }
 
+    @Test func thePreparedRailListsDrawInTheClickTurn() async throws {
+        let open = try await Self.launch()
+        await open.scene.settle { !open.session.list.displayed.isEmpty }
+        _ = await open.scene.rest()
+        await open.session.listModel.prepareFilter(.people)
+        _ = await open.scene.rest()
+
+        open.window.perform(.directMessages)
+        let directScope = open.session.list.scope
+        open.window.perform(.home)
+        let homeScope = open.session.list.scope
+        await open.close()
+
+        #expect(directScope == .directMessages)
+        #expect(homeScope == .account)
+    }
+
     // MARK: Support
 
     /// Two rooms, a space Work holding the first and a space Play holding the second.

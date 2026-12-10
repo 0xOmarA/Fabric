@@ -26,6 +26,9 @@ final class ActivityInboxController: NSViewController {
     private var revision = 0
     private var reading: ModelTask?
     private var following: ModelTask?
+    private var presented = false
+    private var refreshOnPresentation = false
+    private var renderOnPresentation = false
     private var page: ActivityPage?
     private var importingHistory = false
     private var olderMentions = OlderMentions.notAsked
@@ -88,6 +91,7 @@ final class ActivityInboxController: NSViewController {
         header.titleLeading = 16
         header.titleLineTop = 16
         header.title.textColor = FabricColor.color(.activityRowUnread)
+        header.title.setVoiceOverHeading()
         return header
     }
 
@@ -117,42 +121,78 @@ final class ActivityInboxController: NSViewController {
         changedQuery()
     }
 
-    /// Reads the first page while the feed is not shown yet (the window calls it as it shows the account), so the feed's
-    /// first frame on its first visit shows the rows, as every later visit does, never the loading line. A failed read
-    /// here shows nothing: `resume` reads again and reports its own failure.
+    /// Keeps the current account's first page ready while the feed is out of the window.
     func prepare() {
-        guard page == nil, following == nil, reading == nil else { return }
-        refresh(quietly: true)
+        followChanges()
+        if page == nil, reading == nil {
+            refresh(quietly: true)
+        }
     }
 
     func resume() {
+        guard !presented, let session, session.ui.isLive else { return }
+        presented = true
+        followChanges()
+        if refreshOnPresentation || (page == nil && reading == nil) {
+            refreshOnPresentation = false
+            refresh()
+        }
+        if isViewLoaded, renderOnPresentation { render() }
+        renderOnPresentation = false
+        tasks.onNextTurn { [weak self, weak session] in
+            guard let self, let session, self.presented else { return }
+            self.followPortraits(for: session)
+        }
+    }
+
+    private func followChanges() {
         guard following == nil, let session, session.ui.isLive else { return }
         let subscription = session.surface.feed.subscribe([.activityInbox, .membership, .summary, .accountData, .trust, .redactions, .roomListOrder, .spaceGraph])
-        refresh()
+        let clock = OpenedClock.continuous(of: timeSource)
         following = tasks.spawnCancellable { [weak self] in
             for await _ in subscription.wakeups {
-                _ = subscription.drain()
-                self?.refresh()
-                guard self != nil else { break }
+                let records = subscription.drain()
+                guard let visible = self?.presented else { break }
+                if !visible {
+                    guard records.contains(where: { ChangeMatch.touches($0.changes, kinds: [.activityInbox, .redactions]) }) else {
+                        self?.refreshOnPresentation = true
+                        continue
+                    }
+                    // Combine sync commits while the feed is hidden. Opening the feed never waits on this delay.
+                    self?.refreshOnPresentation = true
+                    guard (try? await clock.sleep(for: .milliseconds(50))) != nil, !Task.isCancelled else { break }
+                    _ = subscription.drain()
+                    guard self?.refreshOnPresentation == true else { continue }
+                }
+                self?.refreshOnPresentation = false
+                self?.refresh(quietly: self?.presented != true)
             }
         }
     }
 
-    func pause() {
-        revision += 1
+    /// Removes interaction state and visible media without discarding the locally read feed.
+    func hide() {
+        presented = false
         pendingNextUnreadOnly = nil
+        if actionFailure != nil { renderOnPresentation = true }
         actionFailure = nil
         selectionRevision += 1
-        following?.cancel()
-        following = nil
-        reading?.cancel()
-        reading = nil
-        loadingMore = false
         popover?.close()
         popover = nil
         dismissRowMenu()
         for cancel in portraitRequests.values { cancel() }
         portraitRequests.removeAll()
+    }
+
+    func pause() {
+        hide()
+        refreshOnPresentation = true
+        revision += 1
+        following?.cancel()
+        following = nil
+        reading?.cancel()
+        reading = nil
+        loadingMore = false
         portraits.removeAll()
         fallbackPortraits.removeAll()
     }
@@ -252,6 +292,9 @@ final class ActivityInboxController: NSViewController {
         #endif
         reading?.cancel()
         reading = tasks.spawnCancellable { [weak self, weak session] in
+            defer {
+                if let self, read == self.revision { self.reading = nil }
+            }
             do {
                 #if DEBUG
                 if delayedSearch { try await searchClock.sleep(for: .seconds(2)) }
@@ -285,14 +328,24 @@ final class ActivityInboxController: NSViewController {
                 }
                 self.failedPageRequest = nil
                 self.loadingMore = false
-                self.followPortraits(for: session)
-                self.render()
+                if self.presented {
+                    self.followPortraits(for: session)
+                }
+                if self.isViewLoaded {
+                    self.render()
+                } else {
+                    self.renderOnPresentation = true
+                }
                 if let unreadOnly = self.pendingNextUnreadOnly {
                     self.pendingNextUnreadOnly = nil
                     self.stepActivity(.next, unreadOnly: unreadOnly)
                 }
             } catch {
-                guard let self, !Task.isCancelled, read == self.revision, !quietly else { return }
+                guard let self, !Task.isCancelled, read == self.revision else { return }
+                if quietly, !self.presented {
+                    self.refreshOnPresentation = true
+                    return
+                }
                 if self.replacingFilterResults {
                     self.groups = []
                     self.page = nil
@@ -331,6 +384,7 @@ final class ActivityInboxController: NSViewController {
         let actors = Set(groups.compactMap(\.preview.actor))
         fallbackPortraits = fallbackPortraits.filter { actors.contains($0.key) }
         let visible = Set(groups.compactMap(\.preview.avatar))
+        portraits = portraits.filter { visible.contains($0.key) }
         for address in portraitRequests.keys where !visible.contains(address) {
             portraitRequests.removeValue(forKey: address)?()
             portraits.removeValue(forKey: address)

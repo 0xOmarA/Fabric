@@ -12,7 +12,7 @@ import Testing
 
 /// The dates when the conversation changes (the owner's report of 2026-11-24, "look at how the dates just jump around
 /// when I go from one channel to another"; DECISIONS "Motion"): the list's selected row and the conversation the pane
-/// shows change in the same frame; in the first frame with the new conversation's rows every date marker, the pinned
+/// shows match whenever it draws messages. In the first frame with the new conversation's rows every date marker, the pinned
 /// one included, is at its final place with its final opacity and words, and nothing about them changes in the half
 /// second after; no two date markers share a line. Measured in the owner's recording before: the list's row took its
 /// selected look 85 to 125 ms before the transcript changed, and the pinned date faded in over 150 to 250 ms after it.
@@ -50,9 +50,8 @@ struct ConversationSwitchDatesCompositionTests {
         }
     }
 
-    /// The window as it stands now: what the list draws selected, which conversation's rows the pane shows (under the
-    /// picture of the conversation shown before, that conversation), and every date marker the transcript draws.
-    static func frame(_ open: OpenWindow, underPicture: String?) -> Frame {
+    /// The selected room, its visible rows and the date markers currently drawn.
+    static func frame(_ open: OpenWindow) -> Frame {
         let window = open.window
         window.window?.contentView?.layoutSubtreeIfNeeded()
         var selected: [String] = []
@@ -71,7 +70,7 @@ struct ConversationSwitchDatesCompositionTests {
             }
             return event.rawValue.hasPrefix("$m0-") ? "Room 0" : event.rawValue.hasPrefix("$m1-") ? "Room 1" : nil
         })
-        let shown = underPicture ?? (rooms.isEmpty ? "none" : rooms.sorted().joined(separator: "+"))
+        let shown = rooms.isEmpty ? "none" : rooms.sorted().joined(separator: "+")
         var markers: [Marker] = []
         let sticky = timeline.stickyDate
         if !sticky.isHidden, let pill = sticky.presentation.pill {
@@ -110,8 +109,8 @@ struct ConversationSwitchDatesCompositionTests {
         try await open.showRoomWithRows(open.rooms[0])
 
         // Act
-        let there = await Self.switchFrames(open, to: open.rooms[1], from: "Room 0", named: "Room 1")
-        let back = await Self.switchFrames(open, to: open.rooms[0], from: "Room 1", named: "Room 0")
+        let there = await Self.switchFrames(open, to: open.rooms[1], named: "Room 1")
+        let back = await Self.switchFrames(open, to: open.rooms[0], named: "Room 0")
         await open.close()
 
         // Assert
@@ -121,12 +120,11 @@ struct ConversationSwitchDatesCompositionTests {
         }
     }
 
-    /// The frames from choosing `room` until half a second after it shows whole; a frame under the picture of the
-    /// conversation shown before shows that conversation.
-    static func switchFrames(_ open: OpenWindow, to room: RoomId, from: String, named name: String) async -> [Frame] {
+    /// The frames from choosing the room until half a second after its messages show.
+    static func switchFrames(_ open: OpenWindow, to room: RoomId, named name: String) async -> [Frame] {
         var frames: [Frame] = []
         let record = {
-            let now = Self.frame(open, underPicture: open.window.paneCurtainShows ? from : nil)
+            let now = Self.frame(open)
             if frames.last != now {
                 frames.append(now)
             }
@@ -134,6 +132,7 @@ struct ConversationSwitchDatesCompositionTests {
         record()
         open.session.open(room, origin: .pointer)
         record()
+        #expect(frames.last?.selected == [name])
         await open.scene.settle {
             record()
             return frames.last?.shown == name && !open.window.paneCurtainShows
@@ -151,7 +150,7 @@ struct ConversationSwitchDatesCompositionTests {
     static func faults(of frames: [Frame]) -> [String] {
         var found: [String] = []
         for frame in frames {
-            if frame.selected != [frame.shown] {
+            if frame.shown != "none", frame.selected != [frame.shown] {
                 found.append("the list selects \(frame.selected) while the pane shows \(frame.shown)")
             }
             for (a, b) in zip(frame.markers, frame.markers.dropFirst()) where a.frame.maxY > b.frame.minY + 0.5 {

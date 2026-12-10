@@ -45,6 +45,7 @@ package final class RoomPaneController: NSViewController {
     package let body = ConversationDropView()
     /// The bar shown in the composer's place while the account cannot send in the shown room (an invite, a left room).
     package private(set) var standingBar: RoomStandingBar?
+    private var makeStandingBar: (() -> RoomStandingBar?)?
     /// What the shown room's bottom area shows.
     package private(set) var standing = PaneStanding.composer
     /// The content of the header's tab chosen in place of the message list (Threads, Pins or Files, DESIGN.md 3.7.3),
@@ -58,6 +59,7 @@ package final class RoomPaneController: NSViewController {
     /// The tab shown before a chosen tab that shows nothing yet: it stays up in its place until the chosen tab shows
     /// something, so no frame shows the messages between two tabs.
     private var leavingTab: NSViewController?
+    private var retainedTab: NSViewController?
     /// Whether a room status update leaves the substituted pane open.
     private var tabKeepsStatusUpdates = false
 
@@ -78,9 +80,6 @@ package final class RoomPaneController: NSViewController {
     package var showsTabContent: Bool {
         tabShows
     }
-    /// Called when a chosen tab's content that showed nothing yet takes the messages' place: the header's mark moves to
-    /// its tab in the same turn, so both change in one frame.
-    var tabContentShown: () -> Void = {}
     /// The window the pane is in, set by the window controller (a view's own `window` is an unowned reference).
     package weak var hostWindow: NSWindow?
     /// The scope of the account the window shows, whose composers' questions go through it.
@@ -299,7 +298,7 @@ package final class RoomPaneController: NSViewController {
             banner.frame = NSRect(x: 0, y: top - height, width: bounds.width, height: height)
             top -= height
         }
-        if let tabContent {
+        if let tabContent = tabContent ?? retainedTab {
             let frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(top, 0))
             if tabContent.view.frame != frame {
                 tabContent.view.frame = frame
@@ -334,8 +333,8 @@ package final class RoomPaneController: NSViewController {
     }
 
     /// Shows a room: its composer below the window's timeline (the session has already shown the room's model there),
-    /// and `bar` for when the account cannot send there, shown once its standing says so.
-    package func showRoom(composer: ComposerController, bar: RoomStandingBar) {
+    /// and a bar created only if the room's standing needs one.
+    package func showRoom(composer: ComposerController, makeStandingBar: @escaping () -> RoomStandingBar?) {
         composer.host = self
         composer.prompts = self
         composer.window = hostWindow
@@ -343,9 +342,9 @@ package final class RoomPaneController: NSViewController {
             timeline?.scrollPage(direction) ?? false
         }
         standingBar?.removeFromSuperview()
-        standingBar = bar
+        standingBar = nil
+        self.makeStandingBar = makeStandingBar
         standing = .composer
-        bar.isHidden = true
         composerSurface.showReplacement(nil)
         apply(.room(composer))
     }
@@ -360,6 +359,9 @@ package final class RoomPaneController: NSViewController {
         case .composer:
             showsBar = false
         case .bar(let content):
+            if standingBar == nil {
+                standingBar = makeStandingBar?()
+            }
             standingBar?.show(content)
             showsBar = true
             endInlineEdit()
@@ -433,18 +435,20 @@ package final class RoomPaneController: NSViewController {
         }
         // Messages again after a tab that had the keyboard: the message box takes it, as it has it on opening a
         // conversation (DECISIONS rule 5).
-        let keyboardInTab = tabContent.map { shown in
+        let visible = leavingTab ?? (tabShows ? tabContent : nil)
+        let keyboardInTab = visible.map { shown in
             (hostWindow?.firstResponder as? NSView)?.isDescendant(of: shown.view) == true || hostWindow?.firstResponder === hostWindow
         } ?? false
-        dropLeavingTab()
         let previous = tabContent
-        let previousShowed = tabShows
         (previous as? any TabContentWait)?.mayShowSomething = nil
         tabContent = controller
         tabWaits = false
         if let controller {
-            addChild(controller)
-            body.addSubview(controller.view)
+            if controller.parent !== self {
+                addChild(controller)
+                body.addSubview(controller.view)
+            }
+            controller.view.isHidden = false
             if let waiting = controller as? any TabContentWait, waiting.showsNothingYet {
                 tabWaits = true
                 controller.view.isHidden = true
@@ -457,21 +461,36 @@ package final class RoomPaneController: NSViewController {
                     self.dropLeavingTab()
                     self.tabContent?.view.isHidden = false
                     self.showTabOrMessages()
-                    self.tabContentShown()
                 }
             }
         }
-        if let previous {
-            if tabWaits, previousShowed {
-                leavingTab = previous
-            } else {
-                remove(previous)
-            }
+        if let previous, previous !== visible {
+            remove(previous)
+        }
+        if tabWaits {
+            leavingTab = visible
+        } else {
+            leavingTab = nil
+            if let visible { remove(visible) }
         }
         updateTimelineAttention()
         showTabOrMessages()
         if controller == nil, keyboardInTab, case .room = content {
             focusComposer()
+        }
+    }
+
+    /// Keeps the account's Activity feed attached while Home or DMs is shown.
+    func keepTabAttached(_ controller: NSViewController?) {
+        guard retainedTab !== controller else { return }
+        let previous = retainedTab
+        retainedTab = controller
+        if let previous, previous !== tabContent { remove(previous) }
+        if let controller, controller.parent == nil {
+            addChild(controller)
+            controller.view.isHidden = true
+            body.addSubview(controller.view)
+            view.needsLayout = true
         }
     }
 
@@ -486,6 +505,10 @@ package final class RoomPaneController: NSViewController {
 
     /// Takes a tab's content off the pane.
     private func remove(_ tab: NSViewController) {
+        if tab === retainedTab {
+            tab.view.isHidden = true
+            return
+        }
         tab.view.isHidden = false
         tab.view.removeFromSuperview()
         tab.removeFromParent()
@@ -544,6 +567,7 @@ package final class RoomPaneController: NSViewController {
         case .newConversation(let composer, let line):
             standingBar?.removeFromSuperview()
             standingBar = nil
+            makeStandingBar = nil
             standing = .composer
             composerSurface.showReplacement(nil)
             composerSurface.bind(composer)
@@ -555,6 +579,7 @@ package final class RoomPaneController: NSViewController {
         case .status(let text):
             standingBar?.removeFromSuperview()
             standingBar = nil
+            makeStandingBar = nil
             standing = .composer
             composerSurface.showReplacement(nil)
             composerSurface.bind(nil)

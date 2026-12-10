@@ -83,23 +83,32 @@ package final class GalleryModel {
     /// to the next gap only once a read newer than that has arrived, so a request that placed nothing ends the
     /// chain instead of repeating itself.
     private var issuedAt: StoreVersion?
+    private var defersHistory: Bool
     /// Told after every change of what the model shows (the content, the backward request, an eviction), so a view
     /// can redraw and a test can wait on the change; the model never retains what it calls. FabricUI draws from
     /// this callback instead of Observation, which backbone 1.1 does not list among its frameworks.
     package var onUpdate: (@MainActor () -> Void)?
 
     /// The gallery of `room`, listing every kind.
-    package init(context: GalleryContext, room: RoomId, filter: GalleryFilter = .all) {
+    package init(context: GalleryContext, room: RoomId, filter: GalleryFilter = .all, startImmediately: Bool = false, defersHistory: Bool = false) {
         self.room = room
+        self.defersHistory = defersHistory
         pagination = context.pagination
         eviction = context.eviction
         query = LiveQuery(
             definition: GalleryDefinition(own: context.own),
             parameters: GalleryParameters(room: room, filter: filter, depth: .initial, formatter: context.formatter),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler)
-        query.start { [weak self] application in
+        query.start(readImmediately: startImmediately) { [weak self] application in
             self?.applied(application)
         }
+    }
+
+    /// Lets a prepared gallery follow its gaps once the person opens it.
+    package func openPrepared() {
+        guard defersHistory else { return }
+        defersHistory = false
+        continueHistory()
     }
 
     /// What the gallery shows.
@@ -147,7 +156,7 @@ package final class GalleryModel {
 
     /// Lists another set of kinds.
     package func setFilter(_ filter: GalleryFilter) {
-        query.update(query.parameters.filtered(by: filter))
+        query.update(query.parameters.filtered(by: filter), readImmediately: true)
     }
 
     /// Continues the search through older messages: fills the gap at the top, or lets the next read walk deeper
@@ -193,7 +202,7 @@ package final class GalleryModel {
     /// a read newer than the one the last request was issued at has arrived, which means the request placed
     /// something.
     private func continueHistory() {
-        guard case .idle = storedBackward, case .loaded(let output, let version) = storedContent, case .gap = output.older else {
+        guard !defersHistory, case .idle = storedBackward, case .loaded(let output, let version) = storedContent, case .gap = output.older else {
             return
         }
         if let issuedAt, version <= issuedAt {

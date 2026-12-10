@@ -201,6 +201,7 @@ package final class TimelineTextLayout {
         }
         let requests = rows.map(request(for:))
         let measured = await TextLayoutEngine.measure(requests, meter: meter)
+        guard !Task.isCancelled else { return }
         for (row, measurement) in zip(rows, measured) {
             meter.record(.rowMeasured)
             heights.store(measurement, for: row.key, in: timeline)
@@ -277,6 +278,7 @@ package final class TimelineTextLayout {
         }
         let requests = rows.map(request(for:))
         let texts = await TextLayoutEngine.prepare(requests, meter: meter)
+        guard !Task.isCancelled else { return }
         for (row, text) in zip(rows, texts) {
             meter.record(.rowPrepared)
             prepared.store(text, for: row.key, in: timeline)

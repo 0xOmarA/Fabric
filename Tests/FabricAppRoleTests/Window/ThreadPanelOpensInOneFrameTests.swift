@@ -52,7 +52,8 @@ struct ThreadPanelOpensInOneFrameTests {
         let closing = closingTurns.readings.first { !$0.panelShown || abs($0.transcript.width - opened.transcript.width) > 0.5 }
         #expect(opened.panelShown && !closed.panelShown)
         #expect(opening.map { Self.same($0, opened) } == true, "first changed frame \(String(describing: opening)), settled \(opened)")
-        #expect(opening?.panelRows ?? 0 >= 3, "the panel's first frame shows \(opening?.panelRows ?? 0) rows, not the root and its two replies")
+        #expect(opening?.panelRows ?? 0 >= 3, "the root and both local replies appear in the first frame")
+        #expect(opened.panelRows >= 3, "the root and both replies are drawn once the read completes")
         #expect(closing.map { Self.same($0, closed) } == true, "first changed frame \(String(describing: closing)), settled \(closed)")
         let moving = (openingTurns.readings + closingTurns.readings).flatMap(\.animated)
         #expect(moving.isEmpty, "animations: \(moving)")
@@ -102,10 +103,8 @@ struct ThreadPanelOpensInOneFrameTests {
         scroll.reflectScrolledClipView(scroll.contentView)
     }
 
-    /// Ledger B-11: a thread whose reply the store does not hold yet (it comes through `/relations`) opens with that
-    /// reply in the panel's first frame: the panel waits for the reply its root counts, within `threadRepliesWait`,
-    /// rather than showing the root alone and the reply a moment later.
-    @Test func aReplyFromTheServerIsInThePanelsFirstFrame() async throws {
+    /// A reply the server still holds cannot delay opening the root and reply box.
+    @Test func aThreadOpensWhileItFetchesTheServersReply() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
         let rootID = ThreadCardCompositionTests.root
@@ -121,24 +120,19 @@ struct ThreadPanelOpensInOneFrameTests {
 
         // Act
         open.window.openThread(rootID, in: TimelineKey(account: open.account.key, room: room, thread: .main))
+        await open.scene.settle { open.window.split.isRightCardShown }
+        #expect(open.window.split.isRightCardShown)
+        #expect(!open.window.threadCard.composerSurface.isHidden)
         await open.scene.settle { !open.scene.transport.requests(.get, relations).isEmpty }
-        await open.scene.time.advance(by: .milliseconds(200))
-        let shownBeforeTheReply = open.window.split.isRightCardShown
-        let counted = ThreadCardController.expectedReplies(in: open.window.timeline.displayed.first { $0.id == .item(.event(rootID)) })
+        #expect(card.displayed.contains { $0.shownEvent == rootID })
         open.scene.transport.answer(.get, relations, status: 200, body: #"{"chunk":[\#(Self.serverReply)]}"#)
-        var firstRows: [String]?
-        await open.scene.settle {
-            if firstRows == nil, open.window.split.isRightCardShown {
-                firstRows = card.displayed.map { "\($0.id)" }
-            }
-            return firstRows != nil
-        }
+        let reply = try EventId("$reply:fabric.test")
+        await open.scene.settle { card.displayed.contains { $0.shownEvent == reply } }
+        let rows = card.displayed
         await open.close()
 
         // Assert
-        #expect(!shownBeforeTheReply, "the panel showed before its reply came; the root counts \(counted) replies")
-        let rows = try #require(firstRows)
-        #expect(rows.contains { $0.contains("$reply:fabric.test") }, "the panel's first rows: \(rows)")
+        #expect(rows.contains { $0.shownEvent == reply })
     }
 
     /// The thread's reply as the server sends it.

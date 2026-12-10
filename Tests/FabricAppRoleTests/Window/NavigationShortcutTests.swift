@@ -176,20 +176,29 @@ struct NavigationShortcutTests {
         #expect(after == .hidden)
     }
 
-    /// Control-1 chooses Messages from the conversation's tab strip and Home from elsewhere.
-    @Test func numberedFirstTabUsesItsFocusScope() async throws {
+    /// A custom Messages shortcut applies in the tab strip, while Control-1 selects Home from the list.
+    @Test func conversationTabAndHomeShortcutsUseTheirFocusScopes() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
+        }
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let window = try #require(open.window.window)
         open.session.chooseView(.directMessages)
         await open.scene.settle { !MainWindowController.awaitsRows(of: open.session) }
         open.window.perform(.threads)
         let tab = try #require(zip(HeaderTab.allCases, open.window.header.tabs).first { $0.0 == .threads }?.1)
-        window.makeFirstResponder(tab)
+        window.contentView?.layoutSubtreeIfNeeded()
+        try #require(window.makeFirstResponder(tab))
+        let command = try #require(NavigationShortcuts.tabs.first { $0.0 == .messages }?.1)
+        let bindings = ShortcutBindings.shared
+        let previous = bindings.keys(for: command)
+        defer { bindings.set(previous, for: command) }
+        let key = MenuKeyEquivalent("7", [.control, .option, .shift])
+        try #require(bindings.set([key], for: command) == .available)
 
         // Act
-        let headerHandled = try Self.press("1", [.control], in: window, controller: open.window)
+        let headerHandled = try Self.press(key.key, key.modifiers.mask, in: window, controller: open.window)
         let selected = open.window.shownTab
         let fromHeader = open.window.shell.rail.chosenTab
         window.makeFirstResponder(open.session.list.table)

@@ -344,7 +344,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Whether a frame is asked for.
     var frameRequest = ControllerFrameRequest.idle
     /// The off-main measurement job.
-    var layoutJob = JobState.idle
+    private var layoutJob: ModelTask?
     /// The off-main preparation job.
     var prepareJob = JobState.idle
     /// Which row holds keyboard or accessibility focus.
@@ -477,6 +477,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     let loadStateDelay = ModelTasks()
     /// The load state the transcript's model asks for, which `loadState` shows once its delay has passed.
     var wantedLoadState = TranscriptLoadState.hidden
+    /// Whether this opening may show the waiting indicator while its first rows arrive.
+    var showsOpeningIndicator = true
     /// Whether messages the model cannot bring itself may still arrive (the account is a member and sync delivers them):
     /// the host turns it off while the conversation shows an invitation or another standing in place of its composer,
     /// so a transcript with nothing to bring does not say it is loading.
@@ -719,7 +721,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Shows `model`'s timeline, replacing the one shown (whose media interest is released at once); a warm room's rows
     /// show at the next frame. Gaps inside the window (the model itself fills the one at its top) are filled through
     /// `history`, the account's pagination controller.
-    package func show(_ model: TimelineModel, history: any PaginationRequesting) {
+    package func show(_ model: TimelineModel, history: any PaginationRequesting, showsOpeningIndicator: Bool = true) {
         let replaced = self.model !== model
         if let open = menuCardTimeline, open != model.key {
             // A message's menu belongs to its conversation: none stays open over the next one (its items would act there).
@@ -736,6 +738,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.model = model
         self.history = history
         if replaced {
+            layoutJob?.cancel()
+            layoutJob = nil
+            self.showsOpeningIndicator = showsOpeningIndicator
+            wantedLoadState = .hidden
+            loadStateDelay.cancelAll()
+            loadState.hide()
             resetStickyDate()
             // A loading line waiting to show belongs to the timeline replaced, and so does a saved edit's editor waiting
             // for its row.
@@ -782,6 +790,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
         requestFrame()
     }
 
+    /// Prepares the small first page off the main actor while the person is still reading the current room.
+    package func prepareOpening(_ opening: PreparedTimelineOpening) async {
+        guard let width = layoutWidth else { return }
+        let layout = environment.textLayout
+        let output = opening.window.output
+        renamedPending.formUnion(
+            layout.names.learn(people: Self.senderNames(in: output.items).merging(output.mentionedNames) { sender, _ in sender }).map(PillName.person))
+        renamedPending.formUnion(layout.names.learn(aliases: output.mentionedRooms).map(PillName.room))
+        await layout.prepare(layout.unprepared(output.items, in: opening.key, width: width), in: opening.key)
+    }
+
     /// Reports the rows again, or stops reporting them while another tab covers the timeline: set aside, the publisher
     /// is told no row is visible and every row's dwell starts again once the timeline is back, so a row left on screen
     /// under the Threads tab never counts as seen (PN 1.11.3). The model, the rows and the scroll position stay.
@@ -812,12 +831,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// appearance or text size): its rows are prepared and measured again, and a message's open menu card stays, since
     /// the conversation it was opened in still shows.
     package func showAgain(_ model: TimelineModel, history: any PaginationRequesting) {
+        let showsOpeningIndicator = showsOpeningIndicator
         clear()
-        show(model, history: history)
+        show(model, history: history, showsOpeningIndicator: showsOpeningIndicator)
     }
 
     /// Drops the shown timeline's rows, images, focus and visibility, and tells the attention publisher none is visible.
     private func clear() {
+        layoutJob?.cancel()
+        layoutJob = nil
         resetStickyDate()
         jumpLoadingReveal?.cancel()
         jumpLoadingReveal = nil
@@ -849,7 +871,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// frame it asks for (tests and diagnostics). The typesetting of visible rows that follows a scroll is not counted:
     /// it changes no row, and asks for no frame when it ends.
     package var isPreparingRows: Bool {
-        if case .running = layoutJob { true } else { false }
+        layoutJob != nil
     }
 
     /// The number of the timeline's own gap requests in flight (tests and diagnostics).
@@ -1016,7 +1038,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         guard missing.isEmpty, place != nil || firstScreenNow || firstScreenIsPrepared(target, width: width, model: model),
             environment.textLayout.unprepared(restyled, in: model.key, width: width).isEmpty
         else {
-            startLayoutJob(target, width: width, model: model, restyled: restyled)
+            startLayoutJob(target, missing: missing, width: width, model: model, restyled: restyled)
             return
         }
         // Each way on from here draws the model's rows as read now (an update, or the same rows kept).
@@ -1251,6 +1273,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
             let offsets = rowTops(of: target, width: width, model: model)
             return Self.rows(of: target, at: offsets, top: (offsets[index] + offsets[index + 1] - viewport) / 2, viewport: viewport)
         }
+        if place == nil, model.needsOpeningUnreadPlacement, let index = target.firstIndex(where: { $0.content == .readMarker }) {
+            let offsets = rowTops(of: target, width: width, model: model)
+            return Self.rows(of: target, at: offsets, top: offsets[index] - newLineRest, viewport: viewport)
+        }
         var filled: CGFloat = 0
         var rows: [TimelineItem] = []
         for item in target.reversed() {
@@ -1332,18 +1358,24 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Measures the rows of `target` without a height, and the first screen's lines while no row of the window is shown
     /// or the `restyled` rows' lines after a restyle, off the main actor; the next frame applies.
-    private func startLayoutJob(_ target: [TimelineItem], width: LayoutWidth, model: TimelineModel, restyled: [TimelineItem]) {
-        guard case .idle = layoutJob else {
+    private func startLayoutJob(
+        _ target: [TimelineItem], missing: [TextRow], width: LayoutWidth, model: TimelineModel, restyled: [TimelineItem]
+    ) {
+        guard layoutJob == nil else {
             return
         }
-        layoutJob = .running
         let layout = environment.textLayout
         let key = model.key
-        let missing = layout.unmeasured(target, in: key, width: width)
         statistics.layoutJobs += 1
-        tasks.spawn { [weak self] in
-            await layout.measure(missing, in: key)
-            guard let self else {
+        layoutJob = tasks.spawnCancellable { [weak self, weak model] in
+            guard !Task.isCancelled else { return }
+            // The small first page can prepare both lines and heights in a single pass.
+            if self?.showsOpeningIndicator == false, self?.showsNoWindowRow == true, target.count <= 32 {
+                await layout.prepare(layout.unprepared(target, in: key, width: width), in: key)
+            } else {
+                await layout.measure(missing, in: key)
+            }
+            guard !Task.isCancelled, let self, let model else {
                 return
             }
             if self.showsNoWindowRow {
@@ -1352,7 +1384,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             } else if !restyled.isEmpty {
                 await layout.prepare(layout.unprepared(restyled, in: key, width: width), in: key)
             }
-            self.layoutJob = .idle
+            guard !Task.isCancelled else { return }
+            self.layoutJob = nil
             self.requestFrame()
         }
     }
@@ -1370,7 +1403,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// (the shown context's unless given).
     func measure(
         of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, today: TranscriptToday? = nil,
-        historyKeys: HistoryKeysLine?? = .none, preparedHeight: Double? = nil
+        historyKeys: HistoryKeysLine?? = .none, preparedHeight: Double? = nil, inserting: Bool = false
     ) -> TimelineRowMeasurement {
         if let edited = inlineEditHeight(of: item.id), var measured = rowMeasurements[item.id] {
             measured.height = edited
@@ -1381,6 +1414,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if let measured = preparedHeight ?? layout.textHeight(of: item, in: key, width: width) {
             text = measured
         } else if let row = layout.textRow(for: item, width: width) {
+            if inserting { statistics.unmeasuredInserts += 1 }
             raise(.measurementLost)
             text = layout.measureNow(row, in: key)
         } else {

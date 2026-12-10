@@ -190,7 +190,7 @@ package final class TimelineModel: Observable {
     /// gives one.
     package init(
         context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd, visibility: ActivityLineVisibility = .everything,
-        storedRowCap: Int? = nil
+        storedRowCap: Int? = nil, startImmediately: Bool = false, compactOpening: Bool = false, prepared: PreparedTimelineOpening? = nil
     ) {
         self.storedRowCap = max(storedRowCap ?? context.storedRowCap, TimelineRows.maximum.value)
         tasks = ModelTasks(census: context.feed.census)
@@ -231,26 +231,22 @@ package final class TimelineModel: Observable {
             storedFocus = .placing(event)
         }
         echoChanges = context.feed.subscribe([.outgoing, .trust])
-        let warmWindow = Self.warmStart(
-            of: TimelineKey(account: context.account, room: room, thread: thread), at: anchor, visibility: visibility, in: context.warm)
+        let key = TimelineKey(account: context.account, room: room, thread: thread)
+        let opening = prepared.flatMap { $0.matches(key, at: anchor, visibility: visibility) ? $0 : nil }
+        let warmWindow = opening?.window ?? Self.warmStart(of: key, at: anchor, visibility: visibility, in: context.warm)
         if let warmWindow {
             storedContent = .loaded(warmWindow)
         }
-        var parameters = TimelineParameters(
-            room: room, thread: thread, anchor: anchor, rows: Self.firstRows(of: warmWindow, cap: self.storedRowCap), formatter: context.formatter,
+        let parameters = opening?.parameters ?? Self.openingParameters(
+            room: room, thread: thread, anchor: anchor,
+            rows: Self.firstRows(of: warmWindow, cap: self.storedRowCap, opening: compactOpening), formatter: context.formatter,
             visibility: visibility)
-        if case .main = thread {
-            parameters.unread = UnreadHoldBox()
-            if anchor == .readPosition {
-                parameters.opening = TimelineOpening(openedAt: SystemEchoClock().now())
-            }
-        }
         query = LiveQuery(
             definition: TimelineDefinition(own: context.own),
             parameters: parameters,
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
-        query.start { [weak self] application in
+        query.start(readImmediately: startImmediately) { [weak self] application in
             self?.applied(application)
         }
         let echoWakeups = echoChanges.wakeups
@@ -269,6 +265,47 @@ package final class TimelineModel: Observable {
         clockSet = NotificationObservation(center: .default, names: [.NSSystemClockDidChange], object: nil, delivery: .mainQueue) { [weak self] in
             self?.showEchoes()
         }
+        if let opening {
+            placeFocusedEvent(in: opening.window.output)
+        }
+    }
+
+    private static func openingParameters(
+        room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor, rows: TimelineRows, formatter: TimeFormatter, visibility: ActivityLineVisibility
+    ) -> TimelineParameters {
+        var parameters = TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, visibility: visibility)
+        if case .main = thread {
+            parameters.unread = UnreadHoldBox()
+            if anchor == .readPosition {
+                parameters.opening = TimelineOpening(openedAt: SystemEchoClock().now())
+            }
+        }
+        return parameters
+    }
+
+    /// Computes the first local page without starting a live model, history fetch, or read receipt.
+    package static func prepareOpening(
+        context: TimelineContext, key: TimelineKey, at anchor: TimelineAnchor, visibility: ActivityLineVisibility, speculative: Bool
+    ) async -> PreparedTimelineOpening? {
+        let definition = TimelineDefinition(own: context.own)
+        let parameters = openingParameters(
+            room: key.room, thread: key.thread, anchor: anchor, rows: TimelineRows(reading: 28), formatter: context.formatter, visibility: visibility)
+        let dirty = speculative ? context.feed.latch { definition.touches($0.changes, parameters: parameters) } : nil
+        guard let window = await readOpening(definition, parameters: parameters, reader: context.reader),
+              dirty?.isSet != true, !Task.isCancelled, !window.output.items.isEmpty else { return nil }
+        if let placement = window.output.openingPlacement {
+            parameters.opening?.apply(placement)
+        }
+        return PreparedTimelineOpening(key: key, parameters: parameters, window: window, dirty: dirty)
+    }
+
+    @concurrent private nonisolated static func readOpening(
+        _ definition: TimelineDefinition, parameters: TimelineParameters, reader: any SnapshotReading
+    ) async -> LoadedTimeline? {
+        guard let page = try? await reader.read({ snapshot throws(StoreFailure) in
+            try definition.read(parameters, in: snapshot)
+        }), !Task.isCancelled else { return nil }
+        return LoadedTimeline(output: definition.build(page.value, parameters: parameters, prior: .nothingShown), version: page.version)
     }
 
     /// The window a timeline opened at `anchor` shows while its first read runs: its warm window (the conversation's last
@@ -301,11 +338,12 @@ package final class TimelineModel: Observable {
     /// (within the cap), so a conversation opened again reads the window it shows rather than a page of it. Read as a
     /// page, the warm window of a conversation whose newest stretch folds to one line was replaced by that line alone
     /// and grew back, the messages before it gone for two updates each time it was opened (2026-11-17).
-    private static func firstRows(of warm: LoadedTimeline?, cap: Int) -> TimelineRows {
-        guard let warm, warm.output.cursors.count > TimelineRows.page.value else {
-            return .page
+    private static func firstRows(of warm: LoadedTimeline?, cap: Int, opening: Bool) -> TimelineRows {
+        if let warm {
+            return TimelineRows(reading: min(max(warm.output.cursors.count, TimelineRows.page.value), cap))
         }
-        return TimelineRows(reading: min(warm.output.cursors.count, cap))
+        // Start an interactive open with enough rows for the first screen. The viewport asks for full pages as needed.
+        return opening ? TimelineRows(reading: 28) : .page
     }
 
     /// What the window shows.
@@ -2407,8 +2445,30 @@ package enum ThreadRootRead: Equatable {
     case read(TimelineItem?)
 }
 
+/// An initial snapshot and its original unread anchor, valid until a relevant change is published.
+package struct PreparedTimelineOpening {
+    package let key: TimelineKey
+    fileprivate let parameters: TimelineParameters
+    package let window: LoadedTimeline
+    private let dirty: CommitLatch?
+
+    fileprivate init(key: TimelineKey, parameters: TimelineParameters, window: LoadedTimeline, dirty: CommitLatch?) {
+        self.key = key
+        self.parameters = parameters
+        self.window = window
+        self.dirty = dirty
+    }
+
+    package var anchor: TimelineAnchor { parameters.anchor }
+    package var isCurrent: Bool { dirty?.isSet != true }
+
+    package func matches(_ key: TimelineKey, at anchor: TimelineAnchor, visibility: ActivityLineVisibility) -> Bool {
+        self.key == key && parameters.anchor == anchor && parameters.visibility == visibility && isCurrent
+    }
+}
+
 /// A window with the store version it reflects.
-package struct LoadedTimeline {
+nonisolated package struct LoadedTimeline: Sendable {
     /// The rows, their diff, the live end and what lies before.
     package let output: TimelineOutput
     /// The store version the window was read at.

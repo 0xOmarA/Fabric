@@ -377,20 +377,32 @@ package final class MainSplitViewController: NSSplitViewController {
     /// Shows the DMs page's wider pane, or gives the list pane back to Home's sidebar at the width it had.
     package func showDirectMessagesLayout(_ shown: Bool) {
         guard shown != directMessagesLayout else { return }
+        let saved = selectSidebarMode(shown, leavingWidth: listItem.viewController.view.frame.width)
+        fitSidebar(restoring: saved)
+    }
+
+    /// Changes the independent widths of Home and DMs without placing the divider.
+    private func selectSidebarMode(_ shown: Bool, leavingWidth: CGFloat) -> CGFloat? {
         directMessagesLayout = shown
         if shown {
-            homeListWidth = (listItem.viewController.view.frame.width, listFollowsWindow)
-            listItem.maximumThickness = max(Self.listMaximum, windowWidth - FabricMetric[.railWidth] - Self.contentMinimum)
+            homeListWidth = (leavingWidth, listFollowsWindow)
             directMessagesFollowsWindow = true
-            fitListToWindow()
+            return nil
+        }
+        defer { homeListWidth = nil }
+        guard let home = homeListWidth, !home.follows else { return nil }
+        return Self.constrainedListWidth(home.width)
+    }
+
+    /// Restores a manually selected width, or fits the selected mode's automatic width, in one AppKit layout.
+    private func fitSidebar(restoring width: CGFloat?) {
+        listItem.maximumThickness = directMessagesLayout
+            ? max(Self.listMaximum, windowWidth - FabricMetric[.railWidth] - Self.contentMinimum) : Self.listMaximum
+        if let width, !listItem.isCollapsed, width >= Self.listMinimum {
+            positionList(at: width, layoutNow: false)
             return
         }
-        listItem.maximumThickness = Self.listMaximum
-        if let home = homeListWidth, !listItem.isCollapsed, !home.follows, home.width >= Self.listMinimum {
-            splitView.setPosition(Self.constrainedListWidth(home.width), ofDividerAt: 0)
-        }
-        homeListWidth = nil
-        fitListToWindow()
+        fitListToWindow(layoutNow: false)
     }
 
     /// The sidebar's width from a keyboard step, clamped to the split view's usable divider range.
@@ -425,13 +437,13 @@ package final class MainSplitViewController: NSSplitViewController {
 
     /// Gives the shown list pane Slack's share of the window (`listWidth(forWindowWidth:)`) while it follows the window:
     /// the shell calls it after the split view's width changes, and the pane calls it as it comes back.
-    package func fitListToWindow() {
+    package func fitListToWindow(layoutNow: Bool = true) {
         guard !exchangingRightCard, !listItem.isCollapsed else { return }
         if activityDetail == true {
             let available = splitView.bounds.width
             guard available >= Self.activitySplitMinimum else { return }
             let width = preferredActivityWidth ?? ((available - trailingGutter) / 2).rounded()
-            positionList(at: min(max(width, listItem.minimumThickness), listItem.maximumThickness))
+            positionList(at: min(max(width, listItem.minimumThickness), listItem.maximumThickness), layoutNow: layoutNow)
             return
         }
         let follows = directMessagesLayout ? directMessagesFollowsWindow : listFollowsWindow
@@ -442,16 +454,16 @@ package final class MainSplitViewController: NSSplitViewController {
             listItem.maximumThickness = max(Self.listMaximum, windowWidth - FabricMetric[.railWidth] - Self.contentMinimum)
         }
         let width = directMessagesLayout ? Self.directMessagesWidth(forWindowWidth: windowWidth) : Self.listWidth(forWindowWidth: windowWidth)
-        positionList(at: width)
+        positionList(at: width, layoutNow: layoutNow)
     }
 
-    private func positionList(at width: CGFloat) {
-        splitView.layoutSubtreeIfNeeded()
+    private func positionList(at width: CGFloat, layoutNow: Bool) {
+        if layoutNow { splitView.layoutSubtreeIfNeeded() }
         guard abs(listItem.viewController.view.frame.width - width) >= 0.5 else {
             return
         }
         splitView.setPosition(width, ofDividerAt: 0)
-        splitView.layoutSubtreeIfNeeded()
+        if layoutNow { splitView.layoutSubtreeIfNeeded() }
     }
 
     /// Fits the panes into a split view `width` wide, as the window narrows or widens (3.3.3), so no pane is ever
@@ -619,27 +631,31 @@ package final class MainSplitViewController: NSSplitViewController {
 
     /// The feed fills the card until it has a source, then uses the sidebar position at sufficient width.
     package func showActivityLayout(detail: Bool) {
+        guard activityDetail != detail else { return }
         if activityDetail == nil {
             previousListCollapse = listCollapse
             previousListWidth = listItem.viewController.view.frame.width
         }
         activityDetail = detail
         fitActivity(width: splitView.bounds.width)
-        fitListToWindow()
+        fitListToWindow(layoutNow: false)
     }
 
-    /// Return the shared split item to Home's independent sidebar sizing.
-    package func hideActivityLayout() {
+    /// Restores the destination's sidebar sizing as Activity leaves the split.
+    package func hideActivityLayout(directMessages: Bool) {
         guard activityDetail != nil else { return }
         activityDetail = nil
         listItem.minimumThickness = Self.listMinimum
-        listItem.maximumThickness = Self.listMaximum
+        let width: CGFloat?
+        if directMessages != directMessagesLayout {
+            width = selectSidebarMode(directMessages, leavingWidth: previousListWidth)
+        } else {
+            let follows = directMessagesLayout ? directMessagesFollowsWindow : listFollowsWindow
+            width = follows ? nil : previousListWidth
+        }
         listCollapse = previousListCollapse ?? .shown
         listItem.isCollapsed = listCollapse != .shown
-        if !listItem.isCollapsed, !listFollowsWindow, previousListWidth >= Self.listMinimum {
-            splitView.setPosition(Self.constrainedListWidth(previousListWidth), ofDividerAt: 0)
-        }
-        fitListToWindow()
+        fitSidebar(restoring: width)
         previousListCollapse = nil
     }
 

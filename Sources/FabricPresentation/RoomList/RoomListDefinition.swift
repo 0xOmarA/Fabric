@@ -482,7 +482,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
 }
 
 /// What the room list shows: a filter and how many rows.
-nonisolated package struct RoomListParameters: Sendable, Equatable {
+nonisolated package struct RoomListParameters: Sendable, Hashable {
     /// The filter.
     package let filter: RoomListFilter
     /// How many rows to read: the first page of 60 at launch (DC 2.7), growing as the user scrolls.
@@ -613,6 +613,15 @@ nonisolated package enum ListScopeTitle: Sendable, Equatable {
     case directMessages
     /// A space: its title when known, and the first line of its topic.
     case space(RoomId, name: RoomTitle?, topic: String?)
+
+    /// Whether this title and a requested filter name the same sidebar.
+    package func matches(_ filter: RoomListFilter) -> Bool {
+        switch (self, filter) {
+        case (.account, .all), (.account, .unread), (.account, .section), (.directMessages, .people): true
+        case (.space(let shown, _, _), .space(let wanted)): shown == wanted
+        default: false
+        }
+    }
 }
 
 /// One row as read: DC's list row and the room's summary.

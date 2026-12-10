@@ -31,9 +31,6 @@ extension MainWindowController {
         header.onTabChosen = { [weak self] tab in
             self?.chooseTab(tab)
         }
-        pane.tabContentShown = { [weak self] in
-            self?.header.heldMark = nil
-        }
         pane.focusTabContent = { [weak self] content in
             self?.moveFocusToTab(content)
         }
@@ -133,23 +130,8 @@ extension MainWindowController {
         header.select(entry.target.tab)
     }
 
-    /// The tab whose content the pane shows now: Messages while the messages show, also while a chosen tab's content
-    /// shows nothing yet.
-    private var displayedTab: HeaderTab {
-        guard pane.showsTabContent else {
-            return .messages
-        }
-        return threadsTab != nil ? .threads : pinsTab != nil ? .pins : filesTab != nil ? .files : .messages
-    }
-
-    /// Shows the content of `tab`, which the header has just selected. Each tab is its own case, so a tab's content is
-    /// connected without touching another's. While the chosen tab's content shows nothing yet, the header keeps marking
-    /// the tab still shown, and both change together when it shows (`RoomPaneController.tabContentShown`).
+    /// Presents the chosen tab immediately and lets its local snapshot populate it.
     private func showTab(_ tab: HeaderTab) {
-        let shownBefore = displayedTab
-        defer {
-            header.heldMark = pane.tabContent != nil && !pane.showsTabContent ? shownBefore : nil
-        }
         searchField.giveWay()
         switch tab {
         case .messages:
@@ -169,6 +151,34 @@ extension MainWindowController {
             return
         }
         header.select(.messages)
+    }
+
+    /// Once Messages can be read, prepare the other tabs from the local store for this room only.
+    func prepareConversationTabs() {
+        guard let session, let key = timeline.model?.key, session.surface.key == key.account, session.shownRoom == key.room,
+              key.thread == .main, lockedSlots.state == .active, !publisher.showsSearchPreview,
+              preparedTabs?.key != key else { return }
+        let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)
+        preparedTabs = PreparedConversationTabs(
+            key: key,
+            threads: makeThreadsModel(for: key.room, in: session, preparing: true),
+            files: GalleryModel(context: galleryContext(in: session, formatter: formatter), room: key.room, defersHistory: true))
+    }
+
+    private func makeThreadsModel(for room: RoomId, in session: AccountSession, preparing: Bool = false) -> ThreadListModel {
+        let surface = session.surface
+        return ThreadListModel(
+            scope: .room(room), own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key),
+            reader: surface.readers, feed: surface.feed, scheduler: scheduler,
+            formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: surface.threads,
+            events: surface.events, clock: parts.time.continuous, cardReplies: ThreadListViewController.cardReplies, defersHistory: preparing)
+    }
+
+    private func galleryContext(in session: AccountSession, formatter: TimeFormatter) -> GalleryContext {
+        let surface = session.surface
+        return GalleryContext(
+            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers,
+            feed: surface.feed, scheduler: scheduler, pagination: surface.pagination, eviction: surface.media.repository, formatter: formatter)
     }
 
     /// The Threads tab: the shown room's threads, most recently active first, the server's thread list fetched through
@@ -218,13 +228,15 @@ extension MainWindowController {
         }
         threads.accountCapabilities = { [weak session] in session?.capabilities.current ?? .member }
         threads.makeRoomRules = { [weak session] room in session?.roomCapabilities(of: room) }
-        threads.show(
-            ThreadListModel(
-                room: room,
-                own: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: session.surface.key),
-                reader: session.surface.readers, feed: session.surface.feed,
-                scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: session.surface.threads,
-                events: session.surface.events, clock: parts.time.continuous, cardReplies: ThreadListViewController.cardReplies))
+        let model: ThreadListModel
+        if let preparedTabs, preparedTabs.key == conversation, let prepared = preparedTabs.threads {
+            model = prepared
+            self.preparedTabs?.threads = nil
+            model.openPrepared(through: session.surface.threads)
+        } else {
+            model = makeThreadsModel(for: room, in: session)
+        }
+        threads.show(model)
         pane.showTabContent(threads)
     }
 
@@ -247,9 +259,15 @@ extension MainWindowController {
         let surface = session.surface
         let account = surface.key
         let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)
-        let context = GalleryContext(
-            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account), reader: surface.readers, feed: surface.feed,
-            scheduler: scheduler, pagination: surface.pagination, eviction: surface.media.repository, formatter: formatter)
+        let key = TimelineKey(account: account, room: room, thread: .main)
+        let model: GalleryModel
+        if let preparedTabs, preparedTabs.key == key, let prepared = preparedTabs.files {
+            model = prepared
+            self.preparedTabs?.files = nil
+            model.openPrepared()
+        } else {
+            model = GalleryModel(context: galleryContext(in: session, formatter: formatter), room: room, startImmediately: true)
+        }
         let reach = session.forwardReach()
         let actions = FilesTabActions(
             open: { [weak self] entries, index in self?.openFilesTabItem(entries, at: index, room: room, account: account) },
@@ -267,7 +285,7 @@ extension MainWindowController {
                 self.writeMedia(entry, account: account, to: destination, finished: finished)
             })
         let files = FilesTabViewController(
-            model: GalleryModel(context: context, room: room, filter: .all), files: surface.media.repository, limit: downloadLimit,
+            model: model, files: surface.media.repository, limit: downloadLimit,
             formatter: formatter, clock: parts.clock, actions: actions, originals: session.mediaOpener.originalActivity)
         pane.showTabContent(files)
         if let window = window as? ShellWindow {
@@ -408,4 +426,11 @@ struct ShownPins {
     let account: AccountKey
     /// The pins.
     let model: PinnedListModel
+}
+
+/// The local first reads for the tabs of the current conversation.
+struct PreparedConversationTabs {
+    let key: TimelineKey
+    var threads: ThreadListModel?
+    var files: GalleryModel?
 }

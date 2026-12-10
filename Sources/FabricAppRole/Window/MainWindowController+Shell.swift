@@ -230,8 +230,9 @@ extension MainWindowController: MenuBarFacts {
         // Slack's menus close on any navigation.
         if menuCardRoom != session?.shownRoom { MenuCard.showing(in: window)?.close(.cancelled) }
         menuCardRoom = session?.shownRoom
-        // The conversation shown before stays on screen, whole, until the next one can show its header over its rows.
-        lowerPaneCurtain(switchingTo: session?.shownRoom)
+        if let curtain = paneCurtain, curtain.room != session?.shownRoom {
+            liftPaneCurtain()
+        }
         if search?.previewing != true {
             // A conversation shown otherwise than by choosing a search result (the list, a link, a notification, Return
             // on a result) is opened for real: a preview, if one showed, has ended.
@@ -246,6 +247,9 @@ extension MainWindowController: MenuBarFacts {
         closePromptsOfAnotherConversation()
         closeThreadOutsideShownRoom()
         closeViewerOutsideShownRoom()
+        if preparedTabs?.key != timeline.model?.key {
+            preparedTabs = nil
+        }
         // The same conversation shown again (a New Message draft closing over it, Escape restoring it) keeps the facts
         // it was read with while they are read again: clearing them refused View › Show Details and every other
         // conversation item without a word until the read ended, so the first ⌥⌘I after a draft closed did nothing.
@@ -1261,17 +1265,8 @@ extension MainWindowController: MenuBarFacts {
                 apply()
                 return
             }
-            // The rows of the chosen view arrived: the rows, the pane's width and background, the rail's tile and the
-            // list in place of Mentions change together, in this one turn, with nothing animated (DECISIONS.md, Motion).
-            let hold = self.holdScopeSwitchStart()
-            self.holdingScopeSwitch = hold != nil
-            self.timeline.keepingReadingPlace(of: self.timeline.model) {
-                apply()
-                self.followListScope()
-                self.window?.layoutIfNeeded()
-            }
-            self.holdingScopeSwitch = false
-            self.holdWithCurtain(hold)
+            apply()
+            self.followListScope()
         }
         followListScope()
     }
@@ -1296,35 +1291,36 @@ extension MainWindowController: MenuBarFacts {
     /// The rail lights the tiles of what the window shows (3.5.1, C31): the session's `railSelection`, its tab, and the
     /// space the Home view shows ringed under a lit Home, as Slack keeps Home lit in every workspace.
     ///
-    /// A view whose rows the list has not read yet changes nothing on screen: the window keeps showing the view it shows,
-    /// its tile, background and rows, until the list's `presentScope` brings the new rows, and then changes all of them
-    /// in that one turn (the owner's recording of 2026-11-24: the tile and the background moved on the click, the rows a
-    /// read later).
+    /// A press selects its rail destination immediately. The sidebar applies the destination's page and width together
+    /// once it has the rows, then restores that scope's conversation.
     func followListScope() {
         guard let session else {
             followSidebarPalette()
             shell.rail.choose(.home)
             return
         }
-        let mentions = session.listView.tab == .mentions
+        let selection = session.railSelection
+        shell.rail.choose(selection.tab)
+        session.markChosenSpace()
+        let mentions = selection.tab == .mentions
         guard mentions || session.listView.showsUnreads || !Self.awaitsRows(of: session) else {
             return
         }
-        followSidebarPalette()
-        if !mentions, session.listView.showsUnreads {
+        if mentions {
+            showActivityFeed(true)
+            followSidebarPalette()
+        } else if session.listView.showsUnreads {
             showUnreadsList()
         } else {
             if unreadsList != nil { session.sidebar.showReplacement(nil) }
-            showActivityFeed(mentions)
+            showActivityFeed(false)
         }
-        let railChanged = shell.rail.chosenTab != session.railSelection.tab
-        shell.rail.choose(session.railSelection.tab)
-        if session.takeScopeChange() || railChanged {
+        if !mentions { followSidebarPalette() }
+        if session.takeScopeChange() {
             session.restoreRailConversation()
             // Directories keeps to the space shown, as Slack's Browse and People keep to the workspace.
             session.directoryPage?.readJoinedRooms()
         }
-        session.markChosenSpace()
     }
 
     /// Whether `session`'s list still shows the rows of another view than the one chosen (Home's for DMs, the DMs'
@@ -1335,16 +1331,7 @@ extension MainWindowController: MenuBarFacts {
         case .failed, .failedKeeping: return false
         case .loading, .loaded: break
         }
-        return !RoomListViewController.sameView(session.list.scope, Self.scope(of: session.listModel.filter))
-    }
-
-    /// The scope whose rows `filter` reads, as far as the list tells views apart: a space by its ID alone.
-    private static func scope(of filter: RoomListFilter) -> ListScopeTitle {
-        switch filter {
-        case .people: .directMessages
-        case .space(let space): .space(space, name: nil, topic: nil)
-        case .all, .unread, .section: .account
-        }
+        return !session.list.scope.matches(session.listModel.filter)
     }
 
     /// Only the actual Direct Messages destination gets the Direct Messages sidebar palette (neutral in light mode).
@@ -1354,10 +1341,9 @@ extension MainWindowController: MenuBarFacts {
         shell.listPane.wash.sidebarPalette = palette
         session?.list.sidebarPalette = palette
         windowHealth.refreshSidebarPalette()
-        guard !holdingScopeSwitch else {
-            return
+        if session?.listView.tab != .mentions {
+            split.showDirectMessagesLayout(session?.listView.tab == .directMessages)
         }
-        split.showDirectMessagesLayout(session?.listView.tab == .directMessages)
         followBesideClose()
     }
 
@@ -1377,6 +1363,7 @@ extension MainWindowController: MenuBarFacts {
         // No view and no space is chosen while the lock hides the list (3.20.6); the list's view and its space come back
         // with it.
         if isLocked {
+            preparedTabs = nil
             lockActivityInbox()
             closeRoomBrowser()
             shell.rail.choose(nil)
@@ -1391,23 +1378,15 @@ extension MainWindowController: MenuBarFacts {
     /// (3.5.6), while View › Home goes to the whole account (3.5.1), so the tab does not go through the menu's action.
     func chooseRailTab(_ tab: RailTab) {
         railPeek.close()
-        if tab == .home, let session {
-            session.chooseView(.home)
-            followListScope()
-            focusListAfterRailTab()
-            return
-        }
-        let action: FabricMenuAction =
-            switch tab {
-            case .home: .showMessagesScope
-            case .directMessages: .showPeople
-            case .mentions: .showActivity
-            }
-        guard router.perform(action, sender: nil) == .delivered else {
+        guard let session, session.ui.isLive, lockedSlots.state == .active else {
             parts.sounds.play(.beep)
             return
         }
-        followListScope()
+        switch tab {
+        case .home: session.chooseView(.home)
+        case .directMessages: perform(.directMessages)
+        case .mentions: perform(.activityInbox)
+        }
         focusListAfterRailTab()
     }
 
@@ -1757,30 +1736,40 @@ extension MainWindowController: MenuBarFacts {
     }
 }
 
-/// Follows one conversation's facts while it is shown: reads them once and again at every commit of the account's feed,
-/// handing each reading that differs from the last to `changed`.
+/// Reads the shown conversation's facts when a relevant projection changes.
 @MainActor
 final class ConversationWatch {
     /// The reads, counted in the account feed's census, so a scene at rest has read the shown conversation's facts (the
     /// listener parks at the feed's tracked wait between commits).
     private let tasks: ModelTasks
 
+    private static let roomInputs: Set<InputKind> = [
+        .roomState, .membership, .summary, .unreadCounts, .accountData, .activityInbox, .health, .roomListOrder,
+    ]
+    private static let accountInputs: Set<InputKind> = [.pushRules, .trust]
+
     /// Follows `room` of `session`.
     init(session: AccountSession, room: RoomId, changed: @escaping @MainActor (ShownConversationFacts) -> Void) {
         tasks = ModelTasks(census: session.surface.feed.census)
-        let commits = session.surface.feed.subscribeToEveryCommit()
+        let commits = session.surface.feed.subscribe(Self.roomInputs.union(Self.accountInputs))
         let readers = session.surface.readers
         let user = session.surface.account.userId
         tasks.spawn {
-            var last: ShownConversationFacts?
-            repeat {
-                _ = commits.drain()
+            _ = commits.drain()
+            var current = await Self.read(room, of: user, readers: readers)
+            changed(current)
+            for await _ in commits.wakeups {
+                let records = commits.drain()
+                guard records.contains(where: { record in
+                    ChangeMatch.touches(record.changes, kinds: Self.roomInputs, room: room)
+                        || ChangeMatch.touches(record.changes, kinds: Self.accountInputs)
+                }) else { continue }
                 let facts = await Self.read(room, of: user, readers: readers)
-                if facts != last {
-                    last = facts
+                if facts != current {
+                    current = facts
                     changed(facts)
                 }
-            } while await Self.next(commits)
+            }
         }
     }
 
@@ -1795,12 +1784,6 @@ final class ConversationWatch {
             return .unread
         }
         return .read
-    }
-
-    /// Waits for the next commit; false once the feed ends.
-    private static func next(_ subscription: ChangeSubscription) async -> Bool {
-        var iterator = subscription.wakeups.makeAsyncIterator()
-        return await iterator.next() != nil
     }
 
     /// The conversation's facts in one snapshot; an unreadable store reads as no conversation.

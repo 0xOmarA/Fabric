@@ -61,6 +61,7 @@ package final class ThreadListModel: Observable {
     private var storedThreads: ThreadListContent = .loading
     /// How the server thread-list fetch stands.
     private var storedFetch: ThreadFetch = .fetching
+    private var defersHistory: Bool
 
     /// The threads of `room`, fetching the server's thread list through `history` and missing roots through `events`,
     /// waiting between a failed root fetch's tries on `clock`.
@@ -78,10 +79,12 @@ package final class ThreadListModel: Observable {
     /// waiting on `clock`.
     package init(
         scope: ThreadListScope, own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, formatter: TimeFormatter,
-        history: (any ThreadHistoryRequesting)?, events: any EventFetching, clock: any Clock<Duration>, cardReplies: Int = 0
+        history: (any ThreadHistoryRequesting)?, events: any EventFetching, clock: any Clock<Duration>, cardReplies: Int = 0,
+        defersHistory: Bool = false
     ) {
         tasks = ModelTasks(census: feed.census)
         self.scope = scope
+        self.defersHistory = defersHistory
         fetches = MissingEventFetches(events: events, clock: clock, census: feed.census)
         self.events = events
         let rows = scope == .participated ? Self.participatedPageRows : Self.pageRows
@@ -90,10 +93,26 @@ package final class ThreadListModel: Observable {
             parameters: ThreadListParameters(scope: scope, rows: PageRows(clamping: rows), formatter: formatter, cardReplies: cardReplies),
             reader: reader,
             feed: feed, scheduler: scheduler)
-        query.start { [weak self] application in
+        query.start(readImmediately: cardReplies > 0) { [weak self] application in
             self?.applied(application)
         }
-        guard case .room(let room) = scope, let history else {
+        if !defersHistory {
+            beginHistory(through: history)
+        }
+    }
+
+    /// Starts the server work for a locally prepared list when it is opened.
+    package func openPrepared(through history: any ThreadHistoryRequesting) {
+        guard defersHistory else { return }
+        defersHistory = false
+        if case .loaded(let output) = storedThreads {
+            resolve(output)
+        }
+        beginHistory(through: history)
+    }
+
+    private func beginHistory(through history: (any ThreadHistoryRequesting)?) {
+        guard let room, let history else {
             storedFetch = .complete(pages: 0)
             return
         }
@@ -208,10 +227,14 @@ package final class ThreadListModel: Observable {
         registrar.withMutation(of: self, keyPath: \.content) {
             storedThreads = next
         }
-        if case .loaded(let output) = next {
-            fetchMissingRoots(of: output.items)
-            resolveMentioned(output.unknownMentioned)
+        if !defersHistory, case .loaded(let output) = next {
+            resolve(output)
         }
+    }
+
+    private func resolve(_ output: ThreadListOutput) {
+        fetchMissingRoots(of: output.items)
+        resolveMentioned(output.unknownMentioned)
     }
 
     /// Asks the loader, once per person, for the people the cards mention of whom the store holds nothing, each in the

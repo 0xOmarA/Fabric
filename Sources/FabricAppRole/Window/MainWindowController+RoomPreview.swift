@@ -296,7 +296,7 @@ extension MainWindowController {
 
     /// Keeps the preview on the card while the joined conversation draws its first frame.
     private func showJoinedPreview(_ room: RoomId, of account: AccountKey) {
-        lowerPaneCurtain(switchingTo: room)
+        coverRoomPreview(switchingTo: room)
         show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
     }
 }

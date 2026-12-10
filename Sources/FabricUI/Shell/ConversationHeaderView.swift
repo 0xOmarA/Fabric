@@ -343,7 +343,6 @@ package final class ConversationHeaderView: NSView {
             }
             if !shows(selectedTab) {
                 selectedTab = .messages
-                heldMark = nil
                 onTab(.messages)
             }
             needsLayout = true
@@ -499,23 +498,8 @@ package final class ConversationHeaderView: NSView {
     /// A person chose a tab (a click, VoiceOver's press): the window records the choice as a step of its history and
     /// selects it (`select(_:)`); nil selects it at once.
     package var onTabChosen: ((HeaderTab) -> Void)?
-    /// The tab drawn as chosen while the window waits for the selected tab's content to show something: the tab whose
-    /// content still shows, so the mark moves in the frame in which the content changes (DECISIONS, Motion 4); nil while
-    /// the selected tab's content shows.
-    package var heldMark: HeaderTab? {
-        didSet {
-            guard heldMark != oldValue else {
-                return
-            }
-            readSelection()
-            refreshColours()
-            needsLayout = true
-        }
-    }
-    /// The tab drawn and read as chosen: the held mark while the selected tab's content is awaited, else the selected tab.
-    package var markedTab: HeaderTab {
-        heldMark ?? selectedTab
-    }
+    /// The tab drawn and read as chosen.
+    package var markedTab: HeaderTab { selectedTab }
 
     /// Gives each tab its selection for VoiceOver as soon as the selection changes, before the next layout draws it.
     private func readSelection() {
@@ -809,7 +793,6 @@ package final class ConversationHeaderView: NSView {
         }
         if (previous?.conversation != content.conversation || content.tabs == .messagesOnly), selectedTab != .messages {
             selectedTab = .messages
-            heldMark = nil
             onTab(.messages)
         }
         name.stringValue = content.name
@@ -1495,7 +1478,6 @@ package final class ConversationHeaderView: NSView {
             return
         }
         selectedTab = tab
-        heldMark = nil
         refreshColours()
         needsLayout = true
         onTab(tab)

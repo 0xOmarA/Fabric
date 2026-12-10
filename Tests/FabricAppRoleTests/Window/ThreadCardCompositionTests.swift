@@ -346,22 +346,21 @@ struct ThreadCardCompositionTests {
         #expect(cardOpen)
     }
 
-    /// In a thread longer than the card, which opens at its newest replies, the root's row is not loaded; ⋯ still has the
-    /// root's message menu.
+    /// A thread longer than the card opens at its newest replies. The root's message menu is still available.
     @Test func moreOpensTheRootsMenuWithTheRootScrolledAway() async throws {
         // Arrange
         let open = try await Self.launch(replies: 40)
         try await Self.openFromRepliesBar(open, rows: 41)
         let card = open.window.threadCard.timeline
         card.view.layoutSubtreeIfNeeded()
-        let rootRowLoaded = card.table.rowView(atRow: try checkedRow(0, of: card.table.numberOfRows, "the thread card"), makeIfNecessary: false) != nil
+        let rootVisible = card.table.visibleRect.intersects(card.table.rect(ofRow: 0))
 
         // Act
         let menu = open.window.threadRootMenu()
         await open.close()
 
         // Assert
-        #expect(!rootRowLoaded)
+        #expect(!rootVisible)
         #expect(menu?.items.contains { $0.title == "Reply" } == true)
     }
 

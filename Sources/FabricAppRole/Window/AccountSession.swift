@@ -376,10 +376,17 @@ package final class AccountSession {
             coordinator?.update(health.ringStanding)
         }
         opener = { [weak self] room, origin in
-            self?.open(room, origin: origin)
+            if origin == .pointer {
+                self?.openWithLocalPage(room, origin: origin)
+            } else {
+                self?.open(room, origin: origin)
+            }
         }
         rail.choose = { [weak self] scope in
             self?.chooseScope(scope)
+        }
+        list.roomUnderPointerChanged = { [weak self] room in
+            if let room { self?.prepareConversations([room], after: .milliseconds(50)) }
         }
         list.onFilterChange = { [weak self] filter in
             self?.announce(filter.announcement)
@@ -1081,7 +1088,7 @@ package final class AccountSession {
     package func chooseScope(_ scope: RoomListFilter) {
         let before = (filter: listModel.filter, tab: listView.tab)
         if let room = shownRoom, !showsPreview, before.tab == .home { scopeRooms[before.filter] = room }
-        scopeChanged = scope != before.filter
+        scopeChanged = scopeChanged || scope != before.filter || before.tab != .home
         listView.scoped(scope)
         chooseFilter(scope)
         announceView(after: before)
@@ -1112,9 +1119,9 @@ package final class AccountSession {
             if list.displayed.contains(where: { $0.id == shownRoom }) { return }
             // Slack opens a workspace on its last conversation, else its first, with focus in the composer.
             if let room = scopeRooms[listModel.filter], list.displayed.contains(where: { $0.id == room }) {
-                open(room, origin: .pointer)
+                openWithLocalPage(room, origin: .pointer)
             } else if let first = list.rows.lazy.compactMap({ row -> RoomId? in if case .room(let item, _) = row { item.id } else { nil } }).first {
-                open(first, origin: .pointer)
+                openWithLocalPage(first, origin: .pointer)
             } else if let explore = list.exploreUnjoined(space) {
                 // A space with no conversation joined shows what it offers, never another space's conversation.
                 explore()
@@ -1123,15 +1130,15 @@ package final class AccountSession {
             }
         } else if listView.tab == .home {
             if shownRoom == nil, let room = lastHomeRoom, list.displayed.contains(where: { $0.id == room }) {
-                open(room, origin: reopenOrigin)
+                openWithLocalPage(room, origin: reopenOrigin)
             }
         } else if listView.tab == .directMessages {
             if list.displayed.contains(where: { $0.id == shownRoom }) { return }
             // Slack's DMs page opens the last DM read there, else the most recent one.
             if let room = lastDirectRoom, list.displayed.contains(where: { $0.id == room }) {
-                open(room, origin: reopenOrigin)
+                openWithLocalPage(room, origin: reopenOrigin)
             } else if let recent = list.displayed.first?.id {
-                open(recent, origin: reopenOrigin)
+                openWithLocalPage(recent, origin: reopenOrigin)
             } else if shownRoom != nil {
                 showNoRoom()
             }
@@ -1153,7 +1160,9 @@ package final class AccountSession {
             case .mentions: break
             }
         }
-        chooseFilter(listView.choose(tab, showing: listModel.filter))
+        let filter = listView.choose(tab, showing: listModel.filter)
+        scopeChanged = scopeChanged || tab != before.tab || filter != before.filter
+        chooseFilter(filter)
         announceView(after: before)
     }
 
@@ -1186,10 +1195,12 @@ package final class AccountSession {
     /// rows are shown (3.5.1: choosing a space leaves Home, DMs and Mentions unselected; DECISIONS.md, Motion: the ring
     /// and the rows change in one frame), through `markChosenSpace()`.
     package func chooseFilter(_ filter: RoomListFilter) {
+        targetOpening?.cancel()
+        targetOpening = nil
         personNavigated(nil)
         if case .space(let space) = filter { readSpaceAddRights(space) }
-        if filter != listModel.filter {
-            listModel.setFilter(filter)
+        if filter != listModel.filter, listModel.setFilter(filter), list.drawPreparedScope() {
+            return
         }
         filterChanged()
     }
@@ -1238,10 +1249,127 @@ package final class AccountSession {
         surface.makeMutualRooms(with: user, capabilities: capabilities.current)
     }
 
+    private var preparedOpenings: [PreparedTimelineOpening] = []
+    private var openingPreparation: ModelTask?
+    private var preparingRooms: [RoomId] = []
+    private var targetOpening: ModelTask?
+    private var preparingDirectRoom: RoomId?
+
+    /// Prepares the alternate rail list as it is approached or after the first screen has drawn.
+    func prepareRailList(_ tab: RailTab) {
+        let filter: RoomListFilter
+        switch tab {
+        case .directMessages: filter = .people
+        case .home:
+            if case .space = listView.home {
+                filter = .all
+            } else {
+                filter = listView.home
+            }
+        case .mentions: return
+        }
+        tasks.spawn { [weak self] in
+            guard let self, self.drawsInWindow else { return }
+            guard let page = await self.listModel.prepareFilter(filter), filter == .people,
+                  self.drawsInWindow, self.listView.tab != .directMessages else { return }
+            let target = page.items.first { $0.id == self.lastDirectRoom } ?? page.items.first
+            guard let target, target.standing == .member, target.id != self.shownRoom, self.preparingDirectRoom == nil,
+                  !self.preparedOpenings.contains(where: { $0.key.room == target.id && $0.isCurrent }) else { return }
+            self.preparingDirectRoom = target.id
+            defer { self.preparingDirectRoom = nil }
+            // The first DM is a likely destination as soon as its rail page is known.
+            if let opening = await self.prepareOpening(of: target.id, at: .readPosition, speculative: true),
+               self.drawsInWindow, target.id != self.shownRoom {
+                self.rememberOpening(opening)
+            }
+        }
+    }
+
+    private func rememberOpening(_ opening: PreparedTimelineOpening) {
+        preparedOpenings.removeAll { !$0.isCurrent || $0.key == opening.key }
+        preparedOpenings.append(opening)
+        if preparedOpenings.count > 4 { preparedOpenings.removeFirst() }
+    }
+
+    /// Prepares a bounded set of likely next rooms once the current screen is usable.
+    package func prepareNearbyConversations() {
+        guard preparingRooms.isEmpty else { return }
+        prepareRailList(listView.tab == .directMessages ? .home : .directMessages)
+        prepareConversations(list.nearbyConversations, after: .milliseconds(75))
+    }
+
+    private func prepareConversations(_ rooms: [RoomId], after delay: Duration) {
+        guard drawsInWindow, !showsPreview else { return }
+        preparedOpenings.removeAll { !$0.isCurrent }
+        let candidates = rooms.filter { room in
+            room != shownRoom && !preparedOpenings.contains { $0.key.room == room }
+                && list.displayed.contains { $0.id == room && $0.standing == .member }
+        }
+        guard !candidates.isEmpty, candidates != preparingRooms else { return }
+        openingPreparation?.cancel()
+        preparingRooms = candidates
+        let clock = OpenedClock.continuous(of: surface.time)
+        openingPreparation = tasks.spawnCancellable { [weak self] in
+            guard (try? await clock.sleep(for: delay)) != nil, !Task.isCancelled, let self else { return }
+            defer {
+                if !Task.isCancelled {
+                    self.preparingRooms = []
+                    self.openingPreparation = nil
+                }
+            }
+            for room in candidates {
+                guard !Task.isCancelled, self.drawsInWindow, room != self.shownRoom else { break }
+                let anchor = self.openingAnchor(for: room)
+                guard let opening = await self.prepareOpening(of: room, at: anchor, speculative: true), !Task.isCancelled else { break }
+                await self.services.timeline.prepareOpening(opening)
+                guard !Task.isCancelled, opening.isCurrent else { break }
+                self.rememberOpening(opening)
+            }
+        }
+    }
+
+    /// Reads the local opening before the caller replaces a pane with this conversation.
+    func prepareOpening(
+        of room: RoomId, at anchor: TimelineAnchor, thread: ThreadSelection = .main, speculative: Bool = false
+    ) async -> PreparedTimelineOpening? {
+        let key = TimelineKey(account: surface.key, room: room, thread: thread)
+        let context = services.context(for: surface, capabilities: capabilities, forwarding: nil)
+        return await TimelineModel.prepareOpening(
+            context: context, key: key, at: anchor, visibility: activityLines.visibility(of: room), speculative: speculative)
+    }
+
+    /// Keep the current transcript readable until the destination's local page can take its place.
+    private func openWithLocalPage(_ room: RoomId, origin: OpenOrigin) {
+        let anchor = openingAnchor(for: room)
+        let key = TimelineKey(account: surface.key, room: room, thread: .main)
+        let visibility = activityLines.visibility(of: room)
+        let prepared = preparedOpenings.first { opening in
+            (opening.anchor == anchor || opening.anchor == .readPosition)
+                && opening.matches(key, at: opening.anchor, visibility: visibility)
+        }
+        guard prepared == nil, shownRoom != room, list.displayed.contains(where: { $0.id == room && $0.standing == .member }) else {
+            open(room, origin: origin, prepared: prepared)
+            return
+        }
+        targetOpening?.cancel()
+        openingPreparation?.cancel()
+        openingPreparation = nil
+        preparingRooms = []
+        if let window = services.pane.hostWindow {
+            window.makeFirstResponder(list.table)
+        }
+        targetOpening = tasks.spawnCancellable { [weak self] in
+            let opening = await self?.prepareOpening(of: room, at: anchor)
+            guard !Task.isCancelled, let self, self.drawsInWindow else { return }
+            self.targetOpening = nil
+            self.open(room, origin: origin, prepared: opening)
+        }
+    }
+
     /// A cold room lands from its first timeline snapshot. A recent live-end window can reopen immediately when the
     /// sidebar reports no unread messages. The opening itself marks nothing read.
     package func openingAnchor(for room: RoomId) -> TimelineAnchor {
-        guard let badge = listModel.content.items.first(where: { $0.id == room })?.badge else {
+        guard listModel.hasCurrentPage, let badge = listModel.content.items.first(where: { $0.id == room })?.badge else {
             return .readPosition
         }
         switch badge {
@@ -1255,10 +1383,12 @@ package final class AccountSession {
 
     /// The room list chose `room`: it opens at its first unread message under the New line when it has unread
     /// messages, else at its live end (R10, as Slack opens a channel), unless it is already shown.
-    package func open(_ room: RoomId, origin: OpenOrigin) {
+    package func open(_ room: RoomId, origin: OpenOrigin, prepared: PreparedTimelineOpening? = nil) {
         guard drawsInWindow else {
             return
         }
+        targetOpening?.cancel()
+        targetOpening = nil
         personNavigated(room)
         if case .room(let current, _, _) = shown, current == room, services.pane.composer != nil {
             if origin == .keyboard {
@@ -1268,7 +1398,7 @@ package final class AccountSession {
         }
         // An invitation shows its bar in the composer's place, so nothing there takes the keyboard (A74).
         let invitation = if case .invitation? = list.displayed.first(where: { $0.id == room })?.preview { true } else { false }
-        show(room, anchor: openingAnchor(for: room), thread: .main)
+        show(room, anchor: prepared?.anchor ?? openingAnchor(for: room), thread: .main, interactive: true, prepared: prepared)
         services.focus.roomOpened(room, keepingListFocus: origin == .selection || invitation)
         services.recording.record(.navigated(.room(surface.key, room)))
     }
@@ -1287,7 +1417,10 @@ package final class AccountSession {
     ///
     /// Only a session that `drawsInWindow` shows anything: a navigation that ends after the account left, or after the
     /// window moved on to another account, leaves the window as it is.
-    package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection, focusConversation: Bool = false) {
+    package func show(
+        _ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection, focusConversation: Bool = false, interactive: Bool = false,
+        prepared: PreparedTimelineOpening? = nil
+    ) {
         guard drawsInWindow else {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
             return
@@ -1300,9 +1433,18 @@ package final class AccountSession {
         activityLines.follow()
         // Where the person reads the window now, before anything of the next conversation replaces it: Back returns there.
         let leaving = services.readingPlaces()
+        let firstRoom = shownRoom == nil
+        targetOpening?.cancel()
+        targetOpening = nil
+        openingPreparation?.cancel()
+        openingPreparation = nil
+        preparingRooms = []
+        let key = TimelineKey(account: surface.key, room: room, thread: thread)
+        let opening = prepared ?? preparedOpenings.first { $0.key == key }
+        preparedOpenings.removeAll { $0.key == key || !$0.isCurrent }
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
-            visibility: activityLines.visibility(of: room))
+            visibility: activityLines.visibility(of: room), startImmediately: true, compactOpening: interactive && !firstRoom, prepared: opening)
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
@@ -1330,23 +1472,24 @@ package final class AccountSession {
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
             leaving.keepDraftNow()
-            refreshDraftMarks()
             composing.release(previous)
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
         }
         shownTyping?.end()
         shown = .room(room, model, composer)
-        learnRoomNames()
-        services.timeline.show(model, history: surface.pagination)
+        services.timeline.show(model, history: surface.pagination, showsOpeningIndicator: firstRoom && !interactive)
         let pane = services.pane
-        let bar = standingBar(for: room)
-        if acceptsRunning.contains(room) {
-            bar.showAccepting()
-        }
         retainListFocusBeforeHiding(pane.composerSurface)
         retainListFocusBeforeHiding(pane.standingBar)
-        pane.showRoom(composer: composer, bar: bar)
+        pane.showRoom(composer: composer) { [weak self] in
+            guard let self else { return nil }
+            let bar = self.standingBar(for: room)
+            if self.acceptsRunning.contains(room) {
+                bar.showAccepting()
+            }
+            return bar
+        }
         shownTyping = ShownTyping(room: room, surface: surface, strip: pane.composerSurface, announcer: services.typing) { [weak self, weak pane, weak composer] in
             guard let self, let pane, let composer else {
                 return false
@@ -1373,6 +1516,10 @@ package final class AccountSession {
             case .liveEnd, .readPosition, .before, .after, .threadBefore, .threadAfter: .conversation
             }
         services.visited(HistoryEntry(account: surface.key, room: room, target: target), leaving)
+        if interactive, case .loaded = model.content, !services.timeline.view.isHiddenOrHasHiddenAncestor {
+            if prepared != nil { services.pane.view.layoutSubtreeIfNeeded() }
+            services.timeline.drawNow()
+        }
         readCallPeer(of: room)
         let selection = services.selection
         let account = surface.key
@@ -1410,7 +1557,7 @@ package final class AccountSession {
         let thread = ThreadSelection.thread(root: root)
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
-            visibility: activityLines.visibility(of: room))
+            visibility: activityLines.visibility(of: room), startImmediately: true)
         threadActivityModel = model
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),

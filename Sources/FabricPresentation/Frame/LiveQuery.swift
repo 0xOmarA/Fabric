@@ -25,6 +25,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     private let definition: Definition
     /// The reader hop.
     private let reader: any SnapshotReading
+    private let feed: ChangeFeed
     /// Where frames come from.
     private let scheduler: any FrameScheduling
     /// The change-feed mailbox.
@@ -43,6 +44,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     private var demand = ReadDemand.needed
     /// The job of the current generation that is running, if any.
     private var running = JobSlot.idle
+    private var runningTask: ModelTask?
     /// The finished result waiting for the next frame.
     private var ready = ReadySlot<Definition.Output>.empty
     /// What was applied last.
@@ -65,14 +67,24 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         self.definition = definition
         self.parameters = parameters
         self.reader = reader
+        self.feed = feed
         self.scheduler = scheduler
         self.shown = shown
         subscription = feed.subscribe(definition.interest)
     }
 
-    /// Connects the owner and asks for the first frame, which starts the first read; every later application goes
-    /// to `deliver`. A second call changes nothing.
-    package func start(_ deliver: @escaping (QueryApplication<Definition.Output>) -> Void) {
+    /// Reads a candidate while leaving the active query and its parameters alone.
+    package func prepare(_ parameters: Definition.Parameters) async -> (Versioned<Definition.Output>, CommitLatch)? {
+        let definition = definition
+        let dirty = feed.latch { definition.touches($0.changes, parameters: parameters) }
+        let result = await Self.execute(definition: definition, parameters: parameters, prior: .nothingShown, reader: reader)
+        guard case .built(let value) = result, !dirty.isSet, !Task.isCancelled else { return nil }
+        return (value, dirty)
+    }
+
+    /// Connects the owner. A user-initiated opening can start its read before the next display refresh.
+    /// Results still apply at a frame. A second call changes nothing.
+    package func start(readImmediately: Bool = false, _ deliver: @escaping (QueryApplication<Definition.Output>) -> Void) {
         guard case .unconnected = delivery else {
             return
         }
@@ -83,19 +95,28 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
                 self?.requestFrame()
             }
         }
-        requestFrame()
+        if readImmediately {
+            startJob()
+        } else {
+            requestFrame()
+        }
     }
 
-    /// Switches to `parameters`: a new generation whose first read starts at the next frame; results of older
-    /// generations still in flight are discarded when they arrive.
-    package func update(_ parameters: Definition.Parameters) {
+    /// Switches to a new generation. A user-initiated switch can start its read before the next display refresh.
+    /// Results from older generations are discarded when they arrive.
+    package func update(_ parameters: Definition.Parameters, readImmediately: Bool = false) {
         guard parameters != self.parameters else {
             return
         }
         self.parameters = parameters
         generation &+= 1
         demand = .needed
-        requestFrame()
+        if readImmediately {
+            runningTask?.cancel()
+            startJob()
+        } else {
+            requestFrame()
+        }
     }
 
     /// Reads again at the next frame though no commit asked for it (after a failure, on activation).
@@ -216,7 +237,8 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         let parameters = parameters
         let prior = shown
         let reader = reader
-        tasks.spawn { [weak self] in
+        runningTask = tasks.spawnCancellable { [weak self] in
+            guard !Task.isCancelled else { return }
             let outcome = await Self.execute(definition: definition, parameters: parameters, prior: prior, reader: reader)
             self?.finish(ticket, outcome)
         }
@@ -227,6 +249,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     private func finish(_ ticket: JobTicket, _ outcome: QueryOutcome<Definition.Output>) {
         if case .running(let current) = running, current == ticket {
             running = .idle
+            runningTask = nil
         }
         guard ticket.generation == generation else {
             statistics.discardedResults += 1

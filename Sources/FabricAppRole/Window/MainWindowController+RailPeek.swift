@@ -19,6 +19,7 @@ extension MainWindowController {
             railPeek.close()
             return
         }
+        session.prepareRailList(tab)
         railPeek.rest(on: tab, item: item)
     }
 

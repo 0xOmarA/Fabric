@@ -16,8 +16,8 @@ internal import Synchronization
 package struct ReaderPool: Sendable {
     /// The readers, each on its own queue.
     private let readers: [StoreReader]
-    /// Chooses the next reader.
-    private let rotation = ReaderRotation()
+    /// Tracks reads already assigned to each connection.
+    private let load: ReaderLoad
 
     /// Opens `connections` readers on the store, counted in `census` until the pool's last copy goes (backbone 6.4).
     /// With `searchFile`, each reader also attaches the search file read-only as `search` (DC 2.8), so one snapshot
@@ -34,6 +34,7 @@ package struct ReaderPool: Sendable {
             readers.append(StoreReader(connection: connection, sealing: sealing, work: work))
         }
         self.readers = readers
+        load = ReaderLoad(count: readers.count)
     }
 
     /// How many reader connections the pool holds.
@@ -45,7 +46,9 @@ package struct ReaderPool: Sendable {
     package func read<Value: Sendable>(
         _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
     ) async throws(StoreFailure) -> Versioned<Value> {
-        try await readers[rotation.next(of: readers.count)].read(body)
+        let index = load.reserve()
+        defer { load.release(index) }
+        return try await readers[index].read(body)
     }
 }
 
@@ -77,17 +80,37 @@ package struct ReaderCount: Sendable, Hashable {
     }
 }
 
-/// Round-robin choice of a pool's reader, shared by every copy of the pool.
-private final class ReaderRotation: Sendable {
-    /// The index the next read uses.
-    private let position = Mutex(0)
+/// Finds an idle reader first and spreads queued reads across busy connections.
+private final class ReaderLoad: Sendable {
+    private struct State: Sendable {
+        var pending: [Int]
+        var next = 0
+    }
 
-    /// The index to use now, among `count` readers.
-    func next(of count: Int) -> Int {
-        position.withLock { position in
-            defer { position = (position + 1) % count }
-            return position
+    private let state: Mutex<State>
+
+    init(count: Int) {
+        state = Mutex(State(pending: Array(repeating: 0, count: count)))
+    }
+
+    func reserve() -> Int {
+        state.withLock { state in
+            let count = state.pending.count
+            var index = state.next
+            for offset in 1..<count where state.pending[index] > 0 {
+                let candidate = (state.next + offset) % count
+                if state.pending[candidate] < state.pending[index] {
+                    index = candidate
+                }
+            }
+            state.pending[index] += 1
+            state.next = (index + 1) % count
+            return index
         }
+    }
+
+    func release(_ index: Int) {
+        state.withLock { $0.pending[index] -= 1 }
     }
 }
 

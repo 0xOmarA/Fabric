@@ -86,13 +86,8 @@ extension TimelineViewController {
         var nextMeasurements: [TimelineRowID: TimelineRowMeasurement] = [:]
         nextMeasurements.reserveCapacity(target.count)
         for item in target {
-            if environment.textLayout.textRow(for: item, width: width) != nil,
-                environment.textLayout.textHeight(of: item, in: model.key, width: width) == nil
-            {
-                statistics.unmeasuredInserts += 1
-            }
             nextMeasurements[item.id] = measure(
-                of: item, width: width, key: model.key, intro: context.intro, today: context.today, historyKeys: context.historyKeys)
+                of: item, width: width, key: model.key, intro: context.intro, today: context.today, historyKeys: context.historyKeys, inserting: true)
         }
         let previousContext = rowContext
         let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
@@ -160,7 +155,7 @@ extension TimelineViewController {
             }
         }
         fitViewportToRows()
-        restore(before, keeping: .unchangedRow)
+        restore(before, keeping: .unchangedRow, opening: wasEmpty && !showsOpeningIndicator)
         if landsAtUnread {
             model.placedUnreadOpening()
         }
@@ -686,7 +681,24 @@ extension TimelineViewController {
     /// line take that message into their run, and it loses its sender line; held by its top, every row under it moved up
     /// by the line's height each time older messages loaded while the person read at the top of the list (2026-11-17).
     /// When every visible row changed height, the first one still shown keeps its offset as before.
-    private func restore(_ before: AnchorCapture, keeping rule: AnchorRule = .firstShown, restoringFocus: Bool = true) {
+    private func restore(
+        _ before: AnchorCapture, keeping rule: AnchorRule = .firstShown, restoringFocus: Bool = true, opening: Bool = false
+    ) {
+        if opening {
+            table.deferContentPreparation {
+                place(before, keeping: rule)
+            }
+        } else {
+            place(before, keeping: rule)
+        }
+        prepareVisibleRows()
+        if restoringFocus {
+            repostFocus(previousView: before.focusedView)
+        }
+    }
+
+    /// Moves the viewport to its anchor before preparing or focusing any of its row views.
+    private func place(_ before: AnchorCapture, keeping rule: AnchorRule) {
         switch before.edge {
         case .pinned:
             scrollToLiveEdge()
@@ -726,10 +738,6 @@ extension TimelineViewController {
                 case .newer: scroll(toY: 0)
                 }
             }
-        }
-        prepareVisibleRows()
-        if restoringFocus {
-            repostFocus(previousView: before.focusedView)
         }
     }
 

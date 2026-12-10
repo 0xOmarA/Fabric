@@ -1,3 +1,4 @@
+import Dispatch
 import FabricCore
 import FabricStore
 import FabricTestScratch
@@ -45,6 +46,28 @@ struct StoreReadWorkTests {
         #expect(totalSteps > 0)
         #expect(read == StoreReadReading(statements: 2, statementSteps: labelSteps + totalSteps, rows: 4))
         #expect(otherRead == .zero)
+    }
+
+    @Test func aNewSnapshotUsesTheFreeReaderWhileAnotherReadIsBusy() async throws {
+        let fixture = try StoreFixture.fresh()
+        let readers = try fixture.readers(connections: 2)
+        let entered = AsyncStream<Void>.makeStream()
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+
+        async let held = readers.read { _ in
+            entered.continuation.yield(())
+            return release.wait(timeout: .now() + .seconds(5)) == .success
+        }
+        var signal = entered.stream.makeAsyncIterator()
+        _ = await signal.next()
+
+        // Two consecutive reads use the free connection even after a full rotation.
+        _ = try await readers.read { _ in 1 }
+        _ = try await readers.read { _ in 2 }
+        release.signal()
+        let unblocked = try await held.value
+        #expect(unblocked)
     }
 
     /// Interning lookups count like queries: a snapshot that looks up one interned user and one the store never
