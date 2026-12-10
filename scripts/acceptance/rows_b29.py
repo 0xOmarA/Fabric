@@ -27,9 +27,8 @@ root's Reply in Thread and its card is read the same way. What the proxy saw the
 Then a window's ends: the app is launched again with a window cap of CAP stored events (`FABRIC_SUITE_WINDOW_CAP`, a
 test copy's setting; the shipped cap is 10,000, which would cost minutes of server calls to reach). The newest CAP events
 of the first room are joins and profile changes, so its window cannot reach the messages before them: opened fresh, the
-list ends at its top in "Older messages" and holds still. Its Show Older Messages moves the window on to the messages,
-the last of them shown and "Newer messages" at the list's foot, and the list holds still again; Show Newer Messages moves
-it back, ending in "Older messages" again.
+list ends at its top in "Older messages" and holds still. Show Older Messages brings the messages into the same
+timeline as the folded activity and leaves the transcript stable, with no "Newer messages" control at its foot.
 """
 
 from __future__ import annotations
@@ -42,6 +41,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import matrix
+import rows_activity_lines as activity
 import rows_b6 as b6
 import rows_b7 as b7
 import rows_b30 as b30
@@ -84,7 +84,7 @@ CAP_VARIABLE = "FABRIC_SUITE_WINDOW_CAP"
 CAP = 400
 # The rows at a window's ends and their buttons (L10n timelineOlderMessages, timelineShowOlderMessages, timelineNewerMessages, timelineShowNewerMessages).
 OLDER_ROW, SHOW_OLDER = "Older messages", "Show Older Messages"
-NEWER_ROW, SHOW_NEWER = "Newer messages", "Show Newer Messages"
+NEWER_ROW = "Newer messages"
 GAP_WORDS = ("Load missing messages", "Loading messages…")
 
 
@@ -362,6 +362,17 @@ def b29(t: Row) -> None:
         app = t.launch(agent=False, extra_env={CAP_VARIABLE: str(CAP)})
         t.note(f"the app launched again with a window cap of {CAP} stored events ({CAP_VARIABLE})")
         window_ends(t, app, proxy, other, folded, last_message, room)
+        mark = len(proxy.seen)
+        activity.write_doc(alice, {"joins_and_leaves": "hide", "profile_changes": "hide"})
+        wait_for_sync(t, proxy, mark, "the account hid joins and profile changes")
+        app.quit()
+        app = t.launch(agent=False, extra_env={CAP_VARIABLE: str(CAP)})
+        open_from(t, app, other, folded)
+        t.wait("the capped room opens directly on the last visible message",
+               lambda: shows(app, last_message) or None, 60)
+        if any(shows(app, text) for text in (OLDER_ROW, NEWER_ROW, "and 9 others")):
+            raise Fail(f"“{folded}” shows a local history control or folded activity with the recent activity hidden")
+        app.in_app_picture("history-with-activity-hidden", "the room opened directly on its last visible message")
     except Fail as failure:
         raise Fail(f"{failure} (the window's tree then: {b7.dump_tree(t, app, 'failure')})") from None
 
@@ -371,23 +382,23 @@ def shows(app: kit.App, words: str) -> bool:
 
 
 def window_ends(t: Row, app: kit.App, proxy: b7.Recorder, other: str, folded: str, last_message: str, room: str) -> None:
-    """The third step: `folded` opened fresh under the window cap ends in "Older messages" and holds still; Show Older
-    Messages moves the window on to the messages before the stretch, ending in "Newer messages"; Show Newer Messages
-    moves it back."""
+    """The capped window joins the older messages and folded activity after one press."""
     open_from(t, app, other, folded)
     t.wait(f"“{OLDER_ROW}” at the top of “{folded}”", lambda: shows(app, OLDER_ROW) or None, 60)
     if shows(app, last_message):
         raise Fail(f"“{folded}” under a cap of {CAP} shows the last message before the stretch, which lies beyond the window")
     holds_still(t, app, proxy, f"“{folded}” at its window's older end", lambda: transcript_sample(app), room)
+    app.in_app_picture("history-before-continuation", "the capped transcript before Show Older Messages")
     press_transcript_button(app, SHOW_OLDER)
-    t.wait(f"the last message before the stretch and “{NEWER_ROW}” after {SHOW_OLDER}",
-           lambda: (shows(app, last_message) and shows(app, NEWER_ROW)) or None, 60)
+    t.wait(f"the last message before the stretch after {SHOW_OLDER}",
+           lambda: shows(app, last_message) or None, 60)
     holds_still(t, app, proxy, f"“{folded}” after {SHOW_OLDER}", lambda: transcript_sample(app), room)
-    press_transcript_button(app, SHOW_NEWER)
-    t.wait(f"“{OLDER_ROW}” again after {SHOW_NEWER}",
-           lambda: (shows(app, OLDER_ROW) and not shows(app, NEWER_ROW) and not shows(app, last_message)) or None, 60)
-    t.note(f"“{folded}”: “{OLDER_ROW}” under the cap, {SHOW_OLDER} reached the messages before the stretch with "
-           f"“{NEWER_ROW}” after them, and {SHOW_NEWER} came back")
+    shown = drawn_rows(app, room, None)
+    if not any(kind == "timeline.compact" and "and 9 others" in label for _, label, kind, _, _ in shown):
+        raise Fail(f"“{folded}” dropped the folded activity after {SHOW_OLDER}")
+    if shows(app, NEWER_ROW):
+        raise Fail(f"“{folded}” shows “{NEWER_ROW}” even though the timeline reaches the folded activity at the live end")
+    app.in_app_picture("history-after-continuation", "the joined transcript showing earlier messages and folded activity")
 
 
 def press_transcript_button(app: kit.App, label: str) -> None:

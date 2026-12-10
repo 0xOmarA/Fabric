@@ -13,20 +13,16 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct LeftOutShortOfLiveEndTests {
-    /// 1,000 hidden joins between 60 older and 40 newer messages, a cap of 400: Show Older Messages once moves the window
-    /// into the joins, every one of its rows left out and none of them the conversation's end, and the window names no
-    /// left-out event; at the newest messages, where nothing follows the last row, it names none either.
+    /// After paging back past the newer messages, the older window ends amid hidden joins. Those joins never
+    /// stand in for the room's live end when deciding which event the reader has reached.
     @Test func aWindowShortOfTheLiveEndNamesNoLeftOutEvent() async throws {
         // Arrange
-        let store = try await FoldedNewestStretchTests.store(messages: 60, joins: 1_000, after: 40)
-        let window = TimelineWindow(store: store)
-        let model = window.model(of: FoldedNewestStretchTests.room, visibility: .joinsAndLeavesOff, storedRowCap: 400)
-        window.timeline.show(model, history: window.pagination)
+        let (store, window, model) = try await WindowEdgeRowTests.open()
         var problems = await WindowEdgeRowTests.readUpToTheOlderRow(window, model)
         let atNewest = Self.leftOut(of: model)
 
         // Act
-        try WindowEdgeRowTests.press(.older, in: window)
+        try await WindowEdgeRowTests.moveBehindTheCap(window, model)
         problems += await window.settle(model).problems
         let rows = window.timeline.displayed.map(\.id)
         let reachesLiveEnd = model.reachesLiveEnd
@@ -36,7 +32,7 @@ struct LeftOutShortOfLiveEndTests {
 
         // Assert
         #expect(problems.isEmpty, "\(problems)")
-        #expect(rows == [.windowEdge(.older), .windowEdge(.newer)])
+        #expect(rows.last == .windowEdge(.newer))
         #expect(!reachesLiveEnd)
         #expect(inTheJoins == .some(nil))
         #expect(atNewest == .some(nil))

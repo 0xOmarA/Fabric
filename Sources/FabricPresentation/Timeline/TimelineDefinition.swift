@@ -154,6 +154,9 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
     /// Whether a main-timeline window `before` or `after` a cursor holds the cursor's own row too, as a window grown
     /// from its own first or last row does (`TimelineModel.loadOlder()`, `loadNewer()`).
     package let anchorRow: AnchorRow
+    /// A capped main window's explicit continuation. Keep this many stored rows on the other side of the anchor
+    /// so the newly read history and the rows already on screen can be built together.
+    var continuationOverlap: Int? = nil
     /// What the window holds of where the unread messages start and where it landed, across its reads (R10); nil for
     /// a thread, whose window shows no New line.
     package var unread: UnreadHoldBox? = nil
@@ -177,8 +180,9 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
     }
 
     /// These parameters with another anchor and row count, the anchor's own row held when `anchorRow` says so.
-    func moved(to anchor: TimelineAnchor, rows: TimelineRows, anchorRow: AnchorRow = .excluded) -> TimelineParameters {
+    func moved(to anchor: TimelineAnchor, rows: TimelineRows, anchorRow: AnchorRow = .excluded, continuationOverlap: Int? = nil) -> TimelineParameters {
         var moved = TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, visibility: visibility, anchorRow: anchorRow)
+        moved.continuationOverlap = continuationOverlap
         moved.unread = unread
         moved.dismissals = dismissals
         return moved
@@ -187,6 +191,7 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
     /// These parameters leaving out the activity lines `visibility` hides.
     func showing(_ visibility: ActivityLineVisibility) -> TimelineParameters {
         var shown = TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, visibility: visibility, anchorRow: anchorRow)
+        shown.continuationOverlap = continuationOverlap
         shown.unread = unread
         shown.opening = opening
         shown.dismissals = dismissals
@@ -241,10 +246,8 @@ nonisolated package struct TimelineRows: Sendable, Hashable {
     /// The drawn rows a moved window keeps of the window it moved from: a window holding more drawn rows than this
     /// moves (drops its far end and reads a page past its near end); one holding fewer grows, dropping nothing.
     package static let kept = TimelineWindow.maximumRows - TimelineWindow.pageRows
-    /// The most stored rows a window reads (25 windows of 400): a window whose stored rows draw too few rows grows,
-    /// about doubling each time, until it draws enough, reaches the end of what is stored, or holds this many; then it
-    /// stays where it is and the list shows the rows it draws. Each read of the window reads all its stored rows, at
-    /// every commit to the room too, so this bounds both the memory and the work of one read.
+    /// The most stored rows an ordinary window reads (25 windows of 400). At the cap, the list offers an explicit
+    /// continuation, which reads adjacent history in bounded batches while keeping context from the current window.
     package static let storedCap = 25 * TimelineWindow.maximumRows
 
     /// The count, at least 1.

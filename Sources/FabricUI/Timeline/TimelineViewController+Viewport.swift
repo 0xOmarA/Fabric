@@ -304,7 +304,7 @@ extension TimelineViewController: TimelineRowHandling {
         switch action {
         case .loadMissing:
             if case .windowEdge(let edge) = item.content {
-                // Show Older Messages, Show Newer Messages: the window moves on, and the pressed row keeps its place.
+                // Keep the visible message beside the pressed history control in place.
                 pressedEdge = edge
                 switch edge {
                 case .older: model.showOlderStretch()

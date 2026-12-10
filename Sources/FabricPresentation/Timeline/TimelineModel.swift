@@ -958,6 +958,15 @@ package final class TimelineModel: Observable {
         olderRows == .coming
     }
 
+    /// A room with stored history may be empty on screen because its activity lines are hidden.
+    package var showsOnlyHiddenActivity: Bool {
+        guard case .main = thread, case .loaded(let loaded) = storedContent, !query.parameters.visibility.hidden.isEmpty else {
+            return false
+        }
+        let output = loaded.output
+        return output.items.isEmpty && !output.cursors.isEmpty && output.older == .nothingStored && holdsNewest(output)
+    }
+
     /// Whether the history request `activity` stopped at `gap`: its last request failed, or the server cannot fill it.
     private static func stalled(_ activity: PaginationActivity, at gap: HistoryGap) -> Bool {
         switch activity {
@@ -1123,22 +1132,42 @@ package final class TimelineModel: Observable {
         return WindowEdges(older: older, newer: newer)
     }
 
-    /// Moves the window on to the stored rows before it, as many as it may hold, dropping the rows it holds ("Show
-    /// Older Messages"): the list keeps the pressed row in place and the older rows arrive above it.
+    /// Reads past the cap toward older messages while keeping context below the pressed edge.
     package func showOlderStretch() {
-        guard case .main = thread, case .loaded(let loaded) = storedContent, case .main(let first)? = loaded.output.cursors.first else {
-            return
-        }
-        query.update(query.parameters.moved(to: .before(first), rows: TimelineRows(reading: storedRowCap)))
+        continueHistory(toward: .older)
     }
 
-    /// Moves the window on to the stored rows after it, as many as it may hold ("Show Newer Messages"); the newer rows
-    /// arrive below the pressed row.
+    /// Reads past the cap toward newer messages while keeping context above the pressed edge.
     package func showNewerStretch() {
-        guard case .main = thread, case .loaded(let loaded) = storedContent, case .main(let last)? = loaded.output.cursors.last else {
+        continueHistory(toward: .newer)
+    }
+
+    private func continueHistory(toward edge: WindowEdge) {
+        guard case .main = thread, case .loaded(let loaded) = storedContent else {
             return
         }
-        query.update(query.parameters.moved(to: .after(last), rows: TimelineRows(reading: storedRowCap)))
+        let cursors = loaded.output.cursors
+        let starts = Self.drawnRowStarts(of: loaded.output)
+        let keep = TimelineRows.kept - TimelineRows.page.value
+        let anchor: TimelineAnchor
+        let overlap: Int
+        switch edge {
+        case .older:
+            guard case .main(let first)? = cursors.first else { return }
+            anchor = .before(first)
+            overlap = starts.count > keep ? starts[keep] : cursors.count
+        case .newer:
+            guard case .main(let last)? = cursors.last else { return }
+            anchor = .after(last)
+            overlap = starts.count > keep ? cursors.count - starts[starts.count - keep] : cursors.count
+        }
+        let next = query.parameters.moved(
+            to: anchor, rows: TimelineRows(reading: storedRowCap), continuationOverlap: min(overlap, storedRowCap))
+        guard next != query.parameters else {
+            return
+        }
+        olderMovedAt = windowReads
+        query.update(next)
     }
 
     /// The rows the newest stored events beyond a window that does not reach them show, newest last: what arrived

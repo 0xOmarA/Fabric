@@ -11,7 +11,7 @@ internal import Synchronization
 /// rows oldest first, its live end, and each event's edit, decryption, reactions, thread summary and sender name,
 /// all read in that one snapshot.
 nonisolated package struct TimelinePage: Sendable {
-    /// The rows, oldest first, at most the window's row count.
+    /// The rows, oldest first, including any overlap retained by an explicit continuation.
     package let rows: [SourceRow]
     /// Whether the newest row is the live end.
     package let liveEdge: LiveEdgeState
@@ -529,7 +529,7 @@ nonisolated struct TimelineSnapshot {
             return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
         }
         let count = Int64(parameters.rows.value)
-        let windowRows: [TimelineRow]
+        var windowRows: [TimelineRow]
         var focused: EventId?
         // Where unread starts, as the sidebar's count reads it (R10), held as the window holds it: the New line, the bar
         // and the landing follow it.
@@ -542,18 +542,24 @@ nonisolated struct TimelineSnapshot {
         case .liveEnd:
             windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
         case .before(let cursor):
-            switch parameters.anchorRow {
-            case .excluded:
+            switch (parameters.continuationOverlap, parameters.anchorRow) {
+            case (let overlap?, _):
+                windowRows = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, Int64(overlap)))
+            case (nil, .excluded):
                 windowRows = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, count)).reversed()
-            case .included:
+            case (nil, .included):
                 let own = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, 1))
                 let before = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, count - Int64(own.count))).reversed()
                 windowRows = Array(before) + own
             }
         case .after(let cursor):
-            switch parameters.anchorRow {
-            case .excluded: windowRows = try snapshot.query(WindowRowsQuery.after, Parameters(cursor.sequence, cursor.order, count))
-            case .included: windowRows = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, count))
+            switch (parameters.continuationOverlap, parameters.anchorRow) {
+            case (let overlap?, _):
+                let own = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, 1)).filter { $0.cursor == cursor }
+                let before = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, Int64(overlap - own.count)))
+                windowRows = Array(before.reversed()) + own
+            case (nil, .excluded): windowRows = try snapshot.query(WindowRowsQuery.after, Parameters(cursor.sequence, cursor.order, count))
+            case (nil, .included): windowRows = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, count))
             }
         case .around(let event):
             let centre = try FocusResolution.centre(of: event, room: roomNid, in: snapshot)
@@ -578,7 +584,7 @@ nonisolated struct TimelineSnapshot {
         case .threadBefore, .threadAfter:
             windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
         }
-        let liveEdge = Self.liveEdge(of: windowRows, main: main)
+        let serverNotices = try ServerNoticeRoom.of(roomNid, in: snapshot)
         let pins = try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)
         let marks = RowMarks(
             redactions: try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot),
@@ -587,14 +593,58 @@ nonisolated struct TimelineSnapshot {
         let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
         let clear = try ClearArrival.room(roomNid, in: snapshot)
         var names = SenderNames()
-        var rows: [SourceRow] = []
-        rows.reserveCapacity(windowRows.count)
-        for row in windowRows {
+        func readRow(_ row: TimelineRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SourceRow {
             let content = try content(of: row, room: parameters.room, names: &names, highlights: highlights, clear: clear, in: snapshot)
-            rows.append(SourceRow(id: Self.name(of: row.id, showing: content), cursor: .main(row.cursor), content: Self.marking(content, with: marks)))
+            return SourceRow(id: Self.name(of: row.id, showing: content), cursor: .main(row.cursor), content: Self.marking(content, with: marks))
         }
-        let storedBefore = try windowRows.first.map { first throws(StoreFailure) in
-            try !snapshot.query(WindowRowsQuery.before, Parameters(first.cursor.sequence, first.cursor.order, 1)).isEmpty
+        var rows = try windowRows.map { row throws(StoreFailure) in try readRow(row, in: snapshot) }
+        var examinedStart = windowRows.first?.cursor
+        if parameters.continuationOverlap != nil {
+            let direction: (WindowEdge, WindowCursor)? =
+                switch anchor {
+                case .before(let cursor): (.older, cursor)
+                case .after(let cursor): (.newer, cursor)
+                default: nil
+                }
+            if let (edge, cursor) = direction {
+                let builder = TimelineBuilder(
+                    classifier: EventClassifier(account: account, thread: .main, serverNotices: serverNotices, formatter: parameters.formatter),
+                    formatter: parameters.formatter, visibility: parameters.visibility)
+                let (stored, added, _) = try readContinuation(
+                    toward: edge, from: cursor, budget: min(count, Int64(TimelineRows.storedCap)) * 2, builder: builder, readRow: readRow, in: snapshot)
+                switch edge {
+                case .older:
+                    windowRows = stored + windowRows
+                    rows = added + rows
+                case .newer:
+                    windowRows += stored
+                    rows += added
+                }
+                examinedStart = windowRows.first?.cursor
+            }
+        } else if !parameters.visibility.hidden.isEmpty, anchor == .liveEnd || anchor == .readPosition {
+            let builder = TimelineBuilder(
+                classifier: EventClassifier(account: account, thread: .main, serverNotices: serverNotices, formatter: parameters.formatter),
+                formatter: parameters.formatter, visibility: parameters.visibility)
+            var empty = builder.historyPrefix(in: rows, drawingAtMost: 1).drawn == 0
+            if empty, anchor == .readPosition, case .notAtLiveEnd = Self.liveEdge(of: windowRows, main: main) {
+                // An unread landing made up of hidden activity should still open on the newest visible messages.
+                windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
+                rows = try windowRows.map { row throws(StoreFailure) in try readRow(row, in: snapshot) }
+                examinedStart = windowRows.first?.cursor
+                empty = builder.historyPrefix(in: rows, drawingAtMost: 1).drawn == 0
+            }
+            if empty, let first = examinedStart {
+                let (stored, added, oldest) = try readContinuation(
+                    toward: .older, from: first, budget: count, seekingVisible: true, builder: builder, readRow: readRow, in: snapshot)
+                windowRows = stored + windowRows
+                rows = added + rows
+                examinedStart = oldest
+            }
+        }
+        let liveEdge = Self.liveEdge(of: windowRows, main: main)
+        let storedBefore = try examinedStart.map { first throws(StoreFailure) in
+            try !snapshot.query(WindowRowsQuery.before, Parameters(first.sequence, first.order, 1)).isEmpty
         } ?? false
         let storedAfter = try windowRows.last.map { last throws(StoreFailure) in
             try !snapshot.query(WindowRowsQuery.after, Parameters(last.cursor.sequence, last.cursor.order, 1)).isEmpty
@@ -618,7 +668,7 @@ nonisolated struct TimelineSnapshot {
             case .notSummarised: .notDirect
             }
         var page = TimelinePage(
-            rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: try ServerNoticeRoom.of(roomNid, in: snapshot),
+            rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: serverNotices,
             focused: focused, ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot),
             ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot), directness: directness)
         page.unreadStart = unreadStart
@@ -631,6 +681,57 @@ nonisolated struct TimelineSnapshot {
         page.storedAfter = storedAfter
         page.newestBeyond = newestBeyond
         return page
+    }
+
+    /// Read adjacent batches in the same snapshot as the overlap. A batch of hidden events uses the scan budget but
+    /// leaves room for more history. An empty opening with filtered activity can seek past any number of such batches
+    /// before spending its budget on the surrounding history. A gap or boundary makes a batch worth retaining.
+    private func readContinuation(
+        toward edge: WindowEdge, from cursor: WindowCursor, budget: Int64, seekingVisible: Bool = false, builder: TimelineBuilder,
+        readRow: (TimelineRow, borrowing ReadTransaction) throws(StoreFailure) -> SourceRow, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> ([TimelineRow], [SourceRow], WindowCursor) {
+        let statement: WindowRowsQuery = edge == .older ? .before : .after
+        var scanned = cursor
+        var stored: [TimelineRow] = []
+        var source: [SourceRow] = []
+        var remaining = TimelineRows.page.value
+        var inMembershipRun = false
+        var seeking = seekingVisible
+        var receiptTail: (TimelineRow, SourceRow)?
+        while Int64(stored.count) < budget, remaining > 0, !Task.isCancelled {
+            let page = Int64(TimelineRows.page.value)
+            let limit = seeking ? page : min(budget - Int64(stored.count), page)
+            let batch = try snapshot.query(statement, Parameters(cursor.sequence, scanned.order, limit))
+            guard let last = batch.last else { break }
+            let rows = try batch.map { row throws(StoreFailure) in try readRow(row, snapshot) }
+            let prefix = builder.historyPrefix(in: rows, drawingAtMost: remaining, inMembershipRun: &inMembershipRun)
+            if seeking, prefix.drawn == 0 {
+                // Keep the newest hidden event from someone else among the discarded batches, so the receipt
+                // can advance over it even when every newer hidden event belongs to this account.
+                if receiptTail == nil, let index = rows.firstIndex(where: { row in
+                    if case .event(let event) = row.content { event.sender != account } else { false }
+                }) {
+                    receiptTail = (batch[index], rows[index])
+                }
+                scanned = last.cursor
+                continue
+            }
+            seeking = false
+            scanned = batch[prefix.stored - 1].cursor
+            stored += batch.prefix(prefix.stored)
+            source += rows.prefix(prefix.stored)
+            remaining -= prefix.drawn
+            if batch.count < limit { break }
+        }
+        if let (row, event) = receiptTail {
+            stored.insert(row, at: 0)
+            source.insert(event, at: 0)
+        }
+        if edge == .older {
+            stored.reverse()
+            source.reverse()
+        }
+        return (stored, source, scanned)
     }
 
     /// The newest rows a page holds beyond a window that does not reach them (`TimelinePage.newestBeyond`).

@@ -699,6 +699,8 @@ extension TimelineViewController {
 
     /// Moves the viewport to its anchor before preparing or focusing any of its row views.
     private func place(_ before: AnchorCapture, keeping rule: AnchorRule) {
+        let pressed = pressedEdge
+        pressedEdge = nil
         switch before.edge {
         case .pinned:
             scrollToLiveEdge()
@@ -716,8 +718,6 @@ extension TimelineViewController {
                 scrollToLiveEdge()
             }
         case .unpinned:
-            let pressed = pressedEdge
-            pressedEdge = nil
             let shown = before.anchors.compactMap { anchor in
                 (index(of: anchor.row) ?? renamedRun(of: anchor)).map { (anchor: anchor, index: $0) }
             }
@@ -731,8 +731,7 @@ extension TimelineViewController {
                 let rect = table.rect(ofRow: kept.index)
                 scroll(toY: (kept.anchor.edge == .bottom ? rect.maxY : rect.minY) - kept.anchor.offset)
             } else if let pressed {
-                // The window moved on past every row the reader saw: the rows nearest the pressed edge show. (The new
-                // window's opposite row is always its last or first row, so this is also where it shows.)
+                // There was no visible overlap within the retained rows. Show the end nearest the previous window.
                 switch pressed {
                 case .older: scrollToLiveEdge()
                 case .newer: scroll(toY: 0)

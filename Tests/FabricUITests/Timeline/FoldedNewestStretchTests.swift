@@ -49,11 +49,8 @@ struct FoldedNewestStretchTests {
         await store.release()
     }
 
-    /// With joins and leaves hidden the newest 450 stored events draw no row at all: the list, empty at first, still
-    /// asks for older rows, and the window grows through the stretch in three reads (100, 300 and 700 stored rows: each
-    /// step adds a page and as many rows again as drew nothing) and two updates of the list, then settles at the newest
-    /// message.
-    @Test func aNewestStretchThatDrawsNothingIsReadThroughInThreeReads() async throws {
+    /// The first answer opens on the newest messages across a run of hidden joins.
+    @Test func hiddenRecentActivityDoesNotDelayTheNewestMessages() async throws {
         // Arrange
         let store = try await Self.store(messages: 1_000, joins: 450)
         let window = TimelineWindow(store: store)
@@ -66,22 +63,18 @@ struct FoldedNewestStretchTests {
 
         // Assert
         #expect(run.problems.isEmpty, "\(run.problems)")
-        #expect(model.statistics.readsStarted == 3)
-        #expect(model.windowRows.value == 700)
-        #expect(run.updates.count <= 2)
+        #expect(model.statistics.readsStarted == 1)
+        #expect(run.updates.count == 1)
         #expect(model.anchor == .liveEnd)
         #expect(rows.last?.id == .item(.event(try EventId("$m999"))))
-        #expect(Self.messages(in: rows) == 250)
+        #expect(Self.messages(in: rows) > 0)
         #expect(window.timeline.isPinnedToLiveEdge)
         window.close()
         await store.release()
     }
 
-    /// The bound: a newest stretch that draws nothing and is longer than the window's cap of stored rows (1,000 here; the
-    /// app's is `TimelineRows.storedCap`, 10,000) is read in four reads (100, 300, 700, 1,000 stored rows), never holds
-    /// more than the cap, and settles there; nothing it read draws a row, so the list's one update shows the "Older
-    /// messages" row alone, never a blank list.
-    @Test func aStretchLongerThanTheCapIsReadToTheCapAndSettles() async throws {
+    /// The room opens on its last message even if all recent rows within the ordinary cap are hidden.
+    @Test func anOpeningSkipsHiddenActivityBeyondTheCapWithoutAButton() async throws {
         // Arrange
         let store = try await Self.store(messages: 300, joins: 1_200)
         let window = TimelineWindow(store: store)
@@ -93,10 +86,10 @@ struct FoldedNewestStretchTests {
 
         // Assert
         #expect(run.problems.isEmpty, "\(run.problems)")
-        #expect(model.statistics.readsStarted == 4)
-        #expect(model.windowRows.value == 1_000)
+        #expect(model.statistics.readsStarted == 1)
         #expect(run.updates.count == 1)
-        #expect(window.timeline.displayed.map(\.id) == [.windowEdge(.older)])
+        #expect(window.timeline.displayed.last?.id == .item(.event(try EventId("$m299"))))
+        #expect(!window.timeline.displayed.contains { $0.id == .windowEdge(.older) || $0.id == .windowEdge(.newer) })
         #expect(model.anchor == .liveEnd)
         window.close()
         await store.release()
@@ -107,9 +100,9 @@ struct FoldedNewestStretchTests {
     /// the list is never empty, it says where history begins (DESIGN 3.8.8.7).
     @Test func aConversationWhoseEveryEventDrawsNothingSettles() async throws {
         // Arrange
-        let store = try await Self.store(messages: 0, joins: 450)
+        let store = try await Self.store(messages: 0, joins: 1_350, includeCreation: true)
         let window = TimelineWindow(store: store)
-        let model = window.model(of: Self.room, visibility: .joinsAndLeavesOff)
+        let model = window.model(of: Self.room, visibility: .joinsAndLeavesOff, storedRowCap: 400)
 
         // Act
         window.timeline.show(model, history: window.pagination)
@@ -118,8 +111,12 @@ struct FoldedNewestStretchTests {
         // Assert
         #expect(run.problems.isEmpty, "\(run.problems)")
         #expect(model.olderRows == .none)
-        #expect(model.statistics.readsStarted <= 3)
-        #expect(window.timeline.displayed.contains { if case .boundary = $0.content { true } else { false } }, "\(window.timeline.displayed.map(\.id))")
+        #expect(model.statistics.readsStarted == 1)
+        #expect(window.timeline.displayed.count == 1)
+        #expect(window.timeline.displayed.first?.content == .boundary(.roomStart))
+        if let folder = ProcessInfo.processInfo.environment["FABRIC_DESIGN_RENDERS"], !folder.isEmpty {
+            _ = try WindowEdgeRowTests.render(window, as: "window-history-hidden", into: URL(filePath: folder, directoryHint: .isDirectory))
+        }
         window.close()
         await store.release()
     }
@@ -311,9 +308,15 @@ struct FoldedNewestStretchTests {
     /// A store holding the room with `messages` messages from late August 2025, then `joins` joins of as many people
     /// eighteen days later, then `after` more messages, in sync commits of 500 events (a commit as long as the sync's
     /// limit would read as cut short and leave a gap).
-    static func store(messages: Int, joins: Int, after: Int = 0) async throws -> ListsStore {
+    static func store(messages: Int, joins: Int, after: Int = 0, includeCreation: Bool = false) async throws -> ListsStore {
         let store = try await ListsStore.make()
         try await store.join(room, name: "Folded", members: [ListsStore.alice])
+        if includeCreation {
+            try await store.sync([
+                ListsMessage("$folded-create", in: room, from: ListsStore.alice, type: "m.room.create",
+                             content: #"{"room_version":"11"}"#, at: 1_700_000_000_000, stateKey: ""),
+            ])
+        }
         let people = try (0..<joins).map { try UserId("@p\($0):example.org") }
         let joined = start + 86_400_000 * 18
         let events =

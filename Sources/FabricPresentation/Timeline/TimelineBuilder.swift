@@ -32,6 +32,33 @@ nonisolated struct TimelineBuilder {
     /// The kinds of activity lines the conversation leaves out (DESIGN 3.8.8).
     var visibility: ActivityLineVisibility = .everything
 
+    /// Counts rows while looking through stored history in batches. Consecutive membership changes use one slot,
+    /// and hidden events use none. The full window still goes through `rows(of:)` to join runs across batch boundaries.
+    func historyPrefix(in rows: [SourceRow], drawingAtMost limit: Int) -> (stored: Int, drawn: Int) {
+        var inMembershipRun = false
+        return historyPrefix(in: rows, drawingAtMost: limit, inMembershipRun: &inMembershipRun)
+    }
+
+    func historyPrefix(in rows: [SourceRow], drawingAtMost limit: Int, inMembershipRun: inout Bool) -> (stored: Int, drawn: Int) {
+        var count = 0
+        for (index, row) in rows.enumerated() {
+            let kind = entry(row).kind
+            guard !hides(kind) else { continue }
+            switch kind {
+            case .hidden:
+                break
+            case .membership:
+                if !inMembershipRun { count += 1 }
+                inMembershipRun = true
+            case .visible:
+                count += 1
+                inMembershipRun = false
+            }
+            if count == limit { return (index + 1, count) }
+        }
+        return (rows.count, count)
+    }
+
     /// The rows of `page`, and the newest event it leaves out after the last row it shows.
     func rows(of page: TimelinePage) -> BuiltRows {
         let entries = page.rows.map(entry)

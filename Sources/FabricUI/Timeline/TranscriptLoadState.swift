@@ -40,7 +40,7 @@ extension TimelineViewController {
     func updateLoadState(of model: TimelineModel) {
         let state = TranscriptLoadState.of(
             slot: environment.slot, showsRows: !displayed.isEmpty, jumping: jumpStatus.status != .hidden, older: model.olderRows,
-            arrivals: expectsArrivals)
+            arrivals: expectsArrivals && !model.showsOnlyHiddenActivity)
         let wanted = state == .waiting && !showsOpeningIndicator ? .hidden : state
         guard wanted != wantedLoadState else {
             return
