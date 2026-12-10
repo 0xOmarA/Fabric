@@ -563,6 +563,37 @@ struct SidebarListControllerTests {
         #expect(Set(unread) == [notices, later, stale])
     }
 
+    @Test func scrollingIntoAnotherPageKeepsTheVisibleRoomInPlace() async throws {
+        let store = try await ListsStore.make()
+        let page = RoomListModel.pageRows
+        try await store.joinAll((0..<(page * 3)).map { index in
+            let name = index < page ? "Middle" : index < page + 20 ? "Earlier" : "Later"
+            return ListsRoom(room: Self.id("page\(index)"), name: "\(name) \(index)")
+        })
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == page && window.scheduler.state == .paused }
+        let clip = try #require(list.table.enclosingScrollView?.contentView)
+
+        for step in 1...4 {
+            let y = list.table.bounds.height - 1.5 * clip.bounds.height + CGFloat(step)
+            clip.scroll(to: NSPoint(x: 0, y: y))
+        }
+        let first = list.table.rows(in: clip.documentVisibleRect).location
+        let id = list.rows[first].id
+        let offset = list.table.rect(ofRow: first).minY - clip.bounds.minY
+        await window.run { list.displayed.count > page && window.scheduler.state == .paused }
+        let after = try #require(list.rows.firstIndex(where: { $0.id == id }))
+        let offsetAfter = list.table.rect(ofRow: after).minY - clip.bounds.minY
+        let loaded = list.displayed.count
+        window.close()
+        await store.release()
+
+        #expect(loaded == page * 2)
+        #expect(after > first)
+        #expect(abs(offset - offsetAfter) < 0.5)
+    }
+
     /// An invitation's row reads its stripped state (C34): the join rule there picks the glyph (`invite` gives `lock`,
     /// `public` gives `number`, a rule left out gives `number`), and the inviter's display name there names the
     /// preview with their ID ("Bob Stone (@bob:example.org) invited you"), their ID alone without one.

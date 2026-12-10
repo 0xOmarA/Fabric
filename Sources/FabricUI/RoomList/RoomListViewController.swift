@@ -233,8 +233,6 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var selectedSection: SidebarSectionID?
     /// The observations of the window's key state.
     private var keyObservations: [NotificationObservation] = []
-    /// Whether the list asked the model for more rows since the last page arrived.
-    private var moreRequested = false
     /// Whether the window is key.
     package private(set) var windowKey = WindowKeyState.key
     /// When moves wait for the user.
@@ -330,6 +328,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         table.localDrag = { [weak self] in self?.localDrag(phase: $0, row: $1) }
         scrollView.show(table, endInset: SidebarViewportLayout.endInset)
+        scrollView.verticalScrollElasticity = .none
         scrollView.contentView.postsBoundsChangedNotifications = true
         table.useConversationAppearance()
         table.dataSource = self
@@ -532,8 +531,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         if scrollView.frame != frame {
             scrollView.frame = frame
             if wasAtEnd {
-                let end = clip.bounds.offsetBy(dx: 0, dy: clip.documentRect.maxY - clip.bounds.maxY)
-                clip.scroll(to: clip.constrainBoundsRect(end).origin)
+                clip.scroll(to: listEnd)
                 scrollView.reflectScrolledClipView(clip)
             }
         }
@@ -546,7 +544,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Keep the end of a scrolled list visible if a footer, banner or unread capsule changes its viewport.
     private var listIsAtEnd: Bool {
         let clip = scrollView.contentView
-        return clip.bounds.minY > 0 && clip.bounds.maxY >= clip.documentRect.maxY - 0.5
+        return clip.bounds.minY > 0 && clip.bounds.minY >= listEnd.y - 0.5
+    }
+
+    private var listEnd: CGPoint {
+        let clip = scrollView.contentView
+        var proposed = clip.bounds
+        proposed.origin.y = clip.documentRect.maxY + scrollView.contentInsets.bottom
+        return clip.constrainBoundsRect(proposed).origin
     }
 
     /// Gives the visible part of the first-sync placeholder the space beyond the last committed row.
@@ -619,6 +624,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         guard target != displayed else {
             pending = .none
+            loadMoreIfNeeded()
             return
         }
         let frozen = RoomListReorderPolicy.frozenOrder(shown: displayed, target: target)
@@ -1462,19 +1468,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Applies `list` in one update, keeping the selected room selected.
     private func apply(_ list: [RoomListItem]) {
         displayed = list
-        moreRequested = false
-        reloadRows()
+        reloadRows(keepingScrollPosition: true)
         statistics.applications += 1
         displayedChanged()
     }
 
     /// Lays the rooms out in sections and applies the change to the table, keeping the selected row selected.
-    private func reloadRows() {
+    private func reloadRows(keepingScrollPosition: Bool = false) {
         let sectionBefore = selectedSection
         let selectedWasVisible = selectedRoom.flatMap(row(of:)).map { table.rows(in: table.visibleRect).contains($0) } ?? false
         let next = layoutRows()
         let diff = ListDiffer.diff(from: rows, to: next)
         let plan = TableUpdatePlan(from: rows.map(\.id), to: next.map(\.id), diff: diff)
+        let anchor = keepingScrollPosition && !plan.operations.isEmpty ? scrollAnchor(in: next) : nil
         let firstBefore = Dictionary(rows.compactMap { row in if case .header(let header) = row { (header.section, header.first) } else { nil } }) { first, _ in first }
         let linesBefore = previewLines
         previewLines = measurePreviews(next, earlier: linesBefore)
@@ -1528,6 +1534,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         statistics.heightNotes += resized.count
         if followsFooter, isViewLoaded { frameList() }
+        if let anchor {
+            let clip = scrollView.contentView
+            let y = table.rect(ofRow: anchor.row).minY - anchor.offset
+            let origin = clip.constrainBoundsRect(NSRect(x: clip.bounds.minX, y: y, width: clip.bounds.width, height: clip.bounds.height)).origin
+            if origin != clip.bounds.origin {
+                clip.scroll(to: origin)
+                scrollView.reflectScrolledClipView(clip)
+            }
+        }
         restoringSelection = .idle
         restoreSelection()
         if selectedWasVisible, let sectionBefore, let selectedSection, selectedSection != sectionBefore {
@@ -1537,6 +1552,18 @@ package final class RoomListViewController: NSViewController, FrameClient {
         rowsMovedUnderThePointer()
         updateMentionsCapsule()
         loadMoreIfNeeded()
+    }
+
+    /// Keeps a visible row at its screen offset when a page or live update inserts rows above it.
+    private func scrollAnchor(in next: [SidebarRow]) -> (row: Int, offset: CGFloat)? {
+        let clip = scrollView.contentView
+        guard clip.bounds.minY > 0 else { return nil }
+        for index in visibleRows where rows.indices.contains(index) {
+            if let row = next.firstIndex(where: { $0.id == rows[index].id }) {
+                return (row, table.rect(ofRow: index).minY - clip.bounds.minY)
+            }
+        }
+        return nil
     }
 
     /// The open conversation's row moved to `section` (starred, moved to Low Priority, tagged): its section's header and
@@ -1643,16 +1670,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Asks the model for the next page when the rows end within a screen of the viewport (the table too short to
     /// scroll included: a filter, collapsed sections or a short scope) or a filter or the find field is on, which needs
-    /// every row; at most once per page that arrives.
+    /// every row. The model allows one outstanding request per page.
     private func loadMoreIfNeeded() {
-        guard !moreRequested, isViewLoaded, let model else {
+        guard isViewLoaded, let model else {
             return
         }
         let visible = scrollView.contentView.documentVisibleRect
         guard filter.isOn || !findText.isEmpty || table.bounds.height - visible.maxY < visible.height else {
             return
         }
-        moreRequested = true
         model.loadMore()
     }
 
@@ -2196,13 +2222,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Loads more rows when the viewport nears the end.
     private func scrolled() {
         swipe.close("the list scrolled")
-        if followsFooter, isViewLoaded { frameList() } else { placeLoadingRows() }
+        placeLoadingRows()
         hover.recompute(.scroll)
         updateMentionsCapsule()
-        let visible = scrollView.contentView.documentVisibleRect
-        if table.bounds.height - visible.maxY < visible.height {
-            model?.loadMore()
-        }
+        loadMoreIfNeeded()
     }
 
     /// The user tags of the whole account, independent of whether the current space matches them.

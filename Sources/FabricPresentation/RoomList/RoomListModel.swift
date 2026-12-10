@@ -36,6 +36,8 @@ package final class RoomListModel: Observable {
     private let tasks: ModelTasks
     /// What is shown.
     private var storedContent = RoomListContent.loading
+    /// The query parameters that produced the loaded page.
+    private var loadedParameters: RoomListParameters?
     /// The parameters of the most recent failing read, while its result is still shown.
     private var failedFilter: RoomListFilter?
     /// The freshness shown beside the list.
@@ -153,10 +155,10 @@ package final class RoomListModel: Observable {
 
     /// Grows the page by `pageRows` when more rows exist.
     package func loadMore() {
-        guard case .loaded(let loaded) = storedContent, case .available = loaded.output.more else {
+        let current = query.parameters
+        guard loadedParameters == current, case .loaded(let loaded) = storedContent, case .available = loaded.output.more else {
             return
         }
-        let current = query.parameters
         query.update(
             RoomListParameters(filter: current.filter, rows: current.rows.growing(by: Self.pageRows), locale: current.locale, unreadRows: current.unreadRows))
     }
@@ -177,6 +179,7 @@ package final class RoomListModel: Observable {
             }
         registrar.withMutation(of: self, keyPath: \.content) {
             storedContent = next
+            if case .output = application { loadedParameters = query.parameters }
             switch next {
             case .failed, .failedKeeping: failedFilter = query.parameters.filter
             case .loading, .loaded: failedFilter = nil

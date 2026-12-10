@@ -409,7 +409,6 @@ CompactListRowView legacy
 Document legacy
 GroupCountGlyph legacy
 ListContentHost legacy
-ListEndClipView legacy
 ListPaneView legacy
 ListScrollView legacy
 MemberListPane legacy
@@ -423,6 +422,7 @@ SectionCaretView legacy
 SettingsRowPlateHost legacy
 SettingsRowPlateView legacy
 SidebarActionRow legacy
+SidebarClipView part:ListScrollView
 SidebarDropLayerView legacy
 SidebarEmptyFilterView legacy
 SidebarFindCell part:SidebarFindField

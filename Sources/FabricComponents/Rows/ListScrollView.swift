@@ -5,13 +5,15 @@ package import AppKit
 package final class ListScrollView: NSScrollView {
     /// Installs a list document with optional scrollable space after it and no scroller track or window insets.
     package func show(_ document: NSView, endInset: CGFloat = 0) {
-        if endInset > 0 { contentView = ListEndClipView(frame: contentView.frame, endInset: endInset) }
+        if endInset > 0 { contentView = SidebarClipView(frame: contentView.frame) }
         hasVerticalScroller = true
         verticalScroller = SlackScroller(frame: .zero)
         autohidesScrollers = true
         scrollerStyle = .overlay
         drawsBackground = false
         automaticallyAdjustsContentInsets = false
+        // The native scroll animator and the clip view must use the same end of the document.
+        contentInsets.bottom = endInset
         documentView = document
     }
 
@@ -22,30 +24,12 @@ package final class ListScrollView: NSScrollView {
     }
 }
 
-/// Extends the table's scroll range beyond its last row while the full clip remains available to rows and clicks.
-private final class ListEndClipView: NSClipView {
-    /// Space after the last row in the document's coordinates.
-    private let endInset: CGFloat
-
-    /// A clip with scrollable space after its last row.
-    init(frame: NSRect, endInset: CGFloat) {
-        self.endInset = endInset
-        super.init(frame: frame)
-    }
-
-    /// Views are built in code only.
-    required init?(coder: NSCoder) { nil }
-
-    /// The scrollable extent. The visible clip and hit area still use their native bounds.
-    override var documentRect: NSRect {
-        extending(super.documentRect)
-    }
-
-    /// Measures from the last row and preserves AppKit's minimum extent for short or empty lists.
-    private func extending(_ document: NSRect) -> NSRect {
-        guard let table = documentView as? NSTableView, table.numberOfRows > 0 else { return document }
-        var rect = document
-        rect.size.height = max(rect.height, table.rect(ofRow: table.numberOfRows - 1).maxY + endInset)
-        return rect
+/// Clamps AppKit's animated scroll positions as well as direct wheel updates at the sidebar's edges.
+private final class SidebarClipView: NSClipView {
+    override func scroll(to newOrigin: NSPoint) {
+        let document = documentRect
+        let top = document.minY - contentInsets.top
+        let bottom = max(top, document.maxY + contentInsets.bottom - bounds.height)
+        super.scroll(to: NSPoint(x: newOrigin.x, y: min(max(newOrigin.y, top), bottom)))
     }
 }
