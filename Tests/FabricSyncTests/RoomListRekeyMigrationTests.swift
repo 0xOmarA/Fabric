@@ -15,6 +15,38 @@ import Testing
 /// listed room again with its tag's `order` and its user tags.
 @Suite(.serialized, .scratchDirectory)
 struct RoomListRekeyMigrationTests {
+    @Test func sidebarIndexIsBackfilledBeforeTheFirstReadAndSurvivesAReopen() async throws {
+        let target = try SchemaFixture(
+            rootURL: TestScratch.newFolder(named: "sidebar-upgrade"), modules: AccountSchema.dataCoreModuleSet(), creation: .useExisting)
+        try FileManager.default.createDirectory(at: target.store.paths.spill, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: FixtureContent.url(.sync, .eighteenth), to: target.store.paths.store)
+        try RawStore.execute(
+            """
+            UPDATE room_summary SET display_name = CAST('{"named":"Room 10"}' AS BLOB) WHERE room_nid = 1;
+            UPDATE room_summary SET display_name = CAST('{"named":"room 2"}' AS BLOB) WHERE room_nid = 2;
+            UPDATE room_list_entry SET section = 3, sort_key = x'0302' WHERE room_nid = 2;
+            UPDATE room_list_entry SET section = 3, sort_key = x'0301' WHERE room_nid = 1;
+            """, on: target.store)
+        let writer = try await target.writer()
+        let first = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        await writer.release()
+        let reopened = try await target.writer()
+        let second = try await target.migrator().runPendingSteps(writer: reopened, context: SchemaFixture.context, trace: TraceID.random())
+        await reopened.release()
+
+        let pageSQL = """
+            SELECT r.room_id FROM room_list_entry AS e
+            JOIN room_ref AS r ON r.room_nid = e.room_nid ORDER BY e.sidebar_order LIMIT 1
+            """
+        #expect(first.outcome == .migrated(steps: 1, followUps: []))
+        #expect(second.outcome == .upToDate)
+        #expect(try await Self.listedRooms(target) == ["!alpha:fixture.example", "!beta:fixture.example"])
+        #expect(try RawStore.texts(pageSQL, on: target.store) == ["!beta:fixture.example"])
+        let plan = try RawStore.texts("EXPLAIN QUERY PLAN " + pageSQL, on: target.store, column: 3)
+        #expect(plan.contains { $0.contains("INDEX room_list_sidebar_order") })
+        #expect(!plan.contains { $0.contains("TEMP B-TREE") })
+    }
+
     /// The checked-in `sync` version 2 store, with two joined favourites whose old keys list Beta (newer activity)
     /// before Alpha although Alpha's `order` is 0.1 and Beta's 0.9: after the step every key has 34 bytes and both
     /// rooms are named for the rekey; after the job Alpha comes first, its user tag `u.work` is indexed, and nothing is
@@ -95,13 +127,13 @@ private struct RoomListRekeyState: Equatable {
 
 extension RawStore {
     /// The first column of every row of `sql`, integers and text as text, on a plain connection.
-    fileprivate static func texts(_ sql: String, on store: StoreLocation) throws -> [String] {
+    fileprivate static func texts(_ sql: String, on store: StoreLocation, column: Int32 = 0) throws -> [String] {
         let connection = try SQLiteConnection(path: store.paths.store.path(percentEncoded: false), mode: .existingOnly)
         defer { connection.close() }
         let statement = try connection.prepareUncached(sql)
         var values: [String] = []
         while try statement.step() == .row {
-            switch statement.column(at: 0) {
+            switch statement.column(at: column) {
             case .integer(let value): values.append(String(value))
             case .text(let value): values.append(value)
             default: values.append("?")

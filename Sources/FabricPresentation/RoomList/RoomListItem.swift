@@ -15,6 +15,14 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     package let section: ListSection
     /// Its title.
     package let title: RoomTitle
+    /// The same order key used to page this row in the store.
+    package let sidebarOrder: [UInt8]
+    /// Fetched beyond the page solely to show unread rooms in collapsed sections or under the Unread filter.
+    package let unreadBeyondPage: Bool
+    /// The tag sections whose current pages include this room, by display name and stored tag order.
+    package let pagedTags: [String: [UInt8]]?
+    /// This row is outside the ordinary sections' pages.
+    package let tagPageOnly: Bool
     /// Its avatar.
     package let avatar: RoomAvatar
     /// What the second line shows.
@@ -79,13 +87,18 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         standing: RoomListStanding = .member, otherMembers: Int? = nil,
         directPeer: UserId? = nil, groupLead: UserId? = nil, personAvatar: MxcUri? = nil, face: ConversationFace? = nil,
         favourite: Bool? = nil, lowPriority: Bool? = nil, stack: [StackMember] = [], peerAside: ServerName? = nil,
-        ownConversation: Bool = false
+        ownConversation: Bool = false, sidebarOrder: [UInt8] = [], unreadBeyondPage: Bool = false,
+        pagedTags: [String: [UInt8]]? = nil, tagPageOnly: Bool = false
     ) {
         self.id = id
         self.ownConversation = ownConversation
         self.peerAside = peerAside
         self.section = section
         self.title = title
+        self.sidebarOrder = sidebarOrder
+        self.unreadBeyondPage = unreadBeyondPage
+        self.pagedTags = pagedTags
+        self.tagPageOnly = tagPageOnly
         self.avatar = avatar
         self.preview = preview
         self.badge = badge

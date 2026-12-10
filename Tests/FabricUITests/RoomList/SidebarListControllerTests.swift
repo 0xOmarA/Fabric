@@ -556,7 +556,7 @@ struct SidebarListControllerTests {
         let archive = Self.id("archive"), notices = Self.id("notices"), later = Self.id("later"), quiet = Self.id("quiet"), stale = Self.id("stale")
         try await store.joinAll(
             plain.enumerated().map { ListsRoom(room: $1, name: "Plain \($0)") }
-                + [ListsRoom(room: archive, name: "Archive"), ListsRoom(room: notices, name: "Notices"), ListsRoom(room: later, name: "Later")]
+                + [ListsRoom(room: archive, name: "Archive"), ListsRoom(room: notices, name: "Server notices"), ListsRoom(room: later, name: "Later")]
                 + [ListsRoom(room: quiet, name: "Quiet"), ListsRoom(room: stale, name: "Stale")])
         try await store.syncRoomAccountData(archive, type: "m.tag", content: #"{"tags":{"u.archive":{},"m.lowpriority":{}}}"#)
         try await store.syncRoomAccountData(notices, type: "m.tag", content: #"{"tags":{"m.server_notice":{}}}"#)
@@ -585,7 +585,8 @@ struct SidebarListControllerTests {
         let applied = window.model.statistics.applications
         window.model.setUnreadRows(true)
         await window.run { window.model.statistics.applications > applied && window.scheduler.state == .paused }
-        let staleRead = (Self.index(of: stale, in: .rooms, list) != nil, listedPlain())
+        let staleRead = list.displayed.contains { $0.id == stale }
+        let staleInExpandedRooms = Self.index(of: stale, in: .rooms, list) != nil
         window.model.setUnreadRows(false)
         list.setFilter(SidebarFilter(unread: true))
         let passed = window.model.unreadRows
@@ -604,7 +605,8 @@ struct SidebarListControllerTests {
         #expect(tags == ["archive"])
         #expect(collapsed == [later])
         #expect(Set(expanded) == [archive, later, quiet])
-        #expect(staleRead == (true, RoomListModel.pageRows))
+        #expect(staleRead)
+        #expect(!staleInExpandedRooms)
         #expect(passed && !cleared)
         #expect(Set(unread) == [notices, later, stale])
     }
@@ -636,7 +638,7 @@ struct SidebarListControllerTests {
         await store.release()
 
         #expect(loaded == page * 2)
-        #expect(after > first)
+        #expect(after == first)
         #expect(abs(offset - offsetAfter) < 0.5)
     }
 
@@ -745,7 +747,7 @@ struct SidebarListControllerTests {
         let stale = Self.id("stale"), late = Self.id("zlate"), club = Self.id("club")
         try await store.joinAll(
             plain.enumerated().map { ListsRoom(room: $1, name: "Plain \($0)") }
-                + people.enumerated().map { ListsRoom(room: $1, name: "Person \($0)", members: [ListsStore.alice]) }
+                + people.enumerated().map { ListsRoom(room: $1, name: "Teammate \($0)", members: [ListsStore.alice]) }
                 + [ListsRoom(room: club, name: "Club", kind: .space, children: plain + [stale])]
                 + [ListsRoom(room: stale, name: "Stale"), ListsRoom(room: late, name: "Late", members: [ListsStore.alice])])
         let direct = (people + [late]).map { #""\#($0.rawValue)""# }.joined(separator: ",")

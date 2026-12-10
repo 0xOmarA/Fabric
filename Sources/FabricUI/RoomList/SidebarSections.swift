@@ -307,8 +307,7 @@ nonisolated package struct SidebarFilter: Sendable, Equatable {
 /// ```
 nonisolated package enum SidebarLayout {
     /// The sections of `items` in list order, each with its rooms: Rooms, Direct messages and a space's subspace
-    /// sections by name, as Slack's sidebar sorts its channels and direct messages by default (owner-01, the gallery
-    /// capture; names compared in `locale`, ignoring case, numbers by value), the unread server notices room still
+    /// sections by their indexed names, ignoring case and comparing numbers by value, the unread server notices room still
     /// leading Direct messages; Favourites, Low Priority and Invitations in the room list order (DC's order keeps
     /// favourites and Low Priority in their tags' order, invitations newest first); a tag section in its tag's
     /// `order`, rooms without one after those with one, then by recent activity (3.5.7, `tags.md`), whatever DC section
@@ -340,16 +339,25 @@ nonisolated package enum SidebarLayout {
             if section == .invitations {
                 rooms = rooms.filter { $0.standing != .knocked } + rooms.filter { $0.standing == .knocked }
             }
-            if case .userTag = section {
-                rooms = tagOrdered(rooms, orders: tagOrders[section] ?? [:])
+            if case .userTag(let name) = section {
+                rooms = rooms.filter { item in item.pagedTags.map { $0[name] != nil } ?? true }
+                if rooms.allSatisfy({ $0.pagedTags?[name] != nil }) {
+                    rooms = rooms.sorted { left, right in
+                        (left.pagedTags?[name] ?? []).lexicographicallyPrecedes(right.pagedTags?[name] ?? [])
+                    }
+                } else {
+                    rooms = tagOrdered(rooms, orders: tagOrders[section] ?? [:])
+                }
             }
             return (section, rooms)
         }
     }
 
-    /// `rooms` by their names as the list shows them, compared in `locale` ignoring case and with numbers by value
-    /// ("Room 2" before "Room 10"); equal names by room ID, so the order never depends on activity.
+    /// Uses the same name keys that chose the page. Rows supplied without a database key can still be laid out by title.
     static func byName(_ rooms: [RoomListItem], locale: Locale) -> [RoomListItem] {
+        if rooms.allSatisfy({ !$0.sidebarOrder.isEmpty }) {
+            return rooms.sorted { $0.sidebarOrder.lexicographicallyPrecedes($1.sidebarOrder) }
+        }
         let keyed = rooms.map { (RoomListText.title($0.title, locale: locale), $0) }
         return keyed.sorted { lhs, rhs in
             switch lhs.0.compare(rhs.0, options: [.caseInsensitive, .numeric], range: nil, locale: locale) {
@@ -444,11 +452,19 @@ nonisolated package enum SidebarLayout {
             }
             let keepsSelected = selectedIn == nil || selectedIn == section
             let isSelected = { (item: RoomListItem) in keepsSelected && item.id == selected }
-            let listed = filter.unread ? rooms.filter { isSelected($0) || isUnread($0) } : rooms
+            let isCollapsed = collapsed.contains(section)
+            let inSection: [RoomListItem]
+            if case .userTag = section {
+                inSection = rooms
+            } else {
+                inSection = rooms.filter { item in
+                    isSelected(item) || (!item.tagPageOnly && (!item.unreadBeyondPage || isCollapsed || filter.unread))
+                }
+            }
+            let listed = filter.unread ? inSection.filter { isSelected($0) || isUnread($0) } : inSection
             guard !listed.isEmpty || (linking && section == .favourites) else {
                 continue
             }
-            let isCollapsed = collapsed.contains(section)
             let shown = isCollapsed ? listed.filter { isSelected($0) || RowNameWeight.isBold($0) } : listed
             let unread = listed.contains(where: RowNameWeight.isBold)
             let first = rows.last.map { $0 == .divider } ?? true

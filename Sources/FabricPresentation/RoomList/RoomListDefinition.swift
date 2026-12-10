@@ -139,7 +139,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         parameters: RoomListParameters, limit: PageLimit, tags: [UserTag], snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> RoomListPage {
         let page = ValuePage(fetched: rows, limit: limit, cursor: \.cursor)
-        var listed = try Self.rows(of: page, parameters: parameters, tags: tags, limit: limit, in: snapshot)
+        let sidebar = try Self.sidebarRows(of: page, parameters: parameters, tags: tags, limit: limit, in: snapshot)
+        var listed = sidebar.rows
         if !extra.isEmpty {
             let known = Set(listed.map(\.room))
             listed += extra.filter { !known.contains($0.room) }
@@ -196,7 +197,9 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
                     personAvatar: people.avatar, directOthers: people.others, peerAside: peerAside, face: face,
                     directMessageDate: dates[row.room],
-                    outgoingWait: outgoingWait, stack: people.stack, ownName: ownName, inferredDirect: inferredDirect))
+                    outgoingWait: outgoingWait, stack: people.stack, ownName: ownName, inferredDirect: inferredDirect,
+                    unreadBeyondPage: sidebar.unreadOnly.contains(row.room),
+                    pagedTags: sidebar.tags.map { $0[row.room] ?? [:] }, tagPageOnly: sidebar.tagOnly.contains(row.room)))
         }
         return RoomListPage(entries: entries, continuation: page.continuation,
                             scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot), accountTags: tags)
@@ -253,44 +256,63 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot)
     }
 
-    /// The page's rows, and while more rows follow it the rows the sidebar shows that the page has not reached
-    /// (DESIGN.md 3.4.3, 3.5.5, 3.5.7): in the whole account, the first `limit` rooms under each user tag (their
-    /// sections lead the list, and so every tag is known to the Filter menu), the first `limit` Low Priority rooms (the
-    /// list's last section, which a page seldom reaches; collapsed, it lists its unread rows), while `unreadRows` is set
-    /// (the Unread filter is on or a section is collapsed, which still lists its unread rows) the first `limit` unread
-    /// rooms of ES 1.8.4's Unread query (wherever the room sorts), and the server notices room (it leads Direct Messages
-    /// while unread, and DC lists it last); in a space scope, while `unreadRows` is set, the space's unread rooms. They follow
-    /// the page's rows, each room once, in list order (they all sort after the page's), so every section keeps it. Each
-    /// read but the unread ones seeks its section or index, so it costs the same steps however many rooms the account
-    /// holds; the unread reads walk the list order until they have their rows, and run only while what needs them is
-    /// on.
-    private static func rows(
+    /// Reads supplementary sections in their own order. A row fetched just for a tag or for unread counts
+    /// does not leak into an expanded section ahead of that section's page.
+    private static func sidebarRows(
         of page: ValuePage<RoomListRow, RoomListCursor>, parameters: RoomListParameters, tags: [UserTag], limit: PageLimit,
         in snapshot: borrowing ReadTransaction
-    ) throws(StoreFailure) -> [RoomListRow] {
-        guard case .more = page.continuation else {
-            return page.items
-        }
-        var extra: [RoomListRow] = []
+    ) throws(StoreFailure) -> SidebarReadRows {
+        let space: RoomNid?
         switch parameters.filter {
-        case .all:
-            for tag in tags {
-                extra += try UserTagReads.rooms(tagged: tag.name, probe: Int64(limit.value), in: snapshot)
-            }
-            extra += try snapshot.query(RoomListPageQuery.lowPriority, Int64(limit.value))
-            if parameters.unreadRows {
-                extra += try snapshot.query(RoomListPageQuery.unread, Int64(limit.value))
-            }
-            extra += try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
-        case .space(let space):
-            if parameters.unreadRows, case .interned(let nid) = try snapshot.lookup(space) {
-                extra += try snapshot.query(KeyedRoomListQuery.spaceUnread, FabricStore.Parameters(nid.value, Int64(limit.value)))
-            }
+        case .all: space = nil
+        case .space(let id):
+            guard case .interned(let nid) = try snapshot.lookup(id) else { return SidebarReadRows(rows: page.items) }
+            space = nid
         case .unread, .section, .people:
-            break
+            return SidebarReadRows(rows: page.items)
         }
-        var known = Set(page.items.map(\.room))
-        return page.items + extra.filter { known.insert($0.room).inserted }.sorted { $0.cursor.sortKey.lexicographicallyPrecedes($1.cursor.sortKey) }
+        let count = Int64(limit.value)
+        var ordinary = page.items
+        var known = Set(ordinary.map(\.room))
+        var unreadOnly: Set<RoomId> = []
+        if case .more = page.continuation {
+            if space == nil {
+                let lowPriority = try snapshot.query(RoomListPageQuery.lowPriority, count)
+                let notices = try snapshot.query(RoomListPageQuery.serverNotices, limit.probe)
+                ordinary += (lowPriority + notices).filter { known.insert($0.room).inserted }
+            }
+            if parameters.unreadRows {
+                let unread: [RoomListRow]
+                if let space {
+                    unread = try snapshot.query(KeyedRoomListQuery.spaceUnread, FabricStore.Parameters(space.value, count))
+                } else {
+                    unread = try snapshot.query(RoomListPageQuery.unread, count)
+                }
+                let added = unread.filter { known.insert($0.room).inserted }
+                unreadOnly = Set(added.map(\.room))
+                ordinary += added
+            }
+        }
+        var tagPages: [RoomId: [String: [UInt8]]] = [:]
+        var tagOnly: [RoomListRow] = []
+        for (name, group) in Dictionary(grouping: tags, by: \.displayName) {
+            var candidates: [RoomListRow] = []
+            for tag in group {
+                if let space {
+                    candidates += try UserTagReads.rooms(tagged: tag.name, inside: space, probe: count, in: snapshot)
+                } else {
+                    candidates += try UserTagReads.rooms(tagged: tag.name, probe: count, in: snapshot)
+                }
+            }
+            let ranked = group.count == 1 ? candidates : candidates.sorted { $0.cursor.sortKey.lexicographicallyPrecedes($1.cursor.sortKey) }
+            var seen: Set<RoomId> = []
+            for row in ranked.filter({ seen.insert($0.room).inserted }).prefix(limit.value) {
+                tagPages[row.room, default: [:]][name] = row.cursor.sortKey
+                if known.insert(row.room).inserted { tagOnly.append(row) }
+            }
+        }
+        let rows = (ordinary + tagOnly).sorted { $0.sidebarOrder.lexicographicallyPrecedes($1.sidebarOrder) }
+        return SidebarReadRows(rows: rows, unreadOnly: unreadOnly, tags: tagPages, tagOnly: Set(tagOnly.map(\.room)))
     }
 
     /// What the list header names for `filter` (DESIGN.md 3.4.2): the whole account, or a space with its name, the
@@ -382,7 +404,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 otherMembers: otherMembers(named: summary.displayName) ?? (entry.groupLead != nil ? entry.directOthers : nil), directPeer: entry.directPeer,
                 groupLead: entry.groupLead, personAvatar: entry.personAvatar, face: entry.face,
                 favourite: summary.tags.contains(.favourite), lowPriority: summary.tags.contains(.lowPriority), stack: entry.stack,
-                peerAside: entry.peerAside, ownConversation: entry.ownName != nil)
+                peerAside: entry.peerAside, ownConversation: entry.ownName != nil, sidebarOrder: row.sidebarOrder, unreadBeyondPage: entry.unreadBeyondPage,
+                pagedTags: entry.pagedTags, tagPageOnly: entry.tagPageOnly)
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil
@@ -391,7 +414,8 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 id: row.room, section: row.section, title: RoomTitle(name, locale: locale), avatar: .none,
                 preview: entry.standing == .knocked ? .requestSent : entry.inviter.map(RoomPreview.invitation(from:)) ?? .none,
                 badge: RoomBadge(row.unread), directness: .notDirect, encryption: .unknown, sendQueue: row.sendQueue, health: row.health,
-                access: entry.access, alerts: entry.alerts, standing: entry.standing)
+                access: entry.access, alerts: entry.alerts, standing: entry.standing, sidebarOrder: row.sidebarOrder, unreadBeyondPage: entry.unreadBeyondPage,
+                pagedTags: entry.pagedTags, tagPageOnly: entry.tagPageOnly)
         }
     }
 
@@ -630,6 +654,17 @@ nonisolated package struct RoomListEntry: Sendable {
     package var ownName: UserText? = nil
     /// The sidebar recognizes an unmarked one-to-one conversation.
     package var inferredDirect = false
+    /// This room is present only through the collapsed or unread sections' supplemental read.
+    package var unreadBeyondPage = false
+    package var pagedTags: [String: [UInt8]]? = nil
+    package var tagPageOnly = false
+}
+
+private nonisolated struct SidebarReadRows {
+    let rows: [RoomListRow]
+    var unreadOnly: Set<RoomId> = []
+    var tags: [RoomId: [String: [UInt8]]]? = nil
+    var tagOnly: Set<RoomId> = []
 }
 
 /// The people a direct conversation's row draws: its one other person, or a group's first other member, with that

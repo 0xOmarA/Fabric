@@ -46,7 +46,7 @@ struct RoomListUpdateTests {
         #expect(previews[Self.rooms[0]] == .text(UserText("message 20")))
         #expect(previews[Self.rooms[9]] == .text(UserText("message 29")))
         #expect(previews[Self.rooms[10]] == .text(UserText("message 10")))
-        #expect(model.content.items.first?.id == Self.rooms[9])
+        #expect(model.content.items.first?.id == Self.rooms[0])
         await store.release()
     }
 

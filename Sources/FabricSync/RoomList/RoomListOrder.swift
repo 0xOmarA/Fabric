@@ -73,7 +73,7 @@ package struct RoomListOrder: Projection {
         guard case .inside(let roomId) = scope.room, case .interned(let nid) = try snapshot.lookup(roomId) else {
             return Self.digest(nil, tags: [])
         }
-        switch try Self.placement(of: nid, in: snapshot) {
+        switch try Self.placement(of: nid, id: roomId, in: snapshot) {
         case .listed(let listed): return Self.digest(listed.entry, tags: listed.userTags)
         case .excluded: return Self.digest(nil, tags: [])
         }
@@ -94,7 +94,7 @@ package struct RoomListOrder: Projection {
     }
 
     /// Where `room` belongs in the list, from its summary, membership and invite.
-    static func placement<Store: SummaryReading & ~Copyable>(of room: RoomNid, in store: borrowing Store) throws(StoreFailure)
+    static func placement<Store: SummaryReading & ~Copyable>(of room: RoomNid, id: RoomId, in store: borrowing Store) throws(StoreFailure)
         -> RoomListPlacement
     {
         guard let membership = try ownMembership(of: room, in: store) else {
@@ -113,7 +113,7 @@ package struct RoomListOrder: Projection {
             if try isSuperseded(room, summary: summary, in: store) {
                 return .excluded(.upgraded)
             }
-            return listed(room, by: RoomTags(encoded: summary.tags) ?? .untagged, summary: summary)
+            return listed(room, id: id, by: RoomTags(encoded: summary.tags) ?? .untagged, summary: summary, held: true)
         case .invited, .knocked:
             if let exclusion = try inviteExclusion(of: room, in: store) {
                 return .excluded(exclusion)
@@ -128,16 +128,20 @@ package struct RoomListOrder: Projection {
             if try isSuperseded(room, summary: summary, in: store) {
                 return .excluded(.upgraded)
             }
-            return listed(room, by: RoomTags(encoded: summary.tags) ?? .untagged, summary: summary)
+            return listed(room, id: id, by: RoomTags(encoded: summary.tags) ?? .untagged, summary: summary, held: false)
         }
     }
 
     /// The entry of a joined or held `room` in the section its `tags` choose, positioned by the choosing tag's order
     /// and its activity, with its user-tag rows.
-    private static func listed(_ room: RoomNid, by tags: RoomTags, summary: ListSummaryRow) -> RoomListPlacement {
+    private static func listed(_ room: RoomNid, id: RoomId, by tags: RoomTags, summary: ListSummaryRow, held: Bool) -> RoomListPlacement {
         let choice = section(of: tags)
         let key = RoomSortKey(section: choice.section, position: TagOrderKey(order: choice.order, activity: summary.activity, room: room))
-        return .listed(ListedRoom(entry: ListEntryRow(section: choice.section, key: key), userTags: userTags(of: tags, summary: summary, room: room)))
+        let alphabetical = held || choice.section == .rooms || choice.section == .serverNotices
+        let sidebarOrder = alphabetical ? [UInt8(ListSection.rooms.rawValue)] + summary.sidebarNameKey + Array(id.rawValue.utf8) : key.bytes
+        return .listed(
+            ListedRoom(entry: ListEntryRow(section: choice.section, key: key, sidebarOrder: sidebarOrder),
+                       userTags: userTags(of: tags, summary: summary, room: room)))
     }
 
     /// The first of favourites, low priority and server notices the tags name, with that tag's `order`, else rooms
@@ -184,11 +188,11 @@ package struct RoomListOrder: Projection {
         let storedTags = try txn.query(StoredUserTagsQuery.ofRoom, room)
         let marks = StatementEffect.changes([.roomListOrder: [.room(roomId)]])
         let wantedTags: [UserTagRow]
-        switch try placement(of: room, in: txn) {
+        switch try placement(of: room, id: roomId, in: txn) {
         case .listed(let listed):
             wantedTags = listed.userTags
             if listed.entry != stored {
-                try txn.execute(ListEntryUpsert.row, Parameters(room, listed.entry.section, listed.entry.key.bytes), effect: marks)
+                try txn.execute(ListEntryUpsert.row, Parameters(room, listed.entry.section, listed.entry.key.bytes, listed.entry.sidebarOrder), effect: marks)
             }
         case .excluded:
             wantedTags = []
@@ -292,6 +296,7 @@ package struct RoomListOrder: Projection {
         if let entry {
             digester.add(entry.section.rawValue)
             digester.add(entry.key.bytes)
+            digester.add(entry.sidebarOrder)
         } else {
             digester.add(0)
         }

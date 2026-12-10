@@ -48,7 +48,9 @@ package enum SyncModule: SchemaModule {
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = ownEmojiVersion
+    package static let currentVersion = sidebarOrderVersion
+    /// Version 19 adds a sidebar-specific index without changing existing repository cursors.
+    package static let sidebarOrderVersion = SchemaVersion.nineteenth
     /// The version that adds the index of a room's events by sender (`event_room_sender`, R10): the one place its number
     /// is written. The number is given when the step lands (the lead's rule of 2026-11-18: the first of the branches that
     /// want the next `sync` version to land takes it); its step upgrades from the version before it, its fixture is
@@ -84,7 +86,7 @@ package enum SyncModule: SchemaModule {
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
         SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections + versionEight + versionNine + versionTen
-        + versionEleven + versionTwelve + versionFifteen + versionEighteen
+        + versionEleven + versionTwelve + versionFifteen + versionEighteen + sidebarOrderColumns + sidebarOrderIndex
     /// Version 1 to 2: the two guest tables, created empty (schema only; DC 9.10). Version 2 to 3: the held-room,
     /// user-tag and rekey tables; every stored sort key takes the new layout at once with "no order" after its section
     /// byte (so the list never mixes layouts and stays in activity order meanwhile), and every listed room is named in
@@ -212,6 +214,48 @@ package enum SyncModule: SchemaModule {
         MigrationStep(from: unreadIndexVersion.previous, statements: ["CREATE INDEX event_room_sender ON event (room_nid, sender_nid)"], followUp: .schemaOnly),
         MigrationStep(from: .sixteenth, statements: [], followUp: .schemaOnly),
         MigrationStep(from: ownEmojiVersion.previous, statements: versionEighteen, followUp: .schemaOnly),
+        MigrationStep(
+            from: sidebarOrderVersion.previous,
+            statements: sidebarOrderColumns + [
+                """
+                UPDATE room_list_entry AS e
+                SET sidebar_order = CASE
+                  WHEN e.section IN (3, 5) OR EXISTS (SELECT 1 FROM held_room AS h WHERE h.room_nid = e.room_nid)
+                  THEN coalesce(CAST(X'03' || (SELECT s.sidebar_name_key || r.room_id FROM room_sidebar_names AS s
+                    JOIN room_ref AS r ON r.room_nid = s.room_nid WHERE s.room_nid = e.room_nid) AS BLOB), e.sort_key)
+                  ELSE e.sort_key
+                END
+                """
+            ] + sidebarOrderIndex, followUp: .schemaOnly),
+    ]
+
+    /// Key material comes from the summary's name, without opening events or rendering rows. Titles sent by the server
+    /// sort by name. Synthesized titles sort by the names they include, with an invariant fallback for unnamed rooms.
+    private static let sidebarOrderColumns: [StaticString] = [
+        """
+        CREATE VIEW room_sidebar_names AS
+        SELECT room_nid, tags, bump_commit, bump_ts, successor_nid,
+          fabric_natural_name_key(CASE WHEN json_valid(CAST(display_name AS TEXT)) THEN
+            coalesce(json_extract(CAST(display_name AS TEXT), '$.named'),
+                     json_extract(CAST(display_name AS TEXT), '$.alias'),
+                     json_extract(CAST(display_name AS TEXT), '$.heroes[0]') ||
+                       coalesce(' ' || json_extract(CAST(display_name AS TEXT), '$.heroes[1]'), '') ||
+                       coalesce(' ' || json_extract(CAST(display_name AS TEXT), '$.heroes[2]'), '') ||
+                       coalesce(' ' || json_extract(CAST(display_name AS TEXT), '$.heroes[3]'), '') ||
+                       coalesce(' ' || json_extract(CAST(display_name AS TEXT), '$.heroes[4]'), '') ||
+                       coalesce(' ' || json_extract(CAST(display_name AS TEXT), '$.others'), ''),
+                     'Empty room ' || json_extract(CAST(display_name AS TEXT), '$.empty[0]'),
+                     CASE WHEN json_type(CAST(display_name AS TEXT), '$.empty') = 'array' THEN 'Empty room' END,
+                     'Unnamed conversation')
+            ELSE 'Unnamed conversation' END) AS sidebar_name_key
+        FROM room_summary
+        """,
+        "ALTER TABLE room_list_entry ADD COLUMN sidebar_order BLOB NOT NULL DEFAULT X''",
+    ]
+
+    /// Indexes only room-list entries. An existing account fills its keys before building the index in the same step.
+    private static let sidebarOrderIndex: [StaticString] = [
+        "CREATE INDEX room_list_sidebar_order ON room_list_entry (sidebar_order)"
     ]
 
     /// What version 18 adds (DC 13.3, `OwnEmojiUses`): at most one row (`slot` 1), whose `uses` is the sealed list of this

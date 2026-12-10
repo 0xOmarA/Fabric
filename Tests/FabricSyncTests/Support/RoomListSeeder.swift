@@ -111,7 +111,7 @@ enum RoomRowInsert: StoreStatement {
         case .unread:
             "INSERT INTO room_unread VALUES (?1, 1, -1, ?2, 0, 0, 0, 1)"
         case .listEntry:
-            "INSERT INTO room_list_entry VALUES (?1, 3, ?2)"
+            "INSERT INTO room_list_entry (room_nid, section, sort_key) VALUES (?1, 3, ?2)"
         }
     }
 
@@ -177,7 +177,7 @@ enum RoomSeriesInsert: StoreStatement, CaseIterable {
             """
             WITH RECURSIVE series(position) AS (
               SELECT 0 WHERE ?1 > 0 UNION ALL SELECT position + 1 FROM series WHERE position + 1 < ?1)
-            INSERT INTO room_list_entry
+            INSERT INTO room_list_entry (room_nid, section, sort_key)
             SELECT r.room_nid, 3,
                    unhex(printf('%02x%016x%016x', 3, 9223372036854775807 - (1700000000000 + series.position * 1000), r.room_nid))
             FROM series JOIN room_ref AS r ON r.room_id = '!list' || series.position || ':list.example'

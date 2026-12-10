@@ -191,7 +191,12 @@ enum FixtureInsert: StoreStatement, CaseIterable {
         case .unread:
             "INSERT INTO room_unread VALUES (1, 1, -1, 2, 1, 0, 0, 1)"
         case .listEntries:
-            "INSERT INTO room_list_entry VALUES (1, 3, x'0301'), (2, 2, x'0202')"
+            """
+            INSERT INTO room_list_entry (room_nid, section, sort_key, sidebar_order) VALUES
+              (1, 3, x'0301', CAST(x'03' || (SELECT sidebar_name_key FROM room_sidebar_names WHERE room_nid = 1)
+                                    || (SELECT room_id FROM room_ref WHERE room_nid = 1) AS BLOB)),
+              (2, 2, x'0202', x'0202')
+            """
         case .searchDoc:
             "INSERT INTO search_doc (doc_id, event_nid, room_nid, content_version, text) VALUES (4096, 1, 1, x'00', x'01')"
         case .searchTokens:

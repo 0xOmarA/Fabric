@@ -16,7 +16,7 @@ enum ListSummaryQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT tags, bump_commit, bump_ts, successor_nid FROM room_summary WHERE room_nid = ?"
+        "SELECT tags, bump_commit, bump_ts, successor_nid, sidebar_name_key FROM room_sidebar_names WHERE room_nid = ?"
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
@@ -117,7 +117,7 @@ enum StoredListEntryQuery: StoreQuery {
     typealias Row = ListEntryRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT section, sort_key FROM room_list_entry WHERE room_nid = ?" }
+    var sql: StaticString { "SELECT section, sort_key, sidebar_order FROM room_list_entry WHERE room_nid = ?" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
     /// Per listed room.
@@ -129,14 +129,14 @@ enum ListEntryUpsert: StoreStatement {
     /// The upsert.
     case row
 
-    /// Room, section, sort key.
-    typealias Bindings = Parameters<RoomNid, ListSection, [UInt8]>
+    /// Room, section, repository order and sidebar order.
+    typealias Bindings = Parameters<RoomNid, ListSection, [UInt8], [UInt8]>
 
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO room_list_entry (room_nid, section, sort_key) VALUES (?, ?, ?)
-        ON CONFLICT (room_nid) DO UPDATE SET section = excluded.section, sort_key = excluded.sort_key
+        INSERT INTO room_list_entry (room_nid, section, sort_key, sidebar_order) VALUES (?, ?, ?, ?)
+        ON CONFLICT (room_nid) DO UPDATE SET section = excluded.section, sort_key = excluded.sort_key, sidebar_order = excluded.sidebar_order
         """
     }
     /// `sync`.
@@ -169,12 +169,15 @@ struct ListSummaryRow: Sendable, SQLRowDecodable {
     let activity: ActivityKey
     /// The successor room.
     let successor: RoomNid?
+    /// The summary's numeric, case-insensitive name key.
+    let sidebarNameKey: [UInt8]
 
     /// Decodes `tags, bump_commit, bump_ts, successor_nid`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         tags = try row.blob(0)
         activity = ActivityKey(commit: try row.int64(1), timestamp: try row.int64(2))
         successor = try SummaryColumns.optionalRoom(row, 3)
+        sidebarNameKey = try row.blob(4)
     }
 }
 
@@ -206,17 +209,21 @@ struct ListEntryRow: Sendable, Equatable, SQLRowDecodable {
     let section: ListSection
     /// The sort key.
     let key: RoomSortKey
+    /// The position in a paginated sidebar.
+    let sidebarOrder: [UInt8]
 
     /// An entry from its parts.
-    init(section: ListSection, key: RoomSortKey) {
+    init(section: ListSection, key: RoomSortKey, sidebarOrder: [UInt8]? = nil) {
         self.section = section
         self.key = key
+        self.sidebarOrder = sidebarOrder ?? key.bytes
     }
 
     /// Decodes `section, sort_key`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         section = try row.code(ListSection.self, 0)
         key = RoomSortKey(bytes: try row.blob(1))
+        sidebarOrder = try row.blob(2)
     }
 }
 

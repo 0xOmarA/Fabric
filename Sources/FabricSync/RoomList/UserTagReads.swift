@@ -35,12 +35,46 @@ package enum UserTagReads {
         try snapshot.query(UserTagRoomsQuery.first, Parameters(tag.wireValue, probe))
     }
 
+    /// The first rooms inside a space under this tag, in the tag's order.
+    package static func rooms(tagged tag: TagName, inside space: RoomNid, probe: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> [RoomListRow]
+    {
+        try snapshot.query(UserTagSpaceRoomsQuery.first, Parameters(tag.wireValue, space, probe))
+    }
+
     /// The `probe` rows under `tag` after `cursor`, in the tag's order.
     package static func rooms(tagged tag: TagName, after cursor: RoomListCursor, probe: Int64, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> [RoomListRow]
     {
         try snapshot.query(UserTagRoomsAfterQuery.page, Parameters(tag.wireValue, cursor.sortKey, probe))
     }
+}
+
+/// A tag's position inside one space, restricted before the limit is applied.
+enum UserTagSpaceRoomsQuery: StoreQuery {
+    case first
+
+    typealias Bindings = Parameters<String, RoomNid, Int64>
+    typealias Row = RoomListRow
+
+    var sql: StaticString {
+        """
+        SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
+               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
+        FROM room_user_tag AS t
+        JOIN room_list_entry AS e ON e.room_nid = t.room_nid
+        JOIN room_ref AS r ON r.room_nid = t.room_nid
+        JOIN room_summary AS s ON s.room_nid = t.room_nid
+        LEFT JOIN room_unread AS u ON u.room_nid = t.room_nid AND u.thread = 1 AND u.root_nid = -1
+        LEFT JOIN held_room AS h ON h.room_nid = t.room_nid
+        WHERE t.tag_name = ?1 AND EXISTS (
+          SELECT 1 FROM space_closure AS c WHERE c.space_nid = ?2 AND c.room_nid = t.room_nid)
+        ORDER BY t.sort_key
+        LIMIT ?3
+        """
+    }
+    var module: SchemaModuleID { .sync }
+    var heat: StatementHeat { .hot }
 }
 
 /// The distinct user-tag names (hot: the Filter menu reads them at frames that concern it).
@@ -75,7 +109,7 @@ enum UserTagRoomsQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
-               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
+               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
         FROM room_user_tag AS t
         JOIN room_list_entry AS e ON e.room_nid = t.room_nid
         JOIN room_ref AS r ON r.room_nid = t.room_nid
@@ -107,7 +141,7 @@ enum UserTagRoomsAfterQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT r.room_id, e.section, t.sort_key, s.display_name, s.send_queue, s.health,
-               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
+               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
         FROM room_user_tag AS t
         JOIN room_list_entry AS e ON e.room_nid = t.room_nid
         JOIN room_ref AS r ON r.room_nid = t.room_nid

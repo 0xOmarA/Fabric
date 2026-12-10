@@ -127,6 +127,8 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
 
     /// The sync version that adds this Mac's own emoji uses.
     package static let eighteenth = SchemaVersion(validated: 18)
+    /// The version adding the indexed sidebar order to sync.
+    package static let nineteenth = SchemaVersion(validated: 19)
 
     /// The version before this one (the first version for the first), which a module's newest step upgrades from.
     package var previous: SchemaVersion {

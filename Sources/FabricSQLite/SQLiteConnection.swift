@@ -76,6 +76,12 @@ internal import SQLite3
             throw failure
         }
         unsafe sqlite3_extended_result_codes(handle, 1)
+        let functions = unsafe NaturalNameKey.register(on: handle)
+        guard functions == SQLITE_OK else {
+            let failure = unsafe SQLiteConnection.failure(of: handle, status: functions)
+            unsafe sqlite3_close_v2(handle)
+            throw failure
+        }
         unsafe lifecycle = .open(handle)
         counting.connectionOpened()
         #if DEBUG

@@ -75,6 +75,8 @@ package struct RoomListRow: Sendable, Hashable {
     package let section: ListSection
     /// Its position: the next page starts after it.
     package let cursor: RoomListCursor
+    /// The independently indexed order used by the sidebar.
+    package let sidebarOrder: [UInt8]
     /// The encoded `RoomDisplayName` the summary projection wrote (DC 10.2); presentation formats it.
     package let displayName: EncodedRoomDisplayName
     /// Failed or pending sends, shown in every filter (R12).
@@ -160,7 +162,7 @@ private enum RoomListFirstPageQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
+               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
         FROM room_list_entry AS e
         JOIN room_ref AS r ON r.room_nid = e.room_nid
         JOIN room_summary AS s ON s.room_nid = e.room_nid
@@ -191,7 +193,7 @@ private enum RoomListPageAfterQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
+               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
         FROM room_list_entry AS e
         JOIN room_ref AS r ON r.room_nid = e.room_nid
         JOIN room_summary AS s ON s.room_nid = e.room_nid
@@ -221,6 +223,7 @@ extension RoomListRow: SQLRowDecodable {
         }
         section = try row.code(ListSection.self, 1)
         cursor = RoomListCursor(sortKey: try row.blob(2))
+        sidebarOrder = try row.blob(12)
         displayName = EncodedRoomDisplayName(bytes: try row.blob(3))
         sendQueue = try row.code(SendQueueState.self, 4)
         health = try row.code(SummaryHealth.self, 5)
