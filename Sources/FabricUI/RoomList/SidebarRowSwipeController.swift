@@ -28,9 +28,10 @@ final class SidebarRowSwipeController {
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
     }
 
-    /// Starts or continues precise horizontal input on one visible room. Returns false for ordinary table scrolling.
-    func track(horizontal: CGFloat, vertical: CGFloat, phase: NSEvent.Phase, in table: RoomListTableView, at index: Int,
+    /// Starts or continues a gesture the table has committed to a horizontal swipe.
+    func track(horizontal: CGFloat, phase: NSEvent.Phase, in table: RoomListTableView, at index: Int,
                actions: (Int, NSTableView.RowActionEdge) -> [RowSwipe], perform: @escaping (RowSwipeKind, RoomListRowView) -> Void) -> Bool {
+        if phase.contains(.began), gesture != nil { close() }
         if let current = gesture, let row {
             if phase.contains(.cancelled) {
                 if current.wasOpen { row.revealSwipe(at: row.swipeWidth) } else { close() }
@@ -46,11 +47,8 @@ final class SidebarRowSwipeController {
             row.revealSwipe(at: distance)
             return true
         }
-        guard !phase.contains(.ended), !phase.contains(.cancelled), abs(horizontal) > abs(vertical), horizontal != 0 else {
-            if vertical != 0 { close() }
-            return false
-        }
-        guard index >= 0, let target = table.rowView(atRow: index, makeIfNecessary: false) as? RoomListRowView else {
+        guard phase.contains(.began), horizontal != 0, index >= 0,
+              let target = table.rowView(atRow: index, makeIfNecessary: false) as? RoomListRowView else {
             return false
         }
         let mirrored = target.userInterfaceLayoutDirection == .rightToLeft
@@ -78,7 +76,6 @@ final class SidebarRowSwipeController {
         let distance = min(max(started.distance + horizontal * started.sign, 0), target.swipeWidth)
         gesture?.distance = distance
         target.revealSwipe(at: distance)
-        if phase.isEmpty { finish(gesture ?? started, on: target) }
         return true
     }
 

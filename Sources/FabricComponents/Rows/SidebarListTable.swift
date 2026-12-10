@@ -19,7 +19,7 @@ open class SidebarListTable: NSTableView {
     /// is what an outside client (VoiceOver) asks: a list set on the table never reached one (lint L44).
     package var onUpdateOrder: (() -> Void)?
     /// The list's precise gesture handler, absent on tables without swipe commands.
-    package var onRowSwipe: ((CGFloat, CGFloat, NSEvent.Phase, Int) -> Bool)?
+    package var onRowSwipe: ((CGFloat, NSEvent.Phase, Int) -> Bool)?
     /// Closes any action strip before ordinary scrolling.
     package var onOrdinaryScroll: () -> Void = {}
 
@@ -47,6 +47,15 @@ open class SidebarListTable: NSTableView {
     private let updateTitle: String?
     /// Whether a supplied row takes the first click of a non-key window.
     package var routesFirstClick: (NSResponder, NSEvent) -> Bool = { _, _ in false }
+
+    private enum ScrollDirection {
+        case deciding(horizontal: CGFloat, verticalTravel: CGFloat)
+        case vertical
+        case swipe(row: Int)
+    }
+
+    private var scrollDirection = ScrollDirection.vertical
+    private var swipeOwnsMomentum = false
 
     /// A configured, empty table.
     package init(identifier: String, updateTitle: String? = nil) {
@@ -113,18 +122,47 @@ open class SidebarListTable: NSTableView {
 
     /// Horizontal trackpad input slides the row. Vertical input and ordinary wheels still scroll normally.
     public override func scrollWheel(with event: NSEvent) {
-        if event.hasPreciseScrollingDeltas, let onRowSwipe {
-            let eventPoint = event.locationInWindow
-            let windowPoint = event.windowNumber == 0 ? eventWindow?.convertPoint(fromScreen: eventPoint) ?? eventPoint : eventPoint
-            let point = convert(windowPoint, from: nil)
-            if event.momentumPhase.isEmpty {
-                if onRowSwipe(event.scrollingDeltaX, event.scrollingDeltaY, event.phase, row(at: point)) { return }
-            } else if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
-                return
-            }
+        if event.hasPreciseScrollingDeltas, let onRowSwipe, routeSwipe(event, to: onRowSwipe) {
+            return
         }
         if event.scrollingDeltaY != 0 { onOrdinaryScroll() }
         super.scrollWheel(with: event)
+    }
+
+    /// Requires clear horizontal travel before claiming a gesture, then keeps its direction until the fingers lift.
+    private func routeSwipe(_ event: NSEvent, to swipe: (CGFloat, NSEvent.Phase, Int) -> Bool) -> Bool {
+        guard event.momentumPhase.isEmpty else { return swipeOwnsMomentum }
+        let phase = event.phase
+        guard !phase.isEmpty, !phase.contains(.mayBegin) else { return false }
+        if phase.contains(.began) {
+            scrollDirection = .deciding(horizontal: 0, verticalTravel: 0)
+            swipeOwnsMomentum = false
+        }
+        let finishing = !phase.intersection([.ended, .cancelled]).isEmpty
+        defer { if finishing { scrollDirection = .vertical } }
+
+        switch scrollDirection {
+        case .vertical:
+            return false
+        case .swipe(let row):
+            _ = swipe(event.scrollingDeltaX, phase, row)
+            return true
+        case .deciding(let horizontal, let verticalTravel):
+            guard !finishing else { return false }
+            let horizontal = horizontal + event.scrollingDeltaX
+            let vertical = verticalTravel + abs(event.scrollingDeltaY)
+            if abs(horizontal) >= 12, abs(horizontal) >= 2 * vertical {
+                let eventPoint = event.locationInWindow
+                let point = event.windowNumber == 0 ? eventWindow?.convertPoint(fromScreen: eventPoint) ?? eventPoint : eventPoint
+                let row = self.row(at: convert(point, from: nil))
+                let tookSwipe = swipe(horizontal, .began, row)
+                scrollDirection = tookSwipe ? .swipe(row: row) : .vertical
+                swipeOwnsMomentum = tookSwipe
+                return tookSwipe
+            }
+            scrollDirection = vertical >= 8 ? .vertical : .deciding(horizontal: horizontal, verticalTravel: vertical)
+            return false
+        }
     }
 
     /// Resolves an attached window without reading a potentially stale native view pointer.

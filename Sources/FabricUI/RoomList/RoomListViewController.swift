@@ -334,8 +334,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         table.useConversationAppearance()
         table.dataSource = self
         table.delegate = self
-        table.onRowSwipe = { [weak self] horizontal, vertical, phase, index in
-            self?.trackSwipe(horizontal: horizontal, vertical: vertical, phase: phase, at: index) ?? false
+        table.onRowSwipe = { [weak self] horizontal, phase, index in
+            self?.trackSwipe(horizontal: horizontal, phase: phase, at: index) ?? false
         }
         table.onOrdinaryScroll = { [weak self] in self?.swipe.close("an ordinary scroll") }
         table.target = self
@@ -2320,9 +2320,9 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     // MARK: Swipes (3.4.5)
 
     /// Applies a horizontal wheel phase at a row, using the same path for the live event and in-window input fixtures.
-    package func trackSwipe(horizontal: CGFloat, vertical: CGFloat, phase: NSEvent.Phase, at index: Int) -> Bool {
+    package func trackSwipe(horizontal: CGFloat, phase: NSEvent.Phase, at index: Int) -> Bool {
         guard letsSwipe else { return false }
-        return swipe.track(horizontal: horizontal, vertical: vertical, phase: phase, in: table, at: index,
+        return swipe.track(horizontal: horizontal, phase: phase, in: table, at: index,
                            actions: { swipeActions(forRow: $0, edge: $1) }, perform: { [weak self] kind, view in
             // A press on an action the strip shows performs it in a window that is not key too, as Slack's does (the
             // owner's report 6: a real click there did nothing, as `swipeActions(forRow:edge:)` offers no action

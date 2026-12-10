@@ -1,4 +1,5 @@
 import AppKit
+import class FabricComponents.SidebarListTable
 import enum FabricComponents.StandardRowGeometry
 import FabricCore
 import FabricPresentation
@@ -191,9 +192,49 @@ struct RowActionsTests {
         #expect(shownFrame.map { $0.maxY <= rowFrame.minY && (rowFrame.minX...rowFrame.midX).contains($0.minX) } == true, "\(String(describing: shownFrame)) \(rowFrame)")
     }
 
-    private static func wheel(phase: CGScrollPhase, delta: Int32, in window: NSWindow) throws -> NSEvent {
-        let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: delta, wheel2: 0, wheel3: 0))
-        wheel.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+    @Test(arguments: [-1 as Int32, 1])
+    func verticalScrollingKeepsItsDirectionAndDeliberateRowSwipesStillWork(_ direction: Int32) throws {
+        let frame = NSRect(x: 0, y: 0, width: 320, height: 300)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let table = SidebarListTable(identifier: "rooms")
+        window.contentView?.addSubview(table)
+        var swipes: [CGFloat] = []
+        var phases: [NSEvent.Phase] = []
+        var scrolls = 0
+        table.onRowSwipe = { delta, phase, _ in
+            swipes.append(delta)
+            phases.append(phase)
+            return true
+        }
+        table.onOrdinaryScroll = { scrolls += 1 }
+
+        try table.scrollWheel(with: Self.wheel(phase: .began, delta: 1, horizontal: direction * 2, in: window))
+        try table.scrollWheel(with: Self.wheel(phase: .changed, delta: 80, horizontal: direction * 55, in: window))
+        try table.scrollWheel(with: Self.wheel(phase: .changed, delta: 1, horizontal: direction * 40, in: window))
+        try table.scrollWheel(with: Self.wheel(phase: .ended, delta: 0, in: window))
+        try table.scrollWheel(with: Self.wheel(phase: nil, delta: 4, horizontal: direction * 12, momentum: .begin, in: window))
+        #expect(swipes.isEmpty)
+        #expect(scrolls == 4)
+
+        try table.scrollWheel(with: Self.wheel(phase: .began, delta: 1, horizontal: direction * 5, in: window))
+        #expect(swipes.isEmpty)
+        try table.scrollWheel(with: Self.wheel(phase: .changed, delta: 1, horizontal: direction * 8, in: window))
+        try table.scrollWheel(with: Self.wheel(phase: .changed, delta: 40, horizontal: direction * 40, in: window))
+        try table.scrollWheel(with: Self.wheel(phase: .ended, delta: 0, in: window))
+        try table.scrollWheel(with: Self.wheel(phase: nil, delta: 4, momentum: .begin, in: window))
+        #expect(swipes == [13 * CGFloat(direction), 40 * CGFloat(direction), 0])
+        #expect(phases == [.began, .changed, .ended])
+        #expect(scrolls == 5)
+    }
+
+    private static func wheel(
+        phase: CGScrollPhase?, delta: Int32, horizontal: Int32 = 0, momentum: CGMomentumScrollPhase = .none, in window: NSWindow
+    ) throws -> NSEvent {
+        let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: delta, wheel2: horizontal, wheel3: 0))
+        wheel.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase?.rawValue ?? 0))
+        wheel.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(momentum.rawValue))
         // Quartz field 51 is the event's target window, as in the process-targeted input driver.
         let windowField = try #require(CGEventField(rawValue: 51))
         wheel.setIntegerValueField(windowField, value: Int64(window.windowNumber))
