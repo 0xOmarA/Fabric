@@ -842,25 +842,29 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         if isEmpty { handOffFocus(from: [scroll], to: [unread, search]) }
         scroll.isHidden = isEmpty
         place(scroll, x: 0, y: start, w: width, h: max(0, bottom - start))
-        let rowWidth = width
-        if rowWidth != measuredRowWidth {
+        if width != measuredRowWidth {
             let anchor = scrollAnchor()
-            let selected = table.selectedRow
-            measuredRowWidth = rowWidth
-            table.setFrameSize(CGSize(width: rowWidth, height: table.frame.height))
-            table.tableColumns.first?.width = rowWidth
-            // AppKit can keep the old row frames when the same table moves between shell panes.
-            table.reloadData()
-            table.tile()
-            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: state.rows.indices))
-            if state.rows.indices.contains(selected) {
-                table.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false)
-            }
-            if let anchor, let index = index(of: anchor.id) {
-                let row = table.rect(ofRow: index)
-                let y = row.minY + min(anchor.offset, max(0, row.height - 1))
-                let origin = scroll.contentView.constrainBoundsRect(CGRect(origin: CGPoint(x: 0, y: y), size: scroll.contentView.bounds.size)).origin
-                scroll.contentView.scroll(to: origin)
+            measuredRowWidth = width
+            RowHeightChange.commit {
+                table.setFrameSize(CGSize(width: width, height: table.frame.height))
+                table.tableColumns.first?.width = width
+                let first = state.density == .dense ? state.rows.count : 0
+                let end = state.rows.count + (state.hasHistoryFooter ? 1 : 0)
+                if first < end {
+                    table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: first..<end))
+                }
+                table.tile()
+                // AppKit can leave a retained row at its old frame when the feed moves between shell panes.
+                table.enumerateAvailableRowViews { view, index in
+                    let frame = self.table.rect(ofRow: index)
+                    if view.frame != frame { view.frame = frame }
+                }
+                if let anchor, let index = index(of: anchor.id) {
+                    let row = table.rect(ofRow: index)
+                    let y = row.minY + min(anchor.offset, max(0, row.height - 1))
+                    let origin = scroll.contentView.constrainBoundsRect(CGRect(origin: CGPoint(x: 0, y: y), size: scroll.contentView.bounds.size)).origin
+                    scroll.contentView.scroll(to: origin)
+                }
             }
         }
         layoutEmptyState(top: start, bottom: bounds.height + 8, shown: isEmpty)

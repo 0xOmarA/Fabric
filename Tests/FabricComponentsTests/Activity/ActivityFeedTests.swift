@@ -152,6 +152,29 @@ struct ActivityFeedTests {
         #expect(kept?.trackingAreas.first === tracking)
     }
 
+    @Test func resizingReflowsActivityWithoutReplacingTheSelectedRow() throws {
+        let feed = ActivityFeedPane()
+        feed.frame.size = CGSize(width: 800, height: 480)
+        let table = try #require(feed.keyboardTarget as? NSTableView)
+        let row = ActivityFeedRow(
+            id: "update", sender: "Kai", context: "Mention",
+            preview: "Please check the release notes and add your feedback before the review.", time: "09:20")
+        feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: [row]))
+        feed.layoutSubtreeIfNeeded()
+        table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        let original = try #require(table.rowView(atRow: 0, makeIfNecessary: true))
+        let height = original.frame.height
+
+        feed.setFrameSize(CGSize(width: 320, height: 480))
+        feed.layoutSubtreeIfNeeded()
+
+        #expect(table.selectedRow == 0)
+        #expect(table.rowView(atRow: 0, makeIfNecessary: false) === original)
+        #expect(original.frame == table.rect(ofRow: 0))
+        #expect(original.frame.height > height)
+        #expect(original.frame.width == 320)
+    }
+
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func rendersDetailedDenseMinimumAndBulk(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange

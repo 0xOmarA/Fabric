@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricCore
 internal import FabricStrings
 
 /// The main window (DESIGN.md 3.3.1): full-size content under a transparent titlebar, a hidden title, the compact
@@ -10,7 +11,7 @@ internal import FabricStrings
 /// 3.29). The shortcut registry routes focus commands, while an input method keeps the keys during marked text.
 /// The key-view loop is Fabric's own (`KeyViewLoop`): the toolbar, then the regions
 /// `keyViewRegions` names in 3.32.5's order (the rail, the list pane, the cards), each in reading order, then whatever
-/// else the window draws. The window links it after every layout and again before every Tab and ⇧Tab, so the
+/// else the window draws. The window links it after layout and again before every Tab and ⇧Tab, so the
 /// `nextKeyView` chain Full Keyboard Access and the key-view audits read is the one Tab walks, and a Tab no view used
 /// moves along it.
 ///
@@ -35,6 +36,8 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     package var keyViewRegions: () -> [[NSView]] = { [] }
     /// The stops the loop linked last, so a view that stops being one leaves the loop.
     private var linkedStops: [WeakKeyView] = []
+    /// Relinks the loop once the window settles at the end of the drag.
+    private var liveResizeEnd: NotificationObservation?
     /// Whether Keyboard Navigation (System Settings > Keyboard) is on for the window's controls, read each time a control
     /// is asked whether it takes keyboard focus: the Mac's setting in the running app, a test's value otherwise, so the
     /// key-view loop and F6's stops never depend on the Mac a test runs on (3.0, 3.32.5).
@@ -173,6 +176,11 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         contentMinSize = Self.minimumSize
         title = L10n.menuFabricWindow()
         autorecalculatesKeyViewLoop = false
+        liveResizeEnd = NotificationObservation(
+            center: .default, names: [NSWindow.didEndLiveResizeNotification], object: self, delivery: .duringPost
+        ) { [weak self] in
+            self?.recalculateKeyViewLoop()
+        }
     }
 
     /// Records the requested frame before handing it to AppKit.
@@ -256,11 +264,10 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         linkedStops = chain.stops.map(WeakKeyView.init)
     }
 
-    /// Lays the window out, then links the key-view loop over the views as they are now placed, so the chain follows
-    /// the shell whenever it changes (3.32.5).
+    /// During an edge drag, leave the hierarchy walk to Tab or to the end of live resize.
     override package func layoutIfNeeded() {
         super.layoutIfNeeded()
-        recalculateKeyViewLoop()
+        if !inLiveResize { recalculateKeyViewLoop() }
     }
 
     /// Tab: the loop is recalculated from the views' places first, so it holds the views the window shows now.
