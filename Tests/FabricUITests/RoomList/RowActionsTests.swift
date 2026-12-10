@@ -134,13 +134,13 @@ struct RowActionsTests {
         #expect(closedOnRow)
     }
 
-    /// A right click opens a row's card at the click and Show Menu opens it under the row, never the system's menu.
+    /// A sidebar card survives a two-finger click's scroll phases and dismisses on a real scroll.
     @Test func rightClickAndShowMenuOpenTheRowsCard() async throws {
         // Arrange
         let store = try await ListsStore.make()
         let design = try RoomId("!design:example.org")
         try await store.joinAll([ListsRoom(room: design, name: "design-reference")])
-        let window = RoomListWindow(store: store)
+        let window = RoomListWindow(store: store, deferBacking: false)
         let list = window.list
         list.rowMenu = { _ in
             let menu = NSMenu()
@@ -162,7 +162,14 @@ struct RowActionsTests {
         let clicked = MenuCard.showing(in: window.window)
         let clickedFrame = clicked.map { $0.view.convert($0.view.bounds, to: nil) }
         let clickedTitles = clicked?.view.cardMenu.items.map(\.title)
-        clicked?.close(.cancelled)
+        for phase in [CGScrollPhase.mayBegin, .cancelled, .ended] {
+            let gesture = try Self.wheel(phase: phase, delta: 0, in: window.window)
+            #expect(MenuCard.routeLocalEvent(gesture, to: clicked) == nil)
+            #expect(clicked?.isShown == true)
+        }
+        let scroll = try Self.wheel(phase: .began, delta: 12, in: window.window)
+        #expect(MenuCard.routeLocalEvent(scroll, to: clicked) === scroll)
+        #expect(MenuCard.showing(in: window.window) == nil)
         let offered = row.pressTarget.isAccessibilitySelectorAllowed(#selector(NSView.accessibilityPerformShowMenu))
         let performed = row.pressTarget.accessibilityPerformShowMenu()
         // The card opens on the main queue's next turn, which this hop waits behind.
@@ -182,5 +189,16 @@ struct RowActionsTests {
         #expect(offered && performed)
         #expect(shownTitles == ["Room details"])
         #expect(shownFrame.map { $0.maxY <= rowFrame.minY && (rowFrame.minX...rowFrame.midX).contains($0.minX) } == true, "\(String(describing: shownFrame)) \(rowFrame)")
+    }
+
+    private static func wheel(phase: CGScrollPhase, delta: Int32, in window: NSWindow) throws -> NSEvent {
+        let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: delta, wheel2: 0, wheel3: 0))
+        wheel.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+        // Quartz field 51 is the event's target window, as in the process-targeted input driver.
+        let windowField = try #require(CGEventField(rawValue: 51))
+        wheel.setIntegerValueField(windowField, value: Int64(window.windowNumber))
+        let event = try #require(NSEvent(cgEvent: wheel))
+        try #require(event.windowNumber == window.windowNumber)
+        return event
     }
 }

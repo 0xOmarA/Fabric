@@ -452,6 +452,9 @@ package final class MenuCard {
         case .keyDown:
             return view.key(event) ? nil : event
         case .scrollWheel:
+            // A two-finger click can end a tentative scroll without moving the content.
+            guard event.phase.intersection([.mayBegin, .cancelled]).isEmpty,
+                  event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 else { return nil }
             if let card = view.card(at: event.locationInWindow), card.scrollRows(by: event.scrollingDeltaY) {
                 return nil
             }
