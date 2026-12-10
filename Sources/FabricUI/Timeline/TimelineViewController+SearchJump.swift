@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRuntime
@@ -17,8 +18,73 @@ internal import FabricSync
 /// timeline.flashSearchResult(event, marks: ["glass"])
 /// ```
 extension TimelineViewController {
+    /// Brings a reply's original to the middle of this transcript and flashes it on arrival.
+    func jumpToReplyOriginal(_ event: EventId, row: Int, select: Bool) {
+        let viewport = scrollView.contentView.bounds
+        let destination = replyJumpDestination(row: row)
+        replyJumpScroll = nil
+        if !select { table.deselectAll(nil) }
+        if table.rowsHeight <= viewport.height || abs(destination - viewport.minY) < 1 {
+            landReplyJump(event, row: row, select: select)
+            return
+        }
+        if environment.options.options.motion == .reduced {
+            scroll(toY: destination)
+            landReplyJump(event, row: row, select: select)
+            return
+        }
+        replyJumpScroll = ReplyJumpScroll(event: event, started: environment.clock.now(), selects: select)
+        environment.scheduler.requestFrame(for: self)
+    }
+
+    /// Eases the actual scroll position so rows, the date pill, and the scroller move together.
+    func advanceReplyJump(on tick: FrameTick) {
+        guard var jump = replyJumpScroll else { return }
+        // The scheduler can revisit this client in the same refresh while other clients apply their updates.
+        if jump.lastTick == tick {
+            environment.scheduler.requestFrame(for: self)
+            return
+        }
+        guard let row = index(of: .item(.event(jump.event))) else {
+            replyJumpScroll = nil
+            return
+        }
+        let destination = replyJumpDestination(row: row)
+        let elapsed = jump.started.duration(to: environment.clock.now())
+        let progress = min(elapsed / MotionToken.standard.duration, 1)
+        if progress >= 1 || environment.options.options.motion == .reduced {
+            replyJumpScroll = nil
+            scroll(toY: destination)
+            landReplyJump(jump.event, row: row, select: jump.selects)
+            return
+        }
+        let remaining = 1 - progress
+        // Apply the remaining fraction from the current position so a history prepend can move both the row and viewport.
+        let origin = scrollView.contentView.bounds.minY
+        let ratio = remaining / jump.remaining
+        let next = destination + (origin - destination) * ratio * ratio * ratio
+        jump.remaining = remaining
+        jump.lastTick = tick
+        replyJumpScroll = jump
+        scroll(toY: next)
+        environment.scheduler.requestFrame(for: self)
+    }
+
+    private func replyJumpDestination(row: Int) -> CGFloat {
+        let clip = scrollView.contentView
+        var bounds = clip.bounds
+        bounds.origin.y = table.rect(ofRow: row).midY - bounds.height / 2
+        return clip.constrainBoundsRect(bounds).minY
+    }
+
+    private func landReplyJump(_ event: EventId, row: Int, select: Bool) {
+        if select { table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
+        flashSearchResult(event, marks: [])
+    }
+
     /// Flashes the row of `event` once it shows, marking `marks` in its text.
     package func flashSearchResult(_ event: EventId, marks: [String]) {
+        replyJumpScroll = nil
         jumpNumber += 1
         searchJump = TimelineSearchJump(event: event, room: model?.key.room, marks: marks, phase: .waiting)
         table.enumerateAvailableRowViews { view, row in
@@ -91,6 +157,15 @@ extension TimelineViewController {
             }
         }
     }
+}
+
+/// The in-flight scroll to a reply's original, timed by the window's clock.
+struct ReplyJumpScroll {
+    let event: EventId
+    let started: ContinuousClock.Instant
+    let selects: Bool
+    var remaining = 1.0
+    var lastTick: FrameTick?
 }
 
 /// The search result a timeline was opened at.

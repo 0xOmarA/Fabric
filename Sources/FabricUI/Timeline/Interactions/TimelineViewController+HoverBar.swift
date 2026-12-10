@@ -794,9 +794,9 @@ extension TimelineViewController {
         guard let model else {
             return
         }
-        if case .showOriginal(let event) = interaction, TimelineItem.contains(row: .item(.event(event)), in: displayed) {
+        if case .showOriginal(let event) = interaction, let row = index(of: .item(.event(event))) {
             willFollowOriginal(event, model.key)
-            showOriginal(event)
+            jumpToReplyOriginal(event, row: row, select: anchor == nil && table.selectedRow >= 0)
             return
         }
         environment.actions.interact(interaction, on: item, in: model.key, anchor: anchor)

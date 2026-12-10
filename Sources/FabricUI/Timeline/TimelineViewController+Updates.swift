@@ -544,6 +544,7 @@ extension TimelineViewController {
         guard viewport.height > 0 else {
             return false
         }
+        replyJumpScroll = nil
         model.keepOpeningPosition()
         let offset = direction == .up ? -viewport.height : viewport.height
         scroll(toY: viewport.minY + offset)

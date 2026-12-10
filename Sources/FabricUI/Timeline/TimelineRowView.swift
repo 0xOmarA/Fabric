@@ -269,10 +269,10 @@ package final class TimelineRowView: TranscriptRowChrome {
             self?.interact(.openThread, anchor: self?.repliesBar)
         }
         replyContext.onActivate = { [weak self] in
-            self?.showOriginal()
+            self?.showOriginal(anchor: self?.replyContext)
         }
         replyQuote.onActivate = { [weak self] in
-            self?.showOriginal()
+            self?.showOriginal(anchor: self?.replyQuote)
         }
         gapButton.target = self
         gapButton.action = #selector(loadMissing(_:))
@@ -318,19 +318,21 @@ package final class TimelineRowView: TranscriptRowChrome {
         guard phase != jumpFlash else {
             return
         }
-        let fades = jumpFlash != nil && phase != nil && options.motion != .reduced
+        let fades = jumpFlash == .flashing && phase == .ended && options.motion != .reduced
+        let fade = fades ? FabricMotion.animation(for: .quick, property: .opacity, options: options) : nil
+        fade?.fromValue = 1
+        fade?.toValue = 0
         jumpFlash = phase
         jumpOptions = options
         CATransaction.begin()
-        CATransaction.setDisableActions(!fades)
-        CATransaction.setAnimationDuration(MotionToken.quick.seconds)
-        applyJump()
+        CATransaction.setDisableActions(true)
+        applyJump(fadeOut: fade)
         CATransaction.commit()
     }
 
     /// The flash's tint and leading bar for the current phase.
-    private func applyJump() {
-        showJumpChrome(jumpFlash == .flashing, tint: FabricColor.color(.jumpFlashTint), bar: FabricColor.color(.jumpFlashBar))
+    private func applyJump(fadeOut: CABasicAnimation? = nil) {
+        showJumpChrome(jumpFlash == .flashing, tint: FabricColor.color(.jumpFlashTint), bar: FabricColor.color(.jumpFlashBar), fadeOut: fadeOut)
         applyThreadBar()
     }
 

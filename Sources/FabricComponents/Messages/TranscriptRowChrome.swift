@@ -43,10 +43,10 @@ open class TranscriptRowChrome: NSTableRowView {
     public override func drawSelection(in dirtyRect: NSRect) {}
 
     /// The applied search-result tint.
-    package var jumpTintColour: CGColor? { jumpTint.isHidden ? nil : jumpTint.layer?.backgroundColor }
+    package var jumpTintColour: CGColor? { showsJumpBar ? jumpTint.layer?.backgroundColor : nil }
 
     /// Whether the leading stripe of the search result is visible.
-    package var showsJumpBar: Bool { !jumpBar.isHidden }
+    package var showsJumpBar: Bool { !jumpBar.isHidden && jumpBar.alphaValue > 0 }
 
     /// The applied open-thread stripe.
     package var threadRootBar: (colour: CGColor, frame: CGRect)? {
@@ -75,13 +75,20 @@ open class TranscriptRowChrome: NSTableRowView {
     }
 
     /// Shows the active search result's two parts under its content.
-    package func showJumpChrome(_ shown: Bool, tint: NSColor, bar: NSColor) {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            jumpTint.layer?.backgroundColor = shown ? tint.cgColor : nil
-            jumpBar.paint(bar)
+    package func showJumpChrome(_ shown: Bool, tint: NSColor, bar: NSColor, fadeOut: CABasicAnimation? = nil) {
+        if shown {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                jumpTint.layer?.backgroundColor = tint.cgColor
+                jumpBar.paint(bar)
+            }
         }
-        jumpTint.isHidden = !shown
-        jumpBar.isHidden = !shown
+        let fadeOut = showsJumpBar && !shown ? fadeOut : nil
+        for view in [jumpTint, jumpBar] {
+            view.layer?.removeAnimation(forKey: "jumpFade")
+            view.isHidden = !shown && fadeOut == nil
+            view.alphaValue = shown ? 1 : 0
+            if let fadeOut { view.layer?.add(fadeOut, forKey: "jumpFade") }
+        }
         layoutChrome()
     }
 
@@ -112,6 +119,8 @@ open class TranscriptRowChrome: NSTableRowView {
     package func clearExtraChrome() {
         jumpTint.isHidden = true
         jumpBar.isHidden = true
+        jumpTint.layer?.removeAnimation(forKey: "jumpFade")
+        jumpBar.layer?.removeAnimation(forKey: "jumpFade")
         threadBar.isHidden = true
     }
 }

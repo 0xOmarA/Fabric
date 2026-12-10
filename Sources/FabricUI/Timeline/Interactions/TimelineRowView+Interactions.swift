@@ -100,11 +100,11 @@ extension TimelineRowView {
 
     /// The reply's context or quote was clicked: the timeline scrolls to the original and flashes it; a reply to someone
     /// the account blocked leads nowhere (DESIGN.md 3.9).
-    func showOriginal() {
+    func showOriginal(anchor: NSView? = nil) {
         guard let quote = openableQuote else {
             return
         }
-        interact(.showOriginal(quote.event), anchor: nil)
+        interact(.showOriginal(quote.event), anchor: anchor)
     }
 
     /// The quote of the row's rich reply when it leads to its original: a reply row shown with its context (with or

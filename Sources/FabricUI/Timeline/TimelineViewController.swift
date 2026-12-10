@@ -412,6 +412,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The event Show Original asked this timeline to bring into view while its rows did not hold it yet; each update
     /// looks for it again and asks for older rows until it shows or none are left.
     package private(set) var pendingOriginal: EventId?
+    /// A reply jump through the rows already in this transcript.
+    var replyJumpScroll: ReplyJumpScroll?
 
     /// An unread jump whose opening window has yet to show its target message.
     var pendingUnreadKeyboardFocus: EventId?
@@ -611,6 +613,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             self?.raise(.rowViewsKeepLeaving)
         }
         table.onReadingScroll = { [weak self] in
+            self?.replyJumpScroll = nil
             self?.placedAt = nil
             self?.model?.keepOpeningPosition()
         }
@@ -656,6 +659,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private func liveScrollChanged(scrolling: Bool) {
         isLiveScrolling = scrolling
         if scrolling {
+            replyJumpScroll = nil
             beginDateScroll()
             placedAt = nil
             model?.keepOpeningPosition()
@@ -753,6 +757,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             visibility.reset()
             focus = .none
             pendingOriginal = nil
+            replyJumpScroll = nil
             pendingUnreadKeyboardFocus = nil
             originalShown = nil
             olderAsked = .never
@@ -785,6 +790,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         self.attention = attention
+        if attention != .reported { replyJumpScroll = nil }
         visibility.reset()
         reportVisibility()
         readingChanged()
@@ -822,6 +828,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         visibility.reset()
         focus = .none
         pendingOriginal = nil
+        replyJumpScroll = nil
         pendingUnreadKeyboardFocus = nil
         originalShown = nil
         environment.media?.releaseAll()
@@ -934,7 +941,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// One frame: re-reads the model and applies its rows, after measuring the ones without a height.
     package func frame(_ tick: FrameTick) {
-        draw()
+        if case .pending = frameRequest { draw() }
+        advanceReplyJump(on: tick)
     }
 
     /// Draws the opening root immediately even if the live model already has replies, then schedules the live rows.
@@ -1506,6 +1514,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// older rows failed. Asked while that request stands failed, Show Original asks for them again first, and says they
     /// could not be loaded only when that request fails too.
     package func showOriginal(_ event: EventId) {
+        replyJumpScroll = nil
         seekOriginal(event, asked: .byTheUser)
     }
 
@@ -1543,6 +1552,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Shows the newest rows (the pill, Conversation › Jump to Latest). Its name is not the menu's `jumpToLatest(_:)`,
     /// so the item reaches the window's menu router whatever has focus, never this controller first (DESIGN.md 3.29.10).
     @objc package func jumpToLatestRows(_ sender: Any?) {
+        replyJumpScroll = nil
         model?.jumpToLatest()
         scrollToLiveEdge()
         hideJumpPill()
@@ -1621,6 +1631,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The bar's words do the same; when the window does not hold the New line, it moves to the first unread message
     /// and the New line scrolls to the top as soon as it shows.
     @objc package func jumpToNewLine(_ sender: Any?) {
+        replyJumpScroll = nil
         guard let marker = displayed.firstIndex(where: { $0.content == .readMarker }) else {
             if let model, model.unreadSince != nil {
                 pendingNewLine = true
@@ -1712,6 +1723,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         guard let nearest = abovePills.mentions.last, let row = index(of: nearest) else {
             return
         }
+        replyJumpScroll = nil
         jumpTracker.see(nearest)
         scroll(toY: table.rect(ofRow: row).midY - scrollView.contentView.bounds.height / 2)
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)

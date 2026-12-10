@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricComponents
+internal import FabricPlatform
 package import FabricPresentation
 internal import FabricCore
 internal import FabricStrings
@@ -8,7 +9,7 @@ package import FabricSync
 /// A rich reply's context in its name row (DESIGN.md C52, Slack's "replied to"): `arrowshape.turn.up.left` at 11 pt and
 /// "replied to Ava Chen" in 12.5 pt `metaText`, the name in Semibold body ink. It is part of the reply's button that
 /// scrolls to the original.
-package final class ReplyContextView: NSView {
+package final class ReplyContextView: NSView, SuiteNontrackingPress {
     /// The words shown.
     private(set) var words: ReplyQuoteText?
     /// Where a click goes.
@@ -39,6 +40,12 @@ package final class ReplyContextView: NSView {
     /// Drawn from the top.
     override package var isFlipped: Bool {
         true
+    }
+
+    override package var mouseDownCanMoveWindow: Bool { false }
+
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        words?.opensOriginal == true
     }
 
     /// Shows `words`.
@@ -90,7 +97,7 @@ package final class ReplyContextView: NSView {
 
 /// A rich reply's one-line quote under the name row (DESIGN.md C52): a 4 pt `quoteBar`, an 8 pt gap and the original's
 /// first line in 13/18 `metaText`, tail-truncated; a state's sentence in italic with its symbol.
-package final class ReplyQuoteView: NSView {
+package final class ReplyQuoteView: NSView, SuiteNontrackingPress {
     /// The words shown.
     private(set) var words: ReplyQuoteText?
     /// Where a click goes.
@@ -121,6 +128,12 @@ package final class ReplyQuoteView: NSView {
     /// Drawn from the top.
     override package var isFlipped: Bool {
         true
+    }
+
+    override package var mouseDownCanMoveWindow: Bool { false }
+
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        words?.opensOriginal == true
     }
 
     /// The quoted line (tests read it back).
