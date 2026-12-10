@@ -44,7 +44,7 @@ package final class RailPeek {
     static let height: CGFloat = 636
     /// The card's leading edge from the window's, over the rail's trailing edge as Slack's.
     static let leading: CGFloat = 67
-    /// The card's top from the window's top, Slack's.
+    /// The DMs card's top from the window's top.
     static let top: CGFloat = 193
     /// The least room the card leaves under it.
     static let bottom: CGFloat = 16
@@ -107,10 +107,11 @@ package final class RailPeek {
         shown?.close()
     }
 
-    /// The card's body in a window whose content is `bounds` tall and wide, window coordinates from the bottom.
-    package static func frame(in bounds: CGRect) -> CGRect {
-        let height = max(min(height, bounds.height - top - bottom), 0)
-        return CGRect(x: bounds.minX + leading, y: bounds.maxY - top - height, width: width, height: height)
+    /// The card in window coordinates. Home aligns with its rail item so the pointer can cross straight into it.
+    package static func frame(in bounds: CGRect, homeItemTop: CGFloat? = nil) -> CGRect {
+        let top = min(homeItemTop ?? bounds.maxY - Self.top, bounds.maxY)
+        let height = max(min(Self.height, top - bounds.minY - bottom), 0)
+        return CGRect(x: bounds.minX + leading, y: top - height, width: width, height: height)
     }
 
     /// The switcher's body under the account tile at `tile` (window coordinates), `height` tall.
@@ -123,10 +124,11 @@ package final class RailPeek {
         guard let item, let window = FormKit.window(of: item), let host = window.contentView, !item.isHiddenOrHasHiddenAncestor,
             let controller = content?(target)
         else { return }
+        let itemFrame = item.convert(item.bounds, to: nil)
         let body =
             target == .account
-            ? Self.accountFrame(under: item.convert(item.bounds, to: nil), height: controller.preferredContentSize.height)
-            : Self.frame(in: CGRect(origin: .zero, size: host.bounds.size))
+            ? Self.accountFrame(under: itemFrame, height: controller.preferredContentSize.height)
+            : Self.frame(in: CGRect(origin: .zero, size: host.bounds.size), homeItemTop: target == .tab(.home) ? itemFrame.maxY : nil)
         guard body.height > 0 else { return }
         controller.preferredContentSize = body.size
         controller.view.frame = CGRect(origin: .zero, size: body.size)

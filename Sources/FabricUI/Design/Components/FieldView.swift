@@ -313,14 +313,13 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
                 rim: rim(leftToRight: leftToRight), paint: paintWash))
     }
 
-    /// Paints the chosen palette through the kit's field-aligned pane clip: the workspace's wash, or the light Direct
-    /// Messages surface (in dark mode the Direct Messages pane takes the workspace's wash).
+    /// Paints the workspace wash or a neutral surface through the field-aligned pane clip.
     private func paintWash(in context: CGContext, paneRect: CGRect, clip: CGPath) {
         let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: state.options.contrast)
         switch sidebarPalette.painting(in: appearance) {
         case .workspace:
             painter.drawWash(in: context, paneRect: paneRect, clip: clip)
-        case .directMessages:
+        case .directMessages, .homePeek:
             context.saveGState()
             context.addPath(clip)
             context.clip()

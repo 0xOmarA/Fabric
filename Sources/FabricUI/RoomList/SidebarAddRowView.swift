@@ -10,6 +10,9 @@ internal import FabricStrings
 /// rows' ring. A click, Return on it and VoiceOver's press open its menu (`onPress`), which the list shows under the
 /// row's pill (`menuAnchor`), as Slack opens Add channels' menu.
 package final class SidebarAddRowView: NSTableRowView, HoverLook {
+    var sidebarPalette = SidebarPalette.workspace {
+        didSet { if sidebarPalette != oldValue { restyle() } }
+    }
     /// The reuse identifier of Add rows.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.add")
 
@@ -112,11 +115,11 @@ package final class SidebarAddRowView: NSTableRowView, HoverLook {
 
     /// Applies the font and the colours.
     private func restyle() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
-        let ink = FabricColor.resolved(.listText, in: appearance).color
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
+        let ink = sidebarPalette.color(.listText, in: appearance)
         label.font = FabricFont.font(.listRow, list: listSize)
         label.textColor = ink
-        tile.fill = FabricColor.resolved(.listField, in: appearance).color
+        tile.fill = sidebarPalette.color(.listField, in: appearance)
         tile.ink = ink
         needsLayout = true
         needsDisplay = true
@@ -147,12 +150,12 @@ package final class SidebarAddRowView: NSTableRowView, HoverLook {
 
     /// The hover pill, and the keyboard's ring over it.
     package override func drawBackground(in dirtyRect: NSRect) {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
         if showsHover {
-            plate.drawFill(FabricColor.resolved(.listHover, in: appearance).color)
+            plate.drawFill(sidebarPalette.color(.listHover, in: appearance))
         }
         if keyboardFocused {
-            plate.drawFocus(FabricColor.resolved(.listFocusRing, in: appearance).color)
+            plate.drawFocus(sidebarPalette.color(.listFocusRing, in: appearance))
         }
     }
 

@@ -8,6 +8,9 @@ internal import FabricStrings
 /// them, 20 pt clear of the pane's trailing edge. A room dropped on it becomes a favourite, as one dropped on the
 /// section's header does; it takes no hover, no click and no keyboard cursor, and VoiceOver reads it as text.
 package final class SidebarHintRowView: NSTableRowView {
+    var sidebarPalette = SidebarPalette.workspace {
+        didSet { if sidebarPalette != oldValue { needsDisplay = true } }
+    }
     /// The reuse identifier of hint rows.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.hint")
 
@@ -71,7 +74,7 @@ package final class SidebarHintRowView: NSTableRowView {
         attributes[.paragraphStyle] = paragraph
         let pitch = paragraph.minimumLineHeight
         attributes[.baselineOffset] = max((pitch - (font.ascender - font.descender)) / 2, 0)
-        attributes[.foregroundColor] = FabricColor.resolved(.listText, in: DesignAppearance(effectiveAppearance, contrast: .standard)).color
+        attributes[.foregroundColor] = sidebarPalette.color(.listText, in: sidebarPalette.appearance(effectiveAppearance))
         return NSAttributedString(string: words, attributes: attributes)
     }
 

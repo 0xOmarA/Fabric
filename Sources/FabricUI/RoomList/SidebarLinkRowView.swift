@@ -10,6 +10,9 @@ internal import FabricComponents
 /// and VoiceOver's press open its page (`onPress`). A `badge` shows at the pill's end after Slack's pencil in the row's
 /// ink, as Slack's Drafts & sent counts the drafts.
 package final class SidebarLinkRowView: NSTableRowView, HoverLook {
+    var sidebarPalette = SidebarPalette.workspace {
+        didSet { if sidebarPalette != oldValue { restyle() } }
+    }
     /// The reuse identifier of link rows.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.link")
 
@@ -97,9 +100,9 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
 
     /// The colour of the icon and the words: the selected pill's ink while the page shows, the rows' otherwise.
     package var ink: NSColor {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
         let role: ThemeColourRole = current ? (windowKey == .key ? .listSelectedText : .listSelectedInactiveText) : .listText
-        return FabricColor.resolved(role, in: appearance).color
+        return sidebarPalette.color(role, in: appearance)
     }
 
     /// The badge's pencil and count, the count ending inside the pill's end as Slack's; nil without a badge.
@@ -186,14 +189,14 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
 
     /// The selected pill while the page shows, else the hover pill under the pointer; the keyboard's ring over either.
     package override func drawBackground(in dirtyRect: NSRect) {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
         if current {
-            plate.drawFill(FabricColor.resolved(windowKey == .key ? .listSelected : .listSelectedInactive, in: appearance).color)
+            plate.drawFill(sidebarPalette.color(windowKey == .key ? .listSelected : .listSelectedInactive, in: appearance))
         } else if hovered {
-            plate.drawFill(FabricColor.resolved(.listHover, in: appearance).color)
+            plate.drawFill(sidebarPalette.color(.listHover, in: appearance))
         }
         if keyboardFocused {
-            plate.drawFocus(current ? ink : FabricColor.resolved(.listFocusRing, in: appearance).color)
+            plate.drawFocus(current ? ink : sidebarPalette.color(.listFocusRing, in: appearance))
         }
     }
 

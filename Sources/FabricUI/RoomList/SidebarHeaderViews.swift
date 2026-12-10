@@ -18,6 +18,14 @@ internal import FabricStrings
 /// expands the section. In a right-to-left language every part is measured from the right edge and a collapsed
 /// section's caret points left, toward the name.
 package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
+    var sidebarPalette = SidebarPalette.workspace {
+        didSet {
+            guard sidebarPalette != oldValue else { return }
+            for button in [addButton, browseButton, moreButton] { button.colours = Self.buttonColours(sidebarPalette) }
+            restyle()
+            needsDisplay = true
+        }
+    }
     /// The disclosure caret.
     private let chevron = SectionCaretView()
     /// The section's icon at rest, drawn only for a section that has one.
@@ -121,14 +129,18 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     /// A section button showing `image`.
     private static func button(image: NSImage, label: String) -> IconButton {
         let button = IconButton(image: image, label: label, shape: .sectionHeading)
-        let colour = { (role: ThemeColourRole) in
-            NSColor(name: nil) { FabricColor.resolved(role, in: DesignAppearance($0, contrast: .standard)).color }
-        }
-        button.colours = IconButtonColours(ink: colour(.listText), hoverInk: colour(.listTextUnread), hover: colour(.listHover), pressed: colour(.listHover))
+        button.colours = buttonColours(.workspace)
         button.fadesHover = false
         button.identifier = buttonIdentifier
         button.isHidden = true
         return button
+    }
+
+    private static func buttonColours(_ palette: SidebarPalette) -> IconButtonColours {
+        let colour = { (role: ThemeColourRole) in
+            NSColor(name: nil) { palette.color(role, in: palette.appearance($0)) }
+        }
+        return IconButtonColours(ink: colour(.listText), hoverInk: colour(.listTextUnread), hover: colour(.listHover), pressed: colour(.listHover))
     }
 
     /// Subviews are framed from the top.
@@ -247,9 +259,9 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         guard let header else {
             return
         }
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
         let bold = header.collapsed && header.unread
-        let colour = FabricColor.resolved(bold ? .listTextUnread : .listText, in: appearance).color
+        let colour = sidebarPalette.color(bold ? .listTextUnread : .listText, in: appearance)
         chevron.pointsAhead = header.collapsed
         chevron.colour = colour
         icon.colour = colour
@@ -353,12 +365,12 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         guard hovered || keyboardFocused, let plate else {
             return
         }
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
         if hovered {
-            plate.drawFill(FabricColor.resolved(.listHover, in: appearance).color)
+            plate.drawFill(sidebarPalette.color(.listHover, in: appearance))
         }
         if keyboardFocused {
-            plate.drawFocus(FabricColor.resolved(.listFocusRing, in: appearance).color)
+            plate.drawFocus(sidebarPalette.color(.listFocusRing, in: appearance))
         }
     }
 
@@ -517,6 +529,7 @@ package final class ListHeaderView: NSView {
         didSet {
             guard sidebarPalette != oldValue else { return }
             unreadSwitch.sidebarPalette = sidebarPalette
+            scopeButton.sidebarPalette = sidebarPalette
             restyle()
         }
     }
@@ -809,6 +822,9 @@ package enum ListHeaderKind: Equatable {
 /// (radius 6), that opens the scope's menu below itself: the account menu in the whole account (Slack's workspace menu),
 /// the space menu in a space.
 package final class ListScopeButton: NSView, PointerHoverable {
+    var sidebarPalette = SidebarPalette.workspace {
+        didSet { if sidebarPalette != oldValue { needsDisplay = true } }
+    }
     /// The scope's menu, built when the button is clicked; nil leaves the click without a menu.
     package var scopeMenu: () -> NSMenu? = { nil }
     /// Whether the pointer is over the button.
@@ -849,9 +865,9 @@ package final class ListScopeButton: NSView, PointerHoverable {
 
     /// Draws the hover fill.
     package override func updateLayer() {
-        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        let appearance = sidebarPalette.appearance(effectiveAppearance)
         SidebarHeaderLayout.applyHover(
-            to: self, hovered: hovered, fill: FabricColor.resolved(.listHover, in: appearance).color, radius: RoomListRowView.pillRadius(.compact))
+            to: self, hovered: hovered, fill: sidebarPalette.color(.listHover, in: appearance), radius: RoomListRowView.pillRadius(.compact))
     }
 
     /// Opens the scope's menu under the button.

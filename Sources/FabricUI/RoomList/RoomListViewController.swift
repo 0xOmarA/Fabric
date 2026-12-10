@@ -37,7 +37,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
             findField.applyColours()
             if isViewLoaded { footerEdge.needsDisplay = true }
             table.enumerateAvailableRowViews { view, _ in
-                (view as? RoomListRowView)?.sidebarPalette = sidebarPalette
+                switch view {
+                case let row as RoomListRowView: row.sidebarPalette = sidebarPalette
+                case let row as SidebarSectionHeaderView: row.sidebarPalette = sidebarPalette
+                case let row as SidebarAddRowView: row.sidebarPalette = sidebarPalette
+                case let row as SidebarLinkRowView: row.sidebarPalette = sidebarPalette
+                case let row as SidebarHintRowView: row.sidebarPalette = sidebarPalette
+                default: break
+                }
             }
             emptyState = nil
             updateEmptyList()
@@ -2256,6 +2263,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         case .header(let header):
             let view =
                 tableView.makeView(withIdentifier: SidebarSectionHeaderView.reuseIdentifier, owner: nil) as? SidebarSectionHeaderView ?? SidebarSectionHeaderView()
+            view.sidebarPalette = sidebarPalette
             if view.caret.pause == nil {
                 let clock = environment.clock
                 view.caret.pause = { try await clock.sleep(until: clock.now().advanced(by: $0)) }
@@ -2305,6 +2313,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return view
         case .add(let section):
             let view = tableView.makeView(withIdentifier: SidebarAddRowView.reuseIdentifier, owner: nil) as? SidebarAddRowView ?? SidebarAddRowView()
+            view.sidebarPalette = sidebarPalette
             view.configure(section, listSize: environment.listSize)
             view.keyboardFocused = table.showsKeyboardRing && focusedMark == .add(section)
             view.onPress = { [weak self] in
@@ -2315,6 +2324,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return view
         case .link(let link):
             let view = tableView.makeView(withIdentifier: SidebarLinkRowView.reuseIdentifier, owner: nil) as? SidebarLinkRowView ?? SidebarLinkRowView()
+            view.sidebarPalette = sidebarPalette
             view.configure(link, listSize: environment.listSize)
             view.badge = badge(of: link)
             view.current = link == currentLink
@@ -2334,6 +2344,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return view
         case .hint(let section):
             let view = tableView.makeView(withIdentifier: SidebarHintRowView.reuseIdentifier, owner: nil) as? SidebarHintRowView ?? SidebarHintRowView()
+            view.sidebarPalette = sidebarPalette
             view.configure(section, listSize: environment.listSize)
             view.alphaValue = dragAlpha(of: rows[row])
             return view

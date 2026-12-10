@@ -23,11 +23,12 @@ extension ListWashView: SuiteDrawnSurface {
         "wash"
     }
 
-    /// "workspace" or "dms".
+    /// The name of the active sidebar palette.
     package var suiteSurfaceState: String {
         switch sidebarPalette {
         case .workspace: "workspace"
         case .directMessages: "dms"
+        case .homePeek: "homePeek"
         }
     }
 }

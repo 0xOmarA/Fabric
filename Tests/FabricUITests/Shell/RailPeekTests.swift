@@ -118,6 +118,14 @@ struct RailPeekTests {
         #expect(short == CGRect(x: 67, y: 16, width: 360, height: 800 - 193 - 16))
     }
 
+    @Test func homePreviewAlignsWithTheHomeItemEvenInAShortWindow() {
+        let tall = RailPeek.frame(in: CGRect(x: 0, y: 0, width: 1_399, height: 978), homeItemTop: 866)
+        let short = RailPeek.frame(in: CGRect(x: 0, y: 0, width: 1_399, height: 480), homeItemTop: 368)
+
+        #expect(tall.maxY == 866 && tall.height == 636)
+        #expect(short.maxY == 368 && short.minY == 16)
+    }
+
     /// Resting on the account tile shows Slack's workspace switcher once the delay passed: 360 pt wide, 4 pt from the
     /// window's edge and 9.5 pt under the tile, as tall as its rows; leaving closes it.
     @Test func theAccountRestShowsTheSwitcherUnderTheTile() throws {

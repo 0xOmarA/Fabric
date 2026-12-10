@@ -43,7 +43,9 @@ extension MainWindowController {
             self.chooseRailTab(.home)
             self.openSidebarLink(link)
         }
-        return session.peekList(showing: filter)
+        let list = session.peekList(showing: filter)
+        list.sidebarPalette = tab == .home ? .homePeek(contrast: shell.options.options.contrast) : .workspace
+        return list
     }
 
     /// The pointer came onto the account tile (`inside`) or left it: Slack's workspace switcher shows after the delay.
