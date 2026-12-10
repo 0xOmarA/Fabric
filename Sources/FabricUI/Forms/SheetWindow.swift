@@ -31,9 +31,12 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     /// The room a centered dialog keeps clear of the window's edges; nil keeps the usual margin all round.
     package var centeredInsets: NSEdgeInsets?
     /// Whether the main window dims under the sheet shown at once; when not, its scrim only takes the clicks.
-    package var dimsWindow = true
+    package var dimsWindow = true {
+        didSet { presentedScrim?.dimsBackground = dimsWindow }
+    }
     /// The dim over the parent while the sheet shows at once.
     package var scrimRole: ColourRole = .modalScrim
+    package var scrimFade = ModalScrimView.standardFade
     /// The size of a form that takes the place of the previous dialog.
     private var replacementSize: CGSize?
     /// The preceding dialog, kept open for its operation while its replacement is visible.
@@ -259,6 +262,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
             dialog.alphaValue = 0
         } else if let host = (shell as? ShellWindow)?.frameView ?? shell.contentView {
             let scrim = ModalScrimView(clear: !dimsWindow, role: scrimRole)
+            scrim.fade = scrimFade
             scrim.frame = host.bounds
             scrim.autoresizingMask = [.width, .height]
             host.addSubview(scrim, positioned: .above, relativeTo: nil)

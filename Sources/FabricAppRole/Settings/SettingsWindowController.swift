@@ -52,7 +52,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
             styleMask: [.borderless], backing: .buffered, defer: true)
         window.centeredSize = SettingsWindowLayout.initialFrame.size
         window.centeredInsets = SettingsWindowMetrics.overlayInsets
-        window.dimsWindow = false
+        window.scrimFade = (0.16, .default)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.titlebarSeparatorStyle = .none
@@ -71,7 +71,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
                 SettingsWindowLayout.hideWindowButtons(of: window)
             }
         }
-        followTitle()
+        followPane()
         window.delegate = self
         for (command, kind) in SearchCallFileShortcuts.settingsPanes {
             window.shortcuts.register(command, isEnabled: { true }, perform: { [weak model, weak columns] in
@@ -174,16 +174,17 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         nil
     }
 
-    /// Keeps the window's title the chosen pane's name, which the Window menu, Mission Control and VoiceOver read; the
-    /// title is read again once each change of the model has landed.
-    private func followTitle() {
-        window?.title = withObservationTracking {
-            SettingsCopy.title(model.pane)
+    /// Follows the pane's title and clears the dim on Appearance so theme changes can be previewed.
+    private func followPane() {
+        let pane = withObservationTracking {
+            model.pane
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
-                self?.panes.later { self?.followTitle() }
+                self?.panes.later { self?.followPane() }
             }
         }
+        window?.title = SettingsCopy.title(pane)
+        (window as? SheetWindow)?.dimsWindow = pane != .appearance
     }
 
     /// The window's accounts changed (sign-in, sign-out, a guest's upgrade, a new name): the pane list follows.
@@ -195,6 +196,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     /// read again (what another device changed that no member event carries, `m.tz`, shows), the agent requests are read
     /// again for Agents and its count, and an agent request's notice selects its request.
     package func opened(_ pane: SettingsPane) {
+        (window as? SheetWindow)?.dimsWindow = model.pane != .appearance
         panes.preferencesChanged()
         panes.rereadOwnProfiles()
         if case .account(let key, _) = pane {

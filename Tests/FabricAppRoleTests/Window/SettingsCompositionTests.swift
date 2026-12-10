@@ -33,6 +33,34 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SettingsCompositionTests {
+    @Test func preferencesDimsTheMainWindowExceptOnAppearance() async throws {
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let window = try #require(open.window.window as? ShellWindow)
+        let frame = try #require(window.frameView)
+
+        open.window.openSettings(.appearance)
+        let controller = try #require(open.window.settings)
+        await open.scene.settle { window.attachedSheet === controller.window }
+        let scrim = try #require(frame.subviews.compactMap { $0 as? ModalScrimView }.last)
+        #expect(scrim.layer?.backgroundColor?.alpha == 0)
+
+        controller.model.select(.notifications)
+        await open.scene.settle { (scrim.layer?.backgroundColor?.alpha ?? 0) > 0 }
+        #expect(window.attachedSheet === controller.window)
+        #expect(frame.subviews.last === scrim)
+
+        controller.model.select(.appearance)
+        await open.scene.settle { scrim.layer?.backgroundColor?.alpha == 0 }
+        #expect(window.attachedSheet === controller.window)
+        #expect(frame.subviews.last === scrim)
+
+        controller.window?.performClose(nil)
+        #expect(window.attachedSheet == nil)
+        #expect(scrim.leaving)
+        await open.close()
+    }
+
     /// No pane of an account's Settings says that one must sign in: every pane draws its rows for the shown account (the
     /// notification pane once the account's facts were read, as `notificationsRead(_:)` waits for them), and the pane
     /// list holds the account's row, Add Account…, the hairline and the eight panes in their fixed order.

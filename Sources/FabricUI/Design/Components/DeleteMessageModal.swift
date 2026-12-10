@@ -282,14 +282,33 @@ package final class ModalScrimView: AppKitFormSurface {
     private var shadowDrawn: (size: CGSize, scale: CGFloat)?
     /// Whether the scrim is fading out on its way off the window: it takes no clicks and no longer stands for a modal.
     package private(set) var leaving = false
-    /// Slack's overlay fade (`.c-sk-overlay:before`, linear): only the dim fades, the modal on it shows and goes whole.
-    package static let fadeDuration: TimeInterval = 0.08
+    /// Slack's standard overlay fade. Preferences uses a longer easing curve.
+    package static let standardFade: (duration: TimeInterval, timing: CAMediaTimingFunctionName) = (0.08, .linear)
+    package var fade = ModalScrimView.standardFade
+    private let role: ColourRole
 
-    /// Dims the background in `role`, or, `clear`, only takes its clicks, as Slack's Preferences.
-    package init(clear: Bool = false, role: ColourRole = .modalScrim) {
-        super.init(radius: 0) { appearance in
-            (clear ? .clear : FabricColor.resolved(role, in: DesignAppearance(appearance)).color, nil, nil)
+    /// A clear scrim still catches clicks while the dialog is open.
+    var dimsBackground: Bool {
+        didSet {
+            guard dimsBackground != oldValue, !leaving else { return }
+            let previous = layer?.presentation()?.backgroundColor ?? layer?.backgroundColor
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            colours = Self.palette(role, dimmed: dimsBackground)
+            CATransaction.commit()
+            if let previous, let colour = layer?.backgroundColor {
+                let change = backgroundFade(from: previous, to: colour)
+                ReachableHover.holdFirstFrame(change)
+                layer?.add(change, forKey: Self.fadeKey)
+            }
         }
+    }
+
+    /// Dims the background in `role` or starts out clear.
+    package init(clear: Bool = false, role: ColourRole = .modalScrim) {
+        self.role = role
+        dimsBackground = !clear
+        super.init(radius: 0, colours: Self.palette(role, dimmed: !clear))
         translatesAutoresizingMaskIntoConstraints = true
         ringLayer.fillColor = nil
         ringLayer.lineWidth = 1
@@ -297,6 +316,13 @@ package final class ModalScrimView: AppKitFormSurface {
         shadowLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
         layer?.addSublayer(shadowLayer)
         layer?.addSublayer(ringLayer)
+    }
+
+    private static func palette(_ role: ColourRole, dimmed: Bool) -> (NSAppearance) -> (fill: NSColor?, edge: NSColor?, focus: NSColor?) {
+        { appearance in
+            let colour = FabricColor.resolved(role, in: DesignAppearance(appearance)).color
+            return (dimmed ? colour : colour.withAlphaComponent(0), nil, nil)
+        }
     }
 
     /// Paints the dim and the ring.
@@ -369,13 +395,9 @@ package final class ModalScrimView: AppKitFormSurface {
         guard let layer, let dim = layer.backgroundColor, dim.alpha > 0 else {
             return
         }
-        let fade = CABasicAnimation(keyPath: "backgroundColor")
-        fade.fromValue = dim.copy(alpha: 0)
-        fade.toValue = dim
-        fade.duration = Self.fadeDuration
-        fade.timingFunction = CAMediaTimingFunction(name: .linear)
-        ReachableHover.holdFirstFrame(fade)
-        layer.add(fade, forKey: Self.fadeKey)
+        let rise = backgroundFade(from: dim.copy(alpha: 0), to: dim)
+        ReachableHover.holdFirstFrame(rise)
+        layer.add(rise, forKey: Self.fadeKey)
         guard edges else {
             return
         }
@@ -383,8 +405,8 @@ package final class ModalScrimView: AppKitFormSurface {
             let rise = CABasicAnimation(keyPath: "opacity")
             rise.fromValue = 0
             rise.toValue = 1
-            rise.duration = Self.fadeDuration
-            rise.timingFunction = CAMediaTimingFunction(name: .linear)
+            rise.duration = fade.duration
+            rise.timingFunction = CAMediaTimingFunction(name: fade.timing)
             ReachableHover.holdFirstFrame(rise)
             edge.add(rise, forKey: Self.fadeKey)
         }
@@ -398,24 +420,28 @@ package final class ModalScrimView: AppKitFormSurface {
         leaving = true
         subviews.forEach { $0.removeFromSuperview() }
         ringAround = nil
-        guard unsafe window != nil, let layer, let dim = layer.backgroundColor, dim.alpha > 0 else {
+        guard unsafe window != nil, let layer, let from = layer.presentation()?.backgroundColor ?? layer.backgroundColor, from.alpha > 0 else {
             removeFromSuperview()
             return
         }
-        let from = layer.presentation()?.backgroundColor ?? dim
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
             MainActor.assumeIsolated { self?.removeFromSuperview() }
         }
-        let fade = CABasicAnimation(keyPath: "backgroundColor")
-        fade.fromValue = from
-        fade.toValue = dim.copy(alpha: 0)
-        fade.duration = Self.fadeDuration
-        fade.timingFunction = CAMediaTimingFunction(name: .linear)
-        fade.fillMode = .forwards
-        fade.isRemovedOnCompletion = false
-        layer.add(fade, forKey: Self.fadeKey)
+        let fall = backgroundFade(from: from, to: from.copy(alpha: 0))
+        fall.fillMode = .forwards
+        fall.isRemovedOnCompletion = false
+        layer.add(fall, forKey: Self.fadeKey)
         CATransaction.commit()
+    }
+
+    private func backgroundFade(from: CGColor?, to: CGColor?) -> CABasicAnimation {
+        let animation = CABasicAnimation(keyPath: "backgroundColor")
+        animation.fromValue = from
+        animation.toValue = to
+        animation.duration = fade.duration
+        animation.timingFunction = CAMediaTimingFunction(name: fade.timing)
+        return animation
     }
 
     /// The key of the dim's fade.
