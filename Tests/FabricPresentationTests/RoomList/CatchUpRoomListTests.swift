@@ -45,6 +45,43 @@ struct CatchUpRoomListTests {
         await store.release()
     }
 
+    /// A tall sidebar loads two pages before leaving Home. Neither the synchronous return nor
+    /// the live refresh may replace that list with the first page, even after changes in DMs.
+    @Test func returningHomeKeepsLoadedDepthAndRefreshesMembership() async throws {
+        let store = try await PresentationStore.composed()
+        let rooms = Self.rooms(RoomListModel.pageRows + 15)
+        try await store.joinAll(rooms)
+        let frames = TestFrames()
+        let model = RoomListModel(
+            own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, freshness: FreshnessBoard())
+        await frames.run { model.content.items.count == RoomListModel.pageRows }
+        model.loadMore()
+        await frames.run { model.content.items.count == rooms.count }
+        let before = model.content.items
+
+        model.setFilter(.people)
+        await frames.run { model.hasCurrentPage }
+        let prepared = await model.prepareFilter(.all)
+        #expect(prepared?.items == before)
+        let joined = try RoomId("!new:example.org")
+        try await store.join(joined, name: "New channel")
+
+        let hadPage = model.setFilter(.all)
+        #expect(hadPage)
+        #expect(model.content.items == before)
+        #expect(!model.hasCurrentPage)
+        await frames.run { model.hasCurrentPage }
+        #expect(Set(model.content.items.map(\.id)) == Set(rooms + [joined]))
+
+        model.setFilter(.people)
+        await frames.run { model.hasCurrentPage }
+        model.setFilter(.all)
+        #expect(Set(model.content.items.map(\.id)) == Set(rooms + [joined]))
+        await frames.run { model.hasCurrentPage }
+        #expect(model.content.items.count == rooms.count + 1)
+        await store.release()
+    }
+
     /// A catch-up of five commits over more rooms than a page, applied by hand-driven frames in a scripted order: two
     /// commits land before a frame, a third while that frame's read is held, and the last two land together. Every frame
     /// applies at most once and nothing is applied between frames; the three reads the five commits need are the three
