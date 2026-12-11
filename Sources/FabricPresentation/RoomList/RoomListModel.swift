@@ -36,6 +36,8 @@ package final class RoomListModel: Observable {
     private let tasks: ModelTasks
     /// What is shown.
     private var storedContent = RoomListContent.loading
+    /// Read commands for rows chosen from this list, until the store reflects their new state.
+    private var openingsRead: [RoomId: OpeningRead] = [:]
     /// The query parameters that produced the loaded page.
     private var loadedParameters: RoomListParameters?
     /// First pages of recently visited scopes, so returning to one can draw while the current read runs.
@@ -83,6 +85,35 @@ package final class RoomListModel: Observable {
     package var content: RoomListContent {
         registrar.access(self, keyPath: \.content)
         return storedContent
+    }
+
+    /// Sidebar rows, reflecting a conversation choice immediately while keeping the raw page for timeline anchoring.
+    package var presentedItems: [RoomListItem] {
+        let items = content.items
+        guard !openingsRead.isEmpty else { return items }
+        return items.map { item in
+            openingsRead[item.id]?.matches(item) == true ? item.presentingRead() : item
+        }
+    }
+
+    /// Clears this row for display and captures the store version the choice can mark as read.
+    package func startOpeningRead(_ room: RoomId) -> CommitSeq? {
+        let page: LoadedRoomList
+        switch storedContent {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): page = loaded
+        case .loading, .failed: return nil
+        }
+        guard let item = page.output.items.first(where: { $0.id == room }), item.standing == .member,
+              item.badge != .none, item.badge != .notCounted, openingsRead[room]?.matches(item) != true else { return nil }
+        let commit = page.version.commitSeq
+        registrar.withMutation(of: self, keyPath: \.content) { openingsRead[room] = OpeningRead(row: item, commit: commit) }
+        return commit
+    }
+
+    /// Restores the store's row if submission fails or its result never reaches this page.
+    package func finishOpeningRead(_ room: RoomId, through commit: CommitSeq) {
+        guard openingsRead[room]?.commit == commit else { return }
+        registrar.withMutation(of: self, keyPath: \.content) { openingsRead[room] = nil }
     }
 
     /// Tag choices for the account, even while a space or a filtered list has no matching rooms.
@@ -221,6 +252,13 @@ package final class RoomListModel: Observable {
         registrar.withMutation(of: self, keyPath: \.content) {
             storedContent = next
             if case .output(let output, let version) = application {
+                if !openingsRead.isEmpty {
+                    for item in output.items {
+                        if let pending = openingsRead[item.id], pending.commit < version.commitSeq, !pending.matches(item) {
+                            openingsRead[item.id] = nil
+                        }
+                    }
+                }
                 let parameters = query.parameters
                 loadedParameters = parameters
                 if parameters.rows == .roomListFirstPage {
@@ -257,6 +295,16 @@ package final class RoomListModel: Observable {
         registrar.withMutation(of: self, keyPath: \.freshness) {
             storedFreshness = current
         }
+    }
+}
+
+/// The badge and activity shown when the person chose the row. New activity can make the room unread again.
+private struct OpeningRead {
+    let row: RoomListItem
+    let commit: CommitSeq
+
+    func matches(_ item: RoomListItem) -> Bool {
+        item.badge == row.badge && item.activity == row.activity && item.preview == row.preview
     }
 }
 

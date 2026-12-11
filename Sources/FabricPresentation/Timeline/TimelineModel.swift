@@ -2494,6 +2494,11 @@ package struct PreparedTimelineOpening {
     package var anchor: TimelineAnchor { parameters.anchor }
     package var isCurrent: Bool { dirty?.isSet != true }
 
+    /// The selected room's snapshot can keep its New line while the sidebar acknowledges the read.
+    package func keepUnreadBoundaryForSelection() {
+        parameters.unread?.keepSelectedBoundary()
+    }
+
     package func matches(_ key: TimelineKey, at anchor: TimelineAnchor, visibility: ActivityLineVisibility) -> Bool {
         self.key == key && parameters.anchor == anchor && parameters.visibility == visibility && isCurrent
     }

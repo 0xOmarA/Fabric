@@ -217,6 +217,24 @@ struct MarkerCommandTests {
         #expect(stored == ["$m1"])
     }
 
+    @Test func openingReadStopsAtTheSnapshotThatWasClicked() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1")], edges: try UnreadEdges.first())
+        let clicked = try await harness.fixture.readers.read { _ in true }.version.commitSeq
+        try await harness.fixture.sync(Self.room, [.message("$m2")], edges: try UnreadEdges.next(since: 1, limit: 20))
+
+        // Act
+        try await harness.submitAndImport(MarkRoomReadCommand(
+            room: Self.room, receipt: .readPrivate, evidence: ReadEvidence(userAction: .openConversation), through: clicked))
+        let marker = try await harness.fullyReadEvents(Self.room)
+        let receipt = try await harness.fixture.receiptRow(Self.room, user: UnreadFixture.me, type: "m.read.private")
+
+        // Assert
+        #expect(marker == ["$m1"])
+        #expect(receipt.map(\.event) == ["$m1"])
+    }
+
     /// When every event after the own receipt is the user's own, Mark as Read sends no receipt but still resets the
     /// marked-unread flag, exactly as opening the room does (PN 1.11.3 Marked unread row).
     @Test func markRoomReadWithOnlyOwnEventsSendsNoReceiptButResetsMarkedUnread() async throws {

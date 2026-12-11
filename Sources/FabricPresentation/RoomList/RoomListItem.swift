@@ -28,7 +28,7 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     /// What the second line shows.
     package let preview: RoomPreview
     /// The badge.
-    package let badge: RoomBadge
+    package private(set) var badge: RoomBadge
     /// Whether it is a direct chat.
     package let directness: Directness
     /// Its encryption as the list shows it.
@@ -124,6 +124,13 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         self.face =
             face ?? directPeer.map(ConversationFace.person) ?? groupLead.map { .group(lead: $0, others: otherMembers ?? 2) }
             ?? (directness == .direct ? .personNotKnown : .room)
+    }
+
+    /// A presentation of this row with its unread badge cleared while the read is being committed.
+    func presentingRead() -> Self {
+        var item = self
+        item.badge = .none
+        return item
     }
 }
 

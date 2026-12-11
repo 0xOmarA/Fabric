@@ -151,16 +151,16 @@ package struct MarkerImport: Sendable {
     /// The newest event placed in the room's main sequence, of any type (U4), that the account did not send: the
     /// spec says clients should not send read receipts for their own events, and the newest own event already counts
     /// toward the read position (DC 11.3), so it needs none.
-    func newestEventFromOthers(in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure) -> PlacedMarkerEvent? {
+    func newestEventFromOthers(in room: RoomId, through: CommitSeq?, txn: borrowing WriteTransaction) throws(StoreFailure) -> PlacedMarkerEvent? {
         guard case .interned(let roomNid) = try txn.lookup(room), let main = try txn.query(MainSequenceQuery.ofRoom, roomNid).first?.sequence
         else {
             return nil
         }
-        let newest: NewestEventRow?
-        switch try txn.lookup(account) {
-        case .interned(let own): newest = try txn.query(NewestOthersEventQuery.ofSequence, Parameters(main, own)).first
-        case .notInterned: newest = try txn.query(NewestMainEventQuery.ofSequence, main).first
+        let own: UserNid? = switch try txn.lookup(account) {
+        case .interned(let own): own
+        case .notInterned: nil
         }
+        let newest = try txn.query(NewestOthersEventQuery.ofSequence, Parameters(main, own, through?.value ?? Int64.max)).first
         return newest.map { PlacedMarkerEvent(room: room, roomNid: roomNid, event: $0.event, key: $0.key) }
     }
 
@@ -291,7 +291,7 @@ struct MarkRoomReadHandler: CommandHandler {
     /// as opening the room resets it (PN 1.11.3 Marked unread row), so Mark as Read always clears the mark.
     func handle(_ command: ImportedCommand<MarkRoomReadCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         let source = MarkerSource.command(command.context)
-        if let newest = try markers.newestEventFromOthers(in: command.payload.room, txn: txn) {
+        if let newest = try markers.newestEventFromOthers(in: command.payload.room, through: command.payload.through, txn: txn) {
             let receipt = try markers.receipt(
                 command.payload.receipt, placed: newest, scope: .unthreaded, thread: .unthreaded, source: source, in: &txn)
             try markers.fullyRead(newest, room: command.payload.room, source: .alongside(command.context), in: &txn)
@@ -350,11 +350,11 @@ enum NewestMainEventQuery: StoreQuery {
 
 /// Reads the newest event item of a sequence that a given user did not send.
 enum NewestOthersEventQuery: StoreQuery {
-    /// By sequence and the excluded sender.
+    /// By sequence, the excluded sender, and the latest commit read by the caller.
     case ofSequence
 
     /// The sequence and the account's user.
-    typealias Bindings = Parameters<SequenceID, UserNid>
+    typealias Bindings = Parameters<SequenceID, UserNid?, Int64>
     /// The event and its key.
     typealias Row = NewestEventRow
 
@@ -362,7 +362,8 @@ enum NewestOthersEventQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT ti.event_nid, ti.order_key FROM timeline_item AS ti JOIN event AS e ON e.event_nid = ti.event_nid
-        WHERE ti.sequence_id = ?1 AND ti.kind = 1 AND e.sender_nid <> ?2 ORDER BY ti.order_key DESC LIMIT 1
+        WHERE ti.sequence_id = ?1 AND ti.kind = 1 AND (?2 IS NULL OR e.sender_nid <> ?2) AND e.first_commit <= ?3
+        ORDER BY ti.order_key DESC LIMIT 1
         """
     }
     /// `sync`.

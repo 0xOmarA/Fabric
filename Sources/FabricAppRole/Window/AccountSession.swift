@@ -376,11 +376,7 @@ package final class AccountSession {
             coordinator?.update(health.ringStanding)
         }
         opener = { [weak self] room, origin in
-            if origin == .pointer {
-                self?.openWithLocalPage(room, origin: origin)
-            } else {
-                self?.open(room, origin: origin)
-            }
+            self?.openFromConversationList(room, origin: origin)
         }
         rail.choose = { [weak self] scope in
             self?.chooseScope(scope)
@@ -1340,8 +1336,39 @@ package final class AccountSession {
             context: context, key: key, at: anchor, visibility: activityLines.visibility(of: room), speculative: speculative)
     }
 
+    /// The click counts even when the next navigation supersedes the transcript opening. Preserve the first unread
+    /// anchor by taking the opening snapshot before submitting its read command.
+    package func openFromConversationList(_ room: RoomId, origin: OpenOrigin, fromPeek: Bool = false) {
+        guard drawsInWindow else { return }
+        let model = fromPeek ? peek?.model ?? listModel : listModel
+        let afterReading: (() -> Void)?
+        if capabilities.current.availability(of: .markRead) == .offered, let commit = model.startOpeningRead(room) {
+            afterReading = { [weak self] in
+                guard let self else { return }
+                let clock = surface.time.continuous
+                let actions = actions
+                tasks.spawn {
+                    defer { model.finishOpeningRead(room, through: commit) }
+                    do {
+                        try await actions.markOpenedRead(room, through: commit)
+                        try await clock.sleep(for: .seconds(5))
+                    } catch {
+                        // A rejected submission leaves the store's badge visible.
+                    }
+                }
+            }
+        } else {
+            afterReading = nil
+        }
+        if origin == .pointer || afterReading != nil {
+            openWithLocalPage(room, origin: origin, afterReading: afterReading)
+        } else {
+            open(room, origin: origin)
+        }
+    }
+
     /// Keep the current transcript readable until the destination's local page can take its place.
-    private func openWithLocalPage(_ room: RoomId, origin: OpenOrigin) {
+    private func openWithLocalPage(_ room: RoomId, origin: OpenOrigin, afterReading: (() -> Void)? = nil) {
         let anchor = openingAnchor(for: room)
         let key = TimelineKey(account: surface.key, room: room, thread: .main)
         let visibility = activityLines.visibility(of: room)
@@ -1353,7 +1380,9 @@ package final class AccountSession {
         guard prepared == nil, !hasWarmWindow, shownRoom != room,
             list.displayed.contains(where: { $0.id == room && $0.standing == .member })
         else {
+            if afterReading != nil { prepared?.keepUnreadBoundaryForSelection() }
             open(room, origin: origin, prepared: prepared)
+            afterReading?()
             return
         }
         targetOpening?.cancel()
@@ -1365,6 +1394,8 @@ package final class AccountSession {
         }
         targetOpening = tasks.spawnCancellable { [weak self] in
             let opening = await self?.prepareOpening(of: room, at: anchor)
+            if afterReading != nil { opening?.keepUnreadBoundaryForSelection() }
+            afterReading?()
             if let opening, !Task.isCancelled {
                 await self?.services.timeline.prepareOpening(opening)
             }

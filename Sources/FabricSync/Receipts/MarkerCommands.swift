@@ -1,3 +1,4 @@
+internal import FabricAPI
 package import FabricCore
 package import FabricJSON
 package import FabricStore
@@ -76,12 +77,15 @@ package struct MarkRoomReadCommand: CommandPayload {
     package let receipt: OwnReceiptKind
     /// What the evidence rested on.
     package let reason: ReadReason
+    /// A conversation opening only reads events already stored in the list snapshot it was chosen from.
+    package let through: CommitSeq?
 
     /// A command backed by `evidence`.
-    package init(room: RoomId, receipt: OwnReceiptKind, evidence: ReadEvidence) {
+    package init(room: RoomId, receipt: OwnReceiptKind, evidence: ReadEvidence, through: CommitSeq? = nil) {
         self.room = room
         self.receipt = receipt
         reason = ReadReason(evidence)
+        self.through = through
     }
 
     /// Decodes `{room, receipt, reason}`.
@@ -89,11 +93,23 @@ package struct MarkRoomReadCommand: CommandPayload {
         room = try json.decode(RoomId.self, at: "room")
         receipt = try json.decode(OwnReceiptKind.self, at: "receipt")
         reason = try json.decode(ReadReason.self, at: "reason")
+        if let value = try json.decodeOptional(Int64.self, at: "through") {
+            guard let commit = try? CommitSeq(value) else {
+                throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.markRoomRead.through")))
+            }
+            through = commit
+        } else {
+            through = nil
+        }
     }
 
     /// Encodes `{room, receipt, reason}`.
     package func jsonValue() -> JSONValue {
-        ["room": room.jsonValue(), "receipt": receipt.jsonValue(), "reason": reason.jsonValue()]
+        if let through {
+            return ["room": room.jsonValue(), "receipt": receipt.jsonValue(), "reason": reason.jsonValue(),
+                    "through": .number(JSONNumber(through.value))]
+        }
+        return ["room": room.jsonValue(), "receipt": receipt.jsonValue(), "reason": reason.jsonValue()]
     }
 }
 
@@ -219,6 +235,8 @@ package enum ReadReason: Sendable, Hashable, JSONCodable {
     case notificationAction
     /// "Mark room as read" in the room list.
     case markRoomRead
+    /// The user opened a conversation from its list.
+    case openConversation
     /// An approved agent-access client's `mark_as_read` (agent access 6.6); the client is the command's origin.
     case agentAccess
     /// A reply sent from a Threads tab card (DESIGN.md C54).
@@ -230,6 +248,7 @@ package enum ReadReason: Sendable, Hashable, JSONCodable {
         case .seen: self = .seen
         case .userAction(.notificationAction): self = .notificationAction
         case .userAction(.markRoomRead): self = .markRoomRead
+        case .userAction(.openConversation): self = .openConversation
         case .userAction(.agentAccess): self = .agentAccess
         case .userAction(.threadReply): self = .threadReply
         }
@@ -241,6 +260,7 @@ package enum ReadReason: Sendable, Hashable, JSONCodable {
         case "seen": self = .seen
         case "notificationAction": self = .notificationAction
         case "markRoomRead": self = .markRoomRead
+        case "openConversation": self = .openConversation
         case "agentAccess": self = .agentAccess
         case "threadReply": self = .threadReply
         default: throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.readReason.unknown")))
@@ -253,6 +273,7 @@ package enum ReadReason: Sendable, Hashable, JSONCodable {
         case .seen: "seen"
         case .notificationAction: "notificationAction"
         case .markRoomRead: "markRoomRead"
+        case .openConversation: "openConversation"
         case .agentAccess: "agentAccess"
         case .threadReply: "threadReply"
         }

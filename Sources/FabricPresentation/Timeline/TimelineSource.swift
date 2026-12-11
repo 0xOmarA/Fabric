@@ -360,6 +360,8 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
         var landing: OrderKey?
         /// Whether the person may be reading the window.
         var reading = UnreadHoldReading.reading
+        /// The boundary captured before this window's own opening read cleared the sidebar.
+        var selectedBoundary: UnreadHold?
     }
 
     /// The state, behind a lock: reads run off the main actor.
@@ -373,13 +375,14 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
     package func take(live: UnreadStartPosition, opensAtReadPosition: Bool) -> (shown: UnreadStartPosition, landing: OrderKey?) {
         state.withLock { state in
             let shown: UnreadStartPosition
-            switch state.reading {
-            case .reading:
+            if let boundary = state.selectedBoundary {
+                shown = boundary.start(live: live)
+            } else if state.reading == .reading {
                 shown = state.hold.start(live: live)
                 if let next = state.hold.next(shown: shown, anythingUnread: live != .nothingUnread) {
                     state.hold = next
                 }
-            case .away, .returned:
+            } else {
                 shown = live
                 state.hold = UnreadHold.live.next(shown: live, anythingUnread: live != .nothingUnread) ?? .live
                 if state.reading == .returned {
@@ -393,16 +396,29 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
         }
     }
 
+    /// Keeps the opening's New line while its read command clears the conversation's badge and store count.
+    func keepSelectedBoundary() {
+        state.withLock { state in
+            if case .held = state.hold { state.selectedBoundary = state.hold }
+        }
+    }
+
     /// Mark as Read was pressed: no line and no bar until the store counts something unread again after it counted
     /// nothing.
     package func dismiss() {
-        state.withLock { $0.hold = .dismissed }
+        state.withLock {
+            $0.hold = .dismissed
+            $0.selectedBoundary = nil
+        }
     }
 
     /// The conversation was marked unread from a message: the line and the bar follow the store's next answer, the new
     /// boundary, and hold it from then on.
     package func release() {
-        state.withLock { $0.hold = .live }
+        state.withLock {
+            $0.hold = .live
+            $0.selectedBoundary = nil
+        }
     }
 
     /// The window is away: from now on each read shows the store's answer, until the person may read it again.

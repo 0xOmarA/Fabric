@@ -102,6 +102,15 @@ nonisolated package struct RoomActions: Sendable {
     /// Receipts is off, public where it is on, and of the account's choice where it was never turned (as reading does,
     /// `InboxReceipts.receiptKind`).
     package func markRead(_ room: RoomId) async throws(CommandSubmitFailure) {
+        try await markRead(room, through: nil, action: .markRoomRead)
+    }
+
+    /// Marks a chosen conversation read through the list snapshot, leaving later arrivals alone.
+    func markOpenedRead(_ room: RoomId, through commit: CommitSeq) async throws(CommandSubmitFailure) {
+        try await markRead(room, through: commit, action: .openConversation)
+    }
+
+    private func markRead(_ room: RoomId, through commit: CommitSeq?, action: UserReadAction) async throws(CommandSubmitFailure) {
         let conversation: ConversationReceiptSwitch =
             switch conversationReceipts(room) {
             case false?: .off
@@ -109,7 +118,7 @@ nonisolated package struct RoomActions: Sendable {
             case nil: .untouched
             }
         let receipt = ReceiptKindRule.kind(conversation: conversation, account: await receiptKind())
-        let mark = MarkRoomReadCommand(room: room, receipt: receipt, evidence: ReadEvidence(userAction: .markRoomRead))
+        let mark = MarkRoomReadCommand(room: room, receipt: receipt, evidence: ReadEvidence(userAction: action), through: commit)
         _ = try await commands.submit(try RoomCommands.command(mark, lane: .independent))
     }
 

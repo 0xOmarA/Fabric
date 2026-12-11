@@ -21,6 +21,27 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct OpensAtFirstUnreadTests {
+    @Test func selectingAnUnreadConversationClearsItEvenWhenImmediatelyLeaving() async throws {
+        // Arrange
+        let open = try await Self.launchWithThreePagesUnread()
+        await open.waitUntilOwned()
+
+        // Act
+        open.session.openFromConversationList(Self.room, origin: .pointer)
+        let immediate = open.session.listModel.presentedItems.first { $0.id == Self.room }?.badge
+        open.session.open(Self.other, origin: .keyboard)
+        let committed = await open.scene.settleEnding {
+            open.session.listModel.content.items.first { $0.id == Self.room }?.badge == RoomBadge.none
+        }
+        let stayedInOtherRoom = open.session.shownRoom == Self.other
+        await open.close()
+
+        // Assert
+        #expect(immediate == RoomBadge.none)
+        #expect(committed == .held)
+        #expect(stayedInOtherRoom)
+    }
+
     /// The account read the conversation up to its own message; Alice then wrote 330 more, over three pages. Chosen in
     /// the list, every update the transcript applies from the first that shows the conversation has the New line at
     /// the top, the first unread message on screen under it at the same place, and the newest message off screen; the

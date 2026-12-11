@@ -1555,7 +1555,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             _ = model.freshness
             _ = model.failedSpace
             switch content {
-            case .loaded(let loaded), .failedKeeping(let loaded, _): return (content.items, loaded.output.scope, loaded.output.sections)
+            case .loaded(let loaded), .failedKeeping(let loaded, _): return (model.presentedItems, loaded.output.scope, loaded.output.sections)
             case .loading, .failed: return (content.items, .account, .none)
             }
         } onChange: { [weak self] in

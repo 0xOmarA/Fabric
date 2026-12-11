@@ -37,7 +37,7 @@ extension MainWindowController {
         session.peekOpen = { [weak self, weak session] room, origin in
             guard let self, let session, self.session === session else { return }
             self.chooseRailTab(tab)
-            session.open(room, origin: origin)
+            session.openFromConversationList(room, origin: origin, fromPeek: true)
         }
         session.peekOpenLink = { [weak self] link in
             guard let self else { return }
