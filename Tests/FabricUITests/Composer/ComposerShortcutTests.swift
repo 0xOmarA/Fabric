@@ -51,6 +51,18 @@ struct ComposerShortcutTests {
         #expect(harness.view.document == RichDocument(blocks: [.quote([.paragraph([.text("quoted line"), .lineBreak, .text("second")])]), .paragraph([.text("after")])]))
     }
 
+    @Test func typingMarkdownHeadingsChangesTheDraftAndLeavesTheNextLinePlain() {
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("## ")
+        #expect(keyboard.view.string.isEmpty)
+        #expect(keyboard.view.paragraphStyleCoveringSelection() == .mediumHeading)
+        keyboard.type("Title\n###### Detail\n#general")
+        #expect(keyboard.document == RichDocument(blocks: [
+            .heading(.two, [.text("Title")]), .heading(.six, [.text("Detail")]), .paragraph([.text("#general")]),
+        ]))
+    }
+
     /// One Undo after a shortcut applied restores the literal characters, and the shortcut's result is formatted.
     @Test func oneUndoRestoresTheLiteralCharacters() {
         // Arrange

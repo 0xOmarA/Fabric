@@ -122,9 +122,8 @@ extension ComposerTextView {
     /// Formats a plain run. A block marker needs a complete line, since a partial run can sit beside rich text.
     private func markdownReplacement(for run: ComposerRun) -> NSAttributedString? {
         let text = run.text
-        let settings = ShortcutSettings(formatAsYouType: .enabled, headings: shortcutSettings.headings)
-        let document = MarkdownShortcuts.document(typing: text, settings: settings)
-        let literal = MarkdownShortcuts.document(typing: text, settings: ShortcutSettings(formatAsYouType: .disabled, headings: settings.headings))
+        let document = MarkdownShortcuts.document(typing: text, settings: .standard)
+        let literal = MarkdownShortcuts.document(typing: text, settings: .off)
         guard document != literal else { return nil }
 
         let start = paragraphRange(at: run.range.location)

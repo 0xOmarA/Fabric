@@ -124,7 +124,7 @@ extension ComposerTextView {
         }
     }
 
-    /// `- `, `* `, `1. ` or (with the setting) `#` to `###` at the start of a plain paragraph, and Slack's `>` and
+    /// `- `, `* `, `1. ` or one to six hashes followed by a space at a paragraph start, and Slack's `>` and
     /// triple backtick, which start a quote or a code block as soon as they are typed there; whether one applied.
     private func applyBlockShortcut(typed character: Character) -> Bool {
         let caret = selectedRange().location

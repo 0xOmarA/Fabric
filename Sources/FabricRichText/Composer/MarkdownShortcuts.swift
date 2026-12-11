@@ -4,7 +4,7 @@
 /// The composer calls these pure functions after each typed character, when no text is marked, and applies a
 /// returned edit as one undo group, so one Undo restores the literal characters. Block shortcuts apply at the
 /// start of a plain paragraph: `- ` or `* ` (bullet), `1. ` (numbered from the number), `>` (quote, at once),
-/// a triple backtick (code block, at once) and `#` to `###` (headings, only with the setting). Inline shortcuts
+/// a triple backtick (code block, at once) and one to six hashes followed by a space (headings). Inline shortcuts
 /// are Slack's and apply when the closing delimiter is typed, at word boundaries only: `*x*` (and `**x**`) bold,
 /// `_x_` italic, `~x~` (and `~~x~~`) struck, `` `x` `` code, and `[text](url)` for allowlisted schemes; inside
 /// an open backtick span nothing but its closing backtick applies. URLs, Matrix identifiers, pills and code
@@ -76,17 +76,17 @@ package enum MarkdownShortcuts {
 
     /// The document that typing `text` into an empty composer produces, shortcuts applied as typed; also
     /// "Paste as Formatted Markdown" (ES 1.7.7), which converts with the same subset.
-    package static func document(typing text: String, settings: ShortcutSettings) -> RichDocument {
+    package static func document(typing text: String, settings: ShortcutSettings, startsParagraph: Bool = true) -> RichDocument {
         var work = TypingWork()
-        return document(typing: text, settings: settings, work: &work)
+        return document(typing: text, settings: settings, startsParagraph: startsParagraph, work: &work)
     }
 
     /// Plain text pasted into a plain paragraph, read as Markdown the way Slack reads it: an empty paragraph between two
     /// blocks unless both are paragraphs, or `nil` when nothing converts and the text should land as it is.
-    package static func document(pasting pasted: String, settings: ShortcutSettings) -> RichDocument? {
+    package static func document(pasting pasted: String, settings: ShortcutSettings, startsParagraph: Bool = true) -> RichDocument? {
         // A file's closing newline opens no empty line, as in Slack.
         let text = pasted.last?.isNewline == true ? String(pasted.dropLast()) : pasted
-        let typed = document(typing: text, settings: settings)
+        let typed = document(typing: text, settings: settings, startsParagraph: startsParagraph)
         let literal = document(typing: text, settings: ShortcutSettings(formatAsYouType: .disabled, headings: settings.headings))
         guard typed != literal else {
             return nil
@@ -109,8 +109,8 @@ package enum MarkdownShortcuts {
 
     /// The document of typing `text`, as `document(typing:settings:)`, adding the work the inline shortcut rules did
     /// to `work`, so a test can show each keystroke costs at most a window (C98).
-    package static func document(typing text: String, settings: ShortcutSettings, work: inout TypingWork) -> RichDocument {
-        var typist = ShortcutTypist(settings: settings)
+    package static func document(typing text: String, settings: ShortcutSettings, startsParagraph: Bool = true, work: inout TypingWork) -> RichDocument {
+        var typist = ShortcutTypist(settings: settings, startsParagraph: startsParagraph)
         typist.type(text)
         work.add(typist.work)
         return typist.document()
@@ -123,11 +123,11 @@ package enum MarkdownShortcuts {
             return .bulletedItem
         case ">":
             return .quote
-        case "#", "##", "###":
-            guard case .enabled = settings.headings else {
+        case "#", "##", "###", "####", "#####", "######":
+            guard case .enabled = settings.headings, let level = HeadingLevel(rawValue: marker.count) else {
                 return nil
             }
-            return marker == "#" ? .heading(.one) : marker == "##" ? .heading(.two) : .heading(.three)
+            return .heading(level)
         default:
             guard marker.hasSuffix("."), marker.count >= 2, marker.count <= 10 else {
                 return nil
@@ -155,7 +155,7 @@ package enum InlineMarks: Sendable, Hashable {
 package struct ShortcutSettings: Sendable, Hashable {
     /// The "Format as you type" setting; off disables every shortcut.
     package let formatAsYouType: ShortcutSwitch
-    /// The "Markdown headings" setting, off by default because `#room` aliases start lines.
+    /// Whether a space after a heading marker converts it. Room aliases such as `#room` stay literal.
     package let headings: ShortcutSwitch
 
     /// Settings.
@@ -164,8 +164,8 @@ package struct ShortcutSettings: Sendable, Hashable {
         self.headings = headings
     }
 
-    /// The defaults: shortcuts on, headings off.
-    package static let standard = ShortcutSettings(formatAsYouType: .enabled, headings: .disabled)
+    /// The composer's default shortcuts.
+    package static let standard = ShortcutSettings(formatAsYouType: .enabled, headings: .enabled)
 }
 
 /// Whether a group of shortcuts is on.

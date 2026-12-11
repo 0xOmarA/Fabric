@@ -14,7 +14,7 @@ struct ComposerCommandKeysTests {
         let keyboard = ComposerKeyboard()
         defer { keyboard.close() }
         keyboard.view.shortcutSettings = .off
-        keyboard.type("say **hello**")
+        keyboard.type("## Heading\nsay **hello**")
 
         // Act
         let handled = keyboard.shortcut("f", keyCode: 3, [.command, .shift])
@@ -23,8 +23,10 @@ struct ComposerCommandKeysTests {
 
         // Assert
         #expect(handled)
-        #expect(formatted == RichDocument(blocks: [.paragraph([.text("say "), .styled(.bold, [.text("hello")])])]))
-        #expect(keyboard.view.string == "say **hello**")
+        #expect(formatted == RichDocument(blocks: [
+            .heading(.two, [.text("Heading")]), .paragraph([.text("say "), .styled(.bold, [.text("hello")])]),
+        ]))
+        #expect(keyboard.view.string == "## Heading\nsay **hello**")
     }
 
     /// Apply Markdown formats plain runs in a draft that already contains toolbar formatting.

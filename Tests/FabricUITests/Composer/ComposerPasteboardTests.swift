@@ -83,6 +83,18 @@ struct ComposerPasteboardTests {
         #expect(coded.text == "**kept**")
     }
 
+    @Test func pastedHeadingsOnlyStartAtParagraphBoundaries() {
+        let empty = ComposerHarness()
+        empty.view.paste(.plain("## Heading"), changeCount: 1)
+        #expect(empty.view.document == RichDocument(blocks: [.heading(.two, [.text("Heading")])]))
+
+        let partial = ComposerHarness()
+        partial.type("Prefix ")
+        partial.view.paste(.plain("## inline\n### Next heading"), changeCount: 2)
+        #expect(partial.text.hasPrefix("Prefix ## inline"))
+        #expect(partial.view.document.blocks.last == .heading(.three, [.text("Next heading")]))
+    }
+
     /// Command-V links selected text to a plain URL on a private pasteboard.
     @Test func pastingURLLinksSelectedText() {
         // Arrange

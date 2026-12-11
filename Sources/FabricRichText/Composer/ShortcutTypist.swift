@@ -16,6 +16,8 @@ struct ShortcutTypist {
     private var entries: [TypedEntry] = []
     /// The line being typed.
     private var line = TypedLine()
+    /// Whether the current line starts a composer paragraph. A paste can begin within an existing line.
+    private var startsParagraph: Bool
     /// Whether typing is inside a code fence.
     private var mode = TypingMode.lines
     /// The work the inline shortcut rules did so far.
@@ -25,8 +27,9 @@ struct ShortcutTypist {
     private static let longestBlockMarker = 11
 
     /// A typist with `settings`.
-    init(settings: ShortcutSettings) {
+    init(settings: ShortcutSettings, startsParagraph: Bool) {
         self.settings = settings
+        self.startsParagraph = startsParagraph
     }
 
     /// Types `text`.
@@ -62,7 +65,7 @@ struct ShortcutTypist {
             mode = .code(language, lines: lines, current: current + String(character))
         case .lines:
             line.append(character)
-            if character == " ", case .plain = line.kind, line.units.count <= Self.longestBlockMarker,
+            if startsParagraph, character == " ", case .plain = line.kind, line.units.count <= Self.longestBlockMarker,
                 case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: line.text, typed: " ", settings: settings)
             {
                 line.convert(shortcut)
@@ -91,7 +94,7 @@ struct ShortcutTypist {
                 mode = .code(language, lines: lines + [current], current: "")
             }
         case .lines:
-            if case .plain = line.kind,
+            if startsParagraph, case .plain = line.kind,
                 case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: line.text, typed: "\n", settings: settings),
                 case .codeBlock(let language) = shortcut.block
             {
@@ -100,6 +103,7 @@ struct ShortcutTypist {
                 entries.append(.line(line))
             }
             line = TypedLine()
+            startsParagraph = true
         }
     }
 

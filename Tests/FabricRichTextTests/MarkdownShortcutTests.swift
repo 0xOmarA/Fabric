@@ -34,7 +34,9 @@ struct MarkdownShortcutTests {
         Case(rule: "dash and space start a bullet", typed: "- one\n- two", golden: #"ul[[p("one")] [p("two")]]"#),
         Case(rule: "a number and a dot start a numbered list from that number", typed: "3. three\n4. four", golden: #"ol3[[p("three")] [p("four")]]"#),
         Case(rule: "a greater-than sign starts a quote", typed: "> quoted\n> more", golden: #"quote[p("quoted" br "more")]"#),
-        Case(rule: "headings stay literal without the setting", typed: "# Title", golden: "p(\"# Title\")"),
+        Case(rule: "hashes with no space stay literal", typed: "#general", golden: "p(\"#general\")"),
+        Case(rule: "hashes midline stay literal", typed: "see ## Title", golden: #"p("see ## Title")"#),
+        Case(rule: "a heading marker inside code stays literal", typed: "```\n## Title\n```\nafter", golden: "code\"## Title\" p(\"after\")"),
         Case(rule: "a fence then Return starts a code block", typed: "```swift\nlet x = *1*\n```\nafter", golden: #"code<swift>"let x = *1*" p("after")"#),
         Case(rule: "raw HTML, link references and LaTeX are text", typed: "<client> [a]:[b] $$x$$ %(message)s", golden: #"p("<client> [a]:[b] $$x$$ %(message)s")"#),
         Case(rule: "lines join with line breaks, blank lines stay", typed: "a\n\nb", golden: #"p("a" br br "b")"#),
@@ -52,16 +54,16 @@ struct MarkdownShortcutTests {
         #expect(DocumentDump.dump(document) == entry.golden)
     }
 
-    /// With the headings setting on, `#` to `###` start headings.
-    @Test func headingSettingTurnsHashesIntoHeadings() {
-        // Arrange
-        let settings = ShortcutSettings(formatAsYouType: .enabled, headings: .enabled)
+    /// Each supported heading level is recognized at a paragraph start by default.
+    @Test func headingMarkersUseTheCorrespondingLevel() {
+        let document = MarkdownShortcuts.document(
+            typing: "# One\n## Two\n### Three\n#### Four\n##### Five\n###### Six\n####### Literal", settings: .standard)
+        #expect(DocumentDump.dump(document) == "h1(\"One\") h2(\"Two\") h3(\"Three\") h4(\"Four\") h5(\"Five\") h6(\"Six\") p(\"####### Literal\")")
+    }
 
-        // Act
-        let document = MarkdownShortcuts.document(typing: "# One\n### Three\n#### Four", settings: settings)
-
-        // Assert
-        #expect(DocumentDump.dump(document) == "h1(\"One\") h3(\"Three\") p(\"#### Four\")")
+    @Test func theHeadingSwitchStillLeavesHashesLiteral() {
+        let settings = ShortcutSettings(formatAsYouType: .enabled, headings: .disabled)
+        #expect(DocumentDump.dump(MarkdownShortcuts.document(typing: "## Title", settings: settings)) == "p(\"## Title\")")
     }
 
     /// With "Format as you type" off, nothing is converted.

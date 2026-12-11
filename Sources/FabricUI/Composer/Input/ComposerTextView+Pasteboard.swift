@@ -63,7 +63,9 @@ extension ComposerTextView {
         guard isEditable, !hasMarkedText(), let text = pasteboardForReading().string(forType: .string) else {
             return
         }
-        insert(MarkdownShortcuts.document(typing: text, settings: .standard))
+        let caret = selectedRange().location
+        let startsParagraph = paragraphRange(at: caret).location == caret
+        insert(MarkdownShortcuts.document(typing: text, settings: .standard, startsParagraph: startsParagraph))
     }
 
     /// Enables paste when the same pasteboard the action reads has a supported type.
@@ -117,7 +119,8 @@ extension ComposerTextView {
         guard paragraph(at: selection.location) == nil, !formatsCoveringSelection().contains(.inlineCode) else {
             return nil
         }
-        return MarkdownShortcuts.document(pasting: text, settings: shortcutSettings)
+        let startsParagraph = paragraphRange(at: selection.location).location == selection.location
+        return MarkdownShortcuts.document(pasting: text, settings: shortcutSettings, startsParagraph: startsParagraph)
     }
 
     /// RTF as attributed text, read by a scratch text object: the text system's RTF reader is the only one without
