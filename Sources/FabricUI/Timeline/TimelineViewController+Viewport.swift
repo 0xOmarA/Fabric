@@ -19,6 +19,7 @@ extension TimelineViewController {
         if !applyingUpdate, followsLiveEdge {
             model?.followLiveEndAfterOpening()
         }
+        placeReadMarkerLabel()
         placeUnreadBar()
         updateAbovePills()
         reportVisibility()

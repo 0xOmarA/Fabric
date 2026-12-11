@@ -1630,11 +1630,15 @@ nonisolated package enum TimelineRowLines {
     /// rule's own point; the label overhangs it.
     private static func newLine(width: CGFloat, height: CGFloat) -> RowDrawing {
         var drawing = RowDrawing()
-        let label = L10n.timelineNewLine()
-        let frame = newLineLabelFrame(width: width)
+        let label = newLineLabel(width: width)
+        let frame = label.frame
         drawing.marks.append(RowMark(frame: NSRect(x: 0, y: 0, width: max(frame.minX - 6, 0), height: 1), shape: .rounded(radius: 0, fill: .newLine, edge: nil)))
-        drawing.lines.append(RowLine(text: label, frame: frame, style: .marker))
+        drawing.lines.append(label)
         return drawing
+    }
+
+    static func newLineLabel(width: CGFloat) -> RowLine {
+        RowLine(text: L10n.timelineNewLine(), frame: newLineLabelFrame(width: width), style: .marker)
     }
 
     /// Where the New line's label sits in its one-point row of `width`, centred on the line and overhanging the row

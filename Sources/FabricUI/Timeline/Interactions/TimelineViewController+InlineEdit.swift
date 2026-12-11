@@ -40,7 +40,7 @@ extension TimelineViewController {
         inlineSaveDeadline = nil
         inlineEdit?.cover.removeFromSuperview()
         inlineEdit = InlineEditPlacement(item: item, cover: cover, opened: displayed[index].content)
-        scrollView.contentView.addSubview(cover, positioned: .above, relativeTo: table)
+        scrollView.contentView.addSubview(cover, positioned: .below, relativeTo: readMarkerLabel)
         listEditorInItsRow()
         table.onTile = { [weak self] in
             self?.placeInlineEditor()

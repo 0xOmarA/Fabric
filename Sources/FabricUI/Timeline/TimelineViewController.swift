@@ -276,8 +276,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package private(set) var attention = TimelineAttention.reported
     /// The rows the table shows.
     package internal(set) var displayed: [TimelineItem] = [] {
-        didSet { displayedChanged() }
+        didSet {
+            readMarkerIndex = displayed.firstIndex { $0.id == .readMarker }
+            if readMarkerIndex == nil, !readMarkerLabel.isHidden { readMarkerLabel.isHidden = true }
+            displayedChanged()
+        }
     }
+    private var readMarkerIndex: Int?
+    /// The New label extends into both neighboring rows. It draws above the table inside the scroll clip.
+    let readMarkerLabel = RowTextView()
     /// Hears that the rows shown changed (the composer's upload row reads the card's own uploads from them).
     package var displayedChanged: @MainActor () -> Void = {}
     /// Hears that a media tile changed so mounted reply previews can read the delivered pixels.
@@ -568,6 +575,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         scrollView.drawsBackground = false
         scrollView.documentView = table
+        readMarkerLabel.takesPointer = false
+        readMarkerLabel.isHidden = true
+        clip.addSubview(readMarkerLabel, positioned: .above, relativeTo: table)
         scrollView.contentView.postsBoundsChangedNotifications = true
         table.dataSource = self
         table.delegate = self
@@ -1957,6 +1967,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Covers the transcript through the last preceding row in the resting glass band.
     func placeUnreadLandingCover() {
         let clip = scrollView.contentView
+        placeReadMarkerLabel()
         unreadLandingRows = unreadLandingRange()
         guard let last = unreadLandingRows?.last else {
             placeUnreadBandCover()
@@ -1967,7 +1978,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         unreadInkCover.frame = UnreadBannerClearance.coverFrame(in: viewport, height: height, flipped: view.isFlipped)
         unreadInkCover.isHidden = unreadInkCover.frame.isEmpty
         // The New line's label overhangs its row upwards into the covered band: the cover leaves it unpainted.
-        if let marker = index(of: .readMarker) {
+        if let marker = readMarkerIndex {
             unreadInkCover.notch = unreadLabelFrame(at: marker, in: unreadInkCover)
         } else {
             unreadInkCover.notch = .null
@@ -1976,10 +1987,33 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The unread label straddles its one-point rule. Overlays above either adjacent row leave its ink visible.
     func unreadLabelFrame(at index: Int, in overlay: NSView) -> CGRect {
-        let row = table.rect(ofRow: index)
-        let mirror = LayoutMirror(width: row.width, direction: table.userInterfaceLayoutDirection)
-        let label = mirror(TimelineRowLines.newLineLabelFrame(width: row.width)).offsetBy(dx: row.minX, dy: row.minY)
+        let label = readMarkerLabelRect(for: table.rect(ofRow: index))
         return overlay.convert(label.insetBy(dx: -1, dy: -1), from: table)
+    }
+
+    private func readMarkerLabelRect(for row: CGRect) -> CGRect {
+        let mirror = LayoutMirror(width: row.width, direction: table.userInterfaceLayoutDirection)
+        return mirror(TimelineRowLines.newLineLabelFrame(width: row.width)).offsetBy(dx: row.minX, dy: row.minY)
+    }
+
+    func placeReadMarkerLabel() {
+        guard !applyingUpdate else { return }
+        guard let index = readMarkerIndex, index < table.numberOfRows else {
+            readMarkerLabel.isHidden = true
+            return
+        }
+        let clip = scrollView.contentView
+        let row = table.rect(ofRow: index)
+        let frame = clip.convert(readMarkerLabelRect(for: row), from: table)
+        guard !frame.isEmpty, frame.intersects(clip.bounds) else {
+            readMarkerLabel.isHidden = true
+            return
+        }
+        if readMarkerLabel.frame != frame { readMarkerLabel.frame = frame }
+        let direction = table.userInterfaceLayoutDirection
+        if readMarkerLabel.userInterfaceLayoutDirection != direction { readMarkerLabel.userInterfaceLayoutDirection = direction }
+        readMarkerLabel.show([TimelineRowLines.newLineLabel(width: row.width).placed(at: readMarkerLabel.bounds)])
+        readMarkerLabel.isHidden = false
     }
 
     /// Where no landing cover applies (the person scrolled, or the list rests elsewhere) while the bar shows, covers only
@@ -2154,6 +2188,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         }
         let identifier = TimelineRowMetrics.kind(of: configuration.item).reuseIdentifier
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
+        view.readMarkerLabelOverlaid = configuration.item.id == .readMarker
         view.textView.inlineImages = environment.inlineImages
         view.mediaBox.tileAnimations = tileAnimations
         view.configure(configuration)

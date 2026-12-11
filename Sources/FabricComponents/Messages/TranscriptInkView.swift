@@ -14,6 +14,8 @@ package class TranscriptInkView<Line: TranscriptInkLine, Mark: TranscriptInkMark
     private var lines: [Line] = []
     /// The marks drawn under the texts.
     private var marks: [Mark] = []
+    /// Ink placed over interactive rows can let the pointer pass through.
+    package var takesPointer = true
     /// Whether the states hover and keyboard selection reveal are drawn: a continuation's gutter time and the hover fill
     /// over an open thread's root. The row lays them out once, revealed; hover only switches whether they draw, so a
     /// pointer moving over the transcript lays nothing out and redraws only the rows whose hover changed.
@@ -39,6 +41,10 @@ package class TranscriptInkView<Line: TranscriptInkLine, Mark: TranscriptInkMark
     /// Lines are placed from the top.
     package override var isFlipped: Bool {
         true
+    }
+
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        takesPointer ? super.hitTest(point) : nil
     }
 
     /// The texts drawn, at the frames they are drawn in (tests and the render sidecar read them back).

@@ -24,6 +24,8 @@ package final class TimelineRowView: TranscriptRowChrome {
     private var contextGrowth: MessageMenuGrowth?
     /// The texts other than the message's own.
     private let lines = RowTextView()
+    /// The transcript paints the unread label above the table. Standalone rows draw it with their own ink.
+    var readMarkerLabelOverlaid = false
     /// The shared date pill, created only when the row shows a divider.
     private var datePill: DatePillView?
     /// The message's text.
@@ -407,6 +409,11 @@ package final class TimelineRowView: TranscriptRowChrome {
     package var drawnLines: [RowLine] {
         if let pill = datePill?.presentation.pill {
             return [RowLine(text: pill.label, frame: pill.labelFrame, style: .separator)]
+        }
+        if readMarkerLabelOverlaid {
+            let label = TimelineRowLines.newLineLabel(width: contentWidth)
+            let mirror = LayoutMirror(width: contentWidth, direction: userInterfaceLayoutDirection)
+            return [label.placed(at: mirror(label.frame))]
         }
         return lines.shownLines
     }
@@ -899,8 +906,9 @@ package final class TimelineRowView: TranscriptRowChrome {
             ?? TimelineRowMetrics.textWidth(inTableOf: width)
         let item = configuration.item
         let isNewLine = TimelineRowMetrics.kind(of: item) == .readMarker
-        clipsToBounds = !isNewLine && highlightFrame == nil
-        if isNewLine {
+        let drawsOverhang = isNewLine && !readMarkerLabelOverlaid
+        clipsToBounds = !drawsOverhang && highlightFrame == nil
+        if drawsOverhang {
             // The New line's row is its rule's one point; the label overhangs it above and below, in the row's coordinates.
             let overhang = NSRect(x: 0, y: -Self.newLineOverhang, width: width, height: bounds.height + 2 * Self.newLineOverhang)
             lines.frame = overhang
@@ -925,7 +933,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             drawing = TimelineRowLines.drawing(
                 for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, badgeSlot: slot, scale: scale)
         }
-        lines.show(drawing.lines, marks: drawing.marks)
+        lines.show(isNewLine && readMarkerLabelOverlaid ? [] : drawing.lines, marks: drawing.marks)
         placeDatePill(item, context: configuration.context)
         if let shown = drawing.avatar {
             avatar.isHidden = false
@@ -1196,6 +1204,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         }
         closeWhy()
         configuration = nil
+        readMarkerLabelOverlaid = false
         pills.reset()
         inlineEditor = nil
         dividerPillHidden = false

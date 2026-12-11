@@ -96,6 +96,48 @@ struct UnreadSinceBarTests {
         #expect(placed)
     }
 
+    @Test func theNewLabelDrawsOverAHighlightedMessage() async throws {
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Bar", members: [ListsStore.alice])
+        _ = try await store.sync(Array(Self.messages.prefix(3)))
+        try await store.receipt(Self.room, from: StartCase.me, at: "$m1")
+        let window = TimelineWindow(store: store)
+        window.window.appearance = NSAppearance(named: .darkAqua)
+        let timeline = window.timeline
+        let model = window.model(of: Self.room, anchor: .readPosition)
+        timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        let marker = try #require(timeline.index(of: .readMarker))
+        let message = try #require(timeline.table.rowView(atRow: marker + 1, makeIfNecessary: false) as? TimelineRowView)
+        message.thread = .openBeside
+        window.layout()
+
+        let view = timeline.view
+        let bounds = view.bounds
+        let markerFrame = timeline.table.rect(ofRow: marker)
+        let rule = view.convert(markerFrame, from: timeline.table)
+        let label = timeline.unreadLabelFrame(at: marker, in: view)
+        let top = view.isFlipped ? label.minY : bounds.maxY - label.maxY
+        let bottom = top + label.height
+        let ruleTop = view.isFlipped ? rule.minY : bounds.maxY - rule.maxY
+        let pixels = try PixelGrid(GalleryRenderer.bitmap(of: view))
+        let red = FabricColor.resolved(.newLine, in: .dark)
+        let columns = Int((label.minX * 2).rounded(.up))..<Int((label.maxX * 2).rounded(.down))
+        func hasLabelInk(from start: CGFloat, to end: CGFloat) -> Bool {
+            (Int((start * 2).rounded(.up))..<Int((end * 2).rounded(.down))).contains { y in
+                columns.contains { x in pixels[x: x, y: y].deltaE(to: red) < 8 }
+            }
+        }
+        #expect(markerFrame.height == 1)
+        #expect(hasLabelInk(from: top, to: ruleTop))
+        #expect(hasLabelInk(from: ruleTop + rule.height, to: bottom))
+
+        timeline.hide()
+        #expect(timeline.readMarkerLabel.isHidden)
+        window.close()
+        await store.release()
+    }
+
     /// A41 covers a preceding wrapped message as a unit and releases it as soon as the reader scrolls; after the scroll only
     /// the band from the list's top to the bar's foot stays covered (N28F-4), and none while VoiceOver focuses a row.
     @Test func theNarrowUnreadLandingKeepsPrecedingWordsClearOfTheBar() async throws {
