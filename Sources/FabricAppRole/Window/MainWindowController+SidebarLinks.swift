@@ -43,6 +43,7 @@ extension MainWindowController {
             self?.openThreadFromPage(root, at: nil)
         }
         configureMessageReceipts(in: threads, session: session)
+        threads.openLink = { [weak self] target, timeline in self?.pane.open(target, in: timeline) }
         threads.skeletonAtOnce = true
         threads.copyLink = { [weak self, weak threads] root in
             guard let self, let room = threads?.room(of: root) else { return }

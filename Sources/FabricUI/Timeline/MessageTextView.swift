@@ -132,8 +132,8 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             return nil
         }
         switch region.target {
+        case .mention(.roomNotification, _), .spoiler, .disclosure: return nil
         case .link, .mention: return region.target
-        case .spoiler, .disclosure: return nil
         }
     }
 
@@ -218,7 +218,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     }
 
     /// The pointer is at `point` (window coordinates), or nowhere over the text: the link under it is drawn underlined
-    /// and every other link is not (C41, as Slack's). Only a link, never a pill, a spoiler or a disclosure; only where a
+    /// and every other link is not. Only links and clickable pills, only where a
     /// click there would reach it (the rule of the hover); none while a press is selecting text. A change redraws the
     /// two links' rectangles and nothing else, and nothing is laid out again.
     package func pointerIsAt(_ point: CGPoint?) {
@@ -227,6 +227,11 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     }
 
     private func followRegion(_ index: Int?, at point: CGPoint?) {
+        if case .selecting = press {
+            underline(nil)
+            onMentionHover?(self, nil)
+            return
+        }
         underline(index.flatMap(linkIndex(of:)))
         guard let onMentionHover else { return }
         guard let point, let index, let region = prepared?.interactiveRegions[index],
@@ -278,19 +283,20 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// something lying over the text.
     private func reachableRegion(at point: CGPoint) -> Int? {
         let local = convert(point, from: nil)
-        guard let prepared, let index = prepared.regionIndex(at: LayoutPoint(x: local.x, y: local.y), revealed: revealed), receivesClick(at: point)
+        guard let prepared, let index = prepared.regionIndex(at: LayoutPoint(x: local.x, y: local.y), revealed: revealed),
+            prepared.interactiveRegions[index].target != .mention(.roomNotification), receivesClick(at: point)
         else {
             return nil
         }
         return index
     }
 
-    /// `index` when the region there is a link, which underlines on hover, else nil.
+    /// `index` when the region there is a link or an interactive mention, which underlines on hover.
     private func linkIndex(of index: Int) -> Int? {
-        guard let prepared, case .link = prepared.interactiveRegions[index].target else {
-            return nil
+        switch prepared?.interactiveRegions[index].target {
+        case .link, .mention(.user, _), .mention(.room, _): index
+        default: nil
         }
-        return index
     }
 
     /// Shows the link at `index` underlined, none when nil, and lights it in no other text.
@@ -722,10 +728,19 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
         // A formula without a colour of its own takes the body's ink, as the words around it do.
         MessageBodyInk.drawMaths(with: ink, in: context) { prepared.drawMaths(in: context) }
+        if case .mention(let target, _) = underlinedLink {
+            let colour: ColourRole
+            switch target {
+            case .user: colour = target == ownMention ? .mentionSelfText : .mentionOtherText
+            case .room: colour = .link
+            case .event, .roomNotification: colour = .link
+            }
+            context.setFillColor(FabricColor.color(colour).cgColor)
+            for frame in underlineFrames where frame.intersects(dirtyRect) { context.fill(frame) }
+        }
         for decoration in prepared.decorations where !TextDecorationStyle.isBehindText(decoration.kind) {
             draw(decoration, in: context)
         }
-        // Links are drawn underlined, as Slack's are, so the hovered one needs no underline of its own.
     }
 
     /// Draws one decoration in its system colour, skipping revealed spoilers; an inline image that has arrived is
@@ -830,7 +845,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             return
         }
         let point = layoutPoint(of: event)
-        if let region = prepared.region(at: point, revealed: revealed) {
+        if let region = prepared.region(at: point, revealed: revealed), region.target != .mention(.roomNotification) {
             press = .region(region.target, start: point)
             return
         }
@@ -1035,6 +1050,8 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             let shown = revealed
             let made = prepared.interactiveRegions.compactMap { region -> (InteractiveRegion, TextRegionElement)? in
                 switch region.target {
+                case .mention(.roomNotification, _):
+                    return nil
                 case .link, .mention:
                     // A link or pill under a covered spoiler is no element: VoiceOver would read and press what the
                     // person has not chosen to see.
@@ -1093,7 +1110,8 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// a surface that shows the message as one target (a search result) lets those clicks through to the text and takes
     /// every other one itself.
     package func activatesRegion(at point: CGPoint) -> Bool {
-        prepared?.region(at: LayoutPoint(x: point.x, y: point.y), revealed: revealed) != nil
+        guard let region = prepared?.region(at: LayoutPoint(x: point.x, y: point.y), revealed: revealed) else { return false }
+        return region.target != .mention(.roomNotification)
     }
 }
 

@@ -5,6 +5,8 @@ internal import FabricCore
 /// table of full-width rows, which keeps scrolling, keyboard and accessible row navigation independent of source detail.
 package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     package var onAction: (ActivityFeedAction) -> Void = { _ in }
+    package var onLinkHover: (String, ActivityFeedLink?, NSView) -> Void = { _, _, _ in }
+    package var onLinkOpen: (String, ActivityFeedLink) -> Void = { _, _ in }
     package var keyboardTarget: NSView { table }
     package var filterAnchor: NSView { filters.isHidden ? overflow : filters }
     /// Reflects the filter panel's actual lifetime in the toolbar chevron.
@@ -497,6 +499,8 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
             ?? ActivityNotificationRowView(style: style, installIconButton: installIconButton)
         cell.identifier = identifier
         cell.onHover = { [weak self] id, inside in self?.rowHover(id, inside: inside) }
+        cell.onLinkHover = { [weak self] id, link, view in self?.onLinkHover(id, link, view) }
+        cell.onLinkOpen = { [weak self] id, link in self?.onLinkOpen(id, link) }
         configure(cell, index: index)
         return cell
     }

@@ -84,6 +84,7 @@ package struct ActivityPreview: Sendable, Equatable {
 package struct ActivityPreviewPill: Sendable, Equatable {
     package let range: Range<Int>
     package let isOwnMention: Bool
+    package let target: MentionTarget
 }
 
 package struct ActivityTabCounts: Sendable, Equatable {
@@ -461,18 +462,23 @@ package struct ActivityInbox: Sendable {
             }
         }
         // A room's pill reads its name after "#", as the transcript's does.
-        var rooms: [String: UserText] = [:]
-        for linked in NotificationContentBuilder.mentionedRooms(type: type, content: shown).prefix(16) {
-            switch try RoomSummaryRead.storedDisplayName(of: linked, in: snapshot) {
-            case .named(let name)?: rooms[linked.rawValue] = UserText("#" + name.revealForDisplay())
-            case .alias(let alias)?: rooms[linked.rawValue] = UserText(alias.rawValue)
-            default: continue
+        var rooms: [MentionTarget: UserText] = [:]
+        for target in NotificationContentBuilder.mentionedRooms(type: type, content: shown).prefix(16) {
+            switch target {
+            case .room(.id(let linked), _):
+                switch try RoomSummaryRead.storedDisplayName(of: linked, in: snapshot) {
+                case .named(let name)?: rooms[target] = UserText("#" + name.revealForDisplay())
+                case .alias(let alias)?: rooms[target] = UserText(alias.rawValue)
+                default: rooms[target] = UserText(linked.rawValue)
+                }
+            case .room(.alias(let alias), _):
+                rooms[target] = UserText(alias.rawValue)
+            default: break
             }
         }
         // Slack's Activity draws a person as an "@Name" pill and a room as a "#room" one; the row is told where they are.
-        let names = ActivityPills.Names(people: mentioned, rooms: rooms, ownUser: user)
-        return ActivityPills.split(
-            builder.preview(type: type, content: shown, names: names), words: names.words(mentioned: people), ownWords: names.ownWords(mentioned: people))
+        let names = ActivityPills.Names(people: people, names: mentioned, rooms: rooms, own: user)
+        return ActivityPills.split(builder.preview(type: type, content: shown, names: names), names: names)
     }
 }
 

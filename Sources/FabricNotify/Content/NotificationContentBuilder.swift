@@ -228,16 +228,17 @@ package struct NotificationContentBuilder: Sendable {
         return MentionExtractor.mentions(in: RichContent.document(for: message)).users
     }
 
-    /// The rooms an event's effective content links as pills, by room ID, in order.
-    package static func mentionedRooms(type: String, content: JSONView?) -> [RoomId] {
+    /// The room links an event's effective content shows as pills, in order.
+    package static func mentionedRooms(type: String, content: JSONView?) -> [MentionTarget] {
         guard type == "m.room.message", let content, let message = try? RoomMessageContent(json: content) else {
             return []
         }
-        var rooms: [RoomId] = []
+        var rooms: [MentionTarget] = []
         func visit(_ inlines: [RichInline]) {
             for inline in inlines {
                 switch inline {
-                case .mention(.room(.id(let room), _), _, _) where !rooms.contains(room): rooms.append(room)
+                case .mention(let target, _, _) where !rooms.contains(target):
+                    if case .room = target { rooms.append(target) }
                 case .styled(_, let children), .link(_, let children), .colored(_, let children), .spoiler(_, let children): visit(children)
                 default: continue
                 }

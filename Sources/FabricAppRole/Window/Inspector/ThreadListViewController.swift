@@ -161,6 +161,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     private let rulesTasks = ModelTasks()
     /// Does a card message's menu action in the window: the action, the message and its card's root.
     package var performRowAction: (TimelineRowAction, TimelineItem, EventId) -> Void = { _, _, _ in }
+    package var openLink: (RegionTarget, TimelineKey) -> Void = { _, _ in }
     /// The item that turns the account's notifications for a root's replies off or on; nil when it cannot be read.
     package var repliesNotificationItem: (EventId) async -> NSMenuItem? = { _ in nil }
     /// The bar's More menu, opened once the replies' notification choice is read.
@@ -1232,8 +1233,18 @@ extension ThreadListViewController: TimelineRowHandling {
         performRowAction(action, item, root)
     }
 
-    /// Links open nothing from the Threads tab yet.
     package func open(_ target: RegionTarget) {}
+
+    package func previewTimeline(for row: TimelineRowView) -> TimelineKey? {
+        let index = table.row(for: row)
+        guard rows.indices.contains(index), let room = room(of: rows[index].id.root) else { return nil }
+        return TimelineKey(account: services.account, room: room, thread: .main)
+    }
+
+    package func open(_ target: RegionTarget, from row: TimelineRowView) {
+        guard let timeline = previewTimeline(for: row) else { return }
+        openLink(target, timeline)
+    }
 
     /// Accessibility focus moves nothing.
     package func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}

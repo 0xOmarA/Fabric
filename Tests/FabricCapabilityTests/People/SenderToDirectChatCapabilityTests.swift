@@ -10,10 +10,8 @@ import Testing
 /// From a message in a room to the sender's profile and on to the direct chat (DESIGN 3.13.3, Slack's path), through the
 /// app as it ships, against tuwunel and Synapse. Bob writes in a room Alice shares with him; she already has a direct
 /// chat with him. A click on his picture in the message (the window's own hit test at the point, then mouse-down and
-/// mouse-up on what it returns, as AppKit routes a click) opens his profile: the card where a real click lands (its point
-/// is the event AppKit is delivering, which a test window never gets, so here the person page opens, as for a command;
-/// the real-app row sees the card), and its Message shows the chat she has. Whether anything was created is read at
-/// the server (her joined rooms, her `m.direct`) and in Bob's invitations.
+/// mouse-up on what it returns, as AppKit routes a click) opens his profile beside the conversation. Its Message
+/// button opens the existing chat, checked against her joined rooms, m.direct and Bob's invitations.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SenderToDirectChatCapabilityTests {

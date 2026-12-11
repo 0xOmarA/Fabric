@@ -4,6 +4,7 @@ internal import FabricComponents
 internal import FabricCore
 internal import FabricNotify
 internal import FabricPresentation
+internal import FabricRichText
 internal import FabricStrings
 internal import FabricTextLayout
 internal import FabricUI
@@ -145,11 +146,19 @@ extension MainWindowController {
 
     private func makeActivityInbox(in session: AccountSession) -> ActivityInboxController {
         let controller = ActivityInboxController(session: session)
+        controller.hoverWindow = self
         styleActivity(controller)
         let account = session.surface.key
         controller.openTarget = { [weak self, weak session] group, action in
             guard let self, let session, session.ui.isLive else { return }
             self.openActivitySource(group, from: session, action: action)
+        }
+        controller.openLink = { [weak self, weak session] target, timeline in
+            guard let self, let session, session.ui.isLive else { return }
+            if case .room = target, self.session === session, session.listView.tab == .mentions {
+                session.chooseView(.home, restoringConversation: false)
+            }
+            self.pane.open(.mention(target), in: timeline)
         }
         controller.closeUnavailableTarget = { [weak self, weak controller] in
             guard let self, self.activityInbox === controller else { return }

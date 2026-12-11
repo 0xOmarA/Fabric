@@ -40,8 +40,10 @@ nonisolated package enum ActivityFeedCopy {
     package static func pills(_ pills: [ActivityPreviewPill], of body: String, in text: String) -> [ActivityFeedPill] {
         let shown = (text as NSString).range(of: body, options: .backwards)
         guard !body.isEmpty, shown.location != NSNotFound else { return [] }
-        return pills.map {
-            ActivityFeedPill(range: NSRange(location: shown.location + $0.range.lowerBound, length: $0.range.count), isOwnMention: $0.isOwnMention)
+        return pills.enumerated().map { index, pill in
+            ActivityFeedPill(
+                range: NSRange(location: shown.location + pill.range.lowerBound, length: pill.range.count),
+                isOwnMention: pill.isOwnMention, linkIndex: index)
         }
     }
 

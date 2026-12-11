@@ -6,10 +6,8 @@ bob and carol have photos, and their messages in alice's room show them. The app
 at every tick of a 60 Hz timer (`axdrive rows-record start pictures`, the rate of a test copy's frames, each picture's
 owner and kind as its view holds it, no render) from before each opening until 2 s after it:
 
-1. the profile card: a real click on bob's picture beside his message (a mouse-down and mouse-up posted to the copy's
-   own process, as row B24 clicks it; the copy never comes forward) opens the card, a window of its own; its picture
-   (the `AvatarView` in a window the app did not have before the click) must be his photo at every tick it is read,
-   from the first;
+1. the profile card: resting the test pointer on Bob's picture opens a card. Its picture must be his photo
+   at every tick it is read, from the first;
 2. the profile page: carol's message's Show Profile (through Accessibility) opens her page in the details pane; its
    picture (`ProfileBodyView`'s) must be her photo at every tick it is read, from the first.
 
@@ -126,14 +124,14 @@ def k17(t: Row) -> None:
         t.wait(f"{person}'s message “{words}”", lambda: a16.message_cell(app, words), 20)
     problems: List[str] = []
 
-    # 1. The profile card, from a real click on bob's picture beside his message.
+    # 1. The profile card, from resting on Bob's picture beside his message.
     words = said[bob.user_id]
     record(app, "start")
     time.sleep(0.3)
     try:
         windows = {p.get("window") for p in pictures_now(app)}
-        kit.act_on_message(app, "the real click on bob's picture", lambda: b24.message_cell(app, words, name),
-                           lambda query, _: app.click(query, at=b24.PICTURE), read_back=True)
+        kit.act_on_message(app, "resting on Bob's picture", lambda: b24.message_cell(app, words, name),
+                           lambda query, _: app.in_app_step("pointer", query, "hover Bob's picture", "38,26"))
         time.sleep(2.0)
     finally:
         ticks = record(app, "stop")
@@ -143,14 +141,14 @@ def k17(t: Row) -> None:
         return picture.get("source") == "AvatarView" and picture.get("window") not in windows
 
     found, summary = judge_card(ticks, on_the_card, "the profile card")
-    t.note(f"opening bob's profile card with a click on his picture: {summary}; ticks kept in {t.folder / 'ticks-card.jsonl'}")
+    t.note(f"opening Bob's profile card by hovering his picture: {summary}; ticks kept in {t.folder / 'ticks-card.jsonl'}")
     if not any(on_the_card(p) for tick in ticks for p in tick.get("pictures", [])):
-        shown = b24.card(app, bob)
-        found = [f"a real click on bob's picture opened no profile card in 2 s "
-                 f"({'though a card naming him shows now' if shown else 'and none shows now'})"]
+        found = ["hovering Bob's picture opened no profile card in 2 s"]
     elif not any(on_the_card(p) and p.get("kind") == "photo" for tick in ticks for p in tick.get("pictures", [])):
         found.append("the profile card never drew bob's photo during the read")
     problems += [f"the profile card: {p}" for p in found]
+
+    app.in_app_step("pointer", "off", "leave the profile preview")
 
     # 2. The profile page, from carol's message's Show Profile.
     words = said[carol.user_id]

@@ -109,9 +109,6 @@ extension MainWindowController {
             return
         }
         switch (interaction, item.shownEvent) {
-        case (.openProfileCard(let user), _):
-            statistics.navigations += 1
-            showProfile(user, of: timeline.account, in: timeline.room)
         case (.toggleReaction(let key), let event?):
             let actions = session.actions
             let ui = session.ui

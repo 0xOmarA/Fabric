@@ -202,6 +202,7 @@ extension MainWindowController {
             self?.openThread(root, in: conversation)
         }
         configureMessageReceipts(in: threads, session: session)
+        threads.openLink = { [weak self] target, timeline in self?.pane.open(target, in: timeline) }
         threads.copyLink = { [weak self] root in
             self?.pane.copyLink(to: root, in: room)
         }

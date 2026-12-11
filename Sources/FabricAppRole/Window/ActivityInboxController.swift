@@ -3,6 +3,7 @@ internal import FabricComponents
 internal import FabricCore
 internal import FabricNotify
 internal import FabricPresentation
+internal import FabricRichText
 internal import FabricRuntime
 internal import FabricStore
 internal import FabricStrings
@@ -67,6 +68,10 @@ final class ActivityInboxController: NSViewController {
     private var feedStyle = ActivityFeedStyle.system
 
     var openTarget: (ActivityGroup, ActivitySourceAction) -> Void = { _, _ in }
+    var openLink: (MentionTarget, TimelineKey) -> Void = { _, _ in }
+    /// Detached Activity panels use the same account window for navigation and preview data.
+    weak var hoverWindow: MainWindowController?
+    var previewSession: AccountSession? { presented ? session : nil }
     /// Returns the feed to full width when its open invitation no longer exposes a source.
     var closeUnavailableTarget: () -> Void = {}
     var showSettings: () -> Void = {}
@@ -82,10 +87,42 @@ final class ActivityInboxController: NSViewController {
                               plaintext: DecryptedRelationPlaintext(), vocabulary: AppProcess.vocabulary)
         super.init(nibName: nil, bundle: nil)
         feed.onAction = { [weak self] action in self?.perform(action) }
+        feed.onLinkHover = { [weak self] id, link, view in
+            guard let link, let (target, timeline) = self?.link(link, in: id) else {
+                TimelineHoverPreview.shared.leave(view)
+                return
+            }
+            let leading = if case .user = target { true } else { false }
+            TimelineHoverPreview.shared.rest(on: view, target: target, in: timeline, anchor: view.bounds, alignLeading: leading)
+        }
+        feed.onLinkOpen = { [weak self] id, link in
+            guard let self, let (target, timeline) = self.link(link, in: id) else { return }
+            TimelineHoverPreview.shared.close()
+            openLink(target, timeline)
+        }
         feed.addViewAnchor.tooltipPlacement = .above
     }
 
     required init?(coder: NSCoder) { nil }
+
+    private func link(_ link: ActivityFeedLink, in id: String) -> (MentionTarget, TimelineKey)? {
+        guard presented, let session, let preview = groups.first(where: { $0.id == id })?.preview else { return nil }
+        let target: MentionTarget
+        switch link {
+        case .sender:
+            guard let actor = preview.actor else { return nil }
+            target = .user(actor)
+        case .pill(let index):
+            guard preview.pills.indices.contains(index) else { return nil }
+            target = preview.pills[index].target
+        }
+        switch preview.target {
+        case .message(let room, _, _), .invitation(let room):
+            return (target, TimelineKey(account: session.surface.key, room: room, thread: .main))
+        case .invitationUnavailable:
+            return nil
+        }
+    }
 
     /// The page header as Slack's Activity draws it: its title higher and further in, the tabs inside its band.
     private static func pageHeader() -> PageHeaderView {
@@ -179,6 +216,9 @@ final class ActivityInboxController: NSViewController {
     /// Removes interaction state and visible media without discarding the locally read feed.
     func hide() {
         presented = false
+        if let anchor = TimelineHoverPreview.shared.owner, anchor.isDescendant(of: feed) {
+            TimelineHoverPreview.shared.close()
+        }
         pendingNextUnreadOnly = nil
         if actionFailure != nil { renderOnPresentation = true }
         actionFailure = nil
@@ -840,7 +880,7 @@ final class ActivityInboxController: NSViewController {
             unread: group.unread, total: group.members.count, opened: opened == group.id,
             checked: checked[group.id] != nil,
             avatar: portrait(for: preview), reason: ActivityFeedCopy.glyph(isInvitation ? .invitation : reason, label: context),
-            absoluteTime: time.formatted(date: .complete, time: .shortened), status: status)
+            absoluteTime: time.formatted(date: .complete, time: .shortened), status: status, hasSenderLink: preview.actor != nil)
     }
 
     private func portrait(for preview: ActivityPreview) -> NSImage {

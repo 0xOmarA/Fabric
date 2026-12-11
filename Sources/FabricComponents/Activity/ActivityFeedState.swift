@@ -39,17 +39,26 @@ package struct ActivityFeedTab {
 nonisolated package struct ActivityFeedPill: Sendable, Equatable {
     package let range: NSRange
     package let isOwnMention: Bool
+    package let linkIndex: Int?
 
-    package init(range: NSRange, isOwnMention: Bool) {
+    package init(range: NSRange, isOwnMention: Bool, linkIndex: Int? = nil) {
         self.range = range
         self.isOwnMention = isOwnMention
+        self.linkIndex = linkIndex
     }
+}
+
+/// The part of a notification that opens independently of its source.
+nonisolated package enum ActivityFeedLink: Equatable {
+    case sender
+    case pill(Int)
 }
 
 /// A projected row containing only presentation data the account may currently show.
 package struct ActivityFeedRow {
     package var id: String
     package var sender: String
+    package var hasSenderLink: Bool
     package var context: String
     package var preview: String
     /// Where `preview` draws its person and room pills.
@@ -69,11 +78,12 @@ package struct ActivityFeedRow {
     package init(
         id: String, sender: String, context: String, preview: String, pills: [ActivityFeedPill] = [], time: String, unread: Int = 0, total: Int = 1,
         opened: Bool = false, checked: Bool = false, avatar: NSImage? = nil, reason: NSImage? = nil,
-        absoluteTime: String? = nil, status: String? = nil, heading: String? = nil
+        absoluteTime: String? = nil, status: String? = nil, heading: String? = nil, hasSenderLink: Bool = false
     ) {
         self.heading = heading
         self.id = id
         self.sender = sender
+        self.hasSenderLink = hasSenderLink
         self.context = context
         self.preview = preview
         self.pills = pills

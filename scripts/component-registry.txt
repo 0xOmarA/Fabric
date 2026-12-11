@@ -70,6 +70,7 @@ ActivitySelectSplit part:ActivityFeedPane
 ActivityToolbarButton part:ActivityFeedPane
 ActivityHistoryFooter legacy
 ActivityNotificationRowView legacy
+ActivityLinkView part:ActivityNotificationRowView
 Choice legacy
 FacetButton legacy
 NotificationCheckbox legacy

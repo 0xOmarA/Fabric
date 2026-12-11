@@ -22,6 +22,9 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private var style: ActivityFeedStyle
     /// Hears the pointer enter and leave the row's content.
     package var onHover: (String, Bool) -> Void = { _, _ in }
+    var onLinkHover: (String, ActivityFeedLink?, NSView) -> Void = { _, _, _ in }
+    var onLinkOpen: (String, ActivityFeedLink) -> Void = { _, _ in }
+    private var links: [ActivityLinkView] = []
 
     /// A row in `style`; `installIconButton` is kept for hosts that build rows with buttons.
     package init(style: ActivityFeedStyle = .system, installIconButton: (IconButtonView) -> Void = { _ in }) {
@@ -103,6 +106,15 @@ package final class ActivityNotificationRowView: NSTableCellView {
         _ row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, cleared: Bool,
         selecting: Bool, focused: Bool, hovered: Bool = false, onAction: @escaping (ActivityFeedAction) -> Void
     ) {
+        if self.row?.id != row.id || self.row?.pills != row.pills || self.row?.sender != row.sender {
+            links.forEach { $0.disconnect() }
+        }
+        if self.row?.preview != row.preview || self.row?.pills != row.pills || self.row?.unread != row.unread
+            || self.density != density || self.style.scale != style.scale {
+            words = ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: density == .detailed ? 2 : 1)
+        } else {
+            words?.applyColors(style, unread: row.unread > 0)
+        }
         self.row = row
         self.density = density
         self.style = style
@@ -111,7 +123,6 @@ package final class ActivityNotificationRowView: NSTableCellView {
         isSelecting = selecting
         keyboardFocused = focused
         self.onAction = onAction
-        words = ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: density == .detailed ? 2 : 1)
         applyText(row)
         applyActions(row)
         needsLayout = true
@@ -225,6 +236,36 @@ package final class ActivityNotificationRowView: NSTableCellView {
             layoutDetailed(content, shift: shift)
         } else {
             layoutDense(content, shift: shift)
+        }
+        layoutLinks()
+    }
+
+    private func layoutLinks() {
+        guard let row else { return }
+        var parts: [(ActivityFeedLink, CGRect, String?, SenderHitTargetView.Part)] = []
+        if row.hasSenderLink, let font = sender.font {
+            parts.append((.sender, avatar.frame, nil, .picture))
+            let frame = sender.frame.insetBy(dx: 2, dy: 0)
+            if frame.width > 0 {
+                parts.append((.sender, frame, row.sender, .name(font: font, colour: sender.textColor ?? style.rowText)))
+            }
+        }
+        for (index, frame, text, font, ink) in words?.links(in: wordsFrame) ?? [] {
+            parts.append((.pill(index), frame, text, .name(font: font, colour: ink)))
+        }
+        while links.count > parts.count {
+            let link = links.removeLast()
+            link.disconnect()
+            link.removeFromSuperview()
+        }
+        for (index, part) in parts.enumerated() {
+            if index == links.count {
+                let view = ActivityLinkView(frame: .zero)
+                links.append(view)
+                addSubview(view)
+            }
+            links[index].show(part.0, row: row.id, frame: part.1, label: part.2, part: part.3,
+                              hover: onLinkHover, open: onLinkOpen)
         }
     }
 
@@ -359,8 +400,11 @@ final class ActivityRowWords {
     private let body: NSFont
     private let line: CGFloat
     private let pills: [ActivityFeedPill]
-    private let pillFill: NSColor
-    private let ownMentionFill: NSColor
+    private var pillFill: NSColor
+    private var ownMentionFill: NSColor
+    private var ink: NSColor
+    private var linkInk: NSColor
+    private var ownInk: NSColor
     private var measuredHeight: CGFloat?
     private var widestWrapped: CGFloat = 0
     private var narrowestSingleLine: CGFloat = .infinity
@@ -371,12 +415,15 @@ final class ActivityRowWords {
         line = 22.5 * style.scale
         pillFill = style.pillFill
         ownMentionFill = style.ownMentionFill
+        ink = unread ? style.unreadText : style.rowText
+        linkInk = style.link
+        ownInk = style.ownMentionText
         body = style.font(15)
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = line
         paragraph.maximumLineHeight = line
         paragraph.lineBreakMode = lines == 1 ? .byTruncatingTail : .byWordWrapping
-        let flat = lines == 1 ? text.split(whereSeparator: \.isNewline).joined(separator: " ") : text
+        let flat = lines == 1 ? text.components(separatedBy: .newlines).joined(separator: " ") : text
         let string = NSMutableAttributedString(string: flat, attributes: [
             .font: body, .foregroundColor: unread ? style.unreadText : style.rowText, .paragraphStyle: paragraph,
             .baselineOffset: (line - (body.ascender - body.descender)) / 2,
@@ -408,6 +455,50 @@ final class ActivityRowWords {
         container.lineBreakMode = .byTruncatingTail
         manager.addTextContainer(container)
         storage.addLayoutManager(manager)
+    }
+
+    func applyColors(_ style: ActivityFeedStyle, unread: Bool) {
+        let bodyInk = unread ? style.unreadText : style.rowText
+        pillFill = style.pillFill
+        ownMentionFill = style.ownMentionFill
+        guard ink != bodyInk || linkInk != style.link || ownInk != style.ownMentionText else { return }
+        ink = bodyInk
+        linkInk = style.link
+        ownInk = style.ownMentionText
+        storage.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: storage.length))
+        for pill in pills {
+            storage.addAttribute(.foregroundColor, value: pill.isOwnMention ? ownInk : linkInk, range: pill.range)
+        }
+    }
+
+    /// Only visible glyphs are clickable, including individual fragments of a wrapped pill.
+    func links(in rect: CGRect) -> [(Int, CGRect, String, NSFont, NSColor)] {
+        guard rect.width > 0, !pills.isEmpty else { return [] }
+        layout(width: rect.width)
+        let visible = manager.glyphRange(for: container)
+        var links: [(Int, CGRect, String, NSFont, NSColor)] = []
+        for pill in pills {
+            guard let index = pill.linkIndex else { continue }
+            let glyphs = unsafe manager.glyphRange(forCharacterRange: pill.range, actualCharacterRange: nil)
+            let shown = NSIntersectionRange(glyphs, visible)
+            guard shown.length > 0 else { continue }
+            let text = (storage.string as NSString).substring(with: pill.range)
+            let font = unsafe storage.attribute(.font, at: pill.range.location, effectiveRange: nil) as? NSFont ?? body
+            unsafe manager.enumerateLineFragments(forGlyphRange: shown) { line, _, _, lineGlyphs, _ in
+                let fragment = NSIntersectionRange(shown, lineGlyphs)
+                let truncated = self.manager.truncatedGlyphRange(inLineFragmentForGlyphAt: fragment.location)
+                let end = truncated.location == NSNotFound ? NSMaxRange(fragment) : min(NSMaxRange(fragment), truncated.location)
+                guard end > fragment.location else { return }
+                let drawn = NSRange(location: fragment.location, length: end - fragment.location)
+                let width = self.manager.boundingRect(forGlyphRange: drawn, in: self.container)
+                let baseline = line.minY + self.manager.location(forGlyphAt: fragment.location).y
+                let frame = CGRect(x: rect.minX + width.minX, y: rect.minY + baseline - font.ascender,
+                                   width: width.width, height: font.ascender - font.descender)
+                guard frame.width > 0 else { return }
+                links.append((index, frame, text, font, pill.isOwnMention ? self.ownInk : self.linkInk))
+            }
+        }
+        return links
     }
 
     private func layout(width: CGFloat) {
@@ -491,6 +582,80 @@ final class ActivityRowWords {
                 InlineMentionPill.fill(in: tint)
             }
         }
+    }
+}
+
+/// An independent hit target over an Activity avatar, sender name, or inline mention.
+private final class ActivityLinkView: SenderHitTargetView {
+    private var link: ActivityFeedLink?
+    private var row = ""
+    private var hover: (String, ActivityFeedLink?, NSView) -> Void = { _, _, _ in }
+    private var open: (String, ActivityFeedLink) -> Void = { _, _ in }
+    private var pressed = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func show(_ link: ActivityFeedLink, row: String, frame: CGRect, label: String?, part: Part,
+              hover: @escaping (String, ActivityFeedLink?, NSView) -> Void, open: @escaping (String, ActivityFeedLink) -> Void) {
+        if self.row != row || self.link != link || self.frame != frame { disconnect() }
+        self.row = row
+        self.link = link
+        self.frame = frame
+        self.hover = hover
+        self.open = open
+        if self.part != part { self.part = part }
+        setAccessibilityElement(label != nil)
+        setAccessibilityRole(.link)
+        setAccessibilityLabel(label)
+    }
+
+    func disconnect() {
+        hover(row, nil, self)
+        showUnderline(false)
+        pressed = false
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(visibleRect, cursor: .pointingHand)
+    }
+
+    override func mouseEntered(with event: NSEvent) { follow(event) }
+    override func mouseMoved(with event: NSEvent) { follow(event) }
+    override func mouseExited(with event: NSEvent) { leave() }
+
+    private func follow(_ event: NSEvent) {
+        guard unsafe window?.contentView?.hitTest(event.locationInWindow) === self else { leave(); return }
+        showUnderline(true)
+        hover(row, link, self)
+    }
+
+    private func leave() {
+        showUnderline(false)
+        hover(row, nil, self)
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { disconnect() }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { pressed = true }
+    override func mouseUp(with event: NSEvent) {
+        defer { pressed = false }
+        if pressed, bounds.contains(convert(event.locationInWindow, from: nil)), let link { open(row, link) }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let link else { return false }
+        open(row, link)
+        return true
     }
 }
 

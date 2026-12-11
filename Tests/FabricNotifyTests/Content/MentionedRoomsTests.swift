@@ -8,7 +8,7 @@ import Testing
 /// An Activity preview's room pills read the room's name, as the transcript's pills do, not its room ID.
 struct MentionedRoomsTests {
     /// The rooms a message links by ID are found once each, in order, inside lists and styles too; an alias link is
-    /// left to its own words, and the names read them back.
+    /// included with its alias as the destination.
     @Test func roomLinksAreFoundAndNamed() throws {
         // Arrange
         let html = #"<p>See <a href=\"https://matrix.to/#/!a:example.org\">a</a> and <b><a href=\"https://matrix.to/#/!b:example.org\">b</a></b></p>"#
@@ -21,7 +21,7 @@ struct MentionedRoomsTests {
         let names = MentionedNames(people: [:], rooms: ["!a:example.org": UserText("#design")])
 
         // Assert
-        #expect(rooms.map(\.rawValue) == ["!a:example.org", "!b:example.org"])
+        #expect(rooms.map(\.matrixToURL) == ["https://matrix.to/#/!a:example.org", "https://matrix.to/#/!b:example.org", "https://matrix.to/#/%23c:example.org"])
         #expect(names.name(for: .room(.id(try RoomId("!a:example.org")), via: [])) == .known(UserText("#design")))
         #expect(names.name(for: .room(.id(try RoomId("!b:example.org")), via: [])) == .unknown)
     }

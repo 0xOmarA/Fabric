@@ -16,11 +16,12 @@ struct ActivityPillsTests {
             + #"<a href="https://matrix.to/#/!d:example.org">d</a></p>"#
         let document = RichContent.document(html: html)
         let mentioned = [try UserId("@ana:example.org"), try UserId("@bo:example.org")]
-        let names = ActivityPills.Names(people: ["@ana:example.org": UserText("Ana Lee")], rooms: ["!d:example.org": UserText("#design")], ownUser: mentioned[0])
+        let room = try MentionTarget.room(.id(RoomId("!d:example.org")), via: [])
+        let names = ActivityPills.Names(people: mentioned, names: ["@ana:example.org": UserText("Ana Lee")], rooms: [room: UserText("#design")], own: mentioned[0])
 
         // Act
         let marked = PlainProjection.text(of: document, for: .searchResult, names: names)
-        let (message, pills) = ActivityPills.split(.text(marked), words: names.words(mentioned: mentioned), ownWords: names.ownWords(mentioned: mentioned))
+        let (message, pills) = ActivityPills.split(.text(marked), names: names)
         let text = if case .text(let words) = message { words.revealForDisplay() } else { "" }
         let pillWords = pills.map { (text as NSString).substring(with: NSRange(location: $0.range.lowerBound, length: $0.range.count)) }
 
@@ -28,34 +29,36 @@ struct ActivityPillsTests {
         #expect(text == "@Ana Lee and @bo:example.org see #design")
         #expect(pillWords == ["@Ana Lee", "@bo:example.org", "#design"])
         #expect(pills.map(\.isOwnMention) == [true, false, false])
+        #expect(pills.map(\.target) == [.user(mentioned[0]), .user(mentioned[1]), room])
     }
 
     @Test func peopleWithTheSameNameKeepTheirOwnMentionStyles() throws {
         let alice = try UserId("@alice:example.org")
         let other = try UserId("@other:example.org")
-        let names = ActivityPills.Names(people: [alice.rawValue: UserText("Alex"), other.rawValue: UserText("Alex")], rooms: [:], ownUser: alice)
+        let names = ActivityPills.Names(people: [other, alice], names: [alice.rawValue: UserText("Alex"), other.rawValue: UserText("Alex")], rooms: [:], own: alice)
         let document = RichContent.document(html: #"<a href="https://matrix.to/#/@other:example.org">Alex</a> and <a href="https://matrix.to/#/@alice:example.org">Alex</a>"#)
         let marked = PlainProjection.text(of: document, for: .searchResult, names: names)
-        let (plain, pills) = ActivityPills.split(marked.revealForDisplay(), words: names.words(mentioned: [other, alice]), ownWords: names.ownWords(mentioned: [other, alice]))
+        let (plain, pills) = ActivityPills.split(marked.revealForDisplay(), names: names)
 
         #expect(plain == "@Alex and @Alex")
-        #expect(pills == [.init(range: 0..<5, isOwnMention: false), .init(range: 10..<15, isOwnMention: true)])
+        #expect(pills == [.init(range: 0..<5, isOwnMention: false, target: .user(other)), .init(range: 10..<15, isOwnMention: true, target: .user(alice))])
     }
 
     /// Marks a sender typed around other words draw no pill and leave the text; a pill the length cut short still
     /// starts one.
-    @Test func typedMarksDrawNothingAndACutPillStillShows() {
+    @Test func typedMarksDrawNothingAndACutPillStillShows() throws {
         // Arrange
-        let words: Set<String> = ["@Ana Lee"]
-        let forged = "\u{E000}fake\u{E001} hi"
-        let cut = "hi \u{E000}@Ana"
+        let ana = try UserId("@ana:example.org")
+        let names = ActivityPills.Names(people: [ana], names: [ana.rawValue: UserText("Ana Lee")], rooms: [:], own: nil)
+        let forged = "\u{E100}fake\u{E001} hi"
+        let cut = "hi \u{E100}@Ana"
 
         // Act
-        let (forgedText, forgedPills) = ActivityPills.split(forged, words: words)
-        let (cutText, cutPills) = ActivityPills.split(cut, words: words)
+        let (forgedText, forgedPills) = ActivityPills.split(forged, names: names)
+        let (cutText, cutPills) = ActivityPills.split(cut, names: names)
 
         // Assert
         #expect(forgedText == "fake hi" && forgedPills.isEmpty)
-        #expect(cutText == "hi @Ana" && cutPills == [.init(range: 3..<7, isOwnMention: false)])
+        #expect(cutText == "hi @Ana" && cutPills == [.init(range: 3..<7, isOwnMention: false, target: .user(ana))])
     }
 }

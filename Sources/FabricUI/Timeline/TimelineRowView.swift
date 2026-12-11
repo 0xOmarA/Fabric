@@ -191,15 +191,12 @@ package final class TimelineRowView: TranscriptRowChrome {
                 self?.openSender(user)
             }
             target.onRest = { [weak self] view, user in
-                guard let user, let timeline = self?.configuration?.handler?.shownTimeline else {
+                guard let self, let user, let timeline = configuration?.handler?.previewTimeline(for: self) else {
                     TimelineHoverPreview.shared.leave(view)
                     return
                 }
                 TimelineHoverPreview.shared.rest(on: view, target: .user(user), in: timeline, anchor: view.bounds, alignLeading: true)
             }
-        }
-        senderPictureTarget.onOpen = { [weak self] user in
-            self?.interact(.openProfileCard(user), anchor: nil)
         }
         profileButton.isHidden = true
         profileButton.target = self
@@ -239,14 +236,16 @@ package final class TimelineRowView: TranscriptRowChrome {
             self?.showOriginal(anchor: self?.replyQuote)
         }
         messageText.onActivate = { [weak self] target in
-            self?.configuration?.handler?.open(target)
+            guard let self else { return }
+            configuration?.handler?.open(target, from: self)
         }
         messageText.onMentionHover = { [weak self] view, mention in
-            guard let mention, let timeline = self?.configuration?.handler?.shownTimeline else {
+            guard let self, let mention, let timeline = configuration?.handler?.previewTimeline(for: self) else {
                 TimelineHoverPreview.shared.leave(view)
                 return
             }
-            TimelineHoverPreview.shared.rest(on: view, target: mention.target, in: timeline, anchor: mention.anchor, alignLeading: false)
+            let leading = if case .user = mention.target { true } else { false }
+            TimelineHoverPreview.shared.rest(on: view, target: mention.target, in: timeline, anchor: mention.anchor, alignLeading: leading)
         }
         messageText.onPlainClick = { [weak self] in
             guard let self else {
@@ -1555,7 +1554,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         guard let link = sender.representedObject as? ContextLink else {
             return
         }
-        configuration?.handler?.open(link.target)
+        configuration?.handler?.open(link.target, from: self)
     }
 
     /// Copy Link Address from the context menu.
@@ -2011,15 +2010,19 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// message from a person, over the picture the row draws and over the line that names them.
     private func placeSenderTargets(over drawing: RowDrawing) {
         let sender = configuration.flatMap { TimelineRowHeader.header(of: $0.item.content)?.sender }
-        guard let sender, let shown = drawing.avatar, shown.user == sender.rawValue else {
+        guard let sender else {
             senderPictureTarget.isHidden = true
             senderNameTarget.isHidden = true
             return
         }
         senderPictureTarget.sender = sender
         senderPictureTarget.part = .picture
-        senderPictureTarget.frame = shown.frame
-        senderPictureTarget.isHidden = false
+        if let shown = drawing.avatar, shown.user == sender.rawValue {
+            senderPictureTarget.frame = shown.frame
+            senderPictureTarget.isHidden = false
+        } else {
+            senderPictureTarget.isHidden = true
+        }
         if let name = drawing.lines.first(where: { $0.style == .sender }), name.frame.width > 0 {
             senderNameTarget.sender = sender
             senderNameTarget.part = .name(font: name.font, colour: name.ink)
@@ -2063,7 +2066,7 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// Opens the sender's profile the same way as activating a mention.
     private func openSender(_ user: UserId) {
-        configuration?.handler?.open(.mention(.user(user)))
+        configuration?.handler?.open(.mention(.user(user)), from: self)
     }
 
     /// The intro's View Profile was pressed: the person's profile opens as a pill of them opens it (DESIGN C41).
@@ -2071,7 +2074,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         guard let profilePerson else {
             return
         }
-        configuration?.handler?.open(.mention(.user(profilePerson)))
+        configuration?.handler?.open(.mention(.user(profilePerson)), from: self)
     }
 
     /// The inline fix was pressed.
@@ -2227,12 +2230,16 @@ package struct TimelineRowConfiguration {
 package protocol TimelineRowHandling: AnyObject {
     /// The timeline shown now (account, room and thread); a menu built in another one does not act.
     var shownTimeline: TimelineKey? { get }
+    /// The timeline of a message's hover preview, including rows in a multi-room feed.
+    func previewTimeline(for row: TimelineRowView) -> TimelineKey?
     /// Performs `action` on `item`.
     func perform(_ action: TimelineRowAction, on item: TimelineItem)
     /// Opens or closes a summary's individual activity events in the timeline.
     func toggleActivityRun(_ id: TimelineRowID)
     /// Opens a link, pill or disclosure of a message.
     func open(_ target: RegionTarget)
+    /// Opens the target in the account and conversation of the given row.
+    func open(_ target: RegionTarget, from row: TimelineRowView)
     /// Opens the link of one of `item`'s preview cards.
     func openPreview(_ url: PreviewURL, on item: TimelineItem)
     /// Hides one of `item`'s preview cards for good.
@@ -2295,6 +2302,9 @@ package protocol TimelineRowHandling: AnyObject {
 
 /// What a handler that does not take them does with a plain click and a time: nothing, as the conversation does.
 extension TimelineRowHandling {
+    package func previewTimeline(for row: TimelineRowView) -> TimelineKey? { shownTimeline }
+    package func open(_ target: RegionTarget, from row: TimelineRowView) { open(target) }
+
     /// Surfaces without a timeline show no expandable activity runs.
     package func toggleActivityRun(_ id: TimelineRowID) {}
 

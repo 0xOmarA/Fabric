@@ -49,6 +49,30 @@ struct ActivityFeedTests {
         }
     }
 
+    @Test(arguments: [ActivityFeedDensity.detailed, .dense])
+    func senderAndMentionActionsAreIndependentOfTheNotification(_ density: ActivityFeedDensity) throws {
+        let row = ActivityNotificationRowView()
+        row.frame = CGRect(x: 0, y: 0, width: 800, height: 100)
+        let pill = ActivityFeedPill(range: NSRange(location: 0, length: 4), isOwnMention: true, linkIndex: 0)
+        let entry = ActivityFeedRow(id: "row", sender: "Bob", context: "Mention in Review", preview: "@Ada hello", pills: [pill],
+                                    time: "09:21", hasSenderLink: true)
+        var activated: [ActivityFeedLink] = []
+        var rowActions: [ActivityFeedAction] = []
+        row.onLinkOpen = { _, link in activated.append(link) }
+        row.show(entry, density: density, style: .system, cleared: false, selecting: false, focused: false) { rowActions.append($0) }
+        row.layoutSubtreeIfNeeded()
+
+        for label in ["Bob", "@Ada"] {
+            let link = try #require(row.subviews.first { $0.accessibilityLabel() == label && $0.accessibilityRole() == .link })
+            #expect(link.accessibilityPerformPress())
+        }
+
+        #expect(activated == [.sender, .pill(0)])
+        #expect(rowActions.isEmpty)
+        #expect(row.accessibilityPerformPress())
+        #expect(rowActions == [.open("row")])
+    }
+
     @Test func checkingARowAndOpeningItsDetailAreSeparateActions() throws {
         // Arrange
         let row = ActivityNotificationRowView()
