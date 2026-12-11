@@ -263,6 +263,9 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case railDot
     /// 2.5: the chosen space's ring, its inner edge 2 outside the tile
     case railRing
+    /// Stroke around the update tile and its arrow.
+    case railUpdateRing
+    case railUpdateArrow
     /// 2.5: the sidebar opens at Slack's width for the window (`MainSplitViewController.listWidth(forWindowWidth:)`), 260 pt
     /// before a window is known, and shares Slack's 181 to 451 pt resize range across views, its rims included.
     case listWidth
@@ -555,6 +558,8 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .railBadge: [16, 16, 5]
         case .railDot: [10]
         case .railRing: [2]
+        case .railUpdateRing: [3]
+        case .railUpdateArrow: [2.4]
         case .listWidth: [260, 181, 451]
         case .listHeader: [66, 50]
         case .listHeaderButton: [28, 28]

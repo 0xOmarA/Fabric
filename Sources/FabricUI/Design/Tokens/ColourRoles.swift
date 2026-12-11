@@ -10,6 +10,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case railAccountEdge
     /// The rail's + at rest, Slack's rgba(227, 206, 235, 0.8); under the pointer it takes `railGlyph`
     case railCreateGlyph
+    /// Software update button and completed portion of its progress ring.
+    case railUpdate
+    /// Empty portion of the update ring against the workspace field.
+    case railUpdateTrack
     /// The ring round the chosen space's tile, Slack's ring round its chosen workspace.
     case railSpaceRing
     /// The border round the sidebar and conversation, Slack's rgba(121, 124, 129, 0.3) over the window field in dark
@@ -834,6 +838,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .cardRim: ColourDefinition(.hex(0x1E0028, alpha: 0.1), .hex(0x3E2C44), nil, nil)
         case .railAccountEdge: ColourDefinition(nil, .hex(0xE8E8E8, alpha: 0.13), nil, nil)
         case .railSpaceRing: ColourDefinition(.role(.menuCardHeading), .hex(0xB9BABD), .role(.menuCardHeading), .hex(0xB9BABD))
+        case .railUpdate: ColourDefinition(.hex(0x0A7DFF), .hex(0x0A7DFF), .hex(0x005ECC), .hex(0x005ECC))
+        case .railUpdateTrack: ColourDefinition(.white(0.3), .white(0.3), .white(0.65), .white(0.65))
         case .railCreateGlyph: ColourDefinition(.hex(0xE3CEEB, alpha: 0.8), .hex(0xE3CEEB, alpha: 0.8), .hex(0xFFFFFF), .hex(0xFFFFFF))
         case .containerRim: ColourDefinition(.hex(0x1E0028, alpha: 0.1), .hex(0x797C81, alpha: 0.3), nil, nil)
         case .cardHighlight: ColourDefinition(nil, .white(0.05), nil, nil)

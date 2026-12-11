@@ -32,6 +32,29 @@ struct SoftwareUpdateDeliveryTests {
         #expect(!prefs.checks && !prefs.installs)
     }
 
+    @Test func onlyAnActiveWorkerDownloadReportsProgress() async throws {
+        // Arrange
+        let fixture = try DeliveryFixture()
+        try await fixture.coordinator.setInstalls(false)
+        await fixture.coordinator.checkNow()
+        let snapshot = await fixture.coordinator.snapshot()
+        let offer = try #require(snapshot.offer)
+        let directory = fixture.store.root.appending(path: "Download")
+        try UpdateFiles.makePrivateDirectory(directory)
+        let partial = PartialUpdate(identity: offer.identity, validator: nil, modified: .distantPast)
+        try UpdateFiles.write(partial, to: directory.appending(path: "partial.json"))
+        try Data([1]).write(to: directory.appending(path: "installer.dmg"))
+        // Act
+        let idle = await fixture.coordinator.snapshot()
+        let lock = try fixture.store.checkLock()
+        let lease = try #require(lock)
+        defer { withExtendedLifetime(lease) {} }
+        let active = await fixture.coordinator.snapshot()
+        // Assert
+        #expect(idle.status == .available(offer))
+        #expect(active.status == .downloading(offer, received: 1))
+    }
+
     @Test func changedLatestOrOutageBeforeExchangeKeepsRunningVersion() async throws {
         for fault in [true, false] {
             let fixture = try DeliveryFixture()
@@ -68,6 +91,7 @@ struct SoftwareUpdateDeliveryTests {
         #expect(await fixture.coordinator.snapshot().status == .waiting(offer, .activeSession))
         #expect(await fixture.fetcher.count == 1)
         try await fixture.coordinator.snooze(offer.identity)
+        #expect(await fixture.coordinator.snapshot().deferred)
         await fixture.bundle.runtime.setSafeFor(.seconds(600))
         await fixture.coordinator.tick(role: .app)
         #expect(try fixture.bundle.installation.journal() == nil)
@@ -113,6 +137,7 @@ struct SoftwareUpdateDeliveryTests {
 }
 
 private struct DeliveryFixture {
+    let store: UpdateDeviceStore
     let bundle: ExchangeFixture
     let coordinator: UpdateCoordinator
     let lookup = ReleaseFixtureSource()
@@ -122,7 +147,7 @@ private struct DeliveryFixture {
         let fixture = try ExchangeFixture(window: window)
         bundle = fixture
         let root = try TestScratch.newFolder(named: "device-updater")
-        let store = try UpdateDeviceStore(root: root.appending(path: "state"))
+        store = try UpdateDeviceStore(root: root.appending(path: "state"))
         var preferences = UpdatePreferences()
         preferences.setInstalls(true)
         try store.save(preferences)

@@ -392,7 +392,7 @@ extension WindowFieldSurface {
         /// Positions the fixed controls and the visible space region between them.
         package func place(
             in bounds: CGRect, account: NSView, tabs: [NSView], captions: [NSTextField],
-            create: NSView, avatar: NSView, rule: NSView, spaces: NSView
+            create: NSView, avatar: NSView, rule: NSView, spaces: NSView, update: NSView? = nil
         ) {
             let x = (bounds.width - tile) / 2
             account.frame = CGRect(x: x, y: accountTop, width: tile, height: tile)
@@ -409,7 +409,10 @@ extension WindowFieldSurface {
             let ruleTop = (labelsBottom + Self.ruleGap).rounded()
             rule.frame = CGRect(x: ((bounds.width - Self.ruleWidth) / 2).rounded(), y: ruleTop, width: Self.ruleWidth, height: 1)
             let regionTop = ruleTop + 1
-            spaces.frame = CGRect(x: 0, y: regionTop, width: bounds.width, height: max(createTop - fadeSpace - regionTop, 0))
+            let pitch = createFromBottom - avatarFromBottom
+            update?.frame = create.frame.offsetBy(dx: 0, dy: -pitch).insetBy(dx: -4, dy: -4)
+            let regionEnd = (update?.frame.minY ?? createTop) - fadeSpace
+            spaces.frame = CGRect(x: 0, y: regionTop, width: bounds.width, height: max(regionEnd - regionTop, 0))
             avatar.frame = CGRect(x: x, y: bounds.height - avatarFromBottom, width: tile, height: tile)
         }
 

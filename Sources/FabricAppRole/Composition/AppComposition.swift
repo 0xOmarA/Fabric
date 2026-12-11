@@ -219,6 +219,7 @@ package final class AppComposition {
             window.pane.pasteboard = pasteboard
         }
         window.softwareUpdates = softwareUpdates
+        window.shell.rail.followUpdates(softwareUpdates) { [weak window] in window?.openSettings(.softwareUpdates) }
         window.openAccount = { [weak self] account in
             await self?.opening(for: account) ?? .unreadable
         }

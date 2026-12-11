@@ -90,6 +90,8 @@ package actor UpdateCoordinator {
             sameRunningBuild: { stamp != nil && (try? reader.diskBuild()) == stamp })
     }
 
+    package nonisolated var supportsInstallation: Bool { mayCheck && !managed && delivery != nil }
+
     package func snapshot() async -> UpdateSnapshot {
         guard let state = try? store.locked({ (try store.preferences(), try store.observation()) }) else {
             return UpdateSnapshot(preferences: UpdatePreferences(), status: .failed(.needsRepair), lastSuccess: nil, offer: nil, managed: managed, canCheck: mayCheck, canInstall: false)
@@ -112,8 +114,27 @@ package actor UpdateCoordinator {
         } else {
             status = observation.ahead ? .ahead : .current
         }
-        return UpdateSnapshot(preferences: preferences, status: status, lastSuccess: observation.lastSuccess,
-                              offer: offered, managed: managed, canCheck: mayCheck, canInstall: delivery != nil)
+        var snapshot = UpdateSnapshot(preferences: preferences, status: status, lastSuccess: observation.lastSuccess,
+                                      offer: offered, managed: managed, canCheck: mayCheck, canInstall: delivery != nil)
+        if let offered {
+            snapshot.installRequested = observation.installOnce == offered.identity
+            if let deferred = observation.deferred, deferred.identity == offered.identity {
+                snapshot.deferred = deferred.until > clock.wall()
+            }
+        }
+        return snapshot
+    }
+
+    /// Only sample rapidly during a transfer. Discovery and installation run on their own schedules.
+    package func nextRailSnapshot(after status: UpdateStatus) async -> UpdateSnapshot? {
+        let delay: Duration
+        switch status {
+        case .downloading: delay = .milliseconds(120)
+        case .firstCheck, .current, .ahead: delay = .seconds(4)
+        default: delay = .seconds(1)
+        }
+        do { try await clock.sleep(delay) } catch { return nil }
+        return await snapshot()
     }
 
     package nonisolated func snapshots() -> AsyncStream<UpdateSnapshot> {

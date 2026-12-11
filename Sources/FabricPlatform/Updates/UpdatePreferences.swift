@@ -51,6 +51,8 @@ package struct UpdateSnapshot: Equatable, Sendable {
     package let managed: Bool
     package let canCheck: Bool
     package let canInstall: Bool
+    package var deferred = false
+    package var installRequested = false
 
     package init() {
         self.init(preferences: UpdatePreferences(), status: .firstCheck, lastSuccess: nil, offer: nil, managed: false, canCheck: false, canInstall: false)

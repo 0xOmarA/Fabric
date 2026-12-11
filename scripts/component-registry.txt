@@ -947,6 +947,7 @@ MediaTileButton legacy
 PageHeaderView kit:page-header
 RailTabReach legacy
 RailTileButton legacy
+RailUpdateButton part:RailView
 RailView legacy
 RowFixButton legacy
 ShellRootController legacy

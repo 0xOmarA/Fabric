@@ -2,6 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricComponents
 internal import FabricPresentation
+package import FabricPlatform
 internal import FabricStrings
 
 /// The rail's three views of the list (DESIGN.md 3.3.4, 3.5.1).
@@ -834,6 +835,13 @@ package final class RailView: NSView {
         tabPitch: FabricMetric[.railTabPitch], labelGap: FabricMetric[.railLabelGap],
         createFromBottom: FabricMetric[.railCreateFromBottom], avatarFromBottom: FabricMetric[.railAvatarFromBottom],
         fadeSpace: FabricMetric[.railSpaceFade])
+    private let updateTile = RailUpdateButton()
+
+    package func followUpdates(_ updates: UpdateCoordinator?, settings: @escaping () -> Void) {
+        updateTile.needsSettings = settings
+        updateTile.follow(updates)
+    }
+
     /// The + circle.
     package let createTile = RailTileButton(kind: .create)
     /// The own avatar.
@@ -949,6 +957,8 @@ package final class RailView: NSView {
         spaceRegion.identifier = ShellIdentifier.spaceRegion
         spaceRegion.isHidden = true
         addSubview(spaceRegion)
+        updateTile.visibilityChanged = { [weak self] in self?.needsLayout = true }
+        addSubview(updateTile)
         createTile.target = self
         createTile.action = #selector(createClicked(_:))
         createTile.slackTooltip = SlackTooltip(L10n.tooltipCreateNew())
@@ -1004,6 +1014,7 @@ package final class RailView: NSView {
 
     /// Gives every tile, the hosted space tiles included, the rail's contrast, and colours the labels again.
     private func applyContrast() {
+        updateTile.contrast = contrast
         for tile in [accountTile, createTile, profileTile] + tabTiles {
             tile.contrast = contrast
         }
@@ -1105,7 +1116,8 @@ package final class RailView: NSView {
         super.layout()
         column.place(
             in: bounds, account: accountTile, tabs: tabTiles, captions: tabLabels,
-            create: createTile, avatar: profileTile, rule: spaceHairline, spaces: spaceRegion)
+            create: createTile, avatar: profileTile, rule: spaceHairline, spaces: spaceRegion,
+            update: updateTile.isHidden ? nil : updateTile)
         for (reach, (tile, label)) in zip(tabReaches, zip(tabTiles, tabLabels)) {
             // The whole item, the rail's full width from the tile's top to the label's foot: the word, the gap between
             // icon and word and the space beside the word are one target with one hover (the owner's report 15; the
@@ -1155,6 +1167,7 @@ package final class RailView: NSView {
 
     /// Hides every tile but the account's, with the labels and the spaces, while the rail shows only the account.
     private func applyAccountOnly() {
+        updateTile.suppressed = showsOnlyTheAccount || isLocked
         for part in tabTiles + tabLabels + [createTile, profileTile] as [NSView] {
             part.isHidden = showsOnlyTheAccount
         }
@@ -1175,6 +1188,7 @@ package final class RailView: NSView {
 
     /// Enables the tabs and + unless the account is locked, and draws them disabled with no count while it is.
     private func applyLock() {
+        updateTile.suppressed = showsOnlyTheAccount || isLocked
         (tabTiles + [createTile]).forEach { $0.isEnabled = !isLocked }
         tabTiles.forEach { $0.hidesMarks = isLocked }
         for part in tabTiles + tabLabels + [createTile] as [NSView] {

@@ -53,6 +53,14 @@ actor UpdateDelivery: UpdateDelivering {
             if let wait = await exchange.runtime.state().blocker(manual: false) { return .waiting(offer, wait) }
             return .ready(offer)
         }
+        // A background worker may own the transfer. Only count bytes for this release
+        // while the updater holds the lease, never an abandoned resumable download.
+        if let partial = try? UpdateFiles.read(downloads.appending(path: "partial.json"), as: PartialUpdate.self, limit: 4096),
+           partial.identity == offer.identity,
+           let size = try? downloads.appending(path: "installer.dmg").resourceValues(forKeys: [.fileSizeKey]).fileSize,
+           (try? store.checkLock()) == nil {
+            return size >= offer.identity.size ? .verifying(offer) : .downloading(offer, received: Int64(size))
+        }
         if !unmetered(), (try? store.preferences().installs) == true { return .waiting(offer, .network) }
         return .available(offer)
     }

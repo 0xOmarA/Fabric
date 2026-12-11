@@ -57,6 +57,7 @@ class AccountRehearsal:
         app.select(f"role=AXCell;label={ROOM}")
         steps.wait_open(self, app, ROOM)
         steps.wait_transcript_shows(self, app, ROOM, "before the update")
+        assert not app.find(role="AXButton", label="railUpdate")
         self.server.stop()
         app.set(f"role=AXTextArea;label=Message {ROOM}", QUEUED)
         app.press("role=AXButton;exact=Send")
@@ -90,6 +91,31 @@ class AccountRehearsal:
         assert draft and draft[0] > 0
         assert self.pending_transaction() == self.txn
 
+    def install_from_rail(self, pid):
+        app = self.app(pid)
+
+        def capture(name):
+            picture = app.in_app_picture(name, name, window_of=f"role=AXTextArea;label=Message {ROOM}")
+            subprocess.run(["/usr/bin/sips", "-s", "format", "png", picture["path"], "--out",
+                            self.root / (name + ".png")], check=True, stdout=subprocess.DEVNULL)
+
+        button = app.wait_for("the update button above Create", 20, role="AXButton", label="railUpdate")
+        assert button["enabled"]
+        capture("update-available")
+        app.press(f"path={button['path']}")
+        progress = app.wait_for("download progress in the rail", 20, role="AXButton", label="Downloading Fabric")
+        assert not progress["enabled"]
+        capture("update-downloading")
+        download = self.data / "Software Updates" / "Download" / "installer.dmg"
+        total = (self.root / "Candidate.dmg").stat().st_size
+        for percent in (45, 80):
+            self.wait("download advances", lambda: download.stat().st_size >= total * percent / 100, 20)
+            later = app.wait_for("updated download progress", 5, role="AXButton", label="Downloading Fabric")
+            assert not later["enabled"] and kit.name_of(later) != kit.name_of(progress)
+            progress = later
+            capture(f"update-{percent}")
+        self.note("A requested a one-time update from the rail and showed progress.")
+
     def install_from_preferences(self, pid):
         app = self.app(pid)
         app.menu("Fabric/Settings…")
@@ -108,6 +134,7 @@ class AccountRehearsal:
         if not composer():
             app.select(f"role=AXCell;label={ROOM}")
         self.wait("B restores the composer draft", lambda: (composer() or {}).get("value") == DRAFT, 25)
+        assert not app.find(role="AXButton", label="railUpdate")
         self.note("B restored the exact composer draft")
         picture = app.in_app_picture("restored-draft", "the updated app and its restored draft",
                                      window_of=f"role=AXTextArea;label=Message {ROOM}")
