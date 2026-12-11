@@ -173,7 +173,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The rooms the list holds, in the room list's order (frozen while moves wait).
     package private(set) var displayed: [RoomListItem] = []
     /// The rows the table shows: section headers and conversations.
-    package private(set) var rows: [SidebarRow] = []
+    package private(set) var rows: [SidebarRow] = [] {
+        didSet { capsuleRows = nil }
+    }
     /// The row that holds the keyboard cursor in place of the selected row, if one does: a section header (C33: a header
     /// takes focus from Up and Down), the rooms section's Add row or a link, on which Slack's arrows stop as on its Add
     /// channels and its Threads; the selected row keeps its selection meanwhile.
@@ -248,7 +250,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
     /// The selected room.
-    package private(set) var selectedRoom: RoomId?
+    package private(set) var selectedRoom: RoomId? {
+        didSet { if selectedRoom != oldValue { capsuleRows = nil } }
+    }
     /// The section of the selected room's row: a room listed in two sections is selected in one of them; nil until the
     /// list has placed it.
     package private(set) var selectedSection: SidebarSectionID?
@@ -1889,25 +1893,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
-    /// The table rows with an unread mention.
-    private var mentionRows: [Int] {
-        rows.indices.filter { index in
-            guard let item = rows[index].item, case .highlight = item.badge else {
-                return false
-            }
-            return true
-        }
-    }
-
-    /// The table rows whose names read unread, the open conversation aside: what "Unread messages" points at (C-421).
-    private var unreadRows: [Int] {
-        rows.indices.filter { index in
-            guard let item = rows[index].item, item.id != selectedRoom else {
-                return false
-            }
-            return RowNameWeight.isBold(item)
-        }
-    }
+    /// The rows the capsule can jump to. Scrolling and resizing change their visibility, not their unread status.
+    private var capsuleRows: (mentions: [Int], unread: [Int])?
 
     /// What the capsule points at: the rows with an unread mention while one is out of view, else every unread row
     /// while one is out of view, as Slack's sidebar offers "Unread messages" (C-421); nil when every one is in view.
@@ -1915,12 +1902,24 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let nativeViewport = scrollView.contentView.documentVisibleRect
         // At the start the top capsule must get out of the way of the first rows it just covered.
         let visible = rows(in: nativeViewport.minY <= 0.5 ? nativeViewport : listVisibleRect)
-        let mentions = mentionRows
-        if let direction = UnreadMentionsDirection.of(mentionRows: mentions, visible: visible) {
-            return (mentions, direction, true)
+        let candidates: (mentions: [Int], unread: [Int])
+        if let capsuleRows {
+            candidates = capsuleRows
+        } else {
+            var mentions: [Int] = []
+            var unread: [Int] = []
+            for (index, row) in rows.enumerated() {
+                guard let item = row.item else { continue }
+                if case .highlight = item.badge { mentions.append(index) }
+                if item.id != selectedRoom, RowNameWeight.isBold(item) { unread.append(index) }
+            }
+            candidates = (mentions, unread)
+            capsuleRows = candidates
         }
-        let unread = unreadRows
-        return UnreadMentionsDirection.of(mentionRows: unread, visible: visible).map { (unread, $0, false) }
+        if let direction = UnreadMentionsDirection.of(mentionRows: candidates.mentions, visible: visible) {
+            return (candidates.mentions, direction, true)
+        }
+        return UnreadMentionsDirection.of(mentionRows: candidates.unread, visible: visible).map { (candidates.unread, $0, false) }
     }
 
     /// The 1 pt rule at the list's foot, shown while rows continue below the visible ones, so a row cut by the footer
