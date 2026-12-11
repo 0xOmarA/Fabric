@@ -850,17 +850,22 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         // The open Home conversation shows its draft in its composer; its row draws no pencil (C-241).
         // Slack's DMs page keeps the open conversation's pencil after its time.
         trailing = TrailingMark.marks(of: item, invitationDecline: invitationDeclineStatus, draft: hasDraft && (row == .unselected || density == .standard))
-        trailingViews.forEach { $0.removeFromSuperview() }
-        trailingViews = trailing.map { mark in
+        while trailingViews.count > trailing.count {
+            trailingViews.removeLast().removeFromSuperview()
+        }
+        while trailingViews.count < trailing.count {
             let view = DecorativeImageView()
-            let side = FabricMetric.listValue(.listTrailingGlyph, listSize)
+            trailingViews.append(view)
+            addSubview(view)
+        }
+        let side = FabricMetric.listValue(.listTrailingGlyph, listSize)
+        for (view, mark) in zip(trailingViews, trailing) {
+            view.isHidden = false
             // Slack's DMs page draws its pencil on its own square, larger than the sidebar's.
             view.image = mark == .draft
                 ? (density == .standard ? SlackComposerGlyph.draftPencil.image(side: StandardRowGeometry.draftSide) : Self.draftMark(side: side))
                 : FabricSymbol.image(SymbolUse(mark.symbol, side))
             view.contentTintColor = sidebarPalette.color(Self.markRole(mark, row: ink), in: appearance)
-            addSubview(view)
-            return view
         }
         // The open conversation shows no count, as Slack's selected row never does: it is the one being read.
         let mark = row == .unselected ? Self.countMark(of: item) : .none

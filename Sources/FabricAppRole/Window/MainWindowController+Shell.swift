@@ -1269,6 +1269,7 @@ extension MainWindowController: MenuBarFacts {
                 apply()
                 return
             }
+            session.list.prepareScopePalette(self.currentSidebarPalette)
             apply()
             self.followListScope()
         }
@@ -1340,9 +1341,13 @@ extension MainWindowController: MenuBarFacts {
     }
 
     /// Only the actual Direct Messages destination gets the Direct Messages sidebar palette (neutral in light mode).
-    func followSidebarPalette() {
-        let palette: SidebarPalette = session?.listView.tab == .directMessages
+    private var currentSidebarPalette: SidebarPalette {
+        session?.listView.tab == .directMessages
             ? .directMessages(contrast: shell.options.options.contrast) : .workspace
+    }
+
+    func followSidebarPalette() {
+        let palette = currentSidebarPalette
         shell.listPane.wash.sidebarPalette = palette
         session?.list.sidebarPalette = palette
         windowHealth.refreshSidebarPalette()

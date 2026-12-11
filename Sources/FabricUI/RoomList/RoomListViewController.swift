@@ -30,23 +30,35 @@ internal import SwiftUI
 /// ```
 package final class RoomListViewController: NSViewController, FrameClient {
     /// The mounted rows and header use the destination's palette without replacing their views.
-    package var sidebarPalette = SidebarPalette.workspace {
-        didSet {
-            guard sidebarPalette != oldValue else { return }
-            header.sidebarPalette = sidebarPalette
-            findField.applyColours()
-            if isViewLoaded { footerEdge.needsDisplay = true }
+    package var sidebarPalette: SidebarPalette {
+        get { palette }
+        set { applyPalette(newValue, keepingRows: true) }
+    }
+    private var palette = SidebarPalette.workspace
+
+    /// New rows are created in the destination's palette during the same sidebar update.
+    package func prepareScopePalette(_ palette: SidebarPalette) {
+        applyPalette(palette, keepingRows: false)
+    }
+
+    private func applyPalette(_ palette: SidebarPalette, keepingRows: Bool) {
+        guard palette != self.palette else { return }
+        self.palette = palette
+        header.sidebarPalette = palette
+        findField.applyColours()
+        if isViewLoaded { footerEdge.needsDisplay = true }
+        emptyState = nil
+        if keepingRows {
             table.enumerateAvailableRowViews { view, _ in
                 switch view {
-                case let row as RoomListRowView: row.sidebarPalette = sidebarPalette
-                case let row as SidebarSectionHeaderView: row.sidebarPalette = sidebarPalette
-                case let row as SidebarAddRowView: row.sidebarPalette = sidebarPalette
-                case let row as SidebarLinkRowView: row.sidebarPalette = sidebarPalette
-                case let row as SidebarHintRowView: row.sidebarPalette = sidebarPalette
+                case let row as RoomListRowView: row.sidebarPalette = palette
+                case let row as SidebarSectionHeaderView: row.sidebarPalette = palette
+                case let row as SidebarAddRowView: row.sidebarPalette = palette
+                case let row as SidebarLinkRowView: row.sidebarPalette = palette
+                case let row as SidebarHintRowView: row.sidebarPalette = palette
                 default: break
                 }
             }
-            emptyState = nil
             updateEmptyList()
         }
     }
