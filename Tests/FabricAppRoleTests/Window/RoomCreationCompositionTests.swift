@@ -278,10 +278,18 @@ struct RoomCreationCompositionTests {
         let sheet = try #require(open.window.form?.window.contentViewController as? CreateRoomSheetController)
         var draft = sheet.draft
         draft.name = "Plans"
+        open.scene.prompts.holds = true
 
         // Act
         sheet.prefill(draft, step: 3)
         await open.scene.settled { sheet.createPressed() }
+        let first = try #require(open.scene.prompts.held.last)
+        let pendingRequests = open.scene.transport.count(.post, "/_matrix/client/v3/createRoom")
+        first.answer(.cancelled)
+        let editable = sheet.model.state == .editing([], nil)
+        sheet.createPressed()
+        let next = try #require(open.scene.prompts.held.last)
+        next.answer(.confirmed)
         await open.scene.settle { open.window.form == nil }
         let state = sheet.model.state
         let shown = open.session.shownRoom
@@ -289,6 +297,7 @@ struct RoomCreationCompositionTests {
         await open.close()
 
         // Assert
+        #expect(pendingRequests == 0 && editable && first !== next)
         #expect(state == .created(made))
         #expect(open.window.form == nil)
         #expect(shown == made)

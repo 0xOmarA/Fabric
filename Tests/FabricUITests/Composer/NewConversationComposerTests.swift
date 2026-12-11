@@ -172,6 +172,11 @@ struct NewConversationComposerTests {
 /// A starter that records what it was handed and answers as told.
 @MainActor
 private final class RecordingStarter: ConversationStarting {
+    /// Answers the confirmation so these tests can exercise the send.
+    func confirmCreation(_ proceed: @escaping @MainActor () -> Void) {
+        proceed()
+    }
+
     /// The answer.
     let answer: ConversationStart
     /// Where a start waits before it answers, if anywhere.

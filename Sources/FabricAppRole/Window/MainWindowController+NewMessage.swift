@@ -182,6 +182,9 @@ extension MainWindowController {
         guard var shown = newMessage, shown.recipients != people else {
             return
         }
+        if case .newConversation(_, let starter, _, _) = shown.body {
+            starter.dismissConfirmation()
+        }
         shown.ticket += 1
         shown.recipients = people
         shown.resolving = !people.isEmpty
@@ -285,12 +288,15 @@ extension MainWindowController {
     func startConversation(
         with people: [UserId], message: FirstMessage?, attachments: [ComposerAttachment], draft: ComposerController, in session: AccountSession
     ) async -> ConversationStart {
+        guard isCurrentDraft(draft, in: session) else { return .cancelled }
         if let line = Self.startRestriction(of: session) {
             newMessage?.pane.restriction = line
             return .notStarted(line)
         }
         let room: RoomId
-        switch await session.surface.links.conversation(with: people) {
+        let lookup = await session.surface.links.conversation(with: people)
+        guard isCurrentDraft(draft, in: session) else { return .cancelled }
+        switch lookup {
         case .unreadable:
             return .notStarted(RoomAdminCopy.failure(.storage))
         case .existing(let existing):
@@ -319,12 +325,17 @@ extension MainWindowController {
             return .started
         }
         closeNewMessage(restoring: false)
-        session.show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
+        session.showCreatedRoom(room, direct: people.count == 1)
         parts.recording.record(.navigated(.room(session.surface.key, room)))
         if let composer = pane.composer {
             carry(draft, attachments: attachments, into: composer)
         }
         return .started
+    }
+
+    /// Whether this account and recipient draft still own the conversation pane.
+    fileprivate func isCurrentDraft(_ draft: ComposerController, in session: AccountSession) -> Bool {
+        self.session === session && session.drawsInWindow && newMessage?.resolving == false && newMessage?.composerUnder === draft
     }
 
     /// Carries what New Message's draft holds into `room`, the composer of the conversation it became, so nothing typed is
@@ -436,6 +447,9 @@ extension MainWindowController {
             return
         }
         newMessage = nil
+        if case .newConversation(_, let starter, _, _) = shown.body {
+            starter.dismissConfirmation()
+        }
         shown.list.selectionCovered = false
         shown.pane.picker.panel.releasePhotos()
         shown.pane.field.releasePhotos()
@@ -503,6 +517,8 @@ final class NewConversationStarter: ConversationStarting {
     private let people: [UserId]
     /// The composer that owns this destination and its pending sends.
     private weak var draft: ComposerController?
+    /// The first send's confirmation, owned by this recipient selection.
+    private var confirmation: ShownPrompt?
 
     /// A starter of `window` for `people` of `session`'s account.
     init(window: MainWindowController, session: AccountSession, people: [UserId], draft: ComposerController) {
@@ -510,6 +526,28 @@ final class NewConversationStarter: ConversationStarting {
         self.session = session
         self.people = people
         self.draft = draft
+    }
+
+    /// Keeps the draft intact until the sender confirms the conversation and its invitations.
+    func confirmCreation(_ proceed: @escaping @MainActor () -> Void) {
+        guard confirmation?.isShown != true, let window, let session, let draft, window.isCurrentDraft(draft, in: session) else { return }
+        let invitees = ListFormatter.localizedString(byJoining: people.map(\.rawValue))
+        let question = Confirmation(
+            message: people.count == 1 ? L10n.newMessageConfirmDirect() : L10n.newMessageConfirmGroup(),
+            detail: L10n.newMessageConfirmInvites(recipients: invitees), confirmTitle: L10n.newMessageCreateAndSend(), defaultButton: .cancel)
+        confirmation = session.ui.confirm(question, on: window.window) { [weak self] answer in
+            guard let self else { return }
+            self.confirmation = nil
+            guard answer == .confirmed, let window = self.window, let session = self.session, let draft = self.draft,
+                  window.isCurrentDraft(draft, in: session) else { return }
+            proceed()
+        }
+    }
+
+    /// Closes the question when the user leaves the draft or changes its recipients.
+    func dismissConfirmation() {
+        confirmation?.dismiss()
+        confirmation = nil
     }
 
     /// Starts the conversation; with the window or the account gone, nothing is started.

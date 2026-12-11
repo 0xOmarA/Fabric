@@ -230,6 +230,14 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
     /// and the Co-creator option only when offered (owner decision 3), and a submission that uses one not offered is
     /// refused. The composition sets it again once it read the account's identity server (email invitees).
     package var offer: RoomCreationOffer
+    /// The question asked by the window once the fields have been validated.
+    package var reviewCreation: ((CreateRoomSpec, @escaping @MainActor (Bool) -> Void) -> Void)?
+    /// The space chosen for the creation that was actually submitted.
+    package private(set) var submittedPlace: CreationPlace = .standalone
+    /// The current review's number, which changes if the form is reset.
+    private var reviewNumber = 0
+    /// Whether a validated submission is waiting for confirmation.
+    private var awaitingReview = false
 
     /// A form creating rooms through `creator`, offering `offer`.
     package init(creator: any RoomCreating, offer: RoomCreationOffer, time: TimeSource) {
@@ -340,7 +348,7 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
 
     /// Submits `fields`.
     package func create(_ fields: CreateRoomFields) {
-        guard case .editing = state else {
+        guard case .editing = state, !awaitingReview else {
             return
         }
         let spec: CreateRoomSpec
@@ -351,6 +359,24 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
         case .success(let made):
             spec = made
         }
+        if let reviewCreation {
+            reviewNumber += 1
+            let review = reviewNumber
+            awaitingReview = true
+            reviewCreation(spec) { [weak self] approved in
+                guard let self, self.awaitingReview, self.reviewNumber == review else { return }
+                self.awaitingReview = false
+                if approved { self.submit(spec) }
+            }
+        } else {
+            submit(spec)
+        }
+    }
+
+    /// Starts the confirmed operation, keeping the placement for the sidebar.
+    private func submit(_ spec: CreateRoomSpec) {
+        guard case .editing = state else { return }
+        submittedPlace = spec.place
         move(to: .creating)
         let creator = creator
         // Past the limit the form says the server has not answered and keeps waiting: a late answer still ends it, so a
@@ -368,6 +394,7 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
 
     /// Goes back to the form after a timeout or leaves a form that is creating.
     package func reset() {
+        awaitingReview = false
         runner.cancel()
         move(to: .editing([], nil))
     }

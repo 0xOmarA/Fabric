@@ -935,18 +935,28 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
-    /// An invite can move a long way down the sidebar when joined. Reveal its new row when it arrives.
-    package func revealJoinedInvitation(_ room: RoomId) {
+    /// Reveals the selected room's row as soon as it appears in the sidebar.
+    package func revealJoinedRoom(_ room: RoomId, clearingSearchAndTag: Bool = false) {
         guard room == selectedRoom else { return }
         pendingJoinedReveal = room
-        revealJoinedInvitationIfReady()
+        if clearingSearchAndTag {
+            let searching = !findText.isEmpty
+            clearFind()
+            if filter.tag != nil {
+                setFilter(SidebarFilter(unread: filter.unread))
+            } else if searching {
+                reloadRows()
+                updateEmptyList()
+            }
+        }
+        revealJoinedRoomIfReady()
     }
 
-    /// The selected invitation whose joined row has yet to appear.
+    /// The selected room whose joined row has yet to appear.
     private var pendingJoinedReveal: RoomId?
 
     /// Scrolls once the room has moved into its joined section.
-    private func revealJoinedInvitationIfReady() {
+    private func revealJoinedRoomIfReady() {
         guard let room = pendingJoinedReveal, let index = row(of: room),
             case .room(let item, let section) = rows[index], item.section != .invites, item.standing == .member else { return }
         pendingJoinedReveal = nil
@@ -1602,7 +1612,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         } else {
             reloadRows(keepingScrollPosition: true)
         }
-        revealJoinedInvitationIfReady()
+        revealJoinedRoomIfReady()
         statistics.applications += 1
         displayedChanged()
     }

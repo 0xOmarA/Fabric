@@ -105,7 +105,7 @@ nonisolated enum RoomListPageQuery: StoreQuery {
 }
 
 /// The newly joined room to keep visible while it is selected, even beyond the current alphabetical page.
-nonisolated enum JoinedInvitationRowQuery: StoreQuery {
+nonisolated enum JoinedRoomRowQuery: StoreQuery {
     /// The joined room.
     case row
 

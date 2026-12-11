@@ -559,6 +559,16 @@ extension ComposerController {
         guard message != nil || !attachments.isEmpty else {
             return
         }
+        let files = attachments
+        starter.confirmCreation { [weak self, weak starter] in
+            guard let self, let starter, self.starter === starter, !self.startingConversation,
+                  self.attachments == files, self.textView.withSlackMarkup(self.textView.document) == document else { return }
+            self.submitFirstConversation(using: starter, document: document, message: message)
+        }
+    }
+
+    /// Clears the draft and submits the first send once its creation was confirmed.
+    private func submitFirstConversation(using starter: any ConversationStarting, document: RichDocument, message: FirstMessage?) {
         let chips = takeAttachments()
         startingConversation = true
         clearForSend()
@@ -572,6 +582,8 @@ extension ComposerController {
             switch start {
             case .started:
                 self.onSent?()
+            case .cancelled:
+                self.putBack(document, chips, waiting: self.takeWaitingSends())
             case .notRecorded(let failure):
                 self.putBack(document, chips, waiting: self.takeWaitingSends())
                 self.setNotice(.sendFailed(failure))

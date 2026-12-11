@@ -7314,6 +7314,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Beside the first-message composer, telling the sender what will happen when they send to several people.
     case newMessageDraftLineGroup
 
+    /// Confirmation title before starting a direct chat from the first message.
+    case newMessageConfirmDirect
+
+    /// Confirmation title before starting a group chat from the first message.
+    case newMessageConfirmGroup
+
+    /// Confirmation detail listing the Matrix IDs invited by the first send.
+    case newMessageConfirmInvites
+
+    /// Confirmation button that creates the new conversation and sends the first message.
+    case newMessageCreateAndSend
+
+    /// Confirmation title before creating a named room.
+    case createRoomConfirmTitle
+
+    /// Confirmation detail before creating a room listed in the public directory.
+    case createRoomConfirmPublic
+
+    /// Confirmation detail before creating a room that is not listed publicly.
+    case createRoomConfirmPrivate
+
+    /// Lists the people who will be invited when the room is created.
+    case createRoomConfirmInvitees
+
     /// The composer's Add menu: opens the sticker picker.
     case composerAddStickers
 
@@ -20239,6 +20263,44 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .newMessageDraftLineGroup:
             return L10nTemplate(segments: [
                 .literal("Your first message creates a group chat and invites everyone listed above."),
+            ])
+        case .newMessageConfirmDirect:
+            return L10nTemplate(segments: [
+                .literal("Start this direct message?"),
+            ])
+        case .newMessageConfirmGroup:
+            return L10nTemplate(segments: [
+                .literal("Start this group chat?"),
+            ])
+        case .newMessageConfirmInvites:
+            return L10nTemplate(segments: [
+                .literal("Fabric will invite "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and send what you’ve composed."),
+            ])
+        case .newMessageCreateAndSend:
+            return L10nTemplate(segments: [
+                .literal("Create and Send"),
+            ])
+        case .createRoomConfirmTitle:
+            return L10nTemplate(segments: [
+                .literal("Create "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .createRoomConfirmPublic:
+            return L10nTemplate(segments: [
+                .literal("The room will be listed in the public directory."),
+            ])
+        case .createRoomConfirmPrivate:
+            return L10nTemplate(segments: [
+                .literal("The room will be private."),
+            ])
+        case .createRoomConfirmInvitees:
+            return L10nTemplate(segments: [
+                .literal("Fabric will invite "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
             ])
         case .composerAddStickers:
             return L10nTemplate(segments: [
@@ -44102,6 +44164,73 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func newMessageDraftLineGroup(resolver: L10nResolver = .main) -> String {
         resolver.render(.newMessageDraftLineGroup, arguments: [])
+    }
+
+    /// Confirmation title before starting a direct chat from the first message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageConfirmDirect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageConfirmDirect, arguments: [])
+    }
+
+    /// Confirmation title before starting a group chat from the first message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageConfirmGroup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageConfirmGroup, arguments: [])
+    }
+
+    /// Confirmation detail listing the Matrix IDs invited by the first send.
+    ///
+    /// - Parameters:
+    ///   - recipients: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageConfirmInvites(recipients: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageConfirmInvites, arguments: [.plain(recipients)])
+    }
+
+    /// Confirmation button that creates the new conversation and sends the first message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageCreateAndSend(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageCreateAndSend, arguments: [])
+    }
+
+    /// Confirmation title before creating a named room.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func createRoomConfirmTitle(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.createRoomConfirmTitle, arguments: [.plain(name)])
+    }
+
+    /// Confirmation detail before creating a room listed in the public directory.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func createRoomConfirmPublic(resolver: L10nResolver = .main) -> String {
+        resolver.render(.createRoomConfirmPublic, arguments: [])
+    }
+
+    /// Confirmation detail before creating a room that is not listed publicly.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func createRoomConfirmPrivate(resolver: L10nResolver = .main) -> String {
+        resolver.render(.createRoomConfirmPrivate, arguments: [])
+    }
+
+    /// Lists the people who will be invited when the room is created.
+    ///
+    /// - Parameters:
+    ///   - recipients: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func createRoomConfirmInvitees(recipients: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.createRoomConfirmInvitees, arguments: [.plain(recipients)])
     }
 
     /// The composer's Add menu: opens the sticker picker.

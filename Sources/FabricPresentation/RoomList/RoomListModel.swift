@@ -172,7 +172,7 @@ package final class RoomListModel: Observable {
     package func setFilter(_ filter: RoomListFilter) -> Bool {
         let current = query.parameters
         let next = RoomListParameters(filter: filter, rows: .roomListFirstPage, locale: current.locale, unreadRows: current.unreadRows,
-                                      revealedInvitation: current.revealedInvitation)
+                                      revealedRoom: current.revealedRoom)
         guard next != current else { return false }
         var hasPage = false
         registrar.withMutation(of: self, keyPath: \.filter) {
@@ -201,7 +201,7 @@ package final class RoomListModel: Observable {
     package func prepareFilter(_ filter: RoomListFilter) async -> RoomListOutput? {
         let current = query.parameters
         let next = RoomListParameters(filter: filter, rows: .roomListFirstPage, locale: current.locale, unreadRows: current.unreadRows,
-                                      revealedInvitation: current.revealedInvitation)
+                                      revealedRoom: current.revealedRoom)
         guard filter != current.filter, preparingPage == nil else { return nil }
         if let cached = recentPages.touch(next) { return cached.output }
         if let entry = preparedPage, entry.0 == next, !entry.2.isSet { return entry.1.output }
@@ -225,15 +225,15 @@ package final class RoomListModel: Observable {
             return
         }
         query.update(RoomListParameters(filter: current.filter, rows: current.rows, locale: current.locale, unreadRows: on,
-                                        revealedInvitation: current.revealedInvitation))
+                                        revealedRoom: current.revealedRoom))
     }
 
-    /// Keeps an opened invitation's joined row in the sidebar while it is the selected conversation.
-    package func revealInvitation(_ room: RoomId) {
+    /// Keeps a newly created or joined room in the sidebar while it is the selected conversation.
+    package func revealRoom(_ room: RoomId) {
         let current = query.parameters
-        guard current.revealedInvitation != room else { return }
+        guard current.revealedRoom != room else { return }
         query.update(RoomListParameters(filter: current.filter, rows: current.rows, locale: current.locale, unreadRows: current.unreadRows,
-                                        revealedInvitation: room))
+                                        revealedRoom: room))
     }
 
     /// Grows the page by `pageRows` when more rows exist.
@@ -244,7 +244,7 @@ package final class RoomListModel: Observable {
         }
         query.update(
             RoomListParameters(filter: current.filter, rows: current.rows.growing(by: Self.pageRows), locale: current.locale, unreadRows: current.unreadRows,
-                               revealedInvitation: current.revealedInvitation))
+                               revealedRoom: current.revealedRoom))
     }
 
     /// Reads again at the next frame (after a failure).

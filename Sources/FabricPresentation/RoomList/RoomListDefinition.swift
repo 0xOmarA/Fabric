@@ -297,9 +297,9 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 ordinary += added
             }
         }
-        if let room = parameters.revealedInvitation, !known.contains(room) {
+        if let room = parameters.revealedRoom, !known.contains(room) {
             let bindings = FabricStore.Parameters<String, Int64?>(room.rawValue, space?.value)
-            if let joined = try snapshot.query(JoinedInvitationRowQuery.row, bindings).first {
+            if let joined = try snapshot.query(JoinedRoomRowQuery.row, bindings).first {
                 ordinary.append(joined)
                 known.insert(room)
                 unreadOnly.insert(room)
@@ -505,16 +505,16 @@ nonisolated package struct RoomListParameters: Sendable, Hashable {
     /// a section is collapsed, which still lists its unread rows (3.4.3). The read of the whole account, a space or the
     /// DMs view then adds them.
     package let unreadRows: Bool
-    /// The joined invitation kept in its section while selected, even past the loaded page.
-    package let revealedInvitation: RoomId?
+    /// The joined room kept in its section while selected, even past the loaded page.
+    package let revealedRoom: RoomId?
 
     /// Parameters from their parts.
-    package init(filter: RoomListFilter, rows: PageRows, locale: Locale, unreadRows: Bool = false, revealedInvitation: RoomId? = nil) {
+    package init(filter: RoomListFilter, rows: PageRows, locale: Locale, unreadRows: Bool = false, revealedRoom: RoomId? = nil) {
         self.filter = filter
         self.rows = rows
         self.locale = locale
         self.unreadRows = unreadRows
-        self.revealedInvitation = revealedInvitation
+        self.revealedRoom = revealedRoom
     }
 }
 

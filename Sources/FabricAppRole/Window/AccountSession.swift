@@ -1114,8 +1114,29 @@ package final class AccountSession {
         } else if case .space = listModel.filter, !list.space.contains(room) {
             chooseScope(.all)
         }
-        listModel.revealInvitation(room)
-        list.revealJoinedInvitation(room)
+        listModel.revealRoom(room)
+        list.revealJoinedRoom(room)
+    }
+
+    /// Opens a new conversation and reveals it in a list that can actually contain it.
+    func showCreatedRoom(_ room: RoomId, direct: Bool, place: CreationPlace = .standalone) {
+        switch listView.tab {
+        case .home:
+            if listView.showsUnreads || excludesNewRoom(at: place) { chooseScope(.all) }
+        case .directMessages:
+            if !direct { chooseScope(.all) }
+        case .mentions:
+            chooseScope(.all)
+        }
+        show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
+        listModel.revealRoom(room)
+        list.revealJoinedRoom(room, clearingSearchAndTag: true)
+    }
+
+    /// A space only lists conversations placed inside it.
+    private func excludesNewRoom(at place: CreationPlace) -> Bool {
+        guard case .space(let space) = listModel.filter else { return false }
+        return place != .inSpace(space)
     }
 
     /// The last conversations selected in the account's two room lists.

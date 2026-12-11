@@ -37,8 +37,6 @@ NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 MEGOLM = "m.megolm.v1.aes-sha2"
 # Why a form may not open: the File items reach the window's menu router only through the key or main window, which an
 # app the runner launched in the background does not have (.build/acceptance-defects/b10.md, 1).
-NOT_FRONTMOST = " (the menu item answered ok; see b10.md 1: window commands find no target while the app is not active)"
-
 
 class NioHost(nio_peers.NioHost):
     """The row's nio peer host (`nio_peers`), every device with the extensions this row loads."""
@@ -145,8 +143,8 @@ def new_group_or_room(t: Row, app: kit.App, name: str, topic: str, anyone: bool,
                       people: List[str]) -> None:
     """File › New Group or Room…: step 1 name and topic, step 2 the join rule and the encryption switch, step 3 people,
     then Create; every field set through Accessibility."""
-    app.menu("File/New Group or Room…")
-    app.wait_for(f"step 1 of New Group or Room after File › New Group or Room…{NOT_FRONTMOST}", 30,
+    app.in_app_built_menu("role=AXButton;exact=Create", "Group or room", "the rail's Create menu")
+    app.wait_for("step 1 of New Group or Room", 30,
                  role="AXTextField", label="e.g. Design Review")
     app.set("role=AXTextField;label=e.g. Design Review", name)
     if topic:
@@ -183,20 +181,18 @@ def new_group_or_room(t: Row, app: kit.App, name: str, topic: str, anyone: bool,
     sheet = t.wait("the New Group or Room sheet in the window's tree",
                    lambda: next((n for n in app.tree() if n["role"] == "AXSheet"), None), 10)
     app.press(f"role=AXButton;exact=Create;within={sheet['path']}")
+    review = app.wait_for(f"confirmation before creating “{name}”", 15, role="AXSheet", label=name)
+    app.press(f"role=AXButton;exact=Create;within={review['path']}")
 
 
 def new_message(t: Row, app: kit.App, person: matrix.User) -> str:
-    """File › New Message: the pane it opens over the conversation (an AXGroup “New Message”), then the person's Matrix
+    """New Message: the pane it opens over the conversation, then the person's Matrix
     ID typed into its To field with a comma after it, which makes it a chip as typing the comma does. The window then
     shows the conversation with that person under the pane: the existing one, or a draft whose first message creates
     it. Returns what the composer says of itself once it names the person."""
-    app.menu("File/New Message")
-    pane = t.wait(f"the New Message pane after File › New Message{NOT_FRONTMOST}", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXGroup" and n.get("description") == "New Message"), None), 30)
-    field = f"role=AXTextField;label=Name or Matrix ID;within={pane['path']}"
-    app.wait_for("the New Message pane's To field", 20, role="AXTextField", label="Name or Matrix ID",
-                 within=pane["path"])
-    app.set(field, person.user_id + ",")
+    app.press("role=AXButton;exact=New Message")
+    app.wait_for("the New Message pane's To field", 20, role="AXTextField", exact="To")
+    app.set("role=AXTextField;exact=To", person.user_id + ",")
     return t.wait(f"a composer naming {person.localpart} under New Message",
                   lambda: person.localpart in composer_words(app).lower() and composer_words(app), 30)
 
@@ -229,8 +225,17 @@ def first_message_creates(t: Row, app: kit.App, alice: matrix.User, person: matr
             f"New Message to {person.user_id} opened a draft (composer: “{words}”); with text typed in it and not sent, "
             f"in 10 s the server shows " + (f"{early}, made before any message" if early else
                                            f"no new room, no invitation to {person.localpart} and m.direct unchanged"))
-    sent = time.monotonic()
     send(app, text)
+    app.wait_for("confirmation before creating a DM", 15, role="AXSheet", exact="Start this direct message?")
+    t.check(not created_since(alice, peer, rooms, invites), "the first Send waits for confirmation before creating or inviting")
+    app.press("role=AXButton;exact=Cancel")
+    t.wait("Cancel keeps the first message in its composer", lambda: any(
+        n["role"] == "AXTextArea" and n.get("value") == text for n in app.tree()), 15)
+    t.check(not created_since(alice, peer, rooms, invites), "cancelling the confirmation leaves the server unchanged")
+    app.press("role=AXButton;exact=Send")
+    app.wait_for("confirmation after sending again", 15, role="AXSheet", exact="Start this direct message?")
+    sent = time.monotonic()
+    app.press("role=AXButton;exact=Create and Send")
     room = new_room(t, alice, rooms, f"the chat with {person.localpart} on the server after the first message")
     t.note(f"the first message created {room} {time.monotonic() - sent:.1f} s after Send")
     held = t.wait(f"alice's first message in the chat with {person.localpart} on the server", lambda: [
@@ -411,3 +416,90 @@ def b10(t: Row) -> None:
     everything = joined_rooms(alice)
     t.check(everything == {room, dm, gid, ddm}, f"alice is in exactly the four rooms the window created, no more: "
                                            f"{sorted(everything)}")
+
+
+@row("B61", "A confirmed DM started inside a space opens and is listed", unlocked=True)
+def confirmed_dm_from_space(t: Row) -> None:
+    from rows_activity_inbox import capture
+    from rows_b14_b15_c4 import place, rail_tile, space
+
+    server = t.server()
+    alice, bob, carol = [server.register(name) for name in ("alice", "bob", "carol")]
+    root = space(bob, "Project space")
+    child = bob.create_room("Project channel", invite=[alice.user_id])
+    place(bob, root, child)
+    alice.join(root)
+    alice.join(child)
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, server, alice)
+    tile = t.wait("the Project space tile", lambda: rail_tile(app, "Project space"), 25)
+    app.press(f"path={tile['path']}")
+    steps.wait_listed(t, app, "Project channel")
+    before = joined_rooms(alice)
+
+    new_message(t, app, carol)
+    text = "Hello from the project space"
+    send(app, text)
+    app.wait_for("the confirmation for Carol's direct message", 15, role="AXSheet", exact="Start this direct message?")
+    t.check(joined_rooms(alice) == before, "the draft and its first Send have created nothing on the server")
+    capture(app, "new-dm-confirmation")
+    app.press("role=AXButton;exact=Create and Send")
+
+    room = new_room(t, alice, before, "the confirmed direct message")
+    name = display_name(carol)
+    steps.wait_open(t, app, name, 25)
+    steps.wait_listed(t, app, name, 20)
+    steps.wait_transcript_shows(t, app, name, text, 20)
+    capture(app, "new-dm-listed")
+    t.wait("Carol's membership to be invited", lambda: alice.membership(room, carol.user_id) == "invite", 15)
+
+    app.quit()
+    t.new_root()
+    recipient = t.launch(agent=False)
+    steps.sign_in(t, recipient, server, carol)
+    sender = display_name(alice)
+    steps.wait_listed(t, recipient, sender, 25)
+    recipient.select(f"role=AXCell;label={sender}")
+    recipient.wait_for("Alice's invitation in Carol's window", 15, role="AXButton", exact="Accept")
+    recipient.wait_for("the inviter's details", 15, role="AXButton", label="Block")
+    capture(recipient, "new-dm-recipient-invite")
+    recipient.press("role=AXButton;exact=Accept")
+    t.wait("Carol accepted the DM invitation", lambda: alice.membership(room, carol.user_id) == "join", 20)
+    steps.wait_open(t, recipient, sender, 25)
+    steps.wait_listed(t, recipient, sender, 20)
+
+
+@row("B62", "New Message to several people confirms and lists the group", unlocked=True)
+def confirmed_group_from_dms(t: Row) -> None:
+    from rows_activity_inbox import capture
+
+    server = t.server()
+    alice, bob, carol = [server.register(name) for name in ("alice", "bob", "carol")]
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, server, alice)
+    app.press("role=AXRadioButton;label=DMs")
+    app.wait_for("the DMs sidebar", 15, role="AXTextField", label="Find a DM")
+    before = joined_rooms(alice)
+
+    app.press("role=AXButton;exact=New Message")
+    app.wait_for("the recipient field", 15, role="AXTextField", exact="To")
+    for recipient in (bob, carol):
+        app.set("role=AXTextField;exact=To", recipient.user_id + ",")
+        app.wait_for(f"the recipient chip for {recipient.localpart}", 15, role="AXPopUpButton", label=recipient.localpart)
+    t.wait("a composer for the two recipients", lambda: all(
+        person.localpart in composer_words(app).casefold() for person in (bob, carol)), 20)
+    text = "Hello to both of you"
+    send(app, text)
+    app.wait_for("confirmation before creating the group", 15, role="AXSheet", exact="Start this group chat?")
+    t.check(joined_rooms(alice) == before, "nothing was created while the group confirmation was showing")
+    capture(app, "new-group-confirmation")
+    app.press("role=AXButton;exact=Create and Send")
+
+    room = new_room(t, alice, before, "the confirmed group")
+    t.wait("both people invited to the same group", lambda: all(
+        alice.membership(room, recipient.user_id) == "invite" for recipient in (bob, carol)), 20)
+    t.wait("the group in the conversation sidebar", lambda: next(
+        (node for node in app.tree() if node["role"] == "AXCell"
+         and all(person.localpart in kit.name_of(node).casefold() for person in (bob, carol))), None), 25)
+    steps.wait_shows_anywhere(t, app, text, 20)
+    capture(app, "new-group-listed")

@@ -151,6 +151,9 @@ package struct ComposerConfiguration {
 /// conversation or refused it.
 @MainActor
 package protocol ConversationStarting: AnyObject {
+    /// Asks before the first send creates a conversation and invites its recipients.
+    func confirmCreation(_ proceed: @escaping @MainActor () -> Void)
+
     /// Starts the conversation with `message` (none for an attachment-only send) and `attachments`.
     func start(with message: FirstMessage?, attachments: [ComposerAttachment]) async -> ConversationStart
 }
@@ -159,6 +162,8 @@ package protocol ConversationStarting: AnyObject {
 nonisolated package enum ConversationStart: Sendable, Equatable {
     /// The conversation exists and the message is on its way.
     case started
+    /// The draft is no longer current. No creation was submitted.
+    case cancelled
     /// The inbox could not record the creation; nothing was asked of the server.
     case notRecorded(CommandSubmitFailure)
     /// The server did not make the conversation; the sentence says why.

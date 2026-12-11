@@ -7837,6 +7837,33 @@
 /* Beside the first-message composer, telling the sender what will happen when they send to several people. */
 "newMessageDraftLineGroup" = "Your first message creates a group chat and invites everyone listed above.";
 
+/* Confirmation title before starting a direct chat from the first message. */
+"newMessageConfirmDirect" = "Start this direct message?";
+
+/* Confirmation title before starting a group chat from the first message. */
+"newMessageConfirmGroup" = "Start this group chat?";
+
+/* Confirmation detail listing the Matrix IDs invited by the first send. */
+/* @args recipients:text */
+"newMessageConfirmInvites" = "Fabric will invite %1$@ and send what you’ve composed.";
+
+/* Confirmation button that creates the new conversation and sends the first message. */
+"newMessageCreateAndSend" = "Create and Send";
+
+/* Confirmation title before creating a named room. */
+/* @args name:text */
+"createRoomConfirmTitle" = "Create %1$@?";
+
+/* Confirmation detail before creating a room listed in the public directory. */
+"createRoomConfirmPublic" = "The room will be listed in the public directory.";
+
+/* Confirmation detail before creating a room that is not listed publicly. */
+"createRoomConfirmPrivate" = "The room will be private.";
+
+/* Lists the people who will be invited when the room is created. */
+/* @args recipients:text */
+"createRoomConfirmInvitees" = "Fabric will invite %1$@.";
+
 /* The composer's Add menu: opens the sticker picker. */
 "composerAddStickers" = "Stickers";
 

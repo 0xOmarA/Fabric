@@ -12,6 +12,7 @@ internal import FabricTextLayout
 package import FabricUI
 internal import FabricStore
 internal import FabricStrings
+internal import Foundation
 internal import os
 
 /// Fabric's menu commands of the main window (ES 1.8.8): each one is enabled exactly when it can act on what the window
@@ -671,6 +672,16 @@ extension MainWindowController: MenuCommandHandling {
     private func openCreateRoom(_ context: NewRoomContext, in session: AccountSession) {
         let offer = session.creationOffer.withAdvertisedRules(session.capabilities.current.versions)
         let model = CreateRoomModel(creator: session.surface.forms.creator(inviting: session.surface.identity), offer: offer, time: parts.time)
+        if !context.isSpace {
+            model.reviewCreation = { [weak self, weak model, weak session] spec, answer in
+                guard let self, let model, let session, session.drawsInWindow,
+                      let form = self.form, case .createRoom(let shown) = form.kind, shown === model else {
+                    answer(false)
+                    return
+                }
+                self.confirmRoomCreation(spec, in: form, session: session, answer: answer)
+            }
+        }
         offerEmailInvitees(in: model, of: session)
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
         let photos = SuggestionPhotoSource(images: session.avatars)
@@ -678,7 +689,7 @@ extension MainWindowController: MenuCommandHandling {
             [weak self] in self?.closeForm()
         }
         present(.createRoom(model), titled: context.isSpace ? FormsCopy.createSpaceTitle : FormsCopy.newGroupTitle, in: session.ui, controller: controller)
-        follow(model, of: session)
+        follow(model, of: session, isSpace: context.isSpace)
         if offer.spaceMembers == .offered || offer.spaceMembersOrRequests == .offered {
             let forms = session.surface.forms
             let locale = parts.locale
@@ -687,6 +698,21 @@ extension MainWindowController: MenuCommandHandling {
                 controller?.updateJoinedSpaces(spaces)
             }
         }
+    }
+
+    /// Confirms a validated room and its recipients before the form submits anything.
+    private func confirmRoomCreation(_ spec: CreateRoomSpec, in form: PresentedForm, session: AccountSession, answer: @escaping @MainActor (Bool) -> Void) {
+        let name = spec.name.isEmpty ? L10n.roomTitleUnnamed() : spec.name
+        var detail = spec.visibility == .publicRoom ? L10n.createRoomConfirmPublic() : L10n.createRoomConfirmPrivate()
+        let invitees = spec.invitees.map(\.rawValue) + spec.emailInvitees
+        if !invitees.isEmpty {
+            detail += "\n\n" + L10n.createRoomConfirmInvitees(recipients: ListFormatter.localizedString(byJoining: invitees))
+        }
+        let question = Confirmation(message: L10n.createRoomConfirmTitle(name: name), detail: detail, confirmTitle: FormsCopy.create, defaultButton: .cancel)
+        let prompt = session.ui.confirm(question, on: form.window) { [weak self, weak window = form.window] choice in
+            answer(choice == .confirmed && window != nil && self?.form?.window === window)
+        }
+        if prompt == nil { answer(false) }
     }
 
     /// Shows `controller` as the sheet of the form `kind`, named `title`, built for the session of `ui`'s account, and
@@ -762,7 +788,7 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// Shows the room `model` created once it reaches `created`, and closes its window.
-    private func follow(_ model: CreateRoomModel, of session: AccountSession) {
+    private func follow(_ model: CreateRoomModel, of session: AccountSession, isSpace: Bool) {
         let state = withObservationTracking {
             model.state
         } onChange: { [weak self, weak model, weak session] in
@@ -774,7 +800,7 @@ extension MainWindowController: MenuCommandHandling {
                     guard let self, let model, let session else {
                         return
                     }
-                    self.follow(model, of: session)
+                    self.follow(model, of: session, isSpace: isSpace)
                 }
             }
         }
@@ -782,7 +808,11 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         closeForm()
-        session.show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
+        if isSpace {
+            session.show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
+        } else {
+            session.showCreatedRoom(room, direct: false, place: model.submittedPlace)
+        }
         parts.recording.record(.navigated(.room(session.surface.key, room)))
     }
 

@@ -518,7 +518,7 @@ struct WindowCommandsTests {
 
     /// File › New Message shows the To pane; Alice's Matrix ID typed there and Return makes her chip, and the card shows
     /// a composer for a chat with her that does not exist yet; the first message typed there and Return queues the
-    /// direct chat with that message and closes the pane.
+    /// direct chat with that message only after the confirmation is accepted.
     @Test func newMessageQueuesADirectChatWithItsFirstMessage() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -529,15 +529,27 @@ struct WindowCommandsTests {
         _ = pane.field.control(pane.field.input, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
         await open.scene.settle { open.window.pane.newConversationComposer != nil }
         let composer = try #require(open.window.pane.newConversationComposer)
+        open.scene.prompts.holds = true
 
         // Act
         composer.textView.insertText("Hello Alice", replacementRange: NSRange(location: NSNotFound, length: 0))
         composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        let first = try #require(open.scene.prompts.held.last)
+        let stillInDraft = composer.textView.string
+        let before = try await open.scene.intentKinds(of: open.account.key)
+        first.answer(.cancelled)
+        let afterCancel = composer.textView.string
+        composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        let next = try #require(open.scene.prompts.held.last)
+        next.answer(.confirmed)
         let kinds = try await open.intentKinds(holding: "sync.openDM", orOnceEnded: { await open.commandsSettled() })
         await open.close()
 
         // Assert
         #expect(pane.people == [AppScene.alice])
+        #expect(first !== next)
+        #expect(stillInDraft == "Hello Alice" && afterCancel == stillInDraft)
+        #expect(!before.contains("sync.openDM"))
         #expect(kinds.contains("sync.openDM"))
     }
 

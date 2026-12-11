@@ -62,7 +62,10 @@ struct NewMessageCapabilityTests {
             let carolInvitedBeforeSend = try await carol.invitedRooms()
             let directBeforeSend = try await scenario.server.directChats(of: alice)
             await app.send("Hello Pat", from: composer)
-            try await app.settle("the new chat shown") { window.newMessage == nil && session.shownRoom != nil && session.shownRoom != team }
+            try await app.settle("the new chat shown and listed") {
+                guard let room = session.shownRoom, room != team else { return false }
+                return window.newMessage == nil && session.list.row(of: room) != nil
+            }
             let room = try #require(session.shownRoom)
 
             // Assert
@@ -105,7 +108,10 @@ struct NewMessageCapabilityTests {
             let joinedBeforeSend = try await scenario.server.joinedRooms(of: alice)
             let invitedBeforeSend = (try await bob.invitedRooms(), try await carol.invitedRooms())
             await app.send("Hello both", from: composer)
-            try await app.settle("the group shown") { window.newMessage == nil && session.shownRoom != nil }
+            try await app.settle("the group shown and listed") {
+                guard let room = session.shownRoom else { return false }
+                return window.newMessage == nil && session.list.row(of: room) != nil
+            }
             let room = try #require(session.shownRoom)
 
             // Assert
