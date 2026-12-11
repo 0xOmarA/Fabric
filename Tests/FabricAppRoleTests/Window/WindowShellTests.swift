@@ -53,7 +53,7 @@ struct WindowShellTests {
         #expect(receipts.isEmpty, "\(receipts)")
     }
 
-    /// The window has 3.3.1's chrome: full-size content under a transparent titlebar and a hidden title, the compact
+    /// The window has 3.3.1's chrome: full-size content through the titlebar and a hidden title, the compact
     /// unified toolbar with no separator, the 470 x 480 minimum (the rail, which holds the spaces, and the conversation card), and "Fabric" as the title with no conversation shown.
     @Test func mainWindowChromeIsCompact() throws {
         // Arrange
@@ -66,7 +66,7 @@ struct WindowShellTests {
 
         // Assert
         #expect(window.styleMask.contains(.fullSizeContentView))
-        #expect(window.titlebarAppearsTransparent)
+        #expect(!window.titlebarAppearsTransparent)
         #expect(window.titleVisibility == .hidden)
         #expect(window.toolbarStyle == .unifiedCompact)
         #expect(window.titlebarSeparatorStyle == .none)
@@ -100,6 +100,7 @@ struct WindowShellTests {
     }
 
     @Test func fullScreenPlacesTheLiveToolbarOverTheFieldAndRestoresItOnExit() throws {
+        // Arrange
         let scene = try AppScene()
         let controller = MainWindowController(parts: scene.parts)
         let window = try #require(controller.window)
@@ -109,9 +110,12 @@ struct WindowShellTests {
         window.layoutIfNeeded()
         try #require(window.toolbar === toolbar.toolbar)
 
+        // Act
         NotificationCenter.default.post(name: NSWindow.didEnterFullScreenNotification, object: window)
         window.setContentSize(NSSize(width: 1500, height: 900))
         window.layoutIfNeeded()
+
+        // Assert
         #expect(controller.shell.isFullScreen)
         #expect(window.toolbar == nil)
         #expect(toolbar.band.isDescendant(of: field))

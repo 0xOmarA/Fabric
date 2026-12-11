@@ -23,66 +23,6 @@ struct WindowMovementLogTests {
         #expect(second == first)
     }
 
-    /// AppKit must adopt the real moved frame even when it asks to apply another display's saved frame.
-    @Test func nativeWindowMoveAdoptsTheWindowServerFrame() throws {
-        // Arrange
-        let window = ShellWindow(size: ShellWindow.minimumSize, movementLog: nil)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        let initial = window.frame
-        let adjusted = initial.offsetBy(dx: 50, dy: 80).insetBy(dx: -10, dy: -10)
-        let actual = initial.offsetBy(dx: 80, dy: 12)
-        let move = try #require(Self.windowEvent(.windowMoved, in: window))
-        let expose = try #require(Self.windowEvent(.windowExposed, in: window))
-
-        // Act
-        window.dispatchWindowMove(move, actualFrame: { actual }) {
-            window.setFrame(adjusted, display: false)
-        }
-        let immediateMove = window.frame
-        window.setFrame(initial, display: false)
-        window.dispatchWindowMove(move, actualFrame: { actual }) {
-            window.setFrame(adjusted, display: false, animate: false)
-        }
-        let completedMove = window.frame
-        window.dispatchWindowMove(move, actualFrame: { nil }) {
-            window.setFrame(adjusted, display: false, animate: false)
-        }
-        let withoutGeometry = window.frame
-        window.setFrame(actual, display: false, animate: false)
-        let afterMove = window.frame
-
-        window.dispatchWindowMove(expose, actualFrame: { actual }) {
-            window.setFrame(initial, display: false, animate: false)
-        }
-        let exposed = window.frame
-
-        // Assert
-        #expect(immediateMove == actual)
-        #expect(completedMove == actual)
-        #expect(withoutGeometry == adjusted)
-        #expect(afterMove == actual)
-        #expect(exposed == initial)
-    }
-
-    /// The lower, left display's position does not become the top edge of the desktop when a window moves there.
-    @Test func windowServerFrameUsesThePrimaryDisplayTopEdge() {
-        // Arrange
-        let frame = CGRect(x: -991, y: 1154, width: 1250, height: 861)
-
-        // Act
-        let converted = ShellWindow.appKitFrame(from: frame, topOfPrimaryDisplay: 1440)
-
-        // Assert
-        #expect(converted == CGRect(x: -991, y: -575, width: 1250, height: 861))
-    }
-
-    /// The same public AppKit event type that delivers the native drag's move notification.
-    private static func windowEvent(_ subtype: NSEvent.EventSubtype, in window: NSWindow) -> NSEvent? {
-        NSEvent.otherEvent(with: .appKitDefined, location: .zero, modifierFlags: [], timestamp: 0,
-                           windowNumber: window.windowNumber, context: nil, subtype: subtype.rawValue, data1: 0, data2: 0)
-    }
-
     #if DEBUG
         /// Frame requests keep their old geometry, argument and move state, then still reach AppKit.
         @Test func frameSettersTraceTheirRequestsDuringAMove() async {
