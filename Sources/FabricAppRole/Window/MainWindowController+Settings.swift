@@ -322,7 +322,8 @@ extension MainWindowController {
         return SettingsPreferenceValues(
             textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings,
             correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically, animatedImagePreference: parts.preferences.animatedImagePreference,
-            appearance: parts.preferences.appearance, showsOneClickReactions: parts.preferences.showsOneClickReactions)
+            appearance: parts.preferences.appearance, showsOneClickReactions: parts.preferences.showsOneClickReactions,
+            showsMessageReceipts: parts.preferences.showsMessageReceipts)
     }
 
     /// Keeps changes to the app-wide rows. Writing only changed
@@ -352,6 +353,11 @@ extension MainWindowController {
         if previous.showsOneClickReactions != next.showsOneClickReactions {
             parts.preferences.showsOneClickReactions = next.showsOneClickReactions
             recentReactions.oneClick = next.showsOneClickReactions
+        }
+        if previous.showsMessageReceipts != next.showsMessageReceipts {
+            parts.preferences.showsMessageReceipts = next.showsMessageReceipts
+            timeline.showsMessageReceipts = next.showsMessageReceipts
+            threadCard.timeline.showsMessageReceipts = next.showsMessageReceipts
         }
         if previous.animatedImagePreference != next.animatedImagePreference {
             parts.preferences.animatedImagePreference = next.animatedImagePreference

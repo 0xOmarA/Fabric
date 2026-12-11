@@ -3603,6 +3603,15 @@
 /* Settings › Messages & Media: the checkbox that shows the one-click reactions on a message under the pointer, Slack's wording. */
 "settingsShowOneClickReactions" = "Show one-click reactions on messages";
 
+/* Messages & Media heading for inline message status. */
+"settingsMessageReceipts" = "Message status";
+
+/* Local-only checkbox for the checks beside the latest outgoing message. */
+"settingsShowMessageReceipts" = "Show delivery and read checkmarks";
+
+/* Explanation under the local message status checkbox. */
+"settingsShowMessageReceiptsHelp" = "Show checkmarks beside the latest message in a conversation when you sent it. This only changes what you see.";
+
 /* The formatting row's Bold cell. */
 "composerFormatBold" = "Bold";
 
@@ -5424,6 +5433,13 @@
 
 /* The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08). */
 "actionsMenuNotSeenYet" = "Not seen yet";
+
+/* Inline delivery indicator hint when the store has no public receipts for the message. */
+"messageReceiptNone" = "No read receipts yet";
+
+/* Remaining readers after the inline hover hint's short list of names. */
+/* @args count:int */
+"messageReceiptMoreReaders" = "and %1$d more";
 
 /* VoiceOver label of one person in the Seen by list: their name and when they read the message (owner 2026-11-08). */
 /* @args person:user, time:text */

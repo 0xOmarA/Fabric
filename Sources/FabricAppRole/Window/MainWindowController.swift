@@ -509,6 +509,8 @@ package final class MainWindowController: NSWindowController {
                     animationTime: parts.time))
         }
         threadCard.composerSurface.choose = pane.composerSurface.choose
+        timeline.showsMessageReceipts = parts.preferences.showsMessageReceipts
+        threadCard.timeline.showsMessageReceipts = parts.preferences.showsMessageReceipts
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: parts.displayOptions)

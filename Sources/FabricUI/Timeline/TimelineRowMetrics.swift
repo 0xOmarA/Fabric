@@ -17,9 +17,9 @@ package import FabricComponents
 /// the text column, which starts 60 pt from the card's leading edge and stops 16 pt before the trailing edge, as wide
 /// as the card allows. Every message has 4 pt above and below its text, which Slack sets 15 pt on 22.5 pt lines (the
 /// reference Slack, 2026-12-05); the first row of a run carries the 22.5 pt name row and the avatar 8 pt from its top,
-/// so a one-line message that starts a run is 53 pt tall and a one-line continuation 30.5 pt. A sent or read message has nothing under it, as in Slack (its
-/// delivery and readers are in its More actions menu), and typing lives outside the table, so receipts and typing never
-/// change a row's height (PERF-15); only a message that fails to send grows by its failure line, once.
+/// so a one-line message that starts a run is 53 pt tall and a one-line continuation 30.5 pt. The message status checkmark
+/// fits in the trailing gutter, and typing lives outside the table. Neither changes row height (PERF-15). A message that
+/// fails to send grows by its failure line once.
 nonisolated package enum TimelineRowMetrics {
     /// The card's leading edge to the avatar column: Slack's 16 pt gutter.
     package static let leadingInset = FabricMetric[.space16]

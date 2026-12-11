@@ -3433,6 +3433,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Messages & Media: the checkbox that shows the one-click reactions on a message under the pointer, Slack's wording.
     case settingsShowOneClickReactions
 
+    /// Messages & Media heading for inline message status.
+    case settingsMessageReceipts
+
+    /// Local-only checkbox for the checks beside the latest outgoing message.
+    case settingsShowMessageReceipts
+
+    /// Explanation under the local message status checkbox.
+    case settingsShowMessageReceiptsHelp
+
     /// The formatting row's Bold cell.
     case composerFormatBold
 
@@ -5069,6 +5078,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08).
     case actionsMenuNotSeenYet
+
+    /// Inline delivery indicator hint when the store has no public receipts for the message.
+    case messageReceiptNone
+
+    /// Remaining readers after the inline hover hint's short list of names.
+    case messageReceiptMoreReaders
 
     /// VoiceOver label of one person in the Seen by list: their name and when they read the message (owner 2026-11-08).
     case actionsMenuSeenByPerson
@@ -14480,6 +14495,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Show one-click reactions on messages"),
             ])
+        case .settingsMessageReceipts:
+            return L10nTemplate(segments: [
+                .literal("Message status"),
+            ])
+        case .settingsShowMessageReceipts:
+            return L10nTemplate(segments: [
+                .literal("Show delivery and read checkmarks"),
+            ])
+        case .settingsShowMessageReceiptsHelp:
+            return L10nTemplate(segments: [
+                .literal("Show checkmarks beside the latest message in a conversation when you sent it. This only changes what you see."),
+            ])
         case .composerFormatBold:
             return L10nTemplate(segments: [
                 .literal("Bold"),
@@ -16970,6 +16997,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsMenuNotSeenYet:
             return L10nTemplate(segments: [
                 .literal("Not seen yet"),
+            ])
+        case .messageReceiptNone:
+            return L10nTemplate(segments: [
+                .literal("No read receipts yet"),
+            ])
+        case .messageReceiptMoreReaders:
+            return L10nTemplate(segments: [
+                .literal("and "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" more"),
             ])
         case .actionsMenuSeenByPerson:
             return L10nTemplate(segments: [
@@ -33384,6 +33421,30 @@ package enum L10n {
         resolver.render(.settingsShowOneClickReactions, arguments: [])
     }
 
+    /// Messages & Media heading for inline message status.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsMessageReceipts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsMessageReceipts, arguments: [])
+    }
+
+    /// Local-only checkbox for the checks beside the latest outgoing message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsShowMessageReceipts(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsShowMessageReceipts, arguments: [])
+    }
+
+    /// Explanation under the local message status checkbox.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsShowMessageReceiptsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsShowMessageReceiptsHelp, arguments: [])
+    }
+
     /// The formatting row's Bold cell.
     ///
     /// - Parameters:
@@ -37985,6 +38046,23 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsMenuNotSeenYet(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsMenuNotSeenYet, arguments: [])
+    }
+
+    /// Inline delivery indicator hint when the store has no public receipts for the message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageReceiptNone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageReceiptNone, arguments: [])
+    }
+
+    /// Remaining readers after the inline hover hint's short list of names.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageReceiptMoreReaders(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageReceiptMoreReaders, arguments: [.integer(count)])
     }
 
     /// VoiceOver label of one person in the Seen by list: their name and when they read the message (owner 2026-11-08).

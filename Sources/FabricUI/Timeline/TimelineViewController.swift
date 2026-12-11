@@ -220,6 +220,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
     /// The Seen by sheet showing (`presentSeenBy`).
     var seenBySheetShowing: SeenBySheetController?
+    /// An optional status shortcut for the newest outgoing message, independent of the row layout.
+    package var showsMessageReceipts = false {
+        didSet { if oldValue != showsMessageReceipts, isViewLoaded { updateMessageReceipt() } }
+    }
+    lazy var messageReceiptButton = makeMessageReceiptButton()
+    var messageReceiptTarget: MessageReceiptTarget?
+    var messageReceiptRow: Int?
+    var messageReceiptTask: ModelTask?
     /// Shows the Seen by sheet; nil presents it as a sheet over the timeline's window (tests hold it instead).
     package var showsSeenBy: ((SeenBySheetController) -> Void)?
     /// The row whose message menu card shows: the hover's (`menuItem`) or the thread card's root (⋯ in its header).
@@ -730,6 +738,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         // The inline field caps its height against this viewport, even when only the height changed.
         if resized, inlineEdit != nil { applyInlineEditHeight(pinned: pinned, revealsEditor: false) }
         placeHoverBar()
+        placeMessageReceipt()
         if resized { fitReactionsPopover() }
         layingOutViewport = false
         if viewportMovedDuringLayout {
@@ -787,6 +796,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if replaced {
             // And its reactions list.
             closeReactions()
+            clearMessageReceipt()
         }
         self.model = model
         self.history = history
@@ -887,6 +897,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         self.attention = attention
         if attention != .reported { replyJumpScroll = nil }
+        updateMessageReceipt()
         visibility.reset()
         reportVisibility()
         readingChanged()
@@ -933,6 +944,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         jumpLoadingReveal = nil
         dropSavedInlineEdit()
         model = nil
+        clearMessageReceipt()
         displayed = []
         rowMeasurements = [:]
         visibility.reset()
@@ -1075,6 +1087,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             updateJumpStatus(of: model)
             updateLoadState(of: model)
             followNewestBeyond(model)
+            updateMessageReceipt()
             if openingRoot != nil {
                 requestFrame()
             }
@@ -2009,6 +2022,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         placeUnreadLandingCover()
         placeHoverBar()
+        placeMessageReceipt()
         pointerRested()
         placeStickyDate()
         viewportChanged()

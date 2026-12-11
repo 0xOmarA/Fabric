@@ -241,6 +241,11 @@ struct MessagesAndMediaPane: View {
     var body: some View {
         let values = model.values
         PrefsSectionStack {
+            PrefsSection(L10n.settingsMessageReceipts()) {
+                PrefsCheckboxRow(
+                    L10n.settingsShowMessageReceipts(), help: L10n.settingsShowMessageReceiptsHelp(),
+                    isOn: Binding(get: { model.values.showsMessageReceipts }, set: { on in model.change { $0.showsMessageReceipts = on } }))
+            }
             PrefsSection(LocalPaneCopy.linkPreviews) {
                 switch model.facts.linkPreviews {
                 case .offered:
