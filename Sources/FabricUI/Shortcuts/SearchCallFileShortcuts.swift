@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricComponents
+internal import FabricCore
 internal import FabricStrings
 package import FabricPresentation
 internal import FabricVoIP
@@ -173,7 +174,7 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("settings.agents", title: .settingsPaneAgents, keys: [], scope: .settings, menu: .view), .agents),
         (ShortcutCommand("settings.storage", title: .settingsPaneStorage, keys: [], scope: .settings, menu: .view), .storage),
         (ShortcutCommand("settings.advanced", title: .settingsPaneAdvanced, keys: [], scope: .settings, menu: .view), .advanced),
-    ]
+    ].filter { SettingsPaneKind.navigation(in: BuildIdentity.channel).contains($0.1) }
 
     /// The tabs of the currently selected account's Settings pane.
     package static let accountSettingsTabs: [(ShortcutCommand, AccountSettingsTab)] = [
@@ -292,7 +293,7 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("settings.storage.remeasure", title: .shortcutRemeasureStorage, keys: [], scope: .settings, menu: .view), .storage, .remeasureStorage),
         (ShortcutCommand("settings.storage.recoverDrafts", title: .shortcutRecoverKeptDrafts, keys: [], scope: .settings, menu: .view), .storage, .recoverKeptDrafts),
         (ShortcutCommand("settings.storage.removeFile", title: .shortcutRemoveDamagedFile, keys: [], scope: .settings, menu: .view), .storage, .removeDamagedFile),
-    ]
+    ].filter { SettingsPaneKind.navigation(in: BuildIdentity.channel).contains($0.1) }
 
     /// Cancels the open damaged-file removal question.
     package static let cancelDamagedRemoval = ShortcutCommand(

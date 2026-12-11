@@ -133,8 +133,7 @@ nonisolated package enum SettingsPaneRow: Sendable, Hashable {
     case pane(SettingsPaneKind)
 }
 
-/// The panes of the Settings pane list, in the list's fixed order (3.24, `settingsPaneListOrderIsFixed`): Agents
-/// follows Privacy & Security because approving apps is a privacy decision (owner decision 17, CR-W14-28).
+/// Settings destinations, in navigation order where they are listed.
 nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     /// Notifications.
     case notifications
@@ -161,11 +160,15 @@ nonisolated package enum SettingsPaneKind: Sendable, Hashable, CaseIterable {
     /// Accessibility.
     case accessibility
 
-    /// The panes available from the Settings list, in display order: the panes Slack's Preferences shares in its order,
-    /// Accessibility right after Messages & media, with Fabric's own among them and Advanced last.
+    /// The pane order, including Agents for tests and direct destinations.
     package static let allCases: [Self] = [
         .notifications, .appearance, .messagesAndMedia, .accessibility, .shortcuts, .calls, .privacyAndSecurity, .agents, .storage, .sync, .softwareUpdates, .advanced,
     ]
+
+    /// Agents is reachable through approval and operation notices in user builds. Test suites also use the list to set up access.
+    package static func navigation(in channel: Channel) -> [Self] {
+        channel == .tests ? allCases : allCases.filter { $0 != .agents }
+    }
 
     /// The pane this row opens, with no request selected on Agents.
     package var pane: SettingsPane {

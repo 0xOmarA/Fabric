@@ -22,6 +22,8 @@ package final class SettingsModel: Observable {
     private let memory: any SettingsMemory
     /// The chosen row of the pane list.
     private var storedPane: SettingsPane
+    /// The panes offered by ordinary Settings navigation.
+    package let navigationPanes: [SettingsPaneKind]
     /// The account rows, in the registry's order.
     private var storedAccounts: [SettingsAccount] = []
     /// Whether the list of accounts could be read the last time it was asked for.
@@ -44,9 +46,10 @@ package final class SettingsModel: Observable {
     package var showMainWindow: (() -> Void)?
 
     /// Settings over `memory`, opening on the row it kept, or on Notifications the first time.
-    package init(memory: any SettingsMemory = MemorySettingsMemory()) {
+    package init(memory: any SettingsMemory = MemorySettingsMemory(), channel: Channel = BuildIdentity.channel) {
         self.memory = memory
-        storedPane = memory.lastRow.map { row in Self.pane(of: row, memory: memory) } ?? .notifications
+        navigationPanes = SettingsPaneKind.navigation(in: channel)
+        storedPane = Self.restoredPane(from: memory, navigation: navigationPanes)
         if case .account(let account, _) = storedPane {
             storedChosen = account
         }
@@ -189,7 +192,10 @@ package final class SettingsModel: Observable {
             memory.remember(tab, of: account)
             choose(account)
         }
-        memory.lastRow = pane.row
+        switch pane.row {
+        case .pane(let kind) where !navigationPanes.contains(kind): break
+        default: memory.lastRow = pane.row
+        }
         registrar.withMutation(of: self, keyPath: \.pane) {
             storedPane = pane
         }
@@ -298,9 +304,19 @@ package final class SettingsModel: Observable {
 
     /// The window closed.
     package func close() {
+        if case .pane(let kind) = storedPane.row, !navigationPanes.contains(kind) {
+            show(Self.restoredPane(from: memory, navigation: navigationPanes))
+        }
         registrar.withMutation(of: self, keyPath: \.presence) {
             storedPresence = .closed
         }
+    }
+
+    /// Restores the last choice available in the list, including when an older version remembered Agents.
+    private static func restoredPane(from memory: any SettingsMemory, navigation: [SettingsPaneKind]) -> SettingsPane {
+        guard let row = memory.lastRow else { return .notifications }
+        if case .pane(let kind) = row, !navigation.contains(kind) { return .notifications }
+        return pane(of: row, memory: memory)
     }
 
     /// Makes `account` the window's chosen account.

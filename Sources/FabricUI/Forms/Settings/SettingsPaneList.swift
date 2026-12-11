@@ -25,9 +25,12 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
 
     /// The list for `accounts`, in the registry's order (with the unreadable line under them while the list cannot be
     /// read, `readable` false), each sign-out notice of `notices`, then the fixed panes (`settingsPaneListOrderIsFixed`).
-    package static func rows(accounts: [SettingsAccount], readable: Bool = true, notices: [SignOutNotice] = []) -> [SettingsListRow] {
+    package static func rows(
+        accounts: [SettingsAccount], readable: Bool = true, notices: [SignOutNotice] = [],
+        panes: [SettingsPaneKind] = SettingsPaneKind.navigation(in: BuildIdentity.channel)
+    ) -> [SettingsListRow] {
         accounts.map { .account($0.key) } + (readable ? [] : [.accountsUnreadable]) + notices.map { .signOutNotice($0) }
-            + [.addAccount] + SettingsPaneKind.allCases.map { .pane($0) }
+            + [.addAccount] + panes.map { .pane($0) }
     }
 
     /// The row's height: 44 pt for the unreadable line, 140 pt for a sign-out notice (the address, the longest sentence's
@@ -248,7 +251,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
             }
         }
         table.committedChoice = chosen
-        let next = SettingsListRow.rows(accounts: accounts, readable: readable, notices: notices)
+        let next = SettingsListRow.rows(accounts: accounts, readable: readable, notices: notices, panes: model.navigationPanes)
         if next == rows, accounts == self.accounts, badges != self.badges {
             redraw(badgesChangedFrom: self.badges, to: badges)
         } else if next != rows || accounts != self.accounts || badges != self.badges {
@@ -261,9 +264,9 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
             reloading = false
         }
         let index = rows.firstIndex { $0.selectable == chosen }
-        if let index, table.selectedRow != index {
+        if table.selectedRow != (index ?? -1) {
             reloading = true
-            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            table.selectRowIndexes(index.map { IndexSet(integer: $0) } ?? IndexSet(), byExtendingSelection: false)
             reloading = false
         }
     }

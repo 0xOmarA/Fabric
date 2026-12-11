@@ -3,6 +3,7 @@ import FabricAccount
 import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricRuntime
 import FabricTestScratchTesting
 import FabricUI
 import SwiftUI
@@ -505,6 +506,37 @@ struct SettingsPaneListLookTests {
         #expect(kept.count == before.count - 1, "rows drawn again: \(before.indices.filter { before[$0] !== after[$0] })")
         #expect(before[agents] !== after[agents])
         #expect(count?.digitsLabel.stringValue == "2")
+    }
+
+    @Test(arguments: Channel.real)
+    func agentsIsHiddenFromSettingsNavigation(channel: Channel) throws {
+        let memory = MemorySettingsMemory()
+        memory.lastRow = .pane(.agents)
+        let model = SettingsModel(memory: memory, channel: channel)
+        model.showAccounts([ava])
+        let hosted = Hosted(model: model, appearance: .dark)
+        defer { hosted.window.close() }
+        let list = hosted.columns.list
+        #expect(model.pane == .notifications)
+        #expect(!list.rows.contains(.pane(.agents)))
+        #expect(list.rows.contains(.pane(.storage)))
+        #expect(!hosted.elements.contains { $0.accessibilityLabel()?.hasPrefix("Agents") == true })
+
+        if channel == .release, let folder = ProcessInfo.processInfo.environment["FABRIC_DESIGN_RENDERS"], !folder.isEmpty {
+            let bitmap = try GalleryRenderer.bitmap(of: list.view)
+            let png = try #require(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: URL(filePath: folder, directoryHint: .isDirectory).appending(path: "settings-navigation.png"))
+        }
+
+        model.open(.appearance)
+        let request = SettingsPane.agents(request: RequestCode("K7Q-42F"))
+        model.open(request)
+        list.refresh()
+        #expect(model.pane == request)
+        #expect(!list.rows.contains(.pane(.agents)))
+        #expect(memory.lastRow == .pane(.appearance))
+        model.close()
+        #expect(model.pane == .appearance)
     }
 
     /// Only the chosen row in a key window inverts its count. An absent count leaves the label and badge hidden.
