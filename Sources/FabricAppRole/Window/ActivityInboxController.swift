@@ -38,6 +38,8 @@ final class ActivityInboxController: NSViewController {
     private var olderAwaitingRows: OlderMentionsBatch?
     private var readingOlder: ModelTask?
     private var groups: [ActivityGroup] = []
+    /// Only mask captured members until the next store snapshot. New replies retain their own unread state.
+    private var pendingReads: [String: UUID] = [:]
     private var checked: [String: Set<String>] = [:]
     /// Whether the current selection has been expanded to the full query.
     private var selectionExpanded = false
@@ -322,6 +324,7 @@ final class ActivityInboxController: NSViewController {
         refreshAfterRead = false
         revision += 1
         let read = revision
+        let readsAtStart = pendingReads
         let reader = session.surface.readers
         let inbox = inbox
         var query = effectiveQuery
@@ -362,6 +365,9 @@ final class ActivityInboxController: NSViewController {
                 self.applySavedViews(saved)
                 guard read == self.revision else { return }
                 self.replacingFilterResults = false
+                if !more {
+                    self.pendingReads = self.pendingReads.filter { readsAtStart[$0.key] != $0.value }
+                }
                 self.page = page
                 self.importingHistory = importing
                 if let waiting = self.olderAwaitingRows, let version = waiting.shownAt, version.commitSeq <= page.commit {
@@ -564,7 +570,9 @@ final class ActivityInboxController: NSViewController {
             activationAnchor = id
             render()
         case .mark(let id, let unread):
-            if let group = group(id) { submit(unread ? .unread : .read, ids: Set(group.members)) }
+            if let group = group(id), !query.cleared, !unread || group.preview.reaction == nil {
+                submit(unread ? .unread : .read, ids: Set(group.members))
+            }
         case .clear(let id):
             if let group = group(id) { submit(query.cleared ? .restore : .clear, ids: Set(group.members)) }
         case .more(let id): showRowActions(id)
@@ -735,11 +743,21 @@ final class ActivityInboxController: NSViewController {
     private func submit(_ disposition: ActivityDisposition, ids: Set<String>, afterEnqueue: (@MainActor @Sendable () -> Void)? = nil) {
         guard !ids.isEmpty, let session, session.ui.isLive else { return }
         let commands = session.surface.commands
+        let request = UUID()
+        if disposition == .read {
+            for id in ids { pendingReads[id] = request }
+            render()
+        } else if disposition == .unread {
+            for id in ids { pendingReads[id] = nil }
+        }
         session.ui.spawn { [weak self] _ in
             do {
                 _ = try await commands.submit(Command(ActivityAttentionCommand(disposition, ids: ids), lane: .independent, origin: .ui))
                 afterEnqueue?()
             } catch {
+                if disposition == .read {
+                    self?.pendingReads = self?.pendingReads.filter { $0.value != request } ?? [:]
+                }
                 let message = switch disposition {
                 case .clear: L10n.activityInboxClearFailed()
                 case .restore: L10n.activityInboxRestoreFailed()
@@ -758,7 +776,7 @@ final class ActivityInboxController: NSViewController {
     private func group(_ id: String) -> ActivityGroup? { groups.first { $0.id == id } }
 
     private func render() {
-        let rows = groups
+        let rows = query.unreadOnly ? groups.filter { displayedUnread($0) > 0 } : groups
         let count = checked.count
         let currentPage = currentSelectionPage
         let selection: NSControl.StateValue = count == 0 ? .off : (currentPage.allSatisfy { checked[$0.id] != nil } ? .on : .mixed)
@@ -769,7 +787,7 @@ final class ActivityInboxController: NSViewController {
         let historyUnknown = !query.cleared && !query.unreadOnly && (importingHistory || (showsMentionHistory && olderMentions.mayHaveMore))
         let historyNotice = importingHistory && !query.cleared ? L10n.activityInboxImportingHistory() : mentionHistoryNotice
         let failureMessage = actionFailure?.message ?? (readFailed ? L10n.activityInboxLoadFailed() : nil)
-        let matchingUnread = rows.contains { $0.unread > 0 && checked[$0.id] != nil }
+        let matchingUnread = rows.contains { displayedUnread($0) > 0 && checked[$0.id] != nil }
             || !unreadInFrozenSelection.intersection(checked.keys).subtracting(rows.map(\.id)).isEmpty
         let emptyMessage = if failureMessage != nil || query.cleared { "" }
             else if let historyNotice { historyNotice }
@@ -850,6 +868,11 @@ final class ActivityInboxController: NSViewController {
         }
     }
 
+    private func displayedUnread(_ group: ActivityGroup) -> Int {
+        guard group.unread > 0, !pendingReads.isEmpty else { return group.unread }
+        return group.members.allSatisfy { pendingReads[$0] != nil } ? 0 : group.unread
+    }
+
     private func entry(_ group: ActivityGroup) -> ActivityFeedRow {
         let preview = group.preview
         let available = preview.target != .invitationUnavailable
@@ -868,6 +891,7 @@ final class ActivityInboxController: NSViewController {
         let body = isInvitation && available ? L10n.activityInboxInvitation(room: room) : ActivityFeedCopy.snippet(preview)
         let text = preview.reaction.map { body.isEmpty ? L10n.activityInboxReacted(emoji: $0) : L10n.activityInboxReactionPreview(emoji: $0, message: body) } ?? body
         let pills = ActivityFeedCopy.pills(preview.pills, of: body, in: text)
+        let emphasis = preview.reaction == nil ? [] : Self.reactionDescription(in: text, quoting: body)
         let status: String? = switch preview.invitation {
         case .pending: group.replied ? L10n.activityInboxReplied() : nil
         case .joined: L10n.detailsGroupJoined()
@@ -877,10 +901,23 @@ final class ActivityInboxController: NSViewController {
         return ActivityFeedRow(
             id: group.id, sender: sender, context: context, preview: text, pills: pills,
             time: timeText(time, now: now),
-            unread: group.unread, total: group.members.count, opened: opened == group.id,
+            unread: displayedUnread(group), total: group.members.count, opened: opened == group.id,
             checked: checked[group.id] != nil,
             avatar: portrait(for: preview), reason: ActivityFeedCopy.glyph(isInvitation ? .invitation : reason, label: context),
-            absoluteTime: time.formatted(date: .complete, time: .shortened), status: status, hasSenderLink: preview.actor != nil)
+            absoluteTime: time.formatted(date: .complete, time: .shortened), status: status, hasSenderLink: preview.actor != nil,
+            reactionEmphasis: emphasis, sourceBadge: preview.reasons.contains(.app) ? L10n.agentsActivityApp() : nil,
+            allowsMarkUnread: preview.reaction == nil)
+    }
+
+    /// Keeps the localized reaction description bold even where the quote comes first.
+    private static func reactionDescription(in text: String, quoting body: String) -> [NSRange] {
+        let words = text as NSString
+        let quote = words.range(of: body, options: .backwards)
+        guard !body.isEmpty, quote.location != NSNotFound else {
+            return [NSRange(location: 0, length: words.length)]
+        }
+        return [NSRange(location: 0, length: quote.location),
+                NSRange(location: NSMaxRange(quote), length: words.length - NSMaxRange(quote))].filter { $0.length > 0 }
     }
 
     private func portrait(for preview: ActivityPreview) -> NSImage {
@@ -1223,8 +1260,11 @@ extension ActivityInboxController {
         if cleared {
             addRestore(group, members: members, to: menu)
         } else {
-            let mark = group.unread > 0 ? L10n.activityInboxMarkRead() : L10n.activityInboxMarkUnread()
-            add(mark, to: menu) { [weak self] in self?.submit(group.unread > 0 ? .read : .unread, ids: Set(group.members)) }
+            let unread = displayedUnread(group) > 0
+            let mark = unread ? L10n.activityInboxMarkRead() : L10n.activityInboxMarkUnread()
+            if unread || group.preview.reaction == nil {
+                add(mark, to: menu) { [weak self] in self?.perform(.mark(group.id, unread: !unread)) }
+            }
             add(L10n.activityInboxClear(), to: menu) { [weak self] in self?.submit(.clear, ids: Set(group.members)) }
         }
         if group.open != .invitationUnavailable {

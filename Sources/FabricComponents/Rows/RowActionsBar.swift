@@ -110,7 +110,7 @@ package final class RowActionsBar: NSView {
     private func placeButtons() {
         let side = RowActionsBarMetrics.button
         var x = box.minX + RowActionsBarMetrics.padding
-        for (index, button) in buttons.enumerated() {
+        for (index, button) in buttons.enumerated() where !button.isHidden {
             let width = index == buttons.count - 1 ? lastWidth ?? side : side
             button.frame = CGRect(x: x, y: box.minY + RowActionsBarMetrics.padding, width: width, height: side)
             x += width

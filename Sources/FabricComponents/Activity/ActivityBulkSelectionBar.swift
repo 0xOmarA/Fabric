@@ -51,13 +51,13 @@ package final class ActivityBulkSelectionBar: NSView {
         }
         read.isEnabled = state.canMarkRead && !state.isLoading
         clear.isEnabled = !state.isLoading
-        count.font = style.font(13)
+        count.font = style.controlFont(13)
         count.textColor = style.toolbarText
         count.stringValue = labels.selectedOnPage(state.checkedCount)
         let offers = state.selectAllOffered && state.filteredRowCount != nil
         expand.isHidden = !offers
         if let total = state.filteredRowCount, offers {
-            expand.attributedTitle = NSAttributedString(string: labels.selectAll(state.checkedCount, total), attributes: [.font: style.font(13), .foregroundColor: style.link])
+            expand.attributedTitle = NSAttributedString(string: labels.selectAll(state.checkedCount, total), attributes: [.font: style.controlFont(13), .foregroundColor: style.link])
         }
         needsLayout = true
         needsDisplay = true

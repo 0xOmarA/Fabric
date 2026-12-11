@@ -73,7 +73,9 @@ nonisolated package enum ActivityFeedCopy {
         else if !reasons.intersection(.mentions).isEmpty { symbol = .atCircle }
         else if reasons.contains(.thread) { symbol = .textBubble }
         else if reasons.contains(.direct) { return SlackGlyph.directMessages.image(label: label) }
-        else if reasons.contains(.reaction) { symbol = .heart }
+        else if reasons.contains(.reaction) { return ActivityFilterLook.Glyph.reaction.image }
+        else if reasons.contains(.reminder) { return ActivityFilterLook.Glyph.reminder.image }
+        else if reasons.contains(.app) { return ActivityFilterLook.Glyph.apps.image }
         else { symbol = .number }
         return FabricSymbol.image(SymbolUse(symbol, 14))
     }

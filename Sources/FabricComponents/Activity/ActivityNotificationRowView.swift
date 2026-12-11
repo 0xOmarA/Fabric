@@ -6,6 +6,8 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private let avatar = NSImageView()
     private let initials = NSTextField(labelWithString: "")
     private let reason = NSImageView()
+    private let unreadCount = NSTextField(labelWithString: "")
+    private let sourceBadge = NSTextField(labelWithString: "")
     private let sender = NSTextField(labelWithString: "")
     private let context = NSTextField(labelWithString: "")
     private let timestamp = NSTextField(labelWithString: "")
@@ -35,7 +37,9 @@ package final class ActivityNotificationRowView: NSTableCellView {
         avatar.layer?.masksToBounds = true
         reason.imageScaling = .scaleProportionallyDown
         initials.alignment = .center
-        for view in [avatar, initials, reason, sender, context, timestamp, stateLabel, heading] {
+        unreadCount.alignment = .center
+        sourceBadge.alignment = .center
+        for view in [avatar, initials, reason, sender, context, timestamp, stateLabel, heading, unreadCount, sourceBadge] {
             view.setAccessibilityElement(false)
             addSubview(view)
         }
@@ -66,31 +70,32 @@ package final class ActivityNotificationRowView: NSTableCellView {
     // MARK: Metrics
 
     /// Padding, the name line and the divider in a detailed row.
-    private static let detailedChrome: CGFloat = 36 + 12 + 1
+    private static func previewTop(_ scale: CGFloat) -> CGFloat { 13.5 + 22.5 * max(1, scale) }
     /// Gap and height of a detailed row's optional footer.
-    private static let footerChrome: CGFloat = 8 + 16.25
+    private static func footerHeight(_ scale: CGFloat) -> CGFloat { 8 + 16.25 * max(1, scale) }
     /// The space occupied by a reason glyph preceding the preview.
     private static let previewReasonWidth: CGFloat = 20
     /// A dense row: its padding round Slack's 29 pt line, and the rule.
-    private static let denseHeight: CGFloat = 50
+    private static func denseHeight(_ scale: CGFloat) -> CGFloat { max(50, ceil(22.5 * scale + 20)) }
     /// The day heading's band over a detailed and a dense row.
     private static func headingHeight(_ density: ActivityFeedDensity) -> CGFloat { density == .detailed ? 50 : 42 }
     /// The room a checkbox takes before the row while rows are being selected.
-    private static let selectionShift: CGFloat = 48
+    private static let selectionShift: CGFloat = 32
+    private static let detailedTextX: CGFloat = 52
 
     package static func height(for density: ActivityFeedDensity, scale: CGFloat) -> CGFloat {
-        density == .detailed ? (detailedChrome + footerChrome + 22.5 * scale).rounded(.up) : denseHeight
+        density == .detailed ? ceil(previewTop(scale) + 22.5 * scale + footerHeight(scale) + 13) : denseHeight(scale)
     }
 
     /// Measures the words at the same width and font as they draw.
     static func height(for row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, width: CGFloat, selecting: Bool = false, words: ActivityRowWords? = nil) -> CGFloat {
         let top = row.heading == nil ? 0 : headingHeight(density)
-        guard density == .detailed else { return top + denseHeight }
-        let words = words ?? ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: 2)
+        guard density == .detailed else { return top + denseHeight(style.scale) }
+        let words = words ?? ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: 2, emphasis: row.reactionEmphasis)
         let reasonWidth = row.context.isEmpty && !row.preview.isEmpty && row.reason != nil ? previewReasonWidth : 0
-        let textWidth = max(1, width - 52 - 20 - reasonWidth - (selecting || row.checked ? selectionShift : 0))
+        let textWidth = max(1, width - detailedTextX - 20 - reasonWidth - (selecting || row.checked ? selectionShift : 0))
         let hasFooter = !row.context.isEmpty || row.status?.isEmpty == false
-        return top + detailedChrome + words.height(width: textWidth) + (hasFooter ? footerChrome : 0)
+        return top + Self.previewTop(style.scale) + words.height(width: textWidth) + (hasFooter ? footerHeight(style.scale) : 0) + 13
     }
 
     /// The row's content: everything under its day heading.
@@ -110,8 +115,9 @@ package final class ActivityNotificationRowView: NSTableCellView {
             links.forEach { $0.disconnect() }
         }
         if self.row?.preview != row.preview || self.row?.pills != row.pills || self.row?.unread != row.unread
-            || self.density != density || self.style.scale != style.scale {
-            words = ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: density == .detailed ? 2 : 1)
+            || self.row?.reactionEmphasis != row.reactionEmphasis || self.density != density || self.style.scale != style.scale {
+            words = ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: density == .detailed ? 2 : 1,
+                                     emphasis: density == .detailed ? row.reactionEmphasis : [])
         } else {
             words?.applyColors(style, unread: row.unread > 0)
         }
@@ -133,6 +139,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     package func showHover(_ on: Bool) {
         guard on != hovered else { return }
         hovered = on
+        if density == .dense { needsLayout = true }
         needsDisplay = true
     }
 
@@ -140,25 +147,36 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let unread = row.unread > 0
         let ink = unread ? style.unreadText : style.rowText
         sender.stringValue = row.sender
-        sender.font = style.font(15, emphasized: unread)
+        let nameFont = style.font(15, emphasized: unread)
+        sender.font = unread && density == .detailed ? (style.senderFont ?? nameFont) : nameFont
+        unreadCount.isHidden = !unread
+        unreadCount.stringValue = row.unread > 99 ? "99+" : row.unread.formatted(.number.grouping(.never))
+        unreadCount.font = style.controlFont(10, emphasized: true)
+        unreadCount.textColor = style.badgeText
+        unreadCount.toolTip = unread ? row.unread.formatted() : nil
+        sourceBadge.stringValue = row.sourceBadge ?? ""
+        sourceBadge.font = style.controlFont(10, emphasized: true)
+        sourceBadge.textColor = style.rowMeta
         sender.textColor = ink
+        timestamp.isHidden = false
         timestamp.stringValue = row.time
         timestamp.toolTip = row.absoluteTime
         timestamp.font = style.font(13)
         timestamp.textColor = style.rowMeta
         context.stringValue = row.context
-        context.font = density == .detailed ? style.font(13, emphasized: true) : style.font(13)
+        context.font = density == .detailed ? style.font(13, emphasized: true) : style.font(13, emphasized: unread)
         context.textColor = style.rowMeta
         stateLabel.stringValue = row.status ?? ""
         stateLabel.font = context.font
         stateLabel.textColor = style.rowMeta
         heading.stringValue = row.heading ?? ""
-        heading.font = style.font(13, emphasized: true)
+        heading.font = style.controlFont(13, emphasized: true)
         heading.textColor = style.rowText
         avatar.image = row.avatar
         avatar.alphaValue = unread ? 1 : 0.8
+        initials.alphaValue = avatar.alphaValue
         initials.stringValue = initialsOf(row.sender)
-        initials.font = style.font(density == .detailed ? 12 : 9, emphasized: true)
+        initials.font = style.controlFont(density == .detailed ? 12 : 9, emphasized: true)
         initials.textColor = style.ink
         initials.isHidden = row.avatar != nil
         reason.image = row.reason
@@ -176,12 +194,17 @@ package final class ActivityNotificationRowView: NSTableCellView {
         checkbox.setAccessibilityLabel([selectionAction, row.sender, row.context.isEmpty ? row.preview : row.context].filter { !$0.isEmpty }.joined(separator: ", "))
         let markTitle = row.unread > 0 ? "Mark as Read" : "Mark as Unread"
         let clearTitle = isCleared ? "Restore" : "Clear"
-        setAccessibilityCustomActions([
+        var actions = [
             NSAccessibilityCustomAction(name: selectionAction) { [weak self] in self?.check(); return self != nil },
-            NSAccessibilityCustomAction(name: markTitle) { [weak self] in self?.markRow(); return self != nil },
+        ]
+        if showsMark {
+            actions.append(NSAccessibilityCustomAction(name: markTitle) { [weak self] in self?.markRow(); return self != nil })
+        }
+        actions.append(contentsOf: [
             NSAccessibilityCustomAction(name: clearTitle) { [weak self] in self?.clearRow(); return self != nil },
             NSAccessibilityCustomAction(name: "More actions") { [weak self] in self?.moreActions(); return self != nil },
         ])
+        setAccessibilityCustomActions(actions)
     }
 
     private func initialsOf(_ name: String) -> String {
@@ -269,26 +292,40 @@ package final class ActivityNotificationRowView: NSTableCellView {
         }
     }
 
+    /// Keep the counter aligned to the first line, even when a preview wraps.
+    var badgeSpace: CGFloat {
+        unreadCount.isHidden ? 0 : max(20, ceil(unreadCount.attributedStringValue.size().width) + 16) + 8
+    }
+
+    private func layoutCount(centerY: CGFloat) {
+        guard !unreadCount.isHidden else { return }
+        let height = ceil(unreadCount.intrinsicContentSize.height)
+        place(unreadCount, CGRect(x: bounds.width - 12 - badgeSpace, y: centerY - height / 2,
+                                  width: badgeSpace - 8, height: height))
+    }
+
     private func layoutDetailed(_ content: CGRect, shift: CGFloat) {
         let top = content.minY
         let side: CGFloat = 28
         place(avatar, CGRect(x: 16 + shift, y: top + 18, width: side, height: side))
         avatar.layer?.cornerRadius = side * 2 / 9
         placeInitials(in: avatar.frame)
-        let x = 52 + shift
+        let x = Self.detailedTextX + shift
         let end = bounds.width - 20
-        let nameWidth = min(ceil(sender.attributedStringValue.size().width), max(0, end - x - 80))
-        place(sender, x: x, lineTop: top + 14 - 0.25, line: 22.5 * style.scale, width: nameWidth)
         let timeWidth = ceil(timestamp.attributedStringValue.size().width)
-        place(timestamp, x: x + nameWidth + 8, lineTop: top + 17.9, line: 16.25 * style.scale, width: min(timeWidth, max(0, end - x - nameWidth - 8)))
+        let middle = top + 13.75 + 11.25 * style.scale
+        layoutCount(centerY: middle)
+        let timeX = layoutSender(x: x, top: top + 13.75, width: max(0, end - badgeSpace - x - min(80, timeWidth + 8)))
+        place(timestamp, x: timeX + 8, lineTop: middle - 8.125 * style.scale, line: 16.25 * style.scale,
+              width: min(timeWidth, max(0, end - badgeSpace - timeX - 8)))
         let reasonBesidePreview = reason.image != nil && context.stringValue.isEmpty && row?.preview.isEmpty == false
         let previewX = x + (reasonBesidePreview ? Self.previewReasonWidth : 0)
         let textWidth = max(1, end - previewX)
         let wordsHeight = words?.height(width: textWidth) ?? 22.5 * style.scale
-        wordsFrame = CGRect(x: previewX, y: top + 36, width: textWidth, height: wordsHeight)
-        let footer = top + 36 + wordsHeight + 8
+        wordsFrame = CGRect(x: previewX, y: top + Self.previewTop(style.scale), width: textWidth, height: wordsHeight)
+        let footer = wordsFrame.maxY + 8
         let reasonBesideContext = reason.image != nil && !context.stringValue.isEmpty
-        let reasonY = reasonBesidePreview ? wordsFrame.minY + (22.5 * style.scale - 16) / 2 : footer + 0.125
+        let reasonY = reasonBesidePreview ? wordsFrame.minY + (22.5 * style.scale - 16) / 2 : footer + 8.125 * style.scale - 8
         place(reason, CGRect(x: x, y: reasonY, width: 16, height: 16))
         reason.isHidden = !reasonBesidePreview && !reasonBesideContext
         let contextX = x + (reasonBesideContext ? 20 : 0)
@@ -298,27 +335,37 @@ package final class ActivityNotificationRowView: NSTableCellView {
         place(stateLabel, x: stateX, lineTop: footer, line: 16.25 * style.scale, width: max(0, end - stateX))
         context.isHidden = context.stringValue.isEmpty
         stateLabel.isHidden = stateLabel.stringValue.isEmpty
-        place(checkbox, CGRect(x: 22, y: top + 36 + 3.25, width: 16, height: 16))
+        place(checkbox, CGRect(x: 12, y: wordsFrame.minY + 11.25 * style.scale - 8, width: 16, height: 16))
+    }
+
+    var showsMark: Bool {
+        guard let row else { return false }
+        return !isCleared && (row.unread > 0 || row.allowsMarkUnread)
+    }
+
+    var actionWidth: CGFloat {
+        RowActionsBarMetrics.box(buttons: showsMark ? 3 : 2, inRow: bounds).width
     }
 
     private func layoutDense(_ content: CGRect, shift: CGFloat) {
-        let top = content.minY
+        let middle = content.midY - 0.5
         let side: CGFloat = 20
-        place(avatar, CGRect(x: 16 + shift, y: top + 14.5, width: side, height: side))
+        place(avatar, CGRect(x: 16 + shift, y: middle - 10, width: side, height: side))
         avatar.layer?.cornerRadius = max(4, side * 2 / 9)
         placeInitials(in: avatar.frame)
         let line = 22.5 * style.scale
         let small = 16.25 * style.scale
         let width = bounds.width - shift
         let timeWidth = min(width * 0.22, ceil(timestamp.attributedStringValue.size().width))
-        let timeX = bounds.width - 20 - timeWidth
-        place(timestamp, x: timeX, lineTop: top + 17.2, line: small, width: timeWidth)
+        layoutCount(centerY: middle)
+        timestamp.isHidden = hovered && !isSelecting && row?.checked != true
+        let timeX = bounds.width - 20 - badgeSpace - (timestamp.isHidden ? actionWidth : timeWidth)
+        place(timestamp, x: timeX, lineTop: middle - small / 2, line: small, width: timeWidth)
         let senderX = 44 + shift
         let senderWidth = min(144, floor(width * 0.22))
-        place(sender, x: senderX, lineTop: top + 13.2, line: line,
-              width: min(ceil(sender.attributedStringValue.size().width), senderWidth))
+        _ = layoutSender(x: senderX, top: middle - line / 2, width: senderWidth)
         let reasonX = senderX + senderWidth + 8
-        place(reason, CGRect(x: reasonX, y: top + 14.5, width: 20, height: 20))
+        place(reason, CGRect(x: reasonX, y: middle - 10, width: 20, height: 20))
         reason.isHidden = reason.image == nil
         let x = reasonX + (reason.isHidden ? 0 : 28)
         let trailing = timeX - 12
@@ -327,14 +374,29 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let showsStatus = !stateLabel.stringValue.isEmpty && context.stringValue.isEmpty
         stateLabel.isHidden = !showsStatus
         let contextWidth = min(ceil(context.attributedStringValue.size().width), max(0, floor((trailing - x - 16) / 2)))
-        place(context, x: trailing - contextWidth, lineTop: top + 17.2, line: small, width: contextWidth)
+        place(context, x: trailing - contextWidth, lineTop: middle - small / 2, line: small, width: contextWidth)
         let statusWidth = showsStatus ? min(ceil(stateLabel.attributedStringValue.size().width), max(0, (trailing - x) * 0.35)) : 0
         if showsStatus {
-            place(stateLabel, x: trailing - statusWidth, lineTop: top + 17.2, line: small, width: statusWidth)
+            place(stateLabel, x: trailing - statusWidth, lineTop: middle - small / 2, line: small, width: statusWidth)
         }
         let end = showsContext ? trailing - contextWidth - 16 : showsStatus ? trailing - statusWidth - 12 : trailing
-        wordsFrame = CGRect(x: x, y: top + 13.2, width: max(1, end - x), height: line)
-        place(checkbox, CGRect(x: 22, y: top + 17, width: 16, height: 16))
+        wordsFrame = CGRect(x: x, y: middle - line / 2, width: max(1, end - x), height: line)
+        place(checkbox, CGRect(x: 12, y: middle - 8, width: 16, height: 16))
+    }
+
+    /// Fits an optional source label alongside the sender without taking space from the timestamp.
+    private func layoutSender(x: CGFloat, top: CGFloat, width: CGFloat) -> CGFloat {
+        let line = 22.5 * style.scale
+        let badgeWidth = ceil(sourceBadge.intrinsicContentSize.width) + 6
+        let hasBadge = !sourceBadge.stringValue.isEmpty && width >= badgeWidth + 28
+        let reserved = hasBadge ? badgeWidth + 5 : 0
+        let nameWidth = min(ceil(sender.attributedStringValue.size().width), max(0, width - reserved))
+        place(sender, x: x, lineTop: top, line: line, width: nameWidth)
+        sourceBadge.isHidden = !hasBadge
+        if hasBadge {
+            place(sourceBadge, x: x + nameWidth + 5, lineTop: top, line: line, width: badgeWidth - 4)
+        }
+        return x + nameWidth + reserved
     }
 
     private func placeInitials(in picture: CGRect) {
@@ -363,7 +425,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         super.draw(dirtyRect)
         guard let row else { return }
         let content = contentFrame
-        let fill: NSColor? = row.opened ? style.selection : hovered || keyboardFocused ? style.hover : nil
+        let fill: NSColor? = row.checked ? style.bulkSelection : row.opened ? style.selection : hovered ? style.hover : nil
         if let fill {
             fill.setFill()
             content.fill(using: .sourceOver)
@@ -371,19 +433,23 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let shift = isSelecting || row.checked ? Self.selectionShift : 0
         style.border.setFill()
         CGRect(x: shift, y: bounds.maxY - 1, width: bounds.width - shift, height: 1).fill(using: .sourceOver)
-        if row.opened {
-            style.accent.setFill()
-            let leading = userInterfaceLayoutDirection == .rightToLeft ? content.maxX - 2 : content.minX
-            CGRect(x: leading, y: content.minY, width: 2, height: max(0, content.height - 1)).fill(using: .sourceOver)
-        }
-        if keyboardFocused, !row.opened {
+        if keyboardFocused {
             NSColor.keyboardFocusIndicatorColor.setStroke()
-            let ring = NSBezierPath(rect: content.insetBy(dx: 1, dy: 1).offsetBy(dx: 0, dy: -0.5))
-            ring.lineWidth = 2
+            let ring = NSBezierPath(roundedRect: content.insetBy(dx: 3.5, dy: 2.5), xRadius: 4, yRadius: 4)
+            ring.lineWidth = 1
             ring.stroke()
         }
+        if !unreadCount.isHidden {
+            style.badgeFill.setFill()
+            let frame = unreadCount.frame.insetBy(dx: 0, dy: (unreadCount.frame.height - 20) / 2)
+            NSBezierPath(roundedRect: frame, xRadius: 10, yRadius: 10).fill()
+        }
+        if !sourceBadge.isHidden {
+            style.hover.setFill()
+            NSBezierPath(roundedRect: sourceBadge.frame, xRadius: 3, yRadius: 3).fill()
+        }
         if row.avatar == nil, !avatar.frame.isEmpty {
-            style.toggleTrack.setFill()
+            style.toggleTrack.withAlphaComponent(avatar.alphaValue * style.toggleTrack.alphaComponent).setFill()
             NSBezierPath(roundedRect: avatar.frame, xRadius: avatar.layer?.cornerRadius ?? 4, yRadius: avatar.layer?.cornerRadius ?? 4).fill()
         }
         var frame = wordsFrame
@@ -411,7 +477,7 @@ final class ActivityRowWords {
     private var checkedWrapBoundary = false
 
     /// `text` with the person and room pills at `pills`.
-    init(_ text: String, pills found: [ActivityFeedPill], style: ActivityFeedStyle, unread: Bool, lines: Int) {
+    init(_ text: String, pills found: [ActivityFeedPill], style: ActivityFeedStyle, unread: Bool, lines: Int, emphasis: [NSRange] = []) {
         line = 22.5 * style.scale
         pillFill = style.pillFill
         ownMentionFill = style.ownMentionFill
@@ -430,6 +496,9 @@ final class ActivityRowWords {
         ])
         var pills: [ActivityFeedPill] = []
         let ns = flat as NSString
+        for range in emphasis where range.length > 0 && NSMaxRange(range) <= ns.length {
+            string.addAttribute(.font, value: style.font(15, emphasized: true), range: range)
+        }
         // Joining lines can move the words, so the pills only stand where the text kept its length.
         for pill in ns.length == (text as NSString).length ? found : [] {
             let range = pill.range

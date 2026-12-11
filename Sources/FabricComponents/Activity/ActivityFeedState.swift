@@ -61,6 +61,10 @@ package struct ActivityFeedRow {
     package var hasSenderLink: Bool
     package var context: String
     package var preview: String
+    /// The localized reaction description's ranges, separate from the quoted message.
+    package var reactionEmphasis: [NSRange]
+    package var sourceBadge: String?
+    package var allowsMarkUnread: Bool
     /// Where `preview` draws its person and room pills.
     package var pills: [ActivityFeedPill]
     package var time: String
@@ -78,7 +82,8 @@ package struct ActivityFeedRow {
     package init(
         id: String, sender: String, context: String, preview: String, pills: [ActivityFeedPill] = [], time: String, unread: Int = 0, total: Int = 1,
         opened: Bool = false, checked: Bool = false, avatar: NSImage? = nil, reason: NSImage? = nil,
-        absoluteTime: String? = nil, status: String? = nil, heading: String? = nil, hasSenderLink: Bool = false
+        absoluteTime: String? = nil, status: String? = nil, heading: String? = nil, hasSenderLink: Bool = false,
+        reactionEmphasis: [NSRange] = [], sourceBadge: String? = nil, allowsMarkUnread: Bool = true
     ) {
         self.heading = heading
         self.id = id
@@ -86,6 +91,9 @@ package struct ActivityFeedRow {
         self.hasSenderLink = hasSenderLink
         self.context = context
         self.preview = preview
+        self.reactionEmphasis = reactionEmphasis
+        self.sourceBadge = sourceBadge
+        self.allowsMarkUnread = allowsMarkUnread
         self.pills = pills
         self.time = time
         self.unread = unread
@@ -101,7 +109,7 @@ package struct ActivityFeedRow {
     /// The row's spoken state distinguishes exact counts, selection, and the open source detail.
     var spokenLabel: String {
         [
-            sender, context, unread == 0 ? "Read" : "\(unread) unread", checked ? "Checked" : "",
+            sender, sourceBadge ?? "", context, unread == 0 ? "Read" : "\(unread) unread", checked ? "Checked" : "",
             opened ? "Detail open" : "", status ?? "", total > 1 ? "\(total) notifications" : "",
             absoluteTime ?? time, preview,
         ].filter { !$0.isEmpty }.joined(separator: ", ")
@@ -212,6 +220,9 @@ package struct ActivityFeedStyle {
     package var border: NSColor
     package var accent: NSColor
     package var selection: NSColor
+    package var bulkSelection: NSColor
+    package var badgeFill: NSColor
+    package var badgeText: NSColor
     package var hover: NSColor
     package var baseFont: NSFont
     package var headingFont: NSFont
@@ -255,6 +266,7 @@ package struct ActivityFeedStyle {
     package init(
         surface: NSColor, ink: NSColor, metadata: NSColor, border: NSColor, accent: NSColor,
         selection: NSColor, hover: NSColor, baseFont: NSFont, headingFont: NSFont, scale: CGFloat = 1,
+        bulkSelection: NSColor? = nil, badgeFill: NSColor? = nil, badgeText: NSColor? = nil,
         senderFont: NSFont? = nil, messageFont: NSFont? = nil, timeFont: NSFont? = nil, tabUnderline: NSColor? = nil,
         icon: IconButtonColours = IconButtonColours(ink: .controlTextColor), rowText: NSColor? = nil, rowMeta: NSColor? = nil,
         unreadText: NSColor? = nil, toolbarText: NSColor? = nil, link: NSColor? = nil, pillFill: NSColor? = nil,
@@ -284,6 +296,9 @@ package struct ActivityFeedStyle {
         self.border = border
         self.accent = accent
         self.selection = selection
+        self.bulkSelection = bulkSelection ?? accent.withAlphaComponent(0.19)
+        self.badgeFill = badgeFill ?? accent
+        self.badgeText = badgeText ?? .alternateSelectedControlTextColor
         self.hover = hover
         self.baseFont = baseFont
         self.headingFont = headingFont
@@ -307,7 +322,12 @@ package struct ActivityFeedStyle {
     package var filterHeadingFont: NSFont { font(14, emphasized: true) }
 
     package func font(_ size: CGFloat, emphasized: Bool = false) -> NSFont {
-        let body = NSFontManager.shared.convert(baseFont, toSize: size * scale)
+        controlFont(size * scale, emphasized: emphasized)
+    }
+
+    /// Fixed-height controls and badges follow the window chrome, independent of message zoom.
+    func controlFont(_ size: CGFloat, emphasized: Bool = false) -> NSFont {
+        let body = NSFontManager.shared.convert(baseFont, toSize: size)
         return emphasized ? NSFontManager.shared.convert(body, toHaveTrait: .boldFontMask) : body
     }
 }

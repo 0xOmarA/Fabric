@@ -66,7 +66,7 @@ final class ActivityToolbarButton: ActionButtonView {
         cell?.setAccessibilityLabel(label)
     }
 
-    private var wordsFont: NSFont { style.font(13, emphasized: true) }
+    private var wordsFont: NSFont { style.controlFont(13, emphasized: true) }
     private var wordsText: NSAttributedString? {
         words.map { NSAttributedString(string: $0, attributes: [.font: wordsFont]) }
     }

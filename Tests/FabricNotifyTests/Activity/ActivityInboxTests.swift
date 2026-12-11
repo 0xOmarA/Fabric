@@ -1,6 +1,6 @@
 import FabricCore
 import FabricJSON
-import FabricNotify
+@testable import FabricNotify
 import FabricRichText
 import FabricStore
 import FabricTestScratchTesting
@@ -101,6 +101,9 @@ struct ActivityInboxTests {
 
         // Act
         try await owner.sync(Self.release, [root, first, duplicate], origin: LedgerOrigins.live())
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try ActivityAttentionHandler.apply(.init(.unread, ids: [first.id.rawValue]), in: &txn)
+        }
         let initial = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
         try await owner.redact(Self.release, duplicate.id)
         let one = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
@@ -109,6 +112,7 @@ struct ActivityInboxTests {
 
         // Assert
         #expect(initial.groups.map(\.members) == [[first.id.rawValue]])
+        #expect(initial.groups.first?.unread == 0)
         #expect(one.groups.map(\.members) == initial.groups.map(\.members))
         #expect(initial.badge == .none && one.badge == .none)
         #expect(none.groups.isEmpty)

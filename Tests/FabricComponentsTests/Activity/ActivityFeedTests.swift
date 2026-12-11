@@ -73,6 +73,59 @@ struct ActivityFeedTests {
         #expect(rowActions == [.open("row")])
     }
 
+    @Test(arguments: [ActivityFeedDensity.detailed, .dense])
+    func unreadCountsAndAppIdentitySurviveNarrowLayoutAndReuse(_ density: ActivityFeedDensity) throws {
+        let view = ActivityNotificationRowView()
+        var style = ActivityFeedStyle.system
+        style.senderFont = .systemFont(ofSize: 15, weight: .black)
+        var row = ActivityFeedRow(id: "build", sender: "Build", context: "Direct message", preview: "Ready",
+                                  time: "10:25", avatar: image("person"), sourceBadge: "App")
+        for count in [1, 12, 105, 0] {
+            row.unread = count
+            row.total = max(1, count)
+            let height = ActivityNotificationRowView.height(for: row, density: density, style: style, width: 360)
+            view.frame = CGRect(x: 0, y: 0, width: 360, height: height)
+            view.show(row, density: density, style: style, cleared: false, selecting: false, focused: false) { _ in }
+            view.layoutSubtreeIfNeeded()
+            let labels = view.subviews.compactMap { $0 as? NSTextField }.filter { !$0.isHidden }
+            let name = try #require(labels.first { $0.stringValue == row.sender })
+            let app = try #require(labels.first { $0.stringValue == "App" })
+            let time = try #require(labels.first { $0.stringValue == row.time })
+            #expect(name.frame.maxX <= app.frame.minX)
+            #expect(app.frame.maxX <= time.frame.minX)
+            #expect(name.textColor == (count == 0 ? style.rowText : style.unreadText))
+            #expect(view.subviews.compactMap { $0 as? NSImageView }.first?.alphaValue == (count == 0 ? 0.8 : 1))
+            if count > 0 {
+                let badge = try #require(labels.first { $0.stringValue == (count > 99 ? "99+" : String(count)) })
+                #expect(time.frame.maxX < badge.frame.minX)
+                #expect(badge.frame.maxX <= view.bounds.width)
+                #expect(view.accessibilityLabel()?.contains("\(count) unread") == true)
+                if density == .detailed { #expect(name.font == style.senderFont) }
+            } else {
+                #expect(view.badgeSpace == 0)
+                #expect(name.font == style.font(15))
+            }
+        }
+    }
+
+    @Test func reactionActionsFollowReadStateAndClearOnReuse() {
+        let view = ActivityNotificationRowView()
+        var row = ActivityFeedRow(id: "reaction", sender: "Jo", context: "Reaction", preview: "Reacted 🎉", time: "10:25",
+                                  allowsMarkUnread: false)
+        func show(cleared: Bool = false) -> [String] {
+            view.show(row, density: .detailed, style: .system, cleared: cleared, selecting: false, focused: false) { _ in }
+            return view.accessibilityCustomActions()?.map(\.name) ?? []
+        }
+        #expect(!show().contains("Mark as Unread"))
+        #expect(!view.showsMark)
+        row.unread = 1
+        #expect(show().contains("Mark as Read"))
+        row.unread = 0
+        row.allowsMarkUnread = true
+        #expect(show().contains("Mark as Unread"))
+        #expect(!show(cleared: true).contains("Mark as Unread"))
+    }
+
     @Test func checkingARowAndOpeningItsDetailAreSeparateActions() throws {
         // Arrange
         let row = ActivityNotificationRowView()

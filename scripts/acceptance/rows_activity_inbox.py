@@ -209,7 +209,17 @@ def activity_triage(t):
             (n for n in feed_rows(app) if n["identifier"] == original and rows_b4_b5.action_name(n, name)), None), 12)
         app.ax("action", f"path={node['path']}", rows_b4_b5.action_name(node, name))
 
-    invoke("Mark as Read")
+    with fixture_database(t, "inbox.sqlite") as db:
+        db.execute("CREATE TRIGGER refuse_read BEFORE INSERT ON command BEGIN SELECT RAISE(ABORT,'fixture refusal'); END")
+        db.commit()
+        try:
+            invoke("Mark as Read")
+            app.wait_for("the read failure", 12, role="AXStaticText", label="Couldn’t change the read status")
+            t.check(any(n["identifier"] == original and "1 unread" in kit.name_of(n) for n in feed_rows(app)),
+                    "a failed read restores the unread notification")
+        finally:
+            db.execute("DROP TRIGGER refuse_read")
+    app.press("role=AXButton;exact=Try Again")
     changed = t.wait("the shared occurrence to read as read", lambda: next(
         (n for n in feed_rows(app) if n["identifier"] == original and ", Read" in kit.name_of(n)), None), 20)
     t.check("1 unread" not in kit.name_of(changed), "marking read clears the same occurrence from the unread projection")
@@ -329,29 +339,29 @@ def activity_frozen_bulk_selection(t):
     app.scroll(f"path={viewport['path']}", by=1800, times=4)
     for index in (2, 1, 0):
         row_action(t, app, f"Bulk review update {index:02d}", "Select notification")
-    app.wait_for("five selected across both pages", 12, role="AXStaticText", label="5 selected")
+    app.wait_for("five selected across both pages", 12, role="AXStaticText", label="5 items selected on page.")
     capture(app, "activity-five-across-pages")
-    app.press("role=AXButton;exact=Deselect all")
+    app.in_app_step("keys", "role=AXTable;label=Activity notifications", "deselect all notifications", "escape")
     capture(app, "activity-full-mentions-footer")
     press_tab(t, app, "DMs")
     press_tab(t, app, "Mentions")
-    app.wait_for("the first page can be selected again", 12, role="AXButton", exact="Select 50")
-    app.press("role=AXButton;exact=Select 50")
+    app.wait_for("the first page can be selected again", 12, role="AXCheckBox", exact="Select 50")
+    app.press("role=AXCheckBox;exact=Select 50")
     expand = app.wait_for("the select-all offer", 12, role="AXButton", label="Select all 56")
     app.press(f"path={expand['path']}")
-    app.wait_for("all 56 matching rows to be checked", 15, role="AXStaticText", label="56 selected")
+    app.wait_for("all 56 matching rows to be checked", 15, role="AXStaticText", label="56 items selected on page.")
     capture(app, "activity-bulk-expanded")
 
     keep = "Bulk review update 55"
     row = t.wait("the selected row to leave intact", lambda: next(
         (node for node in feed_rows(app) if keep in kit.name_of(node) and rows_b4_b5.action_name(node, "Deselect notification")), None), 12)
     app.ax("action", f"path={row['path']}", rows_b4_b5.action_name(row, "Deselect notification"))
-    app.wait_for("55 rows still selected across both pages", 12, role="AXStaticText", label="55 selected")
+    app.wait_for("55 rows still selected across both pages", 12, role="AXStaticText", label="55 items selected on page.")
     late = "A new personal mention after expanding the selection"
     mention(late)
     t.wait("the late mention and 57 unread", lambda: includes(app, [late]) and "57" in kit.name_of(activity_tile(app)), 20)
-    app.wait_for("the selection to stay at 55", 12, role="AXStaticText", label="55 selected")
-    app.press("role=AXButton;exact=Clear")
+    app.wait_for("the selection to stay at 55", 12, role="AXStaticText", label="55 items selected on page.")
+    app.press("role=AXButton;exact=Clear selected")
     t.wait("only the deselected item and late mention to remain", lambda: len(feed_rows(app)) == 2 and includes(app, [keep, late]), 20)
     t.check(all(", 1 unread" in kit.name_of(node) for node in feed_rows(app)), "both surviving mentions remain unread")
     capture(app, "activity-bulk-after-clear")
@@ -495,9 +505,11 @@ def activity_grouped_badges(t):
     gear = t.wait("the Activity settings gear", lambda: kit.first_match(app.tree(30), role="AXButton", exact="Activity settings"), 15)
     title = "Count thread replies in the Activity badge"
     app.press(f"path={gear['path']}")
+    app.press("role=AXMenuItem;exact=See all notification settings")
     app.wait_for("the gear opens Notifications for Accessibility", 15, role="AXCheckBox", label=title)
     rows_d7.close_settings(t, app)
     app.click(f"path={gear['path']}")
+    app.press("role=AXMenuItem;exact=See all notification settings")
     checkbox = app.wait_for("the thread badge setting", 15, role="AXCheckBox", label=title)
     app.press(f"path={checkbox['path']}")
     rows_d7.close_settings(t, app)
@@ -692,6 +704,8 @@ def activity_receipt_scope(t):
     app.press(f"path={rail['path']}")
 
     def badge(count):
+        if count == 1:
+            return kit.name_of(activity_tile(app)) == "Activity, 1 unread notification"
         return kit.name_of(activity_tile(app)) == (f"Activity, {count} unread notifications" if count else "Activity")
 
     def receipt(user, event, scope=None):
@@ -775,6 +789,8 @@ def activity_saved_view_badge(t):
 
     t.wait("a new tab with the exact baseline count", lambda: count(2) and includes(app, [first, second]), 20)
     capture(app, "activity-saved-mentions")
+    app.press("role=AXButton;exact=Dense")
+    t.wait("the saved view switches to single-line rows", lambda: all(r["frame"][3] <= 51 for r in feed_rows(app)), 12)
     app.press("role=AXButton;exact=Search activity")
     search = t.wait("the saved view's temporary search", lambda: local_search_field(app), 15)
     app.set(f"path={search['path']}", "checklist")
@@ -786,6 +802,8 @@ def activity_saved_view_badge(t):
     press_tab(t, app, "All")
     press_tab(t, app, title)
     t.wait("reopening the saved view reapplies its original predicate", lambda: count(3) and len(feed_rows(app)) == 3, 20)
+    t.check(all(r["frame"][3] <= 51 for r in feed_rows(app)), "the saved view retains its Dense layout")
+    capture(app, "activity-saved-dense")
 
 
 @kit.row("V974", "Explicit Activity activation reads only after its source is visibly presented", unlocked=True)
@@ -804,23 +822,31 @@ def activity_activation_read(t):
     emoji = "❤️"
     send(bob, room, {"m.relates_to": {"rel_type": "m.annotation", "event_id": event, "key": emoji}}, "m.reaction")
 
-    def reaction(standing):
-        return next((node for node in feed_rows(app) if emoji in kit.name_of(node) and standing in kit.name_of(node)), None)
+    quiet = t.wait("the quiet reaction in Activity", lambda: next(
+        (node for node in feed_rows(app) if emoji in kit.name_of(node) and ", Read" in kit.name_of(node)), None), 20)
+    t.check(not rows_b4_b5.action_name(quiet, "Mark as Unread"), "reactions cannot be marked unread")
+    target = "Please review the revised copy"
+    send(bob, room, {"msgtype": "m.text", "body": target, "m.mentions": {"user_ids": [alice.user_id]}})
 
-    t.wait("the quiet reaction in Activity", lambda: reaction(", Read"), 20)
-    row_action(t, app, emoji, "Mark as Unread")
-    t.wait("the local unread flag on the quiet reaction", lambda: reaction("1 unread"), 15)
-    row_action(t, app, emoji, "Select notification")
-    t.wait("the checked row to stay unread", lambda: reaction("1 unread") and reaction("Checked"), 10)
-    row_action(t, app, emoji, "Deselect notification")
-    unread = t.wait("the quiet reaction still unread", lambda: reaction("1 unread"), 10)
+    def mention(standing):
+        return next((node for node in feed_rows(app) if target in kit.name_of(node) and standing in kit.name_of(node)), None)
+
+    row_action(t, app, target, "Mark as Read")
+    t.wait("the mention marked read", lambda: mention(", Read"), 15)
+    row_action(t, app, target, "Mark as Unread")
+    t.wait("the local unread flag on the mention", lambda: mention("1 unread"), 15)
+    row_action(t, app, target, "Select notification")
+    t.wait("the checked row to stay unread", lambda: mention("1 unread") and mention("Checked"), 10)
+    capture(app, "activity-checked-unread")
+    row_action(t, app, target, "Deselect notification")
+    unread = t.wait("the mention still unread", lambda: mention("1 unread"), 10)
     app.press(f"role=AXButton;id={unread['identifier']}")
-    t.wait("the actual reaction target in the opened transcript", lambda: rows_b4_b5.timeline_rows(app, target), 20)
-    t.check(reaction("1 unread") is not None, "opening behind another window preserves the unread flag")
+    t.wait("the actual mention in the opened transcript", lambda: rows_b4_b5.timeline_rows(app, target), 20)
+    t.check(mention("1 unread") is not None, "opening behind another window preserves the unread flag")
     capture(app, "activity-source-in-unattended-window")
 
     app.set_attention("attended")
-    t.wait("the explicitly opened source is read in the attended window", lambda: reaction(", Read"), 20)
+    t.wait("the explicitly opened source is read in the attended window", lambda: mention(", Read"), 20)
     capture(app, "activity-source-read-when-attended")
 
 
@@ -1423,8 +1449,8 @@ def activity_card_text_click(t):
         send(bob, room, {"msgtype": "m.text", "body": body, "m.mentions": {"user_ids": [alice.user_id]}})
         row = t.wait(f"the {density} notification", lambda: next(
             (node for node in feed_rows(app) if body in kit.name_of(node)), None), 20)
-        # The excerpt in Detailed and the sender in Dense, in points from the top-left of the cell.
-        point = (105, 55) if density == "Detailed" else (72, 18)
+        # Click the excerpt in both layouts. The sender opens a separate profile.
+        point = (105, 55) if density == "Detailed" else (236, 24)
         query = f"role=AXButton;id={row['identifier']}"
         capture(app, f"activity-{density.lower()}-before-text-click")
         # Command delivers the mouse click to this background test window without taking desktop focus.
@@ -1556,10 +1582,10 @@ def retry_activity_operations(t):
     for body in ["Launch checklist", "Launch times", "Arrival notes"]:
         send(bob, room, {"msgtype": "m.text", "body": body, "m.mentions": {"user_ids": [alice.user_id]}})
     t.wait("all three live notifications", lambda: len(feed_rows(app)) == 3, 20)
-    app.wait_for("select exactly these three", 12, role="AXButton", exact="Select 3")
+    app.wait_for("select exactly these three", 12, role="AXCheckBox", exact="Select 3")
     capture(app, "activity-three-mentions")
     press_tab(t, app, "Mentions")
-    app.press("role=AXCheckBox;exact=Unread only")
+    app.press("role=AXButton;exact=Unread only")
     app.press("role=AXButton;exact=Search activity")
     field = t.wait("the visible Activity query", lambda: local_search_field(app), 12)
     selector = f"path={field['path']}"
@@ -1586,14 +1612,14 @@ def retry_activity_operations(t):
     t.check(len(feed_rows(app)) == 1 and local_search_field(app).get("value") == "Launch check",
             "pressing the active tab retained its filters and query")
     capture(app, "activity-search-restored")
-    app.press("role=AXButton;exact=Select 1")
+    app.press("role=AXCheckBox;exact=Select 1")
     with fixture_database(t, "inbox.sqlite") as db:
         db.execute("CREATE TRIGGER refuse_fixture_clear BEFORE INSERT ON command BEGIN SELECT RAISE(ABORT,'fixture refusal'); END")
         db.commit()
         try:
-            app.press("role=AXButton;exact=Clear")
+            app.press("role=AXButton;exact=Clear selected")
             app.wait_for("the local queue failure names Clear", 15, role="AXStaticText", label="Couldn’t clear the selected notifications.")
-            app.wait_for("one selected item remains available", 10, role="AXStaticText", label="1 selected")
+            app.wait_for("one selected item remains available", 10, role="AXStaticText", label="1 item selected on page.")
             capture(app, "activity-clear-retry")
         finally:
             db.execute("DROP TRIGGER refuse_fixture_clear")
@@ -1602,7 +1628,7 @@ def retry_activity_operations(t):
     app.wait_for("the original search is empty", 12, role="AXHeading", label="No matching activity")
     capture(app, "activity-after-retrying-clear")
     app.resize(1280, 700)
-    reset = app.wait_for("the explicit reset", 12, role="AXButton", label="Reset")
+    reset = app.wait_for("the explicit reset", 12, role="AXButton", exact="Show all activity")
     app.press(f"path={reset['path']}")
     t.wait("reset restores both remaining mentions", lambda: includes(app, ["Launch times", "Arrival notes"])
            and not (local_search_field(app) or {}).get("value"), 15)
@@ -1640,11 +1666,11 @@ def unread_after_a_full_activity_page(t):
                all(", Read," in kit.name_of(node) for node in feed_rows(app)), 20)
     enter()
     capture(app, "activity-first-fifty-read")
-    app.press("role=AXButton;exact=Select 50")
+    app.press("role=AXCheckBox;exact=Select 50")
     offer = app.wait_for("the matching 51 groups can be selected", 12, role="AXButton", label="Select all 51")
     app.press(f"path={offer['path']}")
-    app.wait_for("51 selected", 15, role="AXStaticText", label="51 selected")
-    mark = app.wait_for("the unloaded unread member enables marking", 12, role="AXButton", exact="Mark as Read")
+    app.wait_for("51 selected", 15, role="AXStaticText", label="51 items selected on page.")
+    mark = app.wait_for("the unloaded unread member enables marking", 12, role="AXButton", exact="Mark selected as read")
     t.check(mark.get("enabled") is not False, "Mark as Read includes the unread member outside this page")
     capture(app, "activity-mark-all-fifty-one")
     app.press(f"path={mark['path']}")
@@ -1661,9 +1687,9 @@ def unread_after_a_full_activity_page(t):
     app.ax("menu", "Conversation/Next Unread", check=False)
     t.check(sum("Detail open" in kit.name_of(r) and "Rotation handoff 00" in kit.name_of(r) for r in feed_rows(app)) == 1,
             "a second Next Unread at the real end keeps the same detail")
-    t.wait("the last block contains just one notification", lambda: app.find(role="AXButton", exact="Select 1", quick=True), 12)
-    app.press("role=AXButton;exact=Select 1")
-    app.wait_for("only the last member was selected", 12, role="AXStaticText", label="1 selected")
+    t.wait("the last block contains just one notification", lambda: app.find(role="AXCheckBox", exact="Select 1", quick=True), 12)
+    app.press("role=AXCheckBox;exact=Select 1")
+    app.wait_for("only the last member was selected", 12, role="AXStaticText", label="1 item selected on page.")
     capture(app, "activity-last-block-selection")
 
 
@@ -1885,6 +1911,15 @@ def reaction_previews(t):
         t.check(context in words and excerpt.casefold() in words.casefold() and (excerpt or "🌵 to" not in words),
                 f"the source, emoji and excerpt are legible: {words}")
     capture(app, "reaction-origin-and-missing-text")
+    reaction = next(r for r in feed_rows(app) if "🌱" in kit.name_of(r))
+    app.in_app_step("pointer", "id=" + reaction["identifier"], "hover the reaction", "128,24")
+    app.wait_for("reaction hover actions", 10, role="AXButton", exact="More actions")
+    t.check(not app.find(role="AXButton", exact="Mark as Unread", quick=True), "no unread action on hover")
+    capture(app, "activity-reaction-hover")
+    app.in_app_step("pointer", "off", "leave the reaction")
+    row_action(t, app, "🌱", "More actions")
+    app.wait_for("the reaction menu", 10, role="AXMenuItem", exact="Clear")
+    t.check(not app.find(role="AXMenuItem", exact="Mark as Unread", quick=True), "no unread action in the menu")
 
 
 @kit.row("UX101", "Activity shows readable encrypted DMs alongside plain DMs", unlocked=True)
@@ -2063,7 +2098,7 @@ def replied_and_unread(t):
                      (", Read" in kit.name_of(n) if read else "unread" in kit.name_of(n).lower())), None)
     def both(read):
         for density in ("Detailed", "Dense"):
-            app.press("role=AXRadioButton;exact=" + density)
+            app.press("role=AXButton;exact=" + density)
             node = t.wait("the same row exposes reply and read state", lambda: state(read), 15)
             t.note(kit.name_of(node))
             capture(app, "activity-replied-" + ("read-" if read else "unread-") + density.lower())

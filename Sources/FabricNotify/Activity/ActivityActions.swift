@@ -75,7 +75,7 @@ private struct ActivityAttentionWrite: StoreStatement {
             INSERT INTO activity_attention (occurrence_id, manual_read, read_baseline)
             SELECT a.occurrence_id, 0, o.receipt_key FROM json_each(?1) AS requested
             JOIN activity_visible AS a ON a.occurrence_id = requested.value
-            JOIN activity_occurrence AS o ON o.occurrence_id = a.occurrence_id WHERE a.cleared = 0
+            JOIN activity_occurrence AS o ON o.occurrence_id = a.occurrence_id WHERE a.cleared = 0 AND o.reaction IS NULL
             ON CONFLICT (occurrence_id) DO UPDATE SET manual_read = 0, read_baseline = excluded.read_baseline WHERE cleared = 0
             """
         case .clear:

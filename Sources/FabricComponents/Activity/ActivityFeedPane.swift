@@ -122,7 +122,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     /// Slack's page tabs: 13 pt bold words 8 pt in from each side of a 33 pt tab whose 2 pt bar spans it.
     private static func tabStyle(_ style: ActivityFeedStyle) -> TabStripStyle {
-        TabStripStyle(font: style.font(13, emphasized: true), spacing: 0, underlineGap: 6.5, underlineHeight: 2, underlineRadius: 0, glyphGap: 4,
+        TabStripStyle(font: style.controlFont(13, emphasized: true), spacing: 0, underlineGap: 6.5, underlineHeight: 2, underlineRadius: 0, glyphGap: 4,
                       padding: 8, topPadding: 8.5)
     }
 
@@ -206,6 +206,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         table.setAccessibilityLabel(labels.notifications)
         table.target = self
         table.action = #selector(openClickedRow)
+        table.focusChanged = { [weak self] in self?.updateVisibleRows() }
         table.command = { [weak self] key in self?.applyListKey(key) ?? false }
         table.contextAction = { [weak self] row in self?.send(ActivityFeedAction.more, at: row) }
         table.dataSource = self
@@ -261,7 +262,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         let currentRows = Dictionary(state.rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         rowWords = rowWords.filter { id, _ in
             guard let old = previousRows[id], let new = currentRows[id] else { return false }
-            return old.preview == new.preview && old.pills == new.pills && (old.unread == 0) == (new.unread == 0)
+            return old.preview == new.preview && old.pills == new.pills && old.reactionEmphasis == new.reactionEmphasis && (old.unread == 0) == (new.unread == 0)
         }
         let measuredChanges = measureRows(at: measuredRowWidth)
         let baseHeight = ActivityNotificationRowView.height(for: state.density, scale: style.scale)
@@ -400,7 +401,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         empty.font = style.font(15)
         empty.textColor = style.toolbarText
         for label in [notice, scope] {
-            label.font = style.font(13)
+            label.font = style.controlFont(13)
             label.textColor = style.rowMeta
         }
         tabs.setColours { _ in TabStripColours(rest: style.rowText, selected: style.unreadText, underline: style.tabUnderline ?? style.accent) }
@@ -478,7 +479,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         var heights = state.rows.map { row -> CGFloat in
             var words = rowWords[row.id]
             if detailed, words == nil {
-                let layout = ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: 2)
+                let layout = ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: 2, emphasis: row.reactionEmphasis)
                 rowWords[row.id] = layout
                 words = layout
             }
@@ -524,7 +525,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private func configure(_ cell: ActivityNotificationRowView, index: Int) {
         guard let row = row(at: index) else { return }
         cell.show(row, density: state.density, style: style, cleared: state.cleared, selecting: state.checkedCount > 0,
-                  focused: table.selectedRow == index && hostingWindow?.firstResponder === table,
+                  focused: table.selectedRow == index && table.hasFocus,
                   hovered: row.id == hoveredRow) { [weak self] in self?.onAction($0) }
     }
 
@@ -560,10 +561,11 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
             return
         }
         let content = convert(cell.contentFrame, from: cell)
-        let width = 2 * RowActionsBarMetrics.padding + 3 * RowActionsBarMetrics.button
+        let width = cell.actionWidth
         let height = 2 * RowActionsBarMetrics.padding + RowActionsBarMetrics.button
         let top = state.density == .detailed ? content.minY - 26 : content.minY + (content.height - 1 - height) / 2
-        let leading = userInterfaceLayoutDirection == .rightToLeft ? 16 : bounds.width - 16 - width
+        let inset = state.density == .dense ? 20 + cell.badgeSpace : 16
+        let leading = userInterfaceLayoutDirection == .rightToLeft ? inset : bounds.width - inset - width
         let box = CGRect(x: leading, y: top, width: width, height: height)
         guard box.maxY > scroll.frame.minY, box.minY < scroll.frame.maxY else {
             hideHoverBar()
@@ -574,7 +576,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         markHovered.image = ActivityFeedGlyphs.unreads(side: 18)
         markHovered.setAccessibilityLabel(markTitle)
         markHovered.toolTip = markTitle
-        markHovered.isHidden = state.cleared
+        markHovered.isHidden = !cell.showsMark
         let clearTitle = state.cleared ? labels.restore : labels.clear
         clearHovered.image = ActivityFeedGlyphs.clear()
         clearHovered.setAccessibilityLabel(clearTitle)
@@ -861,6 +863,11 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         }
         if isEmpty { handOffFocus(from: [scroll], to: [unread, search]) }
         scroll.isHidden = isEmpty
+        // Opening a detail can shrink the feed after Next Unread already revealed its target.
+        let selected = table.selectedRow
+        let keepVisible = state.rows.indices.contains(selected) && state.rows[selected].opened
+            && table.visibleRect.intersects(table.rect(ofRow: selected))
+        let previousSize = scroll.frame.size
         place(scroll, x: 0, y: start, w: width, h: max(0, bottom - start))
         if width != measuredRowWidth {
             let anchor = scrollAnchor()
@@ -883,6 +890,10 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
                     scroll.contentView.scroll(to: origin)
                 }
             }
+        }
+        if keepVisible, previousSize != scroll.frame.size {
+            table.scrollRowToVisible(selected)
+            updateSelectionTitle()
         }
         layoutEmptyState(top: start, bottom: bounds.height + 8, shown: isEmpty)
         updateHoverBar()
@@ -986,6 +997,23 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
 /// Keeps Activity's one-key actions local to the focused native list.
 private final class ActivityFeedTable: NSTableView {
+    var focusChanged: () -> Void = {}
+    private(set) var hasFocus = false
+
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        hasFocus = true
+        focusChanged()
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        hasFocus = false
+        focusChanged()
+        return true
+    }
+
     var command: (String) -> Bool = { _ in false }
     var contextAction: (Int) -> Void = { _ in }
 
