@@ -22,6 +22,52 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadUnreadCapabilityTests {
+    @Test func sidebarCountsOnlyHighlightsInTheThreadsBadge() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let plans = try await bob.createRoom(named: "Highlight plans", members: [alice])
+            let other = try await bob.createRoom(named: "Other conversation", members: [alice])
+            let root = try await scenario.server.sendEvent(
+                type: "m.room.message", content: ["msgtype": "m.text", "body": "Agenda"], to: plans, as: alice)
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(other)
+            let session = try #require(try app.window.session)
+            @MainActor func badge() -> RoomBadge? {
+                session.list.displayed.first(where: { $0.id == plans })?.badge
+            }
+
+            // Act
+            _ = try await bob.replyInThread(of: root, latest: root, with: "A routine reply", in: plans)
+            _ = try await scenario.server.sendEvent(
+                type: "m.room.message", content: ["msgtype": "m.text", "body": "A routine message"], to: plans, as: bob.account)
+            try await app.settle("ordinary traffic in the room") { badge() == .notify(.exact(1)) }
+            let ordinaryThreads = session.list.threadHighlightCount
+
+            let mention: JSONValue = ["user_ids": [.string(alice.userID.rawValue)]]
+            _ = try await scenario.server.sendEvent(
+                type: "m.room.message", content: ["msgtype": "m.text", "body": "Channel mention", "m.mentions": mention], to: plans, as: bob.account)
+            try await app.settle("the channel highlight") { badge() == .highlight(.exact(1)) }
+            let channelOnlyThreads = session.list.threadHighlightCount
+            _ = try await scenario.server.sendEvent(
+                type: "m.room.message",
+                content: ["msgtype": "m.text", "body": "Thread mention", "m.mentions": mention,
+                          "m.relates_to": ["rel_type": "m.thread", "event_id": .string(root.rawValue)]],
+                to: plans, as: bob.account)
+            try await app.settle("both room highlights and one thread highlight") {
+                badge() == .highlight(.exact(2)) && session.list.threadHighlightCount == 1
+            }
+
+            // Assert
+            #expect(ordinaryThreads == 0)
+            #expect(channelOnlyThreads == 0)
+            #expect(badge() == .highlight(.exact(2)))
+            #expect(session.list.threadHighlightCount == 1)
+        }
+    }
+
     /// Bob's thread reply shows unread on the root and in the thread list; reading it in the card sends Alice's receipt
     /// for the thread to tuwunel and clears both.
     @Test func threadReplyFromNioShowsUnreadUntilReadInTheCard() async throws {

@@ -20,13 +20,15 @@ nonisolated package enum CountPillStyle: Sendable, Hashable, CaseIterable {
     /// `listSelectedText` and the digits `listSelected`; on the selected row of a window that is not key, the fill
     /// `listSelectedInactiveText` and the digits the pane's opaque wash, so the pill stays legible on the receded pill.
     case list(MarkRow)
+    /// An unread mention or keyword in a conversation row or the Threads shortcut.
+    case highlight
     /// A rail tile's top trailing corner: `railBadge` with `railBadgeText`, Slack's circle badge.
     case rail
     /// An icon-only row: a 14 pt pill holding `at` 9 pt Bold, in the list pill's roles for its row.
     case iconOnly(MarkRow)
 
     /// Every style, each list style on each row.
-    package static let allCases: [CountPillStyle] = MarkRow.allCases.map(CountPillStyle.list) + [.rail] + MarkRow.allCases.map(CountPillStyle.iconOnly)
+    package static let allCases: [CountPillStyle] = MarkRow.allCases.map(CountPillStyle.list) + [.highlight, .rail] + MarkRow.allCases.map(CountPillStyle.iconOnly)
 
     /// Whether the pill is an icon-only row's mark.
     package var isIconOnly: Bool {
@@ -148,7 +150,7 @@ package final class CountPillView: CountBadgeView {
     /// The existing list and rail text roles.
     private var font: NSFont {
         switch style {
-        case .list: FabricFont.font(.listCount, list: listSize)
+        case .list, .highlight: FabricFont.font(.listCount, list: listSize)
         case .rail: FabricFont.font(.railBadge)
         case .iconOnly: FabricFont.font(size: 9, weight: .bold, design: .monospacedDigits)
         }
@@ -160,7 +162,7 @@ package final class CountPillView: CountBadgeView {
     /// Translates the existing list and rail metrics into the kit's capsule measurements.
     private static func badgeStyle(for style: CountPillStyle, listSize: ListSize) -> CountBadgeStyle {
         switch style {
-        case .list:
+        case .list, .highlight:
             let height = FabricMetric.listCountPillHeight(listSize)
             let numbers = MetricToken.listCountPill.numbers
             let width = (height * numbers[1] / numbers[0]).rounded()
@@ -182,6 +184,7 @@ package final class CountPillView: CountBadgeView {
         case .list(.unselected), .iconOnly(.unselected): PillRoles(fill: .listCountPill, ink: .listCountText)
         case .list(.selected), .iconOnly(.selected): PillRoles(fill: .listSelectedText, ink: .listSelected)
         case .list(.selectedInactive), .iconOnly(.selectedInactive): PillRoles(fill: .listSelectedInactiveText, ink: .listWashOpaque)
+        case .highlight: PillRoles(fill: .listMentionPill, ink: .listMentionText)
         case .rail: PillRoles(fill: .railBadge, ink: .railBadgeText)
         }
     }

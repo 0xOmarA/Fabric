@@ -730,9 +730,8 @@ nonisolated struct ThreadRootRow: SQLRowDecodable, Sendable {
     }
 }
 
-/// The thread roots the account took part in (it sent the root or a reply, `thread_summary.participated`), in every room
-/// it is in (the room list's rooms, not its invitations), in `ThreadRootsQuery`'s order and without the roots an ignored
-/// user sent, each with its room: the threads Slack's Threads view lists. One page at an offset.
+/// Threads the account took part in or that hold an unread highlight, across its rooms. The latter includes threads
+/// that matched a keyword before the user took part. Skips invitations and roots sent by ignored users.
 nonisolated enum ParticipatedThreadRootsQuery: StoreQuery {
     /// The account's roots across its rooms.
     case acrossRooms
@@ -753,7 +752,8 @@ nonisolated enum ParticipatedThreadRootsQuery: StoreQuery {
         JOIN event_ref AS le ON le.event_nid = s.latest_nid
         LEFT JOIN event AS e ON e.event_nid = s.root_nid
         LEFT JOIN event AS l ON l.event_nid = s.latest_nid
-        WHERE s.participated = 2 AND rl.section <> 1
+        LEFT JOIN room_unread AS u ON u.room_nid = s.room_nid AND u.thread = 3 AND u.root_nid = s.root_nid
+        WHERE (s.participated = 2 OR u.highlight > 0) AND rl.section <> 1
           AND (e.event_nid IS NULL OR NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid))
         ORDER BY activity_ts DESC, s.activity_commit DESC, s.root_nid DESC
         LIMIT ?1 OFFSET ?2

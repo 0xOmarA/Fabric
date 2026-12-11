@@ -867,11 +867,17 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
                 : FabricSymbol.image(SymbolUse(mark.symbol, side))
             view.contentTintColor = sidebarPalette.color(Self.markRole(mark, row: ink), in: appearance)
         }
-        // The open conversation shows no count, as Slack's selected row never does: it is the one being read.
-        let mark = row == .unselected ? Self.countMark(of: item) : .none
-        if pill?.style != .list(row) || pill?.listSize != listSize || pill?.sidebarPalette != sidebarPalette {
+        let style: CountPillStyle
+        if case .highlight = item.badge {
+            style = .highlight
+        } else {
+            style = .list(row)
+        }
+        // A highlight can still be unread in a thread while the main conversation is open.
+        let mark = row == .unselected || style == .highlight ? Self.countMark(of: item) : .none
+        if pill?.style != style || pill?.listSize != listSize || pill?.sidebarPalette != sidebarPalette {
             pill?.removeFromSuperview()
-            let made = CountPillView(style: .list(row), count: 0, listSize: listSize, sidebarPalette: sidebarPalette)
+            let made = CountPillView(style: style, count: 0, listSize: listSize, sidebarPalette: sidebarPalette)
             addSubview(made)
             pill = made
         }

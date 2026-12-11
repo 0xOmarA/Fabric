@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricComponents
+internal import FabricPresentation
 
 /// A link atop the Home list to one of the account's pages (DESIGN.md 3.4.3), Slack's Threads, Drafts & sent and
 /// Directories over its divider (the reference Slack, 2026-12-05): a compact row's 28 pt line with Slack's 16 pt icon
@@ -7,8 +8,8 @@ internal import FabricComponents
 /// `listText`. Under the pointer it takes the rows' `listHover` pill; while its page shows, the selected pill
 /// (`listSelected`, its words and icon in `listSelectedText`; `listSelectedInactive` while the window is not key), as
 /// Slack marks the link to the page it shows; while it holds the keyboard cursor, the rows' ring. A click, Return on it
-/// and VoiceOver's press open its page (`onPress`). A `badge` shows at the pill's end after Slack's pencil in the row's
-/// ink, as Slack's Drafts & sent counts the drafts.
+/// and VoiceOver's press open its page (`onPress`). Drafts & sent draws a pencil count. Threads draws its unread
+/// highlights in the same red pill as a conversation.
 package final class SidebarLinkRowView: NSTableRowView, HoverLook {
     var sidebarPalette = SidebarPalette.workspace {
         didSet { if sidebarPalette != oldValue { restyle() } }
@@ -18,6 +19,8 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
 
     /// The page's name.
     private let label = RowLabel()
+    /// The Threads link's red unread highlight count.
+    private var highlightPill: CountPillView?
     /// The link shown.
     package private(set) var link: SidebarLink?
     /// The list size.
@@ -36,12 +39,11 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
     package var windowKey = WindowKeyState.key {
         didSet { if windowKey != oldValue { restyle() } }
     }
-    /// The count at the row's end after the pencil; none at zero.
+    /// The count at the row's end, hidden at zero.
     package var badge = 0 {
         didSet {
             guard badge != oldValue else { return }
-            needsLayout = true
-            needsDisplay = true
+            restyle()
         }
     }
     /// Opens the link's page, for a click, Return or VoiceOver's press; answers whether it opened.
@@ -59,6 +61,7 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
         pressTarget.role = .button
         pressTarget.read = { [weak self] in
             guard let self, let title = link?.title else { return nil }
+            if link == .threads, badge > 0 { return "\(title), \(RoomListText.mentionCount(.exact(badge)))" }
             return badge > 0 ? "\(title), \(badge.formatted())" : title
         }
         pressTarget.focused = { [weak self] in self?.keyboardFocused ?? false }
@@ -114,7 +117,7 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
 
     /// The badge's frames in a left-to-right row.
     private var leftToRightBadge: (glyph: NSRect, count: NSRect)? {
-        guard badge > 0 else { return nil }
+        guard link == .draftsAndSent, badge > 0 else { return nil }
         let font = Self.badgeFont
         let width = badgeText.size().width
         let lineHeight = font.ascender - font.descender
@@ -161,8 +164,20 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
 
     /// Applies the font and the colours.
     private func restyle() {
-        label.font = FabricFont.font(.listRow, list: listSize)
+        let showsHighlights = link == .threads && badge > 0
+        label.font = FabricFont.font(showsHighlights ? .listRowUnread : .listRow, list: listSize)
         label.textColor = ink
+        if showsHighlights {
+            if highlightPill?.listSize != listSize || highlightPill?.sidebarPalette != sidebarPalette {
+                highlightPill?.removeFromSuperview()
+                let pill = CountPillView(style: .highlight, count: 0, listSize: listSize, sidebarPalette: sidebarPalette)
+                addSubview(pill)
+                highlightPill = pill
+            }
+            highlightPill?.show(.count(badge))
+        } else {
+            highlightPill?.show(.none)
+        }
         needsLayout = true
         needsDisplay = true
     }
@@ -180,6 +195,12 @@ package final class SidebarLinkRowView: NSTableRowView, HoverLook {
         var end = bounds.width - FabricMetric[.listTrailingInset]
         if let badge = leftToRightBadge {
             end = min(end, badge.glyph.minX - 8)
+        }
+        if let highlightPill, !highlightPill.isHidden {
+            let size = highlightPill.fittingSize
+            let x = plate.fillRect.maxX - 8 - size.width
+            highlightPill.frame = LayoutMirror(self)(NSRect(x: x, y: (bounds.height - size.height) / 2, width: size.width, height: size.height))
+            end = min(end, x - 8)
         }
         label.frame = NSRect(
             x: x, y: ((bounds.height - label.frame.height) / 2).rounded(), width: min(label.frame.width, max(end - x, 0)),

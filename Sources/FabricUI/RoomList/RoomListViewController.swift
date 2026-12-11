@@ -2092,17 +2092,32 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// with `draftRooms`.
     package var draftCount = 0 {
         didSet {
-            guard draftCount != oldValue, isViewLoaded else { return }
-            table.enumerateAvailableRowViews { view, _ in
-                guard let view = view as? SidebarLinkRowView, let link = view.link else { return }
-                view.badge = badge(of: link)
-            }
+            if draftCount != oldValue { refreshLinkBadge(.draftsAndSent) }
+        }
+    }
+
+    /// Unread mentions and keywords in threads across the account.
+    package var threadHighlightCount = 0 {
+        didSet {
+            if threadHighlightCount != oldValue { refreshLinkBadge(.threads) }
+        }
+    }
+
+    private func refreshLinkBadge(_ link: SidebarLink) {
+        guard isViewLoaded else { return }
+        table.enumerateAvailableRowViews { view, _ in
+            guard let view = view as? SidebarLinkRowView, view.link == link else { return }
+            view.badge = badge(of: link)
         }
     }
 
     /// The count a link's row shows.
     private func badge(of link: SidebarLink) -> Int {
-        link == .draftsAndSent ? draftCount : 0
+        switch link {
+        case .draftsAndSent: draftCount
+        case .threads: threadHighlightCount
+        default: 0
+        }
     }
 
     /// Draws the pencil again on the shown rows of `changed`, the rooms whose draft came or went.

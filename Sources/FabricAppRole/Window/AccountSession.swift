@@ -71,6 +71,8 @@ package final class AccountSession {
     package let list: RoomListViewController
     /// The room list's model.
     package let listModel: RoomListModel
+    /// The account-wide Threads badge, which follows unread totals across sidebar scopes.
+    private var threadHighlightBadge: LiveQuery<ThreadHighlightBadgeDefinition>?
     /// The room list's avatar images, from the account's media repository.
     package let avatars: RepositoryRoomAvatars
     /// The full-resolution photos of people the profile card, the person page and the profile panel show, from this
@@ -415,6 +417,7 @@ package final class AccountSession {
             owner.openSearch(text)
         }
         list.show(listModel)
+        followThreadHighlights()
         followPresence()
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
             self?.migrationChanged(progress)
@@ -608,6 +611,18 @@ package final class AccountSession {
         }
     }
 
+    /// Refreshes the Threads shortcut on unread changes and shares its count with the rail peek.
+    private func followThreadHighlights() {
+        let query = LiveQuery(definition: ThreadHighlightBadgeDefinition(), parameters: ThreadHighlightBadgeParameters(),
+                              reader: surface.readers, feed: surface.feed, scheduler: services.scheduler)
+        threadHighlightBadge = query
+        query.start { [weak self] change in
+            guard let self, case .output(let count, _) = change else { return }
+            self.list.threadHighlightCount = count
+            self.peek?.list.threadHighlightCount = count
+        }
+    }
+
     /// Reads the draft marks again whenever a draft of the window is held, saved, sent or deleted.
     private func followDrafts() {
         guard let keeper = services.drafts as? DraftKeeper else { return }
@@ -747,6 +762,7 @@ package final class AccountSession {
             self.peek = peek
         }
         peek.list.workspaceName = list.workspaceName
+        peek.list.threadHighlightCount = list.threadHighlightCount
         peek.list.links = list.links
         peek.list.openLink = { [weak self] link in self?.peekOpenLink(link) }
         if peek.model.filter != filter {
@@ -880,6 +896,7 @@ package final class AccountSession {
     /// timeline made later gets one. Nothing starts them again.
     package func stopFollowing() {
         stopped = true
+        threadHighlightBadge = nil
         tasks.cancelAll()
         shownTyping?.end()
         shownTyping = nil

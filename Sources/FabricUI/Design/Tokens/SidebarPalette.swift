@@ -99,8 +99,8 @@ nonisolated package enum SidebarPalette: Sendable, Equatable {
         case .listFocusRing, .listDropTarget: .focus
         case .listTile, .listSkeleton: .tile
         case .listWashOpaque: .surface
-        case .listCountPill, .listMentionPill: .selected
-        case .listCountText, .listMentionText, .listFailureOnSelected: .selectedInk
+        case .listCountPill: .selected
+        case .listCountText, .listFailureOnSelected: .selectedInk
         case .listPresence: .presence
         case .listPresenceOnSelected: .selectedPresence
         case .listFailure: .failure
