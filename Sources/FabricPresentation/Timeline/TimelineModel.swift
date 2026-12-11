@@ -993,7 +993,7 @@ package final class TimelineModel: Observable {
         switch loaded.output.older {
         case .gap(let gap):
             return Self.stalled(storedBackward, at: gap) ? .failed : .coming
-        case .stored where query.parameters.rows != .maximum && anchor == .liveEnd:
+        case .stored where query.parameters.rows != .maximum && (anchor == .liveEnd || (thread != .main && loaded.output.holdsThreadNewest)):
             return .coming
         case .stored:
             return Self.olderAnchor(in: loaded.output.cursors, at: TimelineRows.kept) != nil ? .coming : .none

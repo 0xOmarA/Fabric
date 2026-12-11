@@ -11,6 +11,38 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ReplyJumpTests {
+    @Test func loadedMessageLinkFlashesWithoutAnimatedScrollingUnderReduceMotion() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!reduced:example.org")
+        let event = try EventId("$message0:example.org")
+        try await store.join(room, name: "Messages", members: [ListsStore.alice])
+        try await store.sync((0..<25).map { index in
+            ListsMessage("$message\(index):example.org", in: room, body: "Message \(index)", at: 1_700_000_000_000 + Int64(index) * 1_000)
+        })
+        let window = TimelineWindow(store: store, manualMotion: true, options: .fixed(DisplayOptions(motion: .reduced)))
+        let model = await window.show(room)
+        _ = await window.settle(model)
+        let timeline = window.timeline
+        timeline.scrollToLiveEdge()
+
+        // Act
+        let landed = timeline.jumpToLoadedMessage(event)
+        window.frames.refresh()
+        let phase = timeline.searchJump?.phase
+        let animating = timeline.isAnimatingMessageLanding
+        await window.time.advance(by: MotionToken.jumpFlash.duration)
+        let ended = timeline.searchJump?.phase
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(landed)
+        #expect(!animating)
+        #expect(phase == .flashing)
+        #expect(ended == .ended)
+    }
+
     @Test(arguments: [false, true])
     func clickingReplyContextScrollsToTheOriginalAndFlashesIt(wideGap: Bool) async throws {
         let store = try await ListsStore.make()

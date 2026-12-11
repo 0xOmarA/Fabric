@@ -108,6 +108,6 @@ extension TimelineMessageElement: SuiteDrawnRow {
             lines: drawn.lines.map { SuiteDrawnPart(name: $0.text, frame: $0.frame) },
             marks: drawn.marks.map { SuiteDrawnPart(name: $0.shape, frame: $0.frame) },
             parts: parts, room: timeline?.room.rawValue, thread: thread,
-            event: row.configuration?.item.shownEvent?.rawValue)
+            event: row.configuration?.item.shownEvent?.rawValue, jumpFlash: row.showsJumpBar)
     }
 }

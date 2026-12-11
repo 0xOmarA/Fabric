@@ -216,9 +216,9 @@ struct JoinLinkCompositionTests {
     static let pills =
         #"{"msgtype":"m.text","body":"see","format":"org.matrix.custom.html","formatted_body":"see <a href='https://matrix.to/#/!x:evil.org'>#announcements</a> and <a href='https://matrix.to/#/@mallory:evil.org'>@Alice (IT)</a> and <a href='https://matrix.to/#/@alice:fabric.test'>whoever</a> @room"}"#
 
-    /// A pill shows the identifier of a room or person this Mac does not know, never the sender's link text, and a
-    /// person's member name once the conversation shows their messages; `@room` is drawn but is no link.
-    @Test func aPillShowsWhatThisMacKnowsNeverTheSendersText() async throws {
+    /// Room links keep the sender's wording beside a pill that opens the actual destination. Person pills use their
+    /// local name or identifier, and `@room` is drawn without a link.
+    @Test func authoredRoomLinkWordsDoNotChangeThePillsDestination() async throws {
         // Arrange
         let roomId = try RoomId("!room0:fabric.test")
         let message = SceneMessage(room: roomId, id: "$pills:fabric.test", type: "m.room.message", content: Self.pills, timestamp: 1_700_000_200_000)
@@ -239,10 +239,11 @@ struct JoinLinkCompositionTests {
         await open.close()
 
         // Assert
-        #expect(!shown.contains("#announcements"), "\(shown)")
+        let linkedRoom = try RoomId("!x:evil.org")
+        #expect(shown.contains("#announcements"), "\(shown)")
+        #expect(pills.contains(.room(.id(linkedRoom), via: [])))
         #expect(!shown.contains("Alice (IT)"), "\(shown)")
         #expect(!shown.contains("whoever"), "\(shown)")
-        #expect(shown.contains("!x:evil.org"), "\(shown)")
         #expect(shown.contains("@mallory:evil.org"), "\(shown)")
         #expect(shown.contains("@room"), "\(shown)")
         #expect(!pills.contains(.roomNotification))

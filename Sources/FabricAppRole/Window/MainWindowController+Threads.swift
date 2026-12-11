@@ -55,6 +55,7 @@ extension MainWindowController {
         for feed in [timeline, threadCard.timeline] {
             feed.willFollowOriginal = { [weak self] event, key in
                 guard let self else { return }
+                _ = self.startNavigation()
                 self.visit(HistoryEntry(account: key.account, room: key.room, target: .message(event)), leaving: self.readingPlaces())
                 self.refreshNavigation()
             }
@@ -147,7 +148,7 @@ extension MainWindowController {
             showEvent(original, in: timeline.room, of: timeline.account, thread: .main)
             return
         }
-        openThreadEvent(original, root: root, in: TimelineKey(account: timeline.account, room: timeline.room, thread: .main))
+        openThreadEvent(original, root: root, in: TimelineKey(account: timeline.account, room: timeline.room, thread: .main), flash: true)
     }
 
     /// Opens `event` of `room` of `account`: a notification, a search result, a permalink (DESIGN.md 3.8.6, 3.9). An
@@ -180,18 +181,33 @@ extension MainWindowController {
             return
         }
         let readers = session.surface.readers
-        let placement = await Self.placement(of: event, readers: readers)
+        let placement = await Self.placement(of: event, in: room, readers: readers)
         guard isLatestNavigation(ticket) else {
             return
         }
         switch placement {
-        case .thread(let root):
-            showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket, flash: flash)
-        case .main:
-            show(room, of: account, anchor: .around(event), thread: .main, record: record, navigation: ticket) { [weak self] _ in
+        case .thread(let root, let target):
+            showThreadEvent(target, root: root, in: room, of: account, record: record, navigation: ticket, flash: flash)
+        case .main(let target):
+            let key = TimelineKey(account: account, room: room, thread: .main)
+            if flash, timeline.model?.key == key, self.session === session, lockedSlots.state == .active, isSignedIn(account),
+               timeline.jumpRow(of: target) != nil {
+                let leaving = readingPlaces()
+                showMessagesTab()
+                if timeline.jumpRow(of: target) != nil {
+                    visit(HistoryEntry(account: account, room: room, target: .message(target)), leaving: leaving)
+                    parts.recording.record(.navigated(record))
+                    timeline.jumpToLoadedMessage(target) { [recording = parts.recording] in
+                        recording.record(.eventShown(room: room, event: target))
+                    }
+                    refreshNavigation()
+                    return
+                }
+            }
+            show(room, of: account, anchor: .around(target), thread: .main, record: record, navigation: ticket) { [weak self] _ in
                 // The message landed on flashes for its second, then shows nothing of it (DESIGN C40).
                 if flash, let self, self.timeline.model?.room == room {
-                    self.timeline.flashSearchResult(event, marks: [])
+                    self.timeline.flashSearchResult(target, marks: [])
                 }
             }
         case .notStored:
@@ -202,8 +218,10 @@ extension MainWindowController {
                 if flash {
                     self.timeline.flashSearchResult(event, marks: [])
                 }
-                self.openThreadOncePlaced(model: model, readers: readers, account: account, navigation: ticket)
+                self.finishMessageLanding(event, model: model, readers: readers, navigation: ticket, flash: flash)
             }
+        case .wrongRoom:
+            refuse(.messageNotFound)
         }
     }
 
@@ -232,53 +250,58 @@ extension MainWindowController {
         openThread(root, in: conversation, jump: ThreadCardJump(event: event, flash: flash))
     }
 
-    /// Once the conversation's `model` placed the event it is focused on (DC 7.5 fetched it), opens the event's thread
-    /// when it is a thread reply, which the conversation would hide; stops when the focus failed or the window moved on.
-    private func openThreadOncePlaced(model: TimelineModel, readers: ReaderPool, account: AccountKey, navigation: Int) {
+    /// Once focus placed a fetched message, follows a thread reply into its card or transfers the flash from an edit
+    /// to the original. A superseded link can never open a card or flash a row.
+    private func finishMessageLanding(_ requested: EventId, model: TimelineModel, readers: ReaderPool, navigation: Int, flash: Bool) {
         guard timeline.model === model, isLatestNavigation(navigation) else {
             return
         }
         switch model.focus {
-        case .placing, .waitingForOwner:
+        case .placing, .waitingForOwner, .unavailable, .storeFailed:
             _ = withObservationTracking {
                 model.focus
-            } onChange: { [weak self] in
+            } onChange: { [weak self, weak model] in
                 MainActor.assumeIsolated {
-                    self?.tasks.onNextTurn { [weak self] in
-                        self?.openThreadOncePlaced(model: model, readers: readers, account: account, navigation: navigation)
+                    self?.tasks.onNextTurn { [weak self, weak model] in
+                        guard let model else { return }
+                        self?.finishMessageLanding(requested, model: model, readers: readers, navigation: navigation, flash: flash)
                     }
                 }
             }
         case .placed(let event):
-            tasks.spawn { [weak self] in
-                guard case .thread(let root) = await Self.placement(of: event, readers: readers), let self, self.timeline.model === model,
-                    self.session?.surface.key == account, self.isLatestNavigation(navigation)
-                else {
-                    return
+            tasks.spawn { [weak self, weak model] in
+                guard let model else { return }
+                let placement = await Self.placement(of: event, in: model.room, readers: readers)
+                guard let self, self.timeline.model === model, self.isLatestNavigation(navigation) else { return }
+                if case .thread(let root, let target) = placement {
+                    self.openThread(root, in: model.key, jump: ThreadCardJump(event: target, flash: flash, focusConversation: true),
+                                    navigation: navigation)
+                } else if flash, event != requested, self.timeline.searchJump?.event == requested {
+                    self.timeline.flashSearchResult(event, marks: [])
                 }
-                self.openThread(
-                    root, in: TimelineKey(account: account, room: model.room, thread: .main),
-                    jump: ThreadCardJump(event: event, flash: false, focusConversation: true), navigation: navigation)
             }
-        case .none, .notFound, .forbidden, .unavailable, .storeFailed:
+        case .none, .notFound, .forbidden:
             return
         }
     }
 
-    /// Where the store places `event`: in the main timeline, in a thread, or nowhere yet. An event waiting for what it
-    /// relates to, and a store that cannot be read, count as the main timeline, which the conversation's focus then shows.
-    nonisolated static func placement(of event: EventId, readers: ReaderPool) async -> EventPlacement {
+    /// Resolves a stored edit and locates the result within the room named in its link.
+    nonisolated static func placement(of event: EventId, in room: RoomId, readers: ReaderPool) async -> EventPlacement {
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> EventPlacement in
-                switch try RelationsRead.threadAssignment(of: event, in: snapshot) {
-                case .thread(let root): .thread(root: root)
-                case .main, .unresolved: .main
-                case .notComputed: .notStored
+                guard case .interned(let roomNid) = try snapshot.lookup(room),
+                      case .interned(let reference) = try snapshot.lookup(event) else { return .notStored }
+                guard reference.container == roomNid else { return .wrongRoom }
+                let target = try ContextLoader.original(of: event, in: room, snapshot) ?? event
+                switch try RelationsRead.threadAssignment(of: target, in: snapshot) {
+                case .thread(let root): return .thread(root: root, target: target)
+                case .main: return .main(target)
+                case .notComputed, .unresolved: return .notStored
                 }
             }.value
         } catch {
             Log.ui.error("an event's thread could not be read: \(cases: error)")
-            return .main
+            return .notStored
         }
     }
 
@@ -316,10 +339,11 @@ extension MainWindowController {
             return
         }
         let key = TimelineKey(account: timeline.account, room: timeline.room, thread: .thread(root: root))
-        let prepared = preparedThreadOpenings.first { $0.key == key && $0.anchor == anchor && $0.isCurrent }
+        let openingAnchor = if let jump, jump.flash, jump.event != root, place == nil { TimelineAnchor.around(jump.event) } else { anchor }
+        let prepared = preparedThreadOpenings.first { $0.key == key && $0.anchor == openingAnchor && $0.isCurrent }
         preparedThreadOpenings.removeAll { $0.key == key || !$0.isCurrent }
         let thread = session.makeThread(
-            root: root, in: timeline.room, anchor: anchor, compactOpening: place == nil && anchor == .liveEnd, prepared: prepared)
+            root: root, in: timeline.room, anchor: openingAnchor, compactOpening: place == nil && openingAnchor == .liveEnd, prepared: prepared)
         let opening = ThreadCardOpening(
             root: root, conversation: timeline, model: thread.model, composer: thread.composer, jump: jump, place: place, navigation: navigation)
         opening.rootAnchor = rootAnchor
@@ -532,11 +556,11 @@ extension MainWindowController {
         }
         threadCard.timeline.drawNow(restoring: opening.place)
         if opening.jump?.focusComposer != false { threadCard.focusComposer() }
-        applyThreadJump(opening.jump, root: root)
+        applyThreadJump(opening.jump, root: root, animate: false)
     }
 
     /// Selects or flashes a destination after its own thread is showing.
-    private func applyThreadJump(_ jump: ThreadCardJump?, root: EventId) {
+    private func applyThreadJump(_ jump: ThreadCardJump?, root: EventId, animate: Bool = true) {
         guard let jump else {
             return
         }
@@ -544,9 +568,8 @@ extension MainWindowController {
             timeline.model?.focus(on: root)
         }
         if jump.event != root {
-            threadCard.timeline.showOriginal(jump.event)
-        }
-        if jump.flash {
+            threadCard.timeline.showOriginal(jump.event, flash: jump.flash, animate: animate)
+        } else if jump.flash {
             threadCard.timeline.flashSearchResult(jump.event, marks: [])
         }
     }
@@ -739,11 +762,13 @@ extension MainWindowController {
 /// Where the store places an event (`RelationsRead.threadAssignment`).
 enum EventPlacement {
     /// The main timeline.
-    case main
+    case main(EventId)
     /// The thread of this root.
-    case thread(root: EventId)
+    case thread(root: EventId, target: EventId)
     /// The store does not hold the event yet.
     case notStored
+    /// Its stored identity belongs to a different room.
+    case wrongRoom
 }
 
 /// A thread that has been requested while its root is being read.

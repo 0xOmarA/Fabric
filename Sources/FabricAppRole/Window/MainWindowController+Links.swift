@@ -310,7 +310,13 @@ extension MainWindowController {
                 Log.ui.notice("a room link named an account whose store cannot be read")
                 return
             }
-            var readings = [LinkReading(account: shownAccount, session: shown, state: await shown.surface.links.localState(of: link))]
+            let initial = LinkReading(account: shownAccount, session: shown, state: await shown.surface.links.localState(of: link))
+            guard self.isLatestNavigation(ticket) else { return }
+            if origin == .window, let held = initial.state.held {
+                await self.follow(link, state: held, in: initial, origin: origin, ticket: ticket)
+                return
+            }
+            var readings = [initial]
             for other in self.signedInAccounts.map(\.key) where other != shownAccount {
                 guard self.isLatestNavigation(ticket) else {
                     return
@@ -333,10 +339,6 @@ extension MainWindowController {
             return
         }
         let holding = readings.filter { $0.state.held != nil }
-        if origin == .window, let state = pressedIn.state.held {
-            await follow(link, state: state, in: pressedIn, origin: origin, ticket: ticket)
-            return
-        }
         if holding.count == 1, let only = holding.first, let state = only.state.held {
             if only.account != pressedIn.account {
                 statistics.linksOpenedInAnotherAccount += 1
@@ -379,9 +381,10 @@ extension MainWindowController {
             }
         case .invited(let room):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
-            if link.intent == .join, link.event == nil {
-                // DESIGN 3.15.5: an invite opened by an `action=join` link asks 'Join "…"?' over it.
-                askToJoin(room, named: link.room, of: session, via: link.via, event: nil, listedName: Self.listedName(of: room, in: session), origin: origin)
+            if link.intent == .join || link.event != nil {
+                // Keep the linked event through the invitation's join confirmation.
+                askToJoin(room, named: link.room, of: session, via: link.via, event: link.event,
+                          listedName: Self.listedName(of: room, in: session), origin: origin)
             }
         case .requestRefused(let room), .requestPending(let room):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)

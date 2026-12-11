@@ -338,10 +338,10 @@ extension MainWindowController: MenuCommandHandling {
         }
         let readers = session.surface.readers
         for event in place.events where event != root {
-            if case .notStored = await placement(of: event, readers: readers) {
-                continue
+            switch await placement(of: event, in: place.timeline.room, readers: readers) {
+            case .main, .thread: return .around(event)
+            case .notStored, .wrongRoom: continue
             }
-            return .around(event)
         }
         return .liveEnd
     }

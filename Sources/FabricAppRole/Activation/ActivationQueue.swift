@@ -381,6 +381,8 @@ package protocol DestinationNavigating: AnyObject {
 nonisolated package enum LinkRefusal: Sendable, Equatable {
     /// The link names nothing Fabric opens: a `matrix:` URI it cannot read, or a scheme it does not open.
     case unreadable
+    /// The message is known to belong to a different conversation.
+    case messageNotFound
     /// A `matrix:` URI arrived while no signed-in account is shown, so there is no account to open it in.
     case noAccount
     /// A message's `ftp:` or `magnet:` link: Fabric opens web and mail links only, so nothing is handed to another app.

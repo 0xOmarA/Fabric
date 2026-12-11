@@ -30,6 +30,18 @@ struct LinkLandingCompositionTests {
     /// That message.
     static let secondTarget = try! EventId("$m0-25:fabric.test")
 
+    /// Drives a warm link's scroll to completion on the scene's injected clock.
+    private static func waitForLanding(_ event: EventId, in open: OpenWindow) async {
+        let controller = open.window
+        await open.scene.settle {
+            controller.timeline.isAnimatingMessageLanding || row(of: event, in: controller)?.jumpFlash == .flashing
+        }
+        if controller.timeline.isAnimatingMessageLanding {
+            await open.scene.time.advance(by: MotionToken.standard.duration)
+            await open.scene.settle { row(of: event, in: controller)?.jumpFlash == .flashing }
+        }
+    }
+
     @Test func aLinkLandsAndFlashesForOneSecondThenShowsNothingAndFlashesAgainOnTheNextPress() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -39,7 +51,7 @@ struct LinkLandingCompositionTests {
 
         // Act
         controller.pane.navigate(DestinationParser.resolve(Self.farBack, in: open.account.key))
-        await open.scene.settle { Self.row(of: Self.target, in: controller)?.jumpFlash == .flashing }
+        await Self.waitForLanding(Self.target, in: open)
         let view = try #require(Self.row(of: Self.target, in: controller))
         let landed = (open.session.shownRoom, view.jumpFlash, view.jumpTintColour != nil, view.showsJumpBar)
         let flash = try #require(controller.timeline.searchJump?.flash)
@@ -51,7 +63,7 @@ struct LinkLandingCompositionTests {
         await open.scene.settle { controller.timeline.searchJump?.phase == .ended }
         let gone = (view.jumpFlash, view.jumpTintColour, view.showsJumpBar)
         controller.pane.navigate(DestinationParser.resolve(Self.farBack, in: open.account.key))
-        await open.scene.settle { Self.row(of: Self.target, in: controller)?.jumpFlash == .flashing }
+        await Self.waitForLanding(Self.target, in: open)
         let again = Self.row(of: Self.target, in: controller)?.jumpFlash
         await open.close()
 
@@ -104,14 +116,14 @@ struct LinkLandingCompositionTests {
 
         // Act
         controller.pane.navigate(DestinationParser.resolve(Self.farBack, in: open.account.key))
-        await open.scene.settle { Self.row(of: Self.target, in: controller)?.jumpFlash == .flashing }
+        await Self.waitForLanding(Self.target, in: open)
         let atLink = Self.row(of: Self.target, in: controller) != nil
         controller.perform(.back)
         await open.scene.settle { controller.timeline.readingPlace()?.anchors.first?.row == before.row }
         let after = try #require(controller.timeline.readingPlace()?.anchors.first)
         let flashAfterBack = controller.timeline.searchJump
         controller.perform(.forward)
-        await open.scene.settle { Self.row(of: Self.target, in: controller)?.jumpFlash == .flashing }
+        await Self.waitForLanding(Self.target, in: open)
         let forward = Self.row(of: Self.target, in: controller)?.jumpFlash
         await open.close()
 
@@ -134,11 +146,11 @@ struct LinkLandingCompositionTests {
         Self.scroll(controller, upBy: 260)
         let start = try #require(controller.timeline.readingPlace()?.anchors.first)
         controller.pane.navigate(DestinationParser.resolve(Self.farBack, in: open.account.key))
-        await open.scene.settle { Self.row(of: Self.target, in: controller)?.jumpFlash == .flashing }
+        await Self.waitForLanding(Self.target, in: open)
         Self.scroll(controller, upBy: -120)
         let afterFirst = try #require(controller.timeline.readingPlace()?.anchors.first)
         controller.pane.navigate(DestinationParser.resolve(Self.second, in: open.account.key))
-        await open.scene.settle { Self.row(of: Self.secondTarget, in: controller)?.jumpFlash == .flashing }
+        await Self.waitForLanding(Self.secondTarget, in: open)
 
         // Act
         var firstBack: [TimelineRowID] = []

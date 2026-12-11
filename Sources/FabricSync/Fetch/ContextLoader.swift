@@ -175,7 +175,7 @@ package actor ContextLoader {
     }
 
     /// The event `event` edits, when the relations index holds its cleartext `m.replace` relation to an event of `room`.
-    private static func original<T: RoomStateQuerying & ~Copyable>(of event: EventId, in room: RoomId, _ store: borrowing T)
+    package static func original<T: RoomStateQuerying & ~Copyable>(of event: EventId, in room: RoomId, _ store: borrowing T)
         throws(StoreFailure) -> EventId?
     {
         guard case .interned(let roomNid) = try store.lookup(room), case .interned(let reference) = try lookupEvent(event, in: store),

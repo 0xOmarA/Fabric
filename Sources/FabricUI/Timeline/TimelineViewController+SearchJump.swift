@@ -18,22 +18,48 @@ internal import FabricSync
 /// timeline.flashSearchResult(event, marks: ["glass"])
 /// ```
 extension TimelineViewController {
+    /// Uses the reply jump for a link whose target is already in this transcript, including a settled outgoing echo.
+    @discardableResult
+    package func jumpToLoadedMessage(_ event: EventId, landed: @escaping () -> Void = {}) -> Bool {
+        guard let row = jumpRow(of: event) else { return false }
+        jumpToReplyOriginal(event, row: row, select: false, landed: landed)
+        return true
+    }
+
+    /// Whether a transit between two positions is awaiting another animation frame.
+    package var isAnimatingMessageLanding: Bool { replyJumpScroll != nil }
+
+    package func jumpRow(of event: EventId) -> Int? {
+        index(of: .item(.event(event))) ?? displayed.firstIndex { Self.shows(event, $0) }
+    }
+
+    /// Drops a superseded link's flash and scroll, including a thread whose old target is still paging in.
+    package func cancelMessageLanding() {
+        stopSeekingOriginal()
+        replyJumpScroll = nil
+        guard searchJump != nil else { return }
+        searchJump = nil
+        table.enumerateAvailableRowViews { view, _ in
+            (view as? TimelineRowView)?.showJump(nil, marks: [], options: environment.options.options)
+        }
+    }
+
     /// Brings a reply's original to the middle of this transcript and flashes it on arrival.
-    func jumpToReplyOriginal(_ event: EventId, row: Int, select: Bool) {
+    func jumpToReplyOriginal(_ event: EventId, row: Int, select: Bool, landed: @escaping () -> Void = {}) {
         let viewport = scrollView.contentView.bounds
         let destination = replyJumpDestination(row: row)
         replyJumpScroll = nil
         if !select { table.deselectAll(nil) }
         if table.rowsHeight <= viewport.height || abs(destination - viewport.minY) < 1 {
-            landReplyJump(event, row: row, select: select)
+            landReplyJump(event, row: row, select: select, landed: landed)
             return
         }
         if environment.options.options.motion == .reduced {
             scroll(toY: destination)
-            landReplyJump(event, row: row, select: select)
+            landReplyJump(event, row: row, select: select, landed: landed)
             return
         }
-        replyJumpScroll = ReplyJumpScroll(event: event, started: environment.clock.now(), selects: select)
+        replyJumpScroll = ReplyJumpScroll(event: event, started: environment.clock.now(), selects: select, landed: landed)
         environment.scheduler.requestFrame(for: self)
     }
 
@@ -45,7 +71,7 @@ extension TimelineViewController {
             environment.scheduler.requestFrame(for: self)
             return
         }
-        guard let row = index(of: .item(.event(jump.event))) else {
+        guard let row = jumpRow(of: jump.event) else {
             replyJumpScroll = nil
             return
         }
@@ -55,7 +81,7 @@ extension TimelineViewController {
         if progress >= 1 || environment.options.options.motion == .reduced {
             replyJumpScroll = nil
             scroll(toY: destination)
-            landReplyJump(jump.event, row: row, select: jump.selects)
+            landReplyJump(jump.event, row: row, select: jump.selects, landed: jump.landed)
             return
         }
         let remaining = 1 - progress
@@ -77,9 +103,10 @@ extension TimelineViewController {
         return clip.constrainBoundsRect(bounds).minY
     }
 
-    private func landReplyJump(_ event: EventId, row: Int, select: Bool) {
+    private func landReplyJump(_ event: EventId, row: Int, select: Bool, landed: () -> Void) {
         if select { table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
         flashSearchResult(event, marks: [])
+        landed()
     }
 
     /// Flashes the row of `event` once it shows, marking `marks` in its text.
@@ -92,6 +119,8 @@ extension TimelineViewController {
                 showJump(in: view, item: displayed[row])
             }
         }
+        flashVisibleLanding()
+        if searchJump?.phase == .waiting { environment.scheduler.requestFrame(for: self) }
     }
 
     /// Takes back `jump` after the same timeline was shown again (a restyle for the appearance or the text size), its
@@ -116,6 +145,11 @@ extension TimelineViewController {
             return
         }
         if jump.phase == .waiting {
+            guard !applyingUpdate, let row = index(of: item.id),
+                  table.rect(ofRow: row).intersects(scrollView.contentView.documentVisibleRect) else {
+                view.showJump(nil, marks: [], options: environment.options.options)
+                return
+            }
             let started = environment.clock.now()
             jump.phase = .flashing
             jump.flash = started..<started.advanced(by: MotionToken.jumpFlash.duration)
@@ -123,6 +157,14 @@ extension TimelineViewController {
             startFlash(until: started.advanced(by: MotionToken.jumpFlash.duration), number: jumpNumber)
         }
         view.showJump(jump.phase, marks: jump.marks, options: environment.options.options)
+    }
+
+    /// Starts a pending flash after the viewport has reached its target, even when AppKit already loaded that row.
+    func flashVisibleLanding() {
+        guard let jump = searchJump, jump.phase == .waiting, let row = jumpRow(of: jump.event),
+              table.rect(ofRow: row).intersects(scrollView.contentView.documentVisibleRect),
+              let view = table.rowView(atRow: row, makeIfNecessary: true) as? TimelineRowView else { return }
+        showJump(in: view, item: displayed[row])
     }
 
     /// Whether `item` shows `event`: its stored event, or the user's own message whose row keeps its echo's identity
@@ -164,6 +206,7 @@ struct ReplyJumpScroll {
     let event: EventId
     let started: ContinuousClock.Instant
     let selects: Bool
+    let landed: () -> Void
     var remaining = 1.0
     var lastTick: FrameTick?
 }

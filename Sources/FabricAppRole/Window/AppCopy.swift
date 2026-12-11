@@ -4,6 +4,7 @@ package import FabricMedia
 package import FabricPresentation
 package import FabricVoIP
 internal import Foundation
+internal import FabricStrings
 internal import FabricUI
 
 /// The sentences of the app role's own surfaces (window states, the migration banner, the Export Logs sheet's chrome).
@@ -177,6 +178,7 @@ nonisolated package enum AppCopy {
     package static func linkRefused(_ refusal: LinkRefusal) -> String {
         switch refusal {
         case .unreadable: "Fabric can't open this link. It doesn't name a person, conversation or message that Fabric can show."
+        case .messageNotFound: L10n.timelineJumpNotFound()
         case .unreadableLinks(let count):
             "Fabric can't open \(count) links it was given. They don't name a person, conversation or message that Fabric can show."
         case .noAccount: "Sign in to Fabric to open this link."

@@ -52,11 +52,13 @@ package struct SuiteRowState: Sendable, Equatable {
     package let thread: String?
     /// The Matrix event shown by this row, when there is one.
     package let event: String?
+    /// Whether the message jump's leading flash is drawn on this row.
+    package let jumpFlash: Bool
 
     /// A row's state from its parts.
     package init(
         view: String, configurations: Int, label: String, kind: String, textDrawn: Bool, lines: [SuiteDrawnPart] = [], marks: [SuiteDrawnPart] = [],
-        parts: [SuiteDrawnPart] = [], room: String? = nil, thread: String? = nil, event: String? = nil
+        parts: [SuiteDrawnPart] = [], room: String? = nil, thread: String? = nil, event: String? = nil, jumpFlash: Bool = false
     ) {
         self.view = view
         self.configurations = configurations
@@ -69,6 +71,7 @@ package struct SuiteRowState: Sendable, Equatable {
         self.room = room
         self.thread = thread
         self.event = event
+        self.jumpFlash = jumpFlash
     }
 }
 
@@ -357,6 +360,7 @@ package enum SuiteRows {
         read["room"] = state.room
         read["thread"] = state.thread
         read["event"] = state.event
+        if state.jumpFlash { read["jumpFlash"] = true }
         return read
     }
 

@@ -421,6 +421,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The event Show Original asked this timeline to bring into view while its rows did not hold it yet; each update
     /// looks for it again and asks for older rows until it shows or none are left.
     package private(set) var pendingOriginal: EventId?
+    /// How the requested message should land once its rows have been read.
+    private var originalLanding = OriginalLanding.selection
     /// A reply jump through the rows already in this transcript.
     var replyJumpScroll: ReplyJumpScroll?
 
@@ -1034,6 +1036,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package func frame(_ tick: FrameTick) {
         if case .pending = frameRequest { draw() }
         advanceReplyJump(on: tick)
+        flashVisibleLanding()
     }
 
     /// Draws the opening root immediately even if the live model already has replies, then schedules the live rows.
@@ -1616,15 +1619,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// as the timeline is shown: not found once the timeline reached its first row, not loaded when the request for the
     /// older rows failed. Asked while that request stands failed, Show Original asks for them again first, and says they
     /// could not be loaded only when that request fails too.
-    package func showOriginal(_ event: EventId) {
+    package func showOriginal(_ event: EventId, flash: Bool = false, animate: Bool = true) {
         replyJumpScroll = nil
+        originalLanding = flash ? .flash(animate: animate) : .selection
         seekOriginal(event, asked: .byTheUser)
+    }
+
+    func stopSeekingOriginal() {
+        pendingOriginal = nil
     }
 
     /// Looks for Show Original's `event` as `showOriginal(_:)` says, `asked` by the user or again after an update.
     func seekOriginal(_ event: EventId, asked: OriginalSeek) {
         let target = TimelineRowID.item(.event(event))
-        guard let index = TimelineItem.index(ofRow: target, in: displayed) else {
+        guard let index = jumpRow(of: event) ?? TimelineItem.index(ofRow: target, in: displayed) else {
             let held = model.map { TimelineItem.contains(row: target, in: $0.rows) } == true || threadRoot?.answers(to: target) == true
             if held {
                 pendingOriginal = event
@@ -1647,9 +1655,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         pendingOriginal = nil
-        table.scrollRowToVisible(index)
-        table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        switch originalLanding {
+        case .flash(animate: true):
+            jumpToReplyOriginal(event, row: index, select: true)
+        case .flash(animate: false), .selection:
+            table.scrollRowToVisible(index)
+            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+            if case .flash = originalLanding { flashSearchResult(event, marks: []) }
+        }
         originalShown = event
+    }
+
+    private enum OriginalLanding {
+        case selection
+        case flash(animate: Bool)
     }
 
     /// Shows the newest rows (the pill, Conversation › Jump to Latest). Its name is not the menu's `jumpToLatest(_:)`,
@@ -1921,6 +1940,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             viewportMovedDuringLayout = true
             return
         }
+        flashVisibleLanding()
         updateDateScroll(in: scrollView.contentView.documentVisibleRect)
         if isPinnedToLiveEdge {
             hideJumpPill()

@@ -1781,6 +1781,8 @@ extension MainWindowController: DestinationNavigating {
     /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
     /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     package func startNavigation(keepingRoomBrowser: Bool = false) -> Int {
+        timeline.cancelMessageLanding()
+        threadCard.timeline.cancelMessageLanding()
         activitySourceReading = nil
         activityReplySource = nil
         endAccountSwitchCover()

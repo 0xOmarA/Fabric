@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
@@ -201,9 +202,15 @@ struct ThreadCardNavigationCompositionTests {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         let room = open.rooms[0]
+        let late = try EventId("$late:fabric.test")
+        let unplaced = try JSONDocument.parse(Array(Self.lateContext.utf8)).root.member("event").value()
+        open.scene.transport.answer(.get, "/_matrix/client/v3/rooms/\(room.rawValue)/event/\(late.rawValue)", status: 200,
+                                    body: String(decoding: unplaced.encoded(), as: UTF8.self))
         open.scene.transport.answer(
             .get, "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(Self.root.rawValue)", status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"No"}"#)
         await open.waitUntilOwned()
+        // The room's stored timeline alone no longer proves the thread complete.
+        await open.scene.settled { _ = await open.session.surface.events.fetch(late, in: room) }
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let card = open.window.threadCard.timeline
 

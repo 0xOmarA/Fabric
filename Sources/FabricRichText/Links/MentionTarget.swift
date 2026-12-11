@@ -153,7 +153,7 @@ enum MatrixPermalink {
         let path = rest.prefix { $0 != UInt8(ascii: "?") }
         let via = servers(inQuery: rest.dropFirst(path.count + 1))
         let segments = path.split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: false).map(percentDecoded)
-        guard let identifier = segments.first else {
+        guard segments.count <= 2, let identifier = segments.first else {
             return nil
         }
         let event: EventId?
@@ -182,26 +182,28 @@ enum MatrixPermalink {
             path.starts(with: Array("//".utf8))
             ? path.dropFirst(2).drop(while: { $0 != UInt8(ascii: "/") }).dropFirst() : path
         let segments = hierarchy.split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: false).map(percentDecoded)
-        let pairs = stride(from: 0, to: segments.count - 1, by: 2).map { PathPair(type: segments[$0], id: segments[$0 + 1]) }
-        guard segments.count >= 2, segments.count.isMultiple(of: 2), let first = pairs.first else {
+        guard segments.count == 2 || segments.count == 4 else {
             return nil
         }
-        var event: EventId?
-        if let pair = pairs.dropFirst().first, pair.type == "e" || pair.type == "event" {
+        let event: EventId?
+        if segments.count == 4 {
             // As in a matrix.to link: an event outside the identifier grammar makes the whole URI name nothing.
-            guard let named = try? EventId("$" + pair.id), LinkableIdentifier.accepts(named) else {
+            guard segments[2] == "e" || segments[2] == "event",
+                  let named = try? EventId("$" + segments[3]), LinkableIdentifier.accepts(named) else {
                 return nil
             }
             event = named
+        } else {
+            event = nil
         }
         let sigil: String? =
-            switch first.type {
+            switch segments[0] {
             case "u", "user": "@"
             case "r", "room": "#"
             case "roomid": "!"
             default: nil
             }
-        guard let sigil, let target = target(identifier: sigil + first.id, event: event, via: via) else {
+        guard let sigil, let target = target(identifier: sigil + segments[1], event: event, via: via) else {
             return nil
         }
         return MatrixLink(target: target, action: action(inQuery: query))
@@ -220,19 +222,11 @@ enum MatrixPermalink {
         return MatrixURIAction(rawValue: value)
     }
 
-    /// One `type/id` pair of a `matrix:` URI path.
-    private struct PathPair {
-        /// The type qualifier.
-        let type: String
-        /// The identifier without its sigil.
-        let id: String
-    }
-
     /// The target of a decoded identifier with an optional event; a room ID or alias outside the identifier grammar
     /// (`LinkableIdentifier`) names nothing.
     private static func target(identifier: String, event: EventId?, via: [ServerName]) -> MentionTarget? {
         switch identifier.first {
-        case "@": (try? UserId(identifier)).map(MentionTarget.user)
+        case "@" where event == nil: (try? UserId(identifier)).map(MentionTarget.user)
         case "#": (try? RoomAlias(identifier)).flatMap { LinkableIdentifier.accepts($0) ? room(.alias($0), event: event, via: via) : nil }
         case "!": (try? RoomId(identifier)).flatMap { LinkableIdentifier.accepts($0) ? room(.id($0), event: event, via: via) : nil }
         default: nil

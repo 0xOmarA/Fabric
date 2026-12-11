@@ -7,6 +7,22 @@ import Testing
 /// The links Copy Link and Copy Link to Conversation hand out (spec appendices, "matrix.to navigation" and "Routing"):
 /// encoded components, `via` in the order given, the canonical alias for a room that has one.
 struct PermalinkTests {
+    @Test(arguments: [
+        "https://matrix.to/#/!room:a.example/$event/extra",
+        "https://matrix.to/#/@person:a.example/$event",
+        "matrix:roomid/room:a.example/not-an-event/event",
+        "matrix:roomid/room:a.example/e/event/e/extra",
+        "matrix:u/person:a.example/e/event",
+    ])
+    func malformedMessagePathsCannotFallBackToAnotherDestination(_ link: String) {
+        // Arrange
+        let text = link
+        // Act
+        let target = MatrixLink.parse(text)
+        // Assert
+        #expect(target == nil)
+    }
+
     /// A version 3 event ID holds `/` and `+`: the permalink encodes both, and reads back as the full event of the room
     /// with its servers in order.
     @Test func eventPermalinkEncodesASlashAndAPlusAndReadsBack() throws {
