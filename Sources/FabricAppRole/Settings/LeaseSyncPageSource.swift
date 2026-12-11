@@ -144,6 +144,7 @@ package final class LeaseSyncPageSource: SyncPageSource {
         switch status {
         case .done: .done
         case .inProgress(let fraction): .inProgress(fraction: fraction)
+        case .syncingThreads(let remaining): .syncingThreads(remaining: remaining)
         case .notStarted: .notStarted
         case .failed(.refused): .failed(.refused)
         case .failed(.serverGaveNothing): .failed(.serverGaveNothing)

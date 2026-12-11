@@ -36,13 +36,14 @@ package enum HistorySyncProgressReading {
             counted[row.room] = row.messages
         }
         let searched = try SearchedHistoryReading.of(rooms, in: snapshot)
-        let threads = Set(try ThreadHistoryWork.pending(in: snapshot).map(\.room))
+        var threads: [RoomId: Int] = [:]
+        for thread in try ThreadHistoryWork.pending(in: snapshot) { threads[thread.room, default: 0] += 1 }
         var conversations: [(latest: Int64, progress: ConversationSyncProgress)] = []
         for (row, room) in zip(rows, rooms) {
             let reach = searched[room] ?? .nothing
             let facts = ConversationFacts(
                 messages: Int(counted[row.nid] ?? 0), searched: reach, newestGap: NewestGap(newest[row.room]), created: row.created,
-                latest: row.latest, inFlight: live.inFlight.contains(room), failed: live.failed[room], threadsPending: threads.contains(room))
+                latest: row.latest, inFlight: live.inFlight.contains(room), failed: live.failed[room], threadsPending: threads[room] ?? 0)
             conversations.append((row.latest ?? Int64.min, facts.progress(of: room)))
         }
         let ordered = conversations.sorted { lhs, rhs in
@@ -96,12 +97,12 @@ package struct ConversationFacts: Sendable {
     /// The sync's failure of it in this process, if it failed six times in a row.
     let failed: HistorySyncFailure?
     /// Whether thread history still needs work.
-    let threadsPending: Bool
+    let threadsPending: Int
 
     /// Facts from their parts.
     package init(
         messages: Int, searched: SearchedHistory, newestGap: NewestGap, created: Int64?, latest: Int64?, inFlight: Bool = false,
-        failed: HistorySyncFailure? = nil, threadsPending: Bool = false
+        failed: HistorySyncFailure? = nil, threadsPending: Int = 0
     ) {
         self.messages = messages
         self.searched = searched
@@ -121,15 +122,14 @@ package struct ConversationFacts: Sendable {
         case .all, .nothing: covered = nil
         }
         if case .all(let end) = searched {
-            let status: ConversationSyncStatus = if threadsPending {
-                // The room's time span is covered while the exact number of outstanding replies is unknown.
-                failed.map(ConversationSyncStatus.failed) ?? .inProgress(fractionDone: 0.99)
+            let status: ConversationSyncStatus = if threadsPending > 0 {
+                failed.map(ConversationSyncStatus.failed) ?? .syncingThreads(remaining: threadsPending)
             } else {
                 .done
             }
             return ConversationSyncProgress(
                 room: room, messagesOnDevice: messages, beginning: .reached(end), coveredBack: nil,
-                remaining: threadsPending ? .unknown : .none, status: status)
+                remaining: threadsPending > 0 ? .unknown : .none, status: status)
         }
         if newestGap == .evicted {
             return ConversationSyncProgress(

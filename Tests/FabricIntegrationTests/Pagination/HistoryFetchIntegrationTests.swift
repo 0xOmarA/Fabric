@@ -21,8 +21,11 @@ struct HistoryFetchIntegrationTests {
     /// An upgraded store has a closed room timeline and no thread order. If the old room page omitted a reply,
     /// history recovers it through relations and search finds it without opening the thread. If the room page held
     /// everything, the same upgrade repairs the order locally. Essential room pages precede both repairs.
-    @Test(arguments: [false, true])
-    func upgradeRepairsThreadHistoryAndSearchAfterMainHistory(omittedReply: Bool) async throws {
+    /// The omitted-reply fixture keeps the reply on the server and leaves the root's bundle unchanged.
+    @Test(arguments: [(false, false), (true, false), (true, true)])
+    func upgradeRepairsThreadHistoryAndSearchAfterMainHistory(scenario: (omittedReply: Bool, mainBackingOff: Bool)) async throws {
+        // Arrange
+        let (omittedReply, mainBackingOff) = scenario
         try await HistoryFixture.with(projecting: { user in
             HistoryFixture.projections(for: user) + [
                 SearchIndex(ownUser: user, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(LocalSearchStore.receiveLimit))
@@ -41,8 +44,6 @@ struct HistoryFetchIntegrationTests {
                 try StreamPositionStore.advance(.skeleton(epoch: .first), to: token, filterDigest: [], receipt: .unstamped, in: &txn)
             }
             if omittedReply {
-                // Model a stored room history with a known thread whose earlier reply never reached the room pager.
-                // The server still holds it and the root's bundle advertises both replies.
                 let response = try await fixture.net.server.request(RawAdminRequest(
                     method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: ["dir": "b", "limit": "80"]),
                     as: fixture.net.alice).requiring(status: 200..<300, path: "messages")
@@ -65,9 +66,19 @@ struct HistoryFetchIntegrationTests {
             let demands = Shared<[PaginationDemand]>([])
             let fetch = HistoryFetch(parts: Self.parts(fixture) { demand in
                 demands.withLock { $0.append(demand) }
+                if mainBackingOff, demand == .historyFetch(essential) { return .storeFailed(.busy) }
                 return await fixture.controller.paginate(demand)
             })
-            #expect(try await Self.drainToEnd(fetch, fixture) == .finished)
+
+            // Act
+            let stop = try await Self.drainToEnd(fetch, fixture)
+
+            // Assert
+            if mainBackingOff {
+                guard case .retry = stop else { Issue.record("the failed main page must still be retried"); return }
+            } else {
+                #expect(stop == .finished)
+            }
             #expect(demands.withLock { $0.first } == .historyFetch(essential))
             let completed = try await fixture.read { snapshot throws(StoreFailure) in
                 try snapshot.query(HistoryThreadReplies.ofRoot, root.rawValue)

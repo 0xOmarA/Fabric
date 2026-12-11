@@ -36,6 +36,8 @@ package enum PaginationDemand: Sendable, Equatable {
     case threadStart(RoomId, root: EventId, targetReplies: VisibleItemTarget)
     /// One maintenance page of a stored thread's history, after room history work.
     case threadHistory(ThreadHistoryWork)
+    /// Reconcile a batch of thread gaps from the stored main timelines without using the network.
+    case localThreadHistory([ThreadHistoryWork])
 }
 
 /// How many rows a `visibleGap` demand wants added: at least one.

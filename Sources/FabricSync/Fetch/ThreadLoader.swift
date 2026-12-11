@@ -99,7 +99,8 @@ package struct ThreadLoader: Sendable {
         do {
             received = try await sender.read(
                 GetRelatingEvents(
-                    roomId: target.room, eventId: target.root, from: target.from, to: target.to, limit: Self.pageSize, dir: .b, recurse: true),
+                    roomId: target.room, eventId: target.root, from: target.from, to: target.to,
+                    limit: background ? Self.backgroundPageSize : Self.pageSize, dir: .b, recurse: true),
                 scope: scope, options: ReadOptions(base: SendOptions(priority: background ? .maintenance : .visible, trace: trace)))
         } catch {
             throw .network(error)
@@ -183,6 +184,7 @@ package struct ThreadLoader: Sendable {
 
     /// The `limit` of a thread page.
     private static let pageSize: Int64 = 50
+    private static let backgroundPageSize: Int64 = 100
 }
 
 /// How a loader fills thread gaps and reads the thread list (DC 8.5, 9.10).

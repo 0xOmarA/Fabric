@@ -8,6 +8,21 @@ internal import FabricStore
 // remaining gaps because they cannot use `/relations`.
 
 extension ThreadLoader {
+    /// Seeds and fills one bounded local page per root in a single transaction. Unproven gaps keep their server cursor.
+    func reconcileStoredHistory(_ work: [ThreadHistoryWork], trace: TraceID) async throws(StoreFailure) {
+        await writer.urgency.yield()
+        let now = time.continuousNow
+        _ = try await writer.write(.pagination(trace, .searchBackfill), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
+            txn throws(StoreFailure) in
+            for thread in work {
+                guard case .seeded(let gap) = try ThreadOrder.prepareHistory(thread.root, in: thread.room, in: &txn),
+                      let target = try ThreadGapTarget.read(gap, in: txn),
+                      let replies = try StoredThreadSpan.replies(of: target, pageSize: StoredThreadSpan.backgroundPageSize, in: txn) else { continue }
+                _ = try Self.placeStoredRows(replies, into: target, limit: StoredThreadSpan.backgroundPageSize, in: &txn)
+            }
+        }
+    }
+
     /// Tries the room's stored history before requesting any thread history, for members and guests alike.
     func fillFromLocalHistory(_ gap: ThreadGapID, trace: TraceID, background: Bool) async throws(ThreadFillFailure) -> ThreadFill? {
         let target: ThreadGapTarget
@@ -45,18 +60,22 @@ extension ThreadLoader {
                 guard let replies = try StoredThreadSpan.replies(of: current, in: txn) else {
                     return .discardedStale
                 }
-                let marks = ThreadPlacement.fillMarks(of: current)
-                let page = Array(replies.suffix(StoredThreadSpan.pageSize))
-                try ThreadPlacement.insert(page, before: current, marks: marks, in: &txn)
-                if replies.count > page.count {
-                    return .continuedFromStoredRows(replies: page.count)
-                }
-                try ThreadPlacement.close(current, marks: marks, in: &txn)
-                return .closedFromStoredRows(replies: replies.count)
+                return try Self.placeStoredRows(replies, into: current, limit: StoredThreadSpan.pageSize, in: &txn)
             }.value
         } catch {
             throw .store(error)
         }
+    }
+
+    private static func placeStoredRows(_ replies: [EventNid], into target: ThreadGapTarget, limit: Int, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> ThreadFill
+    {
+        let marks = ThreadPlacement.fillMarks(of: target)
+        let page = Array(replies.suffix(limit))
+        try ThreadPlacement.insert(page, before: target, marks: marks, in: &txn)
+        if replies.count > page.count { return .continuedFromStoredRows(replies: page.count) }
+        try ThreadPlacement.close(target, marks: marks, in: &txn)
+        return .closedFromStoredRows(replies: page.count)
     }
 
     /// Asks one `/messages` page of the gap's span and places its replies of the thread.
@@ -123,9 +142,12 @@ private struct GuestGapRead: Sendable {
 /// Returns the newest page in main order, with one look-ahead reply when there is another page.
 enum StoredThreadSpan {
     static let pageSize = 50
+    static let backgroundPageSize = 160
 
     /// The replies, or `nil` when `main` does not hold the span.
-    static func replies<T: RoomStateQuerying & ~Copyable>(of target: ThreadGapTarget, in store: borrowing T) throws(StoreFailure) -> [EventNid]? {
+    static func replies<T: RoomStateQuerying & ~Copyable>(of target: ThreadGapTarget, pageSize: Int = Self.pageSize, in store: borrowing T)
+        throws(StoreFailure) -> [EventNid]?
+    {
         let older: EventNid
         switch try store.query(ThreadNeighbourQuery.older, Parameters(target.rootNid, target.key)).first {
         case .none: older = target.rootNid
@@ -153,7 +175,7 @@ enum StoredThreadSpan {
             newerKey = nil
         }
         guard try store.query(MainGapBetweenQuery.any, Parameters(main, olderKey, newerKey)).isEmpty else { return nil }
-        return try store.query(MainThreadRepliesQuery.between, Parameters(main, olderKey, newerKey, target.rootNid)).reversed()
+        return try store.query(MainThreadRepliesQuery.between, Parameters(main, olderKey, newerKey, target.rootNid, Int64(pageSize + 1))).reversed()
     }
 }
 
@@ -273,7 +295,7 @@ private enum MainThreadRepliesQuery: StoreQuery {
     case between
 
     /// Sequence, lower key, upper key, root.
-    typealias Bindings = Parameters<Int64, OrderKey, OrderKey?, EventNid>
+    typealias Bindings = Parameters<Int64, OrderKey, OrderKey?, EventNid, Int64>
     /// The reply.
     typealias Row = EventNid
 
@@ -283,7 +305,7 @@ private enum MainThreadRepliesQuery: StoreQuery {
         SELECT i.event_nid FROM event_thread AS et CROSS JOIN timeline_item AS i ON i.event_nid = et.event_nid
         WHERE et.root_nid = ?4 AND et.thread = 2 AND i.sequence_id = ?1 AND i.order_key > ?2 AND (?3 IS NULL OR i.order_key < ?3)
           AND NOT EXISTS (SELECT 1 FROM thread_item AS x WHERE x.event_nid = i.event_nid)
-        ORDER BY i.order_key DESC LIMIT 51
+        ORDER BY i.order_key DESC LIMIT ?5
         """
     }
     /// `sync`.

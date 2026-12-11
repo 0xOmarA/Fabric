@@ -119,6 +119,8 @@ struct HistoryFetchMemory: Sendable {
     var threadFailures: [ThreadHistoryWork: HistoryFetchFailures] = [:]
     /// Rooms with a page in flight.
     var inFlight: Set<RoomId> = []
+    /// Thread pages can share a room, but never the same root.
+    var threadInFlight: Set<ThreadHistoryWork> = []
     /// When the last page started (awake time).
     var lastStart: Duration?
     /// Rooms whose member list the sync asked for, and when (awake time).
@@ -132,6 +134,11 @@ struct HistoryFetchMemory: Sendable {
         guard let failure = failures[room] else {
             return true
         }
+        return failure.count < HistoryFetch.failureLimit && failure.due <= now
+    }
+
+    func eligible(_ thread: ThreadHistoryWork, at now: Duration) -> Bool {
+        guard let failure = threadFailures[thread] else { return true }
         return failure.count < HistoryFetch.failureLimit && failure.due <= now
     }
 
@@ -200,7 +207,7 @@ struct HistoryFetchMemory: Sendable {
             failed[thread.room] = failed[thread.room] ?? failure.reason
         }
         return HistorySyncLive(
-            state: state, inFlight: inFlight,
+            state: state, inFlight: inFlight.union(threadInFlight.map(\.room)),
             failed: failed)
     }
 }

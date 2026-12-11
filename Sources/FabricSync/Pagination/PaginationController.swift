@@ -72,6 +72,13 @@ package actor PaginationController {
             return await fillThread(gap, target: target)
         case .threadStart(let room, let root, let target):
             return await startThread(root, in: room, target: target)
+        case .localThreadHistory(let work):
+            do {
+                try await threads.reconcileStoredHistory(work, trace: .random())
+                return .nothingToFill
+            } catch {
+                return .storeFailed(error)
+            }
         case .threadHistory(let work):
             let seed: ThreadSeed
             do {
@@ -503,7 +510,7 @@ package actor PaginationController {
         case .visibleGap(let gap, _), .visibleGapReadingDown(let gap, _), .notificationGapFill(let gap): try GapTargets.read(gap, in: snapshot)
         case .unreadGap(let room), .historyFetch(let room): try GapTargets.newestInMain(of: room, in: snapshot)
         case .searchBackfill(let room): try GapTargets.oldestInMain(of: room, in: snapshot)
-        case .focus, .focusDate, .threadGap, .threadStart, .threadHistory: nil
+        case .focus, .focusDate, .threadGap, .threadStart, .threadHistory, .localThreadHistory: nil
         }
     }
 
@@ -603,7 +610,7 @@ private struct DemandProfile {
             self.init(purpose: .unreadPrefetch, size: .gapFill, priority: .prefetch, goal: .untilGapEnds)
         case .focusDate:
             self.init(purpose: .focus, size: .visible, priority: .visible, goal: .onePage)
-        case .searchBackfill, .focus, .threadGap, .threadStart, .threadHistory:
+        case .searchBackfill, .focus, .threadGap, .threadStart, .threadHistory, .localThreadHistory:
             self.init(purpose: .searchBackfill, size: .gapFill, priority: .maintenance, goal: .untilGapEnds)
         case .historyFetch:
             self.init(purpose: .searchBackfill, size: .history, priority: .maintenance, goal: .onePage)
@@ -624,7 +631,8 @@ private struct DemandProfile {
     static func direction(of demand: PaginationDemand) -> PaginationDirection {
         switch demand {
         case .visibleGapReadingDown: .forward
-        case .visibleGap, .notificationGapFill, .unreadGap, .searchBackfill, .historyFetch, .focus, .focusDate, .threadGap, .threadStart, .threadHistory: .backward
+        case .visibleGap, .notificationGapFill, .unreadGap, .searchBackfill, .historyFetch, .focus, .focusDate, .threadGap, .threadStart, .threadHistory,
+             .localThreadHistory: .backward
         }
     }
 

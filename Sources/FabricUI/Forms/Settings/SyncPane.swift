@@ -86,6 +86,7 @@ nonisolated package enum SyncPageCopy {
         case .done: "Complete"
         case .notStarted: "Waiting"
         case .failed: "Failed"
+        case .syncingThreads(let count): "\(number(count)) \(count == 1 ? "thread" : "threads") left"
         case .inProgress where SyncPageGroup(conversation.state) == .notStarted: "Waiting"
         case .inProgress: "\(conversation.percent)%"
         }

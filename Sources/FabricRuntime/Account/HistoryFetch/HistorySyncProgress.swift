@@ -32,7 +32,7 @@ package struct HistorySyncProgress: Sendable, Equatable {
         for conversation in conversations {
             switch conversation.status {
             case .done: counts.done += 1
-            case .inProgress: counts.inProgress += 1
+            case .inProgress, .syncingThreads: counts.inProgress += 1
             case .notStarted: counts.notStarted += 1
             case .failed: counts.failed += 1
             }
@@ -140,6 +140,8 @@ package enum ConversationSyncStatus: Sendable, Equatable {
     case done
     /// Share of the room's lifetime covered, 0...1 (from its creation to its latest message; the server gives no count).
     case inProgress(fractionDone: Double)
+    /// Room history reached its beginning. These known threads still have gaps to reconcile.
+    case syncingThreads(remaining: Int)
     /// Nothing older than what sign-in brought has been fetched.
     case notStarted
     /// Its history could not be fetched; Retry tries again.
@@ -150,6 +152,7 @@ package enum ConversationSyncStatus: Sendable, Equatable {
         switch self {
         case .done: 1
         case .inProgress(let fraction): fraction
+        case .syncingThreads: 0.99
         case .notStarted, .failed: 0
         }
     }

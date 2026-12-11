@@ -23,6 +23,8 @@ nonisolated package enum SyncPageState: Sendable, Hashable {
     case done
     /// Fetched in part; the share of it on this Mac, 0 to 1.
     case inProgress(fraction: Double)
+    /// The main timeline is complete and these threads are still being reconciled.
+    case syncingThreads(remaining: Int)
     /// Nothing older than what the live sync brought has been fetched yet.
     case notStarted
     /// The last attempts failed for `SyncPageFailure`; Try Again asks again.
@@ -65,6 +67,7 @@ nonisolated package struct SyncPageConversation: Sendable, Hashable, Identifiabl
         case .done: 1
         case .notStarted, .failed: 0
         case .inProgress(let fraction): min(max(fraction, 0), SyncPageOverview.notDoneCeiling)
+        case .syncingThreads: SyncPageOverview.notDoneCeiling
         }
     }
 
@@ -239,7 +242,7 @@ nonisolated package enum SyncPageGroup: Int, CaseIterable, Sendable {
         switch state {
         case .failed: self = .failed
         case .inProgress(let fraction) where fraction < 0.01: self = .notStarted
-        case .inProgress: self = .inProgress
+        case .inProgress, .syncingThreads: self = .inProgress
         case .notStarted: self = .notStarted
         case .done: self = .done
         }

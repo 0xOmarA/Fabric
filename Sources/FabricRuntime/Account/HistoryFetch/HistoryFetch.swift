@@ -16,7 +16,7 @@ internal import Synchronization
 /// | The server's limits | A 429 holds that operation for the server's whole `retry_after` (`RateLimitGate`) and fails the page, which backs that conversation off. |
 /// | Order | `HistoryFetchOrder`: asked-for rooms, then the recent messages of every conversation, then older pages newest first across conversations; re-planned after each page. |
 /// | Resumes | It keeps nothing of its own on disk: where each room stands is its stored gaps, and a page commits whole with its gap's tokens (DC 7.4), so after a quit or a crash the next page is the one after the last committed. |
-/// | Threads | Once no eligible main history remains, visit the known unfinished threads a page per root per round. Main history is checked again between pages. Existing thread gaps and room continuity counters cover upgrades and restarts. |
+/// | Threads | Once the eligible main pages finish, repair stored thread order in bounded transactions. Only unresolved threads share the paced network slots. Check for new room work between batches. |
 /// | Ends | Completed main and thread spans are skipped. A main gap the controller made `unavailable` is never asked again. |
 /// | Fails at a bounded pace | A room whose page fails waits 30 s, doubling to an hour; after six failures in a row it waits for the next launch or a Retry. |
 /// | Limited connection | On Low Data Mode or an expensive path (a phone's hotspot) it still brings every conversation its recent page, one page at a time, and pauses before older history (a room the person asked for still goes). |
@@ -85,7 +85,6 @@ package final class HistoryFetch: Sendable {
         let stop = await withTrackedTaskGroup(in: parts.time.activity, of: HistoryPageOutcome.self) { group -> HistoryFetchStop in
             var running = 0
             var leaseEnded = false
-            var threadPlan: ThreadHistoryPass?
             while true {
                 if Task.isCancelled {
                     group.cancelAll()
@@ -103,58 +102,11 @@ package final class HistoryFetch: Sendable {
                         running += 1
                         continue
                     case .stop(let stop) where running == 0:
-                        if threadPlan == nil { await askForMembers() }
-                        if case .finished = stop, !leaseEnded {
-                            if threadPlan == nil {
-                                do {
-                                    let pending = try await parts.readers.read { snapshot throws(StoreFailure) in
-                                        try ThreadHistoryWork.pending(in: snapshot)
-                                    }.value
-                                    threadPlan = ThreadHistoryPass(pending)
-                                } catch {
-                                    Log.search.error("history sync could not read its thread plan: \(cases: error)")
-                                    return .retry(after: Self.firstRetry)
-                                }
-                            }
-                            if let work = threadPlan?.next() {
-                                if case .limited = parts.network.cost() { return .paused(.limitedConnection) }
-                                let now = clock.elapsed()
-                                if let failure = parts.board.read({ $0.threadFailures[work] }),
-                                   failure.count >= Self.failureLimit || failure.due > now {
-                                    continue
-                                }
-                                let interval: Duration
-                                switch HistoryFetchPace.of(parts.power.reading()) {
-                                case .paused(let reason): return .paused(reason)
-                                case .every(let pause): interval = pause
-                                }
-                                guard await waitForTurn(interval: interval) else { return .cancelled }
-                                parts.board.update { $0.inFlight.insert(work.room); $0.state = .running }
-                                let result = await parts.paging(.threadHistory(work))
-                                let finishedAt = clock.elapsed()
-                                parts.board.update { memory in
-                                    memory.inFlight.remove(work.room)
-                                    if let result { memory.record(result, of: work, at: finishedAt) }
-                                }
-                                guard let result else { return .cancelled }
-                                if case .paged(let report) = result, report.stop != .noProgress {
-                                    // Try the next persisted gap (or next page) after the other threads in this pass.
-                                    threadPlan?.continuing.append(work)
-                                }
-                                continue
-                            }
-                            if let threadPlan {
-                                let now = clock.elapsed()
-                                let due = parts.board.read { memory in
-                                    threadPlan.candidates.compactMap { work -> Duration? in
-                                        guard let failure = memory.threadFailures[work], failure.count < Self.failureLimit else { return nil }
-                                        return failure.due
-                                    }.min()
-                                }
-                                if let due { return .retry(after: max(.zero, due - now)) }
-                            }
+                        await askForMembers()
+                        switch stop {
+                        case .finished, .retry: return await drainThreads(after: stop)
+                        case .paused, .cancelled: return stop
                         }
-                        return stop
                     case .stop:
                         break
                     }
@@ -185,6 +137,7 @@ package final class HistoryFetch: Sendable {
         }
         parts.board.update { memory in
             memory.inFlight = []
+            memory.threadInFlight = []
             switch stop {
             case .finished: memory.state = .complete
             case .retry(let after): memory.state = .retrying(after: after)
@@ -196,6 +149,131 @@ package final class HistoryFetch: Sendable {
             }
         }
         return stop
+    }
+
+    /// Reconciles locally covered threads without consuming a network turn, then pages only the remaining roots.
+    private func drainThreads(after mainStop: HistoryFetchStop) async -> HistoryFetchStop {
+        let mainRetry: Duration? = if case .retry(let delay) = mainStop { clock.elapsed() + delay } else { nil }
+        do {
+            let work = try await pendingThreads()
+            guard !work.isEmpty else { return mainStop }
+            let now = clock.elapsed()
+            let ready = parts.board.read { memory in work.filter { memory.eligible($0, at: now) } }
+            if !ready.isEmpty { parts.board.update { $0.state = .running } }
+            for start in stride(from: 0, to: ready.count, by: 8) {
+                if let stop = await threadInterruption(needsNetwork: false) { return stop }
+                await parts.board.untilNoCall()
+                guard !Task.isCancelled else { return .cancelled }
+                let batch = Array(ready[start..<min(start + 8, ready.count)])
+                guard let result = await parts.paging(.localThreadHistory(batch)) else { return .cancelled }
+                // An unsuccessful transaction leaves the gaps intact. The per-root path below isolates the failure.
+                if case .storeFailed(let error) = result {
+                    Log.search.error("could not reconcile a batch of stored threads: \(cases: error)")
+                }
+            }
+            let pending = ready.isEmpty ? work : try await pendingThreads()
+            guard !pending.isEmpty else { return threadStop(retryingAt: mainRetry) }
+            return await fetchThreadPages(pending, mainRetry: mainRetry)
+        } catch {
+            Log.search.error("history sync could not read its thread plan: \(cases: error)")
+            return .retry(after: Self.firstRetry)
+        }
+    }
+
+    private func pendingThreads() async throws(StoreFailure) -> [ThreadHistoryWork] {
+        try await parts.readers.read { snapshot throws(StoreFailure) in try ThreadHistoryWork.pending(in: snapshot) }.value
+    }
+
+    /// Drains paced requests concurrently. A round holds no duplicate root and a completed page goes to the next round.
+    private func fetchThreadPages(_ pending: [ThreadHistoryWork], mainRetry: Duration?) async -> HistoryFetchStop {
+        await withTrackedTaskGroup(in: parts.time.activity, of: ThreadPageOutcome.self) { group in
+            var pass = ThreadHistoryPass(pending)
+            var closed = Set<ThreadHistoryWork>()
+            var running = 0
+            var stop: HistoryFetchStop?
+            while true {
+                if stop == nil { stop = await threadInterruption(needsNetwork: true) }
+                if stop == nil, running < Self.inFlightLimit, let work = pass.next(allowNextRound: running == 0) {
+                    let now = clock.elapsed()
+                    guard parts.board.read({ $0.eligible(work, at: now) }) else { continue }
+                    let interval: Duration
+                    switch HistoryFetchPace.of(parts.power.reading()) {
+                    case .paused(let reason):
+                        stop = .paused(reason)
+                        continue
+                    case .every(let pause):
+                        interval = pause
+                    }
+                    guard await waitForTurn(interval: interval) else {
+                        group.cancelAll()
+                        return .cancelled
+                    }
+                    parts.board.update { $0.threadInFlight.insert(work); $0.state = .running }
+                    let paging = parts.paging
+                    group.addTask("historyFetch.thread") { ThreadPageOutcome(work: work, result: await paging(.threadHistory(work))) }
+                    running += 1
+                    continue
+                }
+                guard running > 0, let outcome = await group.next() else {
+                    guard stop == nil, !closed.isEmpty else { break }
+                    do {
+                        let stillPending = try await pendingThreads().filter { closed.contains($0) }
+                        guard !stillPending.isEmpty else { break }
+                        pass = ThreadHistoryPass(stillPending)
+                        closed.removeAll()
+                        continue
+                    } catch {
+                        Log.search.error("history sync could not check closed thread gaps: \(cases: error)")
+                        return .retry(after: Self.firstRetry)
+                    }
+                }
+                running -= 1
+                let now = clock.elapsed()
+                parts.board.update { memory in
+                    memory.threadInFlight.remove(outcome.work)
+                    if let result = outcome.result { memory.record(result, of: outcome.work, at: now) }
+                }
+                if case .paged(let report) = outcome.result {
+                    switch report.stop {
+                    case .gapClosed: closed.insert(outcome.work)
+                    case .noProgress: break
+                    default: pass.continuing.append(outcome.work)
+                    }
+                }
+                if outcome.result == nil { stop = .cancelled }
+            }
+            if let stop { return stop }
+            let due = parts.board.read { memory in
+                pending.compactMap { work -> Duration? in
+                    guard let failure = memory.threadFailures[work], failure.count < Self.failureLimit else { return nil }
+                    return failure.due
+                }.min()
+            }
+            return threadStop(retryingAt: [mainRetry, due].compactMap { $0 }.min())
+        }
+    }
+
+    private func threadStop(retryingAt due: Duration?) -> HistoryFetchStop {
+        due.map { .retry(after: max(.zero, $0 - clock.elapsed())) } ?? .finished
+    }
+
+    /// Room history takes precedence if it becomes eligible while a thread phase is running.
+    private func threadInterruption(needsNetwork: Bool) async -> HistoryFetchStop? {
+        if Task.isCancelled { return .cancelled }
+        if needsNetwork, case .limited = parts.network.cost() { return .paused(.limitedConnection) }
+        if case .paused(let reason) = HistoryFetchPace.of(parts.power.reading()) { return .paused(reason) }
+        if let free = parts.disk.freeBytes(), free < Self.diskFloor { return .paused(.diskAlmostFull) }
+        do {
+            let rooms = try await parts.readers.read { snapshot throws(StoreFailure) in try HistoryFetchCandidates.read(in: snapshot) }.value
+            let now = clock.elapsed()
+            if parts.board.read({ memory in rooms.contains { memory.eligible($0.room, at: now) } }) {
+                return .retry(after: .zero)
+            }
+        } catch {
+            Log.search.error("history sync could not check for room work: \(cases: error)")
+            return .retry(after: Self.firstRetry)
+        }
+        return nil
     }
 
     /// The next page to start, or why none can start now.
@@ -305,17 +383,15 @@ package final class HistoryFetch: Sendable {
 
 /// Visits every known thread once per round, keeping only the roots that still have pages in the next round.
 private struct ThreadHistoryPass {
-    let candidates: [ThreadHistoryWork]
     private var remaining: ArraySlice<ThreadHistoryWork>
     var continuing: [ThreadHistoryWork] = []
 
     init(_ candidates: [ThreadHistoryWork]) {
-        self.candidates = candidates
         remaining = candidates[...]
     }
 
-    mutating func next() -> ThreadHistoryWork? {
-        if remaining.isEmpty {
+    mutating func next(allowNextRound: Bool) -> ThreadHistoryWork? {
+        if remaining.isEmpty, allowNextRound {
             remaining = continuing[...]
             continuing = []
         }
@@ -336,6 +412,11 @@ struct HistoryPageOutcome: Sendable {
     /// The room.
     let room: RoomId
     /// The answer.
+    let result: PaginationResult?
+}
+
+private struct ThreadPageOutcome: Sendable {
+    let work: ThreadHistoryWork
     let result: PaginationResult?
 }
 

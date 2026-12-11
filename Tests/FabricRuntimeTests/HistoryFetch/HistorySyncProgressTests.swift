@@ -89,4 +89,17 @@ struct HistorySyncProgressTests {
         #expect(progress.fractionDone == 0.375)
         #expect(progress.counts.done == 1 && progress.counts.inProgress == 1 && progress.counts.notStarted == 1 && progress.counts.failed == 1)
     }
+
+    @Test func completedRoomHistoryReportsItsRemainingThreads() throws {
+        // Arrange
+        let facts = ConversationFacts(messages: 250, searched: .all(.roomStart), newestGap: .none, created: 0, latest: Self.day, threadsPending: 3)
+
+        // Act
+        let progress = facts.progress(of: try Self.room())
+
+        // Assert
+        #expect(progress.status == .syncingThreads(remaining: 3))
+        #expect(progress.beginning == .reached(.roomStart))
+        #expect(progress.remaining == .unknown)
+    }
 }
