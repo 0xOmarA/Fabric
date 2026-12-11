@@ -90,6 +90,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     private var frameRequested = false
     /// The text preparation under way.
     private let preparing = ModelTasks()
+    /// A recycled view can miss the window's shared prepared-text cache even though its row height is still valid.
+    private let preparingRecycledText = ModelTasks()
+    private var isPreparingRecycledText = false
     /// The clock the loading state's 150 ms wait runs on.
     private let clock: any Clock<Duration>
     /// The 150 ms wait before the skeleton shows.
@@ -290,6 +293,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// Shows `model`'s threads.
     package func show(_ model: ThreadListModel) {
         letGoOfReply()
+        preparing.cancelAll()
+        preparingRecycledText.cancelAll()
+        isPreparingRecycledText = false
         messageReceipts.removeAll()
         if let receiptMenu { clearReceiptMenu(receiptMenu.menu) }
         self.model = model
@@ -555,6 +561,11 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         return count
     }
 
+    /// Waits for the text requested by mounted rows and any replacements that arrived while it was prepared.
+    package func recycledTextSettled() async {
+        _ = await preparingRecycledText.untilRunning(atMost: 0)
+    }
+
     /// The room of the one bucket of the window's text caches every card's text is kept in: a name no server gives
     /// (`.invalid` is reserved), so no conversation shares it.
     private static let bucketRoom = try? RoomId("!threads-tab:fabric.invalid")
@@ -637,6 +648,51 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         }
     }
 
+    /// Coalesces misses once AppKit has finished mounting the rows it asked for.
+    private func requestRecycledText() {
+        guard !isPreparingRecycledText else { return }
+        isPreparingRecycledText = true
+        preparingRecycledText.onNextTurn { [weak self] in
+            guard !Task.isCancelled else { return }
+            self?.prepareRecycledText()
+        }
+    }
+
+    /// Refills only mounted message rows that missed the cache, leaving their existing heights in place.
+    private func prepareRecycledText() {
+        guard preparing.count == 0, let proposed = layoutWidth else {
+            isPreparingRecycledText = false
+            return
+        }
+        let layout = services.textLayout
+        var missing: [TimelineKey: [TextRow]] = [:]
+        table.enumerateAvailableRowViews { [self] view, index in
+            guard let row = view as? TimelineRowView, row.textView.text == nil, rows.indices.contains(index),
+                  let item = rows[index].item, row.item?.id == item.id, let key = layoutTimeline(of: rows[index].id.root) else { return }
+            let width = rowMeasurements[rows[index].id].flatMap { try? LayoutWidth(points: Double($0.textWidth)) } ?? proposed
+            if let prepared = layout.preparedText(of: item, in: key, width: width) {
+                row.showPrepared(prepared)
+            } else if let request = layout.textRow(for: item, width: width) {
+                missing[key, default: []].append(request)
+            }
+        }
+        guard !missing.isEmpty else {
+            isPreparingRecycledText = false
+            return
+        }
+        let requests = missing
+        preparingRecycledText.spawn { [weak self] in
+            for (key, text) in requests {
+                guard !Task.isCancelled else { return }
+                await layout.prepare(text, in: key)
+            }
+            guard !Task.isCancelled, let self else { return }
+            // The viewport may have moved while the work ran. Resolve the current row and layout again before
+            // handing it lines, and let the same bounded pass pick up any newly exposed misses.
+            self.prepareRecycledText()
+        }
+    }
+
     /// Starts the loading state when `now`: nothing for 150 ms, then the skeleton cards; ends it otherwise. The frame
     /// calls it while the first read is under way; tests call it to hold the state as long as they need.
     package func showLoading(_ now: Bool) {
@@ -706,16 +762,20 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         if let rowView = view as? TimelineRowView, case .row(let item) = row.part, let proposed = layoutWidth, let key = layoutTimeline(of: row.id.root) {
             let measurement = rowMeasurements[row.id]
             let width = measurement.flatMap { try? LayoutWidth(points: Double($0.textWidth)) } ?? proposed
+            let prepared = services.textLayout.preparedText(of: item, in: key, width: width)
             rowView.sideInset = Self.rowSideInset
             rowView.configure(
                 TimelineRowConfiguration(
-                    item: item, prepared: services.textLayout.preparedText(of: item, in: key, width: width),
+                    item: item, prepared: prepared,
                     textHeight: services.textLayout.textHeight(of: item, in: key, width: width) ?? 0, image: nil,
                     context: TimelineRowContext(
                         backward: .idle, freshness: .live, names: services.textLayout.mentionNames, locale: locale, capabilities: accountCapabilities(),
                         room: rowRules(of: row.id.root), thread: .thread(root: row.id.root), linkedRoom: room(of: row.id.root)),
                     handler: self, photos: services.people?.images ?? [:], columnWidth: CGFloat(width.points), measurement: measurement))
             updateMessageReceipt(on: rowView, at: index)
+            if prepared == nil, case .message = item.content {
+                requestRecycledText()
+            }
             statistics.rowConfigurations += 1
             configured[row.id, default: 0] += 1
         } else if let chrome = view as? ThreadsTabChromeRow {
