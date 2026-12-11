@@ -37,6 +37,7 @@ extension PreparedLine {
     /// before drawing the line clipped to it (every run draws in the context's fill, `LayoutResources`). A line in one
     /// ink is one stretch; a line with no glyphs has none.
     package var inkSegments: [LineInkSegment] {
+        if let cachedInk { return cachedInk }
         let runs = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
         let pieces = runs.compactMap { run -> LineInkSegment? in
             // Spacers carry no ink and do not need a clip of their own.

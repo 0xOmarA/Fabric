@@ -1,10 +1,25 @@
 import AppKit
-import FabricComponents
+@testable import FabricComponents
 import Testing
 
 /// Activity's notification components retain their state without a session or a frontmost window.
 @MainActor
 struct ActivityFeedTests {
+    @Test(arguments: [
+        "The nightly build finished and the updated report is available.",
+        "First line\nSecond line",
+        "עברית مع English and 日本語",
+        "A\tvery-long-unbreakable-link-with-a-really-long-final-component"
+    ])
+    func previewHeightFollowsTextKitThroughoutAResize(_ text: String) {
+        let cached = ActivityRowWords(text, pills: [], style: .system, unread: false, lines: 2)
+        let reference = ActivityRowWords(text, pills: [], style: .system, unread: false, lines: 2)
+        let widths = Array(stride(from: 630.0, through: 40, by: -2.5))
+        for width in widths + widths.reversed() {
+            #expect(cached.height(width: width) == reference.measuredHeight(at: width), "Width \(width)")
+        }
+    }
+
     @Test(arguments: [ActivityFeedDensity.detailed, .dense])
     func cardContentSharesTheRowClickTargetWhileButtonsKeepTheirOwn(_ density: ActivityFeedDensity) {
         // Arrange

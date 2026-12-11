@@ -100,7 +100,7 @@ package enum TextLayoutEngine {
             if let source, source.supports(width: width) {
                 return prepared(LaidOut(source, width: width))
             }
-            let newSource = ReflowSource(request)
+            let newSource = ReflowSource(request, cachingLines: true)
             source = newSource
             return prepared(LaidOut(newSource, width: width))
         }
@@ -112,11 +112,12 @@ package enum TextLayoutEngine {
         fileprivate let boundaries: GraphemeBoundaries
         fileprivate let attributed: NSAttributedString
         fileprivate let typesetting: TypesettingSource
+        fileprivate let reflowLines: ReflowLines?
         fileprivate let alignmentDirection: TextDirection?
         private let originalWidth: Double
         private let minimumWidth: Double?
 
-        fileprivate init(_ request: LayoutRequest) {
+        fileprivate init(_ request: LayoutRequest, cachingLines: Bool = false) {
             metrics = StyleMetrics(sheet: request.style)
             originalWidth = Double(request.width.points)
             alignmentDirection = request.alignmentDirection
@@ -127,6 +128,7 @@ package enum TextLayoutEngine {
             let highlights = request.searchHighlights?(content.text).map { boundaries.snap($0).utf16Range } ?? []
             attributed = AttributedAssembly.attributedString(of: content, metrics: metrics, width: originalWidth, searchHighlights: highlights)
             typesetting = TypesettingSource(attributed, spans: content.spans, boundaries: boundaries)
+            reflowLines = cachingLines ? ReflowLines() : nil
             minimumWidth = built.hasWidthDependentFormula ? nil : Self.minimumWidth(of: content)
         }
 
@@ -227,7 +229,7 @@ private struct LaidOut {
         boundaries = source.boundaries
         attributed = source.attributed
         typeset = Typesetter.typeset(source.typesetting, content: content, boundaries: boundaries, width: width,
-                                     metrics: metrics, alignmentDirection: source.alignmentDirection)
+                                     metrics: metrics, alignmentDirection: source.alignmentDirection, reflowLines: source.reflowLines)
         LayoutMetering.record(.typesetting)
     }
 }

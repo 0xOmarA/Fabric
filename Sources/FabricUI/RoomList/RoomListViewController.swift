@@ -287,6 +287,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var previewLines = PreviewLineCounts()
     /// The name lines rows reported from their own layout, by room (`noteNameLines`).
     private var nameLineReports: [RoomId: NameLineReport] = [:]
+    private var nameMeasurements: [RoomId: StandardRowName.Measurement] = [:]
     /// Counts for tests and diagnostics.
     package private(set) var statistics = RoomListViewStatistics()
 
@@ -505,13 +506,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
         super.viewDidLayout()
         frameList()
         remeasurePreviews()
-        if let tracking {
-            scrollView.removeTrackingArea(tracking)
+        if tracking == nil {
+            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .cursorUpdate, .activeAlways, .inVisibleRect], owner: self)
+            scrollView.addTrackingArea(area)
+            tracking = area
+            hover.install(on: scrollView)
         }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .cursorUpdate, .activeAlways, .inVisibleRect], owner: self)
-        scrollView.addTrackingArea(area)
-        tracking = area
-        hover.install(on: scrollView)
         hover.recompute(.layout)
         updateMentionsCapsule()
         loadMoreIfNeeded()
@@ -1815,19 +1815,26 @@ package final class RoomListViewController: NSViewController, FrameClient {
     }
 
     /// `rows`' preview and name lines at the list's width, from `earlier`'s one-line widths where it measured them.
-    private func measurePreviews(_ rows: [SidebarRow], earlier: PreviewLineCounts) -> PreviewLineCounts {
+    private func measurePreviews(_ rows: [SidebarRow], earlier: PreviewLineCounts, widthOnly: Bool = false) -> PreviewLineCounts {
         let width = previewWidth
         let environment = environment
         let now = environment.now()
         let reports = nameLineReports
+        if !widthOnly { nameMeasurements.removeAll(keepingCapacity: true) }
         return PreviewLineCounts(measuring: rows, density: rowDensity, width: width, earlier: earlier) { item in
-            let title = RoomListText.title(item.title, locale: environment.locale)
-            if let report = reports[item.id], report.width == width, report.title == title {
+            let measurement: StandardRowName.Measurement
+            if let earlier = nameMeasurements[item.id] {
+                measurement = earlier
+            } else {
+                measurement = StandardRowName.Measurement(
+                    item: item, title: RoomListText.title(item.title, locale: environment.locale),
+                    time: RoomListText.time(of: item, style: environment.timeStyle, now: now), listSize: environment.listSize)
+                nameMeasurements[item.id] = measurement
+            }
+            if let report = reports[item.id], report.width == width, report.title == measurement.title {
                 return report.lines
             }
-            return StandardRowName.lines(
-                of: item, title: title,
-                time: RoomListText.time(of: item, style: environment.timeStyle, now: now), width: width, listSize: environment.listSize)
+            return measurement.lines(at: width)
         }
     }
 
@@ -1859,7 +1866,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         let before = previewLines
-        previewLines = measurePreviews(rows, earlier: before)
+        previewLines = measurePreviews(rows, earlier: before, widthOnly: true)
         statistics.previewsTypeset += previewLines.typeset
         let resized = IndexSet(rows.indices.filter { index in
             guard let id = rows[index].item?.id else {

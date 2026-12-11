@@ -348,6 +348,9 @@ final class ActivityRowWords {
     private let pillFill: NSColor
     private let ownMentionFill: NSColor
     private var measuredHeight: CGFloat?
+    private var widestWrapped: CGFloat = 0
+    private var narrowestSingleLine: CGFloat = .infinity
+    private var checkedWrapBoundary = false
 
     /// `text` with the person and room pills at `pills`.
     init(_ text: String, pills found: [ActivityFeedPill], style: ActivityFeedStyle, unread: Bool, lines: Int) {
@@ -403,7 +406,41 @@ final class ActivityRowWords {
 
     /// The words' height `width` wide: whole lines.
     func height(width: CGFloat) -> CGFloat {
-        guard storage.length > 0 else { return line }
+        guard storage.length > 0, container.maximumNumberOfLines > 1 else { return line }
+        // At usable widths, a two-line preview stays on two lines as the pane narrows. Keep the measured bounds
+        // so resizing doesn't ask TextKit to lay out every offscreen preview again.
+        if width >= narrowestSingleLine { return line }
+        if width >= 64, width <= widestWrapped { return 2 * line }
+        let height = measuredHeight(at: width)
+        rememberHeight(height, at: width)
+        if !checkedWrapBoundary {
+            checkedWrapBoundary = true
+            // Find the neighbourhood of the wrap point from the actual glyphs, then verify the height on each side
+            // with TextKit. This also accounts for mentions, paragraph indents and explicit line breaks.
+            let wide = height == line ? width : max(width, 2048)
+            let wideHeight = measuredHeight(at: wide)
+            if wideHeight == line {
+                let edge = min(wide, max(64, ceil(manager.usedRect(for: container).maxX) + 1))
+                rememberHeight(measuredHeight(at: edge), at: edge)
+                let narrower = edge - 2
+                rememberHeight(measuredHeight(at: narrower), at: narrower)
+            } else {
+                rememberHeight(wideHeight, at: wide)
+            }
+        }
+        return height
+    }
+
+    private func rememberHeight(_ height: CGFloat, at width: CGFloat) {
+        guard width >= 64 else { return }
+        if height == line {
+            narrowestSingleLine = min(narrowestSingleLine, width)
+        } else if height == 2 * line {
+            widestWrapped = max(widestWrapped, width)
+        }
+    }
+
+    func measuredHeight(at width: CGFloat) -> CGFloat {
         if container.size.width == width, let measuredHeight { return measuredHeight }
         layout(width: width)
         let used = manager.usedRect(for: container).height

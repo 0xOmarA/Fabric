@@ -123,6 +123,8 @@ package struct PreparedLine {
     package let padding: Double
     /// The source offsets when Core Text was given extra characters for chip padding.
     let offsets: LineTextOffsets?
+    /// Ink comes from the shaped glyphs, independent of the line's position.
+    let cachedInk: [LineInkSegment]?
 
     /// A line at `origin` whose box is its glyphs' height plus `padding`.
     package init(line: CTLine, origin: LayoutPoint, range: TextRange, metrics: LineMetrics, padding: Double = 0) {
@@ -130,13 +132,17 @@ package struct PreparedLine {
     }
 
     /// A line whose typesetting indices may differ from its source indices.
-    init(line: CTLine, origin: LayoutPoint, range: TextRange, metrics: LineMetrics, padding: Double, offsets: LineTextOffsets?) {
+    init(
+        line: CTLine, origin: LayoutPoint, range: TextRange, metrics: LineMetrics, padding: Double, offsets: LineTextOffsets?,
+        cachedInk: [LineInkSegment]? = nil
+    ) {
         self.line = line
         self.origin = origin
         self.range = range
         self.metrics = metrics
         self.padding = padding
         self.offsets = offsets
+        self.cachedInk = cachedInk
     }
 
     /// The original index corresponding to a Core Text index.

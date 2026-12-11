@@ -439,37 +439,42 @@ extension TimelineViewController {
         var anchor: AnchorCapture?
         var passes = 0
         var laidOut = 0
-        while passes <= displayed.count {
-            let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
-            let candidates = IndexSet(integersIn: visible.lowerBound..<visible.upperBound).union(IndexSet(loadedRowViews().keys))
-            let rows = IndexSet(candidates.filter { displayed.indices.contains($0) && laidOutAt[displayed[$0].id] != width })
-            guard !rows.isEmpty else {
-                break
-            }
-            passes += 1
-            laidOut += rows.count
-            let before = anchor ?? captureAnchor(model: model, holding: held, followingHeldEnd: held == nil, heldEdge: heldEdge)
-            let (changed, resized, prepared) = typesetNow(rows, width: width, model: model)
+        table.deferContentPreparation {
             RowHeightChange.commit {
-                if !resized.isEmpty {
-                    anchor = before
-                    table.noteHeightOfRows(withIndexesChanged: resized)
-                    table.placeRowViews(afterUpdate: true)
-                }
-                for index in changed {
-                    guard let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView else { continue }
-                    let item = displayed[index]
-                    if let measurement = rowMeasurements[item.id], view.reflow(item, prepared: prepared[index], measurement: measurement, columnWidth: CGFloat(width.points)) {
-                        view.layoutSubtreeIfNeeded()
-                    } else if let configuration = configuration(at: index) {
-                        view.configure(configuration)
-                        showJump(in: view, item: item)
-                        view.layoutSubtreeIfNeeded()
+                while passes <= displayed.count {
+                    let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
+                    let candidates = IndexSet(integersIn: visible.lowerBound..<visible.upperBound).union(IndexSet(loadedRowViews().keys))
+                    let rows = IndexSet(candidates.filter { displayed.indices.contains($0) && laidOutAt[displayed[$0].id] != width })
+                    guard !rows.isEmpty else { break }
+                    passes += 1
+                    laidOut += rows.count
+                    let before = anchor ?? captureAnchor(model: model, holding: held, followingHeldEnd: held == nil, heldEdge: heldEdge)
+                    let (changed, resized, prepared) = typesetNow(rows, width: width, model: model)
+                    if !resized.isEmpty {
+                        anchor = before
+                        table.noteHeightOfRows(withIndexesChanged: resized)
                     }
+                    for index in changed {
+                        guard let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView else { continue }
+                        let item = displayed[index]
+                        if let measurement = rowMeasurements[item.id],
+                            view.reflow(item, prepared: prepared[index], measurement: measurement, columnWidth: CGFloat(width.points)) {
+                            continue
+                        }
+                        if let configuration = configuration(at: index) {
+                            view.configure(configuration)
+                            showJump(in: view, item: item)
+                        }
+                    }
+                    // Move the reading anchor to discover the next rows without building views at intermediate offsets.
+                    if !resized.isEmpty { place(before, keeping: .firstShown) }
                 }
-                // Project the original offset so the next pass can find the rows this pass made visible.
-                if !resized.isEmpty { restore(before, restoringFocus: false) }
             }
+        }
+        if anchor != nil {
+            prepareVisibleRows()
+        } else if laidOut > 0 {
+            table.layoutSubtreeIfNeeded()
         }
         statistics.widthPasses = passes
         statistics.widthRowsLaidOut = laidOut

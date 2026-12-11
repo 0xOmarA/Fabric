@@ -21,7 +21,7 @@ enum Typesetter {
 
     static func typeset(
         _ source: TypesettingSource, content: BuiltContent, boundaries: GraphemeBoundaries, width: Double,
-        metrics: StyleMetrics, alignmentDirection: TextDirection?
+        metrics: StyleMetrics, alignmentDirection: TextDirection?, reflowLines: ReflowLines? = nil
     ) -> TypesetText {
         var stack = LineStack(emoji: (metrics.inlineEmojiSize, metrics.inlineEmojiAscent, metrics.inlineEmojiDescent))
         stack.reserve(content.leadingSpace)
@@ -32,16 +32,18 @@ enum Typesetter {
             case .rule:
                 stack.reserve(metrics.ruleHeight)
             case .text, .listItem, .tableRow:
-                lines(of: paragraph, source: source, boundaries: boundaries, width: width, lineHeight: metrics.lineHeight, into: &stack)
+                lines(of: paragraph, source: source, boundaries: boundaries, width: width, lineHeight: metrics.lineHeight,
+                      reflowLines: reflowLines, into: &stack)
             case .emojiOnly:
-                lines(of: paragraph, source: source, boundaries: boundaries, width: width, lineHeight: metrics.largeEmojiLineHeight, into: &stack)
+                lines(of: paragraph, source: source, boundaries: boundaries, width: width, lineHeight: metrics.largeEmojiLineHeight,
+                      reflowLines: reflowLines, into: &stack)
             case .code:
                 // Slack's code box: the paragraph's indent holds the leading padding, the wrap width leaves the trailing
                 // one with the copy button's room, and the paragraph's own height the top and bottom.
                 stack.reserve(metrics.codePadding)
                 lines(
                     of: paragraph, source: source, boundaries: boundaries, width: width, lineHeight: metrics.codeLineHeight,
-                    trailingInset: metrics.codeTrailingInset, into: &stack)
+                    trailingInset: metrics.codeTrailingInset, reflowLines: reflowLines, into: &stack)
                 stack.reserve(metrics.codePadding)
             }
             stack.endParagraph(paragraph)
@@ -54,7 +56,7 @@ enum Typesetter {
     /// column's trailing edge.
     private static func lines(
         of paragraph: ParagraphSpec, source: TypesettingSource, boundaries: GraphemeBoundaries, width: Double, lineHeight: Double,
-        trailingInset: Double = 0, into stack: inout LineStack
+        trailingInset: Double = 0, reflowLines: ReflowLines?, into stack: inout LineStack
     ) {
         let typesetter = source.typesetter
         let indents = paragraph.format.indents(within: width)
@@ -67,11 +69,15 @@ enum Typesetter {
             let lineEnd: Int
             /// The Core Text line and any offset map needed to read it.
             let shaped: (line: CTLine, offsets: LineTextOffsets?)
+            let key: ReflowLines.Key?
+            let cached: PreparedLine?
             if let code = source.code {
                 /// The line after the padded text is fitted to the column.
                 let fitted = code.shapeLine(start: start, limit: end, width: available - trailingInset, indent: indent, boundaries: boundaries)
                 lineEnd = fitted.end
                 shaped = (fitted.line, fitted.offsets)
+                key = nil
+                cached = nil
             } else {
                 /// Core Text's suggested length before snapping to a grapheme boundary.
                 let suggested = CTTypesetterSuggestLineBreakWithOffset(typesetter, start, max(available - trailingInset, 1), indent)
@@ -79,18 +85,40 @@ enum Typesetter {
                 lineEnd = SlashBreaks.end(proposed, start: start, limit: end, in: source.text, boundaries: boundaries) {
                     CTTypesetterSuggestClusterBreakWithOffset(typesetter, start, max(available - trailingInset, 1), indent)
                 }
-                shaped = (CTTypesetterCreateLineWithOffset(typesetter, CFRange(start..<lineEnd), indent), nil)
+                let lookup = ReflowLines.Key(start: start, end: lineEnd, indent: indent)
+                key = lookup
+                cached = reflowLines?.lines[lookup]
+                shaped = (cached?.line ?? CTTypesetterCreateLineWithOffset(typesetter, CFRange(start..<lineEnd), indent), nil)
             }
             let x: Double =
                 switch stack.direction {
                 case .leftToRight: indent
                 case .rightToLeft: max(Double(CTLineGetPenOffsetForFlush(shaped.line, 1, available)), 0)
                 }
-            stack.add(shaped.line, x: x, range: boundaries.snap(start..<lineEnd), lineHeight: lineHeight,
-                      exactHeight: paragraph.format.role == .emojiOnly, offsets: shaped.offsets)
+            let exact = paragraph.format.role == .emojiOnly
+            if let cached {
+                stack.place(cached, x: x, lineHeight: lineHeight, exactHeight: exact)
+            } else {
+                stack.add(shaped.line, x: x, range: boundaries.snap(start..<lineEnd), lineHeight: lineHeight, exactHeight: exact, offsets: shaped.offsets)
+                if let reflowLines, let key, reflowLines.lines.count < 256, let line = stack.lastLine {
+                    reflowLines.lines[key] = PreparedLine(line: line.line, origin: line.origin, range: line.range,
+                        metrics: line.metrics, padding: line.padding, offsets: nil, cachedInk: line.inkSegments)
+                }
+            }
             start = lineEnd
         }
     }
+}
+
+/// Line breaks still follow the new width. When the same source range fits again, its shaped glyphs and ink can be reused.
+final class ReflowLines {
+    struct Key: Hashable {
+        let start: Int
+        let end: Int
+        let indent: Double
+    }
+
+    var lines: [Key: PreparedLine] = [:]
 }
 
 /// Immutable Core Text input shared across widths. Line breaks and geometry are still computed at each width.
@@ -133,6 +161,7 @@ struct ParagraphFrame {
 private struct LineStack {
     /// Lines so far.
     private var lines: [PreparedLine] = []
+    var lastLine: PreparedLine? { lines.last }
     /// Paragraph frames so far.
     private var frames: [ParagraphFrame] = []
     /// The bottom of the content so far.
@@ -161,6 +190,15 @@ private struct LineStack {
     /// Reserves `height` of empty space in the open paragraph.
     mutating func reserve(_ height: Double) {
         y += height
+    }
+
+    /// Uses the same glyphs at their new horizontal position and baseline.
+    mutating func place(_ cached: PreparedLine, x: Double, lineHeight: Double, exactHeight: Bool) {
+        let metrics = cached.metrics
+        let baseline = exactHeight ? y + lineHeight - metrics.descent : y + cached.padding / 2 + metrics.ascent
+        lines.append(PreparedLine(line: cached.line, origin: LayoutPoint(x: x, y: baseline), range: cached.range,
+            metrics: metrics, padding: cached.padding, offsets: nil, cachedInk: cached.cachedInk))
+        y += exactHeight ? lineHeight : metrics.height + cached.padding
     }
 
     /// Adds a line whose leading edge is at `x` below the content so far. A line shorter than `lineHeight` takes that

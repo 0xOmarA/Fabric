@@ -242,8 +242,9 @@ package final class ShellRootController: NSViewController {
         let widthChanged = split.view.frame.width != placement.split.width || split.trailingGutter != gutter
         split.trailingGutter = gutter
         split.fitPanes(width: placement.split.width)
+        let positionsPanesDuringLayout = split.prepareLivePaneWidths(in: FormKit.window(of: field), splitWidth: placement.split.width)
         split.view.frame = placement.split
-        if widthChanged {
+        if widthChanged, !positionsPanesDuringLayout {
             // Set both divider positions before AppKit lays out the content at its final width.
             split.fitListToWindow(layoutNow: false)
             split.fitRightCardWidth(layoutNow: false)

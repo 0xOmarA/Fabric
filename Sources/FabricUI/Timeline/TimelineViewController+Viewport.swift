@@ -227,15 +227,21 @@ extension TimelineViewController {
             return
         }
         let viewport = scrollView.contentView.documentVisibleRect
-        let range = table.rows(in: viewport.insetBy(dx: 0, dy: -viewport.height))
+        let resizing = isInLiveResize
+        let range = table.rows(in: resizing ? viewport : viewport.insetBy(dx: 0, dy: -viewport.height))
         let items = (range.lowerBound..<range.upperBound).compactMap { displayed.indices.contains($0) ? displayed[$0] : nil }
-        let missing = environment.textLayout.unprepared(items, in: model.key, width: width)
-        guard !missing.isEmpty, case .idle = prepareJob else {
-            return
-        }
-        prepareJob = .running
         let layout = environment.textLayout
         let key = model.key
+        let missing = layout.unprepared(items, in: key, width: width)
+        guard !missing.isEmpty else { return }
+        if resizing {
+            // A height-only drag can expose new rows. Draw those now and save offscreen preparation for the final width.
+            for row in missing { _ = layout.prepareTextNow(row, in: key) }
+            showPreparedText()
+            return
+        }
+        guard case .idle = prepareJob else { return }
+        prepareJob = .running
         tasks.spawn { [weak self] in
             await layout.prepare(missing, in: key)
             guard let self else {

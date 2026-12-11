@@ -60,6 +60,9 @@ package final class MainSplitViewController: NSSplitViewController {
     private static let activityFeedMaximum: CGFloat = 760
     private var previousListCollapse: ListPaneCollapse?
     private var previousListWidth: CGFloat = 0
+    private var liveListWidth: NSLayoutConstraint?
+    private var liveRightWidth: NSLayoutConstraint?
+    private var liveResizeEnd: NotificationObservation?
     /// Whether the list pane holds the DMs page, which opens wider than Home's sidebar (`directMessagesShare`).
     package private(set) var directMessagesLayout = false
     /// Whether the DMs page's pane keeps its share of the window: until the person drags its divider there.
@@ -454,6 +457,75 @@ package final class MainSplitViewController: NSSplitViewController {
         }
         let width = directMessagesLayout ? Self.directMessagesWidth(forWindowWidth: windowWidth) : Self.listWidth(forWindowWidth: windowWidth)
         positionList(at: width, layoutNow: layoutNow)
+    }
+
+    /// Gives AppKit the final pane widths together. Moving each divider after changing the split frame would
+    /// lay out the transcripts at several intermediate widths on each live resize event.
+    package func prepareLivePaneWidths(in window: NSWindow?, splitWidth: CGFloat) -> Bool {
+        guard let window, window.inLiveResize, !exchangingRightCard, windowWidth > 0 else {
+            endLivePaneWidths()
+            return false
+        }
+        let follows = directMessagesLayout ? directMessagesFollowsWindow : listFollowsWindow
+        let listWidth: CGFloat?
+        if listItem.isCollapsed {
+            listWidth = nil
+        } else if activityDetail == true {
+            let width = preferredActivityWidth ?? ((splitWidth - trailingGutter) / 2).rounded()
+            listWidth = min(max(width, listItem.minimumThickness), listItem.maximumThickness)
+        } else if activityDetail == nil, follows {
+            listWidth = directMessagesLayout ? Self.directMessagesWidth(forWindowWidth: windowWidth) : Self.listWidth(forWindowWidth: windowWidth)
+        } else {
+            listWidth = nil
+        }
+        if directMessagesLayout, activityDetail == nil {
+            let maximum = max(Self.listMaximum, windowWidth - FabricMetric[.railWidth] - Self.contentMinimum)
+            if listItem.maximumThickness != maximum { listItem.maximumThickness = maximum }
+        }
+        let rightWidth: CGFloat?
+        if isRightCardShown, !rightCardStacked {
+            let oldList = listItem.isCollapsed ? 0 : max(listItem.minimumThickness, listItem.viewController.view.frame.width)
+            let preceding = leadingWidth() - oldList + (listWidth ?? oldList)
+            let available = splitWidth - preceding - Self.contentMinimum - trailingGutter
+            rightWidth = max(Self.rightCardMinimum, min(wantedRightCardWidth, available)) + trailingGutter
+        } else {
+            rightWidth = nil
+        }
+        liveListWidth = liveWidth(listWidth, of: listItem, keeping: liveListWidth, priority: .defaultHigh)
+        liveRightWidth = liveWidth(rightWidth, of: rightCardItem, keeping: liveRightWidth, priority: .init(rawValue: 749))
+        if liveResizeEnd == nil {
+            liveResizeEnd = NotificationObservation(
+                center: .default, names: [NSWindow.didEndLiveResizeNotification], object: window, delivery: .duringPost
+            ) { [weak self] in self?.endLivePaneWidths() }
+        }
+        return true
+    }
+
+    private func liveWidth(
+        _ width: CGFloat?, of item: NSSplitViewItem, keeping previous: NSLayoutConstraint?, priority: NSLayoutConstraint.Priority
+    ) -> NSLayoutConstraint? {
+        guard let width, let index = splitViewItems.firstIndex(where: { $0 === item }), splitView.arrangedSubviews.indices.contains(index) else {
+            previous?.isActive = false
+            return nil
+        }
+        let pane = splitView.arrangedSubviews[index]
+        if let previous, unsafe previous.firstItem === pane {
+            if previous.constant != width { previous.constant = width }
+            return previous
+        }
+        previous?.isActive = false
+        let constraint = pane.widthAnchor.constraint(equalToConstant: width)
+        constraint.priority = priority
+        constraint.isActive = true
+        return constraint
+    }
+
+    private func endLivePaneWidths() {
+        liveListWidth?.isActive = false
+        liveRightWidth?.isActive = false
+        liveListWidth = nil
+        liveRightWidth = nil
+        liveResizeEnd = nil
     }
 
     private func positionList(at width: CGFloat, layoutNow: Bool) {

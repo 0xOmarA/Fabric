@@ -1666,13 +1666,33 @@ nonisolated package enum StandardRowName {
     /// The lines the name of `item`, titled `title`, takes in a row whose text may run `width` to the trailing inset and
     /// whose time reads `time`.
     package static func lines(of item: RoomListItem, title: String, time: String, width: CGFloat, listSize: ListSize) -> Int {
-        let unread = RowNameWeight.isBold(item)
-        let timeFont = FabricFont.font(size: StandardRowGeometry.timeSize, weight: unread ? .bold : .regular, design: .standard)
-        let timeWidth = time.isEmpty ? 0 : PreviewLines.extent(time, font: timeFont) + StandardRowGeometry.nameTimeGap
-        let suffixFont = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
-        let suffixWidth = RoomListText.suffix(of: item).map { PreviewLines.extent("\u{00A0}" + $0, font: suffixFont) } ?? 0
-        let font = FabricFont.font(unread ? .listRowUnread : .listSection, list: listSize)
-        return max(PreviewLines.wrap(title, font: font, width: width - timeWidth - suffixWidth).count, 1)
+        Measurement(item: item, title: title, time: time, listSize: listSize).lines(at: width)
+    }
+
+    /// The name, time and suffix have the same font and unwrapped extents throughout a width change.
+    struct Measurement {
+        let title: String
+        private let font: NSFont
+        private let extent: CGFloat
+        private let reserved: CGFloat
+
+        init(item: RoomListItem, title: String, time: String, listSize: ListSize) {
+            self.title = title
+            let unread = RowNameWeight.isBold(item)
+            let timeFont = FabricFont.font(size: StandardRowGeometry.timeSize, weight: unread ? .bold : .regular, design: .standard)
+            let timeWidth = time.isEmpty ? 0 : PreviewLines.extent(time, font: timeFont) + StandardRowGeometry.nameTimeGap
+            let suffixFont = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
+            let suffixWidth = RoomListText.suffix(of: item).map { PreviewLines.extent("\u{00A0}" + $0, font: suffixFont) } ?? 0
+            font = FabricFont.font(unread ? .listRowUnread : .listSection, list: listSize)
+            extent = PreviewLines.extent(title, font: font)
+            reserved = timeWidth + suffixWidth
+        }
+
+        func lines(at width: CGFloat) -> Int {
+            let available = width - reserved
+            if extent + 1 <= available { return 1 }
+            return max(PreviewLines.wrap(title, font: font, width: available).count, 1)
+        }
     }
 }
 

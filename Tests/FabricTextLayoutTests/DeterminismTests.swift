@@ -53,6 +53,13 @@ struct DeterminismTests {
             #expect(reflowed.lines.map(\.origin) == fresh.lines.map(\.origin))
             #expect(reflowed.lines.map(\.metrics) == fresh.lines.map(\.metrics))
             #expect(reflowed.lines.map(\.padding) == fresh.lines.map(\.padding))
+            #expect(reflowed.lineInks.count == fresh.lineInks.count)
+            for (actual, expected) in zip(reflowed.lineInks, fresh.lineInks) {
+                #expect(actual.map(\.start) == expected.map(\.start))
+                #expect(actual.map(\.end) == expected.map(\.end))
+                #expect(actual.map(\.colour) == expected.map(\.colour))
+                #expect(actual.map(\.role) == expected.map(\.role))
+            }
         }
     }
 
