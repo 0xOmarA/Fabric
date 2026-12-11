@@ -31,10 +31,8 @@ struct ComposerPaneCompositionTests {
         "start":"far-start","end":"far-end","state":[]}
         """#
 
-    /// A file uploading from the conversation keeps the composer's upload row while the window shows a permalink's
-    /// message far from the live end, where the table shows no echo: the row stays as it was, reads the board's
-    /// 40 percent once the wire reports it, and goes once the server took the file. A row read from the table's rows
-    /// would vanish as soon as the window left the live end.
+    /// At the live end the file row shows progress. Once navigation takes that row off screen,
+    /// the composer must show the same upload and keep updating until it finishes.
     @Test func uploadRowStaysWhileTheWindowIsAwayFromTheLiveEnd() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, _ in UploadProgressCompositionTests.scriptServer(scene.transport) }
@@ -45,12 +43,12 @@ struct ComposerPaneCompositionTests {
         let surface = open.window.pane.composerSurface
         _ = await open.session.mediaSends.send(.bytes(UploadProgressCompositionTests.file, name: "plan.pdf"), in: room, placement: .main, caption: .none)
         _ = await open.scene.transport.firstWrite(under: UploadProgressCompositionTests.uploadPrefix)
-        await open.scene.settle { surface.uploads != nil }
-        let atLiveEnd = surface.uploads
+        await open.scene.settle { ComposerUploads(items: open.window.timeline.displayed) != nil }
+        let atLiveEnd = ComposerUploads(items: open.window.timeline.displayed)
 
         // Act
         open.window.navigate(to: .event(open.account.key, room, Self.far, .main))
-        await open.scene.settle { Self.showsIslandOfFar(open) }
+        await open.scene.settle { Self.showsIslandOfFar(open) && surface.uploads != nil }
         let away = surface.uploads
         let echoesShown = open.window.timeline.displayed.filter { item in
             if case .outgoing = item.content { true } else { false }

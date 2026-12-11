@@ -84,6 +84,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             items: items, diff: diff, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows, thread: parameters.thread),
             cursors: page.rows.map(\.cursor), focused: page.focused, own: OwnSender(user: account, label: ownLabel, avatar: page.ownAvatar),
             threadRoot: page.threadRoot.flatMap(builder.item(of:)))
+        output.hiddenRemovals = built.hiddenRemovals
         output.latestStoredThreadReply = page.latestStoredThreadReply.flatMap(builder.item(of:))
         output.holdsThreadNewest = page.holdsThreadNewest
         output.drawnRowStarts = Self.drawnRowStarts(of: items, in: page.rows)
@@ -272,6 +273,8 @@ nonisolated package struct TimelineRows: Sendable, Hashable {
 
 /// What a timeline's builder produces.
 nonisolated package struct TimelineOutput: Sendable {
+    /// Removed messages whose tombstones the activity settings hide in this window.
+    var hiddenRemovals: Set<EventId> = []
     /// The rows, oldest first.
     package let items: [TimelineItem]
     /// The change from the rows shown before.

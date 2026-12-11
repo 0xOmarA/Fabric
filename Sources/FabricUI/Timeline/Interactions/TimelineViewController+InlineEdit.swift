@@ -177,9 +177,9 @@ extension TimelineViewController {
     /// is no message any more. An edit of it would send an `m.replace` of a removed event, so its host ends the edit. A row
     /// that is merely out of the loaded window is not going away.
     package var inlineEditedMessageIsGone: Bool {
-        guard let inlineEdit, let item = displayed.first(where: { $0.id == inlineEdit.item }) else {
-            return false
-        }
+        guard let inlineEdit else { return false }
+        if case .item(.event(let event)) = inlineEdit.item, model?.hidesRemovedMessage(event) == true { return true }
+        guard let item = displayed.first(where: { $0.id == inlineEdit.item }) else { return false }
         switch item.content {
         case .message(let message): return message.header.pendingRedaction != .none
         default: return true

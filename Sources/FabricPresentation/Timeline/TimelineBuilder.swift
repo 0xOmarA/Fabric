@@ -66,6 +66,7 @@ nonisolated struct TimelineBuilder {
         // is left out (hidden by a choice, folded into a new room's setup, or hidden by the classifier).
         var lastShown: Int? = nil
         var placed: [PlacedItem] = []
+        var hiddenRemovals: Set<EventId> = []
         var run = PendingRun()
         var setup = CreationSetup.none
         var previousDate: ServerInstant?
@@ -87,6 +88,9 @@ nonisolated struct TimelineBuilder {
             }
             // After the setup: a line folded into a new room's setup stays folded whatever is chosen (3.8.8.1, rule 2).
             if hides(entry.kind) {
+                if case .visible(.redacted, _) = entry.kind, let event = entry.event {
+                    hiddenRemovals.insert(event)
+                }
                 continue
             }
             defer {
@@ -113,6 +117,7 @@ nonisolated struct TimelineBuilder {
         placed.append(contentsOf: run.flush())
         let leftOut = entries[(lastShown.map { $0 + 1 } ?? 0)...]
         return BuiltRows(
+            hiddenRemovals: hiddenRemovals,
             items: withReadMarker(withDays(placed), position: page.readPosition),
             newestLeftOut: leftOut.last { $0.sender.map { $0 != classifier.account } ?? false }?.event)
     }
@@ -300,6 +305,7 @@ nonisolated private struct BuilderEntry {
 
 /// The rows a builder made of a page.
 nonisolated struct BuiltRows {
+    let hiddenRemovals: Set<EventId>
     /// The rows, oldest first.
     let items: [TimelineItem]
     /// The newest event from someone other than the account after the last row shown: left out by a choice of activity

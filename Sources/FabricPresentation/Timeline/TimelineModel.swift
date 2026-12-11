@@ -498,6 +498,11 @@ package final class TimelineModel: Observable {
         return true
     }
 
+    /// Distinguishes a confirmed removal from a row outside the loaded window.
+    package func hidesRemovedMessage(_ event: EventId) -> Bool {
+        shownOutput?.hiddenRemovals.contains(event) == true
+    }
+
     /// The output the window shows, if any.
     private var shownOutput: TimelineOutput? {
         switch content {

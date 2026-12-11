@@ -162,7 +162,9 @@ struct EditLifetimeCompositionTests {
     @Test func removedMessageEndsTheEdit() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")]) { scene, _ in
-            scene.transport.answer(.get, TimelineActionsTests.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
+            scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
+            // Keep the second poll open until the editor is on screen and the removal arrives.
+            scene.transport.hold(.get, TimelineActionsTests.syncPath)
         }
         try await open.showRoomWithRows(open.rooms[0])
         await open.scene.settle { open.scene.transport.requests(.get, TimelineActionsTests.syncPath).contains { $0.query("since") == "s1" } }
@@ -173,9 +175,9 @@ struct EditLifetimeCompositionTests {
         editor.composer.textView.insertText(" sharp", replacementRange: NSRange(location: 0, length: 0))
 
         // Act
-        open.scene.transport.answer(.get, TimelineActionsTests.syncPath, status: 200, body: Self.redactionResponse(of: Self.own, in: open.rooms[0]))
-        await open.scene.settle { Self.isRemoved(Self.own, in: open.window.timeline.displayed) }
-        let removed = Self.isRemoved(Self.own, in: open.window.timeline.displayed)
+        open.scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: Self.redactionResponse(of: Self.own, in: open.rooms[0]))
+        await open.scene.settle { open.window.timeline.model?.hidesRemovedMessage(Self.own) == true }
+        let removed = open.window.timeline.model?.hidesRemovedMessage(Self.own) == true
         let after = (editor: pane.inlineEditor, drawn: open.window.timeline.inlineEditor)
         await open.close()
 
@@ -232,14 +234,6 @@ struct EditLifetimeCompositionTests {
         let edit =
             #"{"event_id":"$edit:fabric.test","type":"m.room.message","sender":"\#(AppScene.me.rawValue)","origin_server_ts":1700000500000,"content":{"msgtype":"m.text","body":"* \#(body)","m.new_content":{"msgtype":"m.text","body":"\#(body)"},"m.relates_to":{"rel_type":"m.replace","event_id":"\#(event.rawValue)"}}}"#
         return #"{"next_batch":"s2","rooms":{"join":{"\#(room.rawValue)":{"timeline":{"events":[\#(edit)],"limited":false}}}}}"#
-    }
-
-    /// Whether the row of `event` among `displayed` shows a removed message.
-    static func isRemoved(_ event: EventId, in displayed: [TimelineItem]) -> Bool {
-        guard let item = displayed.first(where: { $0.id == .item(.event(event)) }), case .redacted = item.content else {
-            return false
-        }
-        return true
     }
 
     /// A `/sync` answer whose `room` timeline holds the account's own removal of `event`.
