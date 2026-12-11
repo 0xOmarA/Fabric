@@ -181,6 +181,32 @@ nonisolated package struct FieldPainter: Sendable {
 
     @MainActor private static var conicImages: [(gradient: ThemeGradient, destination: CGColorSpace?, image: CGImage)] = []
 
+    /// The same conic texture as the Quartz painter, for Core Animation to position directly.
+    @MainActor
+    var baseTexture: CGImage? {
+        guard base.conic == true else { return nil }
+        return Self.conicImage(for: base, destination: CGColorSpace(name: CGColorSpace.sRGB))
+    }
+
+    @MainActor private static var liftImages: [(colour: SRGBValue, stops: [ThemeAlphaStop], image: CGImage)] = []
+
+    /// The lift's colour and falloff stay fixed during a resize. Core Animation scales the cached circle to its ellipse.
+    @MainActor
+    static func liftTexture(for lift: PlacedLift) -> CGImage? {
+        if let cached = liftImages.first(where: { $0.colour == lift.colour && $0.stops == lift.stops }) { return cached.image }
+        let side = 512
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let bitmap = unsafe CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let radius = CGFloat(side) / 2
+        GradientDrawing.radial(lift.stops.map { GradientStop(lift.colour.withAlpha($0.alpha), at: $0.location) },
+                               centre: CGPoint(x: radius, y: radius), radius: radius, in: bitmap)
+        guard let image = bitmap.makeImage() else { return nil }
+        if liftImages.count == 12 { liftImages.removeFirst() }
+        liftImages.append((lift.colour, lift.stops, image))
+        return image
+    }
+
     /// A window-independent square of the conic gradient. Uniform scaling keeps angles fixed as the window resizes.
     @MainActor
     private static func conicImage(for gradient: ThemeGradient, destination: CGColorSpace?) -> CGImage? {

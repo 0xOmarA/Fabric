@@ -104,6 +104,10 @@ private struct WeakFieldDrawer {
 package final class FieldView: WindowFieldSurface, FieldDrawer {
     /// The shared state.
     package let state: FieldState
+    private let backdrop = CALayer()
+    private let conic = CALayer()
+    private let linear = CAGradientLayer()
+    private var lifts: [CALayer] = []
     /// The page over the field's content, told of every view added to the field.
     weak var cover: FieldCover?
     /// Direct children such as the search panel can stop covering controls without leaving the hierarchy.
@@ -133,6 +137,59 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
     /// Fields are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    override package var wantsUpdateLayer: Bool { true }
+
+    /// Updates the exact field geometry while leaving image sampling and gradient compositing to Core Animation.
+    override package func updateLayer() {
+        guard let layer, bounds.width > 0, bounds.height > 0 else { return }
+        let painter = painter
+        let base = painter.base
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if backdrop.superlayer !== layer {
+            layer.insertSublayer(backdrop, at: 0)
+            backdrop.isGeometryFlipped = true
+            backdrop.masksToBounds = true
+            backdrop.addSublayer(linear)
+            backdrop.addSublayer(conic)
+        }
+        backdrop.frame = bounds
+        backdrop.backgroundColor = painter.baseColour(at: CGPoint(x: bounds.midX, y: bounds.midY)).color.cgColor
+        if let image = painter.baseTexture {
+            linear.isHidden = true
+            conic.isHidden = false
+            if conic.contents as AnyObject? !== image { conic.contents = image }
+            let side = max(bounds.width, bounds.height)
+            conic.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+            conic.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            conic.setAffineTransform(CGAffineTransform(scaleX: painter.conditions.direction == .rightToLeft ? -1 : 1, y: -1))
+        } else {
+            conic.isHidden = true
+            linear.isHidden = false
+            linear.frame = bounds
+            let line = painter.gradientLine
+            linear.startPoint = CGPoint(x: line.start.x / bounds.width, y: line.start.y / bounds.height)
+            linear.endPoint = CGPoint(x: line.end.x / bounds.width, y: line.end.y / bounds.height)
+            linear.colors = base.stops.map { $0.colour.value.color.cgColor }
+            linear.locations = base.stops.map { NSNumber(value: $0.location) }
+        }
+        let placed = painter.lifts
+        while lifts.count > placed.count { lifts.removeLast().removeFromSuperlayer() }
+        while lifts.count < placed.count {
+            let layer = CALayer()
+            backdrop.addSublayer(layer)
+            lifts.append(layer)
+        }
+        for (layer, lift) in zip(lifts, placed) {
+            let image = FieldPainter.liftTexture(for: lift)
+            if layer.contents as AnyObject? !== image { layer.contents = image }
+            layer.bounds = CGRect(origin: .zero, size: CGSize(width: 2 * lift.radii.width, height: 2 * lift.radii.height))
+            layer.position = lift.centre
+        }
+        recordArtworkUpdate()
     }
 
     /// Rechecks individual control reach before the first laid-out frame of an overlay or its removal.

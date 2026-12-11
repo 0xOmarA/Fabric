@@ -98,6 +98,8 @@ open class WindowFieldSurface: NSView {
     /// Redraw count used by the static-field regression checks.
     package private(set) var drawCount = 0
 
+    package func recordArtworkUpdate() { drawCount += 1 }
+
     /// Creates a static, nonanimated backing for the window or the list pane.
     package init(frame: CGRect = .zero, opaque: Bool, flipped: Bool = true) {
         coversWholeField = opaque
@@ -173,7 +175,7 @@ open class WindowFieldSurface: NSView {
         guard let context = NSGraphicsContext.current?.cgContext, let artwork = artwork?() else {
             return
         }
-        drawCount &+= 1
+        recordArtworkUpdate()
         guard let pane = artwork.pane else {
             artwork.background(context, dirtyRect)
             return
