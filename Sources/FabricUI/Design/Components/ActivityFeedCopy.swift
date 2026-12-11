@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricComponents
 package import FabricCore
 package import FabricNotify
 internal import FabricPresentation
@@ -27,10 +28,12 @@ nonisolated package enum ActivityFeedCopy {
     }
 
     /// `pills` of the message's `body` where `text` shows it, whole or inside a reaction's line; none when it does not.
-    package static func pills(_ pills: [Range<Int>], of body: String, in text: String) -> [NSRange] {
+    package static func pills(_ pills: [ActivityPreviewPill], of body: String, in text: String) -> [ActivityFeedPill] {
         let shown = (text as NSString).range(of: body, options: .backwards)
         guard !body.isEmpty, shown.location != NSNotFound else { return [] }
-        return pills.map { NSRange(location: shown.location + $0.lowerBound, length: $0.count) }
+        return pills.map {
+            ActivityFeedPill(range: NSRange(location: shown.location + $0.range.lowerBound, length: $0.range.count), isOwnMention: $0.isOwnMention)
+        }
     }
 
     /// Matches complete input terms against visible room, sender and preview text within the account's local reader.

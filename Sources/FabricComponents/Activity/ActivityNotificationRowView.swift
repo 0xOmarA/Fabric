@@ -342,15 +342,18 @@ final class ActivityRowWords {
     private let storage: NSTextStorage
     private let manager = NSLayoutManager()
     private let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+    private let body: NSFont
     private let line: CGFloat
-    private let pills: [NSRange]
+    private let pills: [ActivityFeedPill]
     private let pillFill: NSColor
+    private let ownMentionFill: NSColor
 
     /// `text` with the person and room pills at `pills`.
-    init(_ text: String, pills found: [NSRange], style: ActivityFeedStyle, unread: Bool, lines: Int) {
+    init(_ text: String, pills found: [ActivityFeedPill], style: ActivityFeedStyle, unread: Bool, lines: Int) {
         line = 22.5 * style.scale
         pillFill = style.pillFill
-        let body = style.font(15)
+        ownMentionFill = style.ownMentionFill
+        body = style.font(15)
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = line
         paragraph.maximumLineHeight = line
@@ -360,11 +363,13 @@ final class ActivityRowWords {
             .font: body, .foregroundColor: unread ? style.unreadText : style.rowText, .paragraphStyle: paragraph,
             .baselineOffset: (line - (body.ascender - body.descender)) / 2,
         ])
-        var pills: [NSRange] = []
+        var pills: [ActivityFeedPill] = []
         let ns = flat as NSString
         // Joining lines can move the words, so the pills only stand where the text kept its length.
-        for range in ns.length == (text as NSString).length ? found : [] where range.length > 0 && NSMaxRange(range) <= ns.length {
-            string.addAttribute(.foregroundColor, value: style.link, range: range)
+        for pill in ns.length == (text as NSString).length ? found : [] {
+            let range = pill.range
+            guard range.length > 0, NSMaxRange(range) <= ns.length else { continue }
+            string.addAttribute(.foregroundColor, value: pill.isOwnMention ? style.ownMentionText : style.link, range: range)
             if ns.character(at: range.location) == 35 {
                 string.addAttribute(.font, value: style.font(15, emphasized: true), range: range)
             }
@@ -372,9 +377,9 @@ final class ActivityRowWords {
             if range.location > 0 {
                 string.addAttribute(.kern, value: 2, range: NSRange(location: range.location - 1, length: 1))
             }
-            pills.append(range)
+            pills.append(pill)
         }
-        if pills.first?.location == 0 {
+        if pills.first?.range.location == 0 {
             paragraph.firstLineHeadIndent = 2
             string.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: string.length))
         }
@@ -404,16 +409,30 @@ final class ActivityRowWords {
     func draw(in rect: CGRect) {
         guard storage.length > 0, rect.width > 0 else { return }
         layout(width: rect.width)
-        pillFill.setFill()
+        let visible = manager.glyphRange(for: container)
         for pill in pills {
-            let glyphs = unsafe manager.glyphRange(forCharacterRange: pill, actualCharacterRange: nil)
-            unsafe manager.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) { box, _ in
-                let tint = CGRect(x: rect.minX + box.minX - 2, y: rect.minY + box.minY + (self.line - 20) / 2, width: box.width + 2, height: 20)
-                NSBezierPath(roundedRect: tint, xRadius: 2, yRadius: 2).fill()
+            let glyphs = unsafe manager.glyphRange(forCharacterRange: pill.range, actualCharacterRange: nil)
+            (pill.isOwnMention ? ownMentionFill : pillFill).setFill()
+            drawPill(for: NSIntersectionRange(glyphs, visible), in: rect)
+        }
+        manager.drawGlyphs(forGlyphRange: visible, at: rect.origin)
+    }
+
+    /// A selection rectangle spans the line. The tint follows the layout manager's glyph baseline.
+    private func drawPill(for glyphs: NSRange, in rect: CGRect) {
+        guard glyphs.length > 0 else { return }
+        unsafe manager.enumerateLineFragments(forGlyphRange: glyphs) { line, _, _, lineGlyphs, _ in
+            let fragment = NSIntersectionRange(glyphs, lineGlyphs)
+            let baseline = line.minY + self.manager.location(forGlyphAt: fragment.location).y
+            let top = rect.minY + baseline - self.body.ascender - 1
+            let height = self.body.ascender - self.body.descender + 2
+            unsafe self.manager.enumerateEnclosingRects(
+                forGlyphRange: fragment, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: self.container
+            ) { box, _ in
+                let tint = CGRect(x: rect.minX + box.minX - 2, y: top, width: box.width + 2, height: height)
+                InlineMentionPill.fill(in: tint)
             }
         }
-        let glyphs = manager.glyphRange(for: container)
-        manager.drawGlyphs(forGlyphRange: glyphs, at: rect.origin)
     }
 }
 

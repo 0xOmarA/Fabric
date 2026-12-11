@@ -175,6 +175,62 @@ struct ActivityFeedTests {
         #expect(original.frame.width == 320)
     }
 
+    @Test(arguments: [ActivityFeedDensity.detailed, .dense], [CGFloat(1), CGFloat(1.35)])
+    func mentionPillsTrackTheTextBaselineAndDistinguishTheCurrentAccount(_ density: ActivityFeedDensity, scale: CGFloat) throws {
+        let preview = "@Alex Rivera and @Alex Rivera"
+        let text = preview as NSString
+        let row = ActivityFeedRow(
+            id: "mentions", sender: "Kai", context: "", preview: preview,
+            pills: [
+                .init(range: text.range(of: "@Alex Rivera"), isOwnMention: false),
+                .init(range: text.range(of: "@Alex Rivera", options: .backwards), isOwnMention: true),
+            ], time: "09:20")
+        var style = ActivityFeedStyle.system
+        style.scale = scale
+        style.pillFill = .red
+        style.ownMentionFill = .green
+        style.link = .cyan
+        style.ownMentionText = .magenta
+        let font = style.font(15)
+        let expectedHeight = 2 * (font.ascender - font.descender + 2)
+        let bitmap = try #require(ComponentGallery.bitmap(size: CGSize(width: 560, height: 100), appearance: .dark) { _ in
+            let view = ActivityNotificationRowView()
+            view.show(row, density: density, style: style, cleared: false, selecting: false, focused: false) { _ in }
+            return view
+        })
+
+        var otherFill = IndexSet()
+        var ownFill = IndexSet()
+        var otherText = IndexSet()
+        var ownText = IndexSet()
+        for y in 0..<bitmap.pixelsHigh {
+            for x in stride(from: 0, to: bitmap.pixelsWide, by: 2) {
+                guard let color = bitmap.colorAt(x: x, y: y), color.alphaComponent > 0.9 else { continue }
+                let red = color.redComponent > 0.9
+                let green = color.greenComponent > 0.9
+                let blue = color.blueComponent > 0.9
+                switch (red, green, blue) {
+                case (true, false, false): otherFill.insert(y)
+                case (false, true, false): ownFill.insert(y)
+                case (false, true, true): otherText.insert(y)
+                case (true, false, true): ownText.insert(y)
+                default: break
+                }
+            }
+        }
+
+        for (fill, text) in [(otherFill, otherText), (ownFill, ownText)] {
+            let first = try #require(fill.first)
+            let last = try #require(fill.last)
+            let top = try #require(text.first) - first
+            let bottom = last - (try #require(text.last))
+            #expect(abs(CGFloat(last - first + 1) - expectedHeight) <= 2)
+            #expect(top >= 0 && bottom >= 0)
+            #expect(bottom <= top + 2, "Top and bottom padding at 2×: \(top), \(bottom)")
+        }
+        #expect(ownFill == otherFill)
+    }
+
     @Test(arguments: ComponentGalleryAppearance.allCases)
     func rendersDetailedDenseMinimumAndBulk(_ appearance: ComponentGalleryAppearance) throws {
         // Arrange

@@ -74,10 +74,16 @@ package struct ActivityPreview: Sendable, Equatable {
     package let reasons: ActivityReasons
     package let message: MessagePreview
     /// Where the message's text draws its person and room pills, in UTF-16 offsets.
-    package let pills: [Range<Int>]
+    package let pills: [ActivityPreviewPill]
     package let reaction: String?
     /// Changes only after this invitation was accepted or declined.
     package let invitation: ActivityInvitationOutcome
+}
+
+/// A pill's range in the preview and its relationship to the inbox's account.
+package struct ActivityPreviewPill: Sendable, Equatable {
+    package let range: Range<Int>
+    package let isOwnMention: Bool
 }
 
 package struct ActivityTabCounts: Sendable, Equatable {
@@ -412,7 +418,7 @@ package struct ActivityInbox: Sendable {
 
     private func message(
         _ target: ActivityTarget, builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
-    ) throws(StoreFailure) -> (message: MessagePreview, pills: [Range<Int>]) {
+    ) throws(StoreFailure) -> (message: MessagePreview, pills: [ActivityPreviewPill]) {
         guard case .message(let room, let event, _) = target,
             case .interned(let reference) = try snapshot.lookup(event),
             let original = try snapshot.query(StoredEventQuery.byNid, reference.nid).first
@@ -462,8 +468,9 @@ package struct ActivityInbox: Sendable {
             }
         }
         // Slack's Activity draws a person as an "@Name" pill and a room as a "#room" one; the row is told where they are.
-        let names = ActivityPills.Names(people: mentioned, rooms: rooms)
-        return ActivityPills.split(builder.preview(type: type, content: shown, names: names), words: names.words(mentioned: people))
+        let names = ActivityPills.Names(people: mentioned, rooms: rooms, ownUser: user)
+        return ActivityPills.split(
+            builder.preview(type: type, content: shown, names: names), words: names.words(mentioned: people), ownWords: names.ownWords(mentioned: people))
     }
 }
 

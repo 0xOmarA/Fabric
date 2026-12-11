@@ -35,6 +35,17 @@ package struct ActivityFeedTab {
     }
 }
 
+/// The UTF-16 range of an Activity mention and whether it names the current account.
+nonisolated package struct ActivityFeedPill: Sendable, Equatable {
+    package let range: NSRange
+    package let isOwnMention: Bool
+
+    package init(range: NSRange, isOwnMention: Bool) {
+        self.range = range
+        self.isOwnMention = isOwnMention
+    }
+}
+
 /// A projected row containing only presentation data the account may currently show.
 package struct ActivityFeedRow {
     package var id: String
@@ -42,7 +53,7 @@ package struct ActivityFeedRow {
     package var context: String
     package var preview: String
     /// Where `preview` draws its person and room pills.
-    package var pills: [NSRange]
+    package var pills: [ActivityFeedPill]
     package var time: String
     package var unread: Int
     package var total: Int
@@ -56,7 +67,7 @@ package struct ActivityFeedRow {
     package var heading: String?
 
     package init(
-        id: String, sender: String, context: String, preview: String, pills: [NSRange] = [], time: String, unread: Int = 0, total: Int = 1,
+        id: String, sender: String, context: String, preview: String, pills: [ActivityFeedPill] = [], time: String, unread: Int = 0, total: Int = 1,
         opened: Bool = false, checked: Bool = false, avatar: NSImage? = nil, reason: NSImage? = nil,
         absoluteTime: String? = nil, status: String? = nil, heading: String? = nil
     ) {
@@ -213,6 +224,9 @@ package struct ActivityFeedStyle {
     package var link: NSColor
     /// The fill behind a mention or room name in a row's words.
     package var pillFill: NSColor
+    /// The transcript's colours for mentions of the current account.
+    package var ownMentionText: NSColor
+    package var ownMentionFill: NSColor
     /// The density toggle's track.
     package var toggleTrack: NSColor
     /// The edge of the density toggle's chosen half.
@@ -234,6 +248,7 @@ package struct ActivityFeedStyle {
         senderFont: NSFont? = nil, messageFont: NSFont? = nil, timeFont: NSFont? = nil, tabUnderline: NSColor? = nil,
         icon: IconButtonColours = IconButtonColours(ink: .controlTextColor), rowText: NSColor? = nil, rowMeta: NSColor? = nil,
         unreadText: NSColor? = nil, toolbarText: NSColor? = nil, link: NSColor? = nil, pillFill: NSColor? = nil,
+        ownMentionText: NSColor = .labelColor, ownMentionFill: NSColor = .systemYellow.withAlphaComponent(0.25),
         toggleTrack: NSColor? = nil, toggleEdge: NSColor? = nil, actionRing: NSColor? = nil, checkboxFill: NSColor? = nil,
         checkboxEdge: NSColor? = nil, checkboxChecked: NSColor? = nil, quickFilterFill: NSColor? = nil, quickFilterInk: NSColor? = nil
     ) {
@@ -243,6 +258,8 @@ package struct ActivityFeedStyle {
         self.toolbarText = toolbarText ?? ink
         self.link = link ?? .linkColor
         self.pillFill = pillFill ?? accent.withAlphaComponent(0.12)
+        self.ownMentionText = ownMentionText
+        self.ownMentionFill = ownMentionFill
         self.toggleTrack = toggleTrack ?? hover
         self.toggleEdge = toggleEdge ?? border
         self.actionRing = actionRing ?? border

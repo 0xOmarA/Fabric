@@ -350,11 +350,13 @@ struct ActivityInboxTests {
             try txn.execute(MemberNameWrite.named, Parameters(room, try txn.intern(Self.ben), "Ben Okafor"), effect: .changes([.membership: [.room(Self.release)]]))
         }
         let zed = "@zed:example.org"
-        let html = #"<a href="https://matrix.to/#/\#(Self.ben.rawValue)">Ben</a> and <a href="https://matrix.to/#/\#(zed)">Zed</a>, please look"#
+        let me = LedgerFixture.me.rawValue
+        let html = #"<a href="https://matrix.to/#/\#(Self.ben.rawValue)">Ben</a> and <a href="https://matrix.to/#/\#(zed)">Zed</a>"#
+            + #", <a href="https://matrix.to/#/\#(me)">Me</a>, please look"#
         let message = TestEvent.event(
             "$pills", from: Self.ava, type: "m.room.message",
             content: [
-                "msgtype": "m.text", "body": "Ben and Zed, please look", "format": "org.matrix.custom.html", "formatted_body": .string(html),
+                "msgtype": "m.text", "body": "Ben and Zed, Me, please look", "format": "org.matrix.custom.html", "formatted_body": .string(html),
                 "m.mentions": ["user_ids": [.string(LedgerFixture.me.rawValue)]],
             ])
         try await owner.sync(Self.release, [message], origin: LedgerOrigins.live())
@@ -365,8 +367,9 @@ struct ActivityInboxTests {
 
         // Assert
         let text: String? = if case .text(let words) = shown?.message { words.revealForDisplay() } else { nil }
-        #expect(text == "@Ben Okafor and @zed:example.org, please look")
-        #expect(shown?.pills == [0..<11, 16..<32])
+        #expect(text == "@Ben Okafor and @zed:example.org, \(me), please look")
+        #expect(shown?.pills.map(\.range) == [0..<11, 16..<32, 34..<(34 + me.utf16.count)])
+        #expect(shown?.pills.map(\.isOwnMention) == [false, false, true])
         await owner.release()
     }
 

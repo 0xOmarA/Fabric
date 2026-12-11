@@ -31,6 +31,8 @@ extension ActivityFeedStyle {
             toolbarText: FabricColor.color(.fixed(.bodyText), contrast: contrast),
             link: FabricColor.color(.fixed(.link), contrast: contrast),
             pillFill: FabricColor.color(.fixed(.activityPillFill), contrast: contrast),
+            ownMentionText: FabricColor.color(.fixed(.mentionSelfText), contrast: contrast),
+            ownMentionFill: FabricColor.color(.fixed(.mentionSelfFill), contrast: contrast),
             toggleTrack: FabricColor.color(.fixed(.threadsField), contrast: contrast),
             toggleEdge: FabricColor.color(.fixed(.activityToggleEdge), contrast: contrast),
             actionRing: FabricColor.color(.fixed(.activityActionRing), contrast: contrast),
