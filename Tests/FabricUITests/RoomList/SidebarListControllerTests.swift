@@ -1385,6 +1385,38 @@ struct SidebarListControllerTests {
         #expect(!dividerAtRest && topRule && !doubleFooterRule)
     }
 
+    @Test func aScrollInProgressCanReachItsOriginalEndWhenTheTopCapsuleAppears() async throws {
+        let store = try await ListsStore.make()
+        let rooms = (10..<55).map { Self.id("scroll\($0)") }
+        try await store.joinAll(rooms.map { ListsRoom(room: $0, name: Self.name(of: $0), members: [ListsStore.alice]) })
+        try await store.sync(rooms.enumerated().map { index, room in
+            if index == 0 {
+                return ListsMessage(
+                    "$scroll\(index)", in: room, from: ListsStore.alice, type: "m.room.message",
+                    content: #"{"msgtype":"m.text","body":"look","m.mentions":{"user_ids":["@me:example.org"]}}"#, at: 1_700_000_100_000)
+            }
+            return ListsMessage("$scroll\(index)", in: room, from: ListsStore.me, body: "hi", at: 1_700_000_100_000)
+        })
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
+        let clip = try #require(list.table.enclosingScrollView?.contentView)
+        let viewport = list.listFrame
+        let end = clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: clip.documentRect.height)).origin
+        #expect(list.mentionsCapsule.isHidden)
+
+        // The initial input has an endpoint. Its next intermediate position puts the unread mention above the viewport.
+        clip.scroll(to: CGPoint(x: end.x, y: end.y / 2))
+        #expect(!list.mentionsCapsule.isHidden && list.mentionsCapsule.direction == .above)
+        #expect(list.listFrame.maxY < viewport.maxY)
+        clip.scroll(to: end)
+        let bottom = list.table.rect(ofRow: list.rows.count - 1).maxY
+        #expect(abs(clip.documentVisibleRect.maxY - bottom - SidebarViewportLayout.endInset) < 0.5)
+
+        window.close()
+        await store.release()
+    }
+
     /// A section header scrolled out of view whose "first" flag changes (Favourites appears above Rooms) is asked for
     /// its new height: Rooms' header grows from 28 to 38 pt though its view was not loaded.
     @Test func scrolledOffHeaderTakesItsNewHeight() async throws {

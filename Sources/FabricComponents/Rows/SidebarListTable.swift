@@ -22,6 +22,8 @@ open class SidebarListTable: NSTableView {
     package var onRowSwipe: ((CGFloat, NSEvent.Phase, Int) -> Bool)?
     /// Closes any action strip before ordinary scrolling.
     package var onOrdinaryScroll: () -> Void = {}
+    /// Space clipped above the rows by the unread capsule, inside the native scroll viewport.
+    package var topScrollClearance: CGFloat = 0
 
     /// The context menu of the row at an index (DESIGN.md 3.4.5): a secondary click, a Control-click or a two-finger
     /// click on a row opens it; nil where the row has none.
@@ -127,6 +129,18 @@ open class SidebarListTable: NSTableView {
         }
         if event.scrollingDeltaY != 0 { onOrdinaryScroll() }
         super.scrollWheel(with: event)
+    }
+
+    public override func scrollRowToVisible(_ row: Int) {
+        if topScrollClearance > 0, row >= 0, row < numberOfRows, let scroll = enclosingScrollView {
+            let frame = rect(ofRow: row)
+            if frame.minY < scroll.documentVisibleRect.minY + topScrollClearance {
+                let top = max(0, frame.minY - topScrollClearance)
+                scrollToVisible(CGRect(x: frame.minX, y: top, width: frame.width, height: frame.maxY - top))
+                return
+            }
+        }
+        super.scrollRowToVisible(row)
     }
 
     /// Requires clear horizontal travel before claiming a gesture, then keeps its direction until the fingers lift.

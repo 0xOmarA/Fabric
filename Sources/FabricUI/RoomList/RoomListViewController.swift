@@ -76,6 +76,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package var searchAccount: ((String) -> Void)?
     /// The scroll view.
     private let scrollView = ListScrollView()
+    /// Clips the rows under the top unread capsule without resizing the native scroll view during a gesture.
+    private let listViewport = NSView()
     /// The boundary just above the health footer.
     private lazy var footerEdge = makeFooterEdge()
     /// First-sync decoration fills the space after the last committed native row.
@@ -148,7 +150,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     }
     /// The list's frame in the pane (tests read it back): from the footer's top line up to the header.
     package var listFrame: NSRect {
-        scrollView.frame
+        listViewport.frame
     }
     /// Whether the capsule is in the view tree (only while it shows).
     private var capsulePlacement = CapsulePlacement.detached
@@ -454,7 +456,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
             self?.observeKeyState(of: window)
         }
         container.addSubview(header)
-        container.addSubview(scrollView)
+        listViewport.clipsToBounds = true
+        listViewport.setAccessibilityElement(false)
+        listViewport.addSubview(scrollView)
+        container.addSubview(listViewport)
         container.addSubview(footerEdge)
         container.addSubview(topEdge)
         container.addSubview(footEdge)
@@ -547,16 +552,26 @@ package final class RoomListViewController: NSViewController, FrameClient {
         placePeekRule(under: layout.header)
         findField.frame = SidebarFindFieldMetrics.frame(top: layout.find.maxY - SidebarFindFieldMetrics.above(findField.variant), minX: content.minX, maxX: content.maxX)
         heldStrip.frame = layout.held
-        var frame = layout.listFrame
-        listFoot = frame.minY
-        listHead = frame.maxY
-        if capsuleBand > 0 {
-            let reserved = min(capsuleBand, frame.height)
-            if capsuleEdge == .below { frame.origin.y += reserved }
-            frame.size.height -= reserved
+        var scrollFrame = layout.listFrame
+        listFoot = scrollFrame.minY
+        listHead = scrollFrame.maxY
+        let reserved = min(capsuleBand, scrollFrame.height)
+        if capsuleEdge == .below {
+            scrollFrame.origin.y += reserved
+            scrollFrame.size.height -= reserved
         }
-        if scrollView.frame != frame {
-            scrollView.frame = frame
+        let top = capsuleEdge == .above ? reserved : 0
+        var viewport = scrollFrame
+        viewport.size.height -= top
+        if listViewport.frame != viewport {
+            listViewport.frame = viewport
+            // Keep the scroll view in the pane's coordinate system while its visible top moves.
+            listViewport.bounds = viewport
+        }
+        table.topScrollClearance = top
+        if scrollView.scrollerInsets.top != top { scrollView.scrollerInsets.top = top }
+        if scrollView.frame != scrollFrame {
+            scrollView.frame = scrollFrame
             if wasAtEnd {
                 clip.scroll(to: listEnd)
                 scrollView.reflectScrolledClipView(clip)
@@ -564,7 +579,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         footerEdge.frame = layout.footerRule
         footerEdge.isHidden = !layout.showsFooterRule
-        emptyView?.frame = scrollView.frame
+        emptyView?.frame = listFrame
         placeLoadingRows()
     }
 
@@ -581,13 +596,26 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return clip.constrainBoundsRect(proposed).origin
     }
 
+    /// The visible rows exclude the top capsule's band, which lies inside the native scroll range.
+    private var listVisibleRect: CGRect {
+        var visible = scrollView.contentView.documentVisibleRect
+        let covered = min(visible.height, topCapsuleBand)
+        visible.origin.y += covered
+        visible.size.height -= covered
+        return visible
+    }
+
+    private var topCapsuleBand: CGFloat {
+        max(0, scrollView.frame.height - listFrame.height)
+    }
+
     /// Gives the visible part of the first-sync placeholder the space beyond the last committed row.
     private func placeLoadingRows() {
         guard let loadingRows else { return }
         let bottom = rows.isEmpty ? 0 : table.rect(ofRow: rows.count - 1).maxY
-        let visible = scrollView.contentView.documentVisibleRect
+        let visible = listVisibleRect
         let occupied = max(bottom - visible.minY, 0)
-        let frame = scrollView.frame
+        let frame = listFrame
         loadingRows.frame = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: max(frame.height - occupied, 0))
     }
 
@@ -1330,7 +1358,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         emptyView = next
         emptyState = state
         if let next {
-            next.frame = scrollView.frame
+            next.frame = listFrame
             view.addSubview(next)
         }
         if hadNewAccount || emptyAccountView != nil {
@@ -1546,7 +1574,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Lays the rooms out in sections and applies the change to the table, keeping the selected row selected.
     private func reloadRows(keepingScrollPosition: Bool = false) {
         let sectionBefore = selectedSection
-        let selectedWasVisible = selectedRoom.flatMap(row(of:)).map { table.rows(in: table.visibleRect).contains($0) } ?? false
+        let selectedWasVisible = selectedRoom.flatMap(row(of:)).map { visibleRows.contains($0) } ?? false
         let next = layoutRows()
         let diff = ListDiffer.diff(from: rows, to: next)
         let plan = TableUpdatePlan(from: rows.map(\.id), to: next.map(\.id), diff: diff)
@@ -1745,7 +1773,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard isViewLoaded, let model else {
             return
         }
-        let visible = scrollView.contentView.documentVisibleRect
+        let visible = listVisibleRect
         guard filter.isOn || !findText.isEmpty || table.bounds.height - visible.maxY < visible.height else {
             return
         }
@@ -1860,7 +1888,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// What the capsule points at: the rows with an unread mention while one is out of view, else every unread row
     /// while one is out of view, as Slack's sidebar offers "Unread messages" (C-421); nil when every one is in view.
     private var capsuleTarget: (rows: [Int], direction: UnreadMentionsDirection, mentions: Bool)? {
-        let visible = visibleRows
+        let nativeViewport = scrollView.contentView.documentVisibleRect
+        // At the start the top capsule must get out of the way of the first rows it just covered.
+        let visible = rows(in: nativeViewport.minY <= 0.5 ? nativeViewport : listVisibleRect)
         let mentions = mentionRows
         if let direction = UnreadMentionsDirection.of(mentionRows: mentions, visible: visible) {
             return (mentions, direction, true)
@@ -1887,8 +1917,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Draws one boundary at a clipped edge. The health footer already has its own rule.
     private func updateScrollEdges() {
-        let visible = scrollView.contentView.documentVisibleRect
-        let viewport = scrollView.frame
+        let visible = listVisibleRect
+        let viewport = listFrame
         let height = SidebarFooterEdge.ruleHeight
         let ink = sidebarPalette.color(.listRule, in: sidebarPalette.appearance(view.effectiveAppearance))
         footEdge.isHidden = followsFooter || table.bounds.height - visible.maxY <= 0.5
@@ -1902,7 +1932,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// The table rows in view.
     private var visibleRows: Range<Int> {
-        let range = table.rows(in: scrollView.contentView.documentVisibleRect)
+        rows(in: listVisibleRect)
+    }
+
+    private func rows(in rect: CGRect) -> Range<Int> {
+        let range = table.rows(in: rect)
         return range.location..<(range.location + range.length)
     }
 
@@ -1951,19 +1985,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Reserves the band on the indicated edge while preserving the rows' position in the pane.
     private func keepCapsuleBand(_ band: CGFloat, at edge: UnreadMentionsDirection?) {
         guard band != capsuleBand || edge != capsuleEdge else { return }
-        let clip = scrollView.contentView
-        let origin = clip.bounds.origin
-        let wasAtEnd = listIsAtEnd
-        let previousTop = capsuleEdge == .above ? capsuleBand : 0
         capsuleBand = band
         capsuleEdge = edge
         frameList()
-        let delta = (edge == .above ? band : 0) - previousTop
-        if delta != 0, !wasAtEnd {
-            let anchored = CGRect(x: origin.x, y: origin.y + delta, width: clip.bounds.width, height: clip.bounds.height)
-            clip.scroll(to: clip.constrainBoundsRect(anchored).origin)
-            scrollView.reflectScrolledClipView(clip)
-        }
     }
 
     /// Scrolls the nearest row with an unread mention into view; the selection stays.
@@ -1971,7 +1995,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard let target = capsuleTarget, let row = target.direction.nearest(of: target.rows, visible: visibleRows) else {
             return
         }
-        let clearance = mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap
+        let clearance = target.direction == .above ? topCapsuleBand : mentionsCapsule.intrinsicContentSize.height + UnreadMentionsCapsule.bottomGap
         table.scrollToVisible(Self.revealRect(ofRow: table.rect(ofRow: row), clearing: clearance, toward: target.direction))
         updateMentionsCapsule()
     }
