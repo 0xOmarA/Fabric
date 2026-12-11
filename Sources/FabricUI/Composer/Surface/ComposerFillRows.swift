@@ -103,6 +103,12 @@ package final class ComposerFormattingRow: ComposerBandView {
         /// Where the Paragraph cell stands: before the format at this index of `formats`; nil for a row without it.
         package let paragraphAt: Int?
 
+        /// Formats alongside the other message actions, on the editor's own background.
+        package static let inline = Style(
+            formats: ComposerFormattingRow.items, groupStarts: ComposerFormattingRow.groupStarts, leading: 0,
+            cell: CGSize(width: 28, height: 28), gap: 2, ruleGap: 6,
+            band: nil, pressed: .composerAddFill, glyphScale: 1, paragraphAt: ComposerFormattingRow.paragraphAt)
+
         /// The message box's bar.
         package static let bar = Style(
             formats: ComposerFormattingRow.items, groupStarts: ComposerFormattingRow.groupStarts, leading: ComposerLayout.formattingLeading,
@@ -245,13 +251,13 @@ package final class ComposerFormattingRow: ComposerBandView {
             // Slack keeps an applied format's glyph bright, its plate only while the editor has the focus.
             cell.isOn = on && focused && !unavailable
             cell.tint = unavailable ? .composerFormatQuietGlyph : on ? .iconButtonGlyphHover : focused ? .composerFormatGlyph : .composerFormatQuietGlyph
-            cell.ignoresHover = true
+            cell.ignoresHover = style.band != nil
             cell.setVoiceOverValue(on ? "on" : "off")
         }
         more.tint = focused ? .composerFormatGlyph : .composerFormatQuietGlyph
-        more.ignoresHover = true
+        more.ignoresHover = style.band != nil
         self.paragraph?.tint = focused ? .composerFormatGlyph : .composerFormatQuietGlyph
-        self.paragraph?.ignoresHover = true
+        self.paragraph?.ignoresHover = style.band != nil
         self.paragraph?.setVoiceOverValue(paragraph.title)
         self.paragraph?.image = ComposerParagraphSymbols.image(paragraph.cell)
     }
@@ -299,7 +305,12 @@ package final class ComposerFormattingRow: ComposerBandView {
     /// Opens the Paragraph menu over its cell, as Slack opens it over its button.
     @objc func openParagraphMenu(_ sender: Any?) {
         guard let paragraph else { return }
-        MenuCard.show(paragraphMenu(), from: paragraph, placement: .aboveLeading(ComposerLayout.paragraphMenuLead), least: ComposerLayout.paragraphMenuWidth)
+        let card = MenuCard.show(
+            paragraphMenu(), from: paragraph, placement: .aboveLeading(ComposerLayout.paragraphMenuLead), least: ComposerLayout.paragraphMenuWidth
+        ) { [weak paragraph] _ in
+            paragraph?.isOn = false
+        }
+        paragraph.isOn = card != nil
     }
 
     /// The menu of the items that don't fit, each doing what its cell does and showing the glyph its cell draws; a

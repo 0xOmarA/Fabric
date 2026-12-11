@@ -55,11 +55,11 @@ package final class ComposerSendButton: ComposerSendAction, PointerHoverable {
     }
 
     /// The glyph shared by conversation and thread Send actions.
-    private static let plane = SlackComposerGlyph.send.image(side: ComposerToolbarMetrics.glyphSize)
+    private static let sendArrow = FabricSymbol.image(SymbolUse(.arrowUp, ComposerToolbarMetrics.glyphSize, .semibold))
 
     /// Registers the shared Send face with the host window's input policy.
     package init(labeled: Bool = false) {
-        super.init(image: Self.plane, label: L10n.composerSend(), titleFont: labeled ? ContentButtonStyle.outlined.font : nil) { appearance, ready, state in
+        super.init(image: Self.sendArrow, label: L10n.composerSend(), titleFont: labeled ? ContentButtonStyle.outlined.font : nil) { appearance, ready, state in
             let design = DesignAppearance(appearance)
             return ContentButtonColours(
                 fill: ready ? Self.fill(in: ContentButtonState(state), appearance: design) : nil,

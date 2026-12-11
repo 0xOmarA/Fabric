@@ -102,7 +102,7 @@ struct ComposerChipsAndPillTests {
 
         // Assert
         #expect(host.subviews.contains { $0 === pill })
-        #expect(uploading.shown && uploading.rows == [.formatting] && uploading.box.size == resting.size)
+        #expect(uploading.shown && uploading.rows.isEmpty && uploading.box.size == resting.size)
         #expect(uploading.height == restingHeight + 42 && surface.frame.height == restingHeight)
         #expect(uploading.frame.minY >= surface.frame.minY)
         #expect(uploading.frame.height == 28 && abs(uploading.frame.maxY - (glass.minY - 14)) < 0.5, "\(uploading.frame) over \(glass)")

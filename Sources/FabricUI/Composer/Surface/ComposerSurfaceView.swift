@@ -13,9 +13,8 @@ internal import FabricStrings
 /// typing line and the new-line hint while there is text).
 ///
 /// One `NSGlassEffectContainerView` holds one regular `NSGlassEffectView`: Liquid Glass is the one way the box differs
-/// from Slack's. Everything inside the glass is plain, top to bottom: the context bands (notice, upload, reply), Slack's
-/// formatting bar, the text, the chip band, and the tool row with + first, then Aa, Emoji and Mention, a rule, Commands,
-/// and Send at the far right. Send is drawn inside the glass, so it reads as part of the composer's one surface. A bar
+/// from Slack's. Everything inside the glass is plain, top to bottom: the context bands (notice, upload, reply),
+/// text, attachments and a single tool row with inline formatting and Send at the far right. Send is drawn inside the glass, so it reads as part of the composer's one surface. A bar
 /// that replaces the composer ([C60]) takes the same glass. In a right-to-left language every part inside the box and
 /// in the strip is measured from the right edge (DESIGN.md 3.0): + at the right, Send at the far left.
 ///
@@ -184,7 +183,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let pollRow = ComposerPollEditorRow()
     /// The formatting row.
     package private(set) lazy var formattingRow = ComposerFormattingRow(
-        target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)))
+        target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)), style: .inline)
+    private let formattingClip = ComposerFlippedView()
+    private let toolRule = ComposerFillView(fill: .composerRule, radius: 0)
+    private var animateFormatting = false
+    private var compactFormatting = false
     /// The chip band.
     private let chipScroll = ComposerAttachmentBand()
     /// The chips' document view.
@@ -310,6 +313,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         plusButton.shape = .circle(side: ComposerLayout.cell)
         formattingButton.target = self
         formattingButton.action = #selector(toggleFormatting(_:))
+        emojiButton.hoverImage = Self.emojiHover
         emojiButton.target = self
         emojiButton.action = #selector(openEmoji(_:))
         mentionButton.target = self
@@ -338,10 +342,13 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         trustReview.action = #selector(reviewTrust(_:))
         trustClose.target = self
         trustClose.action = #selector(closeTrust(_:))
+        formattingClip.clipsToBounds = true
+        formattingClip.wantsLayer = true
+        formattingClip.addSubview(formattingRow)
         fieldChrome.install(
             in: self,
             accessories: [
-                trustRow, noticeRow, replyRow, formattingRow, pollQuestionLabel, textScroll, placeholderField, pollRow, chipScroll, plusDisc, plusButton,
+                trustRow, noticeRow, replyRow, formattingClip, toolRule, pollQuestionLabel, textScroll, placeholderField, pollRow, chipScroll, plusDisc, plusButton,
                 formattingButton, emojiButton, mentionButton, moreToolsButton, roomSendButton, draftSendButton,
             ],
             acceptsBackgroundHit: { $0 is ComposerFillView || $0 is ComposerNoticeBand },
@@ -543,19 +550,18 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
     }
 
-    /// The glass's height of a box at rest, as an unbound surface resting for any purpose measures it: the formatting bar
-    /// while Aa is on and one empty line, which an empty bound box measures too.
+    /// A resting box reserves one text line and the shared action strip.
     package var restingGlassHeight: CGFloat {
-        ComposerLayout.glassHeightWithoutText(fillRows: formatting.shown ? [.formatting] : [], chipRows: 0) + ComposerLayout.lineHeight
+        ComposerLayout.glassHeightWithoutText(fillRows: [], chipRows: 0) + ComposerLayout.lineHeight
     }
 
-    /// The fill rows the composer's state shows, top to bottom; at rest, the formatting bar while Aa is on.
+    /// Context and poll rows above the action strip.
     package var fillRows: [ComposerFillRow] {
         guard replacement == nil else {
             return []
         }
         guard let composer else {
-            return resting != nil && formattingShown ? [.formatting] : []
+            return []
         }
         var rows: [ComposerFillRow] = []
         if trustCopy != nil {
@@ -578,9 +584,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let viewport = ComposerPollChoiceList.viewportHeight(
                 target: availableHeight * ComposerLayout.capShare - fixed, available: availableHeight - bottomInset - fixed, fields: fields)
             rows.append(.poll(fields: fields, viewport: viewport))
-        } else if formattingShown {
-            // The poll editor hides the tools, Aa's bar with them (C44).
-            rows.append(.formatting)
         }
         return rows
     }
@@ -717,7 +720,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             textFocused = composer.window?.firstResponder === composer.textView
         }
         refreshFormatting()
-        formattingButton.isUnderlined = formattingShown
         formattingButton.imagePosition = usesLargeText ? .noImage : .imageOnly
         formattingButton.attributedTitle = usesLargeText ? Self.formattingTitle : NSAttributedString()
         let formattingName = usesLargeText ? L10n.composerFormatting() : (formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting())
@@ -775,14 +777,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         formattingRow.show(active: view.formatsCoveringSelection(), focused: textFocused, paragraph: view.paragraphStyleCoveringSelection())
     }
 
-    /// The box at rest as a bound composer shows it empty and unfocused: the formatting bar greyed with no format
-    /// pressed, Aa underlined while the bar shows, and Send untinted.
+    /// A resting box shows quiet formatting controls and an untinted Send action.
     private func showResting() {
         refreshFieldFocus()
         if formattingShown {
             formattingRow.show(active: [], focused: false)
         }
-        formattingButton.isUnderlined = formattingShown
         sendButton.isTinted = false
     }
 
@@ -909,7 +909,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             roomSendButton, draftSendButton,
         ]
         if let replacement {
-            (tools + [trustRow, noticeRow, replyRow, pollRow, formattingRow, placeholderField, chipScroll]).forEach { $0.isHidden = true }
+            (tools + [trustRow, noticeRow, replyRow, pollRow, formattingClip, toolRule, placeholderField, chipScroll]).forEach { $0.isHidden = true }
             replacement.isHidden = false
             replacement.frame = CGRect(origin: .zero, size: glassFrame.size)
             strip.isHidden = true
@@ -922,7 +922,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         layoutTools(glassWidth: glassWidth, glassHeight: glassHeight)
         if composer?.pollDraft != nil {
             // The poll editor hides + and the tools; Send stays (C44).
-            [plusDisc, plusButton, formattingButton, emojiButton, mentionButton, moreToolsButton].forEach { $0.isHidden = true }
+            [plusDisc, plusButton, formattingButton, emojiButton, mentionButton, moreToolsButton, formattingClip, toolRule].forEach { $0.isHidden = true }
         }
         layoutText(measured, glassWidth: glassWidth, glassHeight: glassHeight)
         layoutStrip(width: width)
@@ -932,11 +932,58 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func layoutTools(glassWidth: CGFloat, glassHeight: CGFloat) {
         let widths = usesLargeText
             ? [ObjectIdentifier(formattingButton): ceil(Self.formattingTitle.size().width) + 2 * FabricMetric[.space8]] : [:]
+        let previousButton = formattingButton.frame
+        let compact = glassWidth < sendButton.intrinsicContentSize.width + 186
+        mentionButton.isHidden = compact
+        let tools = compact ? [plusButton, emojiButton, moreToolsButton] : [plusButton, emojiButton, mentionButton, moreToolsButton]
         ComposerActionStrip.placeTools(
             in: CGRect(origin: .zero, size: CGSize(width: glassWidth, height: glassHeight)),
-            leadingTools: [plusButton, formattingButton, emojiButton, mentionButton], addDisc: plusDisc,
-            more: moreToolsButton, send: sendButton, direction: userInterfaceLayoutDirection,
+            leadingTools: tools, addDisc: plusDisc,
+            more: formattingButton, send: sendButton, direction: userInterfaceLayoutDirection,
             sendWidth: sendButton.intrinsicContentSize.width, toolWidths: widths)
+        let rtl = userInterfaceLayoutDirection == .rightToLeft
+        let mark = formattingButton.frame
+        let start = (rtl ? glassWidth - mark.maxX : mark.minX) + 8
+        let end = rtl ? glassWidth - sendButton.frame.maxX : sendButton.frame.minX
+        let available = end - start - mark.width - 4
+        compactFormatting = available < ComposerLayout.cell
+        let inline = formattingShown && !compactFormatting
+        let style = formattingRow.style
+        let count = style.formats.count
+        let rules = style.groupStarts.count
+        let full = CGFloat(count) * style.cell.width + ComposerLayout.paragraphCell
+            + CGFloat(count - rules) * style.gap + CGFloat(rules) * (2 * style.ruleGap + ComposerLayout.rule.width)
+        let width = min(full, max(0, available))
+        let extent = inline ? width : 0
+        func rect(_ offset: CGFloat, _ width: CGFloat) -> CGRect {
+            CGRect(x: rtl ? glassWidth - offset - width : offset, y: mark.minY, width: width, height: mark.height)
+        }
+        toolRule.isHidden = false
+        toolRule.frame = rect(start - 7, 1).insetBy(dx: 0, dy: 5)
+        let button = rect(start + extent, mark.width)
+        let clip = rect(start, extent)
+        formattingRow.frame = CGRect(x: 0, y: 0, width: width, height: mark.height)
+        formattingRow.isHidden = !inline && !animateFormatting
+        formattingClip.isHidden = formattingRow.isHidden
+        let symbol: SymbolName = inline ? (rtl ? .chevronRight : .chevronLeft) : .textformat
+        formattingButton.image = FabricSymbol.image(SymbolUse(symbol, inline ? 12 : 15, .medium))
+        if animateFormatting && width >= ComposerLayout.cell && !rtl {
+            formattingButton.frame = previousButton
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.18
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                formattingClip.animator().frame = clip
+                formattingButton.animator().frame = button
+            } completionHandler: { [weak self] in
+                guard let self, !self.formattingShown else { return }
+                self.formattingClip.isHidden = true
+                self.formattingRow.isHidden = true
+            }
+        } else {
+            formattingClip.frame = clip
+            formattingButton.frame = button
+        }
+        animateFormatting = false
     }
 
     private static var formattingTitle: NSAttributedString {
@@ -953,7 +1000,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         var y: CGFloat = 0
         for (row, view) in [
             (ComposerFillRow.trust(lines: 2), trustRow as NSView), (.notice(lines: 1), noticeRow), (.reply, replyRow),
-            (.formatting, formattingRow), (.pollQuestion, pollQuestionLabel),
+            (.pollQuestion, pollQuestionLabel),
         ] {
             guard let present = fills.first(where: { Self.sameKind($0, row) }) else {
                 view.isHidden = true
@@ -1312,12 +1359,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Aa shows or hides the formatting row.
     @objc private func toggleFormatting(_ sender: Any?) {
-        guard usesLargeText else {
+        guard usesLargeText || compactFormatting else {
+            animateFormatting = FormKit.window(of: self) != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             setFormattingShown(!formattingShown)
+            layoutSubtreeIfNeeded()
             return
         }
         let menu = NSMenu(title: L10n.composerFormatting())
         menu.autoenablesItems = false
+        let paragraph = menu.addItem(withTitle: L10n.composerParagraphMenu(), action: nil, keyEquivalent: "")
+        paragraph.submenu = formattingRow.paragraphMenu()
         for (index, format) in ComposerFormat.allCases.enumerated() {
             let item = menu.addItem(withTitle: format.commandName, action: #selector(applyMenuFormat(_:)), keyEquivalent: "")
             item.target = self
@@ -1331,6 +1382,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let formats = ComposerFormat.allCases
         guard formats.indices.contains(sender.tag), let view = composer?.textView else { return }
         view.applyFormat(formats[sender.tag], sender: sender)
+    }
+
+    private static let emojiHover = NSImage(size: CGSize(width: 24, height: 22), flipped: true) { _ in
+        ("😊" as NSString).draw(at: CGPoint(x: 0, y: 0), withAttributes: [.font: NSFont.systemFont(ofSize: 15)])
+        ("✨" as NSString).draw(at: CGPoint(x: 11, y: 8), withAttributes: [.font: NSFont.systemFont(ofSize: 11)])
+        return true
     }
 
     /// Emoji opens the emoji picker from its cell, inserting at the caret (C50).
@@ -1351,6 +1408,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         commands.target = self
         commands.isEnabled = canInsertCommand
         menu.addItem(commands)
+        if mentionButton.isHidden {
+            let mention = menu.addItem(withTitle: L10n.composerMention(), action: #selector(insertMention(_:)), keyEquivalent: "")
+            mention.target = self
+        }
         return menu
     }
 
@@ -1603,8 +1664,8 @@ extension ComposerSurfaceView: ComposerStateObserving {
         guard let window = composer?.window, !glass.isHiddenOrHasHiddenAncestor, !formattingRow.isHidden else {
             return nil
         }
-        let top = formattingRow.convert(CGPoint(x: 0, y: formattingRow.isFlipped ? formattingRow.bounds.maxY : 0), to: nil).y
-        return window.convertToScreen(CGRect(x: 0, y: top - ComposerLayout.textUnderBand, width: 0, height: 0)).minY
+        let top = textScroll.convert(textScroll.bounds, to: nil).maxY
+        return window.convertToScreen(CGRect(x: 0, y: top, width: 0, height: 0)).minY
     }
 }
 

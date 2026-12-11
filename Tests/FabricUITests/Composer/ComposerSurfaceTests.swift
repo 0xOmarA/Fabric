@@ -430,7 +430,7 @@ struct ComposerSurfaceTests {
         #expect(resting.placeholder == ComposerPlaceholder(lead: "Reply to thread…", glyph: nil, name: nil, suffix: nil))
         #expect(resting.placeholder == bound.placeholder)
         #expect(resting.formattingRow.isHidden == !formatting && bound.formattingRow.isHidden == !formatting)
-        #expect(resting.formattingButton.isUnderlined == formatting)
+        #expect(resting.formattingShown == formatting)
         #expect(!resting.sendButton.isTinted && !bound.sendButton.isTinted)
     }
 

@@ -9,8 +9,8 @@ import Testing
 /// them plain.
 @MainActor
 struct ComposerParagraphMenuTests {
-    /// The cell stands where Slack's button does: 128 pt after Bold's leading edge, 44 x 28 pt and level with Bold, with
-    /// Add Link 185 pt after Bold and Quote 290; VoiceOver reaches it between Strikethrough and Add Link.
+    /// The cell stands where Slack's button does: 120 pt after Bold's leading edge, 44 x 28 pt and level with Bold, with
+    /// Add Link 177 pt after Bold and Quote 278; VoiceOver reaches it between Strikethrough and Add Link.
     @Test func paragraphCellStandsWhereSlacksDoes() throws {
         // Arrange
         let surface = ComposerSurfaceTests.surface(ComposerControllerFixture())
@@ -23,9 +23,9 @@ struct ComposerParagraphMenuTests {
         let order = [bar.cells[3], paragraph, bar.cells[4]].compactMap { cell in views.firstIndex { $0 === cell } }
 
         // Assert
-        #expect(paragraph.frame.minX - bold.minX == 128 && paragraph.frame.size == CGSize(width: 44, height: 28), "\(paragraph.frame)")
+        #expect(paragraph.frame.minX - bold.minX == 120 && paragraph.frame.size == CGSize(width: 44, height: 28), "\(paragraph.frame)")
         #expect(paragraph.frame.midY == bold.midY && !paragraph.isHidden && bar.paragraphShown)
-        #expect(bar.cells[4].frame.minX - bold.minX == 185 && bar.cells[7].frame.minX - bold.minX == 290)
+        #expect(bar.cells[4].frame.minX - bold.minX == 177 && bar.cells[7].frame.minX - bold.minX == 278)
         #expect(order.count == 3 && order == order.sorted(), "\(order)")
         #expect(paragraph.accessibilityLabel() == "Paragraph")
     }
@@ -86,7 +86,7 @@ struct ComposerParagraphMenuTests {
     /// In a box too narrow for the cell, More's menu opens with Paragraph, the four styles its submenu.
     @Test func aParagraphCellThatDoesNotFitIsASubmenuOfMore() throws {
         // Arrange
-        let surface = ComposerSurfaceTests.surface(ComposerControllerFixture(), width: 220)
+        let surface = ComposerSurfaceTests.surface(ComposerControllerFixture(), width: 415)
         let bar = surface.formattingRow
 
         // Act

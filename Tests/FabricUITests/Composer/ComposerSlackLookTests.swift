@@ -237,10 +237,8 @@ struct ComposerSlackLookTests {
         #expect(light.alpha == 0)
     }
 
-    /// Aa in one box hides the bar in every box that follows the same choice (the conversation's and the thread's), and
-    /// its underline goes with it; a second Aa brings both back. The choice starts shown, as Slack's bar does.
+    /// The shared disclosure changes both toolbars without moving either editor or Send.
     @Test func formattingChoiceIsSharedByEveryBox() {
-        // Arrange
         let choice = ComposerFormattingPreference()
         let conversation = ComposerSurfaceView(formatting: choice)
         let thread = ComposerSurfaceView(formatting: choice)
@@ -248,17 +246,27 @@ struct ComposerSlackLookTests {
         let second = ComposerControllerFixture()
         conversation.bind(first.controller)
         thread.bind(second.controller)
-        let started = (conversation.fillRows, thread.fillRows, conversation.formattingButton.isUnderlined)
-
-        // Act
+        let boxes = [conversation, thread]
+        for box in boxes {
+            box.frame.size.width = 900
+            ComposerSurfaceTests.lay(box)
+        }
+        let frames = boxes.map { [$0.glassContainer.frame, $0.placeholderField.frame, $0.sendButton.frame] }
+        for box in boxes {
+            #expect(!box.formattingRow.isHidden)
+            #expect(box.formattingButton.frame.maxX < box.sendButton.frame.minX)
+        }
         conversation.formattingButton.performClick(nil)
-        let hidden = (conversation.fillRows, thread.fillRows, conversation.formattingButton.isUnderlined, thread.formattingButton.isUnderlined)
+        for (box, before) in zip(boxes, frames) {
+            ComposerSurfaceTests.lay(box)
+            #expect(box.formattingRow.isHidden)
+            #expect([box.glassContainer.frame, box.placeholderField.frame, box.sendButton.frame] == before)
+        }
         thread.formattingButton.performClick(nil)
-
-        // Assert
-        #expect(started.0 == [.formatting] && started.1 == [.formatting] && started.2)
-        #expect(hidden.0.isEmpty && hidden.1.isEmpty && !hidden.2 && !hidden.3)
-        #expect(conversation.fillRows == [.formatting] && thread.fillRows == [.formatting] && conversation.formattingButton.isUnderlined)
+        for box in boxes {
+            ComposerSurfaceTests.lay(box)
+            #expect(!box.formattingRow.isHidden)
+        }
     }
 
 }
