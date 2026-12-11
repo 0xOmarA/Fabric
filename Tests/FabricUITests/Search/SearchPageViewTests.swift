@@ -15,6 +15,24 @@ import Testing
 @MainActor
 @Suite
 struct SearchPageViewTests {
+    @Test func theSearchingArcTurnsOnlyWhileMotionIsAllowed() throws {
+        // Arrange
+        let options = DisplayOptionsSource.fixed(.standard)
+        let source = SearchStandInSource(corpus: try SearchStandInCorpus.company(today: Date(), calendar: .current))
+        let model = SearchPageModel(source: source, today: { Date() })
+        let page = SearchResultsPageController(model: model, displayOptions: options)
+        _ = page.view
+
+        // Act
+        page.refresh()
+        let turning = page.spinner.shapeLayer.animation(forKey: ProgressArcView.animationKey) != nil
+        options.set(DisplayOptions(motion: .reduced))
+
+        // Assert
+        #expect(turning)
+        #expect(page.spinner.shapeLayer.animation(forKey: ProgressArcView.animationKey) == nil)
+    }
+
     /// The smallest results column keeps the whole picker inside the scroller and still reaches its last choice.
     @Test func aLongFacetFitsTheResultsViewportAndScrollsToItsLastRow() async throws {
         // Arrange

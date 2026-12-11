@@ -177,6 +177,11 @@ package struct MatchPlan: Sendable, Hashable {
         mentionsMe = plan.mentionsMe
         onlyExclusions = plan.onlyExclusions
     }
+
+    /// A cheap existence probe for context fields. It keeps the original text and filters unchanged.
+    func restricted(byAny fields: [FieldToken]) -> Self {
+        Self(self, restrictedBy: fields.map { "f : " + SearchTextColumns.quoted($0.stored) }.joined(separator: " OR "))
+    }
 }
 
 extension MatchPlan {

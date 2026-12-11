@@ -77,11 +77,44 @@ package struct SearchAnalyzer: SearchAnalyzing {
     /// Chinese or Japanese character, the position's tokens were made from. Made in the same pass as the tokens, so the
     /// two agree position for position (the reader marks matches with it, S17).
     package func wordRanges(of text: UserText) -> [Range<Int>] {
+        let characters = text.searchCharacters
+        if let ranges = Self.asciiWordRanges(in: characters) { return ranges }
+        return wordRangesByAnalysis(of: text)
+    }
+
+    /// The full analyser is needed when a position can disappear or token emission can stop before the last word.
+    func wordRangesByAnalysis(of text: UserText) -> [Range<Int>] {
         var work = AnalysisWork()
         var ranges: [Int32: Range<String.Index>]? = [:]
         let characters = text.searchCharacters
         let document = analyzed(characters, work: &work, ranges: &ranges)
         return Self.utf16Ranges(document, ranges: ranges ?? [:], in: characters)
+    }
+
+    /// An ASCII word containing a letter or digit always emits a literal token. When even the upper bound on all
+    /// its forms and marks fits, the splitter's positions are already the index's positions and need no lemmatizer.
+    private static func asciiWordRanges(in whole: String) -> [Range<Int>]? {
+        let text = AnalysisLimits.prefix(of: whole, utf8Bytes: AnalysisLimits.textBytes)
+        guard text.utf8.allSatisfy({ $0 < 128 }) else { return nil }
+        var work = AnalysisWork()
+        let segments = TextSegments(text, positionLimit: AnalysisLimits.positions, work: &work)
+        var ranges: [Range<String.Index>?] = []
+        ranges.reserveCapacity(Int(segments.positionCount))
+        var maximumTokens = 0
+        for unit in segments.units {
+            switch unit {
+            case .compound: continue
+            case .hanOrKana: return nil
+            case .word(_, let range, _):
+                let bytes = text[range].utf8
+                guard bytes.contains(where: { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) }) else { return nil }
+                let camelParts = bytes.contains(where: { (65...90).contains($0) }) ? AnalysisLimits.camelParts : 0
+                maximumTokens += 5 + camelParts
+                guard maximumTokens < AnalysisLimits.tokens else { return nil }
+                ranges.append(range)
+            }
+        }
+        return utf16Ranges(ranges, in: text)
     }
 
     /// The index tokens of `text`, in position order.
@@ -185,11 +218,19 @@ package struct SearchAnalyzer: SearchAnalyzing {
         _ document: AnalyzedDocument, ranges: [Int32: Range<String.Index>], in text: String
     ) -> [Range<Int>] {
         let count = Int(document.tokens.last.map { $0.position + 1 } ?? 0)
+        return utf16Ranges((0..<count).map { ranges[Int32($0)] }, in: text)
+    }
+
+    private static func utf16Ranges(_ ranges: [Range<String.Index>?], in text: String) -> [Range<Int>] {
         let utf16 = text.utf16
-        return (0..<count).map { position in
-            ranges[Int32(position)].map {
-                utf16.distance(from: utf16.startIndex, to: $0.lowerBound)..<utf16.distance(from: utf16.startIndex, to: $0.upperBound)
-            } ?? 0..<0
+        var index = utf16.startIndex
+        var offset = 0
+        return ranges.map { range in
+            guard let range else { return 0..<0 }
+            let start = offset + utf16.distance(from: index, to: range.lowerBound)
+            offset = start + utf16.distance(from: range.lowerBound, to: range.upperBound)
+            index = range.upperBound
+            return start..<offset
         }
     }
 

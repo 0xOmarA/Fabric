@@ -4,8 +4,7 @@ package import FabricRuntime
 package import FabricSearch
 
 /// The account's server reads through the current lease (DC 14.9): a server search page through the account runtime's
-/// `AccountServerSearch` while this process owns the account, and the results page's wait for the reading of public
-/// rooms not joined (OWNER-5). The window never searches the server (OWNER-7); a page is owner work (its results and
+/// `AccountServerSearch` while this process owns the account. A page is owner work (its results and
 /// context are stored as islands through the fenced writer), so a page asked while another process owns fails with
 /// `ownershipLost`.
 ///
@@ -14,7 +13,6 @@ package import FabricSearch
 ///
 /// ```swift
 /// let server = LeaseServerSearch(account: key, coordinator: runtime.coordinator, sender: environment.network.sender, time: environment.time)
-/// let wait = await server.publicRooms()
 /// ```
 package struct LeaseServerSearch: ServerSearchSource {
     /// The account.
@@ -44,13 +42,4 @@ package struct LeaseServerSearch: ServerSearchSource {
         return try await source.search(request)
     }
 
-    /// Asks the current lease's reading of public rooms not joined for a pass and waits for its first round, at most
-    /// `PublicReadingBoard.searchWait` (OWNER-5); nil when no reading runs in this process (no lease here, the agent, or the
-    /// history sync off).
-    package func publicRooms() async -> PublicReadingWait? {
-        guard let runtime = await coordinator.runtime(of: account), let round = runtime.publicReading.ask() else {
-            return nil
-        }
-        return await runtime.publicReading.waitForRound(round, within: PublicReadingBoard.searchWait, time: time)
-    }
 }

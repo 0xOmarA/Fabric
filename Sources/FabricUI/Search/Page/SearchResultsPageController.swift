@@ -79,8 +79,8 @@ package final class SearchResultsPageController: NSViewController {
     private var announcedRequest: SearchPageRequest?
     /// The handlers of the cards' rows, held here: a row holds its handler weakly.
     private var rowHandlers: [EventId: SearchPageRowHandler] = [:]
-    /// The folded cards' joined texts, by the layout key of their messages.
-    private var joinedTexts: [LayoutKey: PreparedText] = [:]
+    /// The fully prepared excerpts, by the layout key of their messages.
+    private var foldedTexts: [LayoutKey: PreparedText] = [:]
     /// Whether the cards' text is being measured and prepared.
     private var textLayoutRunning = false
     /// The cards' width laid out last.
@@ -193,7 +193,14 @@ package final class SearchResultsPageController: NSViewController {
             for chip in chips {
                 chip.contrast = options.contrast
             }
+            updateSpinnerMotion()
         }
+    }
+
+    private func updateSpinnerMotion() {
+        let turns = displayOptions.options.motion == .standard
+        spinner.animates = turns && !spinner.isHidden
+        noteSpinner.animates = turns && !noteSpinner.isHidden
     }
 
     /// Releases the display observation with the page.
@@ -428,6 +435,7 @@ package final class SearchResultsPageController: NSViewController {
             olderMentionNote.isHidden = true
         }
         refreshNote(state: state)
+        updateSpinnerMotion()
         refreshCorrection(state: state)
         let previousRequest = displayedRequest
         let position = readingPosition
@@ -870,7 +878,7 @@ package final class SearchResultsPageController: NSViewController {
     /// this Mac does not hold (found on the server, or let go of), the row the record makes. Every card is drawn from
     /// one of these by the same row (the owner's report of 2026-11-24).
     func rowItem(of card: SearchPageCardView) -> TimelineItem {
-        let item = model.items[card.result.record.event] ?? card.result.recordRow(time: card.date, formatter: TimeFormatter(calendar: model.calendar, locale: locale))
+        let item = model.items[card.result.record.event] ?? card.recordRow
         // The card draws the date, the replies and the reactions itself, where Slack's result card puts them.
         return item.withHeader {
             $0.time = ""
@@ -912,17 +920,7 @@ package final class SearchResultsPageController: NSViewController {
             guard !card.whole else {
                 return full
             }
-            // Folded, the message's lines run on as one paragraph joined by " … ", as Slack's results do.
-            let joined = joinedText(of: item, width: layoutWidth, words: words) ?? full
-            // Folded around a match below the first lines, the excerpt starts at its first shown line with "…" in
-            // front, as Slack's results do (LEAD-1).
-            if let first = Self.foldStart(joined, marks: words),
-                let excerpt = layout.excerpt(
-                    of: item, width: layoutWidth, highlighting: words, from: joined.lines[first].range.utf16Range.lowerBound, reshape: SearchFragments.joined)
-            {
-                return excerpt.limited(toLines: SearchPageMetrics.bodyLines)
-            }
-            return Self.folded(joined, marks: words)
+            return foldedText(of: item, width: layoutWidth, words: words, full: full, layout: layout)
         }
         let textHeight = shown?.size.height ?? measured ?? 0
         let cut = (full?.size.height ?? 0) > textHeight + 0.5
@@ -975,19 +973,31 @@ package final class SearchResultsPageController: NSViewController {
         }
     }
 
-    /// `item`'s text with its fragments joined (`SearchFragments`), typeset once for each of its layout keys.
-    private func joinedText(of item: TimelineItem, width: LayoutWidth, words: [String]) -> PreparedText? {
-        guard let layout = messageRows?.textLayout, let key = layout.textRow(for: item, width: width, highlighting: words)?.key else {
-            return nil
-        }
-        if let text = joinedTexts[key] {
+    /// Typesets a folded excerpt once per layout key, including its leading ellipsis when the match is below the first lines.
+    private func foldedText(of item: TimelineItem, width: LayoutWidth, words: [String], full: PreparedText, layout: TimelineTextLayout) -> PreparedText {
+        let row = layout.textRow(for: item, width: width, highlighting: words)
+        let key = row?.key
+        if let key, let text = foldedTexts[key] {
             return text
         }
-        let text = layout.excerpt(of: item, width: width, highlighting: words, from: nil, reshape: SearchFragments.joined)
-        if joinedTexts.count > 400 {
-            joinedTexts.removeAll()
+        let joined: PreparedText
+        if let row {
+            let document = SearchFragments.joined(row.document)
+            joined = document == row.document
+                ? full : (layout.excerpt(of: item, width: width, highlighting: words, from: nil, reshape: { _ in document }) ?? full)
+        } else {
+            joined = full
         }
-        joinedTexts[key] = text
+        let text: PreparedText
+        if let first = Self.foldStart(joined, marks: words) {
+            let offset = joined.lines[first].range.utf16Range.lowerBound
+            let excerpt = layout.excerpt(of: item, width: width, highlighting: words, from: offset, reshape: SearchFragments.joined)
+            text = excerpt?.limited(toLines: SearchPageMetrics.bodyLines) ?? Self.folded(joined, marks: words)
+        } else {
+            text = joined.limited(toLines: SearchPageMetrics.bodyLines)
+        }
+        if foldedTexts.count > 400 { foldedTexts.removeAll() }
+        if let key { foldedTexts[key] = text }
         return text
     }
 
@@ -2045,9 +2055,9 @@ package final class SearchPageDocumentView: SearchResultsDocumentView {
     }
 }
 
-/// C64's static indicator shown beside the progress words.
+/// C64's indicator shown beside the progress words.
 package final class SearchArcSpinner: ProgressArcView {
-    /// Uses the indicator's measured three-quarter arc without turning it.
+    /// The results page starts the turn while the indicator is visible and motion is allowed.
     init() {
         super.init(
             side: SearchPageMetrics.countSpinnerSide, animates: false,

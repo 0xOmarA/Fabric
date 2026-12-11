@@ -2,6 +2,24 @@ internal import FabricCore
 internal import FabricSearch
 internal import FabricStore
 
+/// Already applied outbox rows can remain until checkpointed. Read the applied commit and the queue together.
+enum WiredOutboxPendingQuery: StoreQuery {
+    case any
+
+    typealias Bindings = String
+    typealias Row = Int64
+
+    var module: SchemaModuleID { .search }
+
+    var sql: StaticString {
+        """
+        SELECT 1 FROM search_outbox
+        WHERE written_commit > COALESCE((SELECT value FROM search.search_meta WHERE key = ?1), 0)
+        LIMIT 1
+        """
+    }
+}
+
 /// Every row of the attached search file's `move_conversation` (version 2), read by the gate in a store snapshot with
 /// the file attached as `search`: one row per conversation of the move's starting set.
 enum WiredMoveRowsQuery: StoreQuery {

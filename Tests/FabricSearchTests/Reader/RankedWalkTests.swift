@@ -12,6 +12,119 @@ import Testing
 /// inside the index, and cursors across changes between pages.
 @Suite(.scratchDirectory)
 struct RankedWalkTests {
+    @Test func theCodeIsRanksAnAdjacentOccurrenceAboveScatteredWords() throws {
+        // Arrange
+        let fixture = try ReaderFixture()
+        let adjacent = try fixture.add("when the code is coding what we do is that we do the thing in the code", daysAgo: 1)
+        let scattered = try fixture.add("the plan we need to review before changing any code today in this workspace is available", daysAgo: 0)
+
+        // Act
+        let words = try fixture.page(Q.words("the", "code", "is"))
+        let phrase = try fixture.page(Q.all(Q.require(.phrase("the code is"))))
+
+        // Assert
+        #expect(words.keys == [adjacent, scattered])
+        #expect(phrase.keys == [adjacent])
+    }
+
+    @Test func repeatedPhrasePositionsKeepTheSameClosenessAsTheExhaustiveWalk() {
+        // Arrange
+        var random = SplitMix(seed: 93)
+        let mixed = (0..<100).map { _ in
+            (0..<3).map { _ in
+                (0..<18).map { _ in
+                    let start = Int(random.next() % 32)
+                    return WordSpan(start: start, end: start + Int(random.next() % 5))
+                }
+            }
+        }
+        let dense = (0..<3).map { term in (0..<4_000).map { WordSpan(start: 3 * $0 + term, end: 3 * $0 + term) } }
+
+        // Act
+        let measured = mixed.map { groups in
+            (WordSpan.chain(groups, adjacent: true), WordSpan.chain(groups, adjacent: false), WordSpan.narrowestWindow(groups))
+        }
+        let start = ContinuousClock.now
+        let exhaustive = Self.exhaustiveChain(dense, adjacent: true)
+        let referenceTime = ContinuousClock.now - start
+        let optimizedStart = ContinuousClock.now
+        let ranked = WordSpan.chain(dense, adjacent: true)
+        let optimizedTime = ContinuousClock.now - optimizedStart
+
+        // Assert
+        for (groups, answer) in zip(mixed, measured) {
+            #expect(answer.0 == Self.exhaustiveChain(groups, adjacent: true))
+            #expect(answer.1 == Self.exhaustiveChain(groups, adjacent: false))
+            #expect(answer.2 == Self.exhaustiveWindow(groups))
+        }
+        #expect(ranked == exhaustive)
+        print("dense phrase ranking: exhaustive \(referenceTime), indexed spans \(optimizedTime)")
+    }
+
+    private static func exhaustiveChain(_ groups: [[WordSpan]], adjacent: Bool) -> Int? {
+        var starts = groups[0].map { Optional($0.start) }
+        for index in 1..<groups.count {
+            starts = groups[index].map { span in
+                zip(groups[index - 1], starts).compactMap { before, first -> Int? in
+                    let follows = adjacent ? span.start == before.end + 1 : span.start > before.end
+                    return follows ? first : nil
+                }.max()
+            }
+        }
+        return zip(groups[groups.count - 1], starts).compactMap { span, start in start.map { span.end - $0 + 1 } }.min()
+    }
+
+    private static func exhaustiveWindow(_ groups: [[WordSpan]]) -> Int {
+        let events = groups.enumerated().flatMap { group, spans in spans.map { (span: $0, group: group) } }
+            .sorted { ($0.span.start, $0.span.end) < ($1.span.start, $1.span.end) }
+        var best = Int.max
+        for left in events.indices {
+            var covered = Set<Int>()
+            var end = events[left].span.end
+            for right in left..<events.count {
+                covered.insert(events[right].group)
+                end = max(end, events[right].span.end)
+                if covered.count == groups.count {
+                    best = min(best, end - events[left].span.start + 1)
+                    break
+                }
+            }
+        }
+        return best
+    }
+
+    @Test func filteredRelevanceKeepsAnOlderWinnerAndEveryLaterHit() throws {
+        // Arrange
+        let fixture = try ReaderFixture()
+        let winner = try fixture.add("budget pinned", daysAgo: 0.4, kinds: [.pin])
+        try fixture.file.transaction {
+            for index in 0..<280 {
+                try fixture.add("budget \(index)", daysAgo: Double(index) / 1_000)
+            }
+            try fixture.add("budget outside the room", daysAgo: 0, room: ReaderFixture.other, kinds: [.pin])
+            try fixture.add("budget outside the date range", daysAgo: 3, kinds: [.pin])
+        }
+        let query = Q.all(Q.require(.term("budget", beginning: false)), Q.require(.conversation([ReaderFixture.quiet])),
+                          Q.any(.sender(ReaderFixture.ann), .sender(ReaderFixture.bob)),
+                          Q.require(.time(notBefore: ReaderFixture.ago(days: 1), before: nil)))
+        let engine = try fixture.engine(query)
+        let plan = try #require(MatchPlan(engine))
+        let every = try fixture.file.matches(MatchProbe(plan: plan, lowest: try #require(engine.keys?.lower),
+                                                         highest: SearchDocKey(rawValue: .max), newestFirst: true, limit: 1_000)).rows
+        let ranking = RelevanceRanking(plan: plan, use: ReaderFixture.noUse, rankedAt: ReaderFixture.now)
+        let expected = every.map { (score: ranking.score($0), whole: ranking.isWhole($0), key: $0.key) }
+            .sorted(by: ReaderFixture.ranksBefore).map(\.key)
+
+        // Act
+        let pages = try fixture.allPages(query, pageSize: 19)
+
+        // Assert
+        #expect(pages.first?.keys.first == winner)
+        #expect(pages.flatMap(\.keys) == expected)
+        #expect(expected.count == 281)
+        #expect(pages.last?.next == nil)
+    }
+
     /// R11: one perfect match three years old (this person's own pinned message in a used conversation, the two
     /// words adjacent) against a thousand weak ones from the last month (an inflection, the words in order within
     /// eight). It scores 9 + 6 + 3 + 1 + 1 − 10 = 10 against 7 + 4 − 1.02 = 9.98 for the newest weak one, so it is

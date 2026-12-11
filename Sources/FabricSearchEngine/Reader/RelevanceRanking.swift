@@ -83,14 +83,46 @@ package struct RelevanceRanking: Sendable {
     let rankedAt: Int64
     /// The most quality, closeness, use, person and marks together can add.
     let ceiling: Int
+    /// The largest boosts the query could get from its senders and conversations.
+    let senderCeiling: Int
+    let usedCeiling: Int
+    /// Compound and accent probes can change a grade at one position. Simple words need only their best grade.
+    let combinesPositions: Bool
     /// The ranking of `plan`'s matches for this person at `rankedAt`.
-    init(plan: MatchPlan, use: UseFacts, rankedAt: Int64) {
+    init(plan: MatchPlan, use: UseFacts, rankedAt: Int64, query: EngineQuery? = nil) {
         self.plan = plan
         self.use = use
         self.rankedAt = rankedAt
-        ceiling = plan.qualityCeiling + (plan.textRequirements > 1 ? Self.adjacent : 0)
-            + (use.usedConversations.isEmpty ? 0 : Self.usedConversation) + (use.people.isEmpty ? 0 : Self.knownPerson)
-            + Self.marked + Self.own
+        combinesPositions = plan.phrases.contains { $0.effect != .grades }
+        let rooms = Self.requiredValues(in: query) { field -> RoomId? in
+            if case .conversation(let room) = field { return room }
+            return nil
+        } ?? query?.visible
+        let senders = Self.requiredValues(in: query) { field -> UserId? in
+            if case .sender(let sender) = field { return sender }
+            return nil
+        }
+        let mostFromSender = senders.map { allowed in
+            allowed.map { (use.people.contains($0) ? Self.knownPerson : 0) + ($0 == use.me ? Self.own : 0) }.max() ?? 0
+        } ?? max(use.people.isEmpty ? 0 : Self.knownPerson, Self.own + (use.people.contains(use.me) ? Self.knownPerson : 0))
+        let canBeUsed = rooms.map { !$0.isDisjoint(with: use.usedConversations) } ?? !use.usedConversations.isEmpty
+        senderCeiling = mostFromSender
+        usedCeiling = canBeUsed ? Self.usedConversation : 0
+        ceiling = plan.qualityCeiling + (plan.textRequirements > 1 ? Self.adjacent : 0) + usedCeiling + senderCeiling + Self.marked
+    }
+
+    /// An all-positive requirement of one field restricts every match to one of its values. Mixed ORs do not.
+    private static func requiredValues<Value: Hashable>(in query: EngineQuery?, value: (FieldToken) -> Value?) -> Set<Value>? {
+        var required: Set<Value>?
+        for requirement in query?.requirements ?? [] {
+            let allowed = requirement.anyOf.compactMap { condition -> Value? in
+                guard !condition.excluded, case .field(let field) = condition.clause else { return nil }
+                return value(field)
+            }
+            guard !allowed.isEmpty, allowed.count == requirement.anyOf.count else { continue }
+            required = required.map { $0.intersection(allowed) } ?? Set(allowed)
+        }
+        return required
     }
 
     /// The grades of a whole literal word.
@@ -100,7 +132,11 @@ package struct RelevanceRanking: Sendable {
     /// only as part of a longer word, whatever their ages. When a compound part can compete with a form, both
     /// follow R4's score order below the whole literals. Otherwise, a form and a whole word compete by score (R10).
     func isWhole(_ row: MatchedRow, matchesCompoundParts: Bool = false) -> Bool {
-        requirementGrades(row.instances).allSatisfy {
+        isWhole(requirementGrades(row.instances), matchesCompoundParts: matchesCompoundParts)
+    }
+
+    private func isWhole(_ grades: [Int], matchesCompoundParts: Bool) -> Bool {
+        grades.allSatisfy {
             $0 == 0 || Self.wholeGrades.contains($0) || (!matchesCompoundParts && $0 == MatchGrade.form.rawValue)
         }
     }
@@ -108,6 +144,14 @@ package struct RelevanceRanking: Sendable {
     /// R10's score of `row`.
     func score(_ row: MatchedRow) -> Double {
         Double(quality(row.instances) + closeness(row.instances) + context(row)) - age(row.key)
+    }
+
+    /// The walk uses both values, so it extracts the phrase grades only once per match.
+    func rank(_ row: MatchedRow, matchesCompoundParts: Bool) -> (score: Double, whole: Bool) {
+        let grades = requirementGrades(row.instances)
+        let quality = grades.lazy.filter { $0 > 0 }.min() ?? 0
+        let score = Double(quality + closeness(row.instances) + context(row)) - age(row.key)
+        return (score, isWhole(grades, matchesCompoundParts: matchesCompoundParts))
     }
 
     /// The most any match at `key` or older can score: age only grows going back.
@@ -141,6 +185,16 @@ package struct RelevanceRanking: Sendable {
 
     /// Each text requirement's best grade over its positions, 0 where it matched no text.
     func requirementGrades(_ instances: [PhraseInstance]) -> [Int] {
+        if !combinesPositions {
+            var grades = [Int](repeating: 0, count: plan.textRequirements)
+            for instance in instances {
+                let phrase = plan.phrases[instance.phrase]
+                if case .text(let requirement) = phrase.role {
+                    grades[requirement] = max(grades[requirement], phrase.grade.rawValue)
+                }
+            }
+            return grades
+        }
         var best = [[Int: Int]](repeating: [:], count: plan.textRequirements)
         var parts = [Set<Int>](repeating: [], count: plan.textRequirements)
         var accented = [Set<Int>](repeating: [], count: plan.textRequirements)
@@ -208,18 +262,37 @@ struct WordSpan: Sendable, Hashable {
         var latestStart = groups[0].map { Optional($0.start) }
         for index in 1..<groups.count {
             let previous = groups[index - 1]
-            latestStart = groups[index].map { span in
-                var best: Int?
-                for (offset, before) in previous.enumerated() {
-                    guard let start = latestStart[offset] else {
-                        continue
-                    }
-                    let follows = adjacent ? span.start == before.end + 1 : span.start > before.end
-                    if follows {
-                        best = max(best ?? start, start)
-                    }
+            let reachable = zip(previous, latestStart).compactMap { span, start in start.map { (end: span.end, start: $0) } }
+            guard !reachable.isEmpty else { return nil }
+            if reachable.count == 1, let only = reachable.first {
+                latestStart = groups[index].map { span in
+                    (adjacent ? span.start == only.end + 1 : span.start > only.end) ? only.start : nil
                 }
-                return best
+            } else if adjacent {
+                // Only chains ending immediately before this span can extend it.
+                let startsByEnd = Dictionary(reachable.map { ($0.end, $0.start) }, uniquingKeysWith: max)
+                latestStart = groups[index].map { startsByEnd[$0.start - 1] }
+            } else {
+                // Sorted by end, each prefix can answer the latest start among all chains ending before a span.
+                let ordered = reachable.sorted { $0.end < $1.end }
+                var latest = Int.min
+                let prefix = ordered.map { chain in
+                    latest = max(latest, chain.start)
+                    return latest
+                }
+                latestStart = groups[index].map { span in
+                    var low = 0
+                    var high = ordered.count
+                    while low < high {
+                        let middle = low + (high - low) / 2
+                        if ordered[middle].end < span.start {
+                            low = middle + 1
+                        } else {
+                            high = middle
+                        }
+                    }
+                    return low > 0 ? prefix[low - 1] : nil
+                }
             }
         }
         let widths = zip(groups[groups.count - 1], latestStart).compactMap { span, start in start.map { span.end - $0 + 1 } }
@@ -234,15 +307,22 @@ struct WordSpan: Sendable, Hashable {
         var covered = 0
         var left = 0
         var best = Int.max
+        // Keep the largest end in the sliding window without walking the entire window at each step.
+        var ends: [Int] = []
+        var firstEnd = 0
         for right in events.indices {
+            while ends.count > firstEnd, let last = ends.last, events[last].span.end <= events[right].span.end {
+                ends.removeLast()
+            }
+            ends.append(right)
             if inWindow[events[right].group] == 0 {
                 covered += 1
             }
             inWindow[events[right].group] += 1
             while covered == groups.count {
-                let window = events[left...right]
-                let width = (window.map(\.span.end).max() ?? 0) - events[left].span.start + 1
+                let width = events[ends[firstEnd]].span.end - events[left].span.start + 1
                 best = min(best, width)
+                if ends[firstEnd] == left { firstEnd += 1 }
                 inWindow[events[left].group] -= 1
                 if inWindow[events[left].group] == 0 {
                     covered -= 1

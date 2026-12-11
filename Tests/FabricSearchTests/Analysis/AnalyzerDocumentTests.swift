@@ -10,6 +10,22 @@ import Testing
 struct AnalyzerDocumentTests {
     private let analyzer = SearchAnalyzer(forms: TableWordForms.standard)
 
+    @Test func highlightingKeepsTheExactIndexedPositionsInAsciiAndUnicode() {
+        // Arrange
+        let texts = [
+            "Call HTTPServer at https://arxiv.org/abs/2610.001 or read PR-1234, then ping the engineering folks.",
+            String(repeating: "pup peg post ", count: 3_800),
+            "👩🏽‍💻 café 🧪 日本語 review Déjà vu 👩‍👩‍👧‍👦 in the workspace",
+        ].map { UserText($0) }
+
+        // Act
+        let ranges = texts.map { analyzer.wordRanges(of: $0) }
+
+        // Assert
+        #expect(ranges == texts.map { analyzer.wordRangesByAnalysis(of: $0) })
+        #expect(ranges[1].count == 11_400)
+    }
+
     private func tokens(_ text: String) -> [String] {
         analyzer.document(text).map(\.rendered)
     }

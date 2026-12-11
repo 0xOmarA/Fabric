@@ -347,7 +347,7 @@ package struct SearchFileReader: Sendable {
         let earlier: RankedCursor? = if case .ranked(let cursor) = request.cursor { cursor } else { nil }
         let rankedAt = moment
         let shown = Set(earlier?.shown ?? [])
-        let ranking = RelevanceRanking(plan: plan, use: use, rankedAt: rankedAt)
+        let ranking = RelevanceRanking(plan: plan, use: use, rankedAt: rankedAt, query: request.query)
         let matchesParts = try hasCompoundPart(ranking, span: span, visible: request.query.visible, store: store)
         var top = TopRanked(capacity: request.pageSize)
         var remaining = span
@@ -356,6 +356,8 @@ package struct SearchFileReader: Sendable {
         var limited = false
         var rowsRead = 0
         var orphans: [SearchDocKey] = []
+        var contextCeiling = ranking.ceiling
+        var checkedContext = false
         walk: while remaining.lowest <= remaining.highest {
             guard !cancelled() else {
                 return .givenUp
@@ -370,7 +372,7 @@ package struct SearchFileReader: Sendable {
                 // to it at an older millisecond (ties go to the newer millisecond, then to the lower tie of the same
                 // millisecond, R9, so an equal score in the same millisecond can still enter).
                 if top.isFull, let last = top.entries.last, last.whole {
-                    let best = ranking.bestPossible(at: row.key)
+                    let best = Double(contextCeiling) - ranking.age(row.key)
                     if best < last.score || (best == last.score && row.key.milliseconds < last.row.key.milliseconds) {
                         stopped = true
                         break walk
@@ -382,13 +384,19 @@ package struct SearchFileReader: Sendable {
                 }
                 rowsRead += 1
                 if !shown.contains(row.key) && !refused.contains(row.key) && request.query.visible?.contains(row.room) != false {
-                    top.offer(row, score: ranking.score(row), whole: ranking.isWhole(row, matchesCompoundParts: matchesParts))
+                    let rank = ranking.rank(row, matchesCompoundParts: matchesParts)
+                    top.offer(row, score: rank.score, whole: rank.whole)
                 }
             }
             guard read.examined == asked, let last = read.lastKey(newestFirst: true) else {
                 break
             }
             remaining = remaining.below(last)
+            if !checkedContext, top.isFull, top.entries.last?.whole == true, !plan.mentionsMe, plan.identifierGroups.isEmpty {
+                guard !cancelled() else { return .givenUp }
+                checkedContext = true
+                contextCeiling = try self.contextCeiling(of: ranking, remaining: remaining, store: store)
+            }
             batch = min(batch * 2, Self.largestBatch)
         }
         let more = stopped || limited || top.offered > top.capacity
@@ -398,6 +406,29 @@ package struct SearchFileReader: Sendable {
             next: { refused in
                 more ? EngineCursor.ranked(RankedCursor(rankedAt: rankedAt, shown: Array(shown.union(refused)) + entries.map(\.row.key))) : nil
             }, scored: top.offered, orphans: orphans)
+    }
+
+    /// Proves which bonuses can still enter the ranking, using the field postings rather than reading every older body.
+    private func contextCeiling<Store: SearchMatchStore & ~Copyable>(
+        of ranking: RelevanceRanking, remaining: KeySpan, store: borrowing Store
+    ) throws(StoreFailure) -> Int {
+        guard remaining.lowest <= remaining.highest else { return ranking.ceiling }
+        func hasMatch(_ fields: [FieldToken]) throws(StoreFailure) -> Bool {
+            if cancelled() { return true }
+            let plan = ranking.plan.restricted(byAny: fields)
+            return try store.count(remaining.probe(plan, mentions: nil, newestFirst: true, limit: 1)) != 0
+        }
+        var ceiling = ranking.ceiling
+        if try !hasMatch([.kind(.pin), .kind(.reaction)]) { ceiling -= RelevanceRanking.marked }
+        if ranking.senderCeiling > 0, ranking.use.people.count < 32,
+           try !hasMatch(ranking.use.people.union([ranking.use.me]).map(FieldToken.sender)) {
+            ceiling -= ranking.senderCeiling
+        }
+        if ranking.usedCeiling > 0, ranking.use.usedConversations.count < 32,
+           try !hasMatch(ranking.use.usedConversations.map(FieldToken.conversation)) {
+            ceiling -= ranking.usedCeiling
+        }
+        return ceiling
     }
 }
 

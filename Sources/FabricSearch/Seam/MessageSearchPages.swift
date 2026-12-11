@@ -30,11 +30,13 @@ package struct MessagePageRequest: Sendable, Equatable {
     package static let pageSizes = 1...50
     /// The view's sequence: a newer one supersedes this request (P4).
     package let sequence: UInt64
+    /// The window skips an empty writer drain and only needs a total count.
+    package let interactive: Bool
 
     /// A request from its parts.
     package init(
         typed: UserText, query: StructuredQuery, sort: SearchSort, scope: SearchScope, visible: SearchVisibility, after: MessagePageCursor?,
-        pageSize: Int = 30, sequence: UInt64
+        pageSize: Int = 30, sequence: UInt64, interactive: Bool = false
     ) {
         self.typed = typed
         self.query = query
@@ -44,6 +46,7 @@ package struct MessagePageRequest: Sendable, Equatable {
         self.after = after
         self.pageSize = min(max(pageSize, Self.pageSizes.lowerBound), Self.pageSizes.upperBound)
         self.sequence = sequence
+        self.interactive = interactive
     }
 }
 

@@ -11,6 +11,33 @@ import Testing
 @MainActor
 @Suite
 struct SearchPageModelTests {
+    @Test func aPageShowsWhileCountsAreStillWaiting() async throws {
+        // Arrange
+        let today = Date(timeIntervalSince1970: 1_790_000_000)
+        let corpus = try SearchStandInCorpus.company(today: today, calendar: .current)
+        let counting = WakeSignal()
+        let release = WakeSignal()
+        let started = counting.generation
+        let held = release.generation
+        let source = ChangingSorts(SearchStandInSource(corpus: corpus), honoured: SearchPageSort.allCases) {
+            counting.notify()
+            await release.wait(since: held)
+        }
+        let page = SearchPageModel(source: source, today: { today })
+
+        // Act
+        page.search("pricing")
+        await counting.wait(since: started)
+        let displayed = Self.shown(page)
+        release.notify()
+        await page.settled()
+
+        // Assert
+        #expect(displayed?.items.isEmpty == false)
+        #expect(displayed?.counts.isEmpty == true)
+        #expect(Self.shown(page)?.counts.isEmpty == false)
+    }
+
     /// Mistake: a toggle that changes the list without writing its clause into the field, or writes it without
     /// searching again. "Has a Link" writes `has:link`, tells the field, and every listed message holds a link.
     @Test func aToggleWritesItsClauseTellsTheFieldAndNarrows() async throws {
@@ -546,11 +573,13 @@ final class ChangingSorts: SearchResultsSource {
     private let honoured: Mutex<[SearchPageSort]>
     /// The toggles and popovers honoured now.
     private let honouredFilters = Mutex(SearchHonouredFilters.every)
+    private let beforeCounts: @Sendable () async -> Void
 
     /// `inner`, honouring `honoured` until told otherwise.
-    init(_ inner: SearchStandInSource, honoured: [SearchPageSort]) {
+    init(_ inner: SearchStandInSource, honoured: [SearchPageSort], beforeCounts: @escaping @Sendable () async -> Void = {}) {
         self.inner = inner
         self.honoured = Mutex(honoured)
+        self.beforeCounts = beforeCounts
     }
 
     /// The engine answering now honours `sorts`.
@@ -575,7 +604,8 @@ final class ChangingSorts: SearchResultsSource {
 
     /// The inner source's counts.
     func counts(_ request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchResultKind: SearchCount] {
-        try await inner.counts(request)
+        await beforeCounts()
+        return try await inner.counts(request)
     }
 
     /// The inner source's corrections.

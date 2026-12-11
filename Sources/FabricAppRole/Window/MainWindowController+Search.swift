@@ -267,8 +267,7 @@ extension MainWindowController {
             search: surface.messageSearch, resolver: resolver, directory: surface.searches.directory, readers: surface.readers,
             own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), locale: locale,
             title: { RoomListText.title($0, locale: locale) },
-            dates: { QueryDateContext(now: now(), timeZone: .autoupdatingCurrent) },
-            publicRooms: { [server = surface.serverSearch] in await server.publicRooms() })
+            dates: { QueryDateContext(now: now(), timeZone: .autoupdatingCurrent) })
     }
 
     /// What the owner's order's suggestions panel reads for `session` (3.6.2): the directories behind the

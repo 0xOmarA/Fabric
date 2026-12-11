@@ -86,17 +86,17 @@ final class PlainSearchFile: SearchMatchStore {
     /// Fills the file with `count` generated messages, one every `spacing` milliseconds back from `newest`, inside
     /// SQLite so a hundred thousand take about a second: 200 conversations, 500 senders, "the" in two messages of
     /// five, a reaction on one in 23, and two words of a small vocabulary each.
-    func fill(count: Int, newest: Int64, spacing: Int64) throws {
+    func fill(count: Int, newest: Int64, spacing: Int64, withReactions: Bool = true) throws {
         try connection.execute("BEGIN")
         try run(
             """
             WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ? - 1)
             INSERT INTO search_record (doc_id, event_id, room_id, sender_id, thread_root_id, kinds, content_version, text, analysis)
             SELECT (? - i * ?) << 16, '$f' || i, '!r' || (i % 200) || ':fabric.test', '@u' || (i % 500) || ':fabric.test', NULL,
-              CASE WHEN i % 23 = 0 THEN 8 ELSE 0 END, x'01',
+              CASE WHEN i % 23 = 0 AND ? THEN 8 ELSE 0 END, x'01',
               CASE WHEN i % 5 < 2 THEN 'the ' ELSE '' END || 'alpha' || (i % 97) || ' beta' || (i % 1009), 0
             FROM n
-            """, [.integer(Int64(count)), .integer(newest), .integer(spacing)])
+            """, [.integer(Int64(count)), .integer(newest), .integer(spacing), .integer(withReactions ? 1 : 0)])
         try run(
             """
             INSERT INTO search_text (rowid, t, f)

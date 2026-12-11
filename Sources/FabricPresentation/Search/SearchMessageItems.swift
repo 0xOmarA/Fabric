@@ -53,16 +53,22 @@ nonisolated package struct StoreSearchMessageItems: SearchMessageItemReading {
         let read = try? await readers.read { snapshot throws(StoreFailure) -> [EventId: SearchMessageItem] in
             var items: [EventId: SearchMessageItem] = [:]
             var names: [RoomId: SenderNames] = [:]
+            var contexts: [RoomId: (ClearArrivalRoom, ServerNoticeRoom)] = [:]
             for record in records {
-                guard case .interned(let nid) = try snapshot.lookup(record.room) else {
-                    continue
+                let context: (ClearArrivalRoom, ServerNoticeRoom)
+                if let cached = contexts[record.room] {
+                    context = cached
+                } else {
+                    guard case .interned(let nid) = try snapshot.lookup(record.room) else { continue }
+                    context = (try ClearArrival.room(record.room, in: snapshot), try ServerNoticeRoom.of(nid, in: snapshot))
+                    contexts[record.room] = context
                 }
                 let source = try SourceEventReader(
-                    room: record.room, own: own, clear: try ClearArrival.room(record.room, in: snapshot), names: names[record.room] ?? SenderNames()
+                    room: record.room, own: own, clear: context.0, names: names[record.room] ?? SenderNames()
                 ).referenced(record.event, in: snapshot)
                 names[record.room] = source.names
                 let classifier = EventClassifier(
-                    account: own.user, thread: .main, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot), formatter: formatter)
+                    account: own.user, thread: .main, serverNotices: context.1, formatter: formatter)
                 if case .shown(let content) = classifier.referenced(source.source) {
                     var mentioned: [UserId: UserText] = [:]
                     if case .stored(let event) = source.source {

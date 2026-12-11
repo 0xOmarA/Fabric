@@ -30,6 +30,7 @@ package final class SearchPageModel: Observable {
     private let registrar = ObservationRegistrar()
     /// The page tasks.
     private let tasks: ModelTasks
+    private var firstPageTask: ModelTask?
     /// The newest search's sequence.
     private var newest: UInt64 = 0
     /// The text.
@@ -366,7 +367,7 @@ package final class SearchPageModel: Observable {
 
     /// Re-read the loaded portion after the local index changes without clearing a page somebody is reading.
     package func refreshIndexedMessages() async {
-        guard case .shown(let before) = storedState, before.request.kind == .messages, !before.loadingMore else { return }
+        guard case .shown(let before) = storedState, before.request.kind == .messages || before.request.kind == .files, !before.loadingMore else { return }
         let sequence = newest
         let source = source
         let request = before.searched
@@ -374,13 +375,15 @@ package final class SearchPageModel: Observable {
         let first = SearchPageRequest(text: request.text, kind: request.kind, sort: request.sort, pageSize: depth)
         guard let updated = try? await source.page(first),
               sequence == newest, case .shown(let current) = storedState, !current.loadingMore,
-              current.items == before.items, updated.items != before.items else { return }
-        let counts = (try? await source.counts(before.request)) ?? before.counts
-        guard sequence == newest, case .shown(let latest) = storedState,
-              !latest.loadingMore, latest.items == before.items else { return }
+              current.searched == before.searched, current.items == before.items else { return }
+        if let facts = updated.coverage, facts != coverage { coverage = facts }
+        guard updated.items != before.items else { return }
         let shown = SearchPageShown(request: before.request, searched: request, page: updated, items: updated.items,
-                                   counts: counts, correction: before.correction, loadingMore: false, olderMention: updated.olderMention)
+                                   counts: [:], correction: current.correction, loadingMore: false, olderMention: updated.olderMention)
         await finished(before.request, .success(shown), sequence: sequence)
+        guard let counts = try? await source.counts(request), sequence == newest, case .shown(let latest) = storedState,
+              latest.searched == request else { return }
+        mutate(\.state) { storedState = .shown(latest.details(counts: counts, correction: latest.correction)) }
     }
 
     /// Asks for the next page of the shown results.
@@ -484,6 +487,7 @@ package final class SearchPageModel: Observable {
 
     /// Searches the current text, kind and sort as the newest search.
     private func run() {
+        firstPageTask?.cancel()
         readSorts()
         readFilters()
         newest &+= 1
@@ -499,19 +503,20 @@ package final class SearchPageModel: Observable {
         let source = source
         let asTyped = chosenAsTyped == text.text
         let mayTurnToPeople = !kindChosen && request.kind == .messages && !text.hasFilters
-        tasks.spawn { [weak self] in
-            let answer = await Self.answer(request, text: text, asTypedByChoice: asTyped, source: source)
-            await self?.finished(request, answer, sequence: sequence)
+        firstPageTask = tasks.spawnCancellable { [weak self] in
+            let answer = await Self.answer(request, text: text, asTypedByChoice: asTyped, source: source) { shown in
+                await self?.finished(request, .success(shown), sequence: sequence)
+            }
+            await self?.finishDetails(request, answer, sequence: sequence)
             // A search that finds no message but finds people lists People (the owner's report of 2026-11-18: Return on a
             // name he never wrote to said "Nothing turned up" while the panel offered the person); never once the person
             // chose a kind, and never for a filtered search, which People does not answer. The empty page shows at once:
             // People may wait on the homeserver's directory, which must never hold the messages' answer.
-            guard mayTurnToPeople, case .success(let shown) = answer, shown.items.isEmpty, shown.correction == nil else {
-                return
-            }
-            let people = SearchPageRequest(text: text.text, kind: .people, sort: request.sort)
-            if case .success(let found) = await Self.answer(people, text: text, asTypedByChoice: asTyped, source: source), !found.items.isEmpty {
-                await self?.finished(people, .success(found), sequence: sequence, turnedToPeople: true)
+            if mayTurnToPeople, !Task.isCancelled, case .success(let shown) = answer, shown.items.isEmpty, shown.correction == nil {
+                let people = SearchPageRequest(text: text.text, kind: .people, sort: request.sort)
+                if case .success(let found) = await Self.answer(people, text: text, asTypedByChoice: asTyped, source: source), !found.items.isEmpty {
+                    await self?.finished(people, .success(found), sequence: sequence, turnedToPeople: true)
+                }
             }
         }
     }
@@ -519,14 +524,18 @@ package final class SearchPageModel: Observable {
     /// The first page of `request` with its counts and, for a typing mistake, the correction (T4, T5); none for words the
     /// person chose to search as typed (T9).
     private static func answer(
-        _ request: SearchPageRequest, text: SearchFilterText, asTypedByChoice: Bool, source: any SearchResultsSource
+        _ request: SearchPageRequest, text: SearchFilterText, asTypedByChoice: Bool, source: any SearchResultsSource,
+        first: ((SearchPageShown) async -> Void)? = nil
     ) async -> Result<SearchPageShown, SearchPageFailure> {
         do throws(SearchPageFailure) {
             let page = try await source.page(request)
-            let counts = try await source.counts(request)
-            let shown = SearchPageShown(
-                request: request, searched: request, page: page, items: page.items, counts: counts, correction: nil,
+            let firstPage = SearchPageShown(
+                request: request, searched: request, page: page, items: page.items, counts: [:], correction: nil,
                 loadingMore: false, olderMention: page.olderMention)
+            await first?(firstPage)
+            guard !Task.isCancelled else { return .success(firstPage) }
+            let counts = (try? await source.counts(request)) ?? [:]
+            let shown = firstPage.details(counts: counts, correction: nil)
             // Names on Conversations and People are not corrected with the messages' word list (T7 is the names').
             guard page.unresolved.isEmpty, page.items.count < SpellingHelp.enoughFound, !asTypedByChoice,
                 request.kind == .messages || request.kind == .files
@@ -560,6 +569,18 @@ package final class SearchPageModel: Observable {
             return .success(shown.correcting(.didYouMean(word: other, suggested: other)))
         } catch {
             return .failure(error)
+        }
+    }
+
+    /// Adds counts or spelling help without replacing a page the person has already extended or refreshed.
+    private func finishDetails(_ request: SearchPageRequest, _ answer: Result<SearchPageShown, SearchPageFailure>, sequence: UInt64) async {
+        guard sequence == newest, !Task.isCancelled else { return }
+        if case .success(let details) = answer, case .shown(let shown) = storedState, shown.searched == details.searched {
+            mutate(\.state) { storedState = .shown(shown.details(counts: details.counts, correction: details.correction)) }
+        } else if case .shown(let shown) = storedState, !shown.items.isEmpty {
+            return
+        } else {
+            await finished(request, answer, sequence: sequence)
         }
     }
 
@@ -746,6 +767,10 @@ package struct SearchPageShown {
 
     /// The same results offering `correction`.
     func correcting(_ correction: SearchPageCorrection) -> SearchPageShown {
+        details(counts: counts, correction: correction)
+    }
+
+    func details(counts: [SearchResultKind: SearchCount], correction: SearchPageCorrection?) -> SearchPageShown {
         SearchPageShown(
             request: request, searched: searched, page: page, items: items, counts: counts, correction: correction,
             loadingMore: loadingMore, olderMention: olderMention)

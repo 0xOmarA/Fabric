@@ -54,21 +54,21 @@ struct GatedMessageSearch: AccountMessageSearch {
     /// The engine a first page of `request` goes to: the file where it covers the request's scope, and also before
     /// that for a request today's engine cannot honour, once the file answers at all.
     func engine(for request: MessagePageRequest) async -> SearchEngineChoice {
-        if await answering(request.scope, visible: request.visible) == .searchFile {
-            return .searchFile
-        }
         if !SearchAbilities.todaysIndex.honours(request), await file.answers {
             return .searchFile
         }
-        return .blindIndex
+        return await answering(request.scope, visible: request.visible)
     }
 
     /// Everything the search file honours once it covers the scope or answers at all; today's engine's nothing before.
     func abilities(_ scope: SearchScope, visible: SearchVisibility) async -> SearchAbilities {
+        if await file.answers {
+            return .searchFile
+        }
         if await answering(scope, visible: visible) == .searchFile {
             return .searchFile
         }
-        return await file.answers ? .searchFile : await today.abilities(scope, visible: visible)
+        return await today.abilities(scope, visible: visible)
     }
 
     /// The search file's words once it covers the whole account the asker may see; none before, since a word the file

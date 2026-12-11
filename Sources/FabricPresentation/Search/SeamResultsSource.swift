@@ -1,6 +1,5 @@
 package import FabricCore
 package import FabricE2EE
-package import FabricRuntime
 package import FabricSearch
 package import FabricStore
 package import Foundation
@@ -21,10 +20,7 @@ internal import Synchronization
 /// - Corrections are the seam's.
 /// - Each first page carries its coverage as the answering engine states it (`SearchResultsPage.coverage`), so the
 ///   coverage note is true for the engine that answered.
-/// - Before a first page of messages or files, the public rooms of the account's server that anyone may read are read
-///   again (`publicRooms`, OWNER-5): a room made public a moment ago, or a new message in one, is found by this search,
-///   marked Not joined; when the reading does not finish within a moment, the note says public conversations are still
-///   being read.
+/// - Public conversations are searchable once the history reader has stored them, with the same Not joined standing.
 ///
 /// A cursor is the seam's own, written with the kind, the order and the text it was made for, so a cursor of another
 /// request is expired, never continued.
@@ -66,16 +62,12 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     let dates: @Sendable () -> QueryDateContext
     /// The sequences given to requests.
     private let sequence: SeamSequence
-    /// Asks the reading of public rooms not joined for a pass and waits a moment for it; nil where none runs.
-    let publicRooms: @Sendable () async -> PublicReadingWait?
 
     /// A source over the account's `search`, its directories and its store.
     package init(
         search: any AccountMessageSearch, resolver: DirectoryValueResolver, directory: DirectorySearch, readers: ReaderPool, own: OwnDevice,
-        locale: Locale, title: @escaping @Sendable (RoomTitle) -> String, dates: @escaping @Sendable () -> QueryDateContext,
-        publicRooms: @escaping @Sendable () async -> PublicReadingWait? = { nil }
+        locale: Locale, title: @escaping @Sendable (RoomTitle) -> String, dates: @escaping @Sendable () -> QueryDateContext
     ) {
-        self.publicRooms = publicRooms
         self.search = search
         messagePages = search.pager()
         filePages = search.pager()
@@ -209,7 +201,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     /// `request` read, resolved and made the seam's request.
     func prepared(_ request: SearchPageRequest) async -> Prepared {
         let files = request.kind == .files
-        let filters = await search.abilities(.account, visible: .everything).contains(.hasFile)
+        let filters = files ? await search.abilities(.account, visible: .everything).contains(.hasFile) : true
         let typed = files && filters ? request.text + " has:file" : request.text
         let parsed = SearchQueryParser.parse(typed, dates: dates())
         let resolved = await parsed.resolved(by: resolver)
@@ -233,7 +225,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         }
         let seam = MessagePageRequest(
             typed: UserText(words as String), query: structured, sort: Self.sort(request.sort), scope: scope, visible: .everything, after: nil,
-            pageSize: request.pageSize, sequence: sequence.next())
+            pageSize: request.pageSize, sequence: sequence.next(), interactive: true)
         return .ready(Ready(request: seam, keepsFiles: files && !filters))
     }
 
@@ -277,7 +269,6 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             seam = seam.continuing(after: after)
         }
         let pages = request.kind == .files ? filePages : messagePages
-        let publicReading = request.cursor == nil ? await publicRooms() : nil
         let outcome: MessagePageOutcome
         do throws(SearchFailure) {
             outcome = try await pages.page(seam)
@@ -293,10 +284,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             return SearchResultsPage(items: [])
         }
         let described = await described(answer.hits, kind: request.kind, keepsFiles: ready.keepsFiles, query: seam.typed.revealForDisplay())
-        var facts = request.cursor == nil ? await facts(of: answer.coverage) : nil
-        if publicReading == .stillReading {
-            facts?.publicStillReading = true
-        }
+        let facts = request.cursor == nil ? await facts(of: answer.coverage) : nil
         let next = answer.next.map { SeamPageCursor.encode($0, for: request) }
         let older = Set(answer.hits.lazy.filter(\.olderMention).map(\.event))
         let showsOlder = described.contains { item in
@@ -310,6 +298,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             items: described, ranked: Self.bound(answer.ranked), next: next, coverage: facts, olderMention: showsOlder)
     }
 
+
     /// The items of `hits` as `kind` lists them, read in one snapshot; an unreadable store lists the hits by their
     /// records alone.
     func described(_ hits: [MessagePageHit], kind: SearchResultKind, keepsFiles: Bool, query: String) async -> [SearchResultItem] {
@@ -321,8 +310,11 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> [SearchResultItem] in
                 var rooms: [RoomId: SearchConversation] = [:]
+                var roomStates: [RoomId: ClearArrivalRoom] = [:]
+                var senderNames: [RoomId: SenderNames] = [:]
                 var items: [SearchResultItem] = []
                 for hit in kept {
+                    if Task.isCancelled { break }
                     let room: SearchConversation
                     if let known = rooms[hit.room] {
                         room = known
@@ -331,9 +323,17 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                         rooms[hit.room] = room
                     }
                     // Today's engine knows a hit's event and words only: its sender, name and thread are the store's.
+                    let clear: ClearArrivalRoom
+                    if let cached = roomStates[hit.room] {
+                        clear = cached
+                    } else {
+                        clear = try ClearArrival.room(hit.room, in: snapshot)
+                        roomStates[hit.room] = clear
+                    }
                     let read = try SourceEventReader(
-                        room: hit.room, own: device, clear: try ClearArrival.room(hit.room, in: snapshot), names: SenderNames()
+                        room: hit.room, own: device, clear: clear, names: senderNames[hit.room] ?? SenderNames()
                     ).referenced(hit.event, in: snapshot)
+                    senderNames[hit.room] = read.names
                     if case .stored(let event) = read.source {
                         let name: String =
                             switch event.senderName {
@@ -734,6 +734,7 @@ nonisolated extension MessagePageRequest {
     /// The same request continuing after `cursor`.
     func continuing(after cursor: MessagePageCursor) -> MessagePageRequest {
         MessagePageRequest(
-            typed: typed, query: query, sort: sort, scope: scope, visible: visible, after: cursor, pageSize: pageSize, sequence: sequence)
+            typed: typed, query: query, sort: sort, scope: scope, visible: visible, after: cursor, pageSize: pageSize, sequence: sequence,
+            interactive: interactive)
     }
 }

@@ -19,6 +19,9 @@ package final class SearchPageCardView: SearchResultCardView {
     package let row = TimelineRowView()
     /// The date beside the sender's name: "Today at 12:22 PM", "Jun 15th, 2025 at 5:51 PM".
     package let date: String
+    private let formatter: TimeFormatter
+    /// An evicted or remote hit renders from the same record for every layout pass.
+    lazy var recordRow = result.recordRow(time: date, formatter: formatter)
     /// The full date and time VoiceOver reads and the date's help tag shows.
     package let fullDate: String
     /// The "Left" badge, for a conversation the person left, or "Not joined" for a public one they never joined.
@@ -41,6 +44,7 @@ package final class SearchPageCardView: SearchResultCardView {
     /// A card of `result`, dated against `now` in `style`.
     package init(result: SearchMessageResult, now: Date, style: RelativeTimeStyle, formatter: TimeFormatter, locale: Locale) {
         self.result = result
+        self.formatter = formatter
         date = SearchPageWords.cardTime(result.record.sent, now: now, style: style, formatter: formatter)
         fullDate = TimelineRowLines.fullTime(of: SearchPageCardView.instant(of: result.record.sent), locale: locale)
         let glyph = DecorativeImageView()

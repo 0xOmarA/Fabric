@@ -22,8 +22,11 @@ struct WiredFilePager: MessageSearchPaging {
             throw request.after == nil ? SearchFailure.indexDamaged : SearchFailure.cursorExpired
         }
         if request.after == nil {
-            // A first page is answered from a file holding everything the store holds now; its later pages keep its moment.
-            await handle.catchUp()
+            // If there is nothing to apply, the window can read without lining up behind the writer.
+            let pending: Bool? = request.interactive ? try? await handle.file.readers.read { snapshot throws(StoreFailure) in
+                try !snapshot.query(WiredOutboxPendingQuery.any, SearchMetaKey.appliedCommit.rawValue).isEmpty
+            }.value : true
+            if pending != false { await handle.catchUp() }
         }
         let file = handle.file
         let cursor: EngineCursor?
@@ -59,7 +62,9 @@ struct WiredFilePager: MessageSearchPaging {
                     return .failure(.reader(error))
                 }
                 let state = try WiredMoveState.read(salt: file.identity.salt, in: snapshot)
-                let indexed = try snapshot.query(WiredRecordCountQuery.all, NoBindings()).first ?? 0
+                let indexed = if state.begun && !state.moved {
+                    try snapshot.query(WiredRecordCountQuery.all, NoBindings()).first ?? 0
+                } else { Int64(0) }
                 let coverage = try SearchCoverageReading.report(
                     of: request.scope, visible: request.visible, preparing: state.preparing(indexed: Int(indexed)), in: snapshot)
                 return .success(WiredRead(page: page, coverage: coverage))
@@ -95,7 +100,7 @@ struct WiredFilePager: MessageSearchPaging {
         guard let handle = await parts.searchFile() else {
             return nil
         }
-        await handle.catchUp()
+        if !request.interactive { await handle.catchUp() }
         let file = handle.file
         let now = engines.now()
         let me = parts.user
@@ -114,8 +119,11 @@ struct WiredFilePager: MessageSearchPaging {
                 let mentions = query.mentionsMe ? try WiredMentions(account: me, in: snapshot) : nil
                 let reader = SearchFileReader(clock: WiredClock(now: now), words: analyzer, mentions: mentions, cancelled: { Task.isCancelled })
                 do throws(SearchReaderFailure) {
-                    let counts = try reader.counts(query, store: snapshot)
                     let total = try reader.total(query, upTo: WiredAnswer.countCap, store: snapshot)
+                    if request.interactive {
+                        return .success(MessagePageCounts(conversations: [:], senders: [:], total: total.count, exact: total.exact))
+                    }
+                    let counts = try reader.counts(query, store: snapshot)
                     return .success(WiredAnswer.counts(counts, total: total))
                 } catch {
                     return .failure(.reader(error))

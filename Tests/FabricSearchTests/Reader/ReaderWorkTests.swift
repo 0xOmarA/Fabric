@@ -23,6 +23,12 @@ struct ReaderWorkTests {
         case twoWords
         /// "the" from one sender.
         case commonFromOne
+        case commonInRoom
+        case prefix
+        case dateRange
+        case combinedFilters
+        case combinedNoMatches
+        case noMatches
 
         /// The structured query.
         var query: StructuredQuery {
@@ -30,6 +36,16 @@ struct ReaderWorkTests {
             case .commonRelevant, .commonNewest: Q.words("the")
             case .twoWords: Q.words("the", "alpha7")
             case .commonFromOne: Q.all(Q.require(.term("the", beginning: false)), Q.require(.sender(TestIDs.user("@u6:fabric.test"))))
+            case .commonInRoom: Q.all(Q.require(.term("the", beginning: false)), Q.require(.conversation([TestIDs.room("r0")])))
+            case .prefix: Q.all(Q.require(.term("alpha1", beginning: true)))
+            case .dateRange: Q.all(Q.require(.term("the", beginning: false)), Q.require(.time(notBefore: ReaderFixture.ago(days: 7), before: nil)))
+            case .combinedFilters:
+                Q.all(Q.require(.term("the", beginning: false)), Q.require(.conversation([TestIDs.room("r6"), TestIDs.room("r106")])),
+                      Q.require(.sender(TestIDs.user("@u6:fabric.test"))), Q.require(.time(notBefore: ReaderFixture.ago(days: 500), before: nil)))
+            case .combinedNoMatches:
+                Q.all(Q.require(.term("the", beginning: false)), Q.require(.conversation([TestIDs.room("r7")])),
+                      Q.require(.sender(TestIDs.user("@u6:fabric.test"))))
+            case .noMatches: Q.words("xyzzyneverappears")
             }
         }
 
@@ -82,6 +98,31 @@ struct ReaderWorkTests {
         #expect(common.page.work.matchesScored * 4 < common.matches)
     }
 
+    @Test func denseRecentMatchesWithoutBonusesSkipTheOlderRankingWork() throws {
+        // Arrange
+        let file = try PlainSearchFile(named: "dense")
+        try file.fill(count: 100_000, newest: ReaderFixture.now, spacing: 100, withReactions: false)
+        let reader = BoundReader(store: file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
+        let builder = EngineQueryBuilder(analyzer: StandInAnalyzer(), with: FixedWith())
+        let query = Q.words("the")
+        let use = UseFacts(me: TestIDs.user("@absent:fabric.test"), usedConversations: [], people: [])
+        let engine = try builder.query(query, sort: .relevance, scope: .account)
+        let plan = try #require(MatchPlan(engine))
+
+        // Act
+        let matched = try file.count(MatchProbe(plan: plan, lowest: SearchDocKey(rawValue: 0), highest: SearchDocKey(rawValue: .max),
+                                                newestFirst: true, limit: 100_000))
+        let ranked = try reader.page(EngineRequest(query: engine, cursor: nil, pageSize: 30), use: use)
+        let newest = try reader.page(EngineRequest(query: builder.query(query, sort: .newest, scope: .account), cursor: nil, pageSize: 30), use: use)
+
+        // Assert
+        print("reader work dense recent: scored \(ranked.work.matchesScored) of \(matched) matches")
+        #expect(matched == 40_000)
+        #expect(ranked.keys == newest.keys)
+        #expect(ranked.work.matchesScored <= 128)
+        #expect(ranked.ranked == .everyMatch)
+    }
+
     /// The counts of "the" on `file`.
     static func counts(_ file: PlainSearchFile) throws -> SearchCounts {
         let builder = EngineQueryBuilder(analyzer: StandInAnalyzer(), with: FixedWith())
@@ -106,7 +147,8 @@ struct ReaderWorkTests {
             let page = try reader.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: use)
             let plan = try #require(MatchPlan(query))
             let every = try file.matches(
-                MatchProbe(plan: plan, lowest: SearchDocKey(rawValue: 0), highest: SearchDocKey(rawValue: .max), newestFirst: true, limit: 1_000_000)).rows
+                MatchProbe(plan: plan, lowest: query.keys?.lower ?? SearchDocKey(rawValue: 0), highest: query.keys?.upper ?? SearchDocKey(rawValue: .max),
+                           newestFirst: true, limit: 1_000_000)).rows
             let best: [SearchDocKey]
             if measured.sort == .newest {
                 best = Array(every.prefix(30).map(\.key))
