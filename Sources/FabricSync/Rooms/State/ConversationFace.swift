@@ -47,13 +47,18 @@ package enum ConversationFace: Sendable, Hashable {
 
 /// Reads `ConversationFace`.
 package enum ConversationFaces {
-    /// An unnamed, invite-only room with one known current peer can be listed as a DM even when account data omits it.
+    /// An unnamed, invite-only room with one known peer can be listed as a DM even when account data omits it.
+    /// Once the peer leaves, the empty title and member state must both point to a one-to-one conversation.
     package static func unmarkedDirectPeer<Store: UnreadReading & ~Copyable>(
         of room: RoomId, own: UserId, summary: RoomSummaryRecord, joinRule: JoinRuleReading, in store: borrowing Store
     ) throws(StoreFailure) -> UserId? {
-        guard summary.kind == .room, joinRule == .rule("invite"),
-            case .heroes(let heroes, others: 0) = summary.displayName, heroes.count == 1
-        else { return nil }
+        guard summary.kind == .room, joinRule == .rule("invite") else { return nil }
+        let departed: Bool
+        switch summary.displayName {
+        case .heroes(let heroes, others: 0) where heroes.count == 1: departed = false
+        case .empty(let former) where former.count == 1: departed = true
+        default: return nil
+        }
         let facts = RoomFacts(account: own)
         // The summary can carry the peer's picture. Only a photo set on the room establishes its own identity.
         if summary.avatar != nil, case .content(let content) = try facts.state("m.room.avatar", of: room, in: store),
@@ -61,10 +66,10 @@ package enum ConversationFaces {
         {
             return nil
         }
-        if case .one(let peer) = try otherPeople(of: room, own: own, facts: facts, requiringKnownCount: true, in: store) {
-            return peer
+        switch (departed, try otherPeople(of: room, own: own, facts: facts, requiringKnownCount: true, in: store)) {
+        case (false, .one(let peer)), (true, .former(let peer)): return peer
+        default: return nil
         }
-        return nil
     }
 
     /// Who `room` is drawn as for the account `own`, read with its `summary`: whether the account's data marks it direct,
@@ -81,7 +86,7 @@ package enum ConversationFaces {
         let facts = RoomFacts(account: own)
         let people = try otherPeople(of: room, own: own, facts: facts, in: store)
         switch (direct, people) {
-        case (_, .one(let user)): return .person(user)
+        case (_, .one(let user)), (_, .former(let user)): return .person(user)
         case (true, .several(let lead, let count)): return .group(lead: lead, others: count)
         case (true, .alone): return .person(own)
         case (true, .none): return .personNotKnown
@@ -95,8 +100,10 @@ package enum ConversationFaces {
         case none
         /// Nobody besides the account, ever: the account's own conversation.
         case alone
-        /// Exactly one person.
+        /// Exactly one current peer.
         case one(UserId)
+        /// Nobody else remains, and exactly one former peer is known.
+        case former(UserId)
         /// Two or more current members, the first by user ID leading.
         case several(lead: UserId, count: Int)
     }
@@ -115,7 +122,6 @@ package enum ConversationFaces {
         guard case .partial = set.completeness, let hint = try summary(of: room, in: store), let joined = hint.joined else {
             if requiringKnownCount {
                 guard case .complete = set.completeness else { return .none }
-                return people(current: current, former: [])
             }
             if case .complete = set.completeness, others.isEmpty, set.members.contains(where: { $0.user == own && $0.membership == .join }) {
                 return .alone
@@ -127,7 +133,6 @@ package enum ConversationFaces {
         let heroes = hint.heroes.subtracting([own])
         switch counted {
         case 0:
-            if requiringKnownCount { return .none }
             if former.isEmpty, heroes.isEmpty, joined == 1, (hint.invited ?? 0) == 0 {
                 return .alone
             }
@@ -149,7 +154,7 @@ package enum ConversationFaces {
         let sorted = shown.sorted { $0.rawValue < $1.rawValue }
         switch sorted.count {
         case 0: return .none
-        case 1: return .one(sorted[0])
+        case 1: return current.isEmpty ? .former(sorted[0]) : .one(sorted[0])
         default: return current.isEmpty ? .none : .several(lead: sorted[0], count: sorted.count)
         }
     }

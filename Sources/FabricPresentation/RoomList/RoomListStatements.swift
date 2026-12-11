@@ -161,9 +161,10 @@ nonisolated enum DirectMessagePageQuery: StoreQuery {
             AND m.room_nid = e.room_nid AND m.type = 'm.room.member' AND m.state_key = ?2
         LEFT JOIN event AS membership ON membership.event_nid = m.event_nid
         WHERE (s.directness = 2 OR e.section = 5 OR
-            (s.kind = 1 AND e.section <> 1 AND h.room_nid IS NULL AND s.name_source = 3
-                AND json_array_length(CAST(s.display_name AS TEXT), '$.heroes') = 1
-                AND json_extract(CAST(s.display_name AS TEXT), '$.others') = 0))
+            (s.kind = 1 AND e.section <> 1 AND h.room_nid IS NULL AND (
+                (s.name_source = 3 AND json_array_length(CAST(s.display_name AS TEXT), '$.heroes') = 1
+                    AND json_extract(CAST(s.display_name AS TEXT), '$.others') = 0)
+                OR (s.name_source = 4 AND json_array_length(CAST(s.display_name AS TEXT), '$.empty') = 1))))
           AND (?3 = 0 OR e.section = 1 OR u.unread > 0 OR u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
         ORDER BY preview.origin_ts DESC, room_ts DESC, r.room_id
         LIMIT ?1 OFFSET ?4

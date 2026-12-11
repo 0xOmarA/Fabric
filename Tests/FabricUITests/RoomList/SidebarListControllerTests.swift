@@ -91,6 +91,75 @@ struct SidebarListControllerTests {
         await store.release()
     }
 
+    /// An archived private pair and a pair whose peer just left still belong in DMs, including past rejected candidates.
+    @Test func unmarkedOneToOneConversationsStayDirectAfterThePeerLeaves() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let archived = Self.id("archived-pair"), active = Self.id("active-pair")
+        let publicRoom = Self.id("public-former-pair"), group = Self.id("former-group"), named = Self.id("named-former-pair")
+        let rooms = [archived, active, publicRoom, group, named]
+        try await store.joinAll([
+            ListsRoom(room: archived, name: "", members: [ListsStore.alice]),
+            ListsRoom(room: active, name: "", members: [ListsStore.bob]),
+            ListsRoom(room: publicRoom, name: "", members: [ListsStore.alice]),
+            ListsRoom(room: group, name: "", members: [ListsStore.alice, ListsStore.bob]),
+            ListsRoom(room: named, name: "Project", members: [ListsStore.alice]),
+        ])
+        let rules = rooms.enumerated().map { index, room in
+            ListsMessage("$rule-\(index)", in: room, from: ListsStore.alice, type: "m.room.join_rules",
+                         content: room == publicRoom ? #"{"join_rule":"public"}"# : #"{"join_rule":"invite"}"#,
+                         at: 1_700_000_001_000, stateKey: "")
+        }
+        let messages = rooms.enumerated().map { index, room in
+            ListsMessage("$history-\(index)", in: room, from: room == active ? ListsStore.bob : ListsStore.alice,
+                         body: "Conversation history", at: 1_700_000_002_000 + Int64(index))
+        }
+        func leave(_ user: UserId, from room: RoomId, id: String) -> ListsMessage {
+            ListsMessage(id, in: room, from: user, type: "m.room.member", content: #"{"membership":"leave"}"#,
+                         at: 1_700_000_003_000, stateKey: user.rawValue)
+        }
+        try await store.sync(messages, state: rules + [
+            leave(ListsStore.alice, from: archived, id: "$archived-leave"),
+            leave(ListsStore.alice, from: publicRoom, id: "$public-leave"),
+            leave(ListsStore.alice, from: group, id: "$group-alice-leave"),
+            leave(ListsStore.bob, from: group, id: "$group-bob-leave"),
+            leave(ListsStore.alice, from: named, id: "$named-leave"),
+        ])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == rooms.count && window.scheduler.state == .paused }
+        let archivedSection = Self.index(of: archived, in: .directMessages, list)
+        let activeSection = Self.index(of: active, in: .directMessages, list)
+
+        // Act
+        try await store.sync([], state: [leave(ListsStore.bob, from: active, id: "$live-leave")])
+        await window.run {
+            guard case .sentence(.emptyRoom)? = list.displayed.first(where: { $0.id == active })?.title else { return false }
+            return window.scheduler.state == .paused
+        }
+        let liveSection = Self.index(of: active, in: .directMessages, list)
+        let roomsStayedRooms = [publicRoom, group, named].allSatisfy { Self.index(of: $0, in: .rooms, list) != nil }
+        let archivedPeer = list.displayed.first(where: { $0.id == archived })?.directPeer
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && window.scheduler.state == .paused }
+        let shown = Self.drawn(list)
+        let definition = RoomListDefinition(own: ListsStore.own)
+        let parameters = RoomListParameters(filter: .people, rows: PageRows(clamping: 1), locale: Locale(identifier: "en_US_POSIX"))
+        let first = try await store.readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(archivedSection != nil)
+        #expect(activeSection != nil)
+        #expect(liveSection != nil)
+        #expect(roomsStayedRooms)
+        #expect(archivedPeer == ListsStore.alice)
+        #expect(shown == [active, archived])
+        #expect(definition.build(first, parameters: parameters, prior: .nothingShown).items.map(\.id) == [active])
+        #expect(first.continuation != .end)
+    }
+
     /// The empty Direct Messages pane is drawn as Home's (V2N-2: it was a grey line and a button): the glyph, the title,
     /// the sentence and New Message, whose button takes the pane's own tone: Aqua on the light DMs pane in light
     /// mode (it took the purple list's Dark Aqua and drew a white title on the light pane), Dark Aqua on the dark one.
