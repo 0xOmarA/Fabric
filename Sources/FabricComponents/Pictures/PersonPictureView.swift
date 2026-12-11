@@ -41,7 +41,7 @@ package final class PersonPictureView: NSView {
         didSet {
             guard pictureSize != oldValue else { return }
             invalidateIntrinsicContentSize()
-            if input == nil {
+            if input == nil || decodePixels != nil {
                 display(picture.state)
             } else {
                 refreshBinding()
@@ -60,6 +60,8 @@ package final class PersonPictureView: NSView {
     private var fallback: (user: UserId, side: CGFloat, image: Any)?
     /// The current facts, when the view owns a live binding.
     private var input: PersonPictureInput?
+    /// The requested resolution when the caller controls decoding independently of the layout size.
+    private var decodePixels: Int?
     /// The source belongs to its account and can disappear while AppKit retains a reused view.
     private weak var source: (any PersonPictureSource)?
     /// Whether the view should renew demand the next time it joins a window.
@@ -124,10 +126,11 @@ package final class PersonPictureView: NSView {
     }
 
     /// Binds a person. Repeated SwiftUI updates of the same facts and source keep the observation.
-    package func show(person input: PersonPictureInput, from source: (any PersonPictureSource)?) {
-        guard self.input != input || self.source !== source else { return }
+    package func show(person input: PersonPictureInput, from source: (any PersonPictureSource)?, pixels: Int? = nil) {
+        guard self.input != input || self.source !== source || decodePixels != pixels else { return }
         self.input = input
         self.source = source
+        decodePixels = pixels
         roomImage = nil
         refreshBinding()
     }
@@ -136,6 +139,7 @@ package final class PersonPictureView: NSView {
     package func releasePicture() {
         input = nil
         source = nil
+        decodePixels = nil
         needsRenewal = false
         picture.cancel()
     }
@@ -143,7 +147,9 @@ package final class PersonPictureView: NSView {
     /// Applies the current binding at the view's measured size.
     private func refreshBinding() {
         guard let input else { return }
-        picture.show(input.user, photo: input.photo, in: input.room, from: source, size: pictureSize, lookupIfMissing: input.lookupIfMissing)
+        picture.observe(
+            input.user, photo: input.photo, in: input.room, from: source, pixels: decodePixels ?? pictureSize.pixels,
+            lookupIfMissing: input.lookupIfMissing)
     }
 
     /// The rendered image identity, for a composition test that checks presence does not reload the picture.

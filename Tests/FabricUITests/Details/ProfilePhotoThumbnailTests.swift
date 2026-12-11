@@ -76,10 +76,33 @@ struct ProfilePhotoThumbnailTests {
         // Act
         let card = ProfilePhotoImages.sources(of: uri, target: try TargetPixels(144)).map(\.key.variant)
         let panel = ProfilePhotoImages.sources(of: uri, target: try TargetPixels(512)).map(\.key.variant)
+        let wideDirectoryCard = ProfilePhotoImages.sources(of: uri, target: try TargetPixels(960)).map(\.key.variant)
 
         // Assert
         #expect(card == [.serverThumbnail(.scale320x240, .still), .original])
         #expect(panel == [.serverThumbnail(.scale800x600, .still), .original])
+        #expect(wideDirectoryCard == [.original])
+    }
+
+    /// An already decoded portrait large enough for a directory card draws immediately and requires no transfer.
+    @Test func theDirectoryUsesAnAlreadyDecodedPortrait() async throws {
+        let rig = try ImageLoadingRig(named: "directory-kept-portrait")
+        let kept = KeptPictures()
+        let photos = try #require(await MediaSourceBuilding.built(in: rig.time.activity) {
+            ProfilePhotoImages(repository: rig.repository, kept: kept)
+        })
+        let uri = try ImageLoadingRig.uri(Self.avatar)
+        let cached = try #require(NSBitmapImageRep(data: ImageLoadingRig.png(width: 600, height: 600))?.cgImage)
+        kept.keep(cached, for: uri)
+
+        var drawn: CGImage?
+        let token = photos.subscribe(uri, pixels: 480) { drawn = $0 }
+
+        #expect(drawn === cached)
+        await rig.time.settle()
+        #expect(rig.transfers.requests.isEmpty)
+        photos.release(token)
+        try await rig.end()
     }
 
     /// Subscribes to `uri` at `pixels` as the card does, waits for every fetch and decode, releases as the card's close

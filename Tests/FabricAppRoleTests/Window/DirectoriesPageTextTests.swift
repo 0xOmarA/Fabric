@@ -72,6 +72,17 @@ struct DirectoriesPageTextTests {
         #expect(byLocalPart.map(\.user.rawValue) == ["@me:fabric.test"])
     }
 
+    /// Photos already available locally are present in the first set of search results.
+    @Test func peopleKeepLocalPhotosBeforeDirectorySearchReturns() throws {
+        let own = try SearchPerson(user: UserId("@ada:fabric.test"), name: "Ada", photo: MxcUri("mxc://fabric.test/ada-profile"))
+        let ownMember = SearchPerson(user: own.user, name: own.name)
+        let peer = try SearchPerson(user: UserId("@bob:fabric.test"), name: "Bob", photo: MxcUri("mxc://fabric.test/bob"))
+
+        let found = DirectoriesPeople.merge(own: own, known: [ownMember, peer], directory: [], text: "")
+
+        #expect(found.map(\.photo) == [own.photo, peer.photo])
+    }
+
     /// Joined rooms lead by name, the directory's others keep its order, and a room in both shows once, as listed.
     @Test func joinedRoomsLeadByNameThenTheDirectory() throws {
         // Arrange

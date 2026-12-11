@@ -867,7 +867,8 @@ nonisolated package enum DirectoriesPeople {
         var seen: Set<UserId> = []
         return ([ownShown].compactMap { $0 } + known + directory).compactMap { person in
             guard seen.insert(person.user).inserted else { return nil }
-            return SearchPerson(user: person.user, name: person.name, photo: person.photo ?? photos[person.user])
+            let ownPhoto = person.user == own.user ? own.photo : nil
+            return SearchPerson(user: person.user, name: person.name, photo: ownPhoto ?? person.photo ?? photos[person.user])
         }
     }
 
@@ -1145,6 +1146,8 @@ package final class DirectoriesPeopleGrid {
     var photos: (any RoomAvatarImages)?
     /// The cards' document.
     private let document = DirectoriesPeopleGridView()
+    /// Photo demand follows the clip view as the user scrolls.
+    private let scrolled: NotificationObservation
 
     /// An empty grid.
     init() {
@@ -1152,6 +1155,12 @@ package final class DirectoriesPeopleGrid {
         document.setAccessibilityElement(true)
         document.setAccessibilityRole(.list)
         document.setAccessibilityLabel(L10n.directoriesPagePeople())
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrolled = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
+        ) { [weak document] in
+            document?.refreshPhotoInterest()
+        }
     }
 
     /// Shows `people`, `own` marked as the account's, with each one's presence.
@@ -1183,6 +1192,7 @@ package final class DirectoriesPeopleGrid {
         let width = scroll.contentSize.width
         document.frame = NSRect(x: 0, y: 0, width: width, height: max(document.height(in: width), scroll.contentSize.height))
         document.needsLayout = true
+        document.refreshPhotoInterest()
     }
 }
 
@@ -1790,6 +1800,8 @@ private final class DirectoriesPeopleGridView: NSView {
 
     /// The cards, one a person shown.
     private var cards: [DirectoriesPersonCardView] = []
+    /// The cards with an active photo binding.
+    private var picturedCards = 0..<0
     /// The skeleton cards shown before the first people arrive.
     private var loading: SkeletonPlaceholderView?
     /// How many skeleton cards stand in the grid.
@@ -1891,6 +1903,35 @@ private final class DirectoriesPeopleGridView: NSView {
             let y = 1 + CGFloat(row) * (grid.card + Self.infoHeight + Self.gap)
             card.frame = NSRect(x: x - 1, y: y - 1, width: grid.card + 2, height: grid.card + Self.infoHeight + 2)
         }
+        refreshPhotoInterest()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        refreshPhotoInterest()
+    }
+
+    /// Requests photos in the viewport and one row ahead or behind it.
+    func refreshPhotoInterest() {
+        let next: Range<Int>
+        if loading == nil, FormKit.window(of: self) != nil, !isHiddenOrHasHiddenAncestor,
+            let visible = enclosingScrollView?.documentVisibleRect, !visible.isEmpty
+        {
+            let grid = Self.grid(in: bounds.width)
+            let rowHeight = grid.card + Self.infoHeight + Self.gap
+            let start = min(cards.count, max(0, Int(floor(visible.minY / rowHeight)) - 1) * grid.columns)
+            let end = min(cards.count, (Int(ceil(visible.maxY / rowHeight)) + 1) * grid.columns)
+            next = start..<max(start, end)
+        } else {
+            next = 0..<0
+        }
+        for index in picturedCards where index < cards.count && !next.contains(index) {
+            cards[index].setPhotoInterest(false)
+        }
+        for index in next where !picturedCards.contains(index) {
+            cards[index].setPhotoInterest(true)
+        }
+        picturedCards = next
     }
 }
 
@@ -1906,7 +1947,9 @@ private final class DirectoriesPersonCardView: NSView, PointerHoverable {
     /// The ring and the rounded corners, over the photo.
     private let ring = DirectoriesPersonRingView()
     /// The photo, drawn past the clip so its own corners fall outside it.
-    private var avatar: AvatarView?
+    private let picture = PersonPictureView(size: .avatar(0))
+    /// Only nearby cards hold decoded photos and request higher resolutions.
+    private var wantsPhoto = false
     /// The person shown.
     private(set) var person: SearchPerson?
     /// Whether it is the account's own card.
@@ -1914,7 +1957,7 @@ private final class DirectoriesPersonCardView: NSView, PointerHoverable {
     /// Their presence.
     private var presence: DetailsPresence?
     /// The pictures' source.
-    private var photos: (any RoomAvatarImages)?
+    private weak var photos: (any RoomAvatarImages)?
     /// Opens the person.
     var onPress: () -> Void = {}
     /// The pointer's hover over the card.
@@ -1928,6 +1971,7 @@ private final class DirectoriesPersonCardView: NSView, PointerHoverable {
         photoClip.wantsLayer = true
         photoClip.layer?.masksToBounds = true
         photoClip.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        photoClip.addSubview(picture)
         addSubview(photoClip)
         addSubview(ring)
         pointerHover.install(on: self)
@@ -1959,13 +2003,17 @@ private final class DirectoriesPersonCardView: NSView, PointerHoverable {
 
     /// Shows `person`; `own` marks the account's own card.
     func show(_ person: SearchPerson, own: Bool, presence: DetailsPresence?, photos: (any RoomAvatarImages)?) {
-        let changed = person != self.person
+        let changed = person.user != self.person?.user
         self.person = person
         self.own = own
         self.presence = presence
         self.photos = photos
         setAccessibilityLabel(own ? "\(person.name) \(L10n.directoriesPageYou())" : person.name)
-        if changed { avatar?.show(person: person.user, photo: person.photo, from: photos) }
+        if wantsPhoto {
+            updatePhoto()
+        } else if changed {
+            picture.show(.generated(person.user))
+        }
         needsLayout = true
         needsDisplay = true
     }
@@ -1986,23 +2034,38 @@ private final class DirectoriesPersonCardView: NSView, PointerHoverable {
         needsDisplay = true
     }
 
-    /// The photo square across the card's top; a new avatar when the square's side changes.
+    /// The photo square across the card's top.
     override func layout() {
         super.layout()
         let card = cardFrame
         photoClip.frame = NSRect(x: card.minX, y: card.minY, width: card.width, height: card.width)
         ring.frame = bounds
-        let side = card.width.rounded()
-        let outset = ceil(FabricMetric.avatarRadius(side: side) * 0.4)
-        if avatar.map({ abs($0.frame.width - side - 2 * outset) > 0.5 }) ?? true, side > 0 {
-            avatar?.releasePhoto()
-            avatar?.removeFromSuperview()
-            let fresh = AvatarView(side: side + 2 * outset, surface: .card)
-            photoClip.addSubview(fresh)
-            avatar = fresh
-            if let person { fresh.show(person: person.user, photo: person.photo, from: photos) }
+        if wantsPhoto { updatePhoto() }
+    }
+
+    /// Starts or releases the binding as the card crosses the viewport's surrounding rows.
+    func setPhotoInterest(_ interested: Bool) {
+        wantsPhoto = interested
+        if interested {
+            updatePhoto()
+        } else if let person {
+            picture.show(.generated(person.user))
         }
-        avatar?.frame = NSRect(x: (card.width - side) / 2 - outset, y: (card.width - side) / 2 - outset, width: side + 2 * outset, height: side + 2 * outset)
+    }
+
+    /// Resize the same layer without changing its decode demand until it crosses a thumbnail size.
+    private func updatePhoto() {
+        guard let person else { return }
+        let card = cardFrame
+        let side = card.width.rounded()
+        guard side > 0 else { return }
+        let outset = ceil(FabricMetric.avatarRadius(side: side) * 0.4)
+        let size = PersonPictureSize.avatar(side + 2 * outset)
+        let pixels = [240, 480, 600].first { $0 >= size.pixels } ?? 960
+        let origin = (card.width - size.side) / 2
+        picture.pictureSize = size
+        picture.frame = NSRect(x: origin, y: origin, width: size.side, height: size.side)
+        picture.show(person: PersonPictureInput(user: person.user, photo: person.photo, lookupIfMissing: false), from: photos, pixels: pixels)
     }
 
     /// The fill, the photo's ground, and the name line.

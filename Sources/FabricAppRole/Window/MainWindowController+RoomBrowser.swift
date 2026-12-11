@@ -191,9 +191,19 @@ extension MainWindowController {
     private func knownPeople(of session: AccountSession) -> (String) async -> [SearchPerson]? {
         let echo = parts.echoClock
         let resolver = session.surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: { TimeFormatter.date(of: echo.now()) })
+        let readers = session.surface.readers
         return { text in
             do throws(StoreFailure) {
-                return try await resolver.people(beginning: text, limit: 200).map { SearchPerson(user: $0.userID, name: $0.displayName) }
+                let known = try await resolver.people(beginning: text, limit: 200)
+                guard !known.isEmpty else { return [] }
+                return try await readers.read { snapshot throws(StoreFailure) in
+                    var people: [SearchPerson] = []
+                    for person in known {
+                        let profile = try StoredMemberNames.profile(of: person.userID, preferring: nil, in: snapshot)
+                        people.append(SearchPerson(user: person.userID, name: person.displayName, photo: profile.photo.uri))
+                    }
+                    return people
+                }.value
             } catch {
                 return nil
             }
@@ -219,7 +229,7 @@ extension MainWindowController {
             joinedRooms: { [readers = surface.readers, locale = parts.locale] in
                 await Self.joinedDirectoryRooms(of: own, readers: readers, locale: locale) ?? []
             },
-            presence: Self.memberPresence(in: session), photos: peoplePhotos,
+            presence: Self.memberPresence(in: session), photos: session.profilePhotos,
             sleep: { try await clock.sleep(for: $0) }, tasks: tasks, bannerClosed: parts.preferences.roomsBannerDismissed,
             spaceRooms: { [weak session, readers = surface.readers] in
                 guard let session, case .space(let space) = session.listModel.filter else { return nil }

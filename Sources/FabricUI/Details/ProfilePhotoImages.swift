@@ -5,12 +5,11 @@ package import FabricCore
 package import FabricMedia
 internal import FabricPresentation
 
-/// Where the profile card's, the profile panel's and the person page's photo comes from (DESIGN.md 3.13.3, the owner's
+/// Where the profile card's, profile panel's and People directory's photo comes from (DESIGN.md 3.13.3, the owner's
 /// report R15 of 2026-11-17): the server's thumbnail of the avatar at the size the photo is drawn, scaled, not cropped,
 /// from the account's media repository, cached in the avatars pool and downloaded without the user asking as every
-/// avatar is (MEDIA-05); the avatar's original only when the server has no thumbnail of it. A person's original can be a
-/// phone photo of several megabytes, which the card's 144 pixels and the panel's 512 never need; only the media viewer
-/// asks for an original. The room list's crops (`RepositoryRoomAvatars`) are 96 pixels at most, soft at 240 pt.
+/// avatar is (MEDIA-05). The avatar's original is used when the server has no thumbnail or the largest thumbnail
+/// would be too small. The room list's crops (`RepositoryRoomAvatars`) are 96 pixels at most, soft at 240 pt.
 ///
 /// A reading task holds the source only while it records its subscription, never across the read, as
 /// `RepositoryRoomAvatars` holds its own (C77, CR-W13-170): a task that held it there kept the source, and so itself,
@@ -67,11 +66,13 @@ package final class ProfilePhotoImages: RoomAvatarImages {
     private func observe(_ uri: MxcUri, pixels: Int, deliver: @escaping (PersonPictureDelivery) -> Void) -> MediaInterestToken {
         lastToken &+= 1
         let token = MediaInterestToken(value: lastToken)
-        if let shown = kept.picture(of: uri) {
-            deliver(.ready(shown))
-        }
+        let cached = kept.picture(of: uri)
+        if let cached { deliver(.ready(cached)) }
         guard let target = try? TargetPixels(max(pixels, 1)) else {
             deliver(.failed)
+            return token
+        }
+        if let cached, min(cached.width, cached.height) >= target.value {
             return token
         }
         let requests = Self.sources(of: uri, target: target)
@@ -122,8 +123,9 @@ package final class ProfilePhotoImages: RoomAvatarImages {
     /// The requests of `uri`'s photo at `target`, in the order they are tried: the server's scaled thumbnail whose
     /// height holds the target (a square avatar scales to the bucket's height), then the original.
     static func sources(of uri: MxcUri, target: TargetPixels) -> [MediaRequest] {
-        let bucket = [ThumbnailBucket.scale320x240, .scale640x480].first { Int($0.height) >= target.value } ?? .scale800x600
-        return [MediaVariant.serverThumbnail(bucket, .still), .original].compactMap { variant in
+        let bucket = [ThumbnailBucket.scale320x240, .scale640x480, .scale800x600].first { Int($0.height) >= target.value }
+        let variants = bucket.map { [MediaVariant.serverThumbnail($0, .still), .original] } ?? [.original]
+        return variants.compactMap { variant in
             guard let key = try? MediaResourceKey(source: .plain(uri), variant: variant) else {
                 return nil
             }
