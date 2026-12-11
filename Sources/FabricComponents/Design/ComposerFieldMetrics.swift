@@ -3,7 +3,7 @@ package import Foundation
 /// The conversation composer's measured box and native editor insets (DESIGN 3.11.2, 3.11.3 and C55).
 nonisolated package enum ComposerFieldMetrics {
     /// The visible corner radius of the field and inline editor.
-    package static let radius: CGFloat = 8
+    package static let radius: CGFloat = 12
     /// The outline drawn inside the field.
     package static let edge: CGFloat = 1
     /// The halo outside the outline when the editor receives keyboard focus.

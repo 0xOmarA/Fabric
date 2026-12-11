@@ -174,10 +174,10 @@ package final class DefaultsWindowPreferences: WindowPreferences {
     /// The key of the formatting bar's choice: true while the bar shows.
     private static let formattingBarKey = "FabricFormattingBarShown"
 
-    /// The stored formatting bar choice, shown when none is stored.
+    /// The formatting controls start collapsed until the user expands them.
     package var formattingBarShown: Bool {
         get {
-            defaults.object(forKey: Self.formattingBarKey) == nil ? true : defaults.bool(forKey: Self.formattingBarKey)
+            defaults.bool(forKey: Self.formattingBarKey)
         }
         set {
             defaults.set(newValue, forKey: Self.formattingBarKey)
@@ -406,7 +406,7 @@ package final class MemoryWindowPreferences: WindowPreferences {
     /// The automatic download limit.
     package var automaticDownloadLimit = AutomaticDownloadLimit.standardBytes
     /// Whether the formatting bar shows.
-    package var formattingBarShown = true
+    package var formattingBarShown = false
     /// Whether the hover bar draws one-click reactions.
     package var showsOneClickReactions = false
     package var showsMessageReceipts = true

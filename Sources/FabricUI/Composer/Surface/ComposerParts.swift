@@ -55,7 +55,7 @@ package final class ComposerSendButton: ComposerSendAction, PointerHoverable {
     }
 
     /// The glyph shared by conversation and thread Send actions.
-    private static let sendArrow = FabricSymbol.image(SymbolUse(.arrowUp, ComposerToolbarMetrics.glyphSize, .semibold))
+    private static let sendArrow = ComposerToolMotion.icon(.send)
 
     /// Registers the shared Send face with the host window's input policy.
     package init(labeled: Bool = false) {

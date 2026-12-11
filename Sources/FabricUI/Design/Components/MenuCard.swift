@@ -201,6 +201,8 @@ package final class MenuCard {
     /// The keyboard and outside-click monitor.
     private var monitor: Any?
     /// Hears the card close, once.
+    /// An optional second click on the menu trigger, handled after dismissal.
+    package var doubleClickTrigger: ((NSPoint) -> Void)?
     private var onClose: ((CloseReason) -> Void)?
     /// The menu change observation.
     private var observation: NotificationObservation?
@@ -465,6 +467,9 @@ package final class MenuCard {
                 return event
             }
             close(.cancelled)
+            if event.type == .leftMouseDown, event.clickCount == 2 {
+                doubleClickTrigger?(event.locationInWindow)
+            }
             return nil
         }
     }

@@ -190,7 +190,7 @@ package final class Tooltips: NSResponder {
         let placement = tooltip.placement ?? Self.placement(around: view)
         guard let number = card.request(tooltip.content, for: view, placement: placement) else { return }
         // Slack moves a shown tip straight to the next control.
-        if wasShown {
+        if wasShown && tooltip.delay == nil {
             card.showPending(number)
             return
         }

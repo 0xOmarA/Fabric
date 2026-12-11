@@ -122,17 +122,13 @@ package final class IconButton: IconButtonView {
         }
     }
 
-    /// An optional alternate face for actions with a distinct hover glyph.
-    var hoverImage: NSImage?
-    private var restingImage: NSImage?
+    /// Additional artwork that follows the same hover as the native button.
+    var hoverChanged: ((Bool) -> Void)?
 
     /// The pointer came onto or left the button's hit target.
     override package func pointerHoverChanged(_ hovered: Bool) {
-        if let hoverImage, hovered != isHovered {
-            if hovered { restingImage = image }
-            image = hovered ? hoverImage : restingImage
-        }
         setHovered(hovered)
+        hoverChanged?(hovered)
         if hovered {
             pointerCursor.follow(.pointingHand)
         } else {
@@ -144,6 +140,7 @@ package final class IconButton: IconButtonView {
     package func resetHover() {
         pointerHover?.reset()
         setHovered(false, animated: false)
+        hoverChanged?(false)
     }
 
     /// Resolves the roles into the kit's colours.

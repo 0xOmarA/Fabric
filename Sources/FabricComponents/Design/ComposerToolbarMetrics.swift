@@ -11,17 +11,17 @@ nonisolated package enum ComposerToolbarMetrics {
     /// Space on each side of a formatting separator.
     package static let formattingRuleGap: CGFloat = 6
     /// The tool band, including the lower edge.
-    package static let height: CGFloat = 40
+    package static let height: CGFloat = 44
     /// The tools' bottom above the box's bottom edge, as Slack's.
-    package static let toolsBottom: CGFloat = 7
+    package static let toolsBottom: CGFloat = 9
     /// Formatting and tool icons share a 28 pt target.
     package static let cell: CGFloat = 28
     /// Space between consecutive tools.
     package static let gap: CGFloat = 4
-    /// Leading space before Add, Slack's 7 pt.
-    package static let leading: CGFloat = 7
-    /// Space between Add and the tool after it, Slack's 2 pt; the other tools keep `gap`.
-    package static let addGap: CGFloat = 2
+    /// Leading space before Add, Slack's 9 pt.
+    package static let leading: CGFloat = 9
+    /// Space between Add and the tool after it, Slack's 4 pt; the other tools keep `gap`.
+    package static let addGap: CGFloat = 4
     /// A rule between groups in the formatting bar.
     package static let rule = CGSize(width: 1, height: 20)
     /// The Paragraph menu's cell's width: Slack's 44 pt button, its pilcrow and chevron (the reference Slack, 2026-12-05).

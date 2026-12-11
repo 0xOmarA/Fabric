@@ -409,9 +409,9 @@ struct EditLifetimeCompositionTests {
     }
 
     /// The formatting bar is one choice for the window's boxes, the conversation's and the thread's, kept in the window's
-    /// preferences: Aa in the conversation's box hides the bar in the thread's too and stores the choice, and a window
-    /// built again over new parts with the same preferences (a relaunch) starts with the bar hidden. The preferences in
-    /// the app's user defaults keep it across a new reading of them, shown until hidden.
+    /// preferences: Aa in the conversation's box expands the bar in the thread's too and stores the choice, and a window
+    /// built again over new parts with the same preferences (a relaunch) starts with the bar expanded. The preferences in
+    /// the app's user defaults keep it across a new reading of them, collapsed until expanded.
     @Test func formattingBarChoiceIsTheWindowsAndOutlivesIt() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 1)
@@ -424,24 +424,24 @@ struct EditLifetimeCompositionTests {
 
         // Act
         conversation.formattingButton.performClick(nil)
-        let hidden = (conversation.formattingShown, thread.formattingShown, window.parts.preferences.formattingBarShown)
+        let expanded = (conversation.formattingShown, thread.formattingShown, window.parts.preferences.formattingBarShown)
         let relaunched = MainWindowController(parts: Self.relaunchedParts(window.parts))
         let afterRelaunch = relaunched.pane.composerSurface.formattingShown
         let stored = DefaultsWindowPreferences(defaults: defaults)
         let fresh = stored.formattingBarShown
-        stored.formattingBarShown = false
+        stored.formattingBarShown = true
         let reread = DefaultsWindowPreferences(defaults: defaults).formattingBarShown
         relaunched.close()
         await bench.close()
 
         // Assert
         #expect(conversation.formatting === thread.formatting)
-        #expect(started == (true, true, true))
-        #expect(hidden == (false, false, false))
-        #expect(!afterRelaunch)
-        #expect(fresh && !reread)
+        #expect(started == (false, false, false))
+        #expect(expanded == (true, true, true))
+        #expect(afterRelaunch)
+        #expect(!fresh && reread)
     }
-    /// Every window of the app follows the one formatting bar choice at once: Aa in one window's box hides the bar in a
+    /// Every window of the app follows the one formatting bar choice at once: Aa in one window's box shows the bar in a
     /// second window's boxes too, the conversation's and the thread's, without either window being built again.
     @Test func formattingBarChoiceIsSharedByEveryWindowOfTheApp() async throws {
         // Arrange
@@ -458,8 +458,8 @@ struct EditLifetimeCompositionTests {
         await bench.close()
 
         // Assert
-        #expect(before == (true, true))
-        #expect(after == (false, false))
+        #expect(before == (false, false))
+        #expect(after == (true, true))
     }
 
     /// Parts as a relaunch builds them: every part as `parts` has it, the formatting bar choice read again from the same

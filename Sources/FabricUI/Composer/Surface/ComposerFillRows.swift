@@ -106,7 +106,7 @@ package final class ComposerFormattingRow: ComposerBandView {
         /// Formats alongside the other message actions, on the editor's own background.
         package static let inline = Style(
             formats: ComposerFormattingRow.items, groupStarts: ComposerFormattingRow.groupStarts, leading: 0,
-            cell: CGSize(width: 28, height: 28), gap: 2, ruleGap: 6,
+            cell: CGSize(width: 28, height: 28), gap: 4, ruleGap: 6,
             band: nil, pressed: .composerAddFill, glyphScale: 1, paragraphAt: ComposerFormattingRow.paragraphAt)
 
         /// The message box's bar.
@@ -126,6 +126,9 @@ package final class ComposerFormattingRow: ComposerBandView {
     /// The formats shown pressed.
     package private(set) var active: Set<ComposerFormat> = []
     /// Whether the text field has the keyboard focus.
+    var menuOpen = false {
+        didSet { show(active: active, focused: focused, paragraph: paragraphStyle) }
+    }
     package private(set) var focused = true
     /// The rules between groups.
     private var separators: [ComposerFillView] = []
@@ -177,6 +180,7 @@ package final class ComposerFormattingRow: ComposerBandView {
         if let paragraph {
             // Slack's Paragraph button has no tooltip.
             paragraph.toolTip = nil
+            if style.band == nil { paragraph.hoverFill = .listButtonHover }
             paragraph.pressedFill = style.pressed
             paragraph.target = self
             paragraph.action = #selector(openParagraphMenu(_:))
@@ -201,6 +205,7 @@ package final class ComposerFormattingRow: ComposerBandView {
                     cell.image = drawn
                 }
             }
+            if style.band == nil { cell.hoverFill = .listButtonHover }
             cell.pressedFill = style.pressed
             cell.tag = index
             cell.target = target
@@ -228,6 +233,7 @@ package final class ComposerFormattingRow: ComposerBandView {
     private func refreshShortcutLabels() {
         for (cell, format) in zip(cells, style.formats) {
             cell.slackTooltip = ShortcutCatalog.tooltip(for: ComposerShortcuts.command(for: format), title: format.tooltipName)
+            if style.band == nil { cell.slackTooltip?.delay = ComposerToolMotion.tooltipDelay }
             cell.setVoiceOverLabel(format.commandName)
         }
     }
@@ -242,6 +248,7 @@ package final class ComposerFormattingRow: ComposerBandView {
     package func show(active: Set<ComposerFormat>, focused: Bool, paragraph: ComposerParagraphStyle = .paragraph) {
         self.active = active
         self.focused = focused
+        let focused = focused && !menuOpen
         paragraphStyle = paragraph
         for (index, cell) in cells.enumerated() {
             let on = active.contains(style.formats[index])
@@ -251,7 +258,7 @@ package final class ComposerFormattingRow: ComposerBandView {
             // Slack keeps an applied format's glyph bright, its plate only while the editor has the focus.
             cell.isOn = on && focused && !unavailable
             cell.tint = unavailable ? .composerFormatQuietGlyph : on ? .iconButtonGlyphHover : focused ? .composerFormatGlyph : .composerFormatQuietGlyph
-            cell.ignoresHover = style.band != nil
+            cell.ignoresHover = menuOpen || style.band != nil
             cell.setVoiceOverValue(on ? "on" : "off")
         }
         more.tint = focused ? .composerFormatGlyph : .composerFormatQuietGlyph
@@ -305,12 +312,13 @@ package final class ComposerFormattingRow: ComposerBandView {
     /// Opens the Paragraph menu over its cell, as Slack opens it over its button.
     @objc func openParagraphMenu(_ sender: Any?) {
         guard let paragraph else { return }
+        menuOpen = true
         let card = MenuCard.show(
             paragraphMenu(), from: paragraph, placement: .aboveLeading(ComposerLayout.paragraphMenuLead), least: ComposerLayout.paragraphMenuWidth
-        ) { [weak paragraph] _ in
-            paragraph?.isOn = false
+        ) { [weak self] _ in
+            self?.menuOpen = false
         }
-        paragraph.isOn = card != nil
+        if card == nil { menuOpen = false }
     }
 
     /// The menu of the items that don't fit, each doing what its cell does and showing the glyph its cell draws; a

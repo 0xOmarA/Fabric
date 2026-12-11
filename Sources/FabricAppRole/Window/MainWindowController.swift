@@ -755,6 +755,7 @@ package final class MainWindowController: NSWindowController {
             self.sendFiles(files, placement: placement, unrecorded: unrecorded)
         }
         for composerSurface in [pane.composerSurface, threadCard.composerSurface] {
+            composerSurface.openDrafts = { [weak self] in self?.presentDraftsPage() }
             composerSurface.attachmentLimit = { [weak self] in self?.session?.surface.media.uploadLimit }
             composerSurface.attachmentLimitReason = { limit in AppCopy.fileNotSent(.tooLarge(limit: limit)) }
             composerSurface.chooseSticker = { [weak self] composer, anchor in

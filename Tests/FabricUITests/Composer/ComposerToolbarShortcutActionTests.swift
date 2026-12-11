@@ -76,6 +76,34 @@ struct ComposerToolbarShortcutActionTests {
         #expect(tookFocus && removed && fixture.controller.attachments.isEmpty)
     }
 
+    @Test func attachmentMenuKeepsWritingActionsAndHandlesADoubleClick() throws {
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let keys = Self.window(for: surface, fixture: fixture)
+        defer { keys.window.close() }
+        var requests: [Bool] = []
+        surface.choose = { visual, _, _ in requests.append(visual) }
+        let menu = surface.attachmentMenu()
+        #expect(menu.items.map(\.title) == [
+            "File", "List", "Text snippet", "More", "", "Record video clip", "Record audio clip", "", "Upload",
+        ])
+        #expect(menu.items[3].submenu?.item(withTitle: "Photos…") != nil)
+        #expect(menu.items[3].submenu?.item(withTitle: "Commands") != nil)
+        menu.performActionForItem(at: 1)
+        #expect(fixture.controller.textView.formatsCoveringSelection().contains(.bulletedList))
+        menu.performActionForItem(at: 2)
+        #expect(fixture.controller.textView.formatsCoveringSelection().contains(.codeBlock))
+        menu.performActionForItem(at: 8)
+        surface.plusButton.performClick(nil)
+        let card = try #require(MenuCard.showing(in: keys.window))
+        let secondClick = try #require(card.doubleClickTrigger)
+        card.close(.cancelled)
+        secondClick(CGPoint(x: -100, y: -100))
+        #expect(requests == [false])
+        secondClick(surface.plusButton.convert(CGPoint(x: 14, y: 14), to: nil))
+        #expect(requests == [false, false])
+    }
+
     /// Two overflow commands present the menus built by their respective buttons, and Add shows its menu as a card.
     @Test func assignedMenuControlsOpenTheirOwnMenu() throws {
         // Arrange
@@ -106,7 +134,7 @@ struct ComposerToolbarShortcutActionTests {
         #expect(usedStandIn)
         #expect(expected.allSatisfy { !$0.isEmpty })
         #expect(opened == expected)
-        #expect(addHandled && addTitles == surface.addMenu().items.map(\.title))
+        #expect(addHandled && addTitles == surface.attachmentMenu().items.map(\.title))
     }
 
     /// Poll keys open and close the editor, change its options, remove the focused choice and start the draft.

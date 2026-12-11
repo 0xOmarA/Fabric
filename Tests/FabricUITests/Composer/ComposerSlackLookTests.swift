@@ -150,7 +150,7 @@ struct ComposerSlackLookTests {
             CGRect(x: width - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
         }
         func tools(_ box: ComposerSurfaceView) -> [CGRect] {
-            let parts: [NSView] = [box.plusButton, box.formattingButton, box.emojiButton, box.mentionButton, box.moreToolsButton, box.sendButton]
+            let parts: [NSView] = [box.plusButton, box.formattingButton, box.emojiButton, box.draftsButton, box.sendButton]
             return parts.map(\.frame)
         }
 
@@ -205,13 +205,13 @@ struct ComposerSlackLookTests {
         let textItem = try #require(narrow.moreToolsMenu().items.first)
 
         // Assert
-        #expect(!narrow.moreToolsButton.isHidden && narrow.moreToolsButton.frame.minX == narrow.mentionButton.frame.maxX + 4)
-        #expect(emptyMenu.items.count == 1 && emptyItem.title == L10n.composerCommands() && emptyItem.isEnabled)
+        #expect(narrow.attachmentMenu().item(withTitle: L10n.composerMoreTools())?.submenu?.item(withTitle: L10n.composerCommands()) != nil)
+        #expect(emptyMenu.items.count == 2 && emptyItem.title == L10n.composerCommands() && emptyItem.isEnabled)
         #expect(started == "/")
         #expect(!textItem.isEnabled)
-        #expect(narrow.moreToolsButton.accessibilityLabel() == L10n.composerMoreTools())
+        #expect(narrow.attachmentMenu().item(withTitle: L10n.composerMoreTools())?.title == L10n.composerMoreTools())
         for box in [edge, wide] {
-            #expect(!box.moreToolsButton.isHidden && box.moreToolsButton.frame.minX == box.mentionButton.frame.maxX + 4)
+            #expect(box.attachmentMenu().item(withTitle: L10n.composerMoreTools())?.submenu?.item(withTitle: L10n.composerMention()) != nil)
             #expect(box.moreToolsMenu().items.first?.title == L10n.composerCommands())
         }
     }
@@ -233,7 +233,7 @@ struct ComposerSlackLookTests {
         #expect(surface.body.frame == CGRect(origin: .zero, size: surface.glassContainer.frame.size))
         surface.body.updateLayer()
         #expect(surface.body.layer?.cornerRadius == ComposerLayout.radius)
-        #expect(dark.hex == 0x212428 && dark.alpha == 1, "\(dark)")
+        #expect(dark.hex == 0x1D2024 && dark.alpha == 1, "\(dark)")
         #expect(light.alpha == 0)
     }
 

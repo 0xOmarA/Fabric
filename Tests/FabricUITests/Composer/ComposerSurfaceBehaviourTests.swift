@@ -480,9 +480,9 @@ struct ComposerSurfaceBehaviourTests {
         let textCommands = textedSurface.moreToolsMenu()
 
         // Act
-        emptySurface.mentionButton.performClick(nil)
-        wordSurface.mentionButton.performClick(nil)
-        spacedSurface.mentionButton.performClick(nil)
+        emptySurface.moreToolsMenu().performActionForItem(at: 1)
+        wordSurface.moreToolsMenu().performActionForItem(at: 1)
+        spacedSurface.moreToolsMenu().performActionForItem(at: 1)
         emptyCommands.performActionForItem(at: 0)
         commandSurface.moreToolsMenu().performActionForItem(at: 0)
         textCommands.performActionForItem(at: 0)
