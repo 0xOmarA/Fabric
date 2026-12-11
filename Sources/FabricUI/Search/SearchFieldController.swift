@@ -121,6 +121,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         driver = SearchPanelDriver(field: field, census: census)
         super.init()
         field.delegate = self
+        field.filters.target = self
+        field.filters.action = #selector(toggleQuickFilters)
         field.tokenizer = { [weak self] text in
             let clauses = SearchFilterText(text).clauses
             let dateNames = ["before", "after", "on", "during"]
@@ -491,9 +493,16 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         !view.isHiddenOrHasHiddenAncestor && view.bounds.contains(view.convert(event.locationInWindow, from: nil))
     }
 
+    @objc private func toggleQuickFilters() {
+        driver.toggleQuickFilters()
+    }
+
     /// Places the panel around the toolbar field while the native text editor remains in the band.
     /// Closing the panel restores the band's idle field width.
     private func placeDriverPanel() {
+        field.filters.isHidden = driver.panel.isHidden
+        field.filters.isOn = driver.showsQuickFilters
+        field.filters.setAccessibilityExpanded(driver.showsQuickFilters)
         watchClicksOutside(!driver.panel.isHidden)
         placingPanel = true
         defer { placingPanel = false }
@@ -536,6 +545,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         band?.expandedSearchWidth = fieldWidth
         band?.expandedSearchPlace = (leading, SearchPanelMetrics.fieldDrop)
         band?.layoutSubtreeIfNeeded()
+        let filterX = rtl ? field.frame.minX + 2 : field.frame.maxX - 30
+        field.filters.frame = CGRect(x: filterX, y: field.frame.midY - 14, width: 28, height: 28)
         if !field.drawsAsPanelRow {
             field.drawsAsPanelRow = true
         }

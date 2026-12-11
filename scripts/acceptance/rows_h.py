@@ -134,8 +134,8 @@ def open_results(t: Row, app: kit.App, text: str) -> None:
     """Searches `text` everywhere as Return on the field's query row does: types it, then presses the suggestion
     that searches it, and waits for the results card."""
     type_query(t, app, text)
-    query = t.wait(f"the Search for suggestion for “{text}”", lambda: next(
-        (r for r in suggestion_rows(app) if kit.named(r, f"Search for {text}")), None), 30)
+    query = t.wait(f"the global search suggestion for “{text}”", lambda: next(
+        (r for r in suggestion_rows(app) if kit.named(r, f"Show results for: {text}")), None), 30)
     if "AXPress" in query.get("actions", []):
         t.note(f"the query suggestion at {query['path']} is {query['role']} “{kit.name_of(query)}”")
         app.press(named_selector(query))

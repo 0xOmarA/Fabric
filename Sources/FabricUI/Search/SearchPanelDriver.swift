@@ -101,6 +101,14 @@ package final class SearchPanelDriver {
     package private(set) var closedByEscape = false
     /// The filter list opened explicitly by its keyboard command.
     private var showsShortcutFilters = false
+    private(set) var showsQuickFilters = false
+
+    func toggleQuickFilters() {
+        showsQuickFilters.toggle()
+        showsShortcutFilters = false
+        show(selection: firstSelection)
+        if showsQuickFilters { refreshAbilities() }
+    }
     /// Whether the panel was opened to jump to a conversation (Command-K, Command-T): while text is typed, the first
     /// matching conversation holds the selection, so Return opens it; the "Search for" rows stay above it (B-132).
     /// The panel closing ends it.
@@ -156,6 +164,10 @@ package final class SearchPanelDriver {
     package func focused() {
         closedByEscape = false
         textChanged(selectFirst: queryInField().text.isEmpty)
+        refreshAbilities()
+    }
+
+    private func refreshAbilities() {
         let abilities = feeds.abilities
         tasks.spawn { [weak self] in
             let supported = await abilities()
@@ -384,8 +396,12 @@ package final class SearchPanelDriver {
         inputs.now = feeds.now()
         inputs.calendar = feeds.calendar
         inputs.leadsWithConversation = jumpsToConversations
-        let content = showsShortcutFilters ? SearchPanelRules.filterList(inputs: inputs)
+        var content = showsShortcutFilters ? SearchPanelRules.filterList(inputs: inputs)
             : SearchPanelRules.content(reading: reading, inputs: inputs, label: panel.label)
+        if showsQuickFilters {
+            let chips = SearchQuickFilter.allCases.filter { available($0, open: inputs.open) }
+            content = SearchPanelContent(chips: chips, sections: content.sections, footer: content.footer)
+        }
         var kept = content == panel.content ? panel.selection : selection ?? panel.selection
         if selection == nil, automaticSelection == nil, case .row(let index) = kept,
             panel.content.rows.indices.contains(index), content != panel.content
@@ -405,6 +421,12 @@ package final class SearchPanelDriver {
         }
         panel.softSelection = !showsShortcutFilters
         panel.show(content, selection: kept)
+        if let row = panel.chipRow {
+            let text = SearchFilterText(reading.text)
+            for view in row.chipViews {
+                view.applied = view.chip.isApplied(to: text, open: inputs.open)
+            }
+        }
         placed()
     }
 
@@ -415,6 +437,7 @@ package final class SearchPanelDriver {
 
     /// Closes the panel and invalidates any pending answer.
     package func hide() {
+        showsQuickFilters = false
         showsShortcutFilters = false
         jumpsToConversations = false
         automaticSelection = nil
@@ -430,6 +453,7 @@ package final class SearchPanelDriver {
     func forgetAccount() {
         unreadableDateDraftChanged = { _ in }
         inputs = SearchPanelInputs()
+        searchAbilities = []
         knownPeople = []
         hide()
         feeds = SearchPanelFeeds()
@@ -623,9 +647,12 @@ package final class SearchPanelDriver {
 
     /// Whether the active suggestions field can apply this saved filter command.
     func canApplyShortcutFilter(_ filter: SearchQuickFilter) -> Bool {
-        guard !panel.isHidden else { return false }
+        !panel.isHidden && available(filter, open: feeds.open())
+    }
+
+    private func available(_ filter: SearchQuickFilter, open: SearchOpenConversation?) -> Bool {
         switch filter {
-        case .inConversation: return feeds.open() != nil
+        case .inConversation: return open != nil
         case .fromMe: return searchAbilities.contains(.from)
         case .mentionsMe: return searchAbilities.contains(.mentions)
         case .hasLink, .inThread, .more: return true

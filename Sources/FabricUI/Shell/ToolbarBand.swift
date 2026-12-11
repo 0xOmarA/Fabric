@@ -69,6 +69,7 @@ package final class ToolbarBandView: ToolbarBand {
         super.init(
             back: back, forward: forward, historyMenu: historyMenu, search: searchField, help: help, metrics: Self.bandMetrics,
             arrowImages: Self.arrowImages)
+        addSubview(searchField.filters)
         identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.band")
         back.identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.back")
         forward.identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.forward")

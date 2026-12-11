@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricSearch
 package import FabricOrdering
 package import FabricRichText
 package import Foundation
@@ -288,16 +289,32 @@ nonisolated package enum SearchQuickFilter: Sendable, Hashable, CaseIterable {
     /// "More": the filter list.
     case more
 
-    /// The clause the chip writes; nil for More, and for In This Conversation without `open`.
-    package func clause(open: SearchOpenConversation?) -> String? {
+    /// Resolve the same positive clause for rendering, keyboard commands and clicks.
+    private func binding(open: SearchOpenConversation?) -> (SearchModifier, String)? {
         switch self {
-        case .inConversation: open?.clause
-        case .fromMe: "from:me"
-        case .mentionsMe: "mentions:me"
-        case .hasLink: "has:link"
-        case .inThread: "is:thread"
+        case .inConversation: open.map { (.in, $0.conversation.written) }
+        case .fromMe: (.from, "me")
+        case .mentionsMe: (.mentions, "me")
+        case .hasLink: (.has, "link")
+        case .inThread: (.is, "thread")
         case .more: nil
         }
+    }
+
+    package func isApplied(to text: SearchFilterText, open: SearchOpenConversation?) -> Bool {
+        guard let (modifier, value) = binding(open: open) else { return false }
+        return text.holds(modifier, value)
+    }
+
+    fileprivate func removingFrom(_ text: SearchFilterText, open: SearchOpenConversation?) -> String? {
+        guard let (modifier, value) = binding(open: open), text.holds(modifier, value) else { return nil }
+        return text.removing(modifier, value).text
+    }
+
+    /// The clause the chip writes; nil for More, and for In This Conversation without `open`.
+    package func clause(open: SearchOpenConversation?) -> String? {
+        guard let (modifier, value) = binding(open: open) else { return nil }
+        return "\(modifier.rawValue):\(value)"
     }
 }
 
@@ -805,6 +822,9 @@ nonisolated package enum SearchPanelRules {
     package static func action(of chip: SearchQuickFilter, reading: SearchTextReading, open: SearchOpenConversation?) -> SearchPanelAction? {
         guard chip != .more else {
             return .showFilterList
+        }
+        if let remaining = chip.removingFrom(SearchFilterText(reading.text), open: open) {
+            return .write(SearchFieldEdit(text: remaining, caret: remaining.utf16.count))
         }
         guard let clause = chip.clause(open: open) else {
             return nil

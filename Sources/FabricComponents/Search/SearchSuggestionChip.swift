@@ -127,6 +127,18 @@ package final class SearchSuggestionChip<Filter>: NSView {
     private let palette: @MainActor () -> SearchSuggestionPalette
     /// Called when clicked.
     package var pressed: () -> Void = {}
+    /// An applied clause survives pointer exit and keyboard navigation.
+    package var applied = false {
+        didSet {
+            guard oldValue != applied else { return }
+            setAccessibilityValue(applied ? 1 : 0)
+            refreshColours()
+        }
+    }
+    package var hovered = false {
+        didSet { if oldValue != hovered { refreshColours() } }
+    }
+
     /// Whether the keyboard is on it.
     package var selected = false {
         didSet { refreshColours() }
@@ -148,7 +160,8 @@ package final class SearchSuggestionChip<Filter>: NSView {
         addSubview(glyph)
         addSubview(words)
         setAccessibilityElement(true)
-        setAccessibilityRole(.button)
+        setAccessibilityRole(symbolOnly ? .button : .checkBox)
+        if !symbolOnly { setAccessibilityValue(0) }
         setAccessibilityLabel(title)
         toolTip = symbolOnly ? title : nil
         refreshColours()
@@ -187,9 +200,10 @@ package final class SearchSuggestionChip<Filter>: NSView {
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let colors = palette()
-            layer?.borderColor = selected ? CGColor.clear : colors.edge.cgColor
-            layer?.backgroundColor = selected ? colors.selection.cgColor : CGColor.clear
-            let ink = selected ? colors.selectedInk : colors.body
+            layer?.borderColor = selected ? colors.link.cgColor : applied ? CGColor.clear : colors.edge.cgColor
+            let fill = applied ? colors.selection : hovered || selected ? colors.tile : .clear
+            layer?.backgroundColor = fill.cgColor
+            let ink = applied ? colors.selectedInk : colors.body
             glyph.contentTintColor = ink
             words.textColor = ink
         }

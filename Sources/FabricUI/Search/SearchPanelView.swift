@@ -155,7 +155,14 @@ package final class SearchPanelView: NSView {
         let typing = rowViews.contains { view in
             if case .query = view.row { true } else { false }
         }
-        return surface.fittedHeight(rowsHeight: partsHeight(width: width), typing: typing)
+        return surface.fittedHeight(rowsHeight: partsHeight(width: max(0, width - scrollbarWidth)), typing: typing)
+    }
+
+    // Measure against the same viewport the chips will receive. A legacy scroller can
+    // appear while results change and otherwise push the last chip onto a clipped line.
+    private var scrollbarWidth: CGFloat {
+        scroller.scrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: scroller.verticalScroller?.controlSize ?? .regular, scrollerStyle: .legacy) : 0
     }
 
     /// The panel's height at its own width.
@@ -166,7 +173,7 @@ package final class SearchPanelView: NSView {
     /// The narrowest the panel may be for what it shows: the quick-filter row in one line (Slack's panel is about 720 pt
     /// wide, `search/008`; 3.6.8.2's 560 pt minimum leaves its six chips clipped).
     package var neededWidth: CGFloat {
-        max(SearchPanelMetrics.preferredWidth, chipRow?.neededWidth ?? 0)
+        max(SearchPanelMetrics.preferredWidth, (chipRow?.neededWidth ?? 0) + scrollbarWidth + 1)
     }
 
     /// Shows `content` with `selection`. A row, header, notice or chip row that stays (by its key: the conversation, the
@@ -252,6 +259,7 @@ package final class SearchPanelView: NSView {
         }
         if case .chip(let index) = kept {
             chipRow?.selected = index
+            if let chipRow { scrollToVisible(chipRow) }
         } else {
             chipRow?.selected = nil
         }
@@ -303,6 +311,7 @@ package final class SearchPanelView: NSView {
     /// The hover moved to `target`: the hand over a row or a chip, and a row the pointer came over becomes the selected
     /// row (unless rows were just rebuilt under a resting pointer). Nothing opens.
     private func hoverChanged(to target: ObjectIdentifier?) {
+        for chip in chipRow?.chipViews ?? [] { chip.hovered = ObjectIdentifier(chip) == target }
         if target == nil {
             pointerCursor.leave()
         } else {
@@ -313,8 +322,6 @@ package final class SearchPanelView: NSView {
         }
         if let index = rowViews.firstIndex(where: { ObjectIdentifier($0) == id }) {
             select(.row(index), byPointer: true)
-        } else if let index = chipRow?.chipViews.firstIndex(where: { ObjectIdentifier($0) == id }) {
-            select(.chip(index))
         }
     }
 
@@ -359,11 +366,14 @@ private enum SearchSuggestionStyle {
     }
 
     /// Resolves the app roles in the current drawing appearance.
-    static func palette() -> SearchSuggestionPalette {
+    static func palette() -> SearchSuggestionPalette { palette(forFilters: false) }
+
+    private static func palette(forFilters: Bool) -> SearchSuggestionPalette {
         SearchSuggestionPalette(
             body: FabricColor.color(.bodyText), name: FabricColor.color(.searchControlText), meta: FabricColor.color(.metaText),
-            link: FabricColor.color(.link), edge: FabricColor.color(.searchCardEdge), tile: FabricColor.color(.tileFill),
-            selection: FabricColor.color(.searchSuggestionSelected), selectedInk: FabricColor.color(.prefsNavSelectedText),
+            link: FabricColor.color(.link), edge: FabricColor.color(.searchCardEdge), tile: FabricColor.color(forFilters ? .rowHover : .tileFill),
+            selection: FabricColor.color(forFilters ? .filterChipChosen : .searchSuggestionSelected),
+            selectedInk: FabricColor.color(forFilters ? .filterChipChosenText : .prefsNavSelectedText),
             hint: FabricColor.color(.searchQuietText), match: FabricColor.color(.searchMatchText), heading: FabricColor.color(.searchSecondaryText),
             keycap: FabricColor.color(.searchCardFill), soft: FabricColor.color(.searchCardFill), keycapEdge: FabricColor.color(.searchCardEdge))
     }
@@ -374,7 +384,7 @@ private enum SearchSuggestionStyle {
             chips: filters.map { filter in
                 SearchSuggestionChip(
                     filter, title: SearchPanelWords.chip(filter), image: FabricSymbol.image(SymbolUse(SearchPanelWords.symbol(of: filter), 12)),
-                    font: FabricFont.SearchPopover.chip, symbolOnly: filter == .more, palette: palette)
+                    font: FabricFont.SearchPopover.chip, symbolOnly: filter == .more, palette: { palette(forFilters: true) })
             },
             accessibilityLabel: L10n.searchQuickFiltersLabel())
     }
@@ -717,9 +727,9 @@ package enum SearchPanelWords {
         switch chip {
         case .inConversation: L10n.searchQuickInConversation()
         case .fromMe: L10n.searchQuickFromMe()
-        case .mentionsMe: L10n.searchQuickMentionsMe()
-        case .hasLink: L10n.searchQuickHasLink()
-        case .inThread: L10n.searchQuickInThread()
+        case .mentionsMe: L10n.searchPageMentionsMe()
+        case .hasLink: L10n.searchPageHasLink()
+        case .inThread: L10n.searchPageInThread()
         case .more: L10n.searchQuickMore()
         }
     }

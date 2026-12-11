@@ -97,6 +97,29 @@ struct SearchPanelWindowTests {
         #expect(text == "budget")
     }
 
+    @Test func quickFiltersFollowTheQueryAndKeepTheEditorFocused() async throws {
+        let (open, field) = try await Self.launch()
+        field.driver.feeds.abilities = { .searchFile }
+        await Self.focus(open, field)
+        field.field.filters.performClick(nil)
+        let panel = field.driver.panel
+        #expect(panel.chipRow?.chips == SearchQuickFilter.allCases)
+        await Self.typeWithoutRefocusing("budget -has:link from:me", open, field)
+        let chips = try #require(panel.chipRow?.chipViews)
+        for chip in chips {
+            #expect(chip.visibleRect.height == chip.bounds.height)
+        }
+        #expect(chips.filter(\.applied).map(\.chip) == [.fromMe])
+        chips.first { $0.chip == .hasLink }?.pressed()
+        #expect(chips.filter(\.applied).map(\.chip) == [.fromMe, .hasLink])
+        chips.first { $0.chip == .fromMe }?.pressed()
+        #expect(field.driver.reading.trimmed == "budget -has:link has:link")
+        field.field.filters.performClick(nil)
+        #expect(panel.chipRow == nil && field.focused)
+        #expect(field.driver.reading.trimmed == "budget -has:link has:link")
+        await open.close()
+    }
+
     /// The focused, empty panel shows recent searches, recent conversations and keyboard hints.
     @Test func focusedEmptyPanelShowsRecentSearchesAndHints() async throws {
         // Arrange

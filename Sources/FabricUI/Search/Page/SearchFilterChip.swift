@@ -24,7 +24,13 @@ nonisolated package enum SearchChipRole: Sendable, Hashable {
 /// It reads as a pop-up button naming its value ("From, Ava Chen") when it opens a menu or popover, and as a toggle
 /// button with its state otherwise. Like every control of the results page, it does nothing on the click that only
 /// brings Fabric forward from another app.
-package final class SearchFilterChip: NSButton {
+package final class SearchFilterChip: NSButton, PointerHoverable {
+    private let hover = PointerHover(animates: false)
+
+    package func pointerHoverChanged(_ hovered: Bool) {
+        needsDisplay = true
+    }
+
     /// What the chip is.
     package let role: SearchChipRole
     /// Its symbol.
@@ -60,6 +66,7 @@ package final class SearchFilterChip: NSButton {
         title = ""
         setButtonType(.momentaryChange)
         focusRingType = .default
+        hover.install(on: self)
         refreshAccessibility()
     }
 
@@ -228,7 +235,7 @@ package final class SearchFilterChip: NSButton {
     override package func draw(_ dirtyRect: NSRect) {
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         let ink = FabricColor.resolved(chosen ? .filterChipChosenText : .searchControlText, in: appearance).color
-        let fill = FabricColor.resolved(chosen ? .filterChipChosen : isHighlighted ? .rowHover : .cardBackground, in: appearance).color
+        let fill = FabricColor.resolved(chosen ? .filterChipChosen : (isHighlighted || hover.isHovered || opened) ? .rowHover : .cardBackground, in: appearance).color
         let edge = chosen ? nil : FabricColor.resolved(.searchCardEdge, in: appearance).color
         let side = SearchPageMetrics.chipSymbolSide
         let glyph: NSImage? = if avatar != nil {

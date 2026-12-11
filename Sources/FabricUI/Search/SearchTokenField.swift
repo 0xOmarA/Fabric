@@ -20,6 +20,8 @@ package final class BandSearchField: ToolbarSearchField {
         FabricFont.font(size: ToolbarSearchMetrics.font, weight: .regular, design: .standard)
     }
 
+    package let filters = IconButton(symbol: SymbolUse(.line3HorizontalDecrease, 15), label: L10n.searchQuickFiltersLabel())
+
     /// Configures toolbar and expanded appearances on the same native field.
     package init() {
         super.init(
@@ -29,6 +31,9 @@ package final class BandSearchField: ToolbarSearchField {
                 expandedGlyph: SlackComposerGlyph.search.image(side: 20), expandedClear: Self.clearWords(), palette: Self.palette,
                 window: FormKit.window(of:)),
             height: ToolbarBandView.controlHeight, identifier: NSUserInterfaceItemIdentifier("fabric.toolbar.search"))
+        filters.isHidden = true
+        filters.pressedFill = .searchSuggestionSelected
+        filters.toolTip = L10n.searchQuickFiltersLabel()
     }
 
     /// Fields are built in code.
