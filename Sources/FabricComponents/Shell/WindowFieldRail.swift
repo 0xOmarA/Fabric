@@ -77,6 +77,8 @@ extension WindowFieldSurface {
         package let bottomFade = EdgeFade(edge: .bottom)
         /// The host may know the content's final size before AppKit updates the document.
         package var contentHeight: () -> CGFloat? = { nil }
+        /// The clip and the area clear of both fades, in the tiles' document coordinates.
+        package var visibleBoundsChanged: ((CGRect, CGRect) -> Void)?
         /// The common pitch and fade geometry.
         private let measure: RailPitch
         /// Updates the two fades as the live clip moves.
@@ -151,6 +153,12 @@ extension WindowFieldSurface {
             bottomFade.frame = CGRect(x: span.minX, y: span.maxY - reach, width: span.width, height: reach)
             topFade.isHidden = visible.minY <= 0.5
             bottomFade.isHidden = visible.maxY >= document.frame.height - 0.5
+            if let visibleBoundsChanged {
+                let top = visible.minY + (topFade.isHidden ? 0 : reach)
+                let bottom = visible.maxY - (bottomFade.isHidden ? 0 : reach)
+                let clear = CGRect(x: visible.minX, y: top, width: visible.width, height: max(bottom - top, 0))
+                visibleBoundsChanged(visible, clear)
+            }
         }
     }
 

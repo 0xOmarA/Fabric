@@ -332,6 +332,49 @@ struct SideListsTests {
         #expect(fewFades == (true, true))
     }
 
+    @Test func spaceCountBadgesClearBothScrollFades() async throws {
+        let (host, store) = try await Self.railWithSpaces(14)
+        let scroll = host.spaces.scrollingView
+        let document = try #require(scroll.documentView)
+        let clip = scroll.contentView
+        let pitch = RailSpaceLayout.measure.pitch
+        let viewport = host.rail.spaceRegion
+        viewport.frame.size.height = 3 * pitch + FabricMetric[.railSpaceTop] + 2
+        viewport.needsLayout = true
+        viewport.layoutSubtreeIfNeeded()
+        for (index, tile) in host.spaces.tiles.enumerated() {
+            tile.spaceMark = .mentions(index % 2 == 0 ? 1 : 12)
+            tile.layoutSubtreeIfNeeded()
+        }
+
+        func badge(_ index: Int) -> CGRect? {
+            let tile = host.spaces.tiles[index]
+            return tile.paintedCountFrame.map { tile.convert($0, to: document) }
+        }
+        func scrollTo(_ offset: CGFloat) {
+            clip.scroll(to: CGPoint(x: 0, y: offset))
+            scroll.reflectScrolledClipView(clip)
+        }
+
+        #expect(badge(0) != nil)
+        #expect(badge(2) != nil)
+        #expect(badge(3) == nil)
+
+        scrollTo(pitch)
+        let top = try #require(badge(1))
+        #expect(top.minY >= clip.bounds.minY + viewport.topFade.frame.height)
+        #expect(badge(3) != nil)
+        #expect(badge(4) == nil)
+
+        scrollTo(document.frame.height - clip.bounds.height)
+        let last = host.spaces.tiles.count - 1
+        #expect(badge(last).map { clip.bounds.contains($0) } == true)
+        #expect(badge(last - 1) != nil)
+
+        host.window.close()
+        await store.release()
+    }
+
     /// A rail of the window's height (860 pt) hosting `count` top-level spaces of a store, laid out after their frame.
     static func railWithSpaces(_ count: Int) async throws -> ((rail: RailView, spaces: SpacesRailViewController, window: NSWindow), ListsStore) {
         let store = try await ListsStore.make()

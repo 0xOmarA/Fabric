@@ -150,6 +150,12 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     private var letter: NSTextField { decoration.initials }
     /// A space tile's mention count, at its top trailing corner.
     private var markPill: CountPillView?
+    /// The part of the space viewport clear of clipping and fades, in tile coordinates. Nil for standalone tiles.
+    var spaceBadgeArea: CGRect? {
+        didSet {
+            if spaceBadgeArea != oldValue { placeCountBadge() }
+        }
+    }
     /// What a space tile marks (3.5.3): its rooms with mentions, else a dot while one is unread with alerts on.
     package var spaceMark = SpaceTileMark.none {
         didSet {
@@ -539,6 +545,12 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         return markPill.count
     }
 
+    /// The bounds of the painted count, absent when the viewport obscures it.
+    package var paintedCountFrame: CGRect? {
+        guard let markPill, !markPill.isHidden, markPill.alphaValue > 0 else { return nil }
+        return markPill.frame
+    }
+
     /// Shows the space's mark, or a tab's count, and names it in the tile's label.
     private func applyMark() {
         if case .tab(let tab) = kind {
@@ -595,8 +607,26 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     override package func layout() {
         super.layout()
         decoration.place(unread: markDotFrame != nil)
-        if let markPill, !markPill.isHidden {
-            markPill.frame = decoration.badgeFrame(size: markPill.fittingSize)
+        placeCountBadge()
+    }
+
+    /// Keeps the highest visible badge below the top fade. A tile coming in from the bottom can show its
+    /// count once the full badge fits above the bottom fade.
+    private func placeCountBadge() {
+        guard let markPill, !markPill.isHidden else { return }
+        let preferred = decoration.badgeFrame(size: markPill.fittingSize)
+        guard let area = spaceBadgeArea else {
+            markPill.frame = preferred
+            markPill.alphaValue = 1
+            return
+        }
+        let adjustment = isFlipped ? max(ceil(area.minY) - preferred.minY, 0) : min(floor(area.maxY) - preferred.maxY, 0)
+        let frame = preferred.offsetBy(dx: 0, dy: adjustment)
+        if area.contains(frame) {
+            markPill.frame = frame
+            if markPill.alphaValue != 1 { markPill.alphaValue = 1 }
+        } else if markPill.alphaValue != 0 {
+            markPill.alphaValue = 0
         }
     }
 
@@ -1011,6 +1041,9 @@ package final class RailView: NSView {
         spaceTiles = spaces
         spaces.contrast = contrast
         spaceRegion.contentHeight = { [weak spaces] in spaces?.contentHeight }
+        spaceRegion.visibleBoundsChanged = { [weak spaces] clip, clear in
+            spaces?.placeBadges(in: clip, clearOfFades: clear)
+        }
         spaces.tilesChanged = { [weak self] in
             self?.spaceRegion.needsLayout = true
         }
@@ -1020,6 +1053,7 @@ package final class RailView: NSView {
     /// tile is cut at rest. A scrolling region fades its clipped edges over the half gap between tiles (3.3.4).
     package func showSpaces(_ region: NSView?) {
         spaceTiles = nil
+        spaceRegion.visibleBoundsChanged = nil
         spaceRegion.show(region)
         spaceRegionChanged()
     }

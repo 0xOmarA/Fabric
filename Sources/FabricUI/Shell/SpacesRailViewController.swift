@@ -234,6 +234,14 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         scrollView
     }
 
+    /// A partially visible tile that has lost its top keeps its count offscreen with it.
+    func placeBadges(in clip: CGRect, clearOfFades clear: CGRect) {
+        for tile in tiles {
+            let top = tile.frame.minY
+            tile.spaceBadgeArea = top >= clip.minY && top < clip.maxY ? tile.convert(clear, from: document) : .zero
+        }
+    }
+
     /// Lays the tiles out on the pitch, centred in the column.
     package override func viewDidLayout() {
         super.viewDidLayout()
