@@ -153,6 +153,28 @@ struct ComposerBlockKeysTests {
         #expect(keyboard.marks.isEmpty)
     }
 
+    @Test(arguments: [">", "- ", "1. "])
+    func removingTheFirstMarkerKeepsTheCaretBeforeTheText(_ marker: String) {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("Before\n" + marker + "A\nB")
+        keyboard.select(NSRange(location: 7, length: 0))
+
+        // Act
+        keyboard.press(.backspace)
+        let caret = keyboard.view.selectedRange()
+        keyboard.view.undoManager?.undo()
+        let undone = keyboard.view.selectedRange()
+        keyboard.view.undoManager?.redo()
+        keyboard.type("Added ")
+
+        // Assert
+        #expect(caret == NSRange(location: 7, length: 0))
+        #expect(undone == caret)
+        #expect(keyboard.view.string == "Before\nAdded A\nB")
+    }
+
     /// Return still sends from inside a quote or a list, as in Slack.
     @Test func returnSendsFromAListOrQuote() {
         // Arrange
@@ -477,5 +499,42 @@ struct ComposerBlockKeysTests {
         defer { keyboard.close() }
         keyboard.type(">  indented")
         #expect(keyboard.view.string == " indented")
+    }
+
+    @Test(arguments: ["> output", "- option", "1. item", "# title", "```swift"])
+    func inlineCodeMarkersStayLiteralAcrossNewlines(_ source: String) {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.view.toggleComposerInlineCode(nil)
+
+        // Act
+        keyboard.type(source)
+        keyboard.press(.returnKey, [.shift])
+        keyboard.type("end")
+
+        // Assert
+        #expect(keyboard.view.string == source + "\nend")
+        #expect(keyboard.view.formatsCoveringSelection() == [.inlineCode])
+        #expect(keyboard.marks.map(\.kind) == [.inlineCode, .inlineCode])
+    }
+
+    @Test(arguments: [ComposerKeyboard.Key.backspace, .backtab])
+    func promotingABulletContinuesTheNumberedParent(_ key: ComposerKeyboard.Key) {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.view.paste(.plain("1. Ship\n   - Build\n   - Deploy\n2. Check"), changeCount: 1)
+        keyboard.select(NSRange(location: 5, length: 0))
+        let original = keyboard.document
+
+        // Act
+        keyboard.press(key)
+        let promoted = keyboard.document
+        keyboard.view.undoManager?.undo()
+
+        // Assert
+        #expect(promoted == MarkdownShortcuts.document(pasting: "1. Ship\n2. Build\n   - Deploy\n3. Check", settings: .standard))
+        #expect(keyboard.document == original)
     }
 }

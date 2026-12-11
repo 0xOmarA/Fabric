@@ -24,7 +24,7 @@ package enum VisibleText {
     }
 
     /// `name` as a mention pill shows it: with its "@", added where the pill's text has none.
-    private static func atName(_ name: String) -> String {
+    package static func atName(_ name: String) -> String {
         name.isEmpty || name.hasPrefix("@") ? name : "@" + name
     }
 

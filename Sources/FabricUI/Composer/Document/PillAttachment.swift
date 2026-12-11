@@ -59,7 +59,9 @@ nonisolated final class PillAttachment: NSTextAttachment {
 
     /// Rebuilds the native attachment image when composed or decoded.
     private func configureGlyph() {
-        let glyph = ComposerMentionGlyph.render(displayText, font: FabricFont.font(.mentionOther), ink: LegacyStyle.pillText, fill: LegacyStyle.pillFill)
+        let label: String
+        if case .user = target { label = VisibleText.atName(displayText) } else { label = displayText }
+        let glyph = ComposerMentionGlyph.render(label, font: FabricFont.font(.mentionOther), ink: LegacyStyle.pillText, fill: LegacyStyle.pillFill)
         image = glyph.image
         bounds = glyph.bounds
     }

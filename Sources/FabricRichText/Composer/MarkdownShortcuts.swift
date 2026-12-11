@@ -86,7 +86,10 @@ package enum MarkdownShortcuts {
     package static func document(pasting pasted: String, settings: ShortcutSettings, startsParagraph: Bool = true) -> RichDocument? {
         // A file's closing newline opens no empty line, as in Slack.
         let text = pasted.last?.isNewline == true ? String(pasted.dropLast()) : pasted
-        let typed = document(typing: text, settings: settings, startsParagraph: startsParagraph)
+        guard case .enabled = settings.formatAsYouType else { return nil }
+        var typist = ShortcutTypist(settings: settings, startsParagraph: startsParagraph, pasting: true)
+        typist.type(text)
+        let typed = typist.document()
         let literal = document(typing: text, settings: ShortcutSettings(formatAsYouType: .disabled, headings: settings.headings))
         guard typed != literal else {
             return nil

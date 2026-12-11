@@ -91,7 +91,11 @@ extension ComposerTextView {
         case .attachments(let attachments):
             actions?.composer(self, didPasteAttachments: attachments, changeCount: changeCount)
         case .html(let html, let spacing):
-            actions?.composer(self, needsParsing: html, spacing: spacing)
+            if pastingIntoCode, case .paragraphs(let plain?) = spacing {
+                pasteText(plain, linkingSelection: false)
+            } else {
+                actions?.composer(self, needsParsing: html, spacing: spacing)
+            }
         case .rtf(let rtf):
             insert(ComposerSerializer.document(from: Self.attributedText(rtf: rtf)))
         case .plain(let text):
@@ -101,12 +105,17 @@ extension ComposerTextView {
         }
     }
 
+    var pastingIntoCode: Bool {
+        if case .codeBlock = paragraph(at: selectedRange().location)?.block { return true }
+        return selectionFormatting.styles.contains(.code)
+    }
+
     /// Inserts a plain paste or offers a large one as a file. Ordinary Paste can link selected text.
     private func pasteText(_ text: String, linkingSelection: Bool) {
         let selection = selectedRange()
         if text.utf8.count > ComposerLimits.pasteAsFileThreshold {
             actions?.composer(self, offersToSendAsFile: text)
-        } else if linkingSelection, selection.length > 0, let url = try? LinkURL(text) {
+        } else if linkingSelection, selection.length > 0, !pastingIntoCode, let url = try? LinkURL(text) {
             applyLink(url, to: selection)
         } else if linkingSelection, let document = pastedMarkdown(text, at: selection) {
             insert(document)

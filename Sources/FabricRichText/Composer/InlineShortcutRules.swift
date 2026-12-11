@@ -114,7 +114,15 @@ struct InlineShortcutRules {
             return nil
         }
         var cursor = closeParen - 1
-        while cursor > floor, units[cursor] != UInt16(UInt8(ascii: "(")), !isSpace(cursor) {
+        // The final parenthesis closes the Markdown link only after balanced URL
+        // components such as /wiki/Example_(film) have closed.
+        var depth = 0
+        while cursor > floor, !isSpace(cursor) {
+            if units[cursor] == UInt16(UInt8(ascii: ")")) { depth += 1 }
+            if units[cursor] == UInt16(UInt8(ascii: "(")) {
+                if depth == 0 { break }
+                depth -= 1
+            }
             cursor -= 1
         }
         let openParen = cursor

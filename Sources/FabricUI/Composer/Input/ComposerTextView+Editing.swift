@@ -181,10 +181,23 @@ extension ComposerTextView {
     /// Inserts `document` at the selection, as one undoable edit the controller hears of (pasted HTML, RTF or
     /// Markdown).
     package func insert(_ document: RichDocument) {
-        let text = ComposerSerializer.attributedString(from: document, typography: typography)
+        let pasted = ComposerSerializer.attributedString(from: document, typography: typography)
         let range = selectedRange()
+        let block = paragraph(at: range.location)
+        let text: NSAttributedString
+        if pastingIntoCode {
+            // Rich clipboard styles and links have no meaning inside literal code.
+            let format = InlineFormat(styles: selectionFormatting.styles, link: nil)
+            text = typography.text(Self.plainText(of: pasted), format: format, in: block)
+        } else if let block, block.block == .quote || block.block.isListItem,
+                  document.blocks.allSatisfy({ if case .paragraph = $0 { true } else { false } }) {
+            // Continue the surrounding block on every pasted line, including its depth.
+            text = reformatted(pasted, block: block) { $0 }
+        } else {
+            text = pasted
+        }
         asUserEdit {
-            replace(range, with: text)
+            replace(range, with: text, restoring: range)
             setSelectedRange(NSRange(location: range.location + text.length, length: 0))
         }
     }
@@ -251,7 +264,7 @@ extension ComposerTextView {
     /// composer reacts to it. Its undo (and redo) is a change the user asked for, so it tells the controller when it
     /// is not nested in a composer edit; an undo step of several parts tells it once per part, the last with the
     /// final text.
-    func replace(_ range: NSRange, with text: NSAttributedString, restoring selection: NSRange? = nil) {
+    func replace(_ range: NSRange, with text: NSAttributedString, restoring selection: NSRange? = nil, redoing after: NSRange? = nil) {
         guard let storage else {
             return
         }
@@ -267,7 +280,9 @@ extension ComposerTextView {
             storage.replaceCharacters(in: range, with: text)
             let inserted = NSRange(location: range.location, length: text.length)
             undoManager?.registerUndo(withTarget: self) { view in
-                view.replace(inserted, with: previous, restoring: selection)
+                // A paste restores the old selection on Undo and a caret after the new
+                // text on Redo. Formatting-only edits keep the selection in both directions.
+                view.replace(inserted, with: previous, restoring: after, redoing: selection)
                 view.setSelectedRange(selection ?? NSRange(location: inserted.location + previous.length, length: 0))
                 view.reportComposerEdit()
             }
@@ -284,7 +299,8 @@ extension ComposerTextView {
         }
         let selection = selectedRange()
         replace(range, with: reformatted(storage.attributedSubstring(from: range), block: block, transform),
-                restoring: selection.length > 0 ? selection : nil)
+                restoring: selection, redoing: selection)
+        setSelectedRange(selection)
     }
 
     /// `text` with each text run's attributes set from `transform` of its format; pills keep theirs.
@@ -617,7 +633,7 @@ extension ComposerTextView {
         case .heading: return .ordinary
         case .none:
             guard case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: line, typed: "\n", settings: shortcutSettings),
-                case .codeBlock(let language) = shortcut.block
+                case .codeBlock(let language) = shortcut.block, opaqueRanges(in: range).isEmpty
             else {
                 return .ordinary
             }
@@ -772,16 +788,31 @@ extension ComposerTextView {
         guard let first = lineIndex(of: selection.location, in: lines), let last = lineIndex(of: end, in: lines), first <= last else {
             return
         }
-        let touched = lines[first...last]
         asUserEdit {
-            for line in touched {
-                guard let item = paragraph(at: line.range.location), item.block.isListItem else {
+            // Use the original hierarchy even when several selected siblings move together.
+            // A bullet promoted into a numbered list must continue the parent's numbering.
+            var ancestors: [ComposerParagraph] = []
+            for index in 0...last {
+                let line = lines[index]
+                guard let item = line.paragraph, item.block.isListItem else {
+                    ancestors.removeAll()
                     continue
                 }
-                if step > 0, !canIndent(lineAt: line.range.location) {
-                    continue
+                while let previous = ancestors.last, previous.depth >= item.depth || previous.quoted != item.quoted {
+                    ancestors.removeLast()
                 }
-                setBlock(item.at(depth: item.depth + step), ofParagraphAt: line.range.location)
+                let parent = ancestors.last
+                ancestors.append(item)
+                guard index >= first else { continue }
+                let moved: ComposerParagraph
+                if step > 0 {
+                    guard canIndent(lineAt: line.range.location) else { continue }
+                    moved = item.at(depth: item.depth + 1)
+                } else {
+                    guard item.depth > 0 else { continue }
+                    moved = item.becoming(parent?.block ?? item.block, depth: item.depth - 1)
+                }
+                setBlock(moved, ofParagraphAt: line.range.location)
             }
             setSelectedRange(selection)
             syncTrailingTypingAttributes()

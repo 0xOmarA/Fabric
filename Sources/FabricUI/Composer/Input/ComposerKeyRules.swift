@@ -84,15 +84,17 @@ nonisolated package enum ComposerKeyRules {
         }
     }
 
-    /// Backspace at a line's start: an empty list item loses its marker, a quote's first line leaves the quote, and an
-    /// empty code block goes; anything else is the text system's deletion.
+    /// Backspace outdents a nested item and removes the first or empty item's marker before joining lines.
+    /// The first quote line and an empty code block can also return to plain text.
     private static func deleteAction(in context: ComposerKeyContext) -> ComposerKeyAction {
         let place = context.place
         guard place.atLineStart else {
             return .passToTextSystem
         }
         switch context.caretLine {
-        case .listItem: return place.lineIsEmpty ? .removeBlock : .passToTextSystem
+        case .listItem(let nesting):
+            if nesting.depth > 0 { return .outdentItem }
+            return place.lineIsEmpty || place.firstLineOfBlock ? .removeBlock : .passToTextSystem
         case .quote: return place.firstLineOfBlock || place.lineIsEmpty ? .removeBlock : .passToTextSystem
         case .insideCodeBlock(.code): return place.lineIsEmpty && place.firstLineOfBlock && place.lastLineOfBlock ? .removeBlock : .passToTextSystem
         case .divider: return .removeBlock

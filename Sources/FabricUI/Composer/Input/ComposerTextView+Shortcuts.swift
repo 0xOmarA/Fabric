@@ -28,6 +28,7 @@ extension ComposerTextView {
             }
             return
         }
+        if case .codeBlock = paragraph(at: selectedRange().location)?.block { return }
         if " `>".contains(last), applyBlockShortcut(typed: last) {
             return
         }
@@ -152,7 +153,8 @@ extension ComposerTextView {
             return false
         }
         let typed = (string as NSString).substring(with: NSRange(location: paragraph.location, length: typedLength))
-        guard case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: typed, typed: character, settings: shortcutSettings) else {
+        guard case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: typed, typed: character, settings: shortcutSettings),
+              opaqueRanges(in: NSRange(location: paragraph.location, length: typedLength)).isEmpty else {
             return false
         }
         let depth = shortcut.block.isListItem && current?.block.isListItem == true ? (current?.depth ?? 0) : 0
@@ -218,7 +220,7 @@ extension ComposerTextView {
     }
 
     /// The window-relative ranges the inline rules must not touch: pills, code spans and links.
-    private func opaqueRanges(in window: NSRange) -> [Range<Int>] {
+    func opaqueRanges(in window: NSRange) -> [Range<Int>] {
         guard let storage else {
             return []
         }

@@ -88,4 +88,41 @@ struct ComposerSendMarkupTests {
         let content = try #require(fixture.sender.sent.first?.content)
         #expect(content["formatted_body"] == .string("<strong>first second third end</strong>"))
     }
+
+    @Test(arguments: [
+        ("> one\n>\n> three", "<blockquote>one<br><br>three</blockquote>"),
+        ("- outer\n  - inner\n  - second\n- next", "<ul><li><p>outer</p><ul><li>inner</li><li>second</li></ul></li><li>next</li></ul>"),
+        ("[Site](https://example.org/a_(b))", "<a href=\"https://example.org/a_(b)\">Site</a>"),
+    ])
+    func pastedStructureSurvivesSend(_ source: String, expected: String) async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+
+        // Act
+        fixture.controller.textView.paste(.plain(source), changeCount: 1)
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+        let content = try #require(fixture.sender.sent.first?.content)
+
+        // Assert
+        #expect(content["formatted_body"] == .string(expected))
+    }
+
+    @Test func codeKeepsLiteralMarkupAndReplacesSelectedTextWithTheURL() async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let view = fixture.controller.textView
+        view.toggleComposerCodeBlock(nil)
+        fixture.type("**bold** old")
+        view.setSelectedRange(NSRange(location: 9, length: 3))
+
+        // Act
+        view.paste(.plain("https://example.org"), changeCount: 1)
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+        let content = try #require(fixture.sender.sent.first?.content)
+
+        // Assert
+        #expect(content["formatted_body"] == .string("<pre><code>**bold** https://example.org</code></pre>"))
+    }
 }

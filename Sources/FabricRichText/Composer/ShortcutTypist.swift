@@ -12,6 +12,7 @@ internal import FabricCore
 struct ShortcutTypist {
     /// The settings shortcuts follow.
     let settings: ShortcutSettings
+    private let pasting: Bool
     /// Finished lines and code blocks.
     private var entries: [TypedEntry] = []
     /// The line being typed.
@@ -27,7 +28,8 @@ struct ShortcutTypist {
     private static let longestBlockMarker = 11
 
     /// A typist with `settings`.
-    init(settings: ShortcutSettings, startsParagraph: Bool) {
+    init(settings: ShortcutSettings, startsParagraph: Bool, pasting: Bool = false) {
+        self.pasting = pasting
         self.settings = settings
         self.startsParagraph = startsParagraph
     }
@@ -67,6 +69,15 @@ struct ShortcutTypist {
             mode = .code(language, lines: lines, current: current + String(character))
         case .lines:
             line.append(character)
+            if pasting, startsParagraph, case .plain = line.kind {
+                // A bare marker between quoted lines is one empty quoted line.
+                if character == ">", lookahead?.isNewline != false, line.units.count == 1 {
+                    line.convert(BlockShortcut(marker: 0..<1, block: .quote))
+                } else if character == " ", line.units.count <= 64, case .line(let previous) = entries.last,
+                          previous.kind.isList {
+                    line.convertIndentedItem(settings: settings)
+                }
+            }
             if startsParagraph, character == " ", case .plain = line.kind, line.units.count <= Self.longestBlockMarker,
                 case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: line.text, typed: " ", settings: settings)
             {
@@ -125,7 +136,7 @@ struct ShortcutTypist {
                 flush(&group, &blocks)
                 blocks.append(.codeBlock(language, UserText(text)))
             case .line(let typed):
-                if let first = group.first, !first.kind.continuesGroup(with: typed.kind) {
+                if let first = group.first, !(first.kind.isList && typed.indent > 0), !first.kind.continuesGroup(with: typed.kind) {
                     flush(&group, &blocks)
                 }
                 group.append(typed)
@@ -142,21 +153,46 @@ struct ShortcutTypist {
         guard let first = group.first else {
             return nil
         }
+        if first.kind.isList {
+            var index = 0
+            return list(group, index: &index, depth: 0)
+        }
         let joined = group.enumerated().flatMap { index, typed in
             (index == 0 ? [] : [RichInline.lineBreak]) + typed.inlines()
         }
         switch first.kind {
         case .plain:
             return .paragraph(joined)
-        case .bulletedItem:
-            return .list(.bulleted, items: group.map(item))
-        case .numberedItem(let start):
-            return .list(.numbered(start: start), items: group.map(item))
+        case .bulletedItem, .numberedItem: return nil
         case .quote:
             return .quote(joined.isEmpty ? [] : [.paragraph(joined)])
         case .heading(let level):
             return .heading(level, joined)
         }
+    }
+
+    /// Indentation relative to the parent determines nesting, regardless of whether
+    /// the source uses tabs, two spaces or four. Bound recursion to the editor's five levels.
+    private static func list(_ lines: [TypedLine], index: inout Int, depth: Int) -> RichBlock {
+        let first = lines[index]
+        var items: [[RichBlock]] = []
+        while index < lines.count, lines[index].indent >= first.indent,
+              first.kind.continuesGroup(with: lines[index].kind) {
+            var blocks = item(lines[index])
+            index += 1
+            while index < lines.count, lines[index].indent > first.indent {
+                if depth < 4 {
+                    blocks.append(list(lines, index: &index, depth: depth + 1))
+                } else {
+                    items.append(blocks)
+                    blocks = item(lines[index])
+                    index += 1
+                }
+            }
+            items.append(blocks)
+        }
+        if case .numberedItem(let start) = first.kind { return .list(.numbered(start: start), items: items) }
+        return .list(.bulleted, items: items)
     }
 
     /// One list item of a line.
@@ -224,6 +260,13 @@ private enum LineKind {
     /// A heading.
     case heading(HeadingLevel)
 
+    var isList: Bool {
+        switch self {
+        case .bulletedItem, .numberedItem: true
+        default: false
+        }
+    }
+
     /// Whether a line of `next` kind joins a group that started with this kind.
     func continuesGroup(with next: LineKind) -> Bool {
         switch (self, next) {
@@ -271,6 +314,21 @@ private struct UnitFormat: Hashable {
 private struct TypedLine {
     /// The block kind.
     var kind = LineKind.plain
+    private(set) var indent = 0
+
+    mutating func convertIndentedItem(settings: ShortcutSettings) {
+        let prefix = units.prefix { $0 == 32 || $0 == 9 }
+        guard !prefix.isEmpty, units.count - prefix.count <= 11 else { return }
+        let marker = String(decoding: units.dropFirst(prefix.count), as: UTF16.self)
+        guard case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: marker, typed: " ", settings: settings) else { return }
+        switch shortcut.block {
+        case .bulletedItem, .numberedItem:
+            indent = prefix.reduce(0) { $0 + ($1 == 9 ? 4 : 1) }
+            convert(BlockShortcut(marker: 0..<units.count, block: shortcut.block))
+        default: break
+        }
+    }
+
     /// The units of the visible text.
     private(set) var units: [UInt16] = []
     /// The formatting of each unit.

@@ -175,4 +175,29 @@ struct ComposerPasteboardTests {
         #expect(harness.actions.htmlToParse == ["<b>hi</b>"])
         #expect(harness.text.isEmpty)
     }
+
+    @Test(arguments: ["x", "longer replacement", "**yes**"])
+    func redoOfPasteLeavesACaretAfterTheReplacement(_ replacement: String) {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("The original date")
+        let selection = NSRange(location: 4, length: 8)
+        keyboard.select(selection)
+
+        // Act
+        keyboard.view.paste(.plain(replacement), changeCount: 1)
+        let after = keyboard.view.selectedRange()
+        let text = keyboard.view.string
+        keyboard.view.undoManager?.undo()
+        let restored = keyboard.view.selectedRange()
+        keyboard.view.undoManager?.redo()
+        let redone = keyboard.view.selectedRange()
+        keyboard.type("!")
+
+        // Assert
+        #expect(restored == selection)
+        #expect(redone == after)
+        #expect(keyboard.view.string == text.replacingOccurrences(of: " date", with: "! date"))
+    }
 }
