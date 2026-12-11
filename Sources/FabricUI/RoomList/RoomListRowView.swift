@@ -130,7 +130,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     package var onPress: () -> Bool = { false }
     /// Told the lines a standard row's name wraps onto at its width when its height holds another number, which the
     /// list measured without the row's trailing marks.
-    package var onNameLines: ((Int) -> Void)?
+    package var onNameLines: ((Int, CGFloat) -> Void)?
 
     /// Slack's actions bar over the hovered row of the list with previews (C34), made the first time the row shows it.
     private var actionsBar: RowActionsBar?
@@ -1229,8 +1229,14 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let ownPreviewLines = flat.isEmpty ? 0 : min(max(PreviewLines.count(flat, font: previewFont, width: firstWidth - insets), 1), 2)
         if max(wrapped.count, 1) + ownPreviewLines != slots, let onNameLines {
             let lines = max(wrapped.count, 1)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { onNameLines(lines) }
+            let rowWidth = bounds.width
+            let room = item?.id
+            let title = roomTitle
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.item?.id == room, self.roomTitle == title, self.bounds.width == rowWidth else { return }
+                    onNameLines(lines, rowWidth)
+                }
             }
         }
         let nameLines = nameLineCount > 1 ? Array(wrapped.prefix(nameLineCount - 1)) + [wrapped.dropFirst(nameLineCount - 1).joined(separator: " ")] : [roomTitle]

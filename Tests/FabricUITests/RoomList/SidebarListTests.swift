@@ -913,6 +913,30 @@ struct SidebarListTests {
         #expect(row.previewLineFrames.map(\.frame.midY) == [68.25])
     }
 
+    @Test func standardRowDiscardsANameMeasurementFromItsOldWidth() async throws {
+        let item = try Self.item("Adam Simmons, Shambu Pujar", direct: true, preview: .text(UserText("Thanks, see you then")))
+        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 170, height: 74))
+        var widths: [CGFloat] = []
+        row.onNameLines = { _, width in widths.append(width) }
+        row.configure(item, density: .standard, locale: Locale(identifier: "en_US_POSIX"), time: "January 28th", avatars: RecordingRoomAvatars())
+
+        func deliverReports() async {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                DispatchQueue.main.async { continuation.resume() }
+            }
+        }
+
+        row.layout()
+        await deliverReports()
+        #expect(widths == [170])
+
+        widths.removeAll()
+        row.layout()
+        row.frame.size.width = 360
+        await deliverReports()
+        #expect(widths.isEmpty)
+    }
+
     /// A standard row is as tall as its preview, as Slack's list with previews (sidebar/011 at 1.5 px/pt: a row with one
     /// line is 110 px): 68 pt with none, its name centred on the 36 pt avatar at (16, 16); 74 pt with one line; 96.5 pt with
     /// two, at most; the list asks the table for each row's height by its measured lines, so a room with no preview keeps

@@ -1601,9 +1601,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         restoringSelection = .restoring
         // Slack's sidebar folds and unfolds a section's rows at once; only its caret turns.
-        table.beginUpdates()
-        plan.apply(to: table)
-        table.endUpdates()
+        RowHeightChange.commit {
+            table.beginUpdates()
+            plan.apply(to: table)
+            table.endUpdates()
+        }
         for index in plan.updates {
             switch (rows[index], table.rowView(atRow: index, makeIfNecessary: false)) {
             case (.room(let item, _), let view as RoomListRowView):
@@ -1831,11 +1833,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Keeps the name lines `room`'s row laid out at the list's width, where the list's own measure missed its trailing
     /// marks, and gives the row that height.
-    private func noteNameLines(_ lines: Int, of room: RoomId) {
+    private func noteNameLines(_ lines: Int, of room: RoomId, at rowWidth: CGFloat) {
         guard rowDensity == .standard, let index = row(of: room), let item = rows[index].item else {
             return
         }
-        let report = NameLineReport(width: previewWidth, title: RoomListText.title(item.title, locale: environment.locale), lines: lines)
+        let width = previewWidth
+        let measured = StandardRowGeometry.previewWidth(rowWidth: rowWidth, trailingInset: FabricMetric[.listTrailingInset])
+        guard rowWidth > 0, abs(measured - width) < 0.5 else { return }
+        let report = NameLineReport(width: width, title: RoomListText.title(item.title, locale: environment.locale), lines: lines)
         guard nameLineReports[room] != report else {
             return
         }
@@ -2061,7 +2066,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         view.windowKey = windowKey
         view.sidebarPalette = sidebarPalette
         let room = item.id
-        view.onNameLines = density == .standard ? { [weak self] lines in self?.noteNameLines(lines, of: room) } : nil
+        view.onNameLines = density == .standard ? { [weak self] lines, width in self?.noteNameLines(lines, of: room, at: width) } : nil
         view.configure(
             item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars,
             presence: item.directPeer.flatMap(presence),
