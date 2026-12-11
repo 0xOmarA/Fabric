@@ -509,6 +509,9 @@ package final class TimelineRowView: TranscriptRowChrome {
         lines.shownMarks
     }
 
+    /// Where another view can place metadata after the laid-out sender line.
+    private(set) var senderLine: RowDrawing.SenderLine?
+
     /// The message's text and its reactions, each as a frame in the window while it shows (the in-app driver's `rows`
     /// read, `SuiteRows`): a row can tell that the reactions sit under their own message's text at every frame of a
     /// resize (the owner's report of 2026-11-17: reactions jumped to wrong places during a live resize).
@@ -916,6 +919,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             drawing = TimelineRowLines.drawing(
                 for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, badgeSlot: slot, scale: scale)
         }
+        senderLine = drawing.senderLine
         lines.show(isNewLine && readMarkerLabelOverlaid ? [] : drawing.lines, marks: drawing.marks)
         placeDatePill(item, context: configuration.context)
         if let shown = drawing.avatar {
@@ -1234,6 +1238,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         }
         closeWhy()
         configuration = nil
+        senderLine = nil
         readMarkerLabelOverlaid = false
         pills.reset()
         inlineEditor = nil

@@ -146,15 +146,11 @@ package final class SearchPageCardView: SearchResultCardView {
         showPills(Self.pills(replies: replies, reactions: header?.reactions ?? [], files: fileCards.count))
     }
 
-    /// Where the row's sender name ends and its baseline, in the row, once the row is laid out.
+    /// Where the sender line ends after any security badge, in the card's message view.
     private var senderLine: (end: CGFloat, baseline: CGFloat)? {
-        let target = row.senderNameTarget.frame
-        guard drawsRow, !row.senderNameTarget.isHidden, target.width > 0 else { return nil }
-        // The target is a little wider than the name's ink; the conversation follows the ink.
-        let header = row.configuration.flatMap { TimelineRowHeader.header(of: $0.item.content) }
-        let name = header.map { TimelineText.sender($0.senderLabel).revealForDisplay() } ?? result.senderName
-        let width = (name as NSString).size(withAttributes: [.font: FabricFont.font(.senderName)]).width
-        return (target.minX + min(width, target.width), TimelineRowLines.nameBaseline)
+        guard drawsRow, let message, let line = row.senderLine else { return nil }
+        let position = row.convert(CGPoint(x: line.end, y: line.baseline), to: message)
+        return (position.x, position.y)
     }
 
     /// The server's instant of a date.

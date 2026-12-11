@@ -14,6 +14,13 @@ internal import FabricSync
 /// marks, the avatar of a run's first row and where the media sits, framed with `TimelineRowMetrics` so they line up
 /// with the row's height.
 nonisolated package struct RowDrawing: Equatable {
+    /// The occupied end and baseline of the sender's line, including its time and security badge.
+    struct SenderLine: Equatable {
+        var end: CGFloat
+        let baseline: CGFloat
+    }
+
+    var senderLine: SenderLine?
     /// The short texts.
     package var lines: [RowLine] = []
     /// The marks under them.
@@ -323,7 +330,9 @@ nonisolated package enum TimelineRowLines {
         let baseline = nameBaseline(at: scale, lead: TimelineRowMetrics.lead(of: item, scale: scale))
         let timeFont = FabricFont.font(.messageTime, scale: scale)
         let x = slot ?? (time.style == .secondary ? time.frame.minX + measure(time.text, font: time.font) + 6 : time.frame.maxX + 6)
-        shield(of: header, at: x, baseline: baseline, timeFont: timeFont, into: &drawing)
+        if let badgeEnd = shield(of: header, at: x, baseline: baseline, timeFont: timeFont, into: &drawing) {
+            drawing.senderLine?.end = badgeEnd
+        }
     }
 
     /// The width the name row's badge slot takes for `item`: the shield; zero when the row draws none, so a rich reply's
@@ -342,24 +351,22 @@ nonisolated package enum TimelineRowLines {
 
     /// The authenticity shield at `x` in the name row's badge slot (DESIGN 3.8.3): `exclamationmark.shield` in
     /// `metaText`, in `failure` for a message another user's device encrypted. Trusted messages draw nothing.
-    private static func shield(of header: EventHeader, at x: CGFloat, baseline: CGFloat, timeFont: NSFont, into drawing: inout RowDrawing) {
+    private static func shield(of header: EventHeader, at x: CGFloat, baseline: CGFloat, timeFont: NSFont, into drawing: inout RowDrawing) -> CGFloat? {
         let colour: ColourRole
         switch header.authenticity {
         case .sentInClear(let send):
             notEncrypted(send, at: x, baseline: baseline, timeFont: timeFont, into: &drawing)
-            return
-        case .notEncrypted, .decrypted(.verified), .decrypted(.sharedByInviter): return
+            return drawing.notEncrypted?.frame.maxX
+        case .notEncrypted, .decrypted(.verified), .decrypted(.sharedByInviter): return nil
         case .decrypted(.otherUsersDevice): colour = .failure
         case .decrypted(.crossSignedUnverifiedUser), .decrypted(.identitylessDevice), .decrypted(.notCrossSigned), .decrypted(.unauthenticatedSource), .decrypted(.deletedDevice),
             .decrypted(.senderIdentityChanged):
             colour = .metaText
         }
         // Centred on the time's capitals, as quiet as the time itself.
-        let centre = baseline - timeFont.capHeight / 2
-        drawing.marks.append(
-            RowMark(
-                frame: NSRect(x: x, y: centre - 7, width: 14, height: 14),
-                shape: .symbol(.exclamationmarkShield, size: 11, weight: .regular, colour: colour)))
+        let frame = NSRect(x: x, y: baseline - timeFont.capHeight / 2 - 7, width: 14, height: 14)
+        drawing.marks.append(RowMark(frame: frame, shape: .symbol(.exclamationmarkShield, size: 11, weight: .regular, colour: colour)))
+        return frame.maxX
     }
 
     /// The "Not encrypted" mark at `x` in the name row's badge slot (A1; the lead's decision of 2026-11-16): `shield.slash`
@@ -515,6 +522,7 @@ nonisolated package enum TimelineRowLines {
                 drawing.lines.append(line)
                 drawing.time = line
             }
+            drawing.senderLine = RowDrawing.SenderLine(end: drawing.lines.last?.frame.maxX ?? leading, baseline: baseline)
         case .continuation:
             guard reveal == .revealed, let header = TimelineRowHeader.header(of: item.content) else {
                 return

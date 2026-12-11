@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricE2EE
 import FabricRichText
 import FabricSync
 import FabricTextLayout
@@ -88,6 +89,43 @@ struct SearchResultCardTests {
         #expect(reference.count == Self.dates.count && reference.values.allSatisfy { $0.drawsRow && $0.avatar != nil && $0.textAscent != nil }, "\(reference)")
         for width in [1_680.0, 760.0] {
             #expect(looks[width] == reference, "\(width): \(String(describing: looks[width])) against \(reference)")
+        }
+    }
+
+    @Test func roomContextClearsTheSenderSecurityBadge() async throws {
+        let page = try Self.page()
+        let watch = SearchPageRedrawTests.PassWatch()
+        page.textLaidOut = { watch.passed() }
+        page.model.search("pricing")
+        await SearchPageViewTests.until { page.model.items.count == Self.held.count }
+
+        for width in [1_000.0, 760.0] {
+            page.view.frame.size.width = width
+            page.refresh()
+            _ = await watch.restOrLoop(page, limit: 20)
+            page.view.layoutSubtreeIfNeeded()
+            for event in ["$today", "$june", "$reply"] {
+                let card = try #require(page.cards.first { $0.result.record.event.rawValue == event })
+                card.layoutSubtreeIfNeeded()
+                let shield = try #require(card.row.drawnMarks.first {
+                    switch $0.shape {
+                    case .symbol(.exclamationmarkShield, _, _, _), .symbol(.shieldSlash, _, _, _): true
+                    default: false
+                    }
+                })
+                let warning = card.row.drawnLines.first { $0.style == .failure }
+                let badgeEnd = card.row.convert(shield.frame.union(warning?.frame ?? shield.frame), to: card).maxX
+                let glyph = try #require(card.subviews.compactMap { $0 as? NSImageView }.first { !$0.isHidden })
+                let context = try #require(card.subviews.compactMap { $0 as? NSTextField }.first {
+                    $0.stringValue == SearchWords.contextShown(card.result.context)
+                })
+                let lead = card.subviews.compactMap { $0 as? NSTextField }.first {
+                    !$0.isHidden && $0.stringValue == SearchWords.contextLead(card.result.context)
+                }
+                #expect((lead?.frame.minX ?? glyph.frame.minX) >= badgeEnd, "\(event), width \(width)")
+                #expect(context.frame.minX >= glyph.frame.maxX, "\(event), width \(width)")
+                #expect(context.frame.maxX < card.shownDate.frame.minX, "\(event), width \(width)")
+            }
         }
     }
 
@@ -310,10 +348,15 @@ struct SearchResultCardTests {
         func items(of records: [SearchPageRecord]) async -> [EventId: SearchMessageItem] {
             var items: [EventId: SearchMessageItem] = [:]
             for record in records where held.contains(record.event.rawValue) {
+                let authenticity: AuthenticityMark = switch record.event.rawValue {
+                case "$today", "$reply": .decrypted(.notCrossSigned)
+                case "$june": .sentInClear(.message)
+                default: .notEncrypted
+                }
                 let header = EventHeader(
                     event: record.event, sender: record.sender, senderLabel: .named(UserText(record.event.rawValue == "$direct" ? "Ben Okafor" : "Ava Chen")),
                     authorship: .others, timestamp: ServerInstant(milliseconds: Int64(record.sent.timeIntervalSince1970 * 1_000)), time: "9:00 AM",
-                    edit: .unedited, reactions: [], thread: .none, authenticity: .notEncrypted)
+                    edit: .unedited, reactions: [], thread: .none, authenticity: authenticity)
                 let document =
                     record.event.rawValue == "$code"
                     ? RichContent.document(html: #"Run <code>make pricing</code> and see <a href="https://example.com/plan">the plan</a>"#)
