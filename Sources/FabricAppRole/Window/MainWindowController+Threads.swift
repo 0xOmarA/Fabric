@@ -13,6 +13,37 @@ internal import FabricWork
 /// reaction, Add Reaction opens the picker, the replies bar and Reply in Thread open the thread card beside the
 /// conversation, and a reply's quote shows its original.
 extension MainWindowController {
+    func discardPreparedThreads() {
+        threadOpeningPreparation?.cancel()
+        threadOpeningPreparation = nil
+        preparedThreadOpenings.removeAll()
+    }
+
+    /// Reads a few visible threads ahead of a click, with the store latch keeping their first pages current.
+    func prepareVisibleThreads() {
+        threadOpeningPreparation?.cancel()
+        threadOpeningPreparation = nil
+        guard let session, let conversation = timeline.model?.key, conversation.thread == .main,
+              session.shownRoom == conversation.room, !publisher.showsSearchPreview, lockedSlots.state == .active else { return }
+        preparedThreadOpenings.removeAll { !$0.isCurrent || $0.key.account != conversation.account }
+        let threads = timeline.visibleThreadRoots.prefix(3).map { ThreadSelection.thread(root: $0) }
+        guard !threads.isEmpty else { return }
+        threadOpeningPreparation = tasks.spawnCancellable { [weak self, weak session] in
+            for thread in threads {
+                guard !Task.isCancelled, self?.timeline.model?.key == conversation else { return }
+                let key = TimelineKey(account: conversation.account, room: conversation.room, thread: thread)
+                guard self?.preparedThreadOpenings.contains(where: { $0.key == key && $0.isCurrent }) == false else { continue }
+                guard let opening = await session?.prepareOpening(of: conversation.room, at: .liveEnd, thread: thread, speculative: true),
+                      !Task.isCancelled, let self, self.timeline.model?.key == conversation else { continue }
+                let width = self.split.isRightCardShown ? self.shell.rightCard.card.frame.width : self.split.rightCardOpeningWidth
+                await self.threadCard.timeline.prepareOpening(opening, cardWidth: width)
+                guard !Task.isCancelled, opening.isCurrent, self.timeline.model?.key == conversation else { continue }
+                self.preparedThreadOpenings.append(opening)
+                if self.preparedThreadOpenings.count > 4 { self.preparedThreadOpenings.removeFirst() }
+            }
+        }
+    }
+
     /// Connects the thread card to the window: its actions fall back to the pane, which acts on its rows while the card
     /// is drawn (beside the conversation or the Threads tab), its composer's host calls too, and its close button and
     /// Escape close it.
@@ -280,7 +311,11 @@ extension MainWindowController {
             applyThreadJump(jump, root: root)
             return
         }
-        let thread = session.makeThread(root: root, in: timeline.room, anchor: anchor, compactOpening: place == nil && anchor == .liveEnd)
+        let key = TimelineKey(account: timeline.account, room: timeline.room, thread: .thread(root: root))
+        let prepared = preparedThreadOpenings.first { $0.key == key && $0.anchor == anchor && $0.isCurrent }
+        preparedThreadOpenings.removeAll { $0.key == key || !$0.isCurrent }
+        let thread = session.makeThread(
+            root: root, in: timeline.room, anchor: anchor, compactOpening: place == nil && anchor == .liveEnd, prepared: prepared)
         let opening = ThreadCardOpening(
             root: root, conversation: timeline, model: thread.model, composer: thread.composer, jump: jump, place: place, navigation: navigation)
         opening.rootAnchor = rootAnchor
@@ -313,7 +348,7 @@ extension MainWindowController {
         sideCard.slots.fill(.header, with: threadCard.headerSlot)
         timeline.openThreadRoot = nil
         if !split.isRightCardShown {
-            split.showRightCard(true)
+            timeline.changingPane { split.showRightCard(true) }
         }
         if focusWasInCard {
             window?.makeFirstResponder(threadCard.header.close)
@@ -486,7 +521,7 @@ extension MainWindowController {
         }
         self.timeline.openThreadRoot = root
         if opening.place == nil || !split.isRightCardShown {
-            split.showRightCard(true)
+            self.timeline.changingPane { split.showRightCard(true) }
         }
         if opening.place != nil {
             sideCard.view.layoutSubtreeIfNeeded()
@@ -572,7 +607,7 @@ extension MainWindowController {
             return
         }
         saveThreadDraft()
-        split.showRightCard(false)
+        timeline.changingPane { split.showRightCard(false) }
         sideCard.slots.clear(.header)
         inspector.clear()
         threadCard.clear()

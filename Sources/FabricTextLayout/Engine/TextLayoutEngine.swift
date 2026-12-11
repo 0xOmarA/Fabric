@@ -1,12 +1,13 @@
 internal import FabricCore
 internal import Foundation
+internal import Synchronization
 
 /// Core Text work, always off the main actor (ES 1.7.8, BB 6.1, 6.2).
 ///
 /// `measure` and `prepare` are `@concurrent`: they run on the global concurrent executor whatever the caller's
 /// isolation, so the main actor can only `await` them and never typesets. `measure` fans a batch out over the
-/// processor's cores and returns `Sendable` measurements; `prepare` typesets serially and returns the
-/// non-`Sendable` `PreparedText` once with `sending`, for the main actor's cache (BB 6.5).
+/// processor's cores and returns `Sendable` measurements; `prepare` transfers the shaped text once with
+/// `sending`, for the main actor's cache (BB 6.5).
 ///
 /// The synchronous `measurement(of:)` and `preparedText(for:)` run on the caller's executor (under
 /// `NonisolatedNonsendingByDefault`) and are for callers already off the main actor that must not suspend: the
@@ -45,14 +46,35 @@ package enum TextLayoutEngine {
         return measured.sorted { $0.position < $1.position }.flatMap(\.measurements)
     }
 
-    /// Typesets items serially and returns lines for the main actor's cache, in request order.
+    /// Typesets larger batches in parallel and returns lines for the main actor's cache, in request order.
     @concurrent package static func prepare(_ requests: [LayoutRequest], meter: any LayoutWorkMeter = UnmeteredLayout()) async -> sending [PreparedText] {
         let interval = Signposts.begin(.timelineLayout)
         defer { interval.end() }
         await FontRegistryGate.shared.open()
-        return LayoutMetering.$meter.withValue(meter) {
-            requests.map { prepared($0) }
+        guard requests.count >= 8 else {
+            return LayoutMetering.$meter.withValue(meter) { requests.map { prepared($0) } }
         }
+        let chunks = RequestChunk.split(requests, into: min(4, ProcessInfo.processInfo.activeProcessorCount))
+        let results = await LayoutMetering.$meter.withValue(meter) {
+            await withTrackedTaskGroup(in: .current, of: PreparedChunk.self) { group in
+                for chunk in chunks {
+                    group.addTask("textLayout.prepareChunk") {
+                        PreparedChunk(position: chunk.position, texts: chunk.requests.map { prepared($0) })
+                    }
+                }
+                var results: [PreparedChunk] = []
+                while let chunk = await group.next() {
+                    results.append(chunk)
+                }
+                return results
+            }
+        }
+        var prepared: [PreparedText] = []
+        prepared.reserveCapacity(requests.count)
+        for chunk in results.sorted(by: { $0.position < $1.position }) {
+            prepared.append(contentsOf: chunk.take())
+        }
+        return prepared
     }
 
     /// Measures one item on the caller's executor, counting its work on `meter`.
@@ -233,4 +255,23 @@ private struct MeasuredChunk: Sendable {
     let position: Int
     /// Its measurements in request order.
     let measurements: [TextMeasurement]
+}
+
+/// Owns one chunk of non-Sendable text until the preparing task takes it back from its worker.
+private final class PreparedChunk: Sendable {
+    let position: Int
+    private let texts: Mutex<[PreparedText]>
+
+    init(position: Int, texts: sending [PreparedText]) {
+        self.position = position
+        self.texts = Mutex(texts)
+    }
+
+    func take() -> sending [PreparedText] {
+        texts.withLock { stored in
+            let result = stored
+            stored = []
+            return result
+        }
+    }
 }

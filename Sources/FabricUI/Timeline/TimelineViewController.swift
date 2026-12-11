@@ -447,6 +447,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Whether an update is being applied: the table's scrolls meanwhile pass through positions the update then leaves, so
     /// history is asked for only from the position it ends at.
     var applyingUpdate = false
+    private var layingOutViewport = false
+    private var viewportMovedDuringLayout = false
+    private var outgoingPaneTimeline: TimelineModel?
+    private var deferredPaneLayout = false
     /// Notices the list swapping between two sets of rows on its own, and holds its history requests (`ListLoopAlarm`).
     var loopAlarm = ListLoopAlarm()
     /// The guards that fired for the conversations this transcript showed, each once, in the order they first fired: the
@@ -688,6 +692,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// message stays in view above the composer and new messages keep being followed.
     package override func viewDidLayout() {
         super.viewDidLayout()
+        if let outgoingPaneTimeline, outgoingPaneTimeline === model {
+            deferredPaneLayout = true
+            return
+        }
+        guard !layingOutViewport else { return }
+        deferredPaneLayout = false
+        layingOutViewport = true
         let bounds = view.bounds
         let inset = min(bottomInset, bounds.height)
         let frame = NSRect(x: bounds.minX, y: bounds.minY + inset, width: bounds.width, height: bounds.height - inset)
@@ -711,11 +722,34 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if resized, inlineEdit != nil { applyInlineEditHeight(pinned: pinned, revealsEditor: false) }
         placeHoverBar()
         if resized { fitReactionsPopover() }
-        if resized, !applyingUpdate, !displayed.isEmpty {
+        layingOutViewport = false
+        if viewportMovedDuringLayout {
+            viewportMovedDuringLayout = false
+            scrolled()
+        } else if resized, !applyingUpdate, !displayed.isEmpty {
             // Rows a list that is not pinned to its newest row shows when it grows (a thread card opening) become visible
             // here, not by a scroll: their text is prepared and their media asked for now, so none shows an empty body.
             viewportChanged()
         }
+    }
+
+    /// A sidebar change can move the divider and replace the conversation in the same turn. Lay out the final
+    /// transcript once. If the conversation stays, its existing rows still reflow before the window draws.
+    package func changingPane(_ change: () -> Void) {
+        guard outgoingPaneTimeline == nil, let model else {
+            change()
+            return
+        }
+        outgoingPaneTimeline = model
+        change()
+        outgoingPaneTimeline = nil
+        finishPaneLayout()
+    }
+
+    private func finishPaneLayout() {
+        guard deferredPaneLayout, !view.isHiddenOrHasHiddenAncestor else { return }
+        view.needsLayout = true
+        view.layoutSubtreeIfNeeded()
     }
 
     /// Lays the scroll view out again for a new bottom inset; a view pinned to the newest row stays pinned.
@@ -770,6 +804,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             gapAsked = [:]
             loopAlarm = ListLoopAlarm()
             repeatedRowsReported = false
+            let previousRows = displayed.count
             displayed = []
             rowMeasurements = [:]
             visibility.reset()
@@ -794,21 +829,36 @@ package final class TimelineViewController: NSViewController, FrameClient {
             showAbovePills(.none, animated: false)
             searchJump = nil
             adoptExpectedPlace(for: model)
-            table.reloadData()
+            if previousRows > 0 {
+                // Retire rows through the table's reuse queue when changing conversations.
+                table.removeRows(at: IndexSet(integersIn: 0..<previousRows), withAnimation: [])
+            }
             readingChanged()
         }
         requestFrame()
     }
 
     /// Prepares the small first page off the main actor while the person is still reading the current room.
-    package func prepareOpening(_ opening: PreparedTimelineOpening) async {
-        guard let width = layoutWidth else { return }
+    package func prepareOpening(_ opening: PreparedTimelineOpening, cardWidth: CGFloat? = nil) async {
+        let openingWidth = if let cardWidth { layoutWidth(for: cardWidth) } else { layoutWidth }
+        guard let width = openingWidth else { return }
         let layout = environment.textLayout
         let output = opening.window.output
+        let items = output.threadRoot.map { [$0] + output.items } ?? output.items
         renamedPending.formUnion(
-            layout.names.learn(people: Self.senderNames(in: output.items).merging(output.mentionedNames) { sender, _ in sender }).map(PillName.person))
+            layout.names.learn(people: Self.senderNames(in: items).merging(output.mentionedNames) { sender, _ in sender }).map(PillName.person))
         renamedPending.formUnion(layout.names.learn(aliases: output.mentionedRooms).map(PillName.room))
-        await layout.prepare(layout.unprepared(output.items, in: opening.key, width: width), in: opening.key)
+        await layout.prepare(layout.unprepared(items, in: opening.key, width: width), in: opening.key)
+    }
+
+    /// The threads whose replies buttons the reader can already see.
+    package var visibleThreadRoots: [EventId] {
+        let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
+        return displayed.indices.clamped(to: visible.lowerBound..<visible.upperBound).compactMap { index in
+            let item = displayed[index]
+            guard case .root(let count, _)? = TimelineRowHeader.header(of: item.content)?.thread, count != .exact(0) else { return nil }
+            return item.shownEvent
+        }
     }
 
     /// Reports the rows again, or stops reporting them while another tab covers the timeline: set aside, the publisher
@@ -914,6 +964,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// screen of rows), so the card's first frame is whole (the owner's report of 2026-11-24: the replies arrived after
     /// the card); or, while that read is still out, the root it was opened from alone.
     package func drawNow(restoring place: ReadingPlace? = nil) {
+        if model !== outgoingPaneTimeline { finishPaneLayout() }
         if place == nil, let model, case .loading = model.content {
             draw(openingRoot: threadRoot, restoring: nil)
             return
@@ -1856,7 +1907,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
 
     /// The clip view scrolled: visibility, history, preparation and media follow the viewport, and the sticky date pill.
-    private func scrolled() {
+    func scrolled() {
+        guard !applyingUpdate else { return }
+        if layingOutViewport {
+            viewportMovedDuringLayout = true
+            return
+        }
         updateDateScroll(in: scrollView.contentView.documentVisibleRect)
         if isPinnedToLiveEdge {
             hideJumpPill()
@@ -2190,7 +2246,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
         view.readMarkerLabelOverlaid = configuration.item.id == .readMarker
         view.textView.inlineImages = environment.inlineImages
-        view.mediaBox.tileAnimations = tileAnimations
+        view.tileAnimations = tileAnimations
         view.configure(configuration)
         view.dividerPillHidden = hiddenDividerPills.contains(configuration.item.id)
         view.thread = openThreadRoot.map { configuration.item.answers(to: .item(.event($0))) } == true ? .openBeside : .closed

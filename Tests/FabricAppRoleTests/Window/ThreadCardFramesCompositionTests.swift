@@ -1,6 +1,6 @@
 import AppKit
 import FabricAPI
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricPlatform
 import FabricPresentation
@@ -208,6 +208,26 @@ struct ThreadCardFramesCompositionTests {
         #expect(card.displayed.compactMap(\.shownEvent) == [root, reply])
         card.onApplied = applied
         await open.close()
+    }
+
+    @Test func aVisibleThreadOpensWithItsCachedRepliesInTheClickTurn() async throws {
+        let open = try await ThreadCardCompositionTests.launch(replies: 3)
+        await open.waitUntilOwned()
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+        let window = open.window
+        let root = ThreadCardCompositionTests.root
+        let conversation = TimelineKey(account: open.account.key, room: room, thread: .main)
+        let thread = TimelineKey(account: open.account.key, room: room, thread: .thread(root: root))
+        await open.scene.settle { window.preparedThreadOpenings.contains { $0.key == thread && $0.isCurrent } }
+
+        window.openThread(root, in: conversation)
+        let rows = window.threadCard.timeline.displayed.compactMap(\.shownEvent)
+        let shown = window.split.isRightCardShown
+        await open.close()
+
+        #expect(shown)
+        #expect(rows.first == root && rows.contains(ThreadCardCompositionTests.reply))
     }
 
     /// A switch to an unread root shows a holding card. Releasing the root opens its content before the reply history

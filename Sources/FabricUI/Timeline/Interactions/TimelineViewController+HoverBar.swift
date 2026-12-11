@@ -760,7 +760,7 @@ extension TimelineViewController {
         switch key {
         case .return:
             // Return toggles inline playback when autoplay is off. Space opens the viewer.
-            if let row = table.rowView(atRow: table.selectedRow, makeIfNecessary: false) as? TimelineRowView, row.mediaBox.togglePlayback() {
+            if let row = table.rowView(atRow: table.selectedRow, makeIfNecessary: false) as? TimelineRowView, row.visibleMediaBox?.togglePlayback() == true {
                 return true
             }
             if case .media(let media) = item.content, media.kind == .image || media.kind == .video {

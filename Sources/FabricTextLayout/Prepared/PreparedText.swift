@@ -13,6 +13,8 @@ package import Foundation
 package final class PreparedText {
     /// Typeset lines with their origins and string ranges, top to bottom.
     package let lines: [PreparedLine]
+    /// Ink geometry, built once with the shaped lines and reused for painting and tooltip placement.
+    package let lineInks: [[LineInkSegment]]
     /// The layout width and the measured height.
     package let size: LayoutSize
     /// Link, mention, spoiler and disclosure hit regions, in document order.
@@ -41,6 +43,7 @@ package final class PreparedText {
         maths: PlacedMaths
     ) {
         self.lines = lines
+        lineInks = lines.map(\.inkSegments)
         self.size = size
         self.interactiveRegions = interactiveRegions
         self.decorations = decorations

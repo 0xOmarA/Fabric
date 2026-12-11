@@ -196,6 +196,7 @@ struct TranscriptLiveResizeTests {
             }
             let fresh = TimelineRowView(frame: NSRect(x: 0, y: 0, width: rect.width, height: height))
             host.contentView?.addSubview(fresh)
+            fresh.readMarkerLabelOverlaid = live.readMarkerLabelOverlaid
             fresh.configure(configuration.with(prepared: text))
             fresh.dividerPillHidden = live.dividerPillHidden
             fresh.thread = live.thread

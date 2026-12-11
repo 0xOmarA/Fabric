@@ -1195,8 +1195,10 @@ package final class AccountSession {
     /// rows are shown (3.5.1: choosing a space leaves Home, DMs and Mentions unselected; DECISIONS.md, Motion: the ring
     /// and the rows change in one frame), through `markChosenSpace()`.
     package func chooseFilter(_ filter: RoomListFilter) {
-        targetOpening?.cancel()
-        targetOpening = nil
+        if filter != listModel.filter || scopeChanged {
+            targetOpening?.cancel()
+            targetOpening = nil
+        }
         personNavigated(nil)
         if case .space(let space) = filter { readSpaceAddRights(space) }
         if filter != listModel.filter, listModel.setFilter(filter), list.drawPreparedScope() {
@@ -1347,7 +1349,10 @@ package final class AccountSession {
             (opening.anchor == anchor || opening.anchor == .readPosition)
                 && opening.matches(key, at: opening.anchor, visibility: visibility)
         }
-        guard prepared == nil, shownRoom != room, list.displayed.contains(where: { $0.id == room && $0.standing == .member }) else {
+        let hasWarmWindow = anchor == .liveEnd && visibility == .everything && services.warm.window(for: key) != nil
+        guard prepared == nil, !hasWarmWindow, shownRoom != room,
+            list.displayed.contains(where: { $0.id == room && $0.standing == .member })
+        else {
             open(room, origin: origin, prepared: prepared)
             return
         }
@@ -1360,6 +1365,9 @@ package final class AccountSession {
         }
         targetOpening = tasks.spawnCancellable { [weak self] in
             let opening = await self?.prepareOpening(of: room, at: anchor)
+            if let opening, !Task.isCancelled {
+                await self?.services.timeline.prepareOpening(opening)
+            }
             guard !Task.isCancelled, let self, self.drawsInWindow else { return }
             self.targetOpening = nil
             self.open(room, origin: origin, prepared: opening)
@@ -1551,13 +1559,15 @@ package final class AccountSession {
 
     /// The thread of `root` in `room` for the thread card (DESIGN.md C54): its timeline model at `anchor` and a
     /// composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), whose draft is the thread's own.
-    package func makeThread(root: EventId, in room: RoomId, anchor: TimelineAnchor = .liveEnd, compactOpening: Bool = false) -> (
+    package func makeThread(
+        root: EventId, in room: RoomId, anchor: TimelineAnchor = .liveEnd, compactOpening: Bool = false, prepared: PreparedTimelineOpening? = nil
+    ) -> (
         model: TimelineModel, composer: ComposerController
     ) {
         let thread = ThreadSelection.thread(root: root)
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
-            visibility: activityLines.visibility(of: room), startImmediately: true, compactOpening: compactOpening)
+            visibility: activityLines.visibility(of: room), startImmediately: true, compactOpening: compactOpening, prepared: prepared)
         threadActivityModel = model
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),

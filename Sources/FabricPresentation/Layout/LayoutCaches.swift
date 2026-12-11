@@ -98,9 +98,10 @@ package final class PreparedTextCache {
         store.count
     }
 
-    /// The estimated cost of a prepared text: its UTF-16 storage and per-line typesetter objects.
+    /// The estimated cost of a prepared text: its UTF-16 storage, typesetter objects and ink geometry.
     private static func cost(of text: PreparedText) -> Int {
-        text.attributedString.length * 16 + text.lines.count * 512 + 256
+        let inkBytes = text.lineInks.reduce(0) { $0 + $1.count * MemoryLayout<LineInkSegment>.stride }
+        return text.attributedString.length * 16 + text.lines.count * 512 + 256 + inkBytes
     }
 }
 

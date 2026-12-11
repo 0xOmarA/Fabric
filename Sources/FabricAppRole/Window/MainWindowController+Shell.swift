@@ -228,7 +228,11 @@ extension MainWindowController: MenuBarFacts {
     /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
     func followShownConversation() {
         // Slack's menus close on any navigation.
-        if menuCardRoom != session?.shownRoom { MenuCard.showing(in: window)?.close(.cancelled) }
+        if menuCardRoom != session?.shownRoom {
+            MenuCard.showing(in: window)?.close(.cancelled)
+            threadOpeningPreparation?.cancel()
+            threadOpeningPreparation = nil
+        }
         menuCardRoom = session?.shownRoom
         if let curtain = paneCurtain, curtain.room != session?.shownRoom {
             liftPaneCurtain()
@@ -1306,20 +1310,21 @@ extension MainWindowController: MenuBarFacts {
         guard mentions || session.listView.showsUnreads || !Self.awaitsRows(of: session) else {
             return
         }
-        if mentions {
-            showActivityFeed(true)
+        timeline.changingPane {
+            if mentions {
+                showActivityFeed(true)
+            } else if session.listView.showsUnreads {
+                showUnreadsList()
+            } else {
+                if unreadsList != nil { session.sidebar.showReplacement(nil) }
+                showActivityFeed(false)
+            }
             followSidebarPalette()
-        } else if session.listView.showsUnreads {
-            showUnreadsList()
-        } else {
-            if unreadsList != nil { session.sidebar.showReplacement(nil) }
-            showActivityFeed(false)
-        }
-        if !mentions { followSidebarPalette() }
-        if session.takeScopeChange() {
-            session.restoreRailConversation()
-            // Directories keeps to the space shown, as Slack's Browse and People keep to the workspace.
-            session.directoryPage?.readJoinedRooms()
+            if session.takeScopeChange() {
+                session.restoreRailConversation()
+                // Directories keeps to the space shown, as Slack's Browse and People keep to the workspace.
+                session.directoryPage?.readJoinedRooms()
+            }
         }
     }
 
@@ -1364,6 +1369,7 @@ extension MainWindowController: MenuBarFacts {
         // with it.
         if isLocked {
             preparedTabs = nil
+            discardPreparedThreads()
             lockActivityInbox()
             closeRoomBrowser()
             shell.rail.choose(nil)

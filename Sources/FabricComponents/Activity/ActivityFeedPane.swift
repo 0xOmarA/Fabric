@@ -468,6 +468,9 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     }
 
     private func measureRows(at width: CGFloat) -> IndexSet {
+        // The hidden feed can receive its first page before its table has a width.
+        // Measure those previews once the viewport is known.
+        guard width > 0 else { return [] }
         let selecting = state.checkedCount > 0
         let detailed = state.density == .detailed
         var heights = state.rows.map { row -> CGFloat in

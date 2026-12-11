@@ -302,10 +302,11 @@ package final class TimelineModel: Observable {
     @concurrent private nonisolated static func readOpening(
         _ definition: TimelineDefinition, parameters: TimelineParameters, reader: any SnapshotReading
     ) async -> LoadedTimeline? {
-        guard let page = try? await reader.read({ snapshot throws(StoreFailure) in
-            try definition.read(parameters, in: snapshot)
-        }), !Task.isCancelled else { return nil }
-        return LoadedTimeline(output: definition.build(page.value, parameters: parameters, prior: .nothingShown), version: page.version)
+        guard let page = try? await reader.read({ snapshot throws(StoreFailure) -> TimelinePage? in
+            guard !Task.isCancelled else { return nil }
+            return try definition.read(parameters, in: snapshot)
+        }), let value = page.value, !Task.isCancelled else { return nil }
+        return LoadedTimeline(output: definition.build(value, parameters: parameters, prior: .nothingShown), version: page.version)
     }
 
     /// The window a timeline opened at `anchor` shows while its first read runs: its warm window (the conversation's last

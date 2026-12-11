@@ -347,6 +347,7 @@ final class ActivityRowWords {
     private let pills: [ActivityFeedPill]
     private let pillFill: NSColor
     private let ownMentionFill: NSColor
+    private var measuredHeight: CGFloat?
 
     /// `text` with the person and room pills at `pills`.
     init(_ text: String, pills found: [ActivityFeedPill], style: ActivityFeedStyle, unread: Bool, lines: Int) {
@@ -393,16 +394,22 @@ final class ActivityRowWords {
     }
 
     private func layout(width: CGFloat) {
-        if container.size.width != width { container.size.width = width }
+        if container.size.width != width {
+            container.size.width = width
+            measuredHeight = nil
+        }
         manager.ensureLayout(for: container)
     }
 
     /// The words' height `width` wide: whole lines.
     func height(width: CGFloat) -> CGFloat {
         guard storage.length > 0 else { return line }
+        if container.size.width == width, let measuredHeight { return measuredHeight }
         layout(width: width)
         let used = manager.usedRect(for: container).height
-        return max(line, (used / line).rounded() * line)
+        let height = max(line, (used / line).rounded() * line)
+        measuredHeight = height
+        return height
     }
 
     /// Draws the pills' tints, then the words, in `rect`.

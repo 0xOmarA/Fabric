@@ -429,8 +429,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
 
     /// The quiet mark after the last word ("(edited)"), its glyphs' box, in the view's coordinates.
     package var metaFrames: [CGRect] {
-        (prepared?.lines ?? []).flatMap { line in
-            line.inkSegments.filter { $0.role == .meta }.map { segment in
+        guard let prepared else { return [] }
+        return zip(prepared.lines, prepared.lineInks).flatMap { line, ink in
+            ink.filter { $0.role == .meta }.map { segment in
                 CGRect(x: line.origin.x + segment.start, y: line.glyphTop, width: segment.end - segment.start,
                        height: line.metrics.ascent + line.metrics.descent)
             }
@@ -701,8 +702,8 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             case .named(let named): named
             }
         }
-        for line in prepared.lines where line.bottom >= dirtyRect.minY && line.top <= dirtyRect.maxY {
-            let segments = line.inkSegments.map { segment in
+        for (line, lineInks) in zip(prepared.lines, prepared.lineInks) where line.bottom >= dirtyRect.minY && line.top <= dirtyRect.maxY {
+            let segments = lineInks.map { segment in
                 MessageBodyInk.Segment(start: segment.start, colour: colour(of: segment, in: line))
             }
             let baseline = CGPoint(x: line.origin.x, y: line.origin.y)
@@ -710,7 +711,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             if SuiteTextRecording.isTaking {
                 // The inventory lists each run with the ink of the stretch it starts in.
                 for run in line.drawnRuns(in: prepared) {
-                    let stretch = line.inkSegments.last { $0.start <= run.start + 0.5 }
+                    let stretch = lineInks.last { $0.start <= run.start + 0.5 }
                     let shade = stretch.map { colour(of: $0, in: line) } ?? ink
                     // The box is the run's font's content area on the line's baseline, as a browser reports an inline box.
                     let box = CGRect(x: line.origin.x + run.start, y: line.origin.y - run.fontSize * 0.987, width: run.end - run.start,

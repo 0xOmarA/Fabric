@@ -160,6 +160,8 @@ package final class MainWindowController: NSWindowController {
     /// The shown conversation's pinned messages, which the header's Pins tab counts and lists (DESIGN.md 3.7.3, 3.13.7).
     var shownPins: ShownPins?
     var preparedTabs: PreparedConversationTabs?
+    var preparedThreadOpenings: [PreparedTimelineOpening] = []
+    var threadOpeningPreparation: ModelTask?
     /// The bell's choice the server has not answered yet, with its conversation: the bell's menu checks it and says it
     /// is being saved until the answer (C-392).
     var pendingNotificationLevel: (room: RoomId, level: DetailsNotificationLevel)?
@@ -552,6 +554,7 @@ package final class MainWindowController: NSWindowController {
             self?.session?.prepareNearbyConversations()
             self?.prepareConversationTabs()
             self?.keepPreparedActivityPageAttached()
+            self?.prepareVisibleThreads()
         }
         timeline.firstScreenChanged = { [weak self] in
             self?.liftPaneCurtainIfReady()
@@ -1111,6 +1114,7 @@ package final class MainWindowController: NSWindowController {
             return
         }
         preparedTabs = nil
+        discardPreparedThreads()
         if case .addAccount? = form?.kind {
             closeForm(presentingHeld: false)
         }

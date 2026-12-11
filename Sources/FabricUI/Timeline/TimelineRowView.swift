@@ -31,9 +31,12 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// The message's text.
     private let messageText = MessageTextView()
     /// A media row's box.
-    private let media = MediaBoxView()
+    private var media: MediaBoxView?
+    var tileAnimations: TileAnimationContext? {
+        didSet { media?.tileAnimations = tileAnimations }
+    }
     /// The target over a file's card or a picture's name line, which opens the file on a click (C42).
-    private lazy var openTarget = MessageOverlayTarget(role: .media, tracking: openTargetClick)
+    private var openTarget: MessageOverlayTarget?
     /// Tracking shared with the file target and exposed for pointer policy checks.
     let openTargetClick = RowClickTarget()
     /// The full date and time over the message's time, as its tooltip (C40).
@@ -43,7 +46,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// The place of "(edited)", which names the edit's time in its tooltip.
     private let editedTip = PassThroughView.tooltip(frame: .zero)
     /// Download and More over a picture while the pointer is on it.
-    private let mediaButtons = MediaHoverButtons()
+    private var mediaButtons: MediaHoverButtons?
     /// The view over the message's time (its tooltip, and its link where the handler makes times links), for tests that
     /// click it.
     package var timeLink: MessageOverlayTarget {
@@ -54,23 +57,23 @@ package final class TimelineRowView: TranscriptRowChrome {
         messageText
     }
     /// The gap row's button.
-    private let gapButton = KeyStopButton()
+    private var gapButton: KeyStopButton?
     /// The gap row's progress.
-    private let spinner = WaitingSpinner()
+    private var spinner: WaitingSpinner?
     /// The failure line's inline fix (DESIGN 3.12.1); not an element of its own: VoiceOver reaches it through Options and
     /// the row's actions.
-    private let fixButton = RowFixButton()
+    private var fixButton: RowFixButton?
     /// The failure line as one accessibility element, "Not delivered, <reason>", whose one child is the Options button,
     /// the failure glyph (DESIGN 3.12.5), framed where the row draws the line now.
     private lazy var failureLine = DrawnGroupElement(view: self) { ($0 as? TimelineRowView)?.failureLineFrame ?? .zero }
     /// The failure line's frame in the row's coordinates.
     private var failureLineFrame = NSRect.zero
     /// The failure line's Delete, Slack's delete beside retry (owner 2026-11-08); not an element of its own either.
-    private let deleteButton = KeyStopButton()
+    private var deleteButton: KeyStopButton?
     /// The failure glyph in the avatar column, which opens the fix menu: VoiceOver's Options button.
-    private let glyphButton = KeyStopButton()
+    private var glyphButton: KeyStopButton?
     /// The link after a notice's words (`RowDrawing.inlineAction`): Show Message, or Encryption Settings….
-    private let inlineActionButton = KeyStopButton()
+    private var inlineActionButton: KeyStopButton?
     /// A poll's answer buttons, one per answer row, made as a poll needs them (DESIGN C44).
     var pollButtons: [PollOptionButton] = []
     /// A poll's voters' faces, made as a poll needs them and always above the answer buttons (DESIGN C44).
@@ -78,8 +81,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// One transparent target per answer over its voters' faces, which opens Poll Details (DESIGN C44).
     var pollFaceTargets: [PollFacesTarget] = []
     /// A poll's End Poll… control, while the card offers it.
-    let pollEndButton = PollEndButton(
-        title: L10n.actionEndPoll(), hint: L10n.timelineEndPollHelp(), font: RowLineStyle.failure.font, ink: FabricColor.color(.link))
+    var pollEndButton: PollEndButton?
     /// The action of the link after a notice's words, while it shows.
     private var inlineAction: TimelineRowAction?
     /// The Why? popover's content while it shows (tests read it).
@@ -177,7 +179,6 @@ package final class TimelineRowView: TranscriptRowChrome {
         lines.clipsToBounds = false
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         addSubview(lines)
-        openTarget.isHidden = true
         for target in [senderPictureTarget, senderNameTarget] {
             target.isHidden = true
             target.hideFromVoiceOver(because: .rowAction)
@@ -195,46 +196,6 @@ package final class TimelineRowView: TranscriptRowChrome {
         senderPictureTarget.onOpen = { [weak self] user in
             self?.interact(.openProfileCard(user), anchor: nil)
         }
-        media.onAction = { [weak self] in
-            self?.mediaTileAction()
-        }
-        mediaButtons.onDownload = { [weak self] in
-            guard let self, let item = self.configuration?.item else { return }
-            self.configuration?.handler?.perform(.saveToFile, on: item)
-        }
-        mediaButtons.onMore = { [weak self] button in
-            guard let self else { return }
-            let below = button.convert(button.bounds, to: nil)
-            _ = self.configuration?.handler?.openMessageMenu(of: self, at: CGPoint(x: below.minX, y: below.minY - MediaHoverButtons.Metrics.gap))
-        }
-        fixButton.isBordered = false
-        fixButton.target = self
-        fixButton.action = #selector(inlineFix(_:))
-        fixButton.act = { [weak self] in self?.configuration.flatMap { SendingFixes.of($0.item)?.inline } }
-        fixButton.hideFromVoiceOver(because: .rowAction)
-        failureLine.setAccessibilityParent(self)
-        failureLine.setAccessibilityChildren([glyphButton])
-        deleteButton.isBordered = false
-        deleteButton.target = self
-        deleteButton.action = #selector(inlineDelete(_:))
-        deleteButton.hideFromVoiceOver(because: .rowAction)
-        glyphButton.isBordered = false
-        glyphButton.isTransparent = true
-        glyphButton.title = ""
-        glyphButton.target = self
-        glyphButton.action = #selector(showFixMenu(_:))
-        glyphButton.setVoiceOverLabel(L10n.timelineFixOptions())
-        glyphButton.toolTip = L10n.timelineFixOptionsHelp()
-        glyphButton.setAccessibilityHelp(L10n.timelineFixOptionsHelp())
-        for button in [fixButton, deleteButton, glyphButton] {
-            button.isHidden = true
-        }
-        inlineActionButton.isBordered = false
-        inlineActionButton.isHidden = true
-        inlineActionButton.target = self
-        inlineActionButton.action = #selector(performInlineAction(_:))
-        gapButton.isBordered = false
-        gapButton.title = ""
         profileButton.isHidden = true
         profileButton.target = self
         profileButton.action = #selector(viewProfile(_:))
@@ -272,11 +233,6 @@ package final class TimelineRowView: TranscriptRowChrome {
         replyQuote.onActivate = { [weak self] in
             self?.showOriginal(anchor: self?.replyQuote)
         }
-        gapButton.target = self
-        gapButton.action = #selector(loadMissing(_:))
-        spinner.style = .spinning
-        spinner.controlSize = .mini
-        spinner.isDisplayedWhenStopped = false
         messageText.onActivate = { [weak self] target in
             self?.configuration?.handler?.open(target)
         }
@@ -350,11 +306,11 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// The parts `layout()` frames from the row's left edge and then mirrors in a right-to-left language.
     private var parts: [NSView] {
-        [
+        ([
             avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
             repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip, timeUnderline, mediaButtons,
             editedTip,
-        ] + previewCards + pollButtons + pollFaceViews + pollFaceTargets
+        ] as [NSView?]).compactMap { $0 } + previewCards + pollButtons + pollFaceViews + pollFaceTargets
     }
 
     /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
@@ -446,7 +402,21 @@ package final class TimelineRowView: TranscriptRowChrome {
     }
 
     /// The picture's hover buttons (tests press them).
-    var pictureButtons: MediaHoverButtons { mediaButtons }
+    var pictureButtons: MediaHoverButtons {
+        if let mediaButtons { return mediaButtons }
+        let buttons = MediaHoverButtons()
+        buttons.onDownload = { [weak self] in
+            guard let self, let item = self.configuration?.item else { return }
+            self.configuration?.handler?.perform(.saveToFile, on: item)
+        }
+        buttons.onMore = { [weak self] button in
+            guard let self else { return }
+            let below = button.convert(button.bounds, to: nil)
+            _ = self.configuration?.handler?.openMessageMenu(of: self, at: CGPoint(x: below.minX, y: below.minY - MediaHoverButtons.Metrics.gap))
+        }
+        mediaButtons = buttons
+        return buttons
+    }
 
     /// Whether the time shows its hover underline (tests read it).
     var timeUnderlined: Bool { timeUnderline.isHovered }
@@ -466,42 +436,54 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// The target over a file's card or a picture's name line while it shows (tests click it).
     package var openTargetFrame: NSRect? {
-        openTarget.isHidden ? nil : openTarget.frame
+        guard let openTarget, !openTarget.isHidden else { return nil }
+        return openTarget.frame
     }
 
     /// The media box (tests read its pointer shape and click it).
     package var mediaBox: MediaBoxView {
-        media
+        if let media { return media }
+        let box = MediaBoxView()
+        box.isHidden = true
+        box.tileAnimations = tileAnimations
+        box.onAction = { [weak self] in self?.mediaTileAction() }
+        media = box
+        return box
+    }
+
+    var visibleMediaBox: MediaBoxView? {
+        guard let media, !media.isHidden else { return nil }
+        return media
     }
 
     /// The gap row's button title, when it shows one.
     package var gapButtonTitle: String? {
-        gapButton.isHidden ? nil : gapButton.title
+        gapButton.flatMap { $0.isHidden ? nil : $0.title }
     }
 
     /// Whether the gap row's spinner is spinning (tests read it).
     package var gapSpinnerSpins: Bool {
-        spinner.isSpinning
+        spinner?.isSpinning == true
     }
 
     /// The failure line's inline fix button, while it shows one (tests press it).
     package var inlineFixButton: NSButton? {
-        fixButton.isHidden ? nil : fixButton
+        fixButton.flatMap { $0.isHidden ? nil : $0 }
     }
 
     /// The failure line's Delete, while it shows (tests press it).
     package var inlineDeleteButton: NSButton? {
-        deleteButton.isHidden ? nil : deleteButton
+        deleteButton.flatMap { $0.isHidden ? nil : $0 }
     }
 
     /// The link after a notice's words, while it shows (tests press it): Show Message or Encryption Settings….
     package var inlineActionControl: NSButton? {
-        inlineActionButton.isHidden ? nil : inlineActionButton
+        inlineActionButton.flatMap { $0.isHidden ? nil : $0 }
     }
 
     /// The failure glyph's button, while it shows (tests read its accessibility and press it).
     package var fixOptionsButton: NSButton? {
-        glyphButton.isHidden ? nil : glyphButton
+        glyphButton.flatMap { $0.isHidden ? nil : $0 }
     }
 
     /// The fix menu of an unsent message (DESIGN 3.12.3, owner 2026-11-08): its fixes, Delete Message and Copy, then the
@@ -539,8 +521,8 @@ package final class TimelineRowView: TranscriptRowChrome {
         if !pills.isHidden {
             parts.append((name: "reactions", frame: pills.convert(pills.bounds, to: nil)))
         }
-        if !media.isHidden, !media.visibleRect.isEmpty {
-            parts.append(contentsOf: media.drawnImage.flatMap(Self.pictureSample).map { [self.picturePart($0)] } ?? [])
+        if let media = visibleMediaBox, !media.visibleRect.isEmpty {
+            parts.append(contentsOf: media.drawnImage.flatMap(Self.pictureSample).map { [self.picturePart($0, media: media)] } ?? [])
             if media.offersPlay, media.playButton.image != nil, !media.playButton.visibleRect.isEmpty {
                 parts.append((name: "picture playback control", frame: media.playButton.convert(media.playButton.bounds, to: nil)))
             }
@@ -549,7 +531,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     }
 
     /// The attachment's record, using the frame assigned to the picture layer.
-    private func picturePart(_ sample: String) -> (name: String, frame: NSRect) {
+    private func picturePart(_ sample: String, media: MediaBoxView) -> (name: String, frame: NSRect) {
         let kind: String = if case .animation = media.shown { "animation" } else { "still" }
         return (name: "picture \(kind) \(sample)", frame: media.convert(media.pictureFrame ?? media.bounds, to: nil))
     }
@@ -603,7 +585,7 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// A media row's box frame in the row while it shows (tests click it).
     package var mediaFrame: NSRect? {
-        media.isHidden ? nil : media.frame
+        visibleMediaBox?.frame
     }
 
     /// The first reaction pill's frame in the row while pills show (tests click it).
@@ -718,6 +700,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             messageText.show(configuration.prepared)
         }
         if case .media(let box) = kind {
+            let media = mediaBox
             media.isHidden = false
             if case .media(let item) = configuration.item.content, item.kind == .video {
                 media.setVideo(true, info: item.media.info)
@@ -726,13 +709,13 @@ package final class TimelineRowView: TranscriptRowChrome {
             }
             media.show(box: box, shown: configuration.shownMedia, name: Self.fileName(of: configuration.item))
         } else {
-            media.isHidden = true
+            media?.isHidden = true
         }
         // One click opens a picture, a video or a file where the message offers Open, as Slack's do (C42, 3.26.1).
         let opens: (() -> Void)? = pressAction == .open ? { [weak self] in self?.perform(.open) } : nil
-        media.onOpen = opens
-        openTarget.onActivate = opens
-        media.toolTip = Self.mediaToolTip(of: configuration.item)
+        media?.onOpen = opens
+        openTarget?.onActivate = opens
+        media?.toolTip = Self.mediaToolTip(of: configuration.item)
         configureGap(configuration)
         configureInteractions(configuration, reactionMotion: animateReactions ? configuration.motion : nil)
         configurePreviews(configuration)
@@ -835,7 +818,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         }
         self.configuration = configuration.with(shown: shown)
         if case .media(let box) = TimelineRowMetrics.kind(of: configuration.item) {
-            media.show(box: box, shown: shown, name: Self.fileName(of: configuration.item))
+            media?.show(box: box, shown: shown, name: Self.fileName(of: configuration.item))
         }
     }
 
@@ -973,11 +956,11 @@ package final class TimelineRowView: TranscriptRowChrome {
             x: TimelineRowMetrics.textLeading, y: contentTop - overhang, width: textWidth, height: textViewHeight)
         messageText.bounds = NSRect(x: 0, y: -overhang, width: textWidth, height: textViewHeight)
         layoutPreviews(textBottom: contentTop + textHeight, textWidth: textWidth)
-        if case .media(let box) = TimelineRowMetrics.kind(of: item) {
+        if case .media(let box) = TimelineRowMetrics.kind(of: item), let media {
             media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth, within: configuration.mediaBox), scale: scale)
-            mediaButtons.frame = MediaHoverButtons.frame(over: media.frame, leftToRight: true)
+            pictureButtons.frame = MediaHoverButtons.frame(over: media.frame, leftToRight: true)
         } else {
-            mediaButtons.isHidden = true
+            mediaButtons?.isHidden = true
         }
         if let time = drawing.time, let header = TimelineRowHeader.header(of: item.content) {
             let context = configuration.context
@@ -1003,17 +986,22 @@ package final class TimelineRowView: TranscriptRowChrome {
             timeUnderline.showUnderline(false)
         }
         placeEditedTip()
-        if let opens = drawing.opens, openTarget.onActivate != nil {
-            openTarget.frame = opens
-            openTarget.isHidden = false
+        if let frame = drawing.opens, pressAction == .open {
+            let target = openTarget ?? MessageOverlayTarget(role: .media, tracking: openTargetClick)
+            if openTarget == nil {
+                target.onActivate = { [weak self] in self?.perform(.open) }
+                openTarget = target
+            }
+            target.frame = frame
+            target.isHidden = false
         } else {
-            openTarget.isHidden = true
+            openTarget?.isHidden = true
         }
         if let action = drawing.historyAction {
-            gapButton.frame = action
+            gapButton?.frame = action
         }
         if let frame = drawing.spinner {
-            spinner.frame = frame
+            spinner?.frame = frame
         }
         layoutFailure(drawing.failure)
         layoutInlineAction(drawing.inlineAction)
@@ -1043,7 +1031,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         let parts = parts
         var nextMounted: NSView?
         for part in parts.reversed() {
-            let mightHover = part === mediaButtons && !media.isHidden
+            let mightHover = part === mediaButtons && visibleMediaBox != nil
             if !part.isDescendant(of: self), !part.isHidden || mightHover {
                 addSubview(part, positioned: nextMounted == nil ? .above : .below, relativeTo: nextMounted)
             }
@@ -1132,12 +1120,46 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// Shows the failure line's inline fix, its Delete and the glyph's button where the drawing puts them, or hides them.
     private func layoutFailure(_ controls: FailureControls?) {
         guard let controls else {
-            for button in [fixButton, deleteButton, glyphButton] {
-                button.isHidden = true
-            }
+            fixButton?.isHidden = true
+            deleteButton?.isHidden = true
+            glyphButton?.isHidden = true
             return
         }
-        for (button, inline) in [(fixButton, controls.fix), (deleteButton, controls.delete)] {
+        if fixButton == nil {
+            let button = RowFixButton()
+            button.isBordered = false
+            button.target = self
+            button.action = #selector(inlineFix(_:))
+            button.act = { [weak self] in self?.configuration.flatMap { SendingFixes.of($0.item)?.inline } }
+            button.hideFromVoiceOver(because: .rowAction)
+            fixButton = button
+        }
+        if deleteButton == nil {
+            let button = KeyStopButton()
+            button.isBordered = false
+            button.target = self
+            button.action = #selector(inlineDelete(_:))
+            button.hideFromVoiceOver(because: .rowAction)
+            deleteButton = button
+        }
+        let glyph: KeyStopButton
+        if let glyphButton {
+            glyph = glyphButton
+        } else {
+            glyph = KeyStopButton()
+            glyph.isBordered = false
+            glyph.isTransparent = true
+            glyph.title = ""
+            glyph.target = self
+            glyph.action = #selector(showFixMenu(_:))
+            glyph.setVoiceOverLabel(L10n.timelineFixOptions())
+            glyph.toolTip = L10n.timelineFixOptionsHelp()
+            glyph.setAccessibilityHelp(L10n.timelineFixOptionsHelp())
+            failureLine.setAccessibilityChildren([glyph])
+            glyphButton = glyph
+        }
+        for (candidate, inline) in [(fixButton as KeyStopButton?, controls.fix), (deleteButton, controls.delete)] {
+            guard let button = candidate else { continue }
             guard let inline else {
                 button.isHidden = true
                 continue
@@ -1149,22 +1171,30 @@ package final class TimelineRowView: TranscriptRowChrome {
             button.frame = inline.frame
             button.isHidden = false
         }
-        glyphButton.frame = controls.glyph
-        glyphButton.isHidden = false
+        glyph.frame = controls.glyph
+        glyph.isHidden = false
         failureLine.setAccessibilityLabel(configuration.flatMap { TimelineRowDescription.failureLineLabel(of: $0.item) })
         let inline = [controls.fix?.frame, controls.delete?.frame].compactMap(\.self)
         failureLineFrame = LayoutMirror(self)(inline.reduce(controls.glyph) { $0.union($1) })
         failureLine.setAccessibilityParent(accessibilityHost)
-        glyphButton.setAccessibilityParent(failureLine)
+        glyph.setAccessibilityParent(failureLine)
     }
 
     /// Shows the link after a notice's words where the drawing puts it, or hides it.
     private func layoutInlineAction(_ control: InlineFix?) {
         inlineAction = control?.action
         guard let control else {
-            inlineActionButton.isHidden = true
+            inlineActionButton?.isHidden = true
             return
         }
+        let button = inlineActionButton ?? KeyStopButton()
+        if inlineActionButton == nil {
+            button.isBordered = false
+            button.target = self
+            button.action = #selector(performInlineAction(_:))
+            inlineActionButton = button
+        }
+        let inlineActionButton = button
         LinkButtonPresentation.setTitle(control.title, on: inlineActionButton, font: RowLineStyle.failure.font, ink: FabricColor.color(.link))
         inlineActionButton.setVoiceOverLabel(control.title)
         let help =
@@ -1191,7 +1221,7 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// The failure line's accessibility element, while the row shows one (tests read it).
     package var failureLineElement: NSAccessibilityElement? {
-        glyphButton.isHidden ? nil : failureLine
+        glyphButton?.isHidden == false ? failureLine : nil
     }
 
     /// Forgets the item, its lines and its image before the row is reused for another item (ES 1.8.5); the media
@@ -1210,11 +1240,13 @@ package final class TimelineRowView: TranscriptRowChrome {
         dividerPillHidden = false
         thread = .closed
         messageText.show(nil)
-        media.show(box: nil, shown: .placeholder, name: "")
-        media.onOpen = nil
-        media.toolTip = nil
-        openTarget.onActivate = nil
-        openTarget.isHidden = true
+        media?.show(box: nil, shown: .placeholder, name: "")
+        media?.isHidden = true
+        media?.onOpen = nil
+        media?.toolTip = nil
+        mediaButtons?.isHidden = true
+        openTarget?.onActivate = nil
+        openTarget?.isHidden = true
         accessibilityFocus = .unfocused
         hovering = false
         applyReveal()
@@ -1239,7 +1271,13 @@ package final class TimelineRowView: TranscriptRowChrome {
         for target in pollFaceTargets {
             target.isHidden = true
         }
-        pollEndButton.isHidden = true
+        pollEndButton?.isHidden = true
+        gapButton?.isHidden = true
+        spinner?.stopAnimation(nil)
+        fixButton?.isHidden = true
+        deleteButton?.isHidden = true
+        glyphButton?.isHidden = true
+        inlineActionButton?.isHidden = true
         jumpFlash = nil
         jumpOptions = nil
         messageText.matches = []
@@ -1285,7 +1323,8 @@ package final class TimelineRowView: TranscriptRowChrome {
         let local = point.map { convert($0, from: nil) }
         let on = local.map { !timeUnderline.isHidden && timeUnderline.frame.contains($0) } ?? false
         timeUnderline.showUnderline(on)
-        let onPicture = local.map { offersMediaButtons && media.frame.contains($0) } ?? false
+        guard let mediaButtons else { return }
+        let onPicture = local.map { offersMediaButtons && visibleMediaBox?.frame.contains($0) == true } ?? false
         if mediaButtons.isHidden == onPicture {
             mediaButtons.isHidden = !onPicture
         }
@@ -1305,7 +1344,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// Whether the row's picture takes Slack's hover buttons: a picture or video shown, not a sticker.
     private var offersMediaButtons: Bool {
         guard let item = configuration?.item, case .media(let content) = item.content, content.kind != .sticker,
-            case .media = TimelineRowMetrics.kind(of: item), !media.isHidden
+            visibleMediaBox != nil
         else {
             return false
         }
@@ -1506,7 +1545,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         // hidden, never its words.
         let spoilers: SpoilerSpeech = messageText.isHidden || messageText.hasCoveredSpoiler ? .hidden : .revealed
         let label = TimelineRowDescription(item: configuration.item, context: configuration.context, spoilers: spoilers).label
-        guard drawnPicture == .placeholder else {
+        guard drawnPicture == .placeholder, let media = visibleMediaBox else {
             return label
         }
         switch media.shown {
@@ -1525,7 +1564,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// Whether a picture message's picture is drawn yet: nil on a row that draws no picture (text, a file, audio, a
     /// video, whose box draws no frame of it).
     private var drawnPicture: DrawnPicture? {
-        guard !media.isHidden, case .media(let item) = configuration?.item.content, item.kind == .image || item.kind == .sticker else {
+        guard let media = visibleMediaBox, case .media(let item) = configuration?.item.content, item.kind == .image || item.kind == .sticker else {
             return nil
         }
         return media.showsImage ? .drawn(item) : .placeholder
@@ -1535,7 +1574,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// file name: the event's body), the same element on every listing while it shows the same description, since a
     /// client reads an element's attributes after it was listed.
     private func pictureElement(parent: NSView) -> DrawnImageElement? {
-        guard case .drawn(let item) = drawnPicture, let configuration else {
+        guard case .drawn(let item) = drawnPicture, let configuration, let media = visibleMediaBox else {
             return nil
         }
         let body = item.body.revealForDisplay().trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1573,13 +1612,13 @@ package final class TimelineRowView: TranscriptRowChrome {
                     return true
                 })
         }
-        if !media.isHidden, media.offersPlay {
+        if let media = visibleMediaBox, media.offersPlay {
             actions.append(
                 NSAccessibilityCustomAction(name: media.playbackAction) { [weak self] in
-                    self?.media.togglePlayback() == true
+                    self?.visibleMediaBox?.togglePlayback() == true
                 })
         }
-        if !media.isHidden, !media.action.isHidden {
+        if let media = visibleMediaBox, !media.action.isHidden {
             actions.append(
                 NSAccessibilityCustomAction(name: media.action.title) { [weak self] in
                     self?.mediaTileAction()
@@ -1625,10 +1664,11 @@ package final class TimelineRowView: TranscriptRowChrome {
             views.append(dateButton)
         }
         // A poll's answers are controls of the message, in reading order before End Poll… (C44).
-        for button in ([gapButton, profileButton] as [NSView]) + pollButtons + [pollEndButton, inlineActionButton] where !button.isHidden {
+        let controls = ([gapButton, profileButton] as [NSView?]) + pollButtons + [pollEndButton, inlineActionButton]
+        for button in controls.compactMap({ $0 }) where !button.isHidden {
             views.append(button)
         }
-        if !glyphButton.isHidden {
+        if glyphButton?.isHidden == false {
             failureLine.setAccessibilityParent(host)
             children.append(failureLine)
         }
@@ -1772,7 +1812,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         }
         closeWhy()
         whyCard = card
-        let anchor: NSView = inlineActionButton.isHidden ? self : inlineActionButton
+        let anchor: NSView = inlineActionControl.map { $0 as NSView } ?? self
         card.show(relativeTo: anchor.bounds, of: anchor, placement: .below)
     }
 
@@ -1795,31 +1835,51 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// The gap row's button and spinner: the spinner spins beside "Loading…" while the gap's history loads (DESIGN 3.8.1).
     private func configureGap(_ configuration: TimelineRowConfiguration) {
         if case .windowEdge(let edge) = configuration.item.content {
-            spinner.stopAnimation(nil)
+            spinner?.stopAnimation(nil)
+            let gapButton = makeGapButton()
             LinkButtonPresentation.setTitle(
                 TimelineRowLines.edgeButtonTitle(edge), on: gapButton, font: RowLineStyle.summary.font, ink: FabricColor.color(.link), alignment: .center)
             gapButton.isHidden = false
             return
         }
         guard case .gap(let gap) = configuration.item.content else {
-            gapButton.isHidden = true
-            spinner.stopAnimation(nil)
+            gapButton?.isHidden = true
+            spinner?.stopAnimation(nil)
             return
         }
         let context = configuration.context
         let state = TimelineText.gapState(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
         if state == .loading {
+            let spinner = self.spinner ?? WaitingSpinner()
+            if self.spinner == nil {
+                spinner.style = .spinning
+                spinner.controlSize = .mini
+                spinner.isDisplayedWhenStopped = false
+                self.spinner = spinner
+            }
             spinner.startAnimation(nil)
         } else {
-            spinner.stopAnimation(nil)
+            spinner?.stopAnimation(nil)
         }
         guard TimelineRowLines.gapOffersLoading(gap, context: context) else {
-            gapButton.isHidden = true
+            gapButton?.isHidden = true
             return
         }
         let title = state == .failed ? L10n.timelineJumpTryAgain() : state.words
+        let gapButton = makeGapButton()
         LinkButtonPresentation.setTitle(title, on: gapButton, font: RowLineStyle.summary.font, ink: FabricColor.color(.link), alignment: .center)
         gapButton.isHidden = false
+    }
+
+    private func makeGapButton() -> KeyStopButton {
+        if let gapButton { return gapButton }
+        let button = KeyStopButton()
+        button.isBordered = false
+        button.title = ""
+        button.target = self
+        button.action = #selector(loadMissing(_:))
+        gapButton = button
+        return button
     }
 
     /// Whether `item` is an echo showing the pending look.
@@ -2264,8 +2324,7 @@ extension TimelineRowView: DrawnTooltips {
 
     /// Lays the tooltip's place over the drawn "(edited)", hidden when the row draws none.
     func placeEditedTip() {
-        let marks = messageText.isHidden ? [] : messageText.metaFrames
-        guard let mark = marks.last, editedTooltip != nil else {
+        guard !messageText.isHidden, editedTooltip != nil, let mark = messageText.metaFrames.last else {
             editedTip.isHidden = true
             return
         }

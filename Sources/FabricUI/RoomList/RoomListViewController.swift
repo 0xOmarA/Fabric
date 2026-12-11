@@ -1828,9 +1828,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         nameLineReports[room] = report
-        let before = previewLines
-        previewLines = measurePreviews(rows, earlier: before)
-        if previewLines.resized(room, since: before) {
+        if previewLines.width != report.width {
+            remeasurePreviews()
+        } else if previewLines.updateNameLines(lines, of: room) {
             noteHeights(of: IndexSet(integer: index))
         }
     }
@@ -2762,7 +2762,7 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
     package let width: CGFloat
     /// The lines by room, with the preview text they were measured for; kept through compact rows, which show no
     /// preview, so the DMs view's standard rows find them again.
-    private let counts: [RoomId: MeasuredPreview]
+    private var counts: [RoomId: MeasuredPreview]
     /// Whether the rows are standard: compact rows have no preview lines.
     private let standard: Bool
     /// How many previews this build typeset rather than took from the earlier one (tests read it back).
@@ -2833,6 +2833,13 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
         standard ? counts[room]?.nameLines : nil
     }
 
+    /// Records a laid-out title without measuring the other rows.
+    mutating func updateNameLines(_ lines: Int, of room: RoomId) -> Bool {
+        guard standard, let before = counts[room]?.nameLines, before != lines else { return false }
+        counts[room]?.nameLines = lines
+        return true
+    }
+
     /// Whether `room`'s row is measured at another height than in `earlier`, which measured it.
     func resized(_ room: RoomId, since earlier: PreviewLineCounts) -> Bool {
         guard let before = earlier.lines(of: room) else {
@@ -2852,7 +2859,7 @@ nonisolated package struct PreviewLineCounts: Sendable, Equatable {
         /// Its lines.
         let lines: Int
         /// The lines the room's name wraps onto.
-        let nameLines: Int
+        var nameLines: Int
     }
 }
 

@@ -109,7 +109,9 @@ extension TimelineViewController {
         followPeoplePhotos()
         revision &+= 1
         if wasEmpty {
-            table.reloadData()
+            table.deferContentPreparation {
+                table.insertRows(at: IndexSet(integersIn: 0..<target.count), withAnimation: [])
+            }
             model.rowsShown()
         } else {
             table.beginUpdates()
@@ -191,7 +193,7 @@ extension TimelineViewController {
         }
         applyingUpdate = false
         applyUnreadKeyboardFocus()
-        viewportChanged()
+        scrolled()
         // A box send's composer clears in this update, the frame its row appears.
         model.echoesDrawn(target)
         onApplied()

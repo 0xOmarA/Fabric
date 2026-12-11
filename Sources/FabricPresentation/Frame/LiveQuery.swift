@@ -78,7 +78,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         let definition = definition
         let dirty = feed.latch { definition.touches($0.changes, parameters: parameters) }
         let result = await Self.execute(definition: definition, parameters: parameters, prior: .nothingShown, reader: reader)
-        guard case .built(let value) = result, !dirty.isSet, !Task.isCancelled else { return nil }
+        guard case .built(let value)? = result, !dirty.isSet, !Task.isCancelled else { return nil }
         return (value, dirty)
     }
 
@@ -111,8 +111,8 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         self.parameters = parameters
         generation &+= 1
         demand = .needed
+        runningTask?.cancel()
         if readImmediately {
-            runningTask?.cancel()
             startJob()
         } else {
             requestFrame()
@@ -131,6 +131,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     package func rereadFromNow() {
         generation &+= 1
         demand = .needed
+        runningTask?.cancel()
         requestFrame()
     }
 
@@ -246,12 +247,12 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
 
     /// Takes a job's outcome: a result of the current generation waits for the next frame, an older one is
     /// discarded at once. Either way a frame is asked for, so a read the finished job held back starts there.
-    private func finish(_ ticket: JobTicket, _ outcome: QueryOutcome<Definition.Output>) {
+    private func finish(_ ticket: JobTicket, _ outcome: QueryOutcome<Definition.Output>?) {
         if case .running(let current) = running, current == ticket {
             running = .idle
             runningTask = nil
         }
-        guard ticket.generation == generation else {
+        guard ticket.generation == generation, let outcome else {
             statistics.discardedResults += 1
             requestFrame()
             return
@@ -272,12 +273,14 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     /// One reader hop and the build, on the global concurrent executor, never on the main actor (backbone 6.2).
     @concurrent private nonisolated static func execute(
         definition: Definition, parameters: Definition.Parameters, prior: Prior<Definition.Output>, reader: any SnapshotReading
-    ) async -> QueryOutcome<Definition.Output> {
+    ) async -> QueryOutcome<Definition.Output>? {
         do throws(StoreFailure) {
-            let page = try await reader.read { snapshot throws(StoreFailure) in
-                try definition.read(parameters, in: snapshot)
+            let page = try await reader.read { snapshot throws(StoreFailure) -> Definition.Page? in
+                guard !Task.isCancelled else { return nil }
+                return try definition.read(parameters, in: snapshot)
             }
-            let output = definition.build(page.value, parameters: parameters, prior: prior)
+            guard let value = page.value, !Task.isCancelled else { return nil }
+            let output = definition.build(value, parameters: parameters, prior: prior)
             return .built(Versioned(value: output, version: page.version))
         } catch {
             return .failed(error)

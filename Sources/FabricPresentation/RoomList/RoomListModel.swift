@@ -158,7 +158,7 @@ package final class RoomListModel: Observable {
                 }
                 hasPage = true
             }
-            query.update(next, readImmediately: true)
+            query.update(next, readImmediately: !hasPage)
             failedFilter = nil
         }
         return hasPage

@@ -138,8 +138,8 @@ extension TimelineViewController {
             guard let row = focusedRowView, row.textView.hasCoveredSpoiler else { return nil }
             return { row.revealSpoilers() }
         case .play:
-            guard let row = focusedRowView, row.mediaBox.offersPlay else { return nil }
-            return { _ = row.mediaBox.togglePlayback() }
+            guard let media = focusedRowView?.visibleMediaBox, media.offersPlay else { return nil }
+            return { _ = media.togglePlayback() }
         case .jumpLatest:
             return { self.jumpToLatestRows(nil) }
         case .jumpUnread:
@@ -174,7 +174,7 @@ extension TimelineViewController {
             default: return card.onOpenPicture
             }
         case .retryMedia:
-            guard let item = shortcutItem, let row = focusedRowView, !row.mediaBox.action.isHidden else { return nil }
+            guard let item = shortcutItem, let media = focusedRowView?.visibleMediaBox, !media.action.isHidden else { return nil }
             return { self.retryMedia(of: item) }
         case .focusPoll:
             guard let row = focusedRowView, !row.pollOptionButtons.isEmpty else { return nil }

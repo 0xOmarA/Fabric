@@ -115,17 +115,20 @@ extension TimelineRowView {
     /// Shows End Poll… at `frame`, or hides it.
     func layoutPollEnd(_ frame: NSRect?) {
         guard let frame else {
-            pollEndButton.leave(returnFocus: returnFocusToMessage)
+            pollEndButton?.leave(returnFocus: returnFocusToMessage)
             return
         }
-        if pollEndButton.target == nil {
-            pollEndButton.windowResolver = FormKit.window(of:)
-            pollEndButton.target = self
-            pollEndButton.action = #selector(endPollPressed(_:))
-            pollEndButton.onKey = { [weak self] control, key in self?.pollControl(control, pressed: key) ?? false }
+        let button = pollEndButton ?? PollEndButton(
+            title: L10n.actionEndPoll(), hint: L10n.timelineEndPollHelp(), font: RowLineStyle.failure.font, ink: FabricColor.color(.link))
+        if pollEndButton == nil {
+            button.windowResolver = FormKit.window(of:)
+            button.target = self
+            button.action = #selector(endPollPressed(_:))
+            button.onKey = { [weak self] control, key in self?.pollControl(control, pressed: key) ?? false }
+            pollEndButton = button
         }
-        pollEndButton.frame = frame
-        pollEndButton.isHidden = false
+        button.frame = frame
+        button.isHidden = false
     }
 
     /// The answer buttons that show, in answer order (tests press them).
@@ -135,14 +138,14 @@ extension TimelineRowView {
 
     /// End Poll…, while the card offers it (tests press it).
     package var pollEndControl: PollEndButton? {
-        pollEndButton.isHidden ? nil : pollEndButton
+        pollEndButton.flatMap { $0.isHidden ? nil : $0 }
     }
 
     /// The poll's controls the keyboard moves through, in reading order: each answer that takes a press, then End Poll…
     /// while the card offers it.
     package var pollControls: [PollKeyButton] {
         let answers: [PollKeyButton] = pollButtons.filter { !$0.isHidden && $0.isEnabled }
-        return answers + (pollEndButton.isHidden ? [] : [pollEndButton])
+        return answers + (pollEndControl.map { [$0] } ?? [])
     }
 
     /// Tab (or Shift-Tab, `last`) from the message chosen by the arrow keys: the first (or last) of its poll's controls
