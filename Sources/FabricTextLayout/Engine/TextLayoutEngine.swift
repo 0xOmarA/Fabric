@@ -69,6 +69,69 @@ package enum TextLayoutEngine {
         }
     }
 
+    /// Reuses the attributed content for the same message, style and disclosure state while resizing.
+    package static func preparedText(
+        for request: LayoutRequest, reusing source: inout ReflowSource?, meter: any LayoutWorkMeter = UnmeteredLayout()
+    ) -> PreparedText {
+        LayoutMetering.$meter.withValue(meter) {
+            let width = Double(request.width.points)
+            if let source, source.supports(width: width) {
+                return prepared(LaidOut(source, width: width))
+            }
+            let newSource = ReflowSource(request)
+            source = newSource
+            return prepared(LaidOut(newSource, width: width))
+        }
+    }
+
+    package struct ReflowSource {
+        fileprivate let metrics: StyleMetrics
+        fileprivate let content: BuiltContent
+        fileprivate let boundaries: GraphemeBoundaries
+        fileprivate let attributed: NSAttributedString
+        fileprivate let typesetting: TypesettingSource
+        fileprivate let alignmentDirection: TextDirection?
+        private let originalWidth: Double
+        private let minimumWidth: Double?
+
+        fileprivate init(_ request: LayoutRequest) {
+            metrics = StyleMetrics(sheet: request.style)
+            originalWidth = Double(request.width.points)
+            alignmentDirection = request.alignmentDirection
+            let built = AttributedBuilder.content(for: request)
+            content = request.excerptStart.map { built.excerpt(from: $0) } ?? built
+            let boundaries = GraphemeBoundaries(content.text)
+            self.boundaries = boundaries
+            let highlights = request.searchHighlights?(content.text).map { boundaries.snap($0).utf16Range } ?? []
+            attributed = AttributedAssembly.attributedString(of: content, metrics: metrics, width: originalWidth, searchHighlights: highlights)
+            typesetting = TypesettingSource(attributed, spans: content.spans, boundaries: boundaries)
+            minimumWidth = built.hasWidthDependentFormula ? nil : Self.minimumWidth(of: content)
+        }
+
+        fileprivate func supports(width: Double) -> Bool {
+            if width == originalWidth { return true }
+            guard let minimumWidth else { return false }
+            return min(originalWidth, width) >= minimumWidth
+        }
+
+        // Multi-column tables move their tab stops at every width. A list's tab stop moves only once
+        // the column becomes narrow enough to clamp its hanging indent.
+        private static func minimumWidth(of content: BuiltContent) -> Double? {
+            var minimum = 0.0
+            for paragraph in content.paragraphs {
+                switch paragraph.format.role {
+                case .tableRow(let columns) where columns > 1:
+                    return nil
+                case .listItem:
+                    minimum = max(minimum, 2 * paragraph.format.followingIndent)
+                default:
+                    break
+                }
+            }
+            return minimum
+        }
+    }
+
     /// Measures one item on the caller's executor, on the meter already bound.
     private static func measured(_ request: LayoutRequest) -> TextMeasurement {
         let layout = LaidOut(request)
@@ -81,7 +144,10 @@ package enum TextLayoutEngine {
 
     /// Typesets one item on the caller's executor, decorations included, on the meter already bound.
     private static func prepared(_ request: LayoutRequest) -> PreparedText {
-        let layout = LaidOut(request)
+        prepared(LaidOut(request))
+    }
+
+    private static func prepared(_ layout: LaidOut) -> PreparedText {
         let lines = layout.typeset.lines
         let spans = layout.content.spans
         let glyphs = GlyphMap(lines)
@@ -129,16 +195,17 @@ private struct LaidOut {
 
     /// Lays out `request`.
     init(_ request: LayoutRequest) {
-        metrics = StyleMetrics(sheet: request.style)
-        width = Double(request.width.points)
-        let built = AttributedBuilder.content(for: request)
-        content = request.excerptStart.map { built.excerpt(from: $0) } ?? built
-        let boundaries = GraphemeBoundaries(content.text)
-        self.boundaries = boundaries
-        let highlights = request.searchHighlights?(content.text).map { boundaries.snap($0).utf16Range } ?? []
-        attributed = AttributedAssembly.attributedString(of: content, metrics: metrics, width: width, searchHighlights: highlights)
-        typeset = Typesetter.typeset(
-            attributed, content: content, boundaries: boundaries, width: width, metrics: metrics, alignmentDirection: request.alignmentDirection)
+        self.init(TextLayoutEngine.ReflowSource(request), width: Double(request.width.points))
+    }
+
+    init(_ source: TextLayoutEngine.ReflowSource, width: Double) {
+        self.width = width
+        metrics = source.metrics
+        content = source.content
+        boundaries = source.boundaries
+        attributed = source.attributed
+        typeset = Typesetter.typeset(source.typesetting, content: content, boundaries: boundaries, width: width,
+                                     metrics: metrics, alignmentDirection: source.alignmentDirection)
         LayoutMetering.record(.typesetting)
     }
 }

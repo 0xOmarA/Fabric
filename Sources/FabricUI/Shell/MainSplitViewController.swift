@@ -291,11 +291,11 @@ package final class MainSplitViewController: NSSplitViewController {
     }
 
     /// Gives the card its preferred width, or as much of it as fits beside the conversation after a resize.
-    package func fitRightCardWidth() {
+    package func fitRightCardWidth(layoutNow: Bool = true) {
         guard !exchangingRightCard, isRightCardShown, !rightCardStacked else {
             return
         }
-        splitView.layoutSubtreeIfNeeded()
+        if layoutNow { splitView.layoutSubtreeIfNeeded() }
         let available = splitView.bounds.width - leadingWidth() - Self.contentMinimum - trailingGutter
         let width = max(Self.rightCardMinimum, min(wantedRightCardWidth, available))
         let current = rightCardItem.viewController.view.frame.width - trailingGutter
@@ -303,8 +303,7 @@ package final class MainSplitViewController: NSSplitViewController {
             return
         }
         splitView.setPosition(splitView.bounds.width - width - trailingGutter, ofDividerAt: splitViewItems.count - 2)
-        // The items take their new widths in this pass, not the next frame's, so no card shows past the window's edge.
-        splitView.layoutSubtreeIfNeeded()
+        if layoutNow { splitView.layoutSubtreeIfNeeded() }
     }
 
     /// The drag area: 8 pt centred on each divider, over the gutter.

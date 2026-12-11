@@ -15,10 +15,14 @@ enum Typesetter {
         _ attributed: NSAttributedString, content: BuiltContent, boundaries: GraphemeBoundaries, width: Double,
         metrics: StyleMetrics, alignmentDirection: TextDirection? = nil
     ) -> TypesetText {
-        /// The typesetting copy with inline code padding, when this text has chips.
-        let code = InlineCodeTypesetting(attributed, spans: content.spans, boundaries: boundaries)
-        /// The typesetter shared by all the paragraphs.
-        let typesetter = code?.typesetter ?? CTTypesetterCreateWithAttributedString(attributed as CFAttributedString)
+        typeset(TypesettingSource(attributed, spans: content.spans, boundaries: boundaries), content: content,
+                boundaries: boundaries, width: width, metrics: metrics, alignmentDirection: alignmentDirection)
+    }
+
+    static func typeset(
+        _ source: TypesettingSource, content: BuiltContent, boundaries: GraphemeBoundaries, width: Double,
+        metrics: StyleMetrics, alignmentDirection: TextDirection?
+    ) -> TypesetText {
         var stack = LineStack(emoji: (metrics.inlineEmojiSize, metrics.inlineEmojiAscent, metrics.inlineEmojiDescent))
         stack.reserve(content.leadingSpace)
         for paragraph in content.paragraphs {
@@ -28,15 +32,15 @@ enum Typesetter {
             case .rule:
                 stack.reserve(metrics.ruleHeight)
             case .text, .listItem, .tableRow:
-                lines(of: paragraph, attributed: attributed, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.lineHeight, into: &stack)
+                lines(of: paragraph, source: source, boundaries: boundaries, width: width, lineHeight: metrics.lineHeight, into: &stack)
             case .emojiOnly:
-                lines(of: paragraph, attributed: attributed, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.largeEmojiLineHeight, into: &stack)
+                lines(of: paragraph, source: source, boundaries: boundaries, width: width, lineHeight: metrics.largeEmojiLineHeight, into: &stack)
             case .code:
                 // Slack's code box: the paragraph's indent holds the leading padding, the wrap width leaves the trailing
                 // one with the copy button's room, and the paragraph's own height the top and bottom.
                 stack.reserve(metrics.codePadding)
                 lines(
-                    of: paragraph, attributed: attributed, typesetter: typesetter, code: code, boundaries: boundaries, width: width, lineHeight: metrics.codeLineHeight,
+                    of: paragraph, source: source, boundaries: boundaries, width: width, lineHeight: metrics.codeLineHeight,
                     trailingInset: metrics.codeTrailingInset, into: &stack)
                 stack.reserve(metrics.codePadding)
             }
@@ -49,9 +53,10 @@ enum Typesetter {
     /// Typesets one paragraph's lines onto `stack`, each at least `lineHeight` tall, wrapping `trailingInset` before the
     /// column's trailing edge.
     private static func lines(
-        of paragraph: ParagraphSpec, attributed: NSAttributedString, typesetter: CTTypesetter, code: InlineCodeTypesetting?, boundaries: GraphemeBoundaries, width: Double, lineHeight: Double,
+        of paragraph: ParagraphSpec, source: TypesettingSource, boundaries: GraphemeBoundaries, width: Double, lineHeight: Double,
         trailingInset: Double = 0, into stack: inout LineStack
     ) {
+        let typesetter = source.typesetter
         let indents = paragraph.format.indents(within: width)
         let end = paragraph.range.upperBound
         var start = paragraph.range.lowerBound
@@ -62,7 +67,7 @@ enum Typesetter {
             let lineEnd: Int
             /// The Core Text line and any offset map needed to read it.
             let shaped: (line: CTLine, offsets: LineTextOffsets?)
-            if let code {
+            if let code = source.code {
                 /// The line after the padded text is fitted to the column.
                 let fitted = code.shapeLine(start: start, limit: end, width: available - trailingInset, indent: indent, boundaries: boundaries)
                 lineEnd = fitted.end
@@ -71,7 +76,7 @@ enum Typesetter {
                 /// Core Text's suggested length before snapping to a grapheme boundary.
                 let suggested = CTTypesetterSuggestLineBreakWithOffset(typesetter, start, max(available - trailingInset, 1), indent)
                 let proposed = boundaries.lineEnd(start: start, suggestedCount: suggested, limit: end)
-                lineEnd = SlashBreaks.end(proposed, start: start, limit: end, in: attributed.string as NSString, boundaries: boundaries) {
+                lineEnd = SlashBreaks.end(proposed, start: start, limit: end, in: source.text, boundaries: boundaries) {
                     CTTypesetterSuggestClusterBreakWithOffset(typesetter, start, max(available - trailingInset, 1), indent)
                 }
                 shaped = (CTTypesetterCreateLineWithOffset(typesetter, CFRange(start..<lineEnd), indent), nil)
@@ -85,6 +90,20 @@ enum Typesetter {
                       exactHeight: paragraph.format.role == .emojiOnly, offsets: shaped.offsets)
             start = lineEnd
         }
+    }
+}
+
+/// Immutable Core Text input shared across widths. Line breaks and geometry are still computed at each width.
+struct TypesettingSource {
+    let text: NSString
+    let code: InlineCodeTypesetting?
+    let typesetter: CTTypesetter
+
+    init(_ attributed: NSAttributedString, spans: [Span], boundaries: GraphemeBoundaries) {
+        text = attributed.string as NSString
+        let code = InlineCodeTypesetting(attributed, spans: spans, boundaries: boundaries)
+        self.code = code
+        typesetter = code?.typesetter ?? CTTypesetterCreateWithAttributedString(attributed as CFAttributedString)
     }
 }
 

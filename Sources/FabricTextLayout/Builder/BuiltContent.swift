@@ -21,6 +21,7 @@ struct BuiltContent {
     var leadingSpace: Double = 0
     /// Space below the last paragraph: the margin of a quote or code block that ends the text.
     var trailingSpace: Double = 0
+    var hasWidthDependentFormula = false
 }
 
 extension BuiltContent {

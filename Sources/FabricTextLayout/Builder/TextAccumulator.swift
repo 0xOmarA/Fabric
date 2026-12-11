@@ -27,6 +27,7 @@ struct TextAccumulator {
     var leadingSpace = 0.0
     /// Space below the last paragraph.
     var trailingSpace = 0.0
+    var hasWidthDependentFormula = false
 
     /// An empty text.
     init() {}
@@ -80,7 +81,8 @@ struct TextAccumulator {
 
     /// The finished content.
     func finish() -> BuiltContent {
-        BuiltContent(text: text, paragraphs: paragraphs, runs: runs, spans: spans, leadingSpace: leadingSpace, trailingSpace: trailingSpace)
+        BuiltContent(text: text, paragraphs: paragraphs, runs: runs, spans: spans, leadingSpace: leadingSpace,
+                     trailingSpace: trailingSpace, hasWidthDependentFormula: hasWidthDependentFormula)
     }
 
     /// Writes the pending separator, if any, as the last character of the paragraph it ends.

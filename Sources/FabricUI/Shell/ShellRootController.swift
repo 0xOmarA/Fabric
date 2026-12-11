@@ -244,8 +244,9 @@ package final class ShellRootController: NSViewController {
         split.fitPanes(width: placement.split.width)
         split.view.frame = placement.split
         if widthChanged {
-            split.fitListToWindow()
-            split.fitRightCardWidth()
+            // Set both divider positions before AppKit lays out the content at its final width.
+            split.fitListToWindow(layoutNow: false)
+            split.fitRightCardWidth(layoutNow: false)
         }
         if let notice = placement.accountNotice { (footBanner ?? footBandExit?.banner)?.frame = notice }
         if let call = placement.callStrip { dockBar?.frame = call }

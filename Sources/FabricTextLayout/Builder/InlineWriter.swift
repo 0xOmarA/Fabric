@@ -109,6 +109,7 @@ extension DocumentWriter {
     /// (`MathsDisplay`). Either way a span keeps the source.
     private mutating func maths(source: UserText, fallback: [RichInline], _ attributes: TextAttributes) {
         let start = output.markStart()
+        output.hasWidthDependentFormula = true
         let presentation: MathsSpanPresentation
         do {
             let formula = try MathsFormula.typeset(

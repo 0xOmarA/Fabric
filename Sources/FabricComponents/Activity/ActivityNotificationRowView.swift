@@ -76,11 +76,11 @@ package final class ActivityNotificationRowView: NSTableCellView {
     }
 
     /// Measures the words at the same width and font as they draw.
-    static func height(for row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, width: CGFloat, selecting: Bool = false) -> CGFloat {
+    static func height(for row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, width: CGFloat, selecting: Bool = false, words: ActivityRowWords? = nil) -> CGFloat {
         let top = row.heading == nil ? 0 : headingHeight(density)
         guard density == .detailed else { return top + denseHeight }
-        let words = ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: 2)
-        let textWidth = max(1, width - 52 - 20 - (selecting ? selectionShift : 0))
+        let words = words ?? ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: 2)
+        let textWidth = max(1, width - 52 - 20 - (selecting || row.checked ? selectionShift : 0))
         return top + detailedChrome + words.height(width: textWidth)
     }
 
@@ -105,6 +105,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         isSelecting = selecting
         keyboardFocused = focused
         self.onAction = onAction
+        words = ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: density == .detailed ? 2 : 1)
         applyText(row)
         applyActions(row)
         needsLayout = true
@@ -202,9 +203,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
 
     // MARK: Layout
 
-    private var words: ActivityRowWords {
-        ActivityRowWords(row?.preview ?? "", pills: row?.pills ?? [], style: style, unread: (row?.unread ?? 0) > 0, lines: density == .detailed ? 2 : 1)
-    }
+    private var words: ActivityRowWords?
 
     /// Where the words draw.
     private var wordsFrame: CGRect = .zero
@@ -236,7 +235,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let timeWidth = ceil(timestamp.attributedStringValue.size().width)
         place(timestamp, x: x + nameWidth + 8, lineTop: top + 17.9, line: 16.25 * style.scale, width: min(timeWidth, max(0, end - x - nameWidth - 8)))
         let textWidth = max(1, end - x)
-        let wordsHeight = words.height(width: textWidth)
+        let wordsHeight = words?.height(width: textWidth) ?? 22.5 * style.scale
         wordsFrame = CGRect(x: x, y: top + 36, width: textWidth, height: wordsHeight)
         let footer = top + 36 + wordsHeight + 8
         let hasReason = reason.image != nil && !context.stringValue.isEmpty
@@ -334,21 +333,21 @@ package final class ActivityNotificationRowView: NSTableCellView {
         }
         var frame = wordsFrame
         if userInterfaceLayoutDirection == .rightToLeft { frame.origin.x = bounds.width - frame.maxX }
-        words.draw(in: frame)
+        words?.draw(in: frame)
     }
 }
 
 /// A row's words as Slack sets them: 15 pt on 22.5 pt lines, a mention or room name on a rounded tint in the link colour.
-struct ActivityRowWords {
+final class ActivityRowWords {
     private let storage: NSTextStorage
-    private let lines: Int
+    private let manager = NSLayoutManager()
+    private let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
     private let line: CGFloat
     private let pills: [NSRange]
     private let pillFill: NSColor
 
     /// `text` with the person and room pills at `pills`.
     init(_ text: String, pills found: [NSRange], style: ActivityFeedStyle, unread: Bool, lines: Int) {
-        self.lines = lines
         line = 22.5 * style.scale
         pillFill = style.pillFill
         let body = style.font(15)
@@ -381,45 +380,40 @@ struct ActivityRowWords {
         }
         self.pills = pills
         storage = NSTextStorage(attributedString: string)
-    }
-
-    /// The layout of the words `width` wide, at most `lines` lines.
-    private func layout(width: CGFloat) -> (NSLayoutManager, NSTextContainer, NSTextStorage) {
-        let manager = NSLayoutManager()
-        let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
         container.maximumNumberOfLines = lines
         container.lineBreakMode = .byTruncatingTail
         manager.addTextContainer(container)
-        let copy = NSTextStorage(attributedString: storage)
-        copy.addLayoutManager(manager)
+        storage.addLayoutManager(manager)
+    }
+
+    private func layout(width: CGFloat) {
+        if container.size.width != width { container.size.width = width }
         manager.ensureLayout(for: container)
-        return (manager, container, copy)
     }
 
     /// The words' height `width` wide: whole lines.
     func height(width: CGFloat) -> CGFloat {
         guard storage.length > 0 else { return line }
-        let (manager, container, text) = layout(width: width)
-        let used = withExtendedLifetime(text) { manager.usedRect(for: container).height }
+        layout(width: width)
+        let used = manager.usedRect(for: container).height
         return max(line, (used / line).rounded() * line)
     }
 
     /// Draws the pills' tints, then the words, in `rect`.
     func draw(in rect: CGRect) {
         guard storage.length > 0, rect.width > 0 else { return }
-        let (manager, container, text) = layout(width: rect.width)
+        layout(width: rect.width)
         pillFill.setFill()
         for pill in pills {
             let glyphs = unsafe manager.glyphRange(forCharacterRange: pill, actualCharacterRange: nil)
             unsafe manager.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) { box, _ in
-                let tint = CGRect(x: rect.minX + box.minX - 2, y: rect.minY + box.minY + (line - 20) / 2, width: box.width + 2, height: 20)
+                let tint = CGRect(x: rect.minX + box.minX - 2, y: rect.minY + box.minY + (self.line - 20) / 2, width: box.width + 2, height: 20)
                 NSBezierPath(roundedRect: tint, xRadius: 2, yRadius: 2).fill()
             }
         }
         let glyphs = manager.glyphRange(for: container)
         manager.drawGlyphs(forGlyphRange: glyphs, at: rect.origin)
-        withExtendedLifetime(text) {}
     }
 }
 

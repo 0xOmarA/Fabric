@@ -179,28 +179,68 @@ nonisolated package struct FieldPainter: Sendable {
         context.restoreGState()
     }
 
-    /// Draws the conic base as thin wedges round the centre (a `CGGradient` needs a pointer-taking initialiser).
+    @MainActor private static var conicImages: [(gradient: ThemeGradient, destination: CGColorSpace?, image: CGImage)] = []
+
+    /// A window-independent square of the conic gradient. Uniform scaling keeps angles fixed as the window resizes.
     @MainActor
-    private func drawConic(in context: CGContext) {
+    private static func conicImage(for gradient: ThemeGradient, destination: CGColorSpace?) -> CGImage? {
+        if let cached = conicImages.first(where: { $0.gradient == gradient && $0.destination == destination }) {
+            return cached.image
+        }
+        let resolution = 1_024
+        func makeBitmap(in space: CGColorSpace) -> CGContext? {
+            unsafe CGContext(
+                data: nil, width: resolution, height: resolution, bitsPerComponent: 8, bytesPerRow: 0,
+                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        }
+        // Match the drawing surface up front so resizing doesn't repeatedly color-convert the texture.
+        let matchingBitmap = destination.flatMap { $0.model == .rgb ? makeBitmap(in: $0) : nil }
+        guard let bitmap = matchingBitmap ?? makeBitmap(in: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()) else { return nil }
+        let side = CGFloat(resolution)
+        bitmap.translateBy(x: side / 2, y: side / 2)
+        bitmap.scaleBy(x: side, y: side)
+        drawConicWedges(for: gradient, in: bitmap)
+        guard let image = bitmap.makeImage() else { return nil }
+        // Keep both the focused and unfocused palettes warm.
+        if conicImages.count == 2 { conicImages.removeFirst() }
+        conicImages.append((gradient, destination, image))
+        return image
+    }
+
+    private static func drawConicWedges(for gradient: ThemeGradient, in context: CGContext) {
         let steps = 720
-        let centre = CGPoint(x: size.width / 2, y: size.height / 2)
-        let reach = size.width + size.height
-        // CSS turns clockwise from up; this top-left space turns clockwise from the x axis.
-        let start = (base.angle - 90) * .pi / 180
-        let mirror: CGFloat = conditions.direction == .rightToLeft ? -1 : 1
-        context.saveGState()
+        // CSS turns clockwise from up in the field's top-left coordinates.
+        let start = (gradient.angle - 90) * .pi / 180
+        let stops = gradient.stops.map { ($0.colour.value, $0.location) }
         context.setShouldAntialias(false)
         for step in 0..<steps {
             let from = start + CGFloat(step) / CGFloat(steps) * 2 * .pi
             let to = start + CGFloat(step + 1) / CGFloat(steps) * 2 * .pi + 0.001
-            let wedge = CGMutablePath()
-            wedge.move(to: centre)
-            wedge.addLine(to: CGPoint(x: centre.x + mirror * cos(from) * reach, y: centre.y + sin(from) * reach))
-            wedge.addLine(to: CGPoint(x: centre.x + mirror * cos(to) * reach, y: centre.y + sin(to) * reach))
-            wedge.closeSubpath()
-            context.addPath(wedge)
-            context.setFillColor(conicColour(atFraction: (CGFloat(step) + 0.5) / CGFloat(steps)).color.cgColor)
+            context.move(to: .zero)
+            context.addLine(to: CGPoint(x: cos(from), y: sin(from)))
+            context.addLine(to: CGPoint(x: cos(to), y: sin(to)))
+            context.closePath()
+            context.setFillColor(interpolate(stops, at: (CGFloat(step) + 0.5) / CGFloat(steps)).color.cgColor)
             context.fillPath()
+        }
+    }
+
+    @MainActor
+    private func drawConic(in context: CGContext) {
+        let side = max(size.width, size.height)
+        guard side > 0 else { return }
+        let mirror: CGFloat = conditions.direction == .rightToLeft ? -1 : 1
+        let gradient = base
+        context.saveGState()
+        context.clip(to: CGRect(origin: .zero, size: size))
+        context.translateBy(x: size.width / 2, y: size.height / 2)
+        context.scaleBy(x: mirror, y: 1)
+        if let image = Self.conicImage(for: gradient, destination: context.colorSpace) {
+            context.draw(image, in: CGRect(x: -side / 2, y: -side / 2, width: side, height: side))
+        } else {
+            context.scaleBy(x: side, y: side)
+            Self.drawConicWedges(for: gradient, in: context)
         }
         context.restoreGState()
     }

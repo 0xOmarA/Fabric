@@ -733,6 +733,19 @@ package final class TimelineRowView: TranscriptRowChrome {
         needsDisplay = true
     }
 
+    /// Updates geometry without reconfiguring the row's content or actions.
+    func reflow(_ item: TimelineItem, prepared: PreparedText?, measurement: TimelineRowMeasurement, columnWidth: CGFloat) -> Bool {
+        guard configuration?.item == item else { return false }
+        configuration?.prepared = prepared
+        configuration?.textHeight = prepared?.measurement.height ?? 0
+        configuration?.columnWidth = columnWidth
+        configuration?.measurement = measurement
+        if !messageText.isHidden { messageText.reflow(prepared) }
+        needsLayout = true
+        needsDisplay = true
+        return true
+    }
+
     /// A standalone card measured this row at its current column width.
     package func setMeasurement(_ measurement: TimelineRowMeasurement) {
         guard configuration != nil, configuration?.measurement != measurement else {
@@ -1937,9 +1950,9 @@ package struct TimelineRowConfiguration {
     /// The item.
     package let item: TimelineItem
     /// Its lines, once prepared.
-    package let prepared: PreparedText?
+    package internal(set) var prepared: PreparedText?
     /// Its measured text height (used while the lines are being prepared).
-    package let textHeight: Double
+    package internal(set) var textHeight: Double
     /// A media row's decoded image, once available.
     package let image: CGImage?
     /// History-request state, freshness, names and locale.
@@ -1955,7 +1968,7 @@ package struct TimelineRowConfiguration {
     /// The text column's width the row's height was measured at, when the controller measured it: a picture's tile is
     /// fitted to it, so the tile is the height the row recorded whatever width the row is laid out at (the table's width
     /// can differ from the measured one by a scroller's).
-    package let columnWidth: CGFloat?
+    package internal(set) var columnWidth: CGFloat?
     /// The largest box a picture takes, where a smaller one than the transcript's is asked for (Forward…'s card).
     package let mediaBox: CGFloat
     /// The geometry already supplied to the host's table.

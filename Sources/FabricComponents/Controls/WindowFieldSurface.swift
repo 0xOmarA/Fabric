@@ -55,12 +55,13 @@ package struct WindowFieldRim {
         return path
     }
 
-    /// Clips to the rim's band, so the field can show through under a see-through rim.
-    fileprivate func clip(in pane: CGRect, context: CGContext) {
+    /// Leaves the already drawn field exposed below the translucent rim.
+    fileprivate func excludeFromWash(in pane: CGRect, context: CGContext) {
         context.addPath(path(in: pane))
         context.setLineWidth(width)
         context.replacePathWithStrokedPath()
-        context.clip()
+        context.addRect(pane.insetBy(dx: -width, dy: -width))
+        context.clip(using: .evenOdd)
     }
 
     /// Strokes the rim.
@@ -182,14 +183,9 @@ open class WindowFieldSurface: NSView {
         context.translateBy(x: -pane.frame.minX, y: -pane.frame.minY)
         artwork.background(context, pane.frame)
         context.saveGState()
+        pane.rim?.excludeFromWash(in: pane.frame, context: context)
         pane.paint(context, pane.frame, pane.clip)
         context.restoreGState()
-        if let rim = pane.rim {
-            context.saveGState()
-            rim.clip(in: pane.frame, context: context)
-            artwork.background(context, pane.frame)
-            context.restoreGState()
-            rim.draw(in: pane.frame, context: context)
-        }
+        pane.rim?.draw(in: pane.frame, context: context)
     }
 }

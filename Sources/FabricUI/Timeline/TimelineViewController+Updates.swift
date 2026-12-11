@@ -447,16 +447,23 @@ extension TimelineViewController {
             passes += 1
             laidOut += rows.count
             let before = anchor ?? captureAnchor(model: model, holding: held, followingHeldEnd: held == nil, heldEdge: heldEdge)
-            let (changed, resized) = typesetNow(rows, width: width, model: model)
+            let (changed, resized, prepared) = typesetNow(rows, width: width, model: model)
             RowHeightChange.commit {
                 if !resized.isEmpty {
                     anchor = before
                     table.noteHeightOfRows(withIndexesChanged: resized)
                     table.placeRowViews(afterUpdate: true)
                 }
-                reconfigure(rows: changed)
                 for index in changed {
-                    table.rowView(atRow: index, makeIfNecessary: false)?.layoutSubtreeIfNeeded()
+                    guard let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView else { continue }
+                    let item = displayed[index]
+                    if let measurement = rowMeasurements[item.id], view.reflow(item, prepared: prepared[index], measurement: measurement, columnWidth: CGFloat(width.points)) {
+                        view.layoutSubtreeIfNeeded()
+                    } else if let configuration = configuration(at: index) {
+                        view.configure(configuration)
+                        showJump(in: view, item: item)
+                        view.layoutSubtreeIfNeeded()
+                    }
                 }
                 // Project the original offset so the next pass can find the rows this pass made visible.
                 if !resized.isEmpty { restore(before, restoringFocus: false) }
@@ -472,9 +479,10 @@ extension TimelineViewController {
 
     /// Lays `rows` out at `width` now (typeset, or taken from the typesetter's cache at that width) and records their
     /// heights and the width. Only rows whose height actually changed need the table to update its geometry.
-    private func typesetNow(_ rows: IndexSet, width: LayoutWidth, model: TimelineModel) -> (changed: IndexSet, resized: IndexSet) {
+    private func typesetNow(_ rows: IndexSet, width: LayoutWidth, model: TimelineModel) -> (changed: IndexSet, resized: IndexSet, prepared: [Int: PreparedText]) {
         var changed = IndexSet()
         var resized = IndexSet()
+        var prepared: [Int: PreparedText] = [:]
         for index in rows where displayed.indices.contains(index) {
             let item = displayed[index]
             laidOutAt[item.id] = width
@@ -484,8 +492,9 @@ extension TimelineViewController {
             let previous = rowMeasurements[item.id]
             let measured: TimelineRowMeasurement
             if let row = environment.textLayout.textRow(for: item, width: width) {
-                let text = environment.textLayout.prepareNow(row, in: model.key)
-                measured = measure(of: item, width: width, key: model.key, preparedHeight: text)
+                let text = environment.textLayout.prepareTextNow(row, in: model.key)
+                prepared[index] = text
+                measured = measure(of: item, width: width, key: model.key, preparedHeight: text.measurement.height)
             } else {
                 // A row without typeset text follows the column too (a picture's tile, the intro's words, a card), so it
                 // takes its height at the width in this frame, where the off-main pass would find it and move the list.
@@ -496,7 +505,7 @@ extension TimelineViewController {
             changed.insert(index)
             if measured.height != previous?.height { resized.insert(index) }
         }
-        return (changed, resized)
+        return (changed, resized, prepared)
     }
 
     /// Whether `item`'s row has no text to measure and still changes height with the column: a picture or a video, whose

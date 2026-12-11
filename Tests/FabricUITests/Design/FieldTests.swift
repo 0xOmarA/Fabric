@@ -77,7 +77,7 @@ struct FieldTests {
     }
 
     /// The painter's own numbers: light's field runs #4A154B at the rail's top to #3A0C3B at the trailing corner at
-    /// OKLCH hue 327 with no lifts; dark draws its two lifts; Increase Contrast and Reduce Transparency draw the flat
+    /// OKLCH hue 327 with no lifts; dark draws its radial lift; Increase Contrast and Reduce Transparency draw the flat
     /// form; the inactive veil lowers lightness and chroma; right to left mirrors the gradient.
     @Test func fieldPainterFollowsTheTheme() {
         // Arrange
@@ -96,7 +96,7 @@ struct FieldTests {
         #expect(railTop.deltaE(to: SRGBValue(hex: 0x4A154B)) < 2.5, "\(String(railTop.hex, radix: 16))")
         #expect(corner.deltaE(to: SRGBValue(hex: 0x3A0C3B)) < 1, "\(String(corner.hex, radix: 16))")
         #expect(abs(railTop.oklch.hue - 327) < 3 && abs(corner.oklch.hue - 327) < 3)
-        #expect(light.lifts.isEmpty && painter(.dark).lifts.count == 2)
+        #expect(light.lifts.isEmpty && painter(.dark).lifts.count == 1)
         #expect(painter(.dark, .reduced).lifts.isEmpty && painter(.highContrastDark).lifts.isEmpty)
         #expect(painter(.dark, .reduced).base == painter(.highContrastDark).base)
         #expect(notKey.oklch.lightness < key.oklch.lightness && notKey.oklch.chroma < key.oklch.chroma)

@@ -56,6 +56,8 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private var state = ActivityFeedState(tabs: [], selectedTab: "", rows: [])
     private var searching = false
     private var measuredRowWidth: CGFloat = 0
+    private var rowWords: [String: ActivityRowWords] = [:]
+    private var rowHeights: [CGFloat] = []
     private let labels: ActivityFeedLabels
     private var style: ActivityFeedStyle
     private weak var hostingWindow: NSWindow?
@@ -253,10 +255,15 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     private func updateList(previous: ActivityFeedState, sameView: Bool, resetOffset: Bool, anchor: ScrollAnchor?, selection: String?) {
         let sameRows = sameView && previous.rows.map(\.id) == state.rows.map(\.id) && previous.hasHistoryFooter == state.hasHistoryFooter
+        let previousRows = Dictionary(previous.rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let currentRows = Dictionary(state.rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        rowWords = rowWords.filter { id, _ in
+            guard let old = previousRows[id], let new = currentRows[id] else { return false }
+            return old.preview == new.preview && old.pills == new.pills && (old.unread == 0) == (new.unread == 0)
+        }
+        let measuredChanges = measureRows(at: measuredRowWidth)
         let baseHeight = ActivityNotificationRowView.height(for: state.density, scale: style.scale)
-        let selectingChanged = (previous.checkedCount > 0) != (state.checkedCount > 0)
-        let remeasure = previous.density != state.density || table.rowHeight != baseHeight || selectingChanged
-        if remeasure { table.rowHeight = baseHeight }
+        if table.rowHeight != baseHeight { table.rowHeight = baseHeight }
         if !sameRows {
             if sameView {
                 // Keep the row views and their tracking areas for notifications that stayed in the feed.
@@ -284,23 +291,11 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
                 table.deselectAll(nil)
             }
         }
-        let resized = if !sameRows || remeasure {
-            IndexSet(integersIn: state.rows.indices)
-        } else {
-            IndexSet(state.rows.indices.filter { index in
-                let old = previous.rows[index]
-                let new = state.rows[index]
-                return old.context != new.context || old.preview != new.preview || (old.unread == 0) != (new.unread == 0)
-                    || old.heading != new.heading
-            })
-        }
+        let resized = sameRows ? measuredChanges : IndexSet(integersIn: 0..<rowHeights.count)
         if !resized.isEmpty { table.noteHeightOfRows(withIndexesChanged: resized) }
         if state.hasHistoryFooter {
             historyFooter.show(message: state.notices, action: state.olderMentionsAction, style: style) { [weak self] in
                 self?.onAction(.loadOlderMentions)
-            }
-            if !sameRows || previous.notices != state.notices || previous.olderMentionsAction != state.olderMentionsAction {
-                table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: state.rows.count))
             }
         }
         if !sameRows || !resized.isEmpty {
@@ -380,6 +375,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     }
 
     package func updateStyle(_ style: ActivityFeedStyle) {
+        rowWords.removeAll()
         self.style = style
         updateSurface()
         heading.font = style.headingFont
@@ -468,10 +464,27 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     package func tableView(_ tableView: NSTableView, shouldSelectRow index: Int) -> Bool { state.rows.indices.contains(index) }
 
     package func tableView(_ tableView: NSTableView, heightOfRow index: Int) -> CGFloat {
-        guard let row = row(at: index) else {
-            return ActivityHistoryFooter.height(message: state.notices, hasAction: state.olderMentionsAction != nil, width: measuredRowWidth, style: style)
+        rowHeights.indices.contains(index) ? rowHeights[index] : tableView.rowHeight
+    }
+
+    private func measureRows(at width: CGFloat) -> IndexSet {
+        let selecting = state.checkedCount > 0
+        let detailed = state.density == .detailed
+        var heights = state.rows.map { row -> CGFloat in
+            var words = rowWords[row.id]
+            if detailed, words == nil {
+                let layout = ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: 2)
+                rowWords[row.id] = layout
+                words = layout
+            }
+            return ActivityNotificationRowView.height(for: row, density: state.density, style: style, width: width, selecting: selecting, words: words)
         }
-        return ActivityNotificationRowView.height(for: row, density: state.density, style: style, width: measuredRowWidth, selecting: state.checkedCount > 0)
+        if state.hasHistoryFooter {
+            heights.append(ActivityHistoryFooter.height(message: state.notices, hasAction: state.olderMentionsAction != nil, width: width, style: style))
+        }
+        let changed = IndexSet(heights.indices.filter { !rowHeights.indices.contains($0) || rowHeights[$0] != heights[$0] })
+        rowHeights = heights
+        return changed
     }
 
     package func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row index: Int) -> NSView? {
@@ -845,14 +858,11 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         if width != measuredRowWidth {
             let anchor = scrollAnchor()
             measuredRowWidth = width
+            let resized = measureRows(at: width)
             RowHeightChange.commit {
                 table.setFrameSize(CGSize(width: width, height: table.frame.height))
                 table.tableColumns.first?.width = width
-                let first = state.density == .dense ? state.rows.count : 0
-                let end = state.rows.count + (state.hasHistoryFooter ? 1 : 0)
-                if first < end {
-                    table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: first..<end))
-                }
+                if !resized.isEmpty { table.noteHeightOfRows(withIndexesChanged: resized) }
                 table.tile()
                 // AppKit can leave a retained row at its old frame when the feed moves between shell panes.
                 table.enumerateAvailableRowViews { view, index in

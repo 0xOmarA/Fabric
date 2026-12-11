@@ -1,3 +1,5 @@
+import Foundation
+
 import Testing
 
 @testable import FabricTextLayout
@@ -32,6 +34,26 @@ struct DeterminismTests {
         #expect(prepared == serial)
         #expect(Set(serial.map(\.height)).count > LayoutFixtures.varied.count)
         #expect(serial.allSatisfy { $0.height > 0 && $0.lineCount > 0 })
+    }
+
+    @Test(arguments: LayoutFixtures.varied)
+    func reflowPreservesFreshLayout(html: String) throws {
+        var source: TextLayoutEngine.ReflowSource?
+        for width in [600, 320, 120, 40, 320] {
+            let request = try LayoutFixtures.request(html: html, width: width)
+            let reflowed = TextLayoutEngine.preparedText(for: request, reusing: &source)
+            let fresh = TextLayoutEngine.preparedText(for: request)
+
+            #expect(reflowed.size == fresh.size)
+            #expect(reflowed.measurement == fresh.measurement)
+            #expect(reflowed.decorations == fresh.decorations)
+            #expect(reflowed.maths == fresh.maths)
+            #expect(reflowed.attributedString.string == fresh.attributedString.string)
+            #expect(reflowed.lines.map(\.range) == fresh.lines.map(\.range))
+            #expect(reflowed.lines.map(\.origin) == fresh.lines.map(\.origin))
+            #expect(reflowed.lines.map(\.metrics) == fresh.lines.map(\.metrics))
+            #expect(reflowed.lines.map(\.padding) == fresh.lines.map(\.padding))
+        }
     }
 
     /// A body over a thousand lines long measures in a batch exactly as its prepared text does: the property the

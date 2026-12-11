@@ -298,12 +298,12 @@ package final class RoomPaneController: NSViewController {
             banner.frame = NSRect(x: 0, y: top - height, width: bounds.width, height: height)
             top -= height
         }
-        if let tabContent = tabContent ?? retainedTab {
-            let frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(top, 0))
-            if tabContent.view.frame != frame {
-                tabContent.view.frame = frame
-                tabContent.view.needsLayout = true
-            }
+        let tabFrame = NSRect(x: 0, y: 0, width: bounds.width, height: max(top, 0))
+        placeTab(tabContent, at: tabFrame)
+        placeTab(leavingTab, at: tabFrame)
+        // The retained Activity tab is attached for fast navigation. Its frame is updated when it is shown.
+        if tabCovers {
+            return
         }
         switch content {
         case .room:
@@ -330,6 +330,12 @@ package final class RoomPaneController: NSViewController {
             composerSurface.frame = .zero
             status.center(in: bounds, region: .conversation)
         }
+    }
+
+    private func placeTab(_ controller: NSViewController?, at frame: NSRect) {
+        guard let controller, controller.view.frame != frame else { return }
+        controller.view.frame = frame
+        controller.view.needsLayout = true
     }
 
     /// Shows a room: its composer below the window's timeline (the session has already shown the room's model there),

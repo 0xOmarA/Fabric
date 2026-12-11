@@ -32,6 +32,20 @@ package final class TimelineTextLayout {
     private let heights: HeightCache
     /// Prepared lines of the five most recent rooms.
     private let prepared: PreparedTextCache
+    /// The current rows' attributed text, shared by successive widths during live resize.
+    @ObservationIgnored private var resizeSources: [ResizeKey: TextLayoutEngine.ReflowSource] = [:]
+
+    private struct ResizeKey: Hashable {
+        let timeline: TimelineKey
+        let row: LayoutKey
+
+        init(timeline: TimelineKey, row: LayoutKey) {
+            self.timeline = timeline
+            self.row = LayoutKey(item: row.item, revision: row.revision, width: .narrowest, style: row.style, details: row.details,
+                                 highlightedWords: row.highlightedWords, alignmentDirection: row.alignmentDirection, edited: row.edited)
+        }
+    }
+
     /// The names pills show, which the timelines teach as conversations show.
     package let names: TimelineMentionNames
     /// The text size and appearance.
@@ -221,16 +235,24 @@ package final class TimelineTextLayout {
     /// resize, which draw the lines of the column's width at every frame rather than the lines of the width the resize
     /// started from (the owner's report of 2026-11-17).
     package func prepareNow(_ row: TextRow, in timeline: TimelineKey) -> Double {
+        prepareTextNow(row, in: timeline).measurement.height
+    }
+
+    func prepareTextNow(_ row: TextRow, in timeline: TimelineKey) -> PreparedText {
         // Typeset at this width already (earlier in the same resize, or by the off-main job): taken as it is.
         if let text = prepared.text(for: row.key, in: timeline) {
             heights.store(text.measurement, for: row.key, in: timeline)
-            return text.measurement.height
+            return text
         }
-        let text = TextLayoutEngine.preparedText(for: request(for: row), meter: meter)
+        let key = ResizeKey(timeline: timeline, row: row.key)
+        if resizeSources[key] == nil && resizeSources.count >= 96 {
+            resizeSources.removeAll(keepingCapacity: true)
+        }
+        let text = TextLayoutEngine.preparedText(for: request(for: row), reusing: &resizeSources[key], meter: meter)
         meter.record(.rowMeasuredOnMainActor)
         prepared.store(text, for: row.key, in: timeline)
         heights.store(text.measurement, for: row.key, in: timeline)
-        return text.measurement.height
+        return text
     }
 
     /// `item`'s text at `width` from UTF-16 offset `start` (a line's start in its prepared text) on, typeset now with

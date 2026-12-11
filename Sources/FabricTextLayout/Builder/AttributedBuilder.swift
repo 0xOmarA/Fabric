@@ -210,6 +210,7 @@ struct DocumentWriter {
     /// block background, or, when the typesetter cannot set its source, the sender's fallback blocks, or the source as a
     /// code paragraph when the fallback shows nothing (`MathsDisplay`). Either way a span keeps the source.
     private mutating func mathsBlock(source: UserText, fallback: [RichBlock], in context: BlockContext) {
+        output.hasWidthDependentFormula = true
         let formula: TypesetFormula
         do {
             formula = try MathsFormula.typeset(
