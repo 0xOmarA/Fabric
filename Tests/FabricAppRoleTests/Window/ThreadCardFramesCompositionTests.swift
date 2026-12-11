@@ -172,6 +172,44 @@ struct ThreadCardFramesCompositionTests {
         #expect(!frames.contains { $0.contains("no header") || $0.hasSuffix(" 0 rows") || $0.hasSuffix("no card") }, "\(frames)")
     }
 
+    @Test func cachedReplyDrawsInTheFirstFrameWhileThreadHistoryIsHeld() async throws {
+        let open = try await ThreadCardCompositionTests.launch(streaming: true, orderReplies: false)
+        let room = open.rooms[0]
+        let root = ThreadCardCompositionTests.root
+        let reply = ThreadCardCompositionTests.reply
+        let relations = "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(root.rawValue)"
+        open.scene.transport.hold(.get, relations)
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        let window = open.window
+        let card = window.threadCard.timeline
+        let row = try ThreadCardCompositionTests.rowView(of: root.rawValue, in: window.timeline)
+        let button = try #require(row.accessibilityChildren()?.compactMap { $0 as? RepliesBarView }.first)
+
+        var firstEvents: [EventId]?
+        let applied = card.onApplied
+        card.onApplied = {
+            applied()
+            let events = card.displayed.compactMap(\.shownEvent)
+            if firstEvents == nil, events.contains(root) {
+                firstEvents = events
+            }
+        }
+        #expect(button.accessibilityPerformPress())
+        await open.scene.settle { firstEvents != nil && open.scene.transport.count(.get, relations) == 1 }
+        #expect(firstEvents == [root, reply])
+
+        let history = #"{"chunk":[{"event_id":"\#(reply.rawValue)","room_id":"\#(room.rawValue)","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000200000,"content":{"msgtype":"m.text","body":"reply 0","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}}]}"#
+        open.scene.transport.answerOnce(.get, relations, status: 200, body: history)
+        await open.scene.settle {
+            guard case .loaded(let loaded)? = card.model?.content else { return false }
+            return loaded.output.latestStoredThreadReply == nil && loaded.output.items.contains { $0.shownEvent == reply }
+        }
+        #expect(card.displayed.compactMap(\.shownEvent) == [root, reply])
+        card.onApplied = applied
+        await open.close()
+    }
+
     /// A switch to an unread root shows a holding card. Releasing the root opens its content before the reply history
     /// arrives, and the first reply joins the root in view when the separate history request completes.
     @Test func switchingThreadsShowsTheReadStateThenTheRootBeforeTheReplies() async throws {

@@ -56,6 +56,8 @@ nonisolated package struct TimelinePage: Sendable {
     /// redaction and decryption), so the thread card's root follows the store (DESIGN.md C54); nil in the main timeline
     /// and when the store does not hold the root in the room or the account blocked its sender.
     package var threadRoot: SourceEvent? = nil
+    /// A reply already stored through sync or history, before it has a slot in the thread's own order.
+    package var latestStoredThreadReply: SourceEvent? = nil
     /// Where the New line and the bar over the transcript say the unread messages start, as the window holds it
     /// (`UnreadHold`); nothing in a thread.
     package var unreadStart: UnreadStartPosition = .nothingUnread
@@ -779,12 +781,21 @@ nonisolated struct TimelineSnapshot {
             rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: serverNotices, focused: nil,
             ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot),
             ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot))
-        let rootRead = try threadRoot(root, room: parameters.room, names: names, highlights: highlights, clear: clear, in: snapshot)
+        let rootRead = try storedThreadEvent(root, room: parameters.room, names: names, highlights: highlights, clear: clear, in: snapshot)
         if let rootRead, case .event(let marked) = Self.marking(.event(rootRead), with: marks) {
             page.threadRoot = marked
         }
         page.holdsThreadNewest = window.newest
-        let events = (page.threadRoot.map { [$0] } ?? []) + MentionedPeople.events(of: rows)
+        if case .liveEnd = parameters.anchor, !threadRows.contains(where: { if case .event = $0.content { true } else { false } }) {
+            let summary = if let rootRead { rootRead.thread } else { try RelationsRead.threadSummary(of: root, in: snapshot) }
+            if case .summary(let summary) = summary,
+                let reply = try storedThreadEvent(summary.latest, room: parameters.room, names: names, highlights: highlights, clear: clear, in: snapshot),
+                case .event(let marked) = Self.marking(.event(reply), with: marks)
+            {
+                page.latestStoredThreadReply = marked
+            }
+        }
+        let events = [page.threadRoot, page.latestStoredThreadReply].compactMap { $0 } + MentionedPeople.events(of: rows)
         (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(in: events, room: parameters.room, names: &names, snapshot: snapshot)
         page.mentionedRooms = try MentionedRooms.rooms(in: events, snapshot: snapshot)
         return page
@@ -819,42 +830,18 @@ nonisolated struct TimelineSnapshot {
         return (try snapshot.query(ThreadRowsQuery.latest, Parameters(root, count)).reversed(), true)
     }
 
-    /// The event `id` of `room` as a main-timeline row reads it (its reactions, reply count, edit, redaction and decryption),
-    /// with the row marks of the room's pending redactions, held relations and pins; nil when the store does not hold it
-    /// or the account blocked its sender. The Threads tab's card reads a thread's newest reply this way while the
-    /// thread has no stored order (it was never opened), so the card shows the row the thread card would.
-    package func eventRow(_ id: EventId, room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SourceEvent? {
-        guard case .interned(let roomNid) = try snapshot.lookup(room) else {
-            return nil
-        }
-        let highlights = try EventHighlights.prepare(room: room, account: account, in: snapshot)
-        let clear = try ClearArrival.room(roomNid, in: snapshot)
-        guard let event = try threadRoot(id, room: room, names: SenderNames(), highlights: highlights, clear: clear, in: snapshot) else {
-            return nil
-        }
-        let pins = try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)
-        let marks = RowMarks(
-            redactions: try OutgoingRedactions.pending(in: room, account: account, in: snapshot),
-            held: try OutgoingHeld.relations(in: room, in: snapshot), pinned: Set(pins), pinner: try pinner(of: roomNid, room: room, pins: pins, in: snapshot))
-        guard case .event(let marked) = Self.marking(.event(event), with: marks) else {
-            return nil
-        }
-        return marked
-    }
-
-    /// The thread's root as a main-timeline row reads it, in the thread page's snapshot; nil when the store does not hold
-    /// it in `room` or the account blocked its sender, whose rows the timeline hides (DC 9.9).
-    private func threadRoot(
-        _ root: EventId, room: RoomId, names: SenderNames, highlights: EventHighlights, clear: ClearArrivalRoom,
+    /// Reads a root or cached reply by ID, respecting the room and the account's ignored senders.
+    private func storedThreadEvent(
+        _ event: EventId, room: RoomId, names: SenderNames, highlights: EventHighlights, clear: ClearArrivalRoom,
         in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> SourceEvent? {
-        guard case .stored(let loaded) = try KnownFetch.read(root, in: room, snapshot),
+        guard case .stored(let loaded) = try KnownFetch.read(event, in: room, snapshot),
             let row = try snapshot.query(ReferencedEventQuery.byNid, loaded.nid.value).first, !row.blocked
         else {
             return nil
         }
         return try SourceEventReader(room: room, own: own, clear: clear, names: names)
-            .read(row.columns(of: root), nid: loaded.nid, highlights: highlights, in: snapshot)
+            .read(row.columns(of: event), nid: loaded.nid, highlights: highlights, in: snapshot)
             .event
     }
 

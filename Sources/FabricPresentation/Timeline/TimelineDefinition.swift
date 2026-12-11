@@ -84,6 +84,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             items: items, diff: diff, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows, thread: parameters.thread),
             cursors: page.rows.map(\.cursor), focused: page.focused, own: OwnSender(user: account, label: ownLabel, avatar: page.ownAvatar),
             threadRoot: page.threadRoot.flatMap(builder.item(of:)))
+        output.latestStoredThreadReply = page.latestStoredThreadReply.flatMap(builder.item(of:))
         output.holdsThreadNewest = page.holdsThreadNewest
         output.drawnRowStarts = Self.drawnRowStarts(of: items, in: page.rows)
         output.unreadStart = page.unreadStart
@@ -289,6 +290,8 @@ nonisolated package struct TimelineOutput: Sendable {
     /// A thread window's root as a row shows it, read in the window's snapshot (DESIGN.md C54); nil in the main timeline
     /// and while the store does not hold the root.
     package let threadRoot: TimelineItem?
+    /// A cached reply available to draw while the thread's ordered history is fetched, with no cursor of its own.
+    package var latestStoredThreadReply: TimelineItem? = nil
     /// Whether a thread window holds the thread's newest rows, where its echoes follow; a main window says so by its
     /// live edge instead.
     package var holdsThreadNewest = true

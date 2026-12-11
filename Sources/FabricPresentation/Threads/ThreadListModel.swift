@@ -400,12 +400,6 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             for root in roots {
                 let thread = try timelines.read(parameters.cardTimeline(of: root.id, in: root.room), in: snapshot)
                 page.threads[root.id] = thread
-                let holdsReplies = thread.rows.contains { if case .event = $0.content { true } else { false } }
-                var latest: SourceEvent?
-                if !holdsReplies, let event = try timelines.eventRow(root.summary.latest, room: root.room, in: snapshot) {
-                    page.latest[root.id] = event
-                    latest = event
-                }
                 var names = rooms[root.room]?.names ?? SenderNames()
                 var people: [ThreadReplier] = []
                 for user in try ThreadParticipants.of(root: root.id, own: account, in: snapshot) {
@@ -422,7 +416,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 if case .stored(let event) = root.root {
                     events.append(event)
                 }
-                events += latest.map { [$0] } ?? []
+                events += thread.latestStoredThreadReply.map { [$0] } ?? []
                 events += MentionedPeople.events(of: thread.rows)
                 if let index = mentioning.firstIndex(where: { $0.room == root.room }) {
                     mentioning[index].events += events
@@ -459,7 +453,6 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
 
     /// The items and their diff.
     package func build(_ page: ThreadListPage, parameters: ThreadListParameters, prior: Prior<ThreadListOutput>) -> ThreadListOutput {
-        let notices = Dictionary(page.roots.map { ($0.id, $0.serverNotices) }) { first, _ in first }
         let items = page.roots.map { root -> ThreadListItem in
             let classifier = EventClassifier(account: account, thread: .main, serverNotices: root.serverNotices, formatter: parameters.formatter)
             return ThreadListItem(
@@ -482,12 +475,8 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             let output = timelines.build(thread, parameters: parameters.cardTimeline(of: item.id, in: item.room), prior: .nothingShown)
             var replies = output.items.filter(ThreadsTabCard.showsInCard)
             var ordered = true
-            if replies.isEmpty, let latest = page.latest[item.id] {
-                let builder = TimelineBuilder(
-                    classifier: EventClassifier(
-                        account: account, thread: .thread(root: item.id), serverNotices: notices[item.id] ?? .untagged, formatter: parameters.formatter),
-                    formatter: parameters.formatter)
-                replies = builder.item(of: latest).map { [$0] } ?? []
+            if replies.isEmpty, let latest = output.latestStoredThreadReply {
+                replies = [latest]
                 ordered = false
             }
             let people = page.people[item.id] ?? []
@@ -561,9 +550,6 @@ nonisolated package struct ThreadListPage: Sendable {
     /// Each listed thread's people (`ThreadParticipants`) with their names in the room, read in the same snapshot, when the
     /// parameters ask for cards.
     package var people: [EventId: [ThreadReplier]] = [:]
-    /// The newest reply of each listed thread that has no stored order (never opened), read as a row by its ID, so its
-    /// card shows it all the same.
-    package var latest: [EventId: SourceEvent] = [:]
     /// How many replies of each listed thread the user has not read, when the parameters ask for cards.
     package var unreadReplies: [EventId: Int64] = [:]
     /// The names of the people the cards' messages mention, as the store holds them (`MentionedPeople`), and the people

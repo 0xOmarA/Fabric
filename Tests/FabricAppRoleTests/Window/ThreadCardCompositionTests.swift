@@ -31,7 +31,7 @@ struct ThreadCardCompositionTests {
     /// `streaming` records an earlier owner's sync position for threads that need to fetch their history on first open.
     static func launch(
         replies: Int = 1, rootBody: String = "where should we meet?", direct: Bool = false, laterMessages: Int = 0, inlineCode: Bool = false,
-        streaming: Bool = false, state: [Int: [SceneState]] = [:]
+        streaming: Bool = false, orderReplies: Bool = true, state: [Int: [SceneState]] = [:]
     ) async throws -> OpenWindow {
         let room = try RoomId("!room0:fabric.test")
         let ids = try (0..<replies).map { $0 == 0 ? reply : try EventId("$reply\($0):fabric.test") }
@@ -58,10 +58,12 @@ struct ThreadCardCompositionTests {
             if direct {
                 try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["\#(room.rawValue)"]}"#, in: account.key)
             }
-            let live = ids.map { ThreadLiveReply(event: $0, root: root) }
-            let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
-            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ThreadOrder.appendLive(live, batch: batch, in: &txn)
+            if orderReplies {
+                let live = ids.map { ThreadLiveReply(event: $0, root: root) }
+                let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+                try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                    try ThreadOrder.appendLive(live, batch: batch, in: &txn)
+                }
             }
         }
     }

@@ -1551,13 +1551,13 @@ package final class AccountSession {
 
     /// The thread of `root` in `room` for the thread card (DESIGN.md C54): its timeline model at `anchor` and a
     /// composer that belongs to the thread (`ComposerModel(timeline: .thread(root:))`), whose draft is the thread's own.
-    package func makeThread(root: EventId, in room: RoomId, anchor: TimelineAnchor = .liveEnd) -> (
+    package func makeThread(root: EventId, in room: RoomId, anchor: TimelineAnchor = .liveEnd, compactOpening: Bool = false) -> (
         model: TimelineModel, composer: ComposerController
     ) {
         let thread = ThreadSelection.thread(root: root)
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
-            visibility: activityLines.visibility(of: room), startImmediately: true)
+            visibility: activityLines.visibility(of: room), startImmediately: true, compactOpening: compactOpening)
         threadActivityModel = model
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),

@@ -423,16 +423,17 @@ package final class TimelineModel: Observable {
                     + (edges.newer ? [TimelineItem(id: .windowEdge(.newer), content: .windowEdge(.newer))] : [])
                 return TranscriptRuns.placed(items, own: output.own)
             }
+            let received = output.latestStoredThreadReply.map { output.items + [$0] } ?? output.items
             if windowEdges.older {
-                let placed = Set(output.items.map(\.id))
+                let placed = Set(received.map(\.id))
                 let shown = echoes.filter { !Self.isPlaced($0, among: placed) }
-                let items = [TimelineItem(id: .windowEdge(.older), content: .windowEdge(.older))] + output.items
-                return TranscriptRuns.placed(items + Self.dated(shown, after: output.items, formatter: formatter), own: output.own)
+                let items = [TimelineItem(id: .windowEdge(.older), content: .windowEdge(.older))] + received
+                return TranscriptRuns.placed(items + Self.dated(shown, after: received, formatter: formatter), own: output.own)
             }
-            let placed = Set(output.items.map(\.id))
+            let placed = Set(received.map(\.id))
             let shown = echoes.filter { !Self.isPlaced($0, among: placed) }
-            let paired = Self.sendsShownAsTheirEvents(shown, in: output.items)
-            let items = paired.isEmpty ? output.items : output.items.filter { !paired.contains($0.id) }
+            let paired = Self.sendsShownAsTheirEvents(shown, in: received)
+            let items = paired.isEmpty ? received : received.filter { !paired.contains($0.id) }
             return TranscriptRuns.placed(items + Self.dated(shown, after: items, formatter: formatter), own: output.own)
         case .loading, .failed:
             return TranscriptRuns.placed(content.items)
@@ -1634,7 +1635,8 @@ package final class TimelineModel: Observable {
             warm.remember(loaded, for: key)
         }
         if case .loaded(let loaded) = next {
-            fetchMissingTargets(of: loaded.output.items)
+            let output = loaded.output
+            fetchMissingTargets(of: output.latestStoredThreadReply.map { output.items + [$0] } ?? output.items)
             resolveMentioned(loaded.output.unknownMentioned)
             placeFocusedEvent(in: loaded.output)
             startThread(of: loaded.output)

@@ -280,7 +280,7 @@ extension MainWindowController {
             applyThreadJump(jump, root: root)
             return
         }
-        let thread = session.makeThread(root: root, in: timeline.room, anchor: anchor)
+        let thread = session.makeThread(root: root, in: timeline.room, anchor: anchor, compactOpening: place == nil && anchor == .liveEnd)
         let opening = ThreadCardOpening(
             root: root, conversation: timeline, model: thread.model, composer: thread.composer, jump: jump, place: place, navigation: navigation)
         opening.rootAnchor = rootAnchor
