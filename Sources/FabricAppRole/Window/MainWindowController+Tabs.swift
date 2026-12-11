@@ -247,12 +247,10 @@ extension MainWindowController {
         let today = ClockTranscriptDay(clock: parts.echoClock)
         threads.receiptToday = { today.today() }
         threads.receiptScope = { [weak session] in session?.ui }
-        threads.receiptSource = { key, event in
-            let reading = MessageReadersReading(room: key.room, thread: key.thread, account: surface.account.userId, readers: surface.readers)
-            return SeenBySheetController.Source(
-                order: { await reading.order(of: event, excluding: nil) }, names: { await reading.named($0) },
-                changes: { RoomReceiptChanges(room: key.room, feed: surface.feed) })
+        threads.receiptReader = { key in
+            MessageReadersReading(room: key.room, thread: key.thread, account: surface.account.userId, readers: surface.readers)
         }
+        threads.receiptChanges = { RoomReceiptChanges(room: $0, feed: surface.feed) }
         threads.openReceiptProfile = { [weak self] user, room in
             self?.showProfile(user, of: surface.key, in: room)
         }

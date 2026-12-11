@@ -117,19 +117,28 @@ extension ThreadListViewController {
 
     /// Opens `menu` from the bar's More `anchor`, More drawn pressed while it shows.
     private func openCardMenu(_ menu: NSMenu, from anchor: NSView) {
+        let bar = cardBar.convert(cardBar.bounds, to: nil)
+        _ = showCardMessageMenu(menu, from: anchor, placement: .belowBar(bar), pressingMore: true)
+    }
+
+    /// Shows a message's menu and releases its reader preview when it closes.
+    @discardableResult
+    func showCardMessageMenu(_ menu: NSMenu, from anchor: NSView, placement: MenuCard.Placement, pressingMore: Bool = false) -> Bool {
         if let popUpCardMenu {
             cardBar.pressMore(false)
             popUpCardMenu(menu, anchor)
-            return
+            return true
         }
-        cardBar.pressMore(true)
-        let bar = cardBar.convert(cardBar.bounds, to: nil)
-        let shown = MenuCard.show(menu, from: anchor, placement: .belowBar(bar)) { [weak self] _ in
+        cardBar.pressMore(pressingMore)
+        let shown = MenuCard.show(menu, from: anchor, placement: placement) { [weak self, weak menu] reason in
             self?.cardBar.pressMore(false)
+            if let menu { self?.clearReceiptMenu(menu, keepingSelection: reason == .chosen) }
         }
         if shown == nil {
             cardBar.pressMore(false)
+            if pressingMore { clearReceiptMenu(menu) }
         }
+        return shown != nil
     }
 
     /// A cell was chosen on the hovered message: More opens the card's menu; Open in Conversation goes to the message in

@@ -2,7 +2,10 @@ import AppKit
 import FabricAppRole
 import FabricComponents
 import FabricCore
+import FabricJSON
 import FabricPresentation
+import FabricProtocol
+import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
@@ -18,6 +21,56 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadsTabMenuCompositionTests {
+    /// A reply's message menu uses the thread receipt while the root's menu uses the room receipt.
+    @Test func threadsMessageMenusReadTheScopeOfEachMessage() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let root = ThreadCardCompositionTests.root
+        let reply = ThreadCardCompositionTests.reply
+        let replyContent = ThreadRootFetchCompositionTests.threadReply("reply", to: root)
+        let messages = [
+            SceneMessage.ownText(root.rawValue, in: room, body: "root", at: 1_700_000_100_000),
+            SceneMessage(room: room, id: reply.rawValue, type: "m.room.message", content: replyContent, timestamp: 1_700_000_200_000, sender: AppScene.me),
+        ]
+        let carol = try UserId("@carol:fabric.test")
+        let json = #"{"\#(root.rawValue)":{"m.read":{"\#(carol.rawValue)":{"thread_id":"main"}}},"\#(reply.rawValue)":{"m.read":{"\#(AppScene.alice.rawValue)":{"thread_id":"\#(root.rawValue)"}}}}"#
+        let content = try EventContentView(JSONDocument.parse(Array(json.utf8)).root)
+        let receipts = ReceiptEntry.entries(of: content).compactMap { entry -> ReceiptEntry? in
+            guard case .valid(let receipt, _) = entry else { return nil }
+            return receipt
+        }
+        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], extra: messages) { scene, account in
+            let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("receipts"), liveGapSequence: 0)
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ThreadOrder.appendLive([ThreadLiveReply(event: reply, root: root)], batch: batch, in: &txn)
+                try ReceiptIngest(account: AppScene.me).apply(receipts, room: room, in: &txn)
+            }
+        }
+        try await open.showRoomWithRows(room)
+        open.window.perform(.threads)
+        let tab = try #require(open.window.threadsTab)
+        await open.scene.settle { tab.rows.contains { $0.item?.shownEvent == reply } }
+        tab.view.layoutSubtreeIfNeeded()
+        let seenByOne = L10n.actionsMenuSeenBy(count: 1)
+
+        // Act
+        func reader(of event: EventId) async throws -> UserId? {
+            let index = try #require(tab.rows.firstIndex { $0.item?.shownEvent == event })
+            let row = try #require(tab.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
+            let menu = try #require(row.messageMenu())
+            await open.scene.settle { menu.items.contains { $0.title == seenByOne && $0.submenu != nil } }
+            let entry = menu.items.first { $0.title == seenByOne }?.submenu?.items.first
+            return (entry?.representedObject as? SeenByPerson)?.user
+        }
+        let rootReader = try await reader(of: root)
+        let replyReader = try await reader(of: reply)
+        await open.close()
+
+        // Assert
+        #expect(rootReader == carol)
+        #expect(replyReader == AppScene.alice)
+    }
+
     @Test func aCardsMenuOffersViewThreadAndCopyLinkAndSendsNothing() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 3)

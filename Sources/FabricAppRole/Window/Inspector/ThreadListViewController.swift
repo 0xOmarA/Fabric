@@ -177,7 +177,8 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             refreshMountedMessageReceipts()
         }
     }
-    var receiptSource: (TimelineKey, EventId) -> SeenBySheetController.Source? = { _, _ in nil }
+    var receiptReader: (TimelineKey) -> MessageReadersReading? = { _ in nil }
+    var receiptChanges: ((RoomId) -> RoomReceiptChanges)?
     var receiptScope: () -> AccountUIScope? = { nil }
     var receiptToday: () -> TranscriptToday = { .unknown }
     var openReceiptProfile: (UserId, RoomId) -> Void = { _, _ in }
@@ -185,6 +186,8 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     private var messageReceipts: [ObjectIdentifier: (event: EventId, indicator: MessageReceiptIndicator)] = [:]
     private weak var receiptSheet: SeenBySheetController?
     private var receiptSheetWindow: SheetWindow?
+    var receiptMenu: (menu: NSMenu, key: TimelineKey, event: EventId, section: MessageMenuReceipts)?
+    var receiptPeople: TimelinePeoplePhotos? { services.people }
 
     /// A thread list applying at `scheduler`'s frames, its rows drawn with `rows`, its loading state timed by `clock`,
     /// its reply boxes following the app's `formatting` choice, opening threads through `open`.
@@ -288,6 +291,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     package func show(_ model: ThreadListModel) {
         letGoOfReply()
         messageReceipts.removeAll()
+        if let receiptMenu { clearReceiptMenu(receiptMenu.menu) }
         self.model = model
         minuteTick.cancelAll()
         let clock = clock
@@ -689,6 +693,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// People's pictures arrived: the rows that show them take them.
     private func photosArrived() {
         receiptSheet?.showPhotos(services.people?.images ?? [:])
+        receiptMenu?.section.showPhotos(services.people?.images ?? [:])
         reconfigure(IndexSet(rows.indices.filter { rows[$0].item != nil }))
     }
 
@@ -750,7 +755,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         let today = receiptToday()
         guard showsMessageReceipts, let item = row.item, let event = item.shownEvent, event != root,
               displayed.first(where: { $0.id == root })?.latest == event,
-              let delivery = MessageMenuReceipts.delivery(of: item, times: times, today: today),
+              let delivery = MessageMenuReceipts.delivery(of: item.withHeader { $0.time = times.time(of: $0.timestamp) }, times: times, today: today),
               let room = room(of: root) else {
             removeMessageReceipt(from: view)
             return
@@ -761,7 +766,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         }
         removeMessageReceipt(from: view)
         let key = TimelineKey(account: services.account, room: room, thread: .thread(root: root))
-        guard let source = receiptSource(key, event) else { return }
+        guard let source = receiptSource(for: event, in: key) else { return }
         let indicator = MessageReceiptIndicator { [weak self] in
             self?.showMessageReaders(source: source, room: room)
         }
@@ -783,10 +788,17 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         view.mountMessageReceipt(nil)
     }
 
-    private func showMessageReaders(source: SeenBySheetController.Source, room: RoomId) {
+    func receiptSource(for event: EventId, in key: TimelineKey, excluding sender: UserId? = nil) -> SeenBySheetController.Source? {
+        guard let reader = receiptReader(key), let receiptChanges else { return nil }
+        return SeenBySheetController.Source(
+            order: { await reader.order(of: event, excluding: sender) },
+            names: { await reader.named($0) }, changes: { receiptChanges(key.room) })
+    }
+
+    func showMessageReaders(source: SeenBySheetController.Source, room: RoomId, count: Int? = nil) {
         guard receiptSheet == nil, let scope = receiptScope(), let parent = FormKit.window(of: view) else { return }
         let sheet = SeenBySheetController(
-            count: nil, times: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), today: receiptToday(),
+            count: count, times: model?.formatter ?? .current, today: receiptToday(),
             photos: services.people?.images ?? [:], source: source)
         sheet.fit(to: parent)
         let window = SheetWindow(fitting: sheet)
