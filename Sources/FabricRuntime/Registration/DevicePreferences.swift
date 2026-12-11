@@ -95,4 +95,14 @@ package actor DevicePreferences {
             try txn.execute(StampStatement.upsert, Parameters(stamp.build.bytes, stamp.path.text))
         }
     }
+
+    /// A bundle swap changes the build at the registered path while the already authorized job stays loaded.
+    /// Advance its stamp only while the previous registration still owns that path and build.
+    package func advanceStamp(from previous: RegistrationStamp, to next: RegistrationStamp) async throws(StoreFailure) {
+        try await database.write { txn throws(StoreFailure) in
+            guard let row = try txn.query(StampQuery.current, NoBindings()).first,
+                  row.build == previous.build.bytes, row.path == previous.path.text, next.path == previous.path else { return }
+            try txn.execute(StampStatement.upsert, Parameters(next.build.bytes, next.path.text))
+        }
+    }
 }

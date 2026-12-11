@@ -12,7 +12,7 @@ protocol UpdateBundleValidating: Sendable {
     func validate(_ bundle: URL) throws -> UpdateBundle
 }
 
-enum UpdateWindowIntent: String, Codable, Sendable {
+package enum UpdateWindowIntent: String, Codable, Sendable {
     case visible
     case hidden
     case windowless
@@ -60,7 +60,7 @@ protocol UpdateRuntime: Sendable {
     func state() async -> UpdateRuntimeState
     func prepare(_ transaction: UUID) async throws -> UpdatePreparation
     func drain(_ transaction: UUID) async throws -> [UpdateDrainAck]
-    func readyToExchange(_ transaction: UUID) async -> Bool
+    func readyToExchange(_ transaction: UUID, manual: Bool) async -> Bool
     func resume(_ intent: UpdateResumeIntent, expecting stamp: String) async throws
 }
 
@@ -172,22 +172,25 @@ struct UpdateInstallation: Sendable {
     }
 
     /// Launchers hold this lease before opening stores. A second journal read closes the publish/acquire race.
-    func admit(stamp: String) throws -> UpdateFileLock? {
+    func admit(stamp: String, diskMatches: () -> Bool = { false }) throws -> UpdateFileLock? {
         try validateDirectories()
-        guard try permitsData(stamp: stamp), let lock = try UpdateFileLock.take(runtimeLock, mode: .reading, wait: false, sharedInode: true),
-              try permitsData(stamp: stamp) else { return nil }
+        guard try permitsData(stamp: stamp, diskMatches: diskMatches),
+              let lock = try UpdateFileLock.take(runtimeLock, mode: .reading, wait: false, sharedInode: true),
+              try permitsData(stamp: stamp, diskMatches: diskMatches) else { return nil }
         return lock
     }
 
-    private func permitsData(stamp: String) throws -> Bool {
+    private func permitsData(stamp: String, diskMatches: () -> Bool) throws -> Bool {
         guard let journal = try journal() else { return true }
         switch journal.phase {
         case .draining, .prepared, .exchanged, .rollingBack, .repair:
             return false
-        case .dataMayOpen, .finished:
+        case .dataMayOpen:
             return journal.new.stamp == stamp
+        case .finished:
+            return journal.new.stamp == stamp || diskMatches()
         case .aborted:
-            return journal.old.stamp == stamp
+            return journal.old.stamp == stamp || diskMatches()
         }
     }
 
@@ -214,7 +217,7 @@ struct UpdateInstallation: Sendable {
         try checkBundle(stageFD, expected: forward ? journal.newNode : journal.oldNode)
         let result = unsafe renameatx_np(parentFD, "Fabric.app", stageFD, "Fabric.app", UInt32(RENAME_SWAP))
         guard result == 0 else {
-            if errno == ENOTSUP || errno == EXDEV { throw UpdateProblem.protectedLocation }
+            if errno == ENOTSUP || errno == EXDEV || errno == EACCES || errno == EPERM { throw UpdateProblem.protectedLocation }
             throw UpdateProblem.needsRepair
         }
         guard fsync(parentFD) == 0, fsync(stageFD) == 0 else { throw UpdateProblem.needsRepair }

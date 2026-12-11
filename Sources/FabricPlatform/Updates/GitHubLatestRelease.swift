@@ -112,14 +112,14 @@ package struct GitHubLatestRelease: Decodable, Sendable {
     }
 
     package static func select(
-        _ data: Data, installed: UpdateVersion, architecture: UpdateArchitecture
+        _ data: Data, installed: UpdateVersion, architecture: UpdateArchitecture, releases: URL = releasesURL
     ) throws -> LatestUpdate {
         guard data.count <= maxResponseBytes,
               let release = try? JSONDecoder().decode(Self.self, from: data) else { throw UpdateProblem.invalidRelease }
-        return try release.select(installed: installed, architecture: architecture)
+        return try release.select(installed: installed, architecture: architecture, releases: releases)
     }
 
-    private func select(installed: UpdateVersion, architecture: UpdateArchitecture) throws -> LatestUpdate {
+    private func select(installed: UpdateVersion, architecture: UpdateArchitecture, releases: URL) throws -> LatestUpdate {
         guard id > 0, !draft, !prerelease, tag_name.first == "v",
               let version = UpdateVersion(String(tag_name.dropFirst())) else { throw UpdateProblem.invalidRelease }
 
@@ -130,7 +130,7 @@ package struct GitHubLatestRelease: Decodable, Sendable {
         let choice = native.first ?? universal.first
         let selectedArchitecture = native.isEmpty ? UpdateArchitecture.universal : architecture
         let assetName = Self.assetName(version, selectedArchitecture)
-        let expectedAsset = Self.releasesURL.appending(path: "download").appending(path: tag_name).appending(path: assetName)
+        let expectedAsset = releases.appending(path: "download").appending(path: tag_name).appending(path: assetName)
         guard let asset = choice else { throw UpdateProblem.missingInstaller }
         guard let assetID = asset.id, assetID > 0, asset.state == "uploaded", let size = asset.size,
               size > 0, size <= 8 * 1_024 * 1_024 * 1_024,
@@ -142,7 +142,7 @@ package struct GitHubLatestRelease: Decodable, Sendable {
         return .available(UpdateOffer(
             identity: .init(releaseID: id, tag: tag_name, assetID: assetID, size: size, digest: digest),
             version: version, asset: expectedAsset, notes: Self.notes(body ?? ""),
-            notesURL: Self.releasesURL.appending(path: "tag").appending(path: tag_name),
+            notesURL: releases.appending(path: "tag").appending(path: tag_name),
             architecture: selectedArchitecture))
     }
 

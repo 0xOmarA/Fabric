@@ -7,7 +7,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct SoftwareUpdateDeliveryTests {
     @Test(arguments: [UpdateRole.app, .worker])
-    func defaultOnUpdateCompletesAnAtoBRehearsal(_ role: UpdateRole) async throws {
+    func optedInUpdateCompletesAnAtoBRehearsal(_ role: UpdateRole) async throws {
         let fixture = try DeliveryFixture(window: role == .app ? .visible : .quit)
         await fixture.coordinator.tick(role: role)
         await fixture.coordinator.tick(role: role)
@@ -123,6 +123,9 @@ private struct DeliveryFixture {
         bundle = fixture
         let root = try TestScratch.newFolder(named: "device-updater")
         let store = try UpdateDeviceStore(root: root.appending(path: "state"))
+        var preferences = UpdatePreferences()
+        preferences.setInstalls(true)
+        try store.save(preferences)
         let clock = UpdateTestClock().clock
         let mounted = FixtureDiskImage(app: fixture.installation.stagedApp(fixture.stage))
         let stage = UpdateStaging(installation: fixture.installation, images: mounted, validator: fixture.validator)

@@ -68,21 +68,21 @@ package enum AppRole {
             Log.launch.fault("the app role found no data root: \(cases: error)")
             exit(EX_CONFIG)
         }
-        let rehearsal: UpdateRehearsal?
-        let updateLease: UpdateRehearsal.Lease?
+        let updateSession: UpdateSession?
+        let updateLease: UpdateSession.Lease?
         do {
-            rehearsal = try UpdateRehearsal.read(time: time)
-            if let rehearsal {
-                guard rehearsal.mode == .role else { exit(EX_CONFIG) }
+            updateSession = try UpdateSession.read(data: paths.root, time: time)
+            if let updateSession {
+                guard updateSession.mode == .role else { exit(EX_CONFIG) }
                 updateLease = BlockingWait.value(within: .seconds(60), on: bound, orElse: nil) {
-                    try? await rehearsal.awaitAdmission(.app)
+                    try? await updateSession.awaitAdmission(.app)
                 }
                 guard updateLease != nil else { exit(EXIT_SUCCESS) }
             } else {
                 updateLease = nil
             }
         } catch {
-            Log.launch.fault("update rehearsal refused app launch: \(cases: error)")
+            Log.launch.fault("software update gate refused app launch: \(cases: error)")
             exit(EX_CONFIG)
         }
         let attempt = BlockingWait.value(within: lockWait, on: bound, orElse: RoleLockAttempt.failed(errno: ETIMEDOUT)) {
@@ -104,7 +104,7 @@ package enum AppRole {
         case .interface(let launch):
             runInterface(
                 application: application, activation: activation, options: options, arguments: arguments, recording: recording, interval: interval, lock: launch.lock,
-                time: time, bound: bound, paths: paths, rehearsal: rehearsal, updateLease: updateLease)
+                time: time, bound: bound, paths: paths, updateSession: updateSession, updateLease: updateLease)
         }
     }
 
@@ -128,7 +128,7 @@ package enum AppRole {
     private static func runInterface(
         application: NSApplication, activation: InterfaceActivation, options: AppLaunchOptions, arguments: [String], recording: any LaunchRecording, interval: ActiveSignpost,
         lock: HeldRoleLock, time: TimeSource, bound: any LaunchBound, paths: FabricPaths,
-        rehearsal: UpdateRehearsal?, updateLease: UpdateRehearsal.Lease?
+        updateSession: UpdateSession?, updateLease: UpdateSession.Lease?
     ) -> Never {
         logActivation(in: arguments)
         WindowScreenWatch.installForProcess()
@@ -166,11 +166,12 @@ package enum AppRole {
             signIn: options.signIn,
             call: options.call,
             scenario: scenario)
-        composition.updateRehearsal = rehearsal
-        composition.softwareUpdates = UpdateCoordinator.production(root: paths.root, time: time)
+        composition.updateSession = updateSession
+        composition.softwareUpdates = updateSession.flatMap { $0.canSchedule ? try? $0.coordinator() : nil }
+            ?? UpdateCoordinator.production(root: paths.root, time: time)
         composition.ordersWindowAtLaunchEnd = activation.ordersWindowAtLaunchEnd
         let interface = AppInterface(composition: composition)
-        composition.requestUpdateDrain = { [events = interface.events] id in events.send(.rehearsalUpdate(id)) }
+        composition.requestUpdateDrain = { [events = interface.events] id in events.send(.updateDrain(id)) }
         application.delegate = interface.delegate
         (application as? FabricApplication)?.quitPreparation = composition
         let responses = interface.responses
@@ -361,7 +362,7 @@ enum AppMain {
         case .becameActive:
             await composition.activated()
             await composition.queue.checkRequests()
-        case .rehearsalUpdate(let transaction):
+        case .updateDrain(let transaction):
             guard await composition.prepareUpdateDrain(transaction) else { return }
             // AppKit terminates only after the completed runtime quit has acknowledged the transaction.
             _ = await composition.quit()

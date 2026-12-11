@@ -24,6 +24,8 @@
 	<true/>
 	<key>KeepAlive</key>
 	<true/>
+	<key>AbandonProcessGroup</key>
+	<true/>
 	<key>MachServices</key>
 	<dict>
 		<key>@AGENT_ACCESS_SERVICE@</key>

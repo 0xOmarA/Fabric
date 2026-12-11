@@ -43,13 +43,15 @@ package actor UpdateCoordinator {
     private let mayCheck: Bool
     private let managed: Bool
     private let delivery: (any UpdateDelivering)?
+    private let tickInterval: Duration
     private let sameRunningBuild: @Sendable () -> Bool
     private var work: Task<Void, Never>?
     private var workIsManual = false
 
     init(store: UpdateDeviceStore, lookup: any UpdateLookingUp, installed: UpdateVersion,
          architecture: UpdateArchitecture, clock: UpdateClock, canonical: URL, mayCheck: Bool,
-         managed: Bool = false, delivery: (any UpdateDelivering)? = nil, sameRunningBuild: @escaping @Sendable () -> Bool) {
+         managed: Bool = false, delivery: (any UpdateDelivering)? = nil, tickInterval: Duration = .seconds(10),
+         sameRunningBuild: @escaping @Sendable () -> Bool) {
         self.store = store
         self.lookup = lookup
         self.installed = installed
@@ -59,6 +61,7 @@ package actor UpdateCoordinator {
         self.mayCheck = mayCheck
         self.managed = managed
         self.delivery = delivery
+        self.tickInterval = tickInterval
         self.sameRunningBuild = sameRunningBuild
     }
 
@@ -92,6 +95,7 @@ package actor UpdateCoordinator {
             return UpdateSnapshot(preferences: UpdatePreferences(), status: .failed(.needsRepair), lastSuccess: nil, offer: nil, managed: managed, canCheck: mayCheck, canInstall: false)
         }
         let (preferences, observation) = state
+        let offered = observation.offer.flatMap { $0.version > installed ? $0 : nil }
         let status: UpdateStatus
         if managed {
             status = .failed(.managed)
@@ -101,7 +105,7 @@ package actor UpdateCoordinator {
             status = .checking
         } else if let problem = observation.problem {
             status = .failed(problem)
-        } else if let offer = observation.offer {
+        } else if let offer = offered {
             if let delivery { status = await delivery.status(for: offer) } else { status = .available(offer) }
         } else if observation.lastSuccess == nil {
             status = .firstCheck
@@ -109,7 +113,7 @@ package actor UpdateCoordinator {
             status = observation.ahead ? .ahead : .current
         }
         return UpdateSnapshot(preferences: preferences, status: status, lastSuccess: observation.lastSuccess,
-                              offer: observation.offer, managed: managed, canCheck: mayCheck, canInstall: delivery != nil)
+                              offer: offered, managed: managed, canCheck: mayCheck, canInstall: delivery != nil)
     }
 
     package nonisolated func snapshots() -> AsyncStream<UpdateSnapshot> {
@@ -205,12 +209,17 @@ package actor UpdateCoordinator {
                 catch { return false }
             } ?? false
             if await authorized() { await tick(role: role, workerRunning: workerRunning) }
-            do { try await clock.sleep(.seconds(10)) }
+            do { try await clock.sleep(tickInterval) }
             catch { return }
         }
     }
 
     package func checkNow() async { await check(role: .app, manual: true) }
+
+    /// The parent may still hold the check lock while handing off its staged candidate.
+    func finishHandoff() async {
+        await perform(role: .worker, manual: false, waitForParent: true)
+    }
 
     private func check(role: UpdateRole, manual: Bool) async {
         guard mayCheck, !managed, sameRunningBuild() else { return }
@@ -225,8 +234,8 @@ package actor UpdateCoordinator {
         work = nil
     }
 
-    private func perform(role: UpdateRole, manual: Bool) async {
-        guard let checkLock = try? store.checkLock() else { return }
+    private func perform(role: UpdateRole, manual: Bool, waitForParent: Bool = false) async {
+        guard let checkLock = await takeCheckLock(waitForParent: waitForParent) else { return }
         defer { withExtendedLifetime(checkLock) {} }
         do {
             let input = try begin(manual: manual)
@@ -252,6 +261,17 @@ package actor UpdateCoordinator {
         }
     }
 
+    private func takeCheckLock(waitForParent: Bool) async -> UpdateFileLock? {
+        let deadline = clock.uptime() + 3
+        repeat {
+            if let lock = try? store.checkLock() { return lock }
+            guard waitForParent else { return nil }
+            do { try await clock.sleep(.milliseconds(50)) }
+            catch { return nil }
+        } while clock.uptime() < deadline
+        return nil
+    }
+
     private struct Attempt {
         let cache: LatestResponse?
     }
@@ -264,6 +284,13 @@ package actor UpdateCoordinator {
             let now = clock.wall()
             if observation.canonicalPath != canonical.path {
                 observation.canonicalPath = canonical.path
+                try store.save(observation)
+            }
+            if let offer = observation.offer, offer.version <= installed {
+                observation.offer = nil
+                observation.installOnce = nil
+                observation.deferred = nil
+                observation.ahead = offer.version < installed
                 try store.save(observation)
             }
             guard manual || preferences.checks else { return nil }

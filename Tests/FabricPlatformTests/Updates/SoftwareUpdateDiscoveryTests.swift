@@ -29,7 +29,7 @@ struct SoftwareUpdateDiscoveryTests {
         // Assert
         #expect(snapshot.canCheck == channel.isReal)
         #expect(!snapshot.canInstall)
-        #expect(snapshot.preferences.checks && snapshot.preferences.installs)
+        #expect(snapshot.preferences.checks && !snapshot.preferences.installs)
     }
 
     @Test func stableTagsOrderNumericallyAndIgnoreTitleDateAndReleaseID() throws {
@@ -86,8 +86,7 @@ struct SoftwareUpdateDiscoveryTests {
         let lookup = ReleaseFixtureSource()
         let coordinator = try makeCoordinator(root, clock: clock, lookup: lookup)
 
-        #expect(await coordinator.snapshot().preferences.installs)
-        try await coordinator.setInstalls(false)
+        #expect(await coordinator.snapshot().preferences.installs == false)
         try await coordinator.setChecks(false)
         await coordinator.tick(role: .worker)
         #expect(await lookup.requests == 0)

@@ -1,4 +1,4 @@
-internal import Foundation
+package import Foundation
 internal import Security
 
 /// The Security calls of the agent-access client measurement (agent access 3.5; CR-W12-49) that answer through an
@@ -46,5 +46,27 @@ enum CodeSigningCalls {
             return nil
         }
         return requirement
+    }
+}
+
+/// Code-signing checks for same-team application updates.
+package enum InstalledCodeSignature {
+    /// The team of this process, provided it runs as the named product.
+    package static func runningTeam(identifier: String) -> String? {
+        var running: SecCode?
+        guard unsafe SecCodeCopySelf([], &running) == errSecSuccess, let running,
+              let code = CodeSigningCalls.staticCode(of: running),
+              let info = CodeSigningCalls.signingInformation(of: code, flags: SecCSFlags(rawValue: kSecCSSigningInformation)),
+              info[kSecCodeInfoIdentifier as String] as? String == identifier else { return nil }
+        return info[kSecCodeInfoTeamIdentifier as String] as? String
+    }
+
+    /// Checks the complete bundle's seals, nested code and each architecture against the supplied requirement.
+    package static func verifies(_ bundle: URL, requirement text: String) -> Bool {
+        var code: SecStaticCode?
+        guard unsafe SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code,
+              let requirement = CodeSigningCalls.requirement(text) else { return false }
+        let flags = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckAllArchitectures | kSecCSCheckNestedCode)
+        return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
     }
 }

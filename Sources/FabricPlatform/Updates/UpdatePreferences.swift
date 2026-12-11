@@ -2,7 +2,7 @@ package import Foundation
 
 package struct UpdatePreferences: Codable, Equatable, Sendable {
     package private(set) var checks = true
-    package private(set) var installs = true
+    package private(set) var installs = false
     private(set) var generation: UInt64 = 0
 
     mutating func setChecks(_ enabled: Bool) {

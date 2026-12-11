@@ -62,31 +62,31 @@ package enum AgentRole {
         let bound = StopBound(time: options.time, exit: ImmediateProcessExit())
         Task {
             let status = await bound.guarding(composition.events.stopRequests, in: options.time.activity) {
-                let rehearsal: UpdateRehearsal?
-                let updateLease: UpdateRehearsal.Lease?
+                let updateSession: UpdateSession?
+                let updateLease: UpdateSession.Lease?
                 do {
-                    rehearsal = try UpdateRehearsal.read(time: options.time)
-                    switch rehearsal?.mode {
+                    updateSession = try UpdateSession.read(data: options.paths().root, time: options.time)
+                    switch updateSession?.mode {
                     case .coordinate:
-                        try await rehearsal?.coordinate()
+                        try await updateSession?.coordinate()
                         return EXIT_SUCCESS
                     case .preferences:
-                        try await rehearsal?.configurePreferences()
+                        try await updateSession?.configurePreferences()
                         return EXIT_SUCCESS
                     case .pairWorker:
-                        try await rehearsal?.pairWorker()
+                        try await updateSession?.pairWorker()
                         return EXIT_SUCCESS
                     case .probe:
-                        try rehearsal?.probe()
+                        try updateSession?.probe()
                         return EXIT_SUCCESS
                     case .role:
-                        updateLease = try await rehearsal?.awaitAdmission(.worker)
+                        updateLease = try await updateSession?.awaitAdmission(.worker)
                         guard updateLease != nil else { return EXIT_SUCCESS }
                     case nil:
                         updateLease = nil
                     }
                 } catch {
-                    Log.launch.fault("update rehearsal refused worker launch: \(cases: error)")
+                    Log.launch.fault("software update gate refused worker launch: \(cases: error)")
                     return EX_CONFIG
                 }
                 let system: AgentSystem
@@ -96,7 +96,7 @@ package enum AgentRole {
                     Log.launch.fault("the headless role could not be composed: \(cases: error)")
                     return EX_CONFIG
                 }
-                let result = await AgentMain.run(system: system, events: composition.events, scheduleUpdates: true, rehearsal: rehearsal)
+                let result = await AgentMain.run(system: system, events: composition.events, scheduleUpdates: true, updateSession: updateSession)
                 withExtendedLifetime(updateLease) {}
                 return result
             }
@@ -150,7 +150,7 @@ enum AgentMain {
     /// click would open Fabric without its conversation (U-C-6).
     @MainActor
     static func run(
-        system: AgentSystem, events: AgentEventFeed, scheduleUpdates: Bool = false, rehearsal: UpdateRehearsal? = nil
+        system: AgentSystem, events: AgentEventFeed, scheduleUpdates: Bool = false, updateSession: UpdateSession? = nil
     ) async -> Int32 {
         let options = system.options
         let lock: AgentRoleLock
@@ -190,7 +190,8 @@ enum AgentMain {
         let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes, lock: lock))
         let access = await AgentAccessComposition.service(process: process, runtimes: runtimes, events: events)
         var companions = companions(process: process, system: system, relay: relay, events: events)
-        if scheduleUpdates, let updates = UpdateCoordinator.production(root: process.paths.root, time: options.time) {
+        if scheduleUpdates, let updates = updateSession.flatMap({ $0.canSchedule ? try? $0.coordinator() : nil })
+            ?? UpdateCoordinator.production(root: process.paths.root, time: options.time) {
             companions.append(AgentCompanion("agent.updates") {
                 await updates.schedule(role: .worker, authorized: {
                     guard await lifecycle.currentPhase != .launching else { return false }
@@ -198,9 +199,9 @@ enum AgentMain {
                 })
             })
         }
-        let drain = RehearsalWorkerDrain()
-        if let rehearsal {
-            companions.append(AgentCompanion("agent.updateRehearsal") {
+        let drain = WorkerUpdateDrain()
+        if let updateSession {
+            companions.append(AgentCompanion("agent.updateSession") {
                 let clock = OpenedClock.continuous(of: options.time)
                 while !Task.isCancelled {
                     if case .reported(let status) = try? await process.agentStore.status(),
@@ -211,7 +212,7 @@ enum AgentMain {
                     catch { return }
                 }
                 guard !Task.isCancelled else { return }
-                await rehearsal.observe(.worker) { transaction in
+                await updateSession.observe(.worker) { transaction in
                     drain.record(transaction)
                     events.requestStop(.composition)
                     return true
@@ -222,8 +223,8 @@ enum AgentMain {
             companions.append(AgentCompanion("agent.access") { await access.run() })
         }
         await AgentTasks.run(lifecycle, events: events, signals: signals, beside: companions, in: options.time.activity) { exit in
-            if exit == .terminated, let rehearsal, let transaction = drain.transaction {
-                rehearsal.acknowledge(.worker, transaction: transaction)
+            if exit == .terminated, let updateSession, let transaction = drain.transaction {
+                updateSession.acknowledge(.worker, transaction: transaction)
             }
             Log.launch.notice("the headless role ends: \(cases: exit)")
             /* The relay and the forwarders wait on streams and timers that need not end promptly, so the process ends
@@ -263,7 +264,7 @@ enum AgentMain {
 }
 
 
-private final class RehearsalWorkerDrain: Sendable {
+private final class WorkerUpdateDrain: Sendable {
     private let pending = Mutex<UUID?>(nil)
 
     var transaction: UUID? { pending.withLock { $0 } }

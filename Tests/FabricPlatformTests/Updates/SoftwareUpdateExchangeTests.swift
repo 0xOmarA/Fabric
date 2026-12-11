@@ -288,7 +288,7 @@ actor FixtureUpdateRuntime: UpdateRuntime {
         try await drainHook?()
         return runningRoles.map { UpdateDrainAck(transaction: transaction, role: $0, stamp: ExchangeFixture.old.stamp, checkpointed: true) }
     }
-    func readyToExchange(_ transaction: UUID) -> Bool { true }
+    func readyToExchange(_ transaction: UUID, manual: Bool) -> Bool { true }
     func resume(_ intent: UpdateResumeIntent, expecting stamp: String) throws {
         if shouldFail { throw UpdateProblem.needsRepair }
         resumes.append(.init(intent: intent, stamp: stamp))

@@ -10,18 +10,20 @@ enum UpdateRoleAdmission {
 }
 
 extension UpdateInstallation {
-    func roleAdmission(stamp: String) throws -> UpdateRoleAdmission {
+    func roleAdmission(stamp: String, diskMatches: () -> Bool = { false }) throws -> UpdateRoleAdmission {
         if let journal = try journal() {
             switch journal.phase {
             case .draining, .prepared, .exchanged, .rollingBack, .repair:
                 return .parked
             case .aborted:
-                guard stamp == journal.old.stamp else { return .replaced }
-            case .dataMayOpen, .finished:
+                guard stamp == journal.old.stamp || diskMatches() else { return .replaced }
+            case .dataMayOpen:
                 guard stamp == journal.new.stamp else { return .replaced }
+            case .finished:
+                guard stamp == journal.new.stamp || diskMatches() else { return .replaced }
             }
         }
-        if let lock = try admit(stamp: stamp) { return .running(lock) }
+        if let lock = try admit(stamp: stamp, diskMatches: diskMatches) { return .running(lock) }
         return .parked
     }
 }
@@ -46,13 +48,17 @@ final class UpdateGateChanges: Sendable {
     }
 
     /// Merge the coordinator's exit into the filesystem wakeups. Lock acquisition still determines ownership.
-    func watchExit(of process: Int32) -> any DispatchSourceProcess {
+    struct ExitWatch: Sendable {
+        let cancel: @Sendable () -> Void
+    }
+
+    func watchExit(of process: Int32) -> ExitWatch {
         let watcher = DispatchSource.makeProcessSource(identifier: process, eventMask: .exit,
                                                         queue: DispatchQueue(label: "app.fabric.updates.coordinator"))
         let continuation = continuation
         watcher.setEventHandler { continuation.yield() }
         watcher.resume()
-        return watcher
+        return ExitWatch(cancel: { watcher.cancel() })
     }
 
     deinit {

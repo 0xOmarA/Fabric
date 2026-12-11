@@ -32,16 +32,21 @@ package protocol UpdateLookingUp: Sendable {
 package struct GitHubUpdateSource: UpdateLookingUp {
     private let transport: UpdateHTTP
     private let now: @Sendable () -> Date
+    private let latestURL: URL
+    private let releases: URL
 
-    init(transport: UpdateHTTP = UpdateHTTP(), now: @escaping @Sendable () -> Date) {
+    init(transport: UpdateHTTP = UpdateHTTP(), now: @escaping @Sendable () -> Date,
+         latestURL: URL = GitHubLatestRelease.latestURL, releases: URL = GitHubLatestRelease.releasesURL) {
         self.transport = transport
         self.now = now
+        self.latestURL = latestURL
+        self.releases = releases
     }
 
     package func latest(cached: LatestResponse?, installed: UpdateVersion, architecture: UpdateArchitecture) async throws -> (LatestUpdate, LatestResponse) {
         let cached = cached.flatMap { representation in
             representation.intact && representation.hasValidator &&
-                (try? GitHubLatestRelease.select(representation.body, installed: installed, architecture: architecture)) != nil
+                (try? GitHubLatestRelease.select(representation.body, installed: installed, architecture: architecture, releases: releases)) != nil
                 ? representation : nil
         }
         let representation: LatestResponse
@@ -54,11 +59,11 @@ package struct GitHubUpdateSource: UpdateLookingUp {
         } else {
             throw UpdateProblem.invalidRelease
         }
-        return (try GitHubLatestRelease.select(representation.body, installed: installed, architecture: architecture), representation)
+        return (try GitHubLatestRelease.select(representation.body, installed: installed, architecture: architecture, releases: releases), representation)
     }
 
     private func request(cached: LatestResponse?) async throws -> LatestResponse? {
-        var request = URLRequest(url: GitHubLatestRelease.latestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        var request = URLRequest(url: latestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("Fabric-Software-Updates", forHTTPHeaderField: "User-Agent")
         request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")

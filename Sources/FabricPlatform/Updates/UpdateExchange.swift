@@ -38,12 +38,12 @@ struct UpdateExchange: Sendable {
             guard acknowledgements.count == preparation.runningRoles.count,
                   Set(acknowledgements.map(\.role)) == preparation.runningRoles,
                   acknowledgements.allSatisfy({ $0.transaction == id && $0.stamp == old.stamp && $0.checkpointed }),
-                  try await withDeadline(seconds: 30, operation: { await runtime.readyToExchange(id) }) else {
+                  try await withDeadline(seconds: 30, operation: { await runtime.readyToExchange(id, manual: manual) }) else {
                 throw UpdateProblem.busy
             }
             try await revalidate()
             guard !Task.isCancelled,
-                  try await withDeadline(seconds: 30, operation: { await runtime.readyToExchange(id) }),
+                  try await withDeadline(seconds: 30, operation: { await runtime.readyToExchange(id, manual: manual) }),
                   let gate = try installation.exclusive() else { throw UpdateProblem.busy }
             defer { withExtendedLifetime(gate) {} }
             guard try validator.validate(installation.target) == old, try validator.validate(installation.stagedApp(id)) == new

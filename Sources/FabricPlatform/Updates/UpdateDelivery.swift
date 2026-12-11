@@ -1,8 +1,8 @@
 internal import Foundation
 internal import Synchronization
 
-/// Connects a scratch runtime and bundle validator to the normal download and install decision. The discovery-only
-/// production composition supplies no validator and therefore cannot enter this path.
+/// Downloads and stages independently of role activity. A role hands off the exchange to a process that can
+/// survive its termination. The handoff rereads the same persisted permission, offer, and candidate.
 actor UpdateDelivery: UpdateDelivering {
     private let store: UpdateDeviceStore
     private let source: any UpdateLookingUp
@@ -13,13 +13,15 @@ actor UpdateDelivery: UpdateDelivering {
     private let architecture: UpdateArchitecture
     private let clock: UpdateClock
     private let unmetered: @Sendable () -> Bool
+    private let handoff: (@Sendable () throws -> Void)?
     private let transfer = Mutex(TransferProgress())
     private let downloads: URL
     private let candidateFile: URL
+    private let failureFile: URL
 
     init(store: UpdateDeviceStore, source: any UpdateLookingUp, staging: UpdateStaging, exchange: UpdateExchange,
          fetcher: any UpdateFetching, installed: UpdateVersion, architecture: UpdateArchitecture, clock: UpdateClock,
-         unmetered: @escaping @Sendable () -> Bool) {
+         unmetered: @escaping @Sendable () -> Bool, handoff: (@Sendable () throws -> Void)? = nil) {
         self.store = store
         self.source = source
         self.staging = staging
@@ -29,8 +31,10 @@ actor UpdateDelivery: UpdateDelivering {
         self.architecture = architecture
         self.clock = clock
         self.unmetered = unmetered
+        self.handoff = handoff
         downloads = store.root.appending(path: "Download")
         candidateFile = store.root.appending(path: "candidate.json")
+        failureFile = store.root.appending(path: "delivery-failure.json")
     }
 
     func status(for offer: UpdateOffer) async -> UpdateStatus {
@@ -43,6 +47,7 @@ actor UpdateDelivery: UpdateDelivering {
             }
         }
         if let progress = transfer.withLock({ $0.identity == offer.identity ? $0.status : nil }) { return progress }
+        if let failure = try? failure(for: offer) { return .failed(failure.problem) }
         if let candidate = try? candidate(), candidate.identity == offer.identity {
             if candidate.failures >= 2 { return .failed(.couldNotVerify) }
             if let wait = await exchange.runtime.state().blocker(manual: false) { return .waiting(offer, wait) }
@@ -62,14 +67,26 @@ actor UpdateDelivery: UpdateDelivering {
             return Permit(identity: offer.identity, generation: preferences.generation, manual: manual)
         }
         if let journal = try exchange.installation.journal(), journal.phase != .finished, journal.phase != .aborted {
-            try await exchange.recover()
+            if let handoff { try handoff() } else { try await exchange.recover() }
             return
         }
-        if try alreadyInstalled(offer) { return }
+        guard offer.version > installed else { return }
+        if !manual, try failure(for: offer) != nil { return }
         if !manual && !unmetered() && (try? candidate()?.identity) != offer.identity { return }
-        let ready = try await readyCandidate(offer, permit: permit)
+        let ready: Candidate
+        do {
+            ready = try await readyCandidate(offer, permit: permit)
+            if try failure(for: offer) != nil { try FileManager.default.removeItem(at: failureFile) }
+        } catch {
+            try recordFailure(error, permit: permit)
+            throw error
+        }
         guard ready.failures < 2 || manual else { throw UpdateProblem.couldNotVerify }
         guard await exchange.runtime.state().blocker(manual: manual) == nil else { return }
+        if let handoff {
+            try handoff()
+            return
+        }
 
         let fresh = Mutex<TimeInterval?>(nil)
         do {
@@ -96,6 +113,8 @@ actor UpdateDelivery: UpdateDelivering {
                     observation.installOnce = nil
                     try store.save(observation)
                 }
+            } else {
+                try recordFailure(error, permit: permit)
             }
             throw error
         }
@@ -136,7 +155,7 @@ actor UpdateDelivery: UpdateDelivering {
     nonisolated private func authorized(_ permit: Permit) throws -> Bool {
         let preferences = try store.preferences()
         let observation = try store.observation()
-        guard observation.offer?.identity == permit.identity else { return false }
+        guard !UpdateSession.managed, observation.offer?.identity == permit.identity else { return false }
         if permit.manual { return observation.installOnce == permit.identity }
         return preferences.generation == permit.generation && preferences.checks && preferences.installs &&
             (observation.deferred?.identity != permit.identity || observation.deferred?.until ?? .distantPast <= clock.wall())
@@ -147,6 +166,37 @@ actor UpdateDelivery: UpdateDelivering {
         let stage: UUID
         let automatic: Bool
         var failures = 0
+    }
+
+    private struct Failure: Codable {
+        let identity: UpdateOffer.Identity
+        let problem: UpdateProblem
+        let retryAfter: Date?
+    }
+
+    private func failure(for offer: UpdateOffer) throws -> Failure? {
+        guard let failure = try UpdateFiles.read(failureFile, as: Failure.self, limit: 4096), failure.identity == offer.identity,
+              failure.retryAfter.map({ $0 > clock.wall() }) ?? true else { return nil }
+        return failure
+    }
+
+    private func recordFailure(_ error: any Error, permit: Permit) throws {
+        guard let problem = error as? UpdateProblem else { return }
+        let retry: Date?
+        switch problem {
+        case .couldNotVerify, .incompatible, .protectedLocation, .moveToApplications, .needsRepair: retry = nil
+        case .insufficientSpace, .invalidDownload: retry = clock.wall().addingTimeInterval(300)
+        default: return
+        }
+        try store.locked {
+            guard try authorized(permit) else { return }
+            try UpdateFiles.write(Failure(identity: permit.identity, problem: problem, retryAfter: retry), to: failureFile)
+            if permit.manual {
+                var observation = try store.observation()
+                observation.installOnce = nil
+                try store.save(observation)
+            }
+        }
     }
 
     private struct TransferProgress {
@@ -237,7 +287,4 @@ actor UpdateDelivery: UpdateDelivering {
         if discardDownloads { try? FileManager.default.removeItem(at: downloads) }
     }
 
-    private func alreadyInstalled(_ offer: UpdateOffer) throws -> Bool {
-        try exchange.validator.validate(exchange.installation.target).version >= offer.version
-    }
 }

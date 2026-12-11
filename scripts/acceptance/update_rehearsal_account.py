@@ -5,6 +5,7 @@ database roots belong to this rehearsal.
 """
 import socket
 import sqlite3
+import subprocess
 
 import backends
 import kit
@@ -25,6 +26,7 @@ class AccountRehearsal:
         self.root = root
         self.data = root / "Data"
         self.socket = self.data / "ui.sock"
+        self.in_app_steps = []
         kit.AXDRIVE = driver
         kit.TUWUNEL = tuwunel
         self.server = None
@@ -96,6 +98,10 @@ class AccountRehearsal:
             app.select(f"role=AXCell;label={ROOM}")
         self.wait("B restores the composer draft", lambda: (composer() or {}).get("value") == DRAFT, 25)
         self.note("B restored the exact composer draft")
+        picture = app.in_app_picture("restored-draft", "the updated app and its restored draft",
+                                     window_of=f"role=AXTextArea;label=Message {ROOM}")
+        subprocess.run(["/usr/bin/sips", "-s", "format", "png", picture["path"], "--out",
+                        self.root / "restored-draft.png"], check=True, stdout=subprocess.DEVNULL)
 
     def check_delivery(self):
         assert self.pending_transaction() == self.txn, "B lost the offline outbox transaction"

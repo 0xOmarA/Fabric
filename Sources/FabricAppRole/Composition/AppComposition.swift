@@ -166,12 +166,12 @@ package final class AppComposition {
     package var ordersWindowAtLaunchEnd = false
 
     var softwareUpdates: UpdateCoordinator?
-    var updateRehearsal: UpdateRehearsal?
+    var updateSession: UpdateSession?
     var requestUpdateDrain: ((UUID) -> Void)?
     private var updateDrain: UUID?
 
     func prepareUpdateDrain(_ id: UUID) async -> Bool {
-        guard updateRehearsal != nil, phase == .running, canCheckpointForUpdate,
+        guard updateSession != nil, phase == .running, canCheckpointForUpdate,
               await window?.saveDraftsForUpdate() == true, canCheckpointForUpdate else { return false }
         updateDrain = id
         return true
@@ -183,9 +183,22 @@ package final class AppComposition {
         return sessions.values.allSatisfy { !$0.calls.hasActiveCall }
     }
 
+    private var activityForUpdate: UpdateSession.AppActivity {
+        let disposition: UpdateWindowIntent
+        if NSApp.isHidden {
+            disposition = .hidden
+        } else if window?.window?.isVisible == true {
+            disposition = .visible
+        } else {
+            disposition = .windowless
+        }
+        return .init(window: disposition, canCheckpoint: canCheckpointForUpdate,
+                     callActive: sessions.values.contains { $0.calls.hasActiveCall })
+    }
+
     func acknowledgeUpdateDrain() -> Bool {
-        guard let updateDrain, let updateRehearsal else { return false }
-        updateRehearsal.acknowledge(.app, transaction: updateDrain)
+        guard let updateDrain, let updateSession else { return false }
+        updateSession.acknowledge(.app, transaction: updateDrain)
         return true
     }
 
@@ -254,8 +267,9 @@ package final class AppComposition {
         firstFrameDrawn = true
         sessions.values.forEach { $0.startWatching() }
         window.launchFrameDrawn()
+        let agentLock = updateSession?.canSchedule == true ? nil : system.paths.agentLock
         let updates = softwareUpdates.map { updates in
-            parts.time.activity.root("app.updates") { await updates.schedule(role: .app, agentLock: system.paths.agentLock) }
+            parts.time.activity.root("app.updates") { await updates.schedule(role: .app, agentLock: agentLock) }
         }
         defer { updates?.cancel() }
         dock?.start()
@@ -269,9 +283,9 @@ package final class AppComposition {
             return .quit
         }
         phase = .running
-        let rehearsal = updateRehearsal.map { rehearsal in
-            parts.time.activity.root("app.updateRehearsal") {
-                await rehearsal.observe(.app) { transaction in
+        let updateSession = updateSession.map { updateSession in
+            parts.time.activity.root("app.updateSession") {
+                await updateSession.observe(.app, activity: { await self.activityForUpdate }) { transaction in
                     await MainActor.run {
                         guard self.canCheckpointForUpdate, let request = self.requestUpdateDrain else { return false }
                         request(transaction)
@@ -280,7 +294,7 @@ package final class AppComposition {
                 }
             }
         }
-        defer { rehearsal?.cancel() }
+        defer { updateSession?.cancel() }
         sessions.values.forEach { $0.startFollowingOwnName() }
         parts.recording.record(.runtimeStarted(.now()))
         if case .heard = earlyActivation {

@@ -6,6 +6,7 @@ an anonymous-release fixture and a private DMG. The GUI is launched hidden.
 """
 import argparse
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -14,8 +15,10 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import uuid
+from urllib.parse import urlsplit
 
 REPO = Path(__file__).resolve().parent.parent
 AGENT_ARGUMENT = "--fabric-role=agent"
@@ -82,6 +85,12 @@ def attest_worker(data, state):
     return row is not None and row[:3] == (state["stamp"], state["stamp"], state["process"]) and row[3] not in (1, 6)
 
 
+def attest_registration(data, stamp, target):
+    with sqlite3.connect((data / "registry.sqlite").as_uri() + "?mode=ro", uri=True) as db:
+        row = db.execute("SELECT lower(hex(build_id)), app_path FROM agent_registration").fetchone()
+    return row is not None and row[0] == stamp and Path(row[1]).resolve() == target.resolve()
+
+
 def frontmost_is(pid):
     front = subprocess.run(["/usr/bin/lsappinfo", "front"], capture_output=True, text=True, check=False).stdout.strip()
     if not front:
@@ -107,7 +116,7 @@ def set_preferences(root, program, install_environment, log, **changes):
     path.unlink()
 
 
-def publish(root, candidate, version):
+def publish(root, candidate, version, releases="https://github.com/0xOmarA/Fabric/releases"):
     destination = root / "Candidate.dmg"
     run("/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", candidate.parent, "-format", "UDZO", "-fs", "HFS+", destination)
     destination.chmod(0o600)
@@ -122,11 +131,60 @@ def publish(root, candidate, version):
         "id": 2, "draft": False, "prerelease": False, "tag_name": tag, "body": "Local rehearsal.",
         "assets": [{"id": 4, "state": "uploaded", "name": name, "size": destination.stat().st_size,
                     "digest": f"sha256:{digest}", "browser_download_url":
-                    f"https://github.com/0xOmarA/Fabric/releases/download/{tag}/{name}"}],
+                    f"{releases}/download/{tag}/{name}"}],
     }
     temporary = root / "Latest.pending"
     temporary.write_text(json.dumps(fixture))
     temporary.replace(root / "Latest.json")
+
+
+def release_server(root):
+    """Serve Latest and the DMG over real HTTP to the isolated test identity."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if not (root / "Latest.json").exists():
+                self.send_error(404)
+                return
+            if self.path == "/repos/0xOmarA/Fabric/releases/latest":
+                body = (root / "Latest.json").read_bytes()
+                etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+                if self.headers.get("If-None-Match") == etag:
+                    self.send_response(304)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("ETag", etag)
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            asset = read(root, "Latest")["assets"][0]
+            if self.path != urlsplit(asset["browser_download_url"]).path:
+                self.send_error(404)
+                return
+            image = root / "Candidate.dmg"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(image.stat().st_size))
+            self.end_headers()
+            with image.open("rb") as source:
+                for block in iter(lambda: source.read(256 * 1024), b""):
+                    self.wfile.write(block)
+
+        def log_message(self, message, *args):
+            with (root / "feed.log").open("a") as log:
+                print(message % args, file=log)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_port}"
+
+
+def set_idle(root, seconds):
+    temporary = root / "activity.pending"
+    temporary.write_text(json.dumps({"idleSeconds": seconds}))
+    temporary.replace(root / "activity.json")
 
 
 def verify_precommit_cancellation(root, program, environment, log, target, stamp_a, app_a):
@@ -181,6 +239,8 @@ def main():
     parser.add_argument("role", choices=["gui", "worker"])
     parser.add_argument("--scratch-path", required=True, type=Path)
     parser.add_argument("--skip-build", action="store_true", help="use existing Fabric and FabricMCPBridge build products")
+    parser.add_argument("--http", action="store_true", help="use normal role scheduling and a GitHub-shaped loopback HTTP feed")
+    parser.add_argument("--tamper", action="store_true", help="offer a digest-correct DMG whose bundle seal was broken")
     parser.add_argument("--precommit-cancellation", action="store_true", help="exercise live opt-out and withdrawal after GUI drain")
     parser.add_argument("--exercise-preferences", action="store_true", help="verify disabled and check-only preferences before installing")
     parser.add_argument("--disabled-worker", action="store_true", help="check that a disabled fixture job stays disabled")
@@ -194,6 +254,10 @@ def main():
         parser.error("the disabled-worker rehearsal needs the GUI to be running")
     if options.precommit_cancellation and (not options.disabled_worker or options.interrupt_exchange or options.exercise_preferences):
         parser.error("precommit cancellation needs a GUI with its worker disabled and no other fault enabled")
+    if options.http and (options.precommit_cancellation or options.interrupt_exchange):
+        parser.error("the legacy fault-injection modes run separately from HTTP scheduling")
+    if options.tamper and (not options.http or options.role != "gui"):
+        parser.error("tampering requires scheduled GUI updates over HTTP")
     identifier = str(uuid.uuid4())
     root = Path("/private/tmp") / f"fabric-updates-rehearsal-{identifier}"
     root.mkdir(mode=0o700)
@@ -207,6 +271,7 @@ def main():
     loaded = False
     disabled = False
     installer = None
+    server = None
     a = build(root, bundle_id, "1.9.9", 99, options.scratch_path, not options.skip_build)
     b = build(root, bundle_id, "1.10.0", 100, options.scratch_path, False)
     stamp_a = info(a)["FabricBuildID"]
@@ -220,6 +285,10 @@ def main():
         "FABRIC_SUITE_FRAMES": "timer", "FABRIC_APP_REPORT": str(root / "app-report.jsonl"),
     }
     account = None
+    if options.http:
+        server, origin = release_server(root)
+        environment["FABRIC_UPDATE_REHEARSAL_FEED"] = origin
+        set_idle(root, 0)
     if options.axdrive:
         sys.path.insert(0, str(REPO / "scripts/acceptance"))
         from update_rehearsal_account import AccountRehearsal
@@ -237,6 +306,10 @@ def main():
     try:
         with (root / "installer.log").open("w") as log:
             install_environment = dict(os.environ, **environment, FABRIC_UPDATE_REHEARSAL_MODE="coordinate")
+            if options.http or options.exercise_preferences:
+                set_preferences(root, program, install_environment, log, checks=False)
+            else:
+                set_preferences(root, program, install_environment, log, installs=True)
             if options.role == "gui" or account:
                 open_gui(target, environment)
                 app_a = wait_for("A app ready", lambda: ready(root, "app", stamp_a))
@@ -257,23 +330,34 @@ def main():
                 run("/bin/launchctl", "bootstrap", domain, plist)
                 loaded = True
                 worker_a = wait_for("A worker ready", lambda: ready(root, "worker", stamp_a))
+                worker_ready = time.monotonic()
                 print(f"A worker {worker_a['process']} {stamp_a}", flush=True)
-            publish(root, b, "1.10.0")
+            if options.http:
+                if options.tamper:
+                    metadata = info(b)
+                    metadata["NSHumanReadableCopyright"] = "Changed after signing"
+                    with (b / "Contents/Info.plist").open("wb") as out:
+                        plistlib.dump(metadata, out)
+                publish(root, b, "1.10.0", origin + "/releases")
+            else:
+                publish(root, b, "1.10.0")
             if options.precommit_cancellation:
                 (root / "hold-latest").touch()
             if options.interrupt_exchange:
                 (root / "hold-probe").touch()
-            if options.exercise_preferences:
-                set_preferences(root, program, install_environment, log, checks=False)
-            installer = subprocess.Popen([program, AGENT_ARGUMENT], env=install_environment, stdout=log, stderr=log)
+            if not options.http:
+                installer = subprocess.Popen([program, AGENT_ARGUMENT], env=install_environment, stdout=log, stderr=log)
             if options.precommit_cancellation:
                 verify_precommit_cancellation(root, program, install_environment, log, target, stamp_a, app_a)
                 print("PASS opt-out and withdrawal before exchange", flush=True)
                 return
-            if options.exercise_preferences:
+            if options.exercise_preferences or options.http:
                 updater = data / "Software Updates"
-                wait_for("the coordinator to see disabled checks", lambda: (updater / "observation.json").is_file())
-                assert read(updater, "observation").get("lastAttempt") is None
+                if options.http:
+                    assert not (root / "feed.log").exists()
+                else:
+                    wait_for("the coordinator to see disabled checks", lambda: (updater / "observation.json").is_file())
+                    assert read(updater, "observation").get("lastAttempt") is None
                 assert not (updater / "Download").exists()
                 set_preferences(root, program, install_environment, log, checks=True)
                 wait_for("the check-only offer", lambda: read(updater, "observation").get("offer"))
@@ -282,6 +366,23 @@ def main():
                 assert info(target)["FabricBuildID"] == stamp_a
                 print("Checks off made no request. Turning checks back on found the offer and left installation off.", flush=True)
                 set_preferences(root, program, install_environment, log, installs=True)
+                if options.http:
+                    if options.tamper:
+                        failure = wait_for("signature verification to reject the DMG", lambda: read(updater, "delivery-failure"))
+                        assert "couldNotVerify" in failure["problem"]
+                        assert not (root / ".Fabric.Update/transaction.json").exists()
+                        assert info(target)["FabricBuildID"] == stamp_a
+                        assert ready(root, "app", stamp_a)["process"] == app_a["process"]
+                        print("PASS digest-correct image with a modified signed bundle was rejected", flush=True)
+                        return
+                    wait_for("the opted-in role to fetch and stage the DMG", lambda: (updater / "candidate.json").is_file())
+                    assert not (root / ".Fabric.Update/transaction.json").exists()
+                    if options.role == "gui":
+                        time.sleep(3)
+                        assert not (root / ".Fabric.Update/transaction.json").exists()
+                        assert ready(root, "app", stamp_a)["process"] == app_a["process"]
+                        print("The staged update left A running during recent input.", flush=True)
+                        set_idle(root, 600)
             if options.interrupt_exchange:
                 journal = root / ".Fabric.Update"
                 wait_for("physical exchange before the writable barrier", lambda: read(journal, "transaction")["phase"] == "exchanged")
@@ -303,6 +404,10 @@ def main():
                 worker_b = wait_for("B worker ready", lambda: ready(root, "worker", stamp_b))
                 assert worker_b["process"] != worker_a["process"]
                 wait_for("B worker’s real agent_status row", lambda: attest_worker(data, worker_b))
+                if account:
+                    assert attest_registration(data, stamp_b, target)
+                if options.http and options.role == "worker":
+                    assert time.monotonic() - worker_ready >= 59
                 assert read(root, "worker-parked") == stamp_a
                 print(f"B worker {worker_b['process']} {stamp_b}", flush=True)
             else:
@@ -328,6 +433,10 @@ def main():
                     account.check_draft(app_b["process"])
             assert info(target)["CFBundleShortVersionString"] == "1.10.0"
             assert read(root / ".Fabric.Update", "transaction")["phase"] == "finished"
+            if options.http:
+                requests = (root / "feed.log").read_text()
+                assert " /releases/download/v1.10.0/" in requests and " 304 " in requests
+                print("Normal scheduling downloaded the DMG and revalidated Latest over loopback HTTP.", flush=True)
             print(f"PASS {options.role} A-to-B", flush=True)
     finally:
         if installer and installer.poll() is None:
@@ -345,6 +454,9 @@ def main():
         stop_fixture_process(root / "recovery-started.json", program)
         if account:
             account.stop()
+        if server:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":
