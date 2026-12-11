@@ -3,13 +3,12 @@ package import FabricSearch
 package import FabricStore
 
 /// Reads `HistorySyncProgress` in one snapshot: one statement for the joined conversations (with their latest activity
-/// and creation time), one for every main gap, one for search's counters, then `SearchedHistoryReading`'s four indexed
-/// reads per conversation. Nothing walks a conversation's history, so the cost grows with the conversations, not with
-/// their messages.
+/// and creation time), one for every main gap, one for search's counters, and one for unfinished threads, then
+/// `SearchedHistoryReading`'s four indexed reads per conversation. Nothing walks a conversation's messages.
 ///
 /// | Status | When |
 /// |---|---|
-/// | done | the main timeline reaches the room's start or the visibility limit, or its newest gap is one eviction left (the text stays in search, and the sync never fetches it again) |
+/// | done | the main timeline reaches the room's start or the visibility limit and thread history is settled, or its newest gap was left by eviction (the text stays in search) |
 /// | failed | its newest gap is `unavailable`, or the sync failed it six times in a row in this process |
 /// | not started | only what `/sync` brought is stored above its newest gap, and no page is in flight |
 /// | in progress | otherwise; the share is the time from its creation to its latest activity that is covered |
@@ -37,12 +36,13 @@ package enum HistorySyncProgressReading {
             counted[row.room] = row.messages
         }
         let searched = try SearchedHistoryReading.of(rooms, in: snapshot)
+        let threads = Set(try ThreadHistoryWork.pending(in: snapshot).map(\.room))
         var conversations: [(latest: Int64, progress: ConversationSyncProgress)] = []
         for (row, room) in zip(rows, rooms) {
             let reach = searched[room] ?? .nothing
             let facts = ConversationFacts(
                 messages: Int(counted[row.nid] ?? 0), searched: reach, newestGap: NewestGap(newest[row.room]), created: row.created,
-                latest: row.latest, inFlight: live.inFlight.contains(room), failed: live.failed[room])
+                latest: row.latest, inFlight: live.inFlight.contains(room), failed: live.failed[room], threadsPending: threads.contains(room))
             conversations.append((row.latest ?? Int64.min, facts.progress(of: room)))
         }
         let ordered = conversations.sorted { lhs, rhs in
@@ -95,11 +95,13 @@ package struct ConversationFacts: Sendable {
     let inFlight: Bool
     /// The sync's failure of it in this process, if it failed six times in a row.
     let failed: HistorySyncFailure?
+    /// Whether thread history still needs work.
+    let threadsPending: Bool
 
     /// Facts from their parts.
     package init(
         messages: Int, searched: SearchedHistory, newestGap: NewestGap, created: Int64?, latest: Int64?, inFlight: Bool = false,
-        failed: HistorySyncFailure? = nil
+        failed: HistorySyncFailure? = nil, threadsPending: Bool = false
     ) {
         self.messages = messages
         self.searched = searched
@@ -108,6 +110,7 @@ package struct ConversationFacts: Sendable {
         self.latest = latest
         self.inFlight = inFlight
         self.failed = failed
+        self.threadsPending = threadsPending
     }
 
     /// Its progress.
@@ -118,8 +121,15 @@ package struct ConversationFacts: Sendable {
         case .all, .nothing: covered = nil
         }
         if case .all(let end) = searched {
+            let status: ConversationSyncStatus = if threadsPending {
+                // The room's time span is covered while the exact number of outstanding replies is unknown.
+                failed.map(ConversationSyncStatus.failed) ?? .inProgress(fractionDone: 0.99)
+            } else {
+                .done
+            }
             return ConversationSyncProgress(
-                room: room, messagesOnDevice: messages, beginning: .reached(end), coveredBack: nil, remaining: .none, status: .done)
+                room: room, messagesOnDevice: messages, beginning: .reached(end), coveredBack: nil,
+                remaining: threadsPending ? .unknown : .none, status: status)
         }
         if newestGap == .evicted {
             return ConversationSyncProgress(

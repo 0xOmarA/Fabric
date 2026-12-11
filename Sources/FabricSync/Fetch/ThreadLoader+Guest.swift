@@ -4,14 +4,12 @@ internal import FabricJSON
 internal import FabricProtocol
 internal import FabricStore
 
-// A guest's thread fill (DC 9.10 "Thread gaps"): `/relations` is not on `guest_access.md`'s list, so a gap closes from
-// `main`'s stored rows when `main` holds its span, and is otherwise filled through `/messages`, each page committed with
-// the token check of a `/relations` page. The 10-request bound per demand is the `PaginationController`'s (DC 7.4).
+// Thread fills prefer an order the local room timeline already proves. Guests use `/messages` for the
+// remaining gaps because they cannot use `/relations`.
 
 extension ThreadLoader {
-    /// Fills one step of a guest's thread gap: from `main`'s stored rows with no request when `main` holds the span,
-    /// otherwise one `/messages` page.
-    func fillThroughRoomMessages(_ gap: ThreadGapID, trace: TraceID) async throws(ThreadFillFailure) -> ThreadFill {
+    /// Tries the room's stored history before requesting any thread history, for members and guests alike.
+    func fillFromLocalHistory(_ gap: ThreadGapID, trace: TraceID, background: Bool) async throws(ThreadFillFailure) -> ThreadFill? {
         let target: ThreadGapTarget
         let span: [EventNid]?
         do {
@@ -29,17 +27,17 @@ extension ThreadLoader {
         } catch {
             throw .store(error)
         }
-        if span != nil {
-            return try await closeFromStoredRows(target)
-        }
-        return try await fillPage(target, trace: trace)
+        guard span != nil else { return nil }
+        return try await closeFromStoredRows(target, trace: trace, background: background)
     }
 
     /// Closes `target` with the stored replies `main` holds between its sides, read again in the transaction.
-    private func closeFromStoredRows(_ target: ThreadGapTarget) async throws(ThreadFillFailure) -> ThreadFill {
+    private func closeFromStoredRows(_ target: ThreadGapTarget, trace: TraceID, background: Bool) async throws(ThreadFillFailure) -> ThreadFill {
         let now = time.continuousNow
         do {
-            return try await writer.write(.pagination(.random(), .visibleGap(target.room)), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
+            if background { await writer.urgency.yield() }
+            return try await writer.write(.pagination(trace, background ? .searchBackfill : .visibleGap(target.room)),
+                                          context: CommitContext(attention: .none, now: now, receivedAt: now)) {
                 txn throws(StoreFailure) in
                 guard let current = try ThreadGapTarget.read(target.gap, in: txn), current.from == target.from, current.to == target.to else {
                     return .discardedStale
@@ -48,7 +46,11 @@ extension ThreadLoader {
                     return .discardedStale
                 }
                 let marks = ThreadPlacement.fillMarks(of: current)
-                try ThreadPlacement.insert(replies, before: current, marks: marks, in: &txn)
+                let page = Array(replies.suffix(StoredThreadSpan.pageSize))
+                try ThreadPlacement.insert(page, before: current, marks: marks, in: &txn)
+                if replies.count > page.count {
+                    return .continuedFromStoredRows(replies: page.count)
+                }
                 try ThreadPlacement.close(current, marks: marks, in: &txn)
                 return .closedFromStoredRows(replies: replies.count)
             }.value
@@ -58,12 +60,20 @@ extension ThreadLoader {
     }
 
     /// Asks one `/messages` page of the gap's span and places its replies of the thread.
-    private func fillPage(_ target: ThreadGapTarget, trace: TraceID) async throws(ThreadFillFailure) -> ThreadFill {
+    func fillThroughRoomMessages(_ gap: ThreadGapID, trace: TraceID, background: Bool) async throws(ThreadFillFailure) -> ThreadFill {
+        let target: ThreadGapTarget
+        do {
+            guard let read = try await readers.read({ snapshot throws(StoreFailure) in try ThreadGapTarget.read(gap, in: snapshot) }).value
+            else { return .gapGone }
+            target = read
+        } catch {
+            throw .store(error)
+        }
         let received: Received<GetRoomEventsResponse>
         do {
             received = try await sender.read(
                 GetRoomEvents(roomId: target.room, dir: .b, from: target.from, to: target.to, limit: Self.messagesPageSize, filter: Self.lazyMembers),
-                scope: scope, options: ReadOptions(base: SendOptions(priority: .visible, trace: trace)))
+                scope: scope, options: ReadOptions(base: SendOptions(priority: background ? .maintenance : .visible, trace: trace)))
         } catch {
             throw .network(error)
         }
@@ -71,7 +81,8 @@ extension ThreadLoader {
         let settlement = self.settlement
         let context = CommitContext(attention: .none, now: time.continuousNow, receivedAt: received.receivedAt)
         do {
-            return try await writer.write(.pagination(trace, .visibleGap(target.room)), context: context) { txn throws(StoreFailure) in
+            if background { await writer.urgency.yield() }
+            return try await writer.write(.pagination(trace, background ? .searchBackfill : .visibleGap(target.room)), context: context) { txn throws(StoreFailure) in
                 guard let current = try ThreadGapTarget.read(target.gap, in: txn), current.from == target.from, current.to == target.to else {
                     return .discardedStale
                 }
@@ -108,11 +119,11 @@ private struct GuestGapRead: Sendable {
     let span: [EventNid]?
 }
 
-/// Whether `main` holds a thread gap's span, and the replies it holds there (DC 9.10): O is the thread item on the gap's
-/// older side (the root when the gap is the thread's oldest item) and N the reply on its newer side; when both are
-/// placed in `main` with no gap item of `main` between them, every event of the span is stored, and the replies of the
-/// thread placed in `main` between O and N and missing from the thread are the gap's content, in `main`'s order.
+/// Proves a thread span from its neighbours in the stored room order, using the root and live end as outer anchors.
+/// Returns the newest page in main order, with one look-ahead reply when there is another page.
 enum StoredThreadSpan {
+    static let pageSize = 50
+
     /// The replies, or `nil` when `main` does not hold the span.
     static func replies<T: RoomStateQuerying & ~Copyable>(of target: ThreadGapTarget, in store: borrowing T) throws(StoreFailure) -> [EventNid]? {
         let older: EventNid
@@ -124,15 +135,41 @@ enum StoredThreadSpan {
             }
             older = event
         }
-        guard let newerItem = try store.query(ThreadNeighbourQuery.newer, Parameters(target.rootNid, target.key)).first, let newer = newerItem.event,
-            case .interned(let room) = try store.lookup(target.room), let main = try store.query(MainSequenceIDQuery.ofRoom, room).first,
-            let olderKey = try store.query(MainKeyOfEventQuery.of, Parameters(main, older)).first,
-            let newerKey = try store.query(MainKeyOfEventQuery.of, Parameters(main, newer)).first, olderKey < newerKey,
-            try store.query(MainGapBetweenQuery.any, Parameters(main, olderKey, newerKey)).isEmpty
+        guard case .interned(let room) = try store.lookup(target.room), let main = try store.query(MainSequenceIDQuery.ofRoom, room).first,
+              let liveState = try store.query(KnownThreadQuery.roomState, Parameters(target.rootNid, room)).first,
+              let olderKey = try store.query(MainKeyOfEventQuery.of, Parameters(main, older)).first,
+              try store.query(ThreadMissingFromMainQuery.any, Parameters(target.rootNid, main)).isEmpty
         else {
             return nil
         }
-        return try store.query(MainThreadRepliesQuery.between, Parameters(main, olderKey, newerKey, target.rootNid))
+        let newerKey: OrderKey?
+        if let newerItem = try store.query(ThreadNeighbourQuery.newer, Parameters(target.rootNid, target.key)).first {
+            guard let newer = newerItem.event, let key = try store.query(MainKeyOfEventQuery.of, Parameters(main, newer)).first,
+                  olderKey < key else { return nil }
+            newerKey = key
+        } else {
+            // No reply is ordered above the gap. A contiguous main timeline through its live end is the newer anchor.
+            guard liveState == 2 else { return nil }
+            newerKey = nil
+        }
+        guard try store.query(MainGapBetweenQuery.any, Parameters(main, olderKey, newerKey)).isEmpty else { return nil }
+        return try store.query(MainThreadRepliesQuery.between, Parameters(main, olderKey, newerKey, target.rootNid)).reversed()
+    }
+}
+
+private enum KnownThreadQuery: StoreQuery {
+    case roomState
+
+    typealias Bindings = Parameters<EventNid, RoomNid>
+    typealias Row = Int64
+
+    var module: SchemaModuleID { .sync }
+    var sql: StaticString {
+        """
+        SELECT m.live_state FROM thread_summary AS s
+        JOIN room_meta AS m ON m.room_nid = s.room_nid
+        WHERE s.root_nid = ?1 AND m.room_nid = ?2
+        """
     }
 }
 
@@ -214,13 +251,17 @@ private enum MainGapBetweenQuery: StoreQuery {
     case any
 
     /// Sequence, lower key, upper key.
-    typealias Bindings = Parameters<Int64, OrderKey, OrderKey>
+    typealias Bindings = Parameters<Int64, OrderKey, OrderKey?>
     /// The gap's ID.
     typealias Row = Int64
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT gap_id FROM timeline_item WHERE sequence_id = ?1 AND order_key > ?2 AND order_key < ?3 AND kind = 2 LIMIT 1"
+        """
+        SELECT g.gap_id FROM timeline_gap AS g CROSS JOIN timeline_item AS i ON i.gap_id = g.gap_id
+        WHERE g.sequence_id = ?1 AND i.sequence_id = ?1 AND i.order_key > ?2 AND (?3 IS NULL OR i.order_key < ?3)
+        LIMIT 1
+        """
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
@@ -232,19 +273,41 @@ private enum MainThreadRepliesQuery: StoreQuery {
     case between
 
     /// Sequence, lower key, upper key, root.
-    typealias Bindings = Parameters<Int64, OrderKey, OrderKey, EventNid>
+    typealias Bindings = Parameters<Int64, OrderKey, OrderKey?, EventNid>
     /// The reply.
     typealias Row = EventNid
 
     /// The SQL; a span is a bounded stretch of one room's sequence.
     var sql: StaticString {
         """
-        SELECT ti.event_nid FROM timeline_item AS ti JOIN event_thread AS et ON et.event_nid = ti.event_nid
-        WHERE ti.sequence_id = ?1 AND ti.order_key > ?2 AND ti.order_key < ?3 AND ti.kind = 1 AND et.thread = 2 AND et.root_nid = ?4
-          AND NOT EXISTS (SELECT 1 FROM thread_item AS x WHERE x.event_nid = ti.event_nid)
-        ORDER BY ti.order_key
+        SELECT i.event_nid FROM event_thread AS et CROSS JOIN timeline_item AS i ON i.event_nid = et.event_nid
+        WHERE et.root_nid = ?4 AND et.thread = 2 AND i.sequence_id = ?1 AND i.order_key > ?2 AND (?3 IS NULL OR i.order_key < ?3)
+          AND NOT EXISTS (SELECT 1 FROM thread_item AS x WHERE x.event_nid = i.event_nid)
+        ORDER BY i.order_key DESC LIMIT 51
         """
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// A bundle can advertise replies the room history didn't return. An unplaced local reply also prevents the room
+/// timeline from proving the thread's order. Consult the server in either case.
+private enum ThreadMissingFromMainQuery: StoreQuery {
+    case any
+
+    typealias Bindings = Parameters<EventNid, Int64>
+    typealias Row = Int64
+
+    var module: SchemaModuleID { .sync }
+
+    var sql: StaticString {
+        """
+        SELECT 1 FROM thread_summary WHERE root_nid = ?1 AND server_count > reply_count
+        UNION ALL
+        SELECT 1 FROM event_thread AS t WHERE t.root_nid = ?1 AND t.thread = 2
+          AND NOT EXISTS (SELECT 1 FROM thread_item AS x WHERE x.event_nid = t.event_nid)
+          AND NOT EXISTS (SELECT 1 FROM timeline_item AS i WHERE i.event_nid = t.event_nid AND i.sequence_id = ?2)
+        LIMIT 1
+        """
+    }
 }

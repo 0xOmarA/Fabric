@@ -5,10 +5,10 @@ internal import os
 internal import Synchronization
 
 /// The history sync (owner 2026-11-22; `docs/research/search-coverage.md` 2.2): pages every joined conversation's main
-/// timeline back to its start, or to the oldest message the person may read, one page of 250 events at a time, so the
-/// window, search and the agent read the whole history this Mac may read from the store. Each page is placed as a
-/// scroll's page is (DC 7.4: decrypted and indexed in the transaction that stores it), through the lease's own
-/// `PaginationController`, so the sync and the window never ask for the same room at once.
+/// timeline back to its start or to the oldest message the person may read. It then reconciles thread order from the
+/// stored timeline and fetches missing replies. Both phases use the lease's `PaginationController`, so background and
+/// visible history share in-flight requests. Fetched messages use the same decryption and indexing path as a scroll's
+/// page (DC 7.4).
 ///
 /// | Rule | How |
 /// |------|-----|
@@ -16,7 +16,8 @@ internal import Synchronization
 /// | The server's limits | A 429 holds that operation for the server's whole `retry_after` (`RateLimitGate`) and fails the page, which backs that conversation off. |
 /// | Order | `HistoryFetchOrder`: asked-for rooms, then the recent messages of every conversation, then older pages newest first across conversations; re-planned after each page. |
 /// | Resumes | It keeps nothing of its own on disk: where each room stands is its stored gaps, and a page commits whole with its gap's tokens (DC 7.4), so after a quit or a crash the next page is the one after the last committed. |
-/// | Ends | A room with no gap left is complete (`SearchedHistory.all`) and never planned again; a gap the controller made `unavailable` is never asked again. |
+/// | Threads | Once no eligible main history remains, visit the known unfinished threads a page per root per round. Main history is checked again between pages. Existing thread gaps and room continuity counters cover upgrades and restarts. |
+/// | Ends | Completed main and thread spans are skipped. A main gap the controller made `unavailable` is never asked again. |
 /// | Fails at a bounded pace | A room whose page fails waits 30 s, doubling to an hour; after six failures in a row it waits for the next launch or a Retry. |
 /// | Limited connection | On Low Data Mode or an expensive path (a phone's hotspot) it still brings every conversation its recent page, one page at a time, and pauses before older history (a room the person asked for still goes). |
 /// | Calls | While a call is active in the account (`HistorySyncBoard.setCallActive`) it starts no page. |
@@ -84,6 +85,7 @@ package final class HistoryFetch: Sendable {
         let stop = await withTrackedTaskGroup(in: parts.time.activity, of: HistoryPageOutcome.self) { group -> HistoryFetchStop in
             var running = 0
             var leaseEnded = false
+            var threadPlan: ThreadHistoryPass?
             while true {
                 if Task.isCancelled {
                     group.cancelAll()
@@ -101,7 +103,57 @@ package final class HistoryFetch: Sendable {
                         running += 1
                         continue
                     case .stop(let stop) where running == 0:
-                        await askForMembers()
+                        if threadPlan == nil { await askForMembers() }
+                        if case .finished = stop, !leaseEnded {
+                            if threadPlan == nil {
+                                do {
+                                    let pending = try await parts.readers.read { snapshot throws(StoreFailure) in
+                                        try ThreadHistoryWork.pending(in: snapshot)
+                                    }.value
+                                    threadPlan = ThreadHistoryPass(pending)
+                                } catch {
+                                    Log.search.error("history sync could not read its thread plan: \(cases: error)")
+                                    return .retry(after: Self.firstRetry)
+                                }
+                            }
+                            if let work = threadPlan?.next() {
+                                if case .limited = parts.network.cost() { return .paused(.limitedConnection) }
+                                let now = clock.elapsed()
+                                if let failure = parts.board.read({ $0.threadFailures[work] }),
+                                   failure.count >= Self.failureLimit || failure.due > now {
+                                    continue
+                                }
+                                let interval: Duration
+                                switch HistoryFetchPace.of(parts.power.reading()) {
+                                case .paused(let reason): return .paused(reason)
+                                case .every(let pause): interval = pause
+                                }
+                                guard await waitForTurn(interval: interval) else { return .cancelled }
+                                parts.board.update { $0.inFlight.insert(work.room); $0.state = .running }
+                                let result = await parts.paging(.threadHistory(work))
+                                let finishedAt = clock.elapsed()
+                                parts.board.update { memory in
+                                    memory.inFlight.remove(work.room)
+                                    if let result { memory.record(result, of: work, at: finishedAt) }
+                                }
+                                guard let result else { return .cancelled }
+                                if case .paged(let report) = result, report.stop != .noProgress {
+                                    // Try the next persisted gap (or next page) after the other threads in this pass.
+                                    threadPlan?.continuing.append(work)
+                                }
+                                continue
+                            }
+                            if let threadPlan {
+                                let now = clock.elapsed()
+                                let due = parts.board.read { memory in
+                                    threadPlan.candidates.compactMap { work -> Duration? in
+                                        guard let failure = memory.threadFailures[work], failure.count < Self.failureLimit else { return nil }
+                                        return failure.due
+                                    }.min()
+                                }
+                                if let due { return .retry(after: max(.zero, due - now)) }
+                            }
+                        }
                         return stop
                     case .stop:
                         break
@@ -163,7 +215,7 @@ package final class HistoryFetch: Sendable {
             candidates = try await parts.readers.read { snapshot throws(StoreFailure) in try HistoryFetchCandidates.read(in: snapshot) }.value
         } catch {
             Log.search.error("history fetch could not read its plan: \(cases: error)")
-            return .stop(.finished)
+            return .stop(.retry(after: Self.firstRetry))
         }
         let now = clock.elapsed()
         let next = parts.board.read { memory -> RoomId? in
@@ -248,6 +300,26 @@ package final class HistoryFetch: Sendable {
         let start = clock.elapsed()
         parts.board.update { $0.lastStart = start }
         return true
+    }
+}
+
+/// Visits every known thread once per round, keeping only the roots that still have pages in the next round.
+private struct ThreadHistoryPass {
+    let candidates: [ThreadHistoryWork]
+    private var remaining: ArraySlice<ThreadHistoryWork>
+    var continuing: [ThreadHistoryWork] = []
+
+    init(_ candidates: [ThreadHistoryWork]) {
+        self.candidates = candidates
+        remaining = candidates[...]
+    }
+
+    mutating func next() -> ThreadHistoryWork? {
+        if remaining.isEmpty {
+            remaining = continuing[...]
+            continuing = []
+        }
+        return remaining.popFirst()
     }
 }
 

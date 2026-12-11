@@ -186,9 +186,10 @@ package struct SearchCoverage: Sendable, Equatable {
         history != .gapsRemain && waitingForKeys == 0 && indexing == 0 && unreachable == 0
     }
 
-    /// The same coverage with `unreachable` messages.
-    func with(unreachable: Int) -> SearchCoverage {
-        SearchCoverage(history: history, waitingForKeys: waitingForKeys, indexing: indexing, unindexable: unindexable, unreachable: unreachable)
+    /// Adds coverage limits read directly from the store, including those already present on upgrade.
+    func with(unreachable: Int, hasHistoryGap: Bool) -> SearchCoverage {
+        SearchCoverage(history: hasHistoryGap ? .gapsRemain : history, waitingForKeys: waitingForKeys, indexing: indexing,
+                       unindexable: unindexable, unreachable: unreachable)
     }
 
     /// The coverage of a room the index has never touched: nothing stored is known to be searchable, and its

@@ -117,9 +117,13 @@ struct SearchRepository {
         var result: [RoomId: SearchCoverage] = [:]
         switch scope {
         case .account:
+            let unfinishedThreads = try ThreadHistoryWork.incompleteSearchRooms(in: snapshot)
+            let mainGaps = Set(try snapshot.query(MainHistoryGapsQuery.rooms, nil))
             for row in try snapshot.query(AllCoverageQuery.all, NoBindings()) {
                 if case .interned(let room) = try snapshot.identifier(of: row.room) {
-                    result[room] = row.coverage.with(unreachable: try SearchKeptRows.unreachableCount(of: row.room, in: snapshot))
+                    result[room] = row.coverage.with(
+                        unreachable: try SearchKeptRows.unreachableCount(of: row.room, in: snapshot),
+                        hasHistoryGap: unfinishedThreads.contains(room) || mainGaps.contains(row.room))
                 }
             }
         case .rooms(let rooms):
@@ -129,10 +133,42 @@ struct SearchRepository {
                     continue
                 }
                 let stored = try snapshot.query(CoverageQuery.ofRoom, nid).first?.coverage ?? .untouched
-                result[room] = stored.with(unreachable: try SearchKeptRows.unreachableCount(of: nid, in: snapshot))
+                var hasHistoryGap = try !snapshot.query(MainHistoryGapsQuery.room, nid).isEmpty
+                if !hasHistoryGap {
+                    hasHistoryGap = try ThreadHistoryWork.hasIncompleteSearch(in: nid, snapshot: snapshot)
+                }
+                result[room] = stored.with(unreachable: try SearchKeptRows.unreachableCount(of: nid, in: snapshot),
+                                           hasHistoryGap: hasHistoryGap)
             }
         }
         return result
+    }
+}
+
+/// The first item can be the room's beginning even though a limited sync left a later gap.
+private enum MainHistoryGapsQuery: StoreQuery {
+    case rooms
+    case room
+
+    typealias Bindings = RoomNid?
+    typealias Row = RoomNid
+
+    var module: SchemaModuleID { .sync }
+
+    var sql: StaticString {
+        switch self {
+        case .rooms:
+            """
+            SELECT DISTINCT s.room_nid FROM timeline_gap AS g
+            JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id
+            WHERE ?1 IS NULL AND s.role = 1 AND g.cause <> 6
+            """
+        case .room:
+            """
+            SELECT s.room_nid FROM timeline_sequence AS s JOIN timeline_gap AS g ON g.sequence_id = s.sequence_id
+            WHERE s.room_nid = ?1 AND s.role = 1 AND g.cause <> 6 LIMIT 1
+            """
+        }
     }
 }
 

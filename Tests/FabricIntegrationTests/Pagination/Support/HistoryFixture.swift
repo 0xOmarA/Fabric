@@ -200,12 +200,15 @@ struct HistoryFixture: RoomHistoryScenario {
     let parts: HistoryParts
 
     /// Runs `body` with a fresh tenant, Bob's peer and Alice's store, the proxy showing the server to Fabric as `face`.
-    static func with(face: ServerFace = .asIs, body: @Sendable (HistoryFixture) async throws -> Void) async throws {
+    static func with(
+        face: ServerFace = .asIs, projecting: @Sendable (UserId) -> [any Projection] = Self.projections(for:),
+        body: @Sendable (HistoryFixture) async throws -> Void
+    ) async throws {
         try await NetFixture.with(face: face) { net in
             let bobAccount = try await net.server.registerUser(prefix: "bob")
             let bob = try await NioPeer.start(account: bobAccount, homeserver: net.server.serverURL)
             do {
-                try await body(HistoryFixture(net: net, bob: bob, parts: try await HistoryParts.make(net: net)))
+                try await body(HistoryFixture(net: net, bob: bob, parts: try await HistoryParts.make(net: net, projecting: projecting)))
             } catch {
                 await bob.stop()
                 throw error

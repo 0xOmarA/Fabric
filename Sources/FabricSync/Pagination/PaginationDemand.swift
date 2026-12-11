@@ -34,6 +34,8 @@ package enum PaginationDemand: Sendable, Equatable {
     /// The first open of a thread whose order the store does not hold (DC 8.5 "First open"): the order is seeded with
     /// one open thread gap from the room's live sync position, which `/relations` then fills like a `threadGap`.
     case threadStart(RoomId, root: EventId, targetReplies: VisibleItemTarget)
+    /// One maintenance page of a stored thread's history, after room history work.
+    case threadHistory(ThreadHistoryWork)
 }
 
 /// How many rows a `visibleGap` demand wants added: at least one.

@@ -76,6 +76,35 @@ package enum ThreadOrder {
         }
     }
 
+    /// Reopens the trailing span after a limited room sync, even when that sync contained no reply to the thread.
+    /// Otherwise the existing gap remains the durable cursor for background history.
+    static func prepareHistory(_ root: EventId, in room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> ThreadSeed {
+        guard case .stored(let position) = try txn.streamPosition(), case .streaming(let token) = position.phase,
+              case .interned(let roomNid) = try txn.lookup(room), case .interned(let reference) = try txn.lookup(root),
+              reference.container == roomNid, let sequence = try txn.query(ThreadHistoryRoom.sequence, roomNid).first
+        else { return .notStreaming }
+        let nid = reference.nid
+        if let state = try txn.query(ThreadStateQuery.ofRoot, nid).first {
+            if state.roomGapSequence != sequence {
+                let batch = ThreadLiveBatch(room: room, nextBatch: token, liveGapSequence: sequence)
+                let marks: Set<DirtyScope> = [.room(room), .thread(room, root: root)]
+                _ = try liveEnd(of: nid, batch: batch, marks: marks, in: &txn)
+                try txn.execute(ThreadStateWrite.upsert, Parameters(nid, roomNid, token.rawValue, sequence), effect: .changes([.timeline: marks]))
+            }
+        } else {
+            let result = try seed(root: nid, room: room, in: &txn)
+            if case .seeded = result { return result }
+            try txn.execute(ThreadStateWrite.upsert, Parameters(nid, roomNid, token.rawValue, sequence),
+                            effect: .changes([.timeline: [.room(room), .thread(room, root: root)]]))
+        }
+        guard let gap = try txn.query(ThreadHistoryGap.newest, nid).first else { return .alreadyOrdered }
+        do {
+            return .seeded(try ThreadGapID(gap))
+        } catch {
+            throw .corruptRow(RowLocation(module: .sync, column: "thread_gap.gap_id", defect: .outOfRange))
+        }
+    }
+
     /// Appends one thread's new replies, inserting a gap first unless the thread is contiguous.
     private static func append(
         _ appends: [ThreadAppend], to root: EventNid, room: RoomNid, batch: ThreadLiveBatch,
@@ -145,6 +174,35 @@ package enum ThreadOrder {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "thread order: order key major overflow"))
         }
         return sum
+    }
+}
+
+private enum ThreadHistoryRoom: StoreQuery {
+    case sequence
+
+    typealias Bindings = RoomNid
+    typealias Row = Int64
+
+    var module: SchemaModuleID { .sync }
+
+    var sql: StaticString {
+        "SELECT live_gap_seq FROM room_meta WHERE room_nid = ?1 AND own_membership = 1"
+    }
+}
+
+private enum ThreadHistoryGap: StoreQuery {
+    case newest
+
+    typealias Bindings = EventNid
+    typealias Row = Int64
+
+    var module: SchemaModuleID { .sync }
+
+    var sql: StaticString {
+        """
+        SELECT i.gap_id FROM thread_item AS i JOIN thread_gap AS g ON g.gap_id = i.gap_id
+        WHERE i.root_nid = ?1 ORDER BY i.order_key DESC LIMIT 1
+        """
     }
 }
 

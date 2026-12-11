@@ -107,7 +107,10 @@ enum ThreadPlacement {
 
     /// The marks a fill of `target` makes.
     static func fillMarks(of target: ThreadGapTarget) -> StatementEffect {
-        StatementEffect.changes([.timeline: [.room(target.room), .thread(target.room, root: target.root)]])
+        StatementEffect.changes([
+            .timeline: [.room(target.room), .thread(target.room, root: target.root)],
+            .searchCoverage: [.room(target.room)],
+        ])
     }
 }
 

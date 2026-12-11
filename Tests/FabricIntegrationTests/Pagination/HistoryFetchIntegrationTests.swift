@@ -18,6 +18,83 @@ import Testing
 /// writes the history; Alice syncs the five newest events of each room, as a first sign-in does, then the fetch pages.
 @Suite(.serialized, .scratchDirectory)
 struct HistoryFetchIntegrationTests {
+    /// An upgraded store has a closed room timeline and no thread order. If the old room page omitted a reply,
+    /// history recovers it through relations and search finds it without opening the thread. If the room page held
+    /// everything, the same upgrade repairs the order locally. Essential room pages precede both repairs.
+    @Test(arguments: [false, true])
+    func upgradeRepairsThreadHistoryAndSearchAfterMainHistory(omittedReply: Bool) async throws {
+        try await HistoryFixture.with(projecting: { user in
+            HistoryFixture.projections(for: user) + [
+                SearchIndex(ownUser: user, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(LocalSearchStore.receiveLimit))
+            ]
+        }) { fixture in
+            let room = try await fixture.sharedRoom(name: "Existing thread")
+            let essential = try await fixture.sharedRoom(name: "Room history first")
+            let root = try await fixture.bobSends("Thread root", in: room)
+            let reply = try await fixture.bob.sendThreadReply("threadcoverageoldreply", root: root, to: room)
+            let latest = try await fixture.bob.sendThreadReply("Visible latest reply", root: root, to: room)
+            try await fixture.bobSends(10, prefix: "after the thread", in: room)
+            try await fixture.bobSends(12, prefix: "essential", in: essential)
+            let sync = try await fixture.syncer.sync(limit: 3)
+            let token = try SyncToken(sync.nextBatch)
+            try await fixture.write { txn throws(StoreFailure) in
+                try StreamPositionStore.advance(.skeleton(epoch: .first), to: token, filterDigest: [], receipt: .unstamped, in: &txn)
+            }
+            if omittedReply {
+                // Model a stored room history with a known thread whose earlier reply never reached the room pager.
+                // The server still holds it and the root's bundle advertises both replies.
+                let response = try await fixture.net.server.request(RawAdminRequest(
+                    method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: ["dir": "b", "limit": "80"]),
+                    as: fixture.net.alice).requiring(status: 200..<300, path: "messages")
+                let events = try response.document().root.member("chunk").elements()
+                let page = try events.filter { try $0.decode(String.self, at: "event_id") != reply.rawValue }.map { try $0.value() }
+                try await fixture.net.proxy.addRule(ProxyMatch(method: .get, path: "/messages$"),
+                    .replace(ReplacementResponse(status: 200, body: .json(["chunk": .array(page), "start": "history"])), forward: .never), times: 1)
+            }
+            _ = await fixture.controller.paginate(.historyFetch(room))
+            #expect(try await Self.searched([room], fixture)[room] == .all(.roomStart))
+            let orderBefore = try await fixture.read { snapshot throws(StoreFailure) in
+                try snapshot.query(HistoryThreadReplies.ofRoot, root.rawValue)
+            }
+            #expect(orderBefore.isEmpty)
+            let before = try await Self.threadSearch(in: room, fixture)
+            #expect(before.hits.map(\.event).contains(reply) == !omittedReply)
+            #expect(before.coverage[room]?.isComplete == !omittedReply)
+
+            try await fixture.net.proxy.resetCounters()
+            let demands = Shared<[PaginationDemand]>([])
+            let fetch = HistoryFetch(parts: Self.parts(fixture) { demand in
+                demands.withLock { $0.append(demand) }
+                return await fixture.controller.paginate(demand)
+            })
+            #expect(try await Self.drainToEnd(fetch, fixture) == .finished)
+            #expect(demands.withLock { $0.first } == .historyFetch(essential))
+            let completed = try await fixture.read { snapshot throws(StoreFailure) in
+                try snapshot.query(HistoryThreadReplies.ofRoot, root.rawValue)
+            }
+            #expect(completed == [reply, latest].map(\.rawValue))
+            let after = try await Self.threadSearch(in: room, fixture)
+            #expect(after.hits.map(\.event).contains(reply))
+            #expect(after.coverage[room]?.isComplete == true)
+            let requests = try await fixture.fabricRequests(startingWith: "/relations/")
+            if omittedReply {
+                #expect(requests > 0)
+            } else {
+                #expect(requests == 0)
+            }
+
+            #expect(try await Self.drainToEnd(HistoryFetch(parts: Self.parts(fixture)), fixture) == .finished)
+            #expect(try await fixture.fabricRequests(startingWith: "/relations/") == requests)
+        }
+    }
+
+    private static func threadSearch(in room: RoomId, _ fixture: HistoryFixture) async throws -> SearchPage {
+        let session = SearchSession(readers: fixture.readers, damage: IgnoredDamage())
+        let query = SearchQuery(text: UserText("threadcoverageoldreply"), scope: .rooms(SearchRooms(single: room)), sequence: 1)
+        guard case .page(let page) = try await session.firstPage(query) else { throw SearchIntegrationError.superseded }
+        return page
+    }
+
     /// A first sign-in's rooms are "not downloaded"; the fetch pages every joined room to its start, placing the server's
     /// order with no hole, then says "all of it", finishes, and a second drain asks the server nothing. Fails if the fetch
     /// stopped short, skipped a room, left a hole, or asked a complete room again; or if the reading never said "not
@@ -726,6 +803,24 @@ struct HistoryFetchIntegrationTests {
             }
             try txn.execute(RoomOpenedWrite.upsert, Parameters(nid, milliseconds), effect: .bookkeeping)
         }
+    }
+}
+
+private enum HistoryThreadReplies: StoreQuery {
+    case ofRoot
+
+    typealias Bindings = String
+    typealias Row = String
+
+    var module: SchemaModuleID { .sync }
+
+    var sql: StaticString {
+        """
+        SELECT reply.event_id FROM event_ref AS root
+        JOIN thread_item AS i ON i.root_nid = root.event_nid
+        JOIN event_ref AS reply ON reply.event_nid = i.event_nid
+        WHERE root.event_id = ? ORDER BY i.order_key
+        """
     }
 }
 

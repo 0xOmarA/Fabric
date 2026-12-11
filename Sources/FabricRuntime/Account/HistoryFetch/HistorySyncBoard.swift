@@ -47,6 +47,7 @@ package final class HistorySyncBoard: HistorySyncProgressSource {
     package func retry(_ room: RoomId) {
         memory.withLock { memory in
             memory.failures[room] = nil
+            memory.threadFailures = memory.threadFailures.filter { $0.key.room != room }
             memory.ask(room)
         }
         wakes.publish(())
@@ -115,6 +116,7 @@ struct HistoryFetchMemory: Sendable {
     var asked: [RoomId] = []
     /// Consecutive failures, when the room may be asked again, and the last failure's reason.
     var failures: [RoomId: HistoryFetchFailures] = [:]
+    var threadFailures: [ThreadHistoryWork: HistoryFetchFailures] = [:]
     /// Rooms with a page in flight.
     var inFlight: Set<RoomId> = []
     /// When the last page started (awake time).
@@ -164,6 +166,26 @@ struct HistoryFetchMemory: Sendable {
         }
     }
 
+    mutating func record(_ result: PaginationResult, of thread: ThreadHistoryWork, at now: Duration) {
+        let failure: HistorySyncFailure
+        switch result {
+        case .paged(let report) where report.stop == .noProgress:
+            failure = .serverGaveNothing
+        case .threadFailing(_, let cause), .threadNotStarted(let cause), .failing(_, let cause):
+            failure = .of(cause)
+        case .storeFailed:
+            failure = .storage
+        case .focused, .focusedDate:
+            failure = .repeatedlyFailed(.localFault)
+        case .paged, .nothingToFill, .unavailable:
+            threadFailures[thread] = nil
+            return
+        }
+        let count = (threadFailures[thread]?.count ?? 0) + 1
+        let wait = min(HistoryFetch.firstRetry * Int(1 << min(count - 1, 10)), HistoryFetch.longestRetry)
+        threadFailures[thread] = HistoryFetchFailures(count: count, due: now + wait, reason: failure)
+    }
+
     /// Counts one more failure of `room`, waiting 30 s doubling to an hour.
     private mutating func fail(_ room: RoomId, _ reason: HistorySyncFailure, at now: Duration) {
         let count = (failures[room]?.count ?? 0) + 1
@@ -173,9 +195,13 @@ struct HistoryFetchMemory: Sendable {
 
     /// What the progress reading needs.
     func live() -> HistorySyncLive {
-        HistorySyncLive(
+        var failed = failures.filter { $0.value.count >= HistoryFetch.failureLimit }.mapValues(\.reason)
+        for (thread, failure) in threadFailures where failure.count >= HistoryFetch.failureLimit {
+            failed[thread.room] = failed[thread.room] ?? failure.reason
+        }
+        return HistorySyncLive(
             state: state, inFlight: inFlight,
-            failed: failures.filter { $0.value.count >= HistoryFetch.failureLimit }.mapValues(\.reason))
+            failed: failed)
     }
 }
 

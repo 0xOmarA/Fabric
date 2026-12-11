@@ -19,9 +19,8 @@ package import FabricStore
 /// thread's first reply was reached); otherwise it takes `next_batch` as its newer side, and a page of relations alone
 /// with a new `next_batch` is progress. The commit checks that the gap still has the tokens the request used (Law 19).
 ///
-/// A thread the store has no order of (its replies came through `/threads`, `/messages` or a bundle, or it is older
-/// than the first sync window) is seeded at its first open (`seed(_:in:trace:)`, DC 8.5 "First open"): one open gap
-/// from the stored sync position, which the fill then asks for.
+/// A thread the store has no order of is seeded by background history or on first open, with one gap from the
+/// stored sync position. A fill first tries to place replies from the room's stored timeline.
 ///
 /// The thread list stores each root and the relating events bundled in it (the latest reply), which feed
 /// `thread_summary` through the relations index; its order is the summaries' activity, never timestamps.
@@ -75,15 +74,18 @@ package struct ThreadLoader: Sendable {
     }
 
     /// Fills one page of a thread gap.
-    package func fill(_ gap: ThreadGapID, trace: TraceID) async throws(ThreadFillFailure) -> ThreadFill {
+    package func fill(_ gap: ThreadGapID, trace: TraceID, background: Bool = false) async throws(ThreadFillFailure) -> ThreadFill {
+        if let local = try await fillFromLocalHistory(gap, trace: trace, background: background) {
+            return local
+        }
         switch route {
-        case .relations: return try await fillThroughRelations(gap, trace: trace)
-        case .roomMessages: return try await fillThroughRoomMessages(gap, trace: trace)
+        case .relations: return try await fillThroughRelations(gap, trace: trace, background: background)
+        case .roomMessages: return try await fillThroughRoomMessages(gap, trace: trace, background: background)
         }
     }
 
     /// Fills one page of a thread gap through `/relations`.
-    private func fillThroughRelations(_ gap: ThreadGapID, trace: TraceID) async throws(ThreadFillFailure) -> ThreadFill {
+    private func fillThroughRelations(_ gap: ThreadGapID, trace: TraceID, background: Bool) async throws(ThreadFillFailure) -> ThreadFill {
         let target: ThreadGapTarget
         do {
             guard let read = try await readers.read({ snapshot throws(StoreFailure) in try ThreadGapTarget.read(gap, in: snapshot) }).value else {
@@ -98,14 +100,15 @@ package struct ThreadLoader: Sendable {
             received = try await sender.read(
                 GetRelatingEvents(
                     roomId: target.room, eventId: target.root, from: target.from, to: target.to, limit: Self.pageSize, dir: .b, recurse: true),
-                scope: scope, options: ReadOptions(base: SendOptions(priority: .visible, trace: trace)))
+                scope: scope, options: ReadOptions(base: SendOptions(priority: background ? .maintenance : .visible, trace: trace)))
         } catch {
             throw .network(error)
         }
         let settlement = self.settlement
         let context = CommitContext(attention: .none, now: time.continuousNow, receivedAt: received.receivedAt)
         do {
-            return try await writer.write(.pagination(trace, .visibleGap(target.room)), context: context) { txn throws(StoreFailure) in
+            if background { await writer.urgency.yield() }
+            return try await writer.write(.pagination(trace, background ? .searchBackfill : .visibleGap(target.room)), context: context) { txn throws(StoreFailure) in
                 guard let current = try ThreadGapTarget.read(gap, in: txn), current.from == target.from, current.to == target.to else {
                     return .discardedStale
                 }
@@ -127,6 +130,16 @@ package struct ThreadLoader: Sendable {
                 return .notStreaming
             }
             return try ThreadOrder.seed(root: try txn.intern(root, receivedIn: roomNid).nid, room: room, in: &txn)
+        }.value
+    }
+
+    /// Prepares the next gap for background history without depending on a thread view being opened.
+    func prepareHistory(_ work: ThreadHistoryWork, trace: TraceID) async throws(StoreFailure) -> ThreadSeed {
+        await writer.urgency.yield()
+        let now = time.continuousNow
+        return try await writer.write(.pagination(trace, .searchBackfill), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
+            txn throws(StoreFailure) in
+            try ThreadOrder.prepareHistory(work.root, in: work.room, in: &txn)
         }.value
     }
 
@@ -201,8 +214,10 @@ package struct ThreadGapID: Sendable, Hashable, CustomStringConvertible {
 package enum ThreadFill: Sendable, Equatable {
     /// Replies were placed; the gap closed or moved its newer side.
     case placed(replies: Int, gap: ThreadGapAfterFill)
-    /// A guest's gap was closed from `main`'s stored rows, with no request (DC 9.10).
+    /// The gap was closed from the room's stored rows, with no request.
     case closedFromStoredRows(replies: Int)
+    /// The first page was placed from the room's stored rows. Older replies are still to be placed.
+    case continuedFromStoredRows(replies: Int)
     /// The gap no longer exists.
     case gapGone
     /// The gap's tokens changed while the request ran: nothing was written.

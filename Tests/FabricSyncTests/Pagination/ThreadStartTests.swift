@@ -95,6 +95,50 @@ struct ThreadStartTests {
         #expect(order == [try thread.replyID(1), try thread.replyID(6)].map(\.rawValue))
     }
 
+    @Test func backgroundHistoryReopensAThreadAfterLimitedSyncWithNoReply() async throws {
+        let thread = try await StartedThread.make(tag: "st", relations: true)
+        await thread.fixture.server.script(.relations, .body(["chunk": [thread.reply(1)]]))
+        let work = ThreadHistoryWork(room: thread.room, root: thread.root)
+        _ = await thread.fixture.controller.paginate(.threadHistory(work))
+        #expect(try await thread.gapCount() == 0)
+
+        let room = thread.room
+        _ = try await thread.fixture.write { txn throws(StoreFailure) in
+            guard case .interned(let nid) = try txn.lookup(room) else { return }
+            try txn.execute(LimitedThreadHistorySync.bump, nid, effect: .bookkeeping)
+        }
+        let pending = try await thread.fixture.readers.read { snapshot throws(StoreFailure) in
+            try ThreadHistoryWork.pending(in: snapshot)
+        }.value
+        #expect(pending.contains(work))
+        await thread.fixture.server.script(.relations, .body(["chunk": [thread.reply(2), thread.reply(1)]]))
+        _ = await thread.fixture.controller.paginate(.threadHistory(work))
+        #expect(try await thread.order() == [thread.replyID(1), thread.replyID(2)].map(\.rawValue))
+        #expect(try await thread.gapCount() == 0)
+        #expect(await thread.fixture.controller.paginate(.threadHistory(work)) == .nothingToFill)
+        #expect(await thread.fixture.server.requests(.relations).count == 2)
+    }
+
+    @Test func backgroundHistoryResumesFromItsStoredCursorWithAnUnplacedRoot() async throws {
+        let thread = try await StartedThread.make(tag: "su", relations: true, rootIndex: 20)
+        try await thread.storeLiveReply(3, nextBatch: "s-live", liveGapSequence: try await thread.liveGapSequence())
+        let work = ThreadHistoryWork(room: thread.room, root: thread.root)
+        await thread.fixture.server.script(.relations, .body(["chunk": [thread.reply(2)], "next_batch": "older-replies"]))
+        _ = await thread.fixture.controller.paginate(.threadHistory(work))
+        let pending = try await thread.fixture.readers.read { snapshot throws(StoreFailure) in
+            try ThreadHistoryWork.pending(in: snapshot)
+        }.value
+        #expect(pending.contains(work))
+        #expect(try await thread.gapCount() == 1)
+
+        await thread.fixture.server.script(.relations, .body(["chunk": [thread.reply(1)]]))
+        _ = await thread.fixture.controller.paginate(.threadHistory(work))
+        let requests = await thread.fixture.server.requests(.relations)
+        #expect(requests.map { StartedThread.query(of: $0)["from"] } == ["s-live", "older-replies"])
+        #expect(try await thread.order() == [thread.replyID(1), thread.replyID(2), thread.replyID(3)].map(\.rawValue))
+        #expect(try await thread.gapCount() == 0)
+    }
+
     /// A page holds reply `r1`, a reaction to it and a reaction to the root: `r1` is placed in the thread, the reaction to
     /// it counts on its aggregate and is no thread item, and the reaction to the root stays in main.
     @Test func reactionToABackFilledReplyIsCountedAfterTheFill() async throws {
@@ -137,11 +181,18 @@ struct ThreadStartTests {
     }
 }
 
+private enum LimitedThreadHistorySync: StoreStatement {
+    case bump
+    typealias Bindings = RoomNid
+    var module: SchemaModuleID { .sync }
+    var sql: StaticString { "UPDATE room_meta SET live_gap_seq = live_gap_seq + 1 WHERE room_nid = ?1" }
+}
+
 /// A scripted room whose main holds `e21` to `e30`, with the sync position stored, and the thread of `e21`.
 private struct StartedThread {
     /// The store, server and controller.
     let fixture: PaginationFixture
-    /// The root, `e21`.
+    /// The root, usually `e21`.
     let root: EventId
 
     /// The room.
@@ -150,13 +201,13 @@ private struct StartedThread {
     }
 
     /// The thread of room `tag`, with the relations index registered when `relations` says so.
-    static func make(tag: String, relations: Bool = false) async throws -> StartedThread {
+    static func make(tag: String, relations: Bool = false, rootIndex: Int = 21) async throws -> StartedThread {
         let projections: [any Projection] = relations ? [RelationsIndex(ownUser: PaginationFixture.me, plaintext: TestPlaintexts())] : []
         let fixture = try await PaginationFixture.make(try ServerRoom(tag: tag, head: 31), projections: projections)
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
         _ = try await fixture.write { txn throws(StoreFailure) in try txn.execute(SyncPositionSeed.streaming, "s-live", effect: .bookkeeping) }
-        return StartedThread(fixture: fixture, root: try fixture.room.eventID(21))
+        return StartedThread(fixture: fixture, root: try fixture.room.eventID(rootIndex))
     }
 
     /// The ID of reply `index`.

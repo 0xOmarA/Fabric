@@ -72,6 +72,15 @@ package actor PaginationController {
             return await fillThread(gap, target: target)
         case .threadStart(let room, let root, let target):
             return await startThread(root, in: room, target: target)
+        case .threadHistory(let work):
+            let seed: ThreadSeed
+            do {
+                seed = try await threads.prepareHistory(work, trace: .random())
+            } catch {
+                return .storeFailed(error)
+            }
+            guard case .seeded(let gap) = seed else { return .nothingToFill }
+            return await fillThread(gap, target: nil)
         case .visibleGap, .visibleGapReadingDown, .notificationGapFill, .unreadGap, .searchBackfill, .historyFetch:
             break
         }
@@ -301,7 +310,7 @@ package actor PaginationController {
     }
 
     /// Fills `gap` of a thread view, one request in flight per gap: further demands for it wait for its result.
-    private func fillThread(_ gap: ThreadGapID, target: VisibleItemTarget) async -> PaginationResult {
+    private func fillThread(_ gap: ThreadGapID, target: VisibleItemTarget?) async -> PaginationResult {
         if let retry = threadRetries[gap], exchange.now < retry.at {
             return .threadFailing(gap, retry.failure)
         }
@@ -318,13 +327,13 @@ package actor PaginationController {
 
     /// Pages into a thread gap until it closes, `target` replies were placed, a page makes no progress, or the
     /// budget of requests is spent (empty pages with a new `next_batch` included).
-    private func runThread(_ gap: ThreadGapID, target: VisibleItemTarget) async -> PaginationResult {
+    private func runThread(_ gap: ThreadGapID, target: VisibleItemTarget?) async -> PaginationResult {
         let trace = TraceID.random()
         var tally = PageTally()
         while true {
             let fill: ThreadFill
             do {
-                fill = try await threads.fill(gap, trace: trace)
+                fill = try await threads.fill(gap, trace: trace, background: target == nil)
             } catch {
                 switch error {
                 case .store(let failure):
@@ -351,6 +360,13 @@ package actor PaginationController {
                 threadRetries[gap] = nil
                 threadAttempts[gap] = nil
                 return .paged(tally.report(.gapClosed))
+            case .continuedFromStoredRows(let replies):
+                tally.placed += replies
+                tally.visible += replies
+                threadRetries[gap] = nil
+                threadAttempts[gap] = nil
+                guard let target else { return .paged(tally.report(.budgetSpent)) }
+                if tally.visible >= target.count { return .paged(tally.report(.targetReached)) }
             case .placed(let replies, let after):
                 tally.requests += 1
                 tally.placed += replies
@@ -360,7 +376,10 @@ package actor PaginationController {
                 if case .closed = after {
                     return .paged(tally.report(.gapClosed))
                 }
-                if tally.visible >= target.count {
+                if target == nil {
+                    return .paged(tally.report(.budgetSpent))
+                }
+                if let target, tally.visible >= target.count {
                     return .paged(tally.report(.targetReached))
                 }
                 if tally.requests >= Self.requestBudget {
@@ -484,7 +503,7 @@ package actor PaginationController {
         case .visibleGap(let gap, _), .visibleGapReadingDown(let gap, _), .notificationGapFill(let gap): try GapTargets.read(gap, in: snapshot)
         case .unreadGap(let room), .historyFetch(let room): try GapTargets.newestInMain(of: room, in: snapshot)
         case .searchBackfill(let room): try GapTargets.oldestInMain(of: room, in: snapshot)
-        case .focus, .focusDate, .threadGap, .threadStart: nil
+        case .focus, .focusDate, .threadGap, .threadStart, .threadHistory: nil
         }
     }
 
@@ -584,7 +603,7 @@ private struct DemandProfile {
             self.init(purpose: .unreadPrefetch, size: .gapFill, priority: .prefetch, goal: .untilGapEnds)
         case .focusDate:
             self.init(purpose: .focus, size: .visible, priority: .visible, goal: .onePage)
-        case .searchBackfill, .focus, .threadGap, .threadStart:
+        case .searchBackfill, .focus, .threadGap, .threadStart, .threadHistory:
             self.init(purpose: .searchBackfill, size: .gapFill, priority: .maintenance, goal: .untilGapEnds)
         case .historyFetch:
             self.init(purpose: .searchBackfill, size: .history, priority: .maintenance, goal: .onePage)
@@ -605,7 +624,7 @@ private struct DemandProfile {
     static func direction(of demand: PaginationDemand) -> PaginationDirection {
         switch demand {
         case .visibleGapReadingDown: .forward
-        case .visibleGap, .notificationGapFill, .unreadGap, .searchBackfill, .historyFetch, .focus, .focusDate, .threadGap, .threadStart: .backward
+        case .visibleGap, .notificationGapFill, .unreadGap, .searchBackfill, .historyFetch, .focus, .focusDate, .threadGap, .threadStart, .threadHistory: .backward
         }
     }
 
