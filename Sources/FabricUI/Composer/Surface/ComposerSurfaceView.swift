@@ -884,7 +884,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let minimumLines = isFirstMessage ? 2 : 1
         let lineHeight = composer?.textView.typography.lineHeight(of: nil) ?? ComposerLayout.lineHeight
         let minimumTextHeight = CGFloat(minimumLines) * lineHeight
-        guard let view = composer?.textView, let text = view.storage, text.length > 0, textWidth > 0 else {
+        guard let view = composer?.textView, let text = view.storage, text.length > 0 || view.trailingParagraph != nil, textWidth > 0 else {
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
             return ComposerMeasure(glassHeight: fixed + minimumTextHeight, textHeight: minimumTextHeight, documentHeight: minimumTextHeight, chipRows: chipRows)
         }

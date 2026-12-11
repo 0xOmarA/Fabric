@@ -124,10 +124,8 @@ extension ComposerTextView {
         toggleInline(.underline)
     }
 
-    /// The formats covering the selection, which the formatting row shows pressed: each inline style and the link
-    /// that every selected run of text has (with nothing selected, the typing attributes'), and the block every
-    /// selected paragraph has.
-    package func formatsCoveringSelection() -> Set<ComposerFormat> {
+    /// Plain pasted text follows the same active styles the toolbar shows.
+    var selectionFormatting: (styles: Set<InlineStyle>, linked: Bool) {
         let range = selectedRange()
         var styles: Set<InlineStyle>
         let linked: Bool
@@ -145,6 +143,13 @@ extension ComposerTextView {
             styles = format.styles
             linked = format.link != nil
         }
+        return (styles, linked)
+    }
+
+    /// The styles and blocks shared by the entire selection or active at the caret.
+    package func formatsCoveringSelection() -> Set<ComposerFormat> {
+        let range = selectedRange()
+        let (styles, linked) = selectionFormatting
         var formats: Set<ComposerFormat> = linked ? [.link] : []
         let inline: [(InlineStyle, ComposerFormat)] = [(.bold, .bold), (.italic, .italic), (.underline, .underline), (.strikethrough, .strikethrough), (.code, .inlineCode)]
         for (style, format) in inline where styles.contains(style) {

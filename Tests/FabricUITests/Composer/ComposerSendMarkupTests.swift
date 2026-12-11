@@ -42,4 +42,50 @@ struct ComposerSendMarkupTests {
         #expect(content["body"] == "*b* :clipboard: done")
         #expect(content["formatted_body"] == nil)
     }
+
+    @Test(arguments: ["*important*", "_name_", ":smile:", "`literal`", "~~removed~~"])
+    func undoingFormattingSurvivesSend(_ literal: String) async throws {
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let window = ComposerSurfaceBehaviourTests.window()
+        defer { window.close() }
+        window.contentView?.addSubview(surface)
+        let view = fixture.controller.textView
+        window.makeFirstResponder(view)
+        fixture.type(literal)
+        #expect(view.string != literal)
+        view.undoManager?.undo()
+        #expect(view.string == literal)
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+        let content = try #require(fixture.sender.sent.first?.content)
+        #expect(content["body"] == .string(literal))
+        #expect(content["formatted_body"] == nil)
+    }
+
+    @Test func pastedCodeEndsAtTheClosingFenceEvenWithoutAFinalNewline() async throws {
+        let fixture = ComposerControllerFixture()
+        let view = fixture.controller.textView
+        view.paste(.plain("```swift\nlet x = 42\n```"), changeCount: 0)
+        #expect(view.string == "let x = 42")
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+        let content = try #require(fixture.sender.sent.first?.content)
+        #expect(content["formatted_body"] == .string("<pre><code class=\"language-swift\">let x = 42</code></pre>"))
+    }
+
+    @Test func plainPasteInheritsTheSelectionAndInsertionStyles() async throws {
+        let fixture = ComposerControllerFixture()
+        let view = fixture.controller.textView
+        view.toggleComposerBold(nil)
+        fixture.type("first middle")
+        view.setSelectedRange(NSRange(location: 6, length: 6))
+        view.paste(.plain("second"), changeCount: 1)
+        view.paste(.plain(" third"), changeCount: 2)
+        fixture.type(" end")
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+        let content = try #require(fixture.sender.sent.first?.content)
+        #expect(content["formatted_body"] == .string("<strong>first second third end</strong>"))
+    }
 }

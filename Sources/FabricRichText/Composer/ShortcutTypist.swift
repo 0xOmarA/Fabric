@@ -49,7 +49,9 @@ struct ShortcutTypist {
         case .lines:
             all.append(.line(line))
         case .code(let language, let lines, let current):
-            all.append(.code(language, (lines + [current]).joined(separator: "\n")))
+            // A closing fence at end of input has no newline to call newline().
+            let body = current == "```" ? lines : lines + [current]
+            all.append(.code(language, body.joined(separator: "\n")))
         }
         return RichDocument(blocks: Self.blocks(of: all))
     }
@@ -312,6 +314,7 @@ private struct TypedLine {
             var formatted = format
             switch shortcut.format {
             case .style(let style): formatted.styles.insert(style)
+            case .boldItalic: formatted.styles.formUnion([.bold, .italic])
             case .link(let url): formatted.link = url
             }
             return formatted

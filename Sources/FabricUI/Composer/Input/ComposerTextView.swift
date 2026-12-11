@@ -165,6 +165,24 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// The block of the empty last line, which holds no character to carry it: an empty box, or text ending in a line
     /// break (a list's next item after the new-line key, a code block's empty last line). Nil is a plain line.
     var trailingParagraph: ComposerParagraph?
+    var pendingQuoteSpace: Int?
+
+    /// The last paragraph loses its attribute carrier when its last character is deleted.
+    /// Transfer the block to the empty line. Clearing the whole message still resets the box.
+    private func preserveEmptyBlockOnBackspace() -> Bool {
+        let selection = selectedRange()
+        let text = string as NSString
+        guard !hasMarkedText(), selectedRanges.count == 1, NSMaxRange(selection) == text.length,
+              !hasTrailingLine, let block = paragraph(at: selection.location), block.block != .divider else { return false }
+        let line = paragraphRange(at: selection.location)
+        guard line.location > 0, line == (selection.length > 0 ? selection : text.rangeOfComposedCharacterSequence(at: text.length - 1)) else { return false }
+        asUserEdit {
+            replace(line, with: ComposerNativeEditor.emptyText(), restoring: selection)
+            setSelectedRange(NSRange(location: line.location, length: 0))
+            setTrailingParagraph(block)
+        }
+        return true
+    }
     /// The blocks' marks as last drawn, which tests and VoiceOver read.
     package internal(set) var drawnMarks: [ComposerDrawnMark] = []
     /// What VoiceOver last said of the caret's block, so it speaks again only when the block or the item changes.
@@ -294,7 +312,9 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// Runs a resolved composer action, or lets the text system interpret its own selector.
     func performKeyAction(_ action: ComposerKeyAction, fallback: Selector? = nil) {
         switch action {
-        case .passToTextSystem: if let fallback { super.doCommand(by: fallback) }
+        case .passToTextSystem:
+            if fallback == #selector(NSResponder.deleteBackward(_:)), preserveEmptyBlockOnBackspace() { return }
+            if let fallback { super.doCommand(by: fallback) }
         case .commitComposition: commitComposition()
         case .send: actions?.composerShouldSend(self)
         case .insertNewline: insertComposerNewline()
@@ -389,6 +409,11 @@ package final class ComposerTextView: ComposerNativeEditorView {
             return
         }
         let typed = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        if let location = pendingQuoteSpace {
+            pendingQuoteSpace = nil
+            if typed == " ", !hasMarkedText(), replacementRange.location == NSNotFound,
+               selectedRange() == NSRange(location: location, length: 0), paragraph(at: location)?.keepsEmptyQuoteLine == true { return }
+        }
         let wasTyping = typingOneCharacter
         typingOneCharacter = typed.count == 1 && !typed.contains(where: \.isNewline)
         insertionDepth += 1
@@ -405,6 +430,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
     /// not an insertion (a deletion, an autocorrection, a paste): nothing happens while text is marked or while the
     /// composer applies its own edit.
     override package func didChangeText() {
+        pendingQuoteSpace = nil
         super.didChangeText()
         caretMoved()
         keepEmptyBoxPlain()

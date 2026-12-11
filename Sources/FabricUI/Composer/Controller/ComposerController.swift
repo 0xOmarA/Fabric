@@ -252,7 +252,7 @@ package final class ComposerController: NSObject {
 
     /// The message the text makes, formatted as a send would be; nil while empty.
     package func writtenMessage() -> FirstMessage? {
-        model.firstMessage(of: textView.withSlackMarkup(textView.document))
+        model.firstMessage(of: textView.document)
     }
 
     /// Inserts "@" at the caret, with a space before it after a word character, which opens the `@` panel.

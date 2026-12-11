@@ -80,7 +80,7 @@ struct ComposerButtonStateTests {
     }
 
     /// With the editor unfocused, available formatting buttons stay enabled in the quiet ink: in dark Slack's #B9BABD
-    /// dimmed to 30% on the box's #212428 body (#4F5155), as Slack dims its bar; in light and under Increase Contrast
+    /// dimmed over the dark composer (#45474A), as Slack dims its bar; in light and under Increase Contrast
     /// they keep 3:1 against the bars.
     @Test func unfocusedFormattingStillReadsAsAvailable() {
         // Arrange
@@ -97,7 +97,7 @@ struct ComposerButtonStateTests {
         // Assert
         #expect(row.cells.allSatisfy { $0.isEnabled && $0.tint == .composerFormatQuietGlyph })
         #expect(ratios.allSatisfy { $0 >= 3 }, "\(ratios)")
-        #expect(dark == SRGBValue(hex: 0x4F5155), "\(dark)")
+        #expect(dark == SRGBValue(hex: 0x45474A), "\(dark)")
     }
 
     /// A disabled cell (Commands once the box holds text) shows no hover square and no pressed fill.

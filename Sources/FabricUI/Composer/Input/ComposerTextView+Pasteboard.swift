@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricRichText
+internal import FabricCore
 
 /// Copy and paste (ES 1.8.6 rules 5 and 7, ES 1.7.7, DESKTOP-07).
 ///
@@ -110,7 +111,12 @@ extension ComposerTextView {
         } else if linkingSelection, let document = pastedMarkdown(text, at: selection) {
             insert(document)
         } else {
-            replace(selection, withPlain: text)
+            let format = InlineFormat(styles: selectionFormatting.styles, link: nil)
+            let inserted = typography.text(text, format: format, in: paragraph(at: selection.location))
+            asUserEdit {
+                replace(selection, with: inserted, restoring: selection)
+                setSelectedRange(NSRange(location: selection.location + inserted.length, length: 0))
+            }
         }
     }
 
@@ -120,7 +126,17 @@ extension ComposerTextView {
             return nil
         }
         let startsParagraph = paragraphRange(at: selection.location).location == selection.location
-        return MarkdownShortcuts.document(pasting: text, settings: shortcutSettings, startsParagraph: startsParagraph)
+        if let markdown = MarkdownShortcuts.document(pasting: text, settings: shortcutSettings, startsParagraph: startsParagraph) {
+            return withSlackMarkup(markdown)
+        }
+        guard case .enabled = shortcutSettings.formatAsYouType, text.contains(where: { ":~`>".contains($0) }),
+              startsParagraph || !text.hasPrefix(">") else { return nil }
+        let lines: [[RichInline]] = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map {
+            $0.isEmpty ? [] : [.text(UserText(String($0)))]
+        }
+        let literal = RichDocument(blocks: [.paragraph(Array(lines.joined(separator: [.lineBreak])))])
+        let formatted = withSlackMarkup(literal)
+        return formatted == literal ? nil : formatted
     }
 
     /// RTF as attributed text, read by a scratch text object: the text system's RTF reader is the only one without

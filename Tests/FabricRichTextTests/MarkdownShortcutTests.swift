@@ -146,4 +146,14 @@ struct MarkdownShortcutTests {
         #expect(document.map(DocumentDump.dump) == #"p("Plain " i("it") ", ~x~ and " c("c") br b("bold")) p() ul[[p("one")] [p("two")]] p() quote[p("said")] p() code"code" p() p("end")"#)
         #expect(literal == nil)
     }
+
+    @Test func authoredBlankLinesAlreadySeparateMarkdownBlocks() {
+        let text = "Start\n\n> quote\n\nEnd"
+        #expect(MarkdownShortcuts.document(pasting: text, settings: .standard) == MarkdownShortcuts.document(typing: text, settings: .standard))
+    }
+
+    @Test func tripleAsterisksProduceBothStyles() {
+        let document = MarkdownShortcuts.document(typing: "***both***", settings: .standard)
+        #expect(document.blocks == [.paragraph([.styled(.bold, [.styled(.italic, [.text("both")])])])])
+    }
 }

@@ -36,7 +36,7 @@ extension ComposerController {
         guard model.room != nil else {
             if startingConversation {
                 // The conversation is being started: this press waits for it, as a press waits for a send in progress.
-                queue(textView.withSlackMarkup(textView.document))
+                queue(textView.document)
             } else {
                 startConversation()
             }
@@ -49,18 +49,17 @@ extension ComposerController {
         guard !endUnchangedEdit(written) else {
             return
         }
-        let document = textView.withSlackMarkup(written)
         guard case .editing = model.phase, queuedSends.isEmpty else {
             // An edit in place saves once; a second press while it is saved has nothing more to save.
             if !isEditing {
-                queue(document)
+                queue(written)
             }
             return
         }
         let mode = model.mode
         lastSentMode = mode
         let attached = sendAttachments()
-        guard !document.blocks.isEmpty else {
+        guard !written.blocks.isEmpty else {
             if attached {
                 model.finishAttachmentSend()
                 onSent?()
@@ -72,13 +71,13 @@ extension ComposerController {
         }
         let submission: RichDocument
         if isEditing, let editSource {
-            guard let preserved = editSource.revision(textView.attributedString(), as: written).map(textView.withSlackMarkup) else {
+            guard let preserved = editSource.revision(textView.attributedString(), as: written) else {
                 setNotice(.editFormattingUnavailable)
                 return
             }
             submission = preserved
         } else {
-            submission = document
+            submission = written
         }
         let occurrences = activityOccurrences(mode)
         let hold: Int?
@@ -554,7 +553,7 @@ extension ComposerController {
         guard let starter, !startingConversation else {
             return
         }
-        let document = textView.withSlackMarkup(textView.document)
+        let document = textView.document
         let message = model.firstMessage(of: document)
         guard message != nil || !attachments.isEmpty else {
             return
@@ -562,7 +561,7 @@ extension ComposerController {
         let files = attachments
         starter.confirmCreation { [weak self, weak starter] in
             guard let self, let starter, self.starter === starter, !self.startingConversation,
-                  self.attachments == files, self.textView.withSlackMarkup(self.textView.document) == document else { return }
+                  self.attachments == files, self.textView.document == document else { return }
             self.submitFirstConversation(using: starter, document: document, message: message)
         }
     }
@@ -663,7 +662,7 @@ extension ComposerController {
     /// The send eligible for Undo Send while this same composer remains open and empty.
     package var undoableTextSend: TransactionId? {
         guard let send = recentTextSend, time.continuousNow <= send.deadline, !textView.hasMarkedText(),
-            textView.document.blocks.isEmpty, attachments.isEmpty, queuedSends.isEmpty, sendsInFlight == 0
+            textView.string.isEmpty, textView.trailingParagraph == nil, attachments.isEmpty, queuedSends.isEmpty, sendsInFlight == 0
         else {
             return nil
         }

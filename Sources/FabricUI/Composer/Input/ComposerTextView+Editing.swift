@@ -20,10 +20,33 @@ extension ComposerTextView {
         let top = convert(clip.bounds, from: clip).minY
         let first = characterIndexForInsertion(at: CGPoint(x: textContainerInset.width, y: top + 1))
         let offset = top - (caretRect(at: first)?.minY ?? top)
-        return DraftEditingPosition(selection: selectedRange(), firstCharacter: first, lineOffset: offset)
+        return DraftEditingPosition(
+            selection: selectedRange(), firstCharacter: first, lineOffset: offset,
+            leading: string.utf8.prefix { $0 == 10 }.count, trailing: string.utf8.reversed().prefix { $0 == 10 }.count,
+            lastParagraph: trailingParagraph)
     }
 
     func restoreEditingPosition(_ position: DraftEditingPosition) {
+        let leading = position.leading - string.utf8.prefix { $0 == 10 }.count
+        let trailing = position.trailing - string.utf8.reversed().prefix { $0 == 10 }.count
+        if leading > 0 || trailing > 0 || position.lastParagraph != nil {
+            asUndoGroup {
+                if leading > 0 {
+                    replace(NSRange(location: 0, length: 0), with: typography.text(String(repeating: "\n", count: leading)))
+                }
+                if trailing > 0 {
+                    let end = string.utf16.count
+                    // The first separator belongs to the preceding line, even when
+                    // the writer has already left that block to start a plain line.
+                    let previous = paragraph(at: end)
+                    replace(NSRange(location: end, length: 0), with: typography.text("\n", in: previous))
+                    if trailing > 1 {
+                        replace(NSRange(location: end + 1, length: 0), with: typography.text(String(repeating: "\n", count: trailing - 1)))
+                    }
+                }
+                if hasTrailingLine { setTrailingParagraph(position.lastParagraph) }
+            }
+        }
         let count = string.utf16.count
         guard position.selection.location <= count, position.selection.length <= count - position.selection.location,
               position.firstCharacter <= count else { return }
@@ -538,6 +561,9 @@ extension ComposerTextView {
         guard let layout = textLayoutManager else {
             return []
         }
+        if string.isEmpty, let trailingParagraph {
+            return [blockEnds.top + typography.lineHeight(of: trailingParagraph.block) + blockEnds.bottom]
+        }
         layout.ensureLayout(for: layout.documentRange)
         let emptyLast = emptyLastLineSpacing
         var bottoms: [CGFloat] = []
@@ -649,6 +675,8 @@ extension ComposerTextView {
     func insertComposerNewline() {
         let caret = selectedRange()
         let paragraph = paragraph(at: caret.location)
+        // Moving the insertion point makes TextKit inherit the unstyled separator.
+        let carried = Self.carriedFormat(typingAttributes)
         let continued: ComposerParagraph? =
             switch paragraph?.block {
             case .heading, .divider, .none: nil
@@ -665,7 +693,7 @@ extension ComposerTextView {
             } else if continued != paragraph, continued == nil || self.paragraph(at: location) == paragraph {
                 setBlock(continued, ofParagraphAt: location)
             }
-            typingAttributes = typography.attributes(for: Self.carriedFormat(typingAttributes), in: continued)
+            typingAttributes = typography.attributes(for: carried, in: continued)
         }
     }
 
@@ -684,9 +712,8 @@ extension ComposerTextView {
         let outside = paragraph(at: location)?.outside
         asUserEdit {
             setBlock(outside, ofParagraphAt: location)
-            if outside != nil {
-                syncTrailingTypingAttributes()
-            }
+            // Leaving a block starts fresh, even if the last item ended in inline code.
+            typingAttributes = typography.attributes(for: .plain, in: outside)
         }
     }
 

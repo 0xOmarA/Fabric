@@ -93,12 +93,18 @@ package enum MarkdownShortcuts {
         }
         var blocks: [RichBlock] = []
         for block in typed.blocks {
-            if let previous = blocks.last, !(isParagraph(previous) && isParagraph(block)), previous != .paragraph([]), block != .paragraph([]) {
+            if let previous = blocks.last, !(isParagraph(previous) && isParagraph(block)), !hasBlankEdge(previous, leading: false), !hasBlankEdge(block, leading: true) {
                 blocks.append(.paragraph([]))
             }
             blocks.append(block)
         }
         return RichDocument(blocks: blocks)
+    }
+
+    /// Consecutive plain lines are grouped, so an authored spacer may be inside a paragraph.
+    private static func hasBlankEdge(_ block: RichBlock, leading: Bool) -> Bool {
+        guard case .paragraph(let content) = block else { return false }
+        return content.isEmpty || (leading ? content.first : content.last) == .lineBreak
     }
 
     /// Whether `block` is a paragraph.
@@ -233,6 +239,8 @@ package struct InlineShortcut: Sendable, Hashable {
 package enum ShortcutFormat: Sendable, Hashable {
     /// A character style.
     case style(InlineStyle)
+    /// Triple asterisks enclose both styles.
+    case boldItalic
     /// A link to the URL typed in `[text](url)`.
     case link(LinkURL)
 }

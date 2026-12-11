@@ -12,8 +12,20 @@ extension ComposerTextView {
 
     /// Applies the block or inline shortcut the inserted text completes, if any.
     func applyShortcuts(after inserted: String) {
-        // Text inserted whole (a paste, a drop, dictation) is converted when it is sent, as Slack does.
-        guard case .enabled = shortcutSettings.formatAsYouType, inserted.count == 1, let last = inserted.last, selectedRange().length == 0 else {
+        guard case .enabled = shortcutSettings.formatAsYouType, let last = inserted.last, selectedRange().length == 0 else { return }
+        guard inserted.count == 1 else {
+            // A whole message inserted in one operation can contain Slack markup.
+            // Show the conversion immediately and give Undo the literal original.
+            guard inserted == string, inserted.contains(where: { "*_~`:>".contains($0) }),
+                  paragraph(at: 0) == nil, InlineFormat(attributes: typingAttributes) == .plain else { return }
+            let original = document
+            let formatted = withSlackMarkup(original)
+            guard formatted != original else { return }
+            asUndoGroup {
+                let text = ComposerSerializer.attributedString(from: formatted, typography: typography)
+                replace(NSRange(location: 0, length: string.utf16.count), with: text)
+                setSelectedRange(NSRange(location: text.length, length: 0))
+            }
             return
         }
         if " `>".contains(last), applyBlockShortcut(typed: last) {
@@ -158,6 +170,8 @@ extension ComposerTextView {
             setSelectedRange(NSRange(location: caret - shortcut.marker.count, length: 0))
             syncTrailingTypingAttributes()
         }
+        // The quote is visible immediately on “>”. Allow the Markdown separator once.
+        if shortcut.block == .quote { pendingQuoteSpace = selectedRange().location }
         return true
     }
 
@@ -193,6 +207,7 @@ extension ComposerTextView {
                 var formatted = format
                 switch shortcut.format {
                 case .style(let style): formatted.styles.insert(style)
+                case .boldItalic: formatted.styles.formUnion([.bold, .italic])
                 case .link(let url): formatted.link = url
                 }
                 return formatted
@@ -220,8 +235,7 @@ extension ComposerTextView {
 }
 
 extension ComposerTextView {
-    /// `document` with Slack's markup that text inserted whole left in it applied, as Slack applies it at send; as
-    /// typed when formatting as you type is off.
+    /// Apply markup only to new input. Sending and editing must respect literal characters left by Undo.
     func withSlackMarkup(_ document: RichDocument) -> RichDocument {
         guard case .enabled = shortcutSettings.formatAsYouType else {
             return document

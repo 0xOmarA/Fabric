@@ -47,7 +47,13 @@ struct InlineShortcutRules {
         let shortcut: InlineShortcut? =
             switch typed {
             case UInt16(UInt8(ascii: "*")):
-                previous == UInt16(UInt8(ascii: "*")) ? delimited(length: 2, style: .bold) : delimited(length: 1, style: marks == .slack ? .bold : .italic)
+                if caret >= 3, previous == typed, units[caret - 3] == typed {
+                    delimited(length: 3, style: .bold)
+                } else if previous == typed {
+                    delimited(length: 2, style: .bold)
+                } else {
+                    delimited(length: 1, style: marks == .slack ? .bold : .italic)
+                }
             case UInt16(UInt8(ascii: "_")):
                 previous == UInt16(UInt8(ascii: "_")) ? nil : delimited(length: 1, style: .italic)
             case UInt16(UInt8(ascii: "~")):
@@ -83,7 +89,7 @@ struct InlineShortcutRules {
             {
                 return InlineShortcut(
                     opening: opening, closing: closing, content: opening.upperBound..<closing.lowerBound,
-                    format: .style(style))
+                    format: length == 3 ? .boldItalic : .style(style))
             }
             start -= 1
         }

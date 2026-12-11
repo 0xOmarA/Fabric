@@ -447,4 +447,35 @@ struct ComposerBlockKeysTests {
         #expect(empty.view.lineBottoms(width: 480) == typed.view.lineBottoms(width: 480))
         #expect(deleted.view.lineBottoms(width: 480) == empty.view.lineBottoms(width: 480))
     }
+
+    @Test(arguments: ["> ", "- ", "1. ", "```"])
+    func correctingTheOnlyCharacterOnAContinuedLineKeepsItsBlock(_ marker: String) {
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type(marker + "first\nx")
+        keyboard.press(.backspace)
+        keyboard.type("second")
+        #expect(keyboard.view.string == "first\nsecond")
+        #expect(keyboard.document.blocks.count == 1)
+        #expect(!keyboard.view.formatsCoveringSelection().isEmpty)
+    }
+
+    @Test func shiftReturnKeepsTheActiveStyleUntilToggledOff() {
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.view.toggleComposerBold(nil)
+        keyboard.type("first\nsecond")
+        keyboard.view.toggleComposerBold(nil)
+        keyboard.type(" plain")
+        #expect(keyboard.document.blocks == [.paragraph([
+            .styled(.bold, [.text("first")]), .lineBreak, .styled(.bold, [.text("second")]), .text(" plain"),
+        ])])
+    }
+
+    @Test func aQuoteConsumesOnlyOneOptionalSpace() {
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type(">  indented")
+        #expect(keyboard.view.string == " indented")
+    }
 }

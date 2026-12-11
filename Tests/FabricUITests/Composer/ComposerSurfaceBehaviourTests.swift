@@ -688,4 +688,17 @@ final class TranscriptBox {
 final class ChooserRecord {
     /// Whether each request was for photos and videos.
     var asked: [Bool] = []
+
+    @Test func emptyCodeBoxReservesItsPaddingBeforeTyping() throws {
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let view = fixture.controller.textView
+        view.toggleComposerCodeBlock(nil)
+        ComposerSurfaceTests.lay(surface)
+        let clip = try #require(view.enclosingScrollView?.contentView)
+        let height = clip.bounds.height
+        fixture.type("x")
+        ComposerSurfaceTests.lay(surface)
+        #expect(clip.bounds.height == height)
+    }
 }
