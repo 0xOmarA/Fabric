@@ -35,6 +35,9 @@ struct ComposerQuoteSendTests {
         Way(name: "> typed at the start of the first line", body: "> quoted", html: "<blockquote>quoted</blockquote>") {
             $0.type(">quoted")
         },
+        Way(name: "a second marker on the same line stays literal", body: "> >quoted", html: "<blockquote>&gt;quoted</blockquote>") {
+            $0.type(">>quoted")
+        },
         Way(name: "a quote after a line of own text", body: "mine\n> quoted", html: "<p>mine</p><blockquote>quoted</blockquote>") {
             $0.type("mine\n>quoted")
         },
@@ -47,6 +50,15 @@ struct ComposerQuoteSendTests {
         },
         Way(name: "several quoted lines", body: "> one\n> two\n> three", html: "<blockquote>one<br>two<br>three</blockquote>") {
             $0.type(">one\ntwo\nthree")
+        },
+        Way(name: "an explicit blank line in the quote", body: "> one\n>\n> two", html: "<blockquote>one<br><br>two</blockquote>") {
+            $0.type(">one\n>\n>two")
+        },
+        Way(name: "two explicit blank lines in the quote", body: "> one\n>\n>\n> two", html: "<blockquote>one<br><br><br>two</blockquote>") {
+            $0.type(">one\n>\n>\ntwo")
+        },
+        Way(name: "a marker immediately after exiting joins the quote", body: "> one\n>\n> two", html: "<blockquote>one<br><br>two</blockquote>") {
+            $0.type(">one\n\n>\n>two")
         },
         Way(name: "a quoted line followed by an empty line", body: "> quoted", html: "<blockquote>quoted</blockquote>") {
             $0.type(">quoted\n")

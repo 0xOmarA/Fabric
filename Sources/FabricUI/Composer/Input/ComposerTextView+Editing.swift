@@ -622,7 +622,8 @@ extension ComposerTextView {
         return CaretPlace(
             lineIsEmpty: line.range.length == 0, atLineStart: selection.location == line.range.location,
             atDocumentEnd: selection.location >= (string as NSString).length, firstLineOfBlock: !sameBlock(index - 1),
-            lastLineOfBlock: !sameBlock(index + 1), lineAboveIsEmpty: sameBlock(index - 1) && lines[index - 1].range.length == 0)
+            lastLineOfBlock: !sameBlock(index + 1), lineAboveIsEmpty: sameBlock(index - 1) && lines[index - 1].range.length == 0,
+            keepsEmptyQuoteLine: line.paragraph?.keepsEmptyQuoteLine == true && index > 0 && lines[index - 1].paragraph?.isInQuote == true)
     }
 
     /// The index of the line holding `location` in `lines`.
@@ -651,7 +652,8 @@ extension ComposerTextView {
         let continued: ComposerParagraph? =
             switch paragraph?.block {
             case .heading, .divider, .none: nil
-            case .bulletedItem, .numberedItem, .quote, .codeBlock: paragraph
+            case .quote: paragraph.map { ComposerParagraph(.quote, depth: $0.depth) }
+            case .bulletedItem, .numberedItem, .codeBlock: paragraph
             }
         asUserEdit {
             let newline = typography.text("\n", in: paragraph)
@@ -660,8 +662,8 @@ extension ComposerTextView {
             let location = caret.location + 1
             if location >= (string as NSString).length {
                 setTrailingParagraph(continued)
-            } else if continued == nil, paragraph != nil {
-                setBlock(nil, ofParagraphAt: location)
+            } else if continued != paragraph, continued == nil || self.paragraph(at: location) == paragraph {
+                setBlock(continued, ofParagraphAt: location)
             }
             typingAttributes = typography.attributes(for: Self.carriedFormat(typingAttributes), in: continued)
         }

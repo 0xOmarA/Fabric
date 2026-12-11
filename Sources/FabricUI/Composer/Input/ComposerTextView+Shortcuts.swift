@@ -134,7 +134,8 @@ extension ComposerTextView {
         let instant = character != " "
         // A fence opens code on a quote's line, which keeps it in the quote, and on a list item, which leaves the list.
         let fenceOnBlock = character == "`" && (current?.block == .quote || current?.block.isListItem == true)
-        let takes = instant ? current == nil || fenceOnBlock : Self.takesBlockShortcuts(current?.block)
+        let quoteOnEmptyContinuation = character == ">" && current?.block == .quote && current?.keepsEmptyQuoteLine == false && paragraph.length == typedLength
+        let takes = instant ? current == nil || fenceOnBlock || quoteOnEmptyContinuation : Self.takesBlockShortcuts(current?.block)
         guard takes, typedLength > 0, typedLength <= Self.longestBlockMarker else {
             return false
         }
@@ -144,7 +145,12 @@ extension ComposerTextView {
         }
         let depth = shortcut.block.isListItem && current?.block.isListItem == true ? (current?.depth ?? 0) : 0
         let leavesQuote = current?.block.isListItem == true && !shortcut.block.isListItem
-        let block = leavesQuote ? ComposerParagraph(shortcut.block) : current?.becoming(shortcut.block, depth: depth) ?? ComposerParagraph(shortcut.block, depth: depth)
+        let block: ComposerParagraph
+        if shortcut.block == .quote {
+            block = ComposerParagraph(.quote, depth: current?.depth ?? 0, keepsEmptyQuoteLine: true)
+        } else {
+            block = leavesQuote ? ComposerParagraph(shortcut.block) : current?.becoming(shortcut.block, depth: depth) ?? ComposerParagraph(shortcut.block, depth: depth)
+        }
         asUndoGroup {
             replace(NSRange(location: paragraph.location + shortcut.marker.lowerBound, length: shortcut.marker.count), with: ComposerNativeEditor.emptyText())
             setSelectedRange(NSRange(location: paragraph.location, length: 0))

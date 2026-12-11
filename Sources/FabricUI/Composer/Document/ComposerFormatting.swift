@@ -52,18 +52,21 @@ nonisolated struct ComposerParagraph: Sendable, Hashable {
     let depth: Int
     /// Whether a list item or code line sits inside a quote; always false for other blocks.
     let quoted: Bool
+    /// A `>` explicitly entered on this line, which makes an empty line part of the quote.
+    let keepsEmptyQuoteLine: Bool
 
     /// A paragraph of `block` at `depth` (bounded for lists and quotes), inside a quote when `quoted` and the block is a
     /// list item or code.
-    init(_ block: ComposerBlock, depth: Int = 0, quoted: Bool = false) {
+    init(_ block: ComposerBlock, depth: Int = 0, quoted: Bool = false, keepsEmptyQuoteLine: Bool = false) {
         self.block = block
         self.depth = block.isListItem || block == .quote ? min(max(depth, 0), Self.maximumDepth) : 0
         self.quoted = quoted && block.canSitInQuote
+        self.keepsEmptyQuoteLine = keepsEmptyQuoteLine && block == .quote
     }
 
     /// The same block at `depth`.
     func at(depth: Int) -> ComposerParagraph {
-        ComposerParagraph(block, depth: depth, quoted: quoted)
+        ComposerParagraph(block, depth: depth, quoted: quoted, keepsEmptyQuoteLine: keepsEmptyQuoteLine)
     }
 
     /// Whether the line is part of a quote: a quote line, or a list item or code line inside one.

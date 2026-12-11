@@ -168,6 +168,24 @@ struct ComposerCommandKeysTests {
         #expect(keyboard.actions.sends == ["draft\n"])
     }
 
+    @Test func removingTheSendBindingKeepsReturnsQuoteEditing() {
+        // Arrange
+        let bindings = ShortcutBindings()
+        _ = bindings.set([], for: ComposerShortcuts.send)
+        let keyboard = ComposerKeyboard(bindings: bindings)
+        defer { keyboard.close() }
+        keyboard.type(">Hello World")
+
+        // Act
+        keyboard.press(.returnKey)
+        keyboard.press(.returnKey)
+        keyboard.type("Outside the quote")
+
+        // Assert
+        #expect(keyboard.actions.sends.isEmpty)
+        #expect(keyboard.sent.html == "<blockquote>Hello World</blockquote><p>Outside the quote</p>")
+    }
+
     /// Assigned keys invoke the names in Settings even when native Return inserts a line.
     @Test func assignedSendAndNewLineKeepTheirActionsWithAnAlternateReturnSetting() {
         // Arrange

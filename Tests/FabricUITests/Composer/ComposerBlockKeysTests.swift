@@ -115,6 +115,28 @@ struct ComposerBlockKeysTests {
         #expect(second.document == RichDocument(blocks: [.quote([.paragraph([.text("one")])]), .paragraph([.text("after")])]))
     }
 
+    @Test(arguments: [ReturnKeySetting.returnSends, .returnInsertsNewline])
+    func theSecondNewlineLeavesTheQuote(setting: ReturnKeySetting) {
+        // Arrange
+        let keyboard = ComposerKeyboard(returnSetting: setting)
+        defer { keyboard.close() }
+        let modifiers: NSEvent.ModifierFlags = setting == .returnSends ? .shift : []
+        keyboard.type(">Hello World")
+
+        // Act
+        keyboard.press(.returnKey, modifiers)
+        let stillQuoted = keyboard.view.formatsCoveringSelection().contains(.quote)
+        keyboard.press(.returnKey, modifiers)
+        let leftQuote = !keyboard.view.formatsCoveringSelection().contains(.quote)
+        keyboard.type("Outside the quote")
+
+        // Assert
+        #expect(stillQuoted)
+        #expect(leftQuote)
+        #expect(keyboard.actions.sends.isEmpty)
+        #expect(keyboard.document == RichDocument(blocks: [.quote([.paragraph([.text("Hello World")])]), .paragraph([.text("Outside the quote")])]))
+    }
+
     /// Backspace at the start of a quote's first line takes the line out of the quote.
     @Test func backspaceAtAQuotesStartRemovesTheQuote() {
         // Arrange

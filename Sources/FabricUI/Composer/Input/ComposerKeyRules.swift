@@ -12,7 +12,8 @@ package import FabricRichText
 /// line of three backticks opens a code block and on a closing fence ends it; Up in an empty composer edits the
 /// last own message; Escape cancels a reply or edit, otherwise returns focus to where it came from. In a block the keys
 /// are Slack's (DESIGN.md 3.11.12): the new-line key continues a list with its next item and a quote or code block with
-/// its next line, and on an empty item, or an empty last line of a quote or code block, leaves the block (an empty
+/// its next line, and on an empty item, or an empty last line of a quote or code block, leaves the block (a `>` explicitly
+/// entered on an empty line keeps that line in the quote, and an empty
 /// nested item moves out one level first); Down or Right at the very end of a quote or code block leaves it for a plain
 /// line after it; Backspace at the start of an empty item, of a quote's first line or in an empty code block takes the
 /// block away; Tab and Shift-Tab nest and un-nest a list item, and do nothing where it cannot move. Anywhere else Tab
@@ -140,7 +141,9 @@ nonisolated package enum ComposerKeyRules {
         case .insideCodeBlock(.code):
             // Two empty lines at a code block's end leave it, as Slack's third new-line key does.
             return place.lineIsEmpty && place.lastLineOfBlock && place.lineAboveIsEmpty ? .leaveCodeBlock : .insertNewline
-        case .quote, .ordinary, .divider:
+        case .quote:
+            return place.lineIsEmpty && place.lastLineOfBlock && !place.keepsEmptyQuoteLine ? .leaveBlock : .insertNewline
+        case .ordinary, .divider:
             return .insertNewline
         }
     }
@@ -263,10 +266,13 @@ nonisolated package struct CaretPlace: Equatable {
     package var lastLineOfBlock: Bool
     /// Whether the line above the caret's, in the same block, holds nothing.
     package var lineAboveIsEmpty: Bool
+    /// Whether a `>` explicitly marked this line as quoted.
+    package var keepsEmptyQuoteLine: Bool
 
     /// A place of its parts.
     package init(
-        lineIsEmpty: Bool, atLineStart: Bool, atDocumentEnd: Bool, firstLineOfBlock: Bool, lastLineOfBlock: Bool, lineAboveIsEmpty: Bool = false
+        lineIsEmpty: Bool, atLineStart: Bool, atDocumentEnd: Bool, firstLineOfBlock: Bool, lastLineOfBlock: Bool, lineAboveIsEmpty: Bool = false,
+        keepsEmptyQuoteLine: Bool = false
     ) {
         self.lineIsEmpty = lineIsEmpty
         self.atLineStart = atLineStart
@@ -274,6 +280,7 @@ nonisolated package struct CaretPlace: Equatable {
         self.firstLineOfBlock = firstLineOfBlock
         self.lastLineOfBlock = lastLineOfBlock
         self.lineAboveIsEmpty = lineAboveIsEmpty
+        self.keepsEmptyQuoteLine = keepsEmptyQuoteLine
     }
 
     /// Inside a line with text around the caret, or a selection.

@@ -280,7 +280,7 @@ package final class ComposerTextView: ComposerNativeEditorView {
         if startedWithMarkedText, !hasMarkedText(), case .returnKey = key { return }
         if let event, !hasMarkedText(), let command = contextualShortcut(for: key), !shortcutBindings.keys(for: command).contains(where: { $0.matches(event) }) {
             if case .returnKey(.plain) = key, keyContext().popup == .hidden {
-                insertComposerNewline()
+                performKeyAction(ComposerKeyRules.action(for: key, in: keyContext(returnSetting: .returnInsertsNewline)), fallback: selector)
             } else if case .returnKey(.command) = key {
                 return
             } else {
