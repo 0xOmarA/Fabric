@@ -74,6 +74,8 @@ package final class TimelineRowView: TranscriptRowChrome {
     private var glyphButton: KeyStopButton?
     /// The link after a notice's words (`RowDrawing.inlineAction`): Show Message, or Encryption Settings….
     private var inlineActionButton: KeyStopButton?
+    /// Shows or hides the individual events of a grouped activity row.
+    private var activityDisclosureButton: KeyStopButton?
     /// A poll's answer buttons, one per answer row, made as a poll needs them (DESIGN C44).
     var pollButtons: [PollOptionButton] = []
     /// A poll's voters' faces, made as a poll needs them and always above the answer buttons (DESIGN C44).
@@ -308,7 +310,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     private var parts: [NSView] {
         ([
             avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
-            repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip, timeUnderline, mediaButtons,
+            repliesBar, inlineActionButton, activityDisclosureButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip, timeUnderline, mediaButtons,
             editedTip,
         ] as [NSView?]).compactMap { $0 } + previewCards + pollButtons + pollFaceViews + pollFaceTargets
     }
@@ -1009,6 +1011,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         }
         layoutFailure(drawing.failure)
         layoutInlineAction(drawing.inlineAction)
+        layoutActivityDisclosure(drawing.activityDisclosure)
         layoutPollOptions(drawing.pollOptions)
         layoutPollFaces(drawing.pollFaces, photos: configuration.photos)
         layoutPollFaceTargets(drawing.pollTallies)
@@ -1211,16 +1214,47 @@ package final class TimelineRowView: TranscriptRowChrome {
             }
         inlineActionButton.toolTip = help
         inlineActionButton.setAccessibilityHelp(help)
-        inlineActionButton.frame = control.frame
-        if let baseline = control.baseline, let cell = inlineActionButton.cell {
-            // AppKit centres the title rect in the button and measures its baseline from the title's top.
-            let titleTop = cell.titleRect(forBounds: inlineActionButton.bounds).minY
-            let titleBaseline = control.frame.minY + titleTop + inlineActionButton.firstBaselineOffsetFromTop
-            var backing = convertToBacking(NSPoint(x: control.frame.minX, y: baseline))
-            backing.y = backing.y.rounded()
-            inlineActionButton.setFrameOrigin(NSPoint(x: control.frame.minX, y: control.frame.minY + convertFromBacking(backing).y - titleBaseline))
-        }
+        positionLinkButton(inlineActionButton, frame: control.frame, baseline: control.baseline)
         inlineActionButton.isHidden = false
+    }
+
+    /// Shows the grouped activity link where the summary's text flow placed it.
+    private func layoutActivityDisclosure(_ line: RowLine?) {
+        guard let line else {
+            activityDisclosureButton?.isHidden = true
+            return
+        }
+        let button = activityDisclosureButton ?? KeyStopButton()
+        if activityDisclosureButton == nil {
+            button.isBordered = false
+            button.activatesFocusedReturn = true
+            button.identifier = NSUserInterfaceItemIdentifier("fabric.part.activity-disclosure")
+            button.target = self
+            button.action = #selector(toggleActivityDisclosure(_:))
+            activityDisclosureButton = button
+        }
+        LinkButtonPresentation.setTitle(line.text, on: button, font: line.font, ink: FabricColor.color(.link))
+        button.setVoiceOverLabel(line.text)
+        positionLinkButton(button, frame: line.frame, baseline: line.baseline)
+        button.isHidden = false
+    }
+
+    @objc private func toggleActivityDisclosure(_ sender: Any?) {
+        guard let configuration else { return }
+        configuration.handler?.toggleActivityRun(configuration.item.id)
+    }
+
+    /// Aligns the native button's title with the neighbouring text, on a backing pixel.
+    private func positionLinkButton(_ button: KeyStopButton, frame: NSRect, baseline: CGFloat?) {
+        button.frame = frame
+        if let baseline, let cell = button.cell {
+            // AppKit centres the title rect in the button and measures its baseline from the title's top.
+            let titleTop = cell.titleRect(forBounds: button.bounds).minY
+            let titleBaseline = frame.minY + titleTop + button.firstBaselineOffsetFromTop
+            var backing = convertToBacking(NSPoint(x: frame.minX, y: baseline))
+            backing.y = backing.y.rounded()
+            button.setFrameOrigin(NSPoint(x: frame.minX, y: frame.minY + convertFromBacking(backing).y - titleBaseline))
+        }
     }
 
     /// The failure line's accessibility element, while the row shows one (tests read it).
@@ -1283,6 +1317,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         deleteButton?.isHidden = true
         glyphButton?.isHidden = true
         inlineActionButton?.isHidden = true
+        activityDisclosureButton?.isHidden = true
         jumpFlash = nil
         jumpOptions = nil
         messageText.matches = []
@@ -1669,7 +1704,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             views.append(dateButton)
         }
         // A poll's answers are controls of the message, in reading order before End Poll… (C44).
-        let controls = ([gapButton, profileButton] as [NSView?]) + pollButtons + [pollEndButton, inlineActionButton]
+        let controls = ([gapButton, profileButton] as [NSView?]) + pollButtons + [pollEndButton, inlineActionButton, activityDisclosureButton]
         for button in controls.compactMap({ $0 }) where !button.isHidden {
             views.append(button)
         }
@@ -2134,6 +2169,8 @@ package protocol TimelineRowHandling: AnyObject {
     var shownTimeline: TimelineKey? { get }
     /// Performs `action` on `item`.
     func perform(_ action: TimelineRowAction, on item: TimelineItem)
+    /// Opens or closes a summary's individual activity events in the timeline.
+    func toggleActivityRun(_ id: TimelineRowID)
     /// Opens a link, pill or disclosure of a message.
     func open(_ target: RegionTarget)
     /// Opens the link of one of `item`'s preview cards.
@@ -2198,6 +2235,9 @@ package protocol TimelineRowHandling: AnyObject {
 
 /// What a handler that does not take them does with a plain click and a time: nothing, as the conversation does.
 extension TimelineRowHandling {
+    /// Surfaces without a timeline show no expandable activity runs.
+    package func toggleActivityRun(_ id: TimelineRowID) {}
+
     /// A host without transcript navigation has no date actions.
     package func datePillActions() -> [[DatePillAction]] { [] }
 

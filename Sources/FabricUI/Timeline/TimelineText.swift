@@ -270,7 +270,11 @@ nonisolated package enum StateChangePredicate {
     /// The sentence of `item` under its sender's name.
     package static func text(of item: StateChangeItem) -> String {
         switch item.change {
-        case .membership(let change): return membership(change, sender: item.header.sender)
+        case .membership(let change):
+            if item.showsProfileDetails, case .profileChanged(let details) = change.kind {
+                return profile(details)
+            }
+            return membership(change, sender: item.header.sender)
         case .roomName(.some(let name)): return L10n.eventRoomNamed(name: name)
         case .roomName(.none): return L10n.eventRoomNameRemoved()
         case .topic(.some(let topic)): return L10n.eventTopicSet(topic: topic)
@@ -323,6 +327,25 @@ nonisolated package enum StateChangePredicate {
         case .other: change.subject == sender ? L10n.eventMemberChangedOwn() : L10n.eventMemberChanged(member: member)
         }
     }
+
+    /// The recorded changes, so two profile events by the same person can be told apart.
+    static func profile(_ change: ProfileChange) -> String {
+        let name = switch change.name {
+        case .unchanged: nil as String?
+        case .set(let name, .some(let previous)): L10n.eventMemberNameChanged(previous: previous, name: name)
+        case .set(let name, .none): L10n.eventMemberNameSet(name: name)
+        case .removed(let previous): L10n.eventMemberNameRemoved(previous: previous)
+        }
+        let avatar = switch change.avatar {
+        case .unchanged: nil as String?
+        case .changed: L10n.eventMemberAvatarChanged()
+        case .removed: L10n.eventMemberAvatarRemoved()
+        }
+        if let name, let avatar {
+            return L10n.eventMemberNameAndAvatarChanged(nameChange: name, avatarChange: avatar)
+        }
+        return name ?? avatar ?? L10n.eventMemberProfileChanged()
+    }
 }
 
 /// The one-line descriptions of state changes.
@@ -331,7 +354,12 @@ nonisolated private enum StateChangeText {
     static func text(of item: StateChangeItem) -> String {
         let sender = SenderText.text(of: item.header.senderLabel)
         switch item.change {
-        case .membership(let change): return membership(change)
+        case .membership(let change):
+            if item.showsProfileDetails, case .profileChanged(let details) = change.kind {
+                let member = change.subjectName ?? UserText(change.subject.rawValue)
+                return L10n.eventMemberProfileSummary(member: member, change: StateChangePredicate.profile(details))
+            }
+            return membership(change)
         case .roomName(.some(let name)): return L10n.stateRoomNamed(sender: sender, name: name)
         case .roomName(.none): return L10n.stateRoomNameRemoved(sender: sender)
         case .topic(.some(let topic)): return L10n.stateTopicChanged(sender: sender, topic: topic)

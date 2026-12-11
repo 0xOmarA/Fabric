@@ -287,6 +287,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     let readMarkerLabel = RowTextView()
     /// Hears that the rows shown changed (the composer's upload row reads the card's own uploads from them).
     package var displayedChanged: @MainActor () -> Void = {}
+    /// One event identity per opened group, so a prepended page can extend a group without closing it.
+    private var expandedActivityRuns: Set<TimelineRowID> = []
+    /// The summary to hold in the viewport during the next disclosure change.
+    var activityRunAnchor: TimelineRowID?
     package var visibleThreadsChanged: (@MainActor ([EventId]) -> Void)?
     private var reportedThreadRoots: [EventId] = []
     /// Hears that a media tile changed so mounted reply previews can read the delivered pixels.
@@ -788,6 +792,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if replaced {
             layoutJob?.cancel()
             layoutJob = nil
+            expandedActivityRuns.removeAll()
+            activityRunAnchor = nil
             self.showsOpeningIndicator = showsOpeningIndicator
             wantedLoadState = .hidden
             loadStateDelay.cancelAll()
@@ -1117,6 +1123,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         drawnReads = model.windowReads
         showUnreadBar(model.unreadSince, model: model, today: { if case .known(let day) = today { day } else { nil } }())
         if target.map(\.id) == displayed.map(\.id), target == displayed {
+            activityRunAnchor = nil
             // A mentioned person's name arrived and the rows are the same: only the rows whose pills name them read anew,
             // in place (owner report R14).
             relayRenamed(renamedPending, width: width, model: model)
@@ -1304,7 +1311,34 @@ package final class TimelineViewController: NSViewController, FrameClient {
             case .thread: openingRoot.map { [$0] } ?? ThreadCardRows.rows(model.rows, root: ThreadCardRows.root(model.threadRoot, opening: root))
             case .main: model.rows
             }
-        return ReplyAdjacency.marked(UnverifiedDeviceHold.collapsed(rows, shown: model.shownFromUnverifiedDevices))
+        let safe = UnverifiedDeviceHold.collapsed(rows, shown: model.shownFromUnverifiedDevices)
+        guard !expandedActivityRuns.isEmpty else {
+            return ReplyAdjacency.marked(safe)
+        }
+        return ReplyAdjacency.marked(safe.flatMap { item in
+            guard case .collapsedRun(var run) = item.content, run.rows.contains(where: { expandedActivityRuns.contains($0.id) }) else {
+                return [item]
+            }
+            run.expanded = true
+            return [TimelineItem(id: item.id, content: .collapsedRun(run), placement: item.placement)] + run.rows
+        })
+    }
+
+    /// Opens or closes the events beneath the summary the user pressed.
+    package func toggleActivityRun(_ id: TimelineRowID) {
+        guard let index = index(of: id), case .collapsedRun(let run) = displayed[index].content,
+            let first = run.rows.first?.id
+        else {
+            return
+        }
+        if run.expanded {
+            expandedActivityRuns.subtract(run.rows.map(\.id))
+        } else {
+            expandedActivityRuns.insert(first)
+        }
+        activityRunAnchor = id
+        loopAlarm.personActed()
+        requestFrame()
     }
 
     /// Whether the rows of the first screen have their lines while no row of the model's window is shown yet (a cold

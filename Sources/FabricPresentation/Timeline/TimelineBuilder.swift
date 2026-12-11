@@ -381,7 +381,12 @@ nonisolated private struct PendingRun {
         let memberships = changes.compactMap { change -> MembershipChange? in
             if case .membership(let membership) = change.item.change { membership } else { nil }
         }
-        let run = CollapsedRun(changes: memberships, hiddenEvents: hidden, time: first.item.header.time)
+        let rows = changes.map { change in
+            var item = change.item
+            item.showsProfileDetails = true
+            return TimelineItem(id: .item(change.id), content: .stateChange(item))
+        }
+        let run = CollapsedRun(changes: memberships, hiddenEvents: hidden, time: first.item.header.time, rows: rows)
         return [PlacedItem(item: TimelineItem(id: .collapsed(first: first.id), content: .collapsedRun(run)), order: first.order, dated: dating)]
     }
 }

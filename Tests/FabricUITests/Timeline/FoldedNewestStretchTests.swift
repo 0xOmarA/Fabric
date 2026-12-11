@@ -49,6 +49,46 @@ struct FoldedNewestStretchTests {
         await store.release()
     }
 
+    @Test func activityDisclosureShowsTheOriginalEventsAndKeepsTheSummaryInPlace() async throws {
+        let store = try await Self.store(messages: 28, joins: 12)
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: Self.room)
+        let timeline = window.timeline
+        timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        window.layout()
+        let index = try #require(timeline.displayed.firstIndex { Self.isFoldedLine($0) })
+        let summary = timeline.displayed[index].id
+        let offset = try #require(timeline.topOffset(of: summary))
+        let expected = try (0..<12).map { TimelineRowID.item(.event(try EventId("$j\($0)"))) }
+        let view = try #require(timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
+        let disclosure = try #require(view.subviews.compactMap { $0 as? NSButton }.first {
+            $0.identifier?.rawValue == "fabric.part.activity-disclosure"
+        })
+        #expect(disclosure.title == "Show events" || disclosure.attributedTitle.string == "Show events")
+
+        disclosure.performClick(nil)
+        _ = await window.settle(model)
+        window.layout()
+        #expect(Array(timeline.displayed.dropFirst(index + 1).prefix(12).map(\.id)) == expected)
+        #expect(timeline.displayed[index].id == summary)
+        #expect(abs((timeline.topOffset(of: summary) ?? 0) - offset) <= 1)
+        #expect(disclosure.title == "Hide events" || disclosure.attributedTitle.string == "Hide events")
+
+        disclosure.performClick(nil)
+        _ = await window.settle(model)
+        #expect(timeline.displayed[index].id == summary)
+        #expect(!timeline.displayed.contains { expected.contains($0.id) })
+
+        disclosure.performClick(nil)
+        _ = await window.settle(model)
+        model.showActivity(.joinsAndLeavesOff)
+        _ = await window.settle(model)
+        #expect(!timeline.displayed.contains { $0.id == summary || expected.contains($0.id) })
+        window.close()
+        await store.release()
+    }
+
     /// The first answer opens on the newest messages across a run of hidden joins.
     @Test func hiddenRecentActivityDoesNotDelayTheNewestMessages() async throws {
         // Arrange

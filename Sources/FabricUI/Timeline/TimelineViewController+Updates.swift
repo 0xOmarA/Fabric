@@ -67,7 +67,10 @@ extension TimelineViewController {
             guard case .item(.outgoing(let transaction)) = item.id else { return false }
             return waiting.contains(transaction)
         }
-        let before = captureAnchor(model: model, landingAtUnread: landsAtUnread, pinning: sendArrives)
+        let heldActivityRun = activityRunAnchor
+        activityRunAnchor = nil
+        let before = captureAnchor(
+            model: model, holding: heldActivityRun, landingAtUnread: landsAtUnread, followingHeldEnd: heldActivityRun == nil, pinning: sendArrives)
         // A saved edit's editor whose row now shows the save goes before the rows are measured: the row takes its new
         // text and its height in this update, the frame the editor leaves.
         releaseSavedInlineEdit(arriving: target)
@@ -157,7 +160,7 @@ extension TimelineViewController {
             }
         }
         fitViewportToRows()
-        restore(before, keeping: .unchangedRow, opening: wasEmpty && !showsOpeningIndicator)
+        restore(before, keeping: heldActivityRun == nil ? .unchangedRow : .firstShown, opening: wasEmpty && !showsOpeningIndicator)
         if landsAtUnread {
             model.placedUnreadOpening()
         }

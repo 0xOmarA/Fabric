@@ -4745,6 +4745,33 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A membership change's sentence under the member's own name: they changed their name or picture.
     case eventMemberProfileChanged
 
+    /// Action after a collapsed group of channel activity.
+    case timelineShowActivityEvents
+
+    /// Action after an expanded group of channel activity.
+    case timelineHideActivityEvents
+
+    /// A member replaced their display name in the conversation.
+    case eventMemberNameChanged
+
+    /// A member set a display name in the conversation.
+    case eventMemberNameSet
+
+    /// A member removed their display name from the conversation.
+    case eventMemberNameRemoved
+
+    /// A member set or replaced their profile picture.
+    case eventMemberAvatarChanged
+
+    /// A member removed their profile picture.
+    case eventMemberAvatarRemoved
+
+    /// A member changed both their name and picture in the same event.
+    case eventMemberNameAndAvatarChanged
+
+    /// The expanded description of one profile event, including who did it.
+    case eventMemberProfileSummary
+
     /// A membership change Fabric does not know, under the member's own name.
     case eventMemberChangedOwn
 
@@ -16422,6 +16449,52 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .eventMemberProfileChanged:
             return L10nTemplate(segments: [
                 .literal("changed their profile"),
+            ])
+        case .timelineShowActivityEvents:
+            return L10nTemplate(segments: [
+                .literal("Show events"),
+            ])
+        case .timelineHideActivityEvents:
+            return L10nTemplate(segments: [
+                .literal("Hide events"),
+            ])
+        case .eventMemberNameChanged:
+            return L10nTemplate(segments: [
+                .literal("changed their display name from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" to "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .eventMemberNameSet:
+            return L10nTemplate(segments: [
+                .literal("set their display name to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventMemberNameRemoved:
+            return L10nTemplate(segments: [
+                .literal("removed their display name "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .eventMemberAvatarChanged:
+            return L10nTemplate(segments: [
+                .literal("changed their profile picture"),
+            ])
+        case .eventMemberAvatarRemoved:
+            return L10nTemplate(segments: [
+                .literal("removed their profile picture"),
+            ])
+        case .eventMemberNameAndAvatarChanged:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .eventMemberProfileSummary:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
             ])
         case .eventMemberChangedOwn:
             return L10nTemplate(segments: [
@@ -36910,6 +36983,86 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func eventMemberProfileChanged(resolver: L10nResolver = .main) -> String {
         resolver.render(.eventMemberProfileChanged, arguments: [])
+    }
+
+    /// Action after a collapsed group of channel activity.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineShowActivityEvents(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineShowActivityEvents, arguments: [])
+    }
+
+    /// Action after an expanded group of channel activity.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineHideActivityEvents(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineHideActivityEvents, arguments: [])
+    }
+
+    /// A member replaced their display name in the conversation.
+    ///
+    /// - Parameters:
+    ///   - previous: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - name: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberNameChanged(previous: UserText, name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberNameChanged, arguments: [.user(previous), .user(name)])
+    }
+
+    /// A member set a display name in the conversation.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberNameSet(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberNameSet, arguments: [.user(name)])
+    }
+
+    /// A member removed their display name from the conversation.
+    ///
+    /// - Parameters:
+    ///   - previous: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberNameRemoved(previous: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberNameRemoved, arguments: [.user(previous)])
+    }
+
+    /// A member set or replaced their profile picture.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberAvatarChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberAvatarChanged, arguments: [])
+    }
+
+    /// A member removed their profile picture.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberAvatarRemoved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberAvatarRemoved, arguments: [])
+    }
+
+    /// A member changed both their name and picture in the same event.
+    ///
+    /// - Parameters:
+    ///   - nameChange: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - avatarChange: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberNameAndAvatarChanged(nameChange: String, avatarChange: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberNameAndAvatarChanged, arguments: [.plain(nameChange), .plain(avatarChange)])
+    }
+
+    /// The expanded description of one profile event, including who did it.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - change: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func eventMemberProfileSummary(member: UserText, change: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.eventMemberProfileSummary, arguments: [.user(member), .plain(change)])
     }
 
     /// A membership change Fabric does not know, under the member's own name.

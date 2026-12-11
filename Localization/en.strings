@@ -5064,6 +5064,38 @@
 /* A membership change's sentence under the member's own name: they changed their name or picture. */
 "eventMemberProfileChanged" = "changed their profile";
 
+/* Action after a collapsed group of channel activity. */
+"timelineShowActivityEvents" = "Show events";
+
+/* Action after an expanded group of channel activity. */
+"timelineHideActivityEvents" = "Hide events";
+
+/* A member replaced their display name in the conversation. */
+/* @args previous:user, name:user */
+"eventMemberNameChanged" = "changed their display name from %1$@ to %2$@";
+
+/* A member set a display name in the conversation. */
+/* @args name:user */
+"eventMemberNameSet" = "set their display name to %1$@";
+
+/* A member removed their display name from the conversation. */
+/* @args previous:user */
+"eventMemberNameRemoved" = "removed their display name %1$@";
+
+/* A member set or replaced their profile picture. */
+"eventMemberAvatarChanged" = "changed their profile picture";
+
+/* A member removed their profile picture. */
+"eventMemberAvatarRemoved" = "removed their profile picture";
+
+/* A member changed both their name and picture in the same event. */
+/* @args nameChange:text, avatarChange:text */
+"eventMemberNameAndAvatarChanged" = "%1$@ and %2$@";
+
+/* The expanded description of one profile event, including who did it. */
+/* @args member:user, change:text */
+"eventMemberProfileSummary" = "%1$@ %2$@.";
+
 /* A membership change Fabric does not know, under the member's own name. */
 "eventMemberChangedOwn" = "changed their membership";
 

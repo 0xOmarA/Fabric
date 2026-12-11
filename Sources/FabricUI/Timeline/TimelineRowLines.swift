@@ -35,6 +35,8 @@ nonisolated package struct RowDrawing: Equatable {
     /// has not cross-signed (`UnverifiedDeviceHold`), Encryption Settings… on a message this Mac cannot decrypt where
     /// Settings holds the remedy (`UndecryptableText`).
     package var inlineAction: InlineFix?
+    /// The link that opens or closes the events under a grouped activity row.
+    var activityDisclosure: RowLine?
     /// The frame of a loading gap's spinner, beside its words (DESIGN 3.8.1).
     package var spinner: NSRect?
     /// The active history request target, measured with its visible reason.
@@ -997,16 +999,18 @@ nonisolated package enum TimelineRowLines {
         } else if let symbol = systemSymbol(of: item.content) {
             drawing.marks.append(RowMark(frame: column, shape: .symbol(symbol, size: 15, weight: .regular, colour: .metaText)))
         }
-        for run in systemLines(summary: summary, time: time, textWidth: textWidth).runs {
+        for run in systemLines(of: item, summary: summary, time: time, textWidth: textWidth).runs {
             let baseline = firstBaseline + CGFloat(run.line) * compactLine
             let runFont = run.style.font
             // A point past the run's measured width, so the words drawn as one string never cut short where their widths
             // were measured word by word.
-            let frame =
-                run.style == .secondary
-                ? NSRect(x: leading + run.x, y: top(of: runFont, onBaseline: baseline), width: run.width + 1, height: ceil(runFont.ascender - runFont.descender) + 1)
-                : NSRect(x: leading + run.x, y: top(of: font, onBaseline: baseline), width: run.width + 1, height: ceil(font.ascender - font.descender) + 1)
-            drawing.lines.append(RowLine(text: run.text, frame: frame, style: run.style))
+            let frame = NSRect(
+                x: leading + run.x, y: top(of: runFont, onBaseline: baseline), width: run.width + 1, height: ceil(runFont.ascender - runFont.descender) + 1)
+            if run.style == .link {
+                drawing.activityDisclosure = RowLine(text: run.text, frame: frame, style: .link, baseline: baseline)
+            } else {
+                drawing.lines.append(RowLine(text: run.text, frame: frame, style: run.style))
+            }
         }
         return drawing
     }
@@ -1096,10 +1100,13 @@ nonisolated package enum TimelineRowLines {
 
     /// A system row's sentence and time laid out on 20 pt lines of `textWidth`: the sentence's words wrap at their spaces
     /// and the time follows its last word, 6 pt after it, on the next line when it does not fit.
-    private static func systemLines(summary: String, time: String, textWidth: CGFloat) -> (runs: [InlineFlow.Run], count: Int) {
+    private static func systemLines(of item: TimelineItem, summary: String, time: String, textWidth: CGFloat) -> (runs: [InlineFlow.Run], count: Int) {
         var pieces: [InlineFlow.Piece] = [.words(summary, .summary)]
         if !time.isEmpty {
             pieces.append(.unbroken(time, .secondary, gap: nameToTime))
+        }
+        if case .collapsedRun(let run) = item.content, !run.rows.isEmpty {
+            pieces.append(.unbroken(run.expanded ? L10n.timelineHideActivityEvents() : L10n.timelineShowActivityEvents(), .link, gap: 8))
         }
         return InlineFlow(pieces: pieces).lines(width: textWidth)
     }
@@ -1113,7 +1120,7 @@ nonisolated package enum TimelineRowLines {
         if case .redacted = item.content {
             return 1
         }
-        return systemLines(summary: summary, time: systemTime(of: item), textWidth: textWidth).count
+        return systemLines(of: item, summary: summary, time: systemTime(of: item), textWidth: textWidth).count
     }
 
     /// A system row's line: 20 pt, 8 pt from the row's top (`messages/013`).

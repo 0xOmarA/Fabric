@@ -1003,6 +1003,8 @@ nonisolated package struct StateChangeItem: Sendable, Equatable {
     package var header: EventHeader
     /// What changed.
     package let change: StateChange
+    /// A member's profile event shown individually inside an expanded activity group.
+    package var showsProfileDetails = false
 }
 
 /// What a state event changed.
@@ -1206,16 +1208,21 @@ nonisolated package enum ProfileAvatarChange: Sendable, Hashable {
 nonisolated package struct CollapsedRun: Sendable, Equatable {
     /// The membership changes, in order.
     package let changes: [MembershipChange]
+    /// The individual rows with their original event identities, in chronological order.
+    package let rows: [TimelineItem]
     /// How many hidden events the run also covers.
     package let hiddenEvents: Int
     /// The time of its first change, formatted as a name row's.
     package let time: String
+    /// Whether the timeline is showing the individual events under the summary.
+    package var expanded = false
 
     /// A run from its parts.
-    package init(changes: [MembershipChange], hiddenEvents: Int, time: String) {
+    package init(changes: [MembershipChange], hiddenEvents: Int, time: String, rows: [TimelineItem] = []) {
         self.changes = changes
         self.hiddenEvents = hiddenEvents
         self.time = time
+        self.rows = rows
     }
 }
 
