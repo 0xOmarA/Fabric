@@ -18,7 +18,7 @@ package import FabricComponents
 /// as the card allows. Every message has 4 pt above and below its text, which Slack sets 15 pt on 22.5 pt lines (the
 /// reference Slack, 2026-12-05); the first row of a run carries the 22.5 pt name row and the avatar 8 pt from its top,
 /// so a one-line message that starts a run is 53 pt tall and a one-line continuation 30.5 pt. The message status checkmark
-/// fits in the trailing gutter, and typing lives outside the table. Neither changes row height (PERF-15). A message that
+/// sits at the end of the body, and typing lives outside the table. Neither changes row height (PERF-15). A message that
 /// fails to send grows by its failure line once.
 nonisolated package enum TimelineRowMetrics {
     /// The card's leading edge to the avatar column: Slack's 16 pt gutter.

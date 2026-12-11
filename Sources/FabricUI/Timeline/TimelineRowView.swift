@@ -30,6 +30,9 @@ package final class TimelineRowView: TranscriptRowChrome {
     private var datePill: DatePillView?
     /// The message's text.
     private let messageText = MessageTextView()
+    /// The live timeline lends this row its status button while the row owns the newest message.
+    private weak var messageReceipt: NSButton?
+    private var receiptDrawnAnchor: NSRect?
     /// A media row's box.
     private var media: MediaBoxView?
     var tileAnimations: TileAnimationContext? {
@@ -363,6 +366,53 @@ package final class TimelineRowView: TranscriptRowChrome {
         messageText
     }
 
+    package func mountMessageReceipt(_ button: NSButton?) {
+        guard messageReceipt !== button else { return }
+        if let messageReceipt, Tooltips.shared.target === messageReceipt { Tooltips.shared.dismiss() }
+        messageReceipt?.removeFromSuperview()
+        messageReceipt = button
+        if let button {
+            button.isHidden = true
+            addSubview(button, positioned: .above, relativeTo: nil)
+            placeMessageReceipt()
+        }
+    }
+
+    private func placeMessageReceipt() {
+        guard let button = messageReceipt else { return }
+        guard inlineEditor == nil, let anchor = receiptAnchor else {
+            button.isHidden = true
+            return
+        }
+        let mirror = LayoutMirror(self)
+        let frame = mirror(MessageReceiptLayout.frame(beside: mirror(anchor.line), bodyTrailing: mirror(anchor.body).maxX, contentWidth: contentWidth))
+        button.frame = frame
+        button.isHidden = !bounds.contains(frame)
+    }
+
+    /// Uses the last visible part of the body, before the message's reactions, replies and other actions.
+    private var receiptAnchor: (line: NSRect, body: NSRect)? {
+        if let preview = previewCards.last(where: { !$0.isHidden }) { return (preview.frame, preview.frame) }
+        if let mediaFrame { return (mediaFrame, mediaFrame) }
+        if !messageText.isHidden, let text = messageText.text, let line = text.lines.last(where: { $0.metrics.width > 0 }) {
+            var anchor = NSRect(x: line.origin.x, y: line.top, width: line.metrics.width, height: line.bottom - line.top)
+            for decoration in text.decorations where decoration.kind == .codeBlock || decoration.kind == .inlineCode {
+                for box in decoration.rects {
+                    let rect = NSRect(x: box.x, y: box.y, width: box.width, height: box.height)
+                    if rect.intersects(anchor) { anchor = anchor.union(rect) }
+                }
+            }
+            let body = text.lines.reduce(anchor) { frame, line in
+                frame.union(NSRect(x: line.origin.x, y: line.top, width: line.metrics.width, height: line.bottom - line.top))
+            }
+            return (convert(anchor, from: messageText), convert(body, from: messageText))
+        }
+        return receiptDrawnAnchor.map { anchor in
+            let frame = LayoutMirror(self)(anchor)
+            return (frame, frame)
+        }
+    }
+
     /// The short texts drawn (tests read them back).
     package var drawnLines: [RowLine] {
         if let pill = datePill?.presentation.pill {
@@ -679,6 +729,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         let animateReactions = sameIdentity && FormKit.window(of: self) != nil && !visibleRect.isEmpty && !isHiddenOrHasHiddenAncestor
         if !sameIdentity {
             pills.reset()
+            mountMessageReceipt(nil)
         }
         self.configuration = configuration
         let kind = TimelineRowMetrics.kind(of: configuration.item)
@@ -886,6 +937,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         defer {
             mirrored.end(parts, LayoutMirror(self))
             attachVisibleParts()
+            placeMessageReceipt()
         }
         let width = contentWidth
         let measurement = configuration.measurement
@@ -1026,6 +1078,8 @@ package final class TimelineRowView: TranscriptRowChrome {
         let bodyBottom =
             TimelineRowMetrics.kind(of: item) == .compact
             ? TimelineRowMetrics.compactBodyBottom(of: item, in: configuration.context.thread) : (measurement?.height ?? bounds.height) - TimelineRowMetrics.runBottom - blocks
+        let lastBodyLine = drawing.lines.last { $0.frame.maxY > contentTop && $0.frame.minY < bodyBottom }
+        receiptDrawnAnchor = drawing.opens ?? lastBodyLine.map(Self.inkFrame(of:))
         layoutInteractions(
             nameTop: TimelineRowMetrics.lead(of: item, scale: scale) + TimelineRowMetrics.runTop, nameRowEnd: nameRowEnd, contextWidth: contextWidth, bodyBottom: bodyBottom, textWidth: textWidth,
             reactions: reactions, nameHeight: TimelineRowMetrics.nameLineHeight(at: scale))
@@ -1271,6 +1325,8 @@ package final class TimelineRowView: TranscriptRowChrome {
             TimelineHoverPreview.shared.discard(anchor)
         }
         closeWhy()
+        mountMessageReceipt(nil)
+        receiptDrawnAnchor = nil
         configuration = nil
         senderLine = nil
         readMarkerLabelOverlaid = false
@@ -1331,6 +1387,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// The row view left the table: its text's inline image interest goes, so a view waiting in AppKit's reuse queue
     /// holds none (ES 1.8.5, C78).
     package func leftTable() {
+        mountMessageReceipt(nil)
         messageText.suspendInlineImages()
     }
 
@@ -1707,6 +1764,9 @@ package final class TimelineRowView: TranscriptRowChrome {
         let controls = ([gapButton, profileButton] as [NSView?]) + pollButtons + [pollEndButton, inlineActionButton, activityDisclosureButton]
         for button in controls.compactMap({ $0 }) where !button.isHidden {
             views.append(button)
+        }
+        if let messageReceipt, !messageReceipt.isHidden {
+            views.append(messageReceipt)
         }
         if glyphButton?.isHidden == false {
             failureLine.setAccessibilityParent(host)

@@ -8,8 +8,8 @@ internal import os
 /// `receipts.md`): other users' `m.read` receipts that reach the message (`MessageReaders`), each reader with their name
 /// in the room, newest receipt first.
 ///
-/// It reads once, when asked: the menu reads when it opens and does not follow receipts while it stays open, and the
-/// rows never observe receipts, so receipt traffic never lays rows out again (ES PERF-15 `receiptChangesDoNotRelayoutRows`).
+/// It reads when asked. A receipt badge or reader sheet can ask again as receipts move, without laying out the
+/// message rows again (ES PERF-15 `receiptChangesDoNotRelayoutRows`).
 ///
 /// ```swift
 /// let seenBy = MessageReadersReading(room: room, thread: .main, account: me, readers: surface.readers)
@@ -107,8 +107,8 @@ nonisolated package struct MessageReadersReading: Sendable {
 
 /// Someone's read position moving in one room, which an open Seen by sheet follows (owner R4, 2026-11-18: a reader
 /// who arrives while the sheet is open is said at once, on its first page too): a wakeup per batch of commits, and
-/// whether one of them moved a read position in the room. Only the sheet subscribes, and only while it is open; the
-/// rows never observe receipts (ES PERF-15).
+/// whether one of them moved a read position in the room. An open sheet or a mounted message receipt can subscribe
+/// without laying out the message rows (ES PERF-15).
 ///
 /// ```swift
 /// let changes = model.receiptChanges()
@@ -121,7 +121,7 @@ nonisolated package final class RoomReceiptChanges: Sendable {
     private let subscription: ChangeSubscription
 
     /// The read positions of `room`, woken by `feed` from now on.
-    init(room: RoomId, feed: ChangeFeed) {
+    package init(room: RoomId, feed: ChangeFeed) {
         self.room = room
         subscription = feed.subscribe([.othersReceipts, .receipts])
     }

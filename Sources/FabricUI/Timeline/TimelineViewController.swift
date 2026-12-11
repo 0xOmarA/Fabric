@@ -220,14 +220,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
     /// The Seen by sheet showing (`presentSeenBy`).
     var seenBySheetShowing: SeenBySheetController?
-    /// An optional status shortcut for the newest outgoing message, independent of the row layout.
+    /// An optional status shortcut on the newest message the account sent.
     package var showsMessageReceipts = false {
         didSet { if oldValue != showsMessageReceipts, isViewLoaded { updateMessageReceipt() } }
     }
-    lazy var messageReceiptButton = makeMessageReceiptButton()
+    lazy var messageReceipt = MessageReceiptIndicator { [weak self] in self?.openMessageReceiptReaders() }
     var messageReceiptTarget: MessageReceiptTarget?
     var messageReceiptRow: Int?
-    var messageReceiptTask: ModelTask?
+    weak var messageReceiptHost: TimelineRowView?
     /// Shows the Seen by sheet; nil presents it as a sheet over the timeline's window (tests hold it instead).
     package var showsSeenBy: ((SeenBySheetController) -> Void)?
     /// The row whose message menu card shows: the hover's (`menuItem`) or the thread card's root (⋯ in its header).
@@ -2380,6 +2380,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// images it released when it left.
     package func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
         (rowView as? TimelineRowView)?.joinedTable()
+        if row == messageReceiptRow { placeMessageReceipt() }
     }
 
     /// The row view draws everything; its one cell view, which draws nothing, is where Accessibility finds the message

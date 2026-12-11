@@ -171,6 +171,21 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// Copies a thread root's permalink (the card menu's Copy Link), as the message menu's Copy Link does.
     package var copyLink: (EventId) -> Void = { _ in }
 
+    var showsMessageReceipts = false {
+        didSet {
+            guard oldValue != showsMessageReceipts, isViewLoaded else { return }
+            refreshMountedMessageReceipts()
+        }
+    }
+    var receiptSource: (TimelineKey, EventId) -> SeenBySheetController.Source? = { _, _ in nil }
+    var receiptScope: () -> AccountUIScope? = { nil }
+    var receiptToday: () -> TranscriptToday = { .unknown }
+    var openReceiptProfile: (UserId, RoomId) -> Void = { _, _ in }
+    /// Only mounted rows have a receipt subscription. Moving one card leaves other cards' subscriptions alone.
+    private var messageReceipts: [ObjectIdentifier: (event: EventId, indicator: MessageReceiptIndicator)] = [:]
+    private weak var receiptSheet: SeenBySheetController?
+    private var receiptSheetWindow: SheetWindow?
+
     /// A thread list applying at `scheduler`'s frames, its rows drawn with `rows`, its loading state timed by `clock`,
     /// its reply boxes following the app's `formatting` choice, opening threads through `open`.
     package init(
@@ -272,6 +287,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// Shows `model`'s threads.
     package func show(_ model: ThreadListModel) {
         letGoOfReply()
+        messageReceipts.removeAll()
         self.model = model
         minuteTick.cancelAll()
         let clock = clock
@@ -406,6 +422,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             }
         }
         applyReadState(content)
+        defer {
+            if showsMessageReceipts || !messageReceipts.isEmpty { refreshMountedMessageReceipts() }
+        }
         displayed = items
         guard target != rows else {
             return
@@ -669,6 +688,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
 
     /// People's pictures arrived: the rows that show them take them.
     private func photosArrived() {
+        receiptSheet?.showPhotos(services.people?.images ?? [:])
         reconfigure(IndexSet(rows.indices.filter { rows[$0].item != nil }))
     }
 
@@ -690,6 +710,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                         backward: .idle, freshness: .live, names: services.textLayout.mentionNames, locale: locale, capabilities: accountCapabilities(),
                         room: rowRules(of: row.id.root), thread: .thread(root: row.id.root), linkedRoom: room(of: row.id.root)),
                     handler: self, photos: services.people?.images ?? [:], columnWidth: CGFloat(width.points), measurement: measurement))
+            updateMessageReceipt(on: rowView, at: index)
             statistics.rowConfigurations += 1
             configured[row.id, default: 0] += 1
         } else if let chrome = view as? ThreadsTabChromeRow {
@@ -719,6 +740,74 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 chrome.showReply(nil)
             }
         }
+    }
+
+    private func updateMessageReceipt(on view: TimelineRowView, at index: Int) {
+        let id = ObjectIdentifier(view)
+        let row = rows[index]
+        let root = row.id.root
+        let times = TimeFormatter(calendar: .autoupdatingCurrent, locale: locale)
+        let today = receiptToday()
+        guard showsMessageReceipts, let item = row.item, let event = item.shownEvent, event != root,
+              displayed.first(where: { $0.id == root })?.latest == event,
+              let delivery = MessageMenuReceipts.delivery(of: item, times: times, today: today),
+              let room = room(of: root) else {
+            removeMessageReceipt(from: view)
+            return
+        }
+        if let receipt = messageReceipts[id], receipt.event == event {
+            view.mountMessageReceipt(receipt.indicator.button)
+            return
+        }
+        removeMessageReceipt(from: view)
+        let key = TimelineKey(account: services.account, room: room, thread: .thread(root: root))
+        guard let source = receiptSource(key, event) else { return }
+        let indicator = MessageReceiptIndicator { [weak self] in
+            self?.showMessageReaders(source: source, room: room)
+        }
+        messageReceipts[id] = (event, indicator)
+        indicator.show(delivery: delivery.title, source: source)
+        view.mountMessageReceipt(indicator.button)
+    }
+
+    private func refreshMountedMessageReceipts() {
+        table.enumerateAvailableRowViews { [self] view, index in
+            guard rows.indices.contains(index), let message = view as? TimelineRowView,
+                  message.item?.id == rows[index].item?.id else { return }
+            updateMessageReceipt(on: message, at: index)
+        }
+    }
+
+    private func removeMessageReceipt(from view: TimelineRowView) {
+        messageReceipts.removeValue(forKey: ObjectIdentifier(view))?.indicator.stop()
+        view.mountMessageReceipt(nil)
+    }
+
+    private func showMessageReaders(source: SeenBySheetController.Source, room: RoomId) {
+        guard receiptSheet == nil, let scope = receiptScope(), let parent = FormKit.window(of: view) else { return }
+        let sheet = SeenBySheetController(
+            count: nil, times: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), today: receiptToday(),
+            photos: services.people?.images ?? [:], source: source)
+        sheet.fit(to: parent)
+        let window = SheetWindow(fitting: sheet)
+        let presentation = scope.attach(window, to: parent, as: .form, trackDismissal: true) { [weak self, weak sheet] in
+            sheet?.stopFollowing()
+            self?.receiptSheet = nil
+            self?.receiptSheetWindow = nil
+            self?.services.people?.wantForSheet([])
+        }
+        guard presentation != nil else { return }
+        receiptSheet = sheet
+        receiptSheetWindow = window
+        sheet.wantPhotos = { [weak self] in self?.services.people?.wantForSheet($0) }
+        sheet.onCancel = { [weak window, weak parent] in
+            if let window, let parent { AccountUIScope.end(window, on: parent) }
+        }
+        sheet.openPerson = { [weak self, weak sheet] user in
+            sheet?.onCancel?()
+            self?.openReceiptProfile(user, room)
+        }
+        sheet.tasks.spawn { [weak sheet] in await sheet?.open() }
     }
 
     /// The words of a card's head for `part`: the conversation's name, with its mark, over the thread's people; nil for
@@ -968,6 +1057,10 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
         }
         configure(view, at: row)
         return view
+    }
+
+    package func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
+        if let view = rowView as? TimelineRowView { removeMessageReceipt(from: view) }
     }
 
     /// The row view draws everything; its one cell view draws nothing.

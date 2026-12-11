@@ -147,6 +147,13 @@ package final class HoverCard {
         withdrawAll()
     }
 
+    /// Refreshes a card already requested by this control, preserving any pending hover delay.
+    func updateContent(_ content: HoverCardContent, for owner: NSView) {
+        guard self.owner === owner else { return }
+        self.content = content
+        if isShown { show(fading: false) }
+    }
+
     /// The delay of request `number` has passed: its card shows, unless a later request or a withdrawal came first.
     /// Nil shows whichever request waits (tests, as no test waits on a clock).
     package func showPending(_ number: UInt64? = nil) {

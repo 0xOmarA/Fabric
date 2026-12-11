@@ -42,6 +42,7 @@ extension MainWindowController {
         ) { [weak self] root in
             self?.openThreadFromPage(root, at: nil)
         }
+        configureMessageReceipts(in: threads, session: session)
         threads.skeletonAtOnce = true
         threads.copyLink = { [weak self, weak threads] root in
             guard let self, let room = threads?.room(of: root) else { return }

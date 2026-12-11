@@ -358,6 +358,8 @@ extension MainWindowController {
             parts.preferences.showsMessageReceipts = next.showsMessageReceipts
             timeline.showsMessageReceipts = next.showsMessageReceipts
             threadCard.timeline.showsMessageReceipts = next.showsMessageReceipts
+            threadsTab?.showsMessageReceipts = next.showsMessageReceipts
+            threadsPage?.threads.showsMessageReceipts = next.showsMessageReceipts
         }
         if previous.animatedImagePreference != next.animatedImagePreference {
             parts.preferences.animatedImagePreference = next.animatedImagePreference

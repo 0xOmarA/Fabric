@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 internal import FabricComponents
 internal import FabricCore
 internal import FabricPresentation
@@ -10,19 +10,106 @@ struct MessageReceiptTarget: Equatable {
     let delivery: String
 }
 
-extension TimelineViewController {
-    private static let deliveredReceiptImage = receiptImage(read: false)
-    private static let readReceiptImage = receiptImage(read: true)
+/// The receipt shares the row's text and card geometry and takes no room from the message.
+nonisolated enum MessageReceiptLayout {
+    static let side = FabricMetric[.space16]
 
-    func makeMessageReceiptButton() -> NSButton {
-        let button = NSButton(image: Self.deliveredReceiptImage, target: self, action: #selector(showMessageReceiptReaders(_:)))
-        button.isBordered = false
-        button.imageScaling = .scaleNone
-        button.contentTintColor = FabricColor.color(.metaText)
-        button.setAccessibilityIdentifier("fabric.timeline.message-receipt")
-        return button
+    static func frame(beside line: CGRect, bodyTrailing: CGFloat, contentWidth: CGFloat) -> CGRect {
+        let limit = contentWidth - 3
+        let inkEnd = ceil(line.maxX)
+        let width = min(side, max(12, limit - inkEnd - 1))
+        let preferred = max(inkEnd + 5, bodyTrailing - width - 5)
+        let x = min(preferred, limit - width)
+        return CGRect(x: x, y: max(line.minY, line.maxY - side), width: width, height: side)
+    }
+}
+
+/// Presents the same receipt and reader preview on a transcript or the latest reply of a thread card.
+package final class MessageReceiptIndicator: NSObject {
+    private let tasks = ModelTasks()
+    private let openReaders: () -> Void
+
+    package init(openReaders: @escaping () -> Void) {
+        self.openReaders = openReaders
+        super.init()
     }
 
+    package private(set) lazy var button: IconButton = {
+        let button = IconButton(image: MessageReceiptGlyph.delivered, tint: .metaText, label: "",
+                                shape: IconButtonShape(side: MessageReceiptLayout.side, radius: FabricMetric[.space4]))
+        button.target = self
+        button.action = #selector(press)
+        button.accessibilityPress = { [weak self, weak button] in
+            guard let self, button?.isEnabled == true else { return false }
+            TimelineMessageElement.afterAnswering { [weak self] in self?.press() }
+            return true
+        }
+        button.disabledAlpha = 1
+        button.setAccessibilityIdentifier("fabric.timeline.message-receipt")
+        button.cell?.setAccessibilityIdentifier("fabric.timeline.message-receipt")
+        return button
+    }()
+
+    package func show(delivery: String, source: SeenBySheetController.Source?) {
+        stop()
+        render(delivery: delivery)
+        button.isEnabled = source != nil
+        guard let source else { return }
+        let changes = source.changes?()
+        tasks.spawn { [weak self] in
+            await self?.refresh(delivery: delivery, source: source)
+            if let changes {
+                for await _ in changes.wakeups where changes.moved() {
+                    await self?.refresh(delivery: delivery, source: source)
+                }
+            }
+        }
+    }
+
+    package func stop() {
+        tasks.cancelAll()
+        if Tooltips.shared.target === button { Tooltips.shared.dismiss() }
+    }
+
+    @objc private func press() { openReaders() }
+
+    private func refresh(delivery: String, source: SeenBySheetController.Source) async {
+        guard !Task.isCancelled else { return }
+        let order = await source.order()
+        guard !Task.isCancelled else { return }
+        let prefix = Array((order ?? []).prefix(3))
+        let named = prefix.isEmpty ? [] : (await source.names(prefix) ?? [])
+        guard !Task.isCancelled else { return }
+        let names = named.map { reader in
+            let name = MessageMenuReceipts.displayName(of: reader).split(whereSeparator: \.isNewline).joined(separator: " ")
+            return name.count > 40 ? String(name.prefix(40)) + "…" : name
+        }
+        render(delivery: delivery, count: order?.count, names: names, unavailable: order == nil)
+    }
+
+    private func render(delivery: String, count: Int? = nil, names: [String] = [], unavailable: Bool = false) {
+        let label: String
+        let details: [String]
+        if let count, count > 0 {
+            label = L10n.actionsMenuSeenBy(count: count)
+            details = names + (names.isEmpty || count <= names.count ? [] : [L10n.messageReceiptMoreReaders(count: count - names.count)])
+        } else {
+            label = delivery
+            details = unavailable ? [L10n.actionsMenuSeenByUnavailable()] : count == 0 ? [L10n.messageReceiptNone()] : []
+        }
+        let image = (count ?? 0) > 0 ? MessageReceiptGlyph.read : MessageReceiptGlyph.delivered
+        if button.image !== image { button.image = image }
+        let tooltip = SlackTooltip(label, subtitle: details.isEmpty ? nil : details.joined(separator: "\n"), placement: .above)
+        if button.slackTooltip != tooltip {
+            button.slackTooltip = tooltip
+            HoverCard.shared.updateContent(tooltip.content, for: button)
+        }
+        button.setVoiceOverLabel(label)
+        button.setVoiceOverHelp(([label] + details).joined(separator: "\n"))
+    }
+}
+
+extension TimelineViewController {
     /// Reads one status per visible conversation or thread. Receipt changes update only its button.
     func updateMessageReceipt() {
         guard showsMessageReceipts, attention == .reported, let model, model.holdsNewestRows,
@@ -47,106 +134,45 @@ extension TimelineViewController {
         messageReceiptRow = index
         let target = MessageReceiptTarget(row: item.id, event: event, delivery: delivery.title)
         if messageReceiptTarget != target {
-            messageReceiptTask?.cancel()
-            messageReceiptTask = nil
             messageReceiptTarget = target
-            renderMessageReceipt(target)
-            if let event {
+            let source = event.map { event in
                 let changes = model.receiptChanges()
-                messageReceiptTask = tasks.spawnCancellable { [weak self, weak model] in
-                    await self?.readMessageReceipt(event, target: target, model: model)
-                    for await _ in changes.wakeups where changes.moved() {
-                        await self?.readMessageReceipt(event, target: target, model: model)
-                    }
-                }
+                return SeenBySheetController.Source(
+                    order: { [weak model] in await model?.readerOrder(of: event, excluding: nil) },
+                    names: { [weak model] in await model?.named($0) },
+                    changes: { changes })
             }
+            messageReceipt.show(delivery: delivery.title, source: source)
         }
         placeMessageReceipt()
     }
 
-    private func readMessageReceipt(_ event: EventId, target: MessageReceiptTarget, model: TimelineModel?) async {
-        guard let model, !Task.isCancelled else { return }
-        let order = await model.readerOrder(of: event, excluding: nil)
-        let prefix = Array((order ?? []).prefix(3))
-        let named = prefix.isEmpty ? [] : (await model.named(prefix) ?? [])
-        guard !Task.isCancelled, self.model === model, messageReceiptTarget == target else { return }
-        let names = named.map { reader in
-            let name = MessageMenuReceipts.displayName(of: reader).split(whereSeparator: \.isNewline).joined(separator: " ")
-            let prefix = name.prefix(40)
-            return prefix.endIndex == name.endIndex ? name : String(prefix) + "…"
-        }
-        renderMessageReceipt(target, count: order?.count, names: names, unavailable: order == nil)
-    }
-
-    private func renderMessageReceipt(_ target: MessageReceiptTarget, count: Int? = nil, names: [String] = [], unavailable: Bool = false) {
-        let label: String
-        let lines: [String]
-        if let count, count > 0 {
-            label = L10n.actionsMenuSeenBy(count: count)
-            lines = [label] + names + (names.isEmpty || count <= names.count ? [] : [L10n.messageReceiptMoreReaders(count: count - names.count)])
-        } else {
-            label = target.delivery
-            lines = [label] + (unavailable ? [L10n.actionsMenuSeenByUnavailable()] : count == 0 ? [L10n.messageReceiptNone()] : [])
-        }
-        let button = messageReceiptButton
-        button.image = (count ?? 0) > 0 ? Self.readReceiptImage : Self.deliveredReceiptImage
-        let help = lines.joined(separator: "\n")
-        if button.toolTip != help { button.toolTip = help }
-        button.setAccessibilityLabel(label)
-        button.setAccessibilityHelp(help)
-        button.isEnabled = target.event != nil
-    }
-
-    /// The mark occupies the existing trailing gutter and follows its row without affecting text or scroll geometry.
+    /// Gives the reusable mark to the matching live row, which follows its body through layout, scrolling and reuse.
     func placeMessageReceipt() {
-        guard let index = messageReceiptRow, index < table.numberOfRows else {
-            if messageReceiptTarget != nil { messageReceiptButton.removeFromSuperview() }
+        guard let target = messageReceiptTarget, let index = messageReceiptRow, index < table.numberOfRows,
+              let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, row.item?.id == target.row else {
+            messageReceiptHost?.mountMessageReceipt(nil)
+            messageReceiptHost = nil
             return
         }
-        let row = view.convert(table.rect(ofRow: index), from: table)
-        let viewport = view.convert(scrollView.contentView.bounds, from: scrollView.contentView)
-        let frame = NSRect(x: row.maxX - TimelineRowMetrics.trailingInset, y: row.minY + 1, width: 12, height: 19)
-        if viewport.contains(frame) {
-            if !messageReceiptButton.isDescendant(of: view) { view.addSubview(messageReceiptButton) }
-            if messageReceiptButton.frame != frame { messageReceiptButton.frame = frame }
-        } else {
-            messageReceiptButton.removeFromSuperview()
+        if messageReceiptHost !== row {
+            messageReceiptHost?.mountMessageReceipt(nil)
+            messageReceiptHost = row
         }
+        row.mountMessageReceipt(messageReceipt.button)
     }
 
     func clearMessageReceipt() {
         guard messageReceiptTarget != nil else { return }
-        messageReceiptTask?.cancel()
-        messageReceiptTask = nil
+        messageReceipt.stop()
         messageReceiptTarget = nil
         messageReceiptRow = nil
-        messageReceiptButton.removeFromSuperview()
+        messageReceiptHost?.mountMessageReceipt(nil)
+        messageReceiptHost = nil
     }
 
-    @objc private func showMessageReceiptReaders(_ sender: NSButton) {
+    func openMessageReceiptReaders() {
         guard let event = messageReceiptTarget?.event else { return }
         showSeenBy(event, excluding: nil)
-    }
-
-    private static func receiptImage(read: Bool) -> NSImage {
-        let image = NSImage(size: NSSize(width: 12, height: 11), flipped: false) { _ in
-            NSColor.black.setStroke()
-            let strokes = NSBezierPath()
-            strokes.lineWidth = 1.15
-            strokes.lineCapStyle = .round
-            strokes.lineJoinStyle = .round
-            let start: CGFloat = read ? 0.9 : 2.3
-            strokes.move(to: NSPoint(x: start, y: 5.2))
-            strokes.line(to: NSPoint(x: start + 2.4, y: 2.8))
-            strokes.line(to: NSPoint(x: start + 7.1, y: 8))
-            if read {
-                strokes.move(to: NSPoint(x: 5.5, y: 2.8))
-                strokes.line(to: NSPoint(x: 10.4, y: 8))
-            }
-            strokes.stroke()
-            return true
-        }
-        image.isTemplate = true
-        return image
     }
 }

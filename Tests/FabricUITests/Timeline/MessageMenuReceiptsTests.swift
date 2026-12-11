@@ -24,6 +24,27 @@ struct MessageMenuReceiptsTests {
     /// Another member.
     static let alice = try! UserId("@alice:fabric.test")
 
+    /// The status follows the actual text block's bottom edge, including when its last line fills the column.
+    @Test func messageReceiptStaysInsideShortAndWrappedMessages() {
+        // Arrange
+        let short = CGRect(x: 60, y: 40, width: 90, height: 22)
+        let full = CGRect(x: 60, y: 70, width: 324, height: 22)
+
+        // Act
+        let besideShort = MessageReceiptLayout.frame(beside: short, bodyTrailing: short.maxX, contentWidth: 400)
+        let belowLongerLine = MessageReceiptLayout.frame(beside: short, bodyTrailing: full.maxX, contentWidth: 400)
+        let besideFull = MessageReceiptLayout.frame(beside: full, bodyTrailing: full.maxX, contentWidth: 400)
+
+        // Assert
+        #expect(besideShort.minX == short.maxX + 5)
+        #expect(besideShort.maxY == short.maxY)
+        #expect(belowLongerLine.maxX == full.maxX - 5)
+        #expect(belowLongerLine.maxY == short.maxY)
+        #expect(besideFull.minX > full.maxX)
+        #expect(besideFull.maxX <= 397)
+        #expect(besideFull.maxY == full.maxY)
+    }
+
     /// The delivery row says where the account's message stands: "Delivered" and its server's time on a placed message
     /// (the row's time on the message's own day, the day and time on a later one),
     /// "Sending…" from an echo's first moment, its wait, "Delivered" once its server accepted it, and its failure words

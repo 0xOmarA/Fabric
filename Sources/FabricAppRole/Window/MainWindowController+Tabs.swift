@@ -200,6 +200,7 @@ extension MainWindowController {
         ) { [weak self] root in
             self?.openThread(root, in: conversation)
         }
+        configureMessageReceipts(in: threads, session: session)
         threads.copyLink = { [weak self] root in
             self?.pane.copyLink(to: root, in: room)
         }
@@ -239,6 +240,23 @@ extension MainWindowController {
         }
         threads.show(model)
         pane.showTabContent(threads)
+    }
+
+    func configureMessageReceipts(in threads: ThreadListViewController, session: AccountSession) {
+        let surface = session.surface
+        let today = ClockTranscriptDay(clock: parts.echoClock)
+        threads.receiptToday = { today.today() }
+        threads.receiptScope = { [weak session] in session?.ui }
+        threads.receiptSource = { key, event in
+            let reading = MessageReadersReading(room: key.room, thread: key.thread, account: surface.account.userId, readers: surface.readers)
+            return SeenBySheetController.Source(
+                order: { await reading.order(of: event, excluding: nil) }, names: { await reading.named($0) },
+                changes: { RoomReceiptChanges(room: key.room, feed: surface.feed) })
+        }
+        threads.openReceiptProfile = { [weak self] user, room in
+            self?.showProfile(user, of: surface.key, in: room)
+        }
+        threads.showsMessageReceipts = parts.preferences.showsMessageReceipts
     }
 
     /// The Files tab (DESIGN.md 3.13.8): the shown room's photos, videos and documents from the gallery query, a photo or
