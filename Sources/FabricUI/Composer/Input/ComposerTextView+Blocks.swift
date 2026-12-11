@@ -29,9 +29,11 @@ extension ComposerTextView {
     func syncBlockSpacing() {
         let lines = blockMarks().lines
         let margins = lines.indices.map { blockMargins(of: $0, in: lines) }
+        // Quote margins separate paragraphs. The editor already pads both outer edges, including
+        // an empty quote, so typing its first character must not add another margin below it.
         let ends: (top: CGFloat, bottom: CGFloat) = (
             lines.first.map { Self.isCode($0) ? typography.codeMarginAbove + typography.codePadding : 0 } ?? 0,
-            lines.last.map { Self.isCode($0) ? typography.codePadding + typography.codeMarginBelow : margins[margins.count - 1].below } ?? 0)
+            lines.last.map { Self.isCode($0) ? typography.codePadding + typography.codeMarginBelow : 0 } ?? 0)
         if ends != blockEnds {
             blockEnds = ends
             invalidateTextContainerOrigin()

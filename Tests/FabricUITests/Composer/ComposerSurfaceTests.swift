@@ -360,6 +360,30 @@ struct ComposerSurfaceTests {
         surface.layoutSubtreeIfNeeded()
     }
 
+    /// Starting a quote and typing its first character keep the composer and transcript in place.
+    @Test(arguments: [true, false])
+    func typingIntoAnEmptyQuoteKeepsItsHeight(formatting: Bool) throws {
+        let fixture = ComposerControllerFixture()
+        let surface = Self.surface(fixture, formatting: formatting)
+        let view = fixture.controller.textView
+        let height = surface.frame.height
+        view.toggleComposerQuote(nil)
+        Self.lay(surface)
+        let bar = try #require(view.currentMarks().first { $0.kind == .quoteBar })
+        #expect(surface.frame.height == height)
+
+        for text in ["w", "hen"] {
+            fixture.type(text)
+            Self.lay(surface)
+            let typed = try #require(view.currentMarks().first { $0.kind == .quoteBar })
+            #expect(typed.rect == bar.rect)
+            #expect(surface.frame.height == height)
+        }
+        fixture.type("\n")
+        Self.lay(surface)
+        #expect(surface.frame.height > height)
+    }
+
     /// B-121, B-112: the gray Send of an empty draft keeps the arrow and its rest face under the pointer; once the draft
     /// can be sent, Send shows the hand and its green darkens a step on hover and two while the cell is held down, as a
     /// real press of this momentary-change button holds it.

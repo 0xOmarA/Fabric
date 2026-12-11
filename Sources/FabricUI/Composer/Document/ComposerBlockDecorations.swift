@@ -228,7 +228,10 @@ enum ComposerMarkPainter {
             let code = line.paragraph?.block.isSameKind(as: .codeBlock(.unspecified)) == true
             let lineTop = lineRows.map(\.minY).min() ?? (rows.last?.maxY ?? origin.y)
             let top = lineTop - (code && line.startsBlock ? typography.codePadding : 0)
-            let bottom = (lineRows.map(\.maxY).max() ?? (lineTop + typography.lineHeight(of: line.paragraph?.block)))
+            // The empty editor's extra fragment has no paragraph style to supply its line spacing.
+            let emptyQuote = blocks.lines.count == 1 && line.range.length == 0 && line.paragraph?.block == .quote
+            let measuredBottom = emptyQuote ? nil : lineRows.map(\.maxY).max()
+            let bottom = (measuredBottom ?? (lineTop + typography.lineHeight(of: line.paragraph?.block)))
                 + (code && line.endsBlock ? typography.codeBoxBelow : 0)
             let inset = line.paragraph?.quoted == true ? typography.quotedCodeBox : 0
             let nextTop = rowsOfLine.indices.contains(index + 1) ? rowsOfLine[index + 1].first?.minY : nil
