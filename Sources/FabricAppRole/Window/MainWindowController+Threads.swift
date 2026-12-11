@@ -9,6 +9,16 @@ internal import FabricSync
 package import FabricUI
 internal import FabricWork
 
+/// What a conversation notification opens in its room.
+enum NotifiedConversationTarget {
+    /// The current end of the conversation, for a group of messages.
+    case liveEnd
+    /// A specific message in the main timeline or a thread.
+    case message(EventId, ThreadSelection)
+    /// The room is available but the notification's message is gone.
+    case unavailableMessage
+}
+
 /// The thread card and the rows' interactions (DESIGN.md C49 to C54): a reaction pill or emoji toggles the account's
 /// reaction, Add Reaction opens the picker, the replies bar and Reply in Thread open the thread card beside the
 /// conversation, and a reply's quote shows its original.
@@ -149,6 +159,41 @@ extension MainWindowController {
             return
         }
         openThreadEvent(original, root: root, in: TimelineKey(account: timeline.account, room: timeline.room, thread: .main), flash: true)
+    }
+
+    /// A notification opens the conversation itself, including when Activity covers the timeline or Preferences is up.
+    func showNotifiedConversation(_ room: RoomId, of account: AccountKey, target: NotifiedConversationTarget) {
+        dismissPreferences()
+        dropLinkSheets()
+        if let session, session.surface.key == account {
+            openNotifiedConversation(room, in: session, target: target)
+            return
+        }
+        let ticket = startNavigation()
+        tasks.spawn { [weak self] in
+            guard let self, let session = await self.session(of: account), self.isLatestNavigation(ticket),
+                  self.show(session: session, restoring: false) else { return }
+            self.openNotifiedConversation(room, in: session, target: target)
+        }
+    }
+
+    /// Gives the normal message landing a visible transcript before it starts scrolling or flashing.
+    private func openNotifiedConversation(_ room: RoomId, in session: AccountSession, target: NotifiedConversationTarget) {
+        if session.listView.tab == .mentions {
+            session.chooseView(.home)
+            leaveActivityInbox()
+        }
+        let account = session.surface.key
+        switch target {
+        case .message(let event, let thread):
+            showEvent(event, in: room, of: account, thread: thread)
+        case .liveEnd:
+            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+        case .unavailableMessage:
+            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] _ in
+                self?.refuse(.messageNotFound)
+            }
+        }
     }
 
     /// Opens `event` of `room` of `account`: a notification, a search result, a permalink (DESIGN.md 3.8.6, 3.9). An

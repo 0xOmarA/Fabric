@@ -16,6 +16,9 @@ package protocol DestinationResolving: Sendable {
     func invitedRoom(_ nid: RoomNid, epoch: Int64, of account: AccountKey) async -> Resolved<RoomId>
     /// The event of `nid` in `account`'s store.
     func event(_ nid: EventNid, of account: AccountKey) async -> Resolved<EventId>
+    /// The message and its room, resolved within the store that posted the notification.
+    func notifiedMessage(room: RoomNid, event: EventNid, thread: EventNid?, storeTag: StoreTag, of account: AccountKey)
+        async -> Resolved<NotifiedMessage>
     /// The receipt kind the user chose (`notify_prefs.receipt_visibility`), read at the moment of reading; nil when the
     /// store did not answer (`ReceiptKindRule` counts that as private).
     func receiptKind(of account: AccountKey) async -> OwnReceiptKind?
@@ -28,6 +31,21 @@ package protocol DestinationResolving: Sendable {
 extension DestinationResolving {
     /// A lookup that cannot verify invitation membership cannot act on the notification.
     package func invitedRoom(_ nid: RoomNid, epoch: Int64, of account: AccountKey) async -> Resolved<RoomId> { .unresolvable }
+
+    /// A lookup that cannot check the store tag cannot resolve a message notification.
+    package func notifiedMessage(room: RoomNid, event: EventNid, thread: EventNid?, storeTag: StoreTag, of account: AccountKey)
+        async -> Resolved<NotifiedMessage>
+    {
+        .unresolvable
+    }
+}
+
+/// Where the click of a message notification can land.
+package enum NotifiedMessage: Sendable, Equatable {
+    /// The message and the thread to open, when known.
+    case message(RoomId, EventId, thread: EventId?)
+    /// Only the room remains available.
+    case unavailable(RoomId)
 }
 
 /// A resolution.
@@ -106,6 +124,33 @@ package struct StoreDestinationResolver: DestinationResolving {
                 return .unresolvable
             }
             return .found(event)
+        }
+    }
+
+    /// Resolves both references in one snapshot, rejecting stale store identities and foreign room references.
+    package func notifiedMessage(room: RoomNid, event: EventNid, thread: EventNid?, storeTag: StoreTag, of account: AccountKey)
+        async -> Resolved<NotifiedMessage>
+    {
+        await read(account) { snapshot throws(StoreFailure) in
+            let meta = try snapshot.storeMeta()
+            guard StoreTag(storeID: meta.storeID.bytes) == storeTag,
+                  case .interned(let roomID) = try snapshot.identifier(of: room) else { return .unresolvable }
+            guard case .interned(let eventID) = try snapshot.identifier(of: event),
+                  case .interned(let reference) = try snapshot.lookup(eventID), reference.container == room else {
+                return .found(.unavailable(roomID))
+            }
+            switch try RelationsRead.threadAssignment(of: eventID, in: snapshot) {
+            case .thread(let root):
+                return .found(.message(roomID, eventID, thread: root))
+            case .main:
+                return .found(.message(roomID, eventID, thread: nil))
+            case .notComputed, .unresolved:
+                if let thread, case .interned(let root) = try snapshot.identifier(of: thread),
+                   case .interned(let reference) = try snapshot.lookup(root), reference.container == room {
+                    return .found(.message(roomID, eventID, thread: root))
+                }
+                return .found(.message(roomID, eventID, thread: nil))
+            }
         }
     }
 

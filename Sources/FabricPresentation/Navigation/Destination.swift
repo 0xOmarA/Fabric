@@ -15,6 +15,8 @@ nonisolated package enum Destination: Sendable, Hashable {
     /// An event, in the main timeline or a thread: notifications, search and pins, which name events of rooms the
     /// account is in.
     case event(AccountKey, RoomId, EventId, ThreadSelection)
+    /// The room of a notification whose message is no longer available.
+    case unavailableNotifiedMessage(AccountKey, RoomId)
     /// A room or an event a link named (a matrix.to permalink, a `matrix:` URI, a pill), with the link's routing
     /// servers and intent: the window opens it through its one membership-aware path (a joined room at once, an invite as
     /// the invite, any other room only after the user agreed to join it through `via`).

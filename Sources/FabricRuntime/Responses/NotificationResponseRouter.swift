@@ -54,8 +54,12 @@ package final class NotificationResponseRouter {
     /// Handles one response: decodes it, submits its command (awaiting the inbox commit), then activates. Returns
     /// what was done, after which the caller completes the OS handler.
     package func handle(_ delivered: DeliveredResponse) async -> ResponseOutcome {
+        let decoded = NotificationResponse.decode(delivered)
+        if let target = Self.messageClick(delivered, decoded: decoded) {
+            return await carryOut(.activate(target), identifier: delivered.identifier)
+        }
         let effect: ResponseEffect
-        switch NotificationResponse.decode(delivered) {
+        switch decoded {
         case .dismissed:
             effect = .none
         case .lastState:
@@ -72,6 +76,22 @@ package final class NotificationResponseRouter {
             effect = await Self.effect(of: response, identifier: delivered.identifier, resolver: resolver)
         }
         return await carryOut(effect, identifier: delivered.identifier)
+    }
+
+    /// Uses the notification identifier even if macOS no longer supplies the activation payload.
+    private static func messageClick(_ delivered: DeliveredResponse, decoded: ResponseDecoding) -> ActivationTarget? {
+        guard delivered.action == .defaultClick || delivered.action == .action(.open),
+              let parts = try? delivered.identifier.parts, case .event(let room, let event) = parts.subject else { return nil }
+        let thread: EventNid?
+        if case .response(.open(let named)) = decoded, named.account == parts.account,
+           case .event(let namedRoom, let namedEvent, let root) = named.target, namedRoom == room, namedEvent == event {
+            thread = root
+        } else {
+            thread = nil
+        }
+        let destination = NotificationDestination(account: parts.account, target: .event(room: room, event: event, threadRoot: thread),
+                                                  storeTag: parts.storeTag)
+        return .url(ActivationURL(.notification(destination)))
     }
 
     /// The effect of `response` (PN 1.8.7's table): a command when the store resolves its target, otherwise the

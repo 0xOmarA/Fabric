@@ -1,8 +1,9 @@
 import FabricAPI
 import FabricAccount
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricNotify
+import FabricPlatform
 import FabricPresentation
 import FabricRuntime
 import FabricStore
@@ -11,6 +12,7 @@ import FabricTestScratchTesting
 import FabricUI
 import Foundation
 import Testing
+import UserNotifications
 
 /// Notification activations in the composed app role (PN 1.8.7, N17, DESKTOP-10).
 ///
@@ -21,6 +23,103 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct NotificationActivationTests {
+    /// The real response enters through the notification delegate, even when macOS supplies only its identifier.
+    @Test(arguments: [true, false])
+    func notificationOpensOldMessageFromActivity(carriesPayload: Bool) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 110)
+        let room = open.rooms[1]
+        let event = try EventId("$m1-3:fabric.test")
+        let key = open.account.key
+        let location = try await open.scene.read(key) { snapshot throws(StoreFailure) -> (RoomNid, EventNid, StoreTag)? in
+            guard case .interned(let nid) = try snapshot.lookup(room), case .interned(let reference) = try snapshot.lookup(event) else { return nil }
+            return (nid, reference.nid, StoreTag(storeID: try snapshot.storeMeta().storeID.bytes))
+        }
+        let (nid, eventNid, tag) = try #require(location)
+        let identifier = try NotificationIdentifier.ledger(account: key, storeTag: tag, subject: .event(room: nid, event: eventNid))
+        let url = ActivationURL(.notification(NotificationDestination(account: key, target: .event(room: nid, event: eventNid, threadRoot: nil))))
+        let expected = ActivationURL(.notification(
+            NotificationDestination(account: key, target: .event(room: nid, event: eventNid, threadRoot: nil), storeTag: tag)))
+        let fields = ResponseFields(
+            identifier: identifier.rawValue, category: NotificationCategory.message.rawValue, action: UNNotificationDefaultActionIdentifier,
+            reply: .none, activation: carriesPayload ? .present(url.text) : .absent)
+        await open.waitUntilOwned()
+        open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main)
+        open.window.showActivityView()
+        await open.scene.settle { open.window.showsActivityFeedOnly }
+        let feedCoveredConversation = open.window.showsActivityFeedOnly
+
+        // Act
+        let outcome = await NotificationResponseDelegate(router: open.composition.router).respond(to: fields)
+        await open.scene.settle { open.scene.milestones.milestones.contains(.eventShown(room: room, event: event)) }
+        let showsConversation = !open.window.showsActivityFeedOnly && open.session.shownRoom == room
+        let highlighted = open.window.timeline.searchJump?.event
+        await open.close()
+
+        // Assert
+        #expect(feedCoveredConversation)
+        #expect(outcome == .activated(.url(expected)))
+        #expect(showsConversation)
+        #expect(highlighted == event)
+    }
+
+    /// The visible account's Activity feed gives way when the message belongs to another signed-in account.
+    @Test func notificationSwitchesAccountsFromActivity() async throws {
+        // Arrange
+        let room = try RoomId("!other-notifications:fabric.test")
+        let event = try EventId("$other-notification:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            let other = try await scene.signInSecondAccount()
+            try await scene.join([SceneRoom(room: room, name: "Other account")], in: other.key)
+            try await scene.sync([SceneMessage.text(event.rawValue, in: room, body: "Other account message", at: 1_700_000_101_000)], in: other.key)
+        }
+        let url = try await open.scene.activationURL(of: event, in: room, account: AppScene.secondAccount)
+        open.window.showActivityView()
+        await open.scene.settle { open.window.showsActivityFeedOnly }
+        let beganInFirstAccount = open.window.session?.surface.key == open.account.key && open.window.showsActivityFeedOnly
+
+        // Act
+        await open.composition.queue.open(urls: [url.text])
+        await open.scene.settle { open.scene.milestones.milestones.contains(.eventShown(room: room, event: event)) }
+        let account = open.window.session?.surface.key
+        let shownRoom = open.window.session?.shownRoom
+        let highlighted = open.window.timeline.searchJump?.event
+        let showingActivity = open.window.showsActivityFeedOnly
+        await open.close()
+
+        // Assert
+        #expect(beganInFirstAccount)
+        #expect(account == AppScene.secondAccount && shownRoom == room && highlighted == event)
+        #expect(!showingActivity)
+    }
+
+    /// A purged event can still open its own room. A notification from a replaced store cannot use its reused indices.
+    @Test func missingMessageFallsBackToItsRoomButWrongStoreDoesNot() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let account = try await scene.signIn()
+        let room = try RoomId("!retained:fabric.test")
+        try await scene.join([SceneRoom(room: room, name: "Retained")], in: account.key)
+        let stored = try await scene.read(account.key) { snapshot throws(StoreFailure) -> (RoomNid, StoreTag)? in
+            guard case .interned(let nid) = try snapshot.lookup(room) else { return nil }
+            return (nid, StoreTag(storeID: try snapshot.storeMeta().storeID.bytes))
+        }
+        let (nid, tag) = try #require(stored)
+        let wrongTag = try StoreTag(tag.rawValue == "00000000" ? "11111111" : "00000000")
+        let target = DestinationTarget.event(room: nid, event: try EventNid(999_999), threadRoot: nil)
+        let resolver = StoreActivationResolver(lookups: StoreDestinationResolver(readers: SceneReaders(scene: scene)))
+        let missing = ActivationURL(.notification(NotificationDestination(account: account.key, target: target, storeTag: tag)))
+        let wrongStore = ActivationURL(.notification(NotificationDestination(account: account.key, target: target, storeTag: wrongTag)))
+
+        // Act
+        let missingResolution = await resolver.destination(of: try ActivationURL(parsing: missing.text))
+        let wrongStoreResolution = await resolver.destination(of: try ActivationURL(parsing: wrongStore.text))
+
+        // Assert
+        #expect(missingResolution == .destination(.unavailableNotifiedMessage(account.key, room)))
+        #expect(wrongStoreResolution == .lastState)
+    }
+
     /// PN-S40 (in process): a click's `x-fabric-open:` URL delivered while the app is still launching, with every
     /// request failing as not connected, opens the clicked event's room after the first frame and shows the event's
     /// row in the timeline, read from the store; the room shown at launch was another one.

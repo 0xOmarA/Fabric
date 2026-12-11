@@ -105,6 +105,17 @@ nonisolated package struct StoreActivationResolver: ActivationResolving {
             }
             return .destination(.room(account, .room(roomID), via: []))
         case .event(let room, let event, let threadRoot):
+            if let storeTag = notification.storeTag {
+                let target = await lookups.notifiedMessage(room: room, event: event, thread: threadRoot, storeTag: storeTag, of: account)
+                switch target {
+                case .found(.message(let room, let event, let thread)):
+                    return .destination(.event(account, room, event, thread.map { .thread(root: $0) } ?? .main))
+                case .found(.unavailable(let room)):
+                    return .destination(.unavailableNotifiedMessage(account, room))
+                case .unresolvable:
+                    return unresolved()
+                }
+            }
             guard case .found(let roomID) = await lookups.room(room, of: account), case .found(let eventID) = await lookups.event(event, of: account)
             else {
                 return unresolved()

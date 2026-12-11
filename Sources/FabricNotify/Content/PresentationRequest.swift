@@ -177,11 +177,14 @@ package struct NotificationDestination: Sendable, Equatable {
     package let account: AccountKey
     /// What opens.
     package let target: DestinationTarget
+    /// The store that posted the notification, carried when opening a message from macOS.
+    package let storeTag: StoreTag?
 
     /// A destination from its parts.
-    package init(account: AccountKey, target: DestinationTarget) {
+    package init(account: AccountKey, target: DestinationTarget, storeTag: StoreTag? = nil) {
         self.account = account
         self.target = target
+        self.storeTag = storeTag
     }
 }
 

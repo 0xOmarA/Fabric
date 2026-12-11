@@ -1581,13 +1581,15 @@ extension MainWindowController: DestinationNavigating {
         statistics.navigations += 1
         switch destination {
         case .room(let account, .room(let room), _):
-            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+            showNotifiedConversation(room, of: account, target: .liveEnd)
         case .invitation(let account, let room):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { session in
                 session.revealInvitation(room, fromNotification: true)
             }
         case .event(let account, let room, let event, let thread):
-            showEvent(event, in: room, of: account, thread: thread)
+            showNotifiedConversation(room, of: account, target: .message(event, thread))
+        case .unavailableNotifiedMessage(let account, let room):
+            showNotifiedConversation(room, of: account, target: .unavailableMessage)
         case .call(let account, let room, let call, let action):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] session in
                 self?.handleCall(action, call: call, in: room, of: session)
@@ -1636,7 +1638,7 @@ extension MainWindowController: DestinationNavigating {
         case .user(let account, let user):
             statistics.navigations += 1
             openProfileFromOutside(user, of: account)
-        case .event, .call, .settings, .invitation:
+        case .event, .call, .settings, .invitation, .unavailableNotifiedMessage:
             navigate(to: destination)
         case .callBack:
             refuse(.unreadable)

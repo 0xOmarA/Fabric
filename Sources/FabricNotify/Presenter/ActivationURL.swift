@@ -6,7 +6,7 @@ package import FabricStore
 /// notification database or the activation table.
 ///
 /// Format `x-fabric-open://n?v=1&k=<kind>&a=<AccountKey>[&r=<room nid>][&e=<event nid>][&t=<thread root nid>]
-/// [&d=<alert digest>]`, with exactly the parameters its kind needs, in that order. Agent access's notices (agent
+/// [&d=<alert digest>][&s=<message store tag>]`, with exactly the parameters its kind needs, in that order. Agent access's notices (agent
 /// access 4.4, 4.7; CR-W14-29) add three kinds that name no Matrix identifier either: `agentRequest` with the request
 /// code and the notice's activation token (`c`, `o`), `agentStep` with the step id and its activation token (`s`, `o`),
 /// and `agentOperation` with the account and the operation's command (`a`, `c`); only a token the app verifies opens a
@@ -212,8 +212,10 @@ private struct ActivationFields {
             case .room(let room):
                 parameters = [Parameter(name: "k", value: "room"), account, Self.room(room)]
             case .event(let room, let event, let thread):
-                parameters =
-                    [Parameter(name: "k", value: "event"), account, Self.room(room), Self.event("e", event)] + (thread.map { [Self.event("t", $0)] } ?? [])
+                var fields = [Parameter(name: "k", value: "event"), account, Self.room(room), Self.event("e", event)]
+                if let thread { fields.append(Self.event("t", thread)) }
+                if let storeTag = destination.storeTag { fields.append(Parameter(name: "s", value: storeTag.rawValue)) }
+                parameters = fields
             case .call(let room, let invite):
                 parameters = [Parameter(name: "k", value: "call"), account, Self.room(room), Self.event("e", invite)]
             case .callBack(let room):
@@ -267,7 +269,16 @@ private struct ActivationFields {
         case "room": target = .room(try room(parameters))
         case "invite": return .invitation(destination, try room(parameters))
         case "event":
-            target = .event(room: try room(parameters), event: try event("e", parameters), threadRoot: try parameters["t"].map { value throws(ActivationURLError) in try eventNid(value) })
+            let tag: StoreTag?
+            do {
+                tag = try parameters["s"].map { try StoreTag($0) }
+            } catch {
+                throw .malformed
+            }
+            let eventTarget = DestinationTarget.event(
+                room: try room(parameters), event: try event("e", parameters),
+                threadRoot: try parameters["t"].map { value throws(ActivationURLError) in try eventNid(value) })
+            return .notification(NotificationDestination(account: destination, target: eventTarget, storeTag: tag))
         case "call": target = .call(room: try room(parameters), invite: try event("e", parameters))
         case "answer":
             return .callAction(NotificationDestination(account: destination, target: .call(room: try room(parameters), invite: try event("e", parameters))), .answer)

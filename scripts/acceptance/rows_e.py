@@ -686,6 +686,65 @@ def e15(t: Row) -> None:
         t.note(f"Accept opened “{name}” and listed it in Home with Fabric {'closed' if closed else 'open'} before the click")
 
 
+@row("E16", "Message notification clicks land from cold launch, Activity, Preferences, a thread and offline",
+     notifications=True, unlocked=True)
+def e16(t: Row) -> None:
+    from rows_activity_inbox import activity_tile, capture
+    from rows_deep_message_links import flashing, send
+
+    owner_away(t)
+    server, alice, bob, app, log = setup(t)
+    name, other_name = "Notification targets", "Different conversation"
+    room = joined_room(t, alice, bob, name, app=app)
+    joined_room(t, alice, bob, other_name, app=app)
+    agent = quit_to_agent(t, app)
+    running = set(interfaces(t))
+    for surface in ("closed", "open", "activity", "preferences", "thread", "minimized", "hidden window", "offline"):
+        if surface != "closed":
+            app.select(f"role=AXCell;label={other_name}")
+            steps.wait_open(t, app, other_name)
+        if surface == "activity":
+            tile = t.wait("the Activity rail", lambda: activity_tile(app), 10)
+            app.press(f"path={tile['path']}")
+            app.wait_for("Activity covers the conversation", 10, role="AXHeading", exact="Activity")
+        if surface == "preferences":
+            app.menu("Fabric/Settings…")
+            app.wait_for("Preferences covers the conversation", 15, role="AXCell", exact="Notifications")
+        if surface == "minimized":
+            app.menu("Window/Minimize")
+        if surface == "hidden window":
+            app.press("role=AXButton;subrole=AXCloseButton")
+        if surface in ("minimized", "hidden window"):
+            t.wait(f"the {surface} to be offscreen", lambda: windows_on_screen(app.pid) == 0, 10)
+        marker = f"Message click {surface} {secrets.token_hex(5)}"
+        root = None
+        content = {"body": marker}
+        if surface == "thread":
+            root = send(alice, room, {"body": "A thread followed by the signed-in user"})
+            content["m.relates_to"] = {"rel_type": "m.thread", "event_id": root}
+            content["m.mentions"] = {"user_ids": [alice.user_id]}
+        event = []
+        notified(t, log, lambda: event.append(send(bob, room, content)), f"the {surface} message notification")
+        if surface == "offline":
+            server.stop()
+        banner_action(t, marker, "press")
+        if surface == "closed":
+            pid = t.wait("the cold click to start the test copy with a window",
+                         lambda: next((p for p in interfaces(t) if p not in running and p != agent and windows_on_screen(p) > 0), None), 25)
+            cold = t.adopt(pid)
+            steps.wait_transcript_shows(t, cold, name, marker, 20)
+            cold.quit()
+            app = t.launch()
+            continue
+        t.wait(f"the {surface} click to highlight its visible message", lambda: flashing(app, event[0], room, root), 10, interval=0.04)
+        t.wait("Fabric's conversation window is onscreen after the click", lambda: windows_on_screen(app.pid) > 0, 10)
+        capture(app, f"message-notice-{surface.replace(' ', '-')}")
+        if surface != "thread":
+            steps.wait_open(t, app, name)
+        if surface == "preferences":
+            t.check(app.find(role="AXCell", exact="Notifications") is None, "Preferences gave way to the notified message")
+
+
 @row("E5", "Reply from the notification", notifications=True, unlocked=True)
 def e5(t: Row) -> None:
     owner_away(t)

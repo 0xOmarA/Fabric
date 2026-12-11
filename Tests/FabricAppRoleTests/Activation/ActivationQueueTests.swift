@@ -17,6 +17,30 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ActivationQueueTests {
+    /// If two message notifications are clicked in quick succession, a slow first lookup cannot replace the second.
+    @Test func slowNotificationLookupCannotReplaceTheNewerClick() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        let old = try Self.url(room: 1, event: 10)
+        let new = try Self.url(room: 2, event: 20)
+        let gate = HeldGate()
+        let started = AsyncStream<Void>.makeStream()
+        let resolver = DelayedActivationResolver(held: old, gate: gate, started: started.continuation)
+        await queue.windowReady(ActivationServices(navigator: window, requests: try await Rows(), resolver: resolver, activator: RecordedActivations()))
+
+        // Act
+        let first = Task { await queue.navigate(to: .url(old)) }
+        var entries = started.stream.makeAsyncIterator()
+        _ = await entries.next()
+        await queue.navigate(to: .url(new))
+        gate.release()
+        await first.value
+
+        // Assert
+        #expect(window.destinations == [Self.event(room: 2, event: 20)])
+    }
+
     /// A click that arrives before the window is ready (F-PN5: it can arrive before `applicationDidFinishLaunching`) is
     /// queued and opened right after the first frame; of several, the newest destination opens, once.
     @Test func destinationsBeforeWindowReadyOpenTheNewestOnceAfterTheFirstFrame() async throws {
@@ -467,6 +491,25 @@ struct ActivationQueueTests {
 
     /// The test account.
     static let account = try! AccountKey("00112233445566778899aabbccddeeff")
+}
+
+/// Parks one destination's store lookup while the other answers immediately.
+private struct DelayedActivationResolver: ActivationResolving {
+    /// The first notification, whose resolution is delayed.
+    let held: ActivationURL
+    /// Released after the second notification lands.
+    let gate: HeldGate
+    /// Tells the test when the first lookup entered.
+    let started: AsyncStream<Void>.Continuation
+
+    /// Holds just the first lookup, then uses the normal test resolver.
+    func destination(of url: ActivationURL) async -> ResolvedActivation {
+        if url == held {
+            started.yield(())
+            await gate.pass()
+        }
+        return await DirectResolver().destination(of: url)
+    }
 }
 
 /// A window that records what it was asked to open, and each time it was brought forward for a destination.

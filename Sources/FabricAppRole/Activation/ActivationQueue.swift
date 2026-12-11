@@ -36,6 +36,8 @@ package final class ActivationQueue: ActivationHandler {
     private var consumed = ConsumedPosition.none
     /// Whether a request check runs, and whether another was asked for meanwhile.
     private var checking = RequestCheck.idle
+    /// The newest landing requested, so a slow store read cannot reopen an earlier click.
+    private var landing = 0
     /// Counts for tests and diagnostics.
     package private(set) var statistics = ActivationStatistics()
 
@@ -249,6 +251,7 @@ package final class ActivationQueue: ActivationHandler {
         case .reply(let reply):
             await carryOut(reply, with: services)
         case .link(let link, let origin):
+            landing += 1
             guard let account = services.navigator.shownAccount else {
                 Log.launch.error("a matrix: URL arrived with no signed-in account shown")
                 statistics.refusedURLs += 1
@@ -308,11 +311,15 @@ package final class ActivationQueue: ActivationHandler {
     /// Resolves `target` from the store, brings forward the window its destination shows in, navigates, and brings the
     /// app forward.
     private func carryOut(_ target: ActivationTarget, with services: ActivationServices) async {
+        landing += 1
+        let requested = landing
         switch target {
         case .lastState:
             services.navigator.showLastState()
         case .url(let url):
-            switch await services.resolver.destination(of: url) {
+            let resolved = await services.resolver.destination(of: url)
+            guard requested == landing else { return }
+            switch resolved {
             case .destination(let destination):
                 services.navigator.bringForward(toShow: destination)
                 services.navigator.navigate(to: destination)
