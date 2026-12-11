@@ -12,13 +12,13 @@
 // framework's iOS slices ship them. The macOS slice of `.tools/vendor/WebRTC.xcframework` compiles the native side
 // (`ObjCAudioDeviceModule`, reached through `-[RTCPeerConnectionFactory initWithEncoderFactory:decoderFactory:audioDevice:]`)
 // but leaves this header out, so Swift sees the protocol only as forward-declared and cannot conform to it. This module
-// declares it again so FabricCallMedia's `SilentAudioDevice` can be the audio device of a factory that must open none
-// of the Mac's (ES 1.6.6, E5). The declarations are the framework's, with one addition: `RTCAudioDeviceDelegate` is
+// declares it again so Fabric can supply its system and silent audio devices. The declarations are the framework's,
+// with one addition: `RTCAudioDeviceDelegate` is
 // marked `NS_SWIFT_SENDABLE`, because the native module creates its delegate once, never changes it, and expects its
 // blocks to be called from the device's own thread, which is not the thread that handed the delegate over.
 //
 // At the end, `FabricTransceiverDirection` restates how the framework's `-[RTCRtpTransceiver setDirection:error:]`
-// reports a failure, so Swift imports it as a throwing method (see there). The module holds no code.
+// reports a failure, so Swift imports it as a throwing method (see there).
 
 #import <AudioUnit/AudioUnit.h>
 #import <Foundation/Foundation.h>
@@ -343,6 +343,13 @@ RTC_OBJC_EXPORT @protocol RTC_OBJC_TYPE
  */
 - (BOOL)stopRecording;
 
+@end
+
+/// Signed 16-bit mono PCM at 48 kHz, independent of the current hardware route.
+AudioStreamBasicDescription FabricCallAudioFormat(void);
+
+/// Core Audio performs format conversion and voice processing. WebRTC always sees the same PCM format.
+@interface FabricSystemCallAudioDevice : NSObject <RTC_OBJC_TYPE(RTCAudioDevice)>
 @end
 
 /**

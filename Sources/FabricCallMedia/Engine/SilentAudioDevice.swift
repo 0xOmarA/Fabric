@@ -11,7 +11,7 @@ internal import Synchronization
 /// stands in for the hardware instead: every 10 ms of the engine's clock while a call is connected it calls `tick()`,
 /// which, while playout runs, pulls 10 ms of the mixed received audio from WebRTC exactly as a speaker's render callback
 /// would (that pull is what makes WebRTC decode the audio and measure its level, the inbound `audioLevel` the call tests
-/// read) and drops the samples, recording only how many there were and the loudest one; and, while recording runs,
+/// read) and drops the samples after measuring their level and pitch; and, while recording runs,
 /// delivers 10 ms of a 440 Hz tone, the synthetic microphone a sending audio track carries. Nothing reaches a speaker and nothing is read
 /// from a microphone, so a call makes no sound and needs no device or permission, on a server without either as on the
 /// Mac. The pointer work of both directions is in `SilentAudioIsland`.
@@ -23,7 +23,7 @@ internal import Synchronization
 /// ```
 final class SilentAudioDevice: NSObject, RTCAudioDevice, Sendable {
     /// The sample rate of both directions, WebRTC's native rate.
-    static let sampleRate = 48_000
+    static let sampleRate = Int(FabricCallAudioFormat().mSampleRate)
     /// The time one `tick()` stands for.
     static let tickInterval = Duration.milliseconds(10)
     /// Mono samples per tick: 10 ms at `sampleRate`.
@@ -74,6 +74,7 @@ final class SilentAudioDevice: NSObject, RTCAudioDevice, Sendable {
         state.withLock { state in
             state.delegate = nil
             state.playout = .off
+            state.playoutCheck = SilentPlayoutCheck()
             state.recording = .off
         }
         return true
@@ -108,12 +109,14 @@ final class SilentAudioDevice: NSObject, RTCAudioDevice, Sendable {
     /// Stops playout, and logs what playout pulled so far: the record a real-app check of a bundle assembled for a test
     /// suite reads to know the received audio was decoded and was not silence (row G1), since nothing reaches a speaker.
     func stopPlayout() -> Bool {
-        let reading = state.withLock { state -> SilentAudioReading in
+        let reading = state.withLock { state -> SilentPlayoutCheck in
             state.playout = .off
-            return state.reading
+            let check = state.playoutCheck
+            state.playoutCheck = SilentPlayoutCheck()
+            return check
         }
         Log.voip.notice(
-            "silent audio device stopped playout: \(reading.playedFrames, privacy: .public) frames played, loudest \(reading.loudestPlayed, privacy: .public)")
+            "silent audio device stopped playout: \(reading.frames, privacy: .public) voiced frames, loudest \(reading.peak, privacy: .public), \(reading.pitch, privacy: .public) Hz")
         return true
     }
 
@@ -167,10 +170,14 @@ final class SilentAudioDevice: NSObject, RTCAudioDevice, Sendable {
             return
         }
         if due.playing {
-            let loudest = SilentAudioIsland.pull(Self.framesPerTick, from: due.delegate, at: due.sampleTime)
+            let samples = SilentAudioIsland.pull(Self.framesPerTick, from: due.delegate, at: due.sampleTime)
             state.withLock { state in
+                guard state.playout == .running else {
+                    return
+                }
+                state.playoutCheck.observe(samples)
                 state.reading.playedFrames += Self.framesPerTick
-                state.reading.loudestPlayed = max(state.reading.loudestPlayed, loudest)
+                state.reading.loudestPlayed = max(state.reading.loudestPlayed, state.playoutCheck.peak)
             }
         }
         if due.recording {
@@ -214,6 +221,37 @@ private struct SilentAudioState {
     var sampleTime: Int64 = 0
     /// What was played and recorded.
     var reading = SilentAudioReading()
+    /// What this playout session heard, cleared when it ends.
+    var playoutCheck = SilentPlayoutCheck()
+}
+
+/// Approximate pitch of the call fixture's tone, counting from one positive-going zero crossing to the next.
+private struct SilentPlayoutCheck {
+    private(set) var peak = 0
+    private(set) var frames = 0
+    private var cycles = 0
+    private var previous: Int16 = 0
+
+    var pitch: Int {
+        frames == 0 ? 0 : cycles * SilentAudioDevice.sampleRate / frames
+    }
+
+    mutating func observe(_ samples: [Int16]) {
+        let loudest = samples.reduce(0) { max($0, abs(Int($1))) }
+        peak = max(peak, loudest)
+        // Skip startup silence and the decoder's fading tail at the end of a lost packet.
+        guard loudest > 500 else {
+            previous = 0
+            return
+        }
+        frames += samples.count
+        for sample in samples {
+            if previous <= 0 && sample > 0 {
+                cycles += 1
+            }
+            previous = sample
+        }
+    }
 }
 
 /// One direction of the device.

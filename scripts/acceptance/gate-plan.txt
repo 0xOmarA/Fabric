@@ -83,6 +83,7 @@ D7 | - | - | - | History restored from backup after sign-in on a new device
 D9 | - | - | - | Verify this Mac with another device from first run and from Settings: one request, in front, ends at once
 E14 | - | - | - | A wake of the Mac reaches the background part, which syncs again at once (stand-in sleep and wake)
 G8 | - | - | - | A call survives the network going and coming back (stand-in path loss, route cut by the peer)
+G9 | - | - | - | Repeated inbound and outbound voice calls preserve pitch and silence the peer on mute
 F1 | - | - | - | The server answers while the app is closed, in each protocol revision
 F2 | - | - | - | A client is approved once in Fabric with a scope; an unapproved client gets nothing
 L1 | - | - | - | kill -9 during a send: the message is sent once after relaunch

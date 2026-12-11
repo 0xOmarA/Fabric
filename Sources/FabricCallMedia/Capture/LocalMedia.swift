@@ -44,12 +44,23 @@ final class LocalMedia {
             case .microphone:
                 .microphone(
                     factory.audioTrack(
-                        with: factory.audioSource(with: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)),
+                        with: factory.audioSource(with: Self.audioConstraints),
                         trackId: "fabric-audio"))
             }
         let video = try await startVideo(
             plan.video, factory: factory, screen: screen, sharing: sharing, report: report, time: time, trackSuffix: "")
         return LocalMedia(audio: audio, video: video)
+    }
+
+    /// VoiceProcessingIO already processes microphone audio. The silent device supplies a steady reference tone
+    /// for the peer to measure, which noise suppression would filter out.
+    private static var audioConstraints: RTCMediaConstraints {
+        RTCMediaConstraints(mandatoryConstraints: [
+            "googEchoCancellation": "false",
+            "googAutoGainControl": "false",
+            "googNoiseSuppression": "false",
+            "googHighpassFilter": "false",
+        ], optionalConstraints: nil)
     }
 
     /// Starts the capture of one video source and creates its track; `trackSuffix` keeps an added track's ID apart

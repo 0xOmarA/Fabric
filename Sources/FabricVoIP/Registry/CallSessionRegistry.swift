@@ -63,6 +63,8 @@ package actor CallSessionRegistry {
     var rooms: [RoomId: SessionSerial] = [:]
     /// The session owning each prepared media session.
     var mediaOwners: [MediaSessionID: SessionSerial] = [:]
+    /// Whether an engine prepare is in flight. A replaced call may still hold the device until prepare and end finish.
+    var preparingMedia = false
     /// Recently finished calls with how they ended, oldest first.
     var finished: [FinishedCall] = []
     /// Calls an event ended before their invite could be read (an answer from another of this person's devices, a
@@ -171,9 +173,14 @@ package actor CallSessionRegistry {
         }
         let active = slots.filter { $0.key != serial && $0.value.session.phase.activity == .active }.keys.sorted()
         for other in active {
-            await process(other, .user(.hangUp))
+            apply(.user(.hangUp), to: other)
         }
-        await process(serial, .user(.answer(capture)))
+        apply(.user(.answer(capture)), to: serial)
+        for other in active {
+            await drain(other)
+        }
+        await drain(serial)
+        reschedule()
     }
 
     /// Declines the room's presented invite.

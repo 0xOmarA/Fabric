@@ -127,7 +127,7 @@ extension WebRTCCallEngine {
 package enum EngineAudioReading: Sendable, Equatable {
     /// No factory was created yet.
     case noFactory
-    /// WebRTC's default module over the Mac's speakers and microphone.
+    /// The Core Audio device over the Mac's speakers and microphone.
     case system
     /// The silent device, with what it played to nothing and recorded so far.
     case silent(SilentAudioReading)

@@ -44,15 +44,19 @@ def call_room(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User) -> str
     return steps.open_room(t, app, alice, bob, f"Call room {secrets.token_hex(2)}")
 
 
-PLAYOUT_LINE = re.compile(r"silent audio device stopped playout: (\d+) frames played, loudest (\d+)")
+PLAYOUT_LINE = re.compile(r"silent audio device stopped playout: (\d+) voiced frames, loudest (\d+), (\d+) Hz")
 
 
-def playouts(t: Row, app: kit.App) -> List[Tuple[int, int]]:
-    """What the suite bundle's silent audio device logged each time playout stopped (SilentAudioDevice.stopPlayout):
-    frames of received audio pulled from WebRTC so far, and the loudest sample, in order. Nothing reaches a speaker in
-    a suite bundle, so this is what the app heard."""
+def playouts(t: Row, app: kit.App) -> List[Tuple[int, int, int]]:
+    """Voiced frames, peak and pitch of each playout session. Nothing reaches a speaker in a suite bundle."""
     entries = t.log(f'processID == {app.pid} AND eventMessage BEGINSWITH "silent audio device stopped playout"')
-    return [(int(m.group(1)), int(m.group(2))) for m in (PLAYOUT_LINE.search(e["eventMessage"]) for e in entries) if m]
+    return [(int(m[1]), int(m[2]), int(m[3])) for e in entries if (m := PLAYOUT_LINE.search(e["eventMessage"])) and int(m[1])]
+
+
+def check_playout(t: Row, record: Tuple[int, int, int]) -> None:
+    frames, peak, pitch = record
+    t.check(frames >= 12_000 and peak > 500 and 420 <= pitch <= 460,
+            f"Fabric decoded the peer's 440 Hz tone at {pitch} Hz ({frames} voiced samples, peak {peak})")
 
 
 def place_from_header(t: Row, app: kit.App) -> None:
@@ -123,9 +127,7 @@ def g1(t: Row) -> None:
     # Heard on Fabric's side too: the silent device pulled aiortc's decoded audio, and it was not silence.
     first = t.wait("the silent audio device's playout record after the placed call",
                    lambda: playouts(t, app), 30, interval=2)[-1]
-    t.check(first[0] > 0 and first[1] > 0,
-            f"Fabric played aiortc's audio: its silent device pulled {first[0]} frames of received audio, the loudest "
-            f"sample {first[1]} (above zero: decoded sound, not silence)")
+    check_playout(t, first)
 
     # Received: aiortc calls, Join in the conversation header answers, aiortc hangs up. (The ring's notification is G6.)
     app.select("role=AXCell;label=" + original)
@@ -145,10 +147,49 @@ def g1(t: Row) -> None:
     took = steps.wait_shows_anywhere(t, app, "The other person ended the call", 15)
     t.note(f"aiortc hung up; the call window said “The other person ended the call” {took:.1f} s later")
     second = t.wait("the silent audio device's playout record after the received call",
-                    lambda: (lambda found: found if len(found) >= 2 and found[-1][0] > first[0] else None)(
-                        playouts(t, app)), 30, interval=2)[-1]
-    t.check(second[0] > first[0] and second[1] > 0,
-            f"Fabric played the received call's audio too: {second[0] - first[0]} more frames pulled from WebRTC")
+                    lambda: playouts(t, app)[1:], 30, interval=2)[-1]
+    check_playout(t, second)
+
+
+@row("G9", "Repeated voice calls keep their pitch and mute independently", unlocked=True)
+def g9(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    peer = callpeer.start(t, server, bob, auto_answer=True)
+    app = t.launch()
+    sign_in(t, app, server, alice)
+    room = call_room(t, app, alice, bob)
+    previous_ids = set()
+    for index in range(12):
+        if index % 2 == 0:
+            place_from_header(t, app)
+            call_id = t.wait("the new outgoing call reaches the peer",
+                             lambda: [e["call_id"] for e in peer.matching("call_state")
+                                      if e["phase"] == "connected" and e["call_id"] not in previous_ids], 30)[-1]
+        else:
+            call_id = peer.send("call", {"room": room, "video": False, "invitee": alice.user_id})["call_id"]
+            app.wait_for("Join", 15, role="AXButton", exact="Join")
+            app.press("role=AXButton;exact=Join")
+        previous_ids.add(call_id)
+        callpeer.wait_phase(t, peer, "connected", 30, call_id)
+        t.wait("a second of audible audio from Fabric", lambda: peer.matching("audio_heard", lambda e: e["call_id"] == call_id), 30)
+        app.wait_for("connected call controls", 15, role="AXButton", label="hangUp")
+        if index in (0, 5, 10):
+            app.press("role=AXButton;id=microphone")
+            muted = t.wait("aiortc to receive 400 ms of silence after mute",
+                           lambda: (stats if (stats := peer.send("stats"))["audio_silent_streak"] >= 20 else None), 10)
+            app.press("role=AXButton;id=microphone")
+            t.wait("aiortc to hear Fabric again after unmute",
+                   lambda: peer.send("stats")["audio_voiced_frames"] >= muted["audio_voiced_frames"] + 20, 10)
+            t.note("the peer's decoded audio went silent on mute and returned on unmute")
+        if index % 3 == 1:
+            peer.send("hangup", {"reason": "user_hangup"})
+        else:
+            app.press("role=AXButton;id=hangUp")
+        callpeer.wait_phase(t, peer, "ended", 15, call_id)
+        record = t.wait("fresh Fabric playout measurements for this call",
+                        lambda: playouts(t, app)[index:], 15)[0]
+        check_playout(t, record)
 
 
 @row("G3", "Answered elsewhere stops the ring; both sides calling at once", unlocked=True)

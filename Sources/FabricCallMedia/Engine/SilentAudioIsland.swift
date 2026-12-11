@@ -10,16 +10,15 @@ internal import Foundation
 /// samples, as the module expects of a device whose `outputNumberOfChannels` and `inputNumberOfChannels` are 1.
 ///
 /// ```swift
-/// let loudest = SilentAudioIsland.pull(480, from: delegate, at: sampleTime)
+/// let samples = SilentAudioIsland.pull(480, from: delegate, at: sampleTime)
 /// SilentAudioIsland.deliver(tone, to: delegate, at: sampleTime)
 /// ```
 ///
 /// Safety: the `AudioBufferList` points into a Swift array that `withUnsafeMutableBytes` holds for the length of the
 /// block call and states that array's byte count, and the flags and time stamp are locals that outlive the call.
 enum SilentAudioIsland {
-    /// Pulls `frames` samples of the mixed received audio from WebRTC into a buffer that goes nowhere and returns the
-    /// magnitude of the loudest of them; a pull WebRTC refuses counts as silence.
-    static func pull(_ frames: Int, from delegate: any RTCAudioDeviceDelegate, at sampleTime: Int64) -> Int {
+    /// Pulls `frames` samples of mixed received audio. A pull WebRTC refuses counts as silence.
+    static func pull(_ frames: Int, from delegate: any RTCAudioDeviceDelegate, at sampleTime: Int64) -> [Int16] {
         var samples = [Int16](repeating: 0, count: frames)
         var flags = AudioUnitRenderActionFlags()
         var timestamp = Self.timestamp(at: sampleTime)
@@ -29,10 +28,7 @@ enum SilentAudioIsland {
                 mBuffers: AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(bytes.count), mData: bytes.baseAddress))
             return unsafe delegate.getPlayoutData(&flags, &timestamp, 0, UInt32(frames), &list)
         }
-        guard status == noErr else {
-            return 0
-        }
-        return samples.reduce(0) { max($0, abs(Int($1))) }
+        return status == noErr ? samples : []
     }
 
     /// Delivers `samples` to WebRTC as recorded audio.

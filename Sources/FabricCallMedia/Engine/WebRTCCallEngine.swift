@@ -1,6 +1,7 @@
 package import FabricProtocol
 package import FabricVoIP
 package import FabricCore
+internal import FabricWebRTCAudio
 internal import Foundation
 internal import os
 internal import ScreenCaptureKit
@@ -122,13 +123,14 @@ package final class WebRTCCallEngine {
             throw error
         }
         var offerTransceivers: [RTCRtpTransceiver] = []
-        if local.audioTrack == nil,
-            let receiveOnly = peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio(stream: stream))
-        {
-            offerTransceivers.append(receiveOnly)
-        }
         var refused: [CaptureKind] = []
-        if let track = local.audioTrack, peerConnection.add(track, streamIds: [stream]) == nil {
+        if let track = local.audioTrack {
+            if peerConnection.add(track, streamIds: [stream]) == nil {
+                refused.append(.microphone)
+            }
+        } else if let receiveOnly = peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio(stream: stream)) {
+            offerTransceivers.append(receiveOnly)
+        } else {
             refused.append(.microphone)
         }
         if let track = local.videoTrack, peerConnection.add(track, streamIds: [stream]) == nil {
@@ -161,9 +163,10 @@ package final class WebRTCCallEngine {
         let constraints: RTCMediaConstraints
         switch restart {
         case .none:
-            if !media.hasAudioTransceiver,
-                let receiveOnly = media.peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio(stream: media.stream))
-            {
+            if !media.hasAudioTransceiver {
+                guard let receiveOnly = media.peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio(stream: media.stream)) else {
+                    throw .deviceUnavailable(.microphone)
+                }
                 media.offerTransceivers.append(receiveOnly)
             }
             constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
@@ -430,7 +433,8 @@ package final class WebRTCCallEngine {
             let audio: EngineAudio
             switch (configuration.audio, devices) {
             case (.system, .allowed):
-                created = RTCPeerConnectionFactory(encoderFactory: encoders, decoderFactory: decoders)
+                created = RTCPeerConnectionFactory(
+                    encoderFactory: encoders, decoderFactory: decoders, audioDevice: FabricSystemCallAudioDevice())
                 audio = .system
             case (.system, .refused), (.silent, _):
                 let device = SilentAudioDevice()

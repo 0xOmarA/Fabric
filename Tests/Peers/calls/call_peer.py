@@ -28,7 +28,7 @@ Two signalling transports:
 Requests arrive on standard input, answers and events leave on standard output (ES 1.13.2), logs go to
 standard error, and the peer exits when standard input closes. Besides ``call_state`` on every phase, the peer
 emits ``{"event": "audio_heard", "data": {"call_id", "frames"}}`` once a call has received ``AUDIO_HEARD_FRAMES``
-audio frames, so a test waits for the other side's audio on that event instead of polling ``stats``.
+audible decoded frames, so a test waits for the other side's audio on that event instead of polling ``stats``.
 
 Renegotiation (``m.call.negotiate``): a received offer is answered with a negotiate answer unless its age reached its
 ``lifetime`` (the spec's recipient rule), and ``negotiate`` sends an offer of the peer's own: an ICE restart, a hold or
@@ -83,7 +83,7 @@ LOG = logging.getLogger("call-peer")
 VIDEO_WIDTH = 320
 VIDEO_HEIGHT = 240
 INVITE_LIFETIME_MS = 90000
-# The audio frames after which a call's remote audio counts as heard: one second of 20 ms frames.
+# The audible frames after which the remote tone counts as heard: one second of 20 ms frames.
 AUDIO_HEARD_FRAMES = 50
 
 
@@ -248,6 +248,8 @@ class Call:
         self.video_size = None
         self.audio_frames = 0
         self.audio_peak_rms = 0.0
+        self.audio_voiced_frames = 0
+        self.audio_silent_streak = 0
         self.frame_waiters = []
         self.consumers = []
         self.last_stats = None
@@ -710,8 +712,6 @@ class CallPeer:
 
     def _audio_frame(self, call, frame):
         call.audio_frames += 1
-        if call.audio_frames == AUDIO_HEARD_FRAMES:
-            emit({"event": "audio_heard", "data": {"call_id": call.call_id, "frames": call.audio_frames}})
         name = frame.format.name
         data = bytes(frame.planes[0])
         if name.startswith("s16"):
@@ -725,6 +725,13 @@ class CallPeer:
         if samples:
             rms = math.sqrt(sum(float(s) * float(s) for s in samples) / len(samples)) / scale
             call.audio_peak_rms = max(call.audio_peak_rms, rms)
+            if rms > 0.015:
+                call.audio_silent_streak = 0
+                call.audio_voiced_frames += 1
+                if call.audio_voiced_frames == AUDIO_HEARD_FRAMES:
+                    emit({"event": "audio_heard", "data": {"call_id": call.call_id, "frames": call.audio_voiced_frames}})
+            else:
+                call.audio_silent_streak += 1
 
     async def _flush_candidates(self, call):
         if call.pc is None or call.pc.remoteDescription is None:
@@ -765,6 +772,8 @@ class CallPeer:
             "readable_video_frames": len(call.video_counters),
             "audio_frames": call.audio_frames,
             "audio_peak_rms": call.audio_peak_rms,
+            "audio_voiced_frames": call.audio_voiced_frames,
+            "audio_silent_streak": call.audio_silent_streak,
         }
 
     # State

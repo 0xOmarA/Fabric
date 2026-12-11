@@ -118,6 +118,52 @@ import Testing
         #expect(harness.engine.live == [MediaSessionID(2)])
     }
 
+    @Test func waitingAnswerClaimsTheActiveSlotDuringOldMediaTeardown() async throws {
+        let harness = SessionHarness()
+        let registry = harness.registry
+        let waiting = TestIDs.room("waiting")
+        let other = TestIDs.room("new outgoing")
+        _ = try await registry.startCall(in: room, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture)
+        await harness.remote("m.call.invite", CallContent.invite("waiting", party: "BOBPARTY"), in: waiting)
+        harness.engine.holdNext(.end)
+        async let answering: Void = registry.answer(in: waiting, capture: SessionHarness.capture)
+        await harness.engine.parked()
+        await #expect(throws: CallStartRefusal.anotherCallActive) {
+            try await registry.startCall(in: other, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture)
+        }
+        #expect(harness.engine.live == [MediaSessionID(1)])
+        harness.engine.releaseParked()
+        await answering
+
+        #expect(await registry.sessions().map(\.call.room) == [waiting])
+        #expect(harness.engine.live == [MediaSessionID(2)])
+        await registry.hangUp(in: waiting)
+        await registry.hangUp(in: other)
+    }
+
+    @Test func redialWaitsForThePreviousAudioSessionToClose() async throws {
+        let harness = SessionHarness()
+        let registry = harness.registry
+        _ = try await registry.startCall(in: room, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture)
+        harness.engine.holdNext(.end)
+        async let hangingUp: Void = registry.hangUp(in: room)
+        await harness.engine.parked()
+        let redial: Result<CallKey, CallStartRefusal>
+        do {
+            redial = .success(try await registry.startCall(
+                in: room, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture))
+        } catch {
+            redial = .failure(error)
+        }
+        #expect(harness.engine.live == [MediaSessionID(1)])
+        harness.engine.releaseParked()
+        await hangingUp
+        _ = try redial.get()
+
+        #expect(harness.engine.live == [MediaSessionID(2)])
+        await registry.hangUp(in: room)
+    }
+
     /// While `run()` runs, the registry follows the engine's event stream: a connection reported there moves
     /// the call to `connected`, observed through `updates()`.
     @Test func engineEventStreamDrivesTheSessionWhileRunning() async throws {

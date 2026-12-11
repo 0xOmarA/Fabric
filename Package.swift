@@ -335,6 +335,9 @@ func target(of node: Node) -> Target {
             name: node.name, dependencies: dependencies, swiftSettings: settings(of: node), linkerSettings: linker)
     case .binary(let path):
         .binaryTarget(name: node.name, path: path)
+    case .headers where node.name == "FabricWebRTCAudio":
+        .target(name: node.name, dependencies: dependencies, cSettings: [.unsafeFlags(["-fobjc-arc"])],
+                linkerSettings: [.linkedFramework("AudioToolbox"), .linkedFramework("CoreAudio")])
     case .headers, .cLibrary, .cTestSupport:
         .target(name: node.name, dependencies: dependencies)
     }

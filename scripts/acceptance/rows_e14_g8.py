@@ -122,14 +122,14 @@ def g8(t: Row) -> None:
     restart = restarts[negotiated:]
     t.note(f"Fabric sent {len(restart)} m.call.negotiate offer(s) after the network came back "
            f"({time.monotonic() - back:.1f} s after it was reported)")
-    resumed = t.wait("audio from Fabric to reach aiortc again", lambda: (
-        lambda s: s if s["inbound_packets"]["audio"] > during["inbound_packets"]["audio"] + 50 else None)(peer.send("stats")), 15)
+    resumed = t.wait("a second of audible audio from Fabric after recovery", lambda: (
+        lambda s: s if s["audio_voiced_frames"] >= during["audio_voiced_frames"] + 50 else None)(peer.send("stats")), 15)
     took = time.monotonic() - back
     call = peer.send("state").get("call") or {}
     hangups = [e for e in callpeer.call_events(bob, room, "hangup") if e["content"].get("call_id") == call_id]
     t.check(not hangups and took <= 15 and call.get("phase") == "connected",
             f"the call came back {took:.1f} s after the network did: aiortc received "
-            f"{resumed['inbound_packets']['audio'] - during['inbound_packets']['audio']} more audio packets from Fabric, "
+            f"{resumed['audio_voiced_frames'] - during['audio_voiced_frames']} more audible audio frames from Fabric, "
             f"answered {call.get('negotiations_answered', '?')} renegotiation(s), its call is {call.get('phase')}, and "
             f"nobody hung up")
     lines = [e["eventMessage"] for e in t.log(f'processID == {app.pid} AND eventMessage CONTAINS "reaches the calls"')]

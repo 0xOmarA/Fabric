@@ -56,24 +56,44 @@ extension CallSessionRegistry {
         slots[serial]?.drain = .idle
         retireIfDone(serial)
         reschedule()
+        // A replacement might already be answering while the old call finished releasing its audio.
+        if !preparingMedia, mediaOwners.isEmpty,
+            let waiting = slots.first(where: { key, slot in
+                guard case .prepare? = slot.queue.first else { return false }
+                return key != serial && slot.drain == .idle
+            })
+        {
+            await drain(waiting.key)
+        }
     }
 
     /// Removes and returns a session's next effect.
     private func dequeue(_ serial: SessionSerial) -> CallSessionEffect? {
-        guard var slot = slots[serial], !slot.queue.isEmpty else {
+        guard var slot = slots[serial], let next = slot.queue.first else {
             return nil
         }
-        let effect = slot.queue.removeFirst()
+        if case .prepare = next, slot.session.phase.activity == .active, preparingMedia || !mediaOwners.isEmpty {
+            return nil
+        }
+        slot.queue.removeFirst()
         slots[serial] = slot
-        return effect
+        return next
     }
 
     /// Carries out one effect and returns the input its result becomes.
     private func execute(_ effect: CallSessionEffect, for serial: SessionSerial) async -> CallSessionInput? {
         switch effect {
         case .prepare(let capture):
+            guard slots[serial]?.session.phase.activity == .active else {
+                return nil
+            }
+            preparingMedia = true
+            defer { preparingMedia = false }
             let servers = await iceServers.iceServers()
             await noteServersDue()
+            guard slots[serial]?.session.phase.activity == .active else {
+                return nil
+            }
             do {
                 let session = try await engine.prepare(MediaSessionRequest(iceServers: servers, capture: capture))
                 attach(session, to: serial)

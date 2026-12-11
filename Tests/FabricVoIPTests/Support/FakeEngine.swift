@@ -228,6 +228,7 @@ final class FakeEngine: CallMediaEngine {
 
     /// Ends a session and finishes its stream.
     func end(_ session: MediaSessionID) async {
+        await parkIfHeld(.end)
         let stream = state.withLock { state -> EventStream? in
             state.ended.insert(session)
             state.finished.insert(session)
@@ -332,6 +333,8 @@ enum ParkableOperation: Sendable, Equatable {
     case answer
     /// `addVideo`.
     case addVideo
+    /// `end`.
+    case end
 }
 
 /// Whether an operation parks.
