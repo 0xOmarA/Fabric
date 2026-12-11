@@ -20,17 +20,19 @@ extension MainWindowController {
     }
 
     /// Reads a few visible threads ahead of a click, with the store latch keeping their first pages current.
-    func prepareVisibleThreads() {
+    func prepareVisibleThreads(_ roots: [EventId]) {
         threadOpeningPreparation?.cancel()
         threadOpeningPreparation = nil
         guard let session, let conversation = timeline.model?.key, conversation.thread == .main,
               session.shownRoom == conversation.room, !publisher.showsSearchPreview, lockedSlots.state == .active else { return }
         preparedThreadOpenings.removeAll { !$0.isCurrent || $0.key.account != conversation.account }
-        let threads = timeline.visibleThreadRoots.prefix(3).map { ThreadSelection.thread(root: $0) }
-        guard !threads.isEmpty else { return }
+        guard !roots.isEmpty else { return }
+        let clock = OpenedClock.continuous(of: parts.time)
         threadOpeningPreparation = tasks.spawnCancellable { [weak self, weak session] in
-            for thread in threads {
+            guard (try? await clock.sleep(for: .milliseconds(50))) != nil else { return }
+            for root in roots {
                 guard !Task.isCancelled, self?.timeline.model?.key == conversation else { return }
+                let thread = ThreadSelection.thread(root: root)
                 let key = TimelineKey(account: conversation.account, room: conversation.room, thread: thread)
                 guard self?.preparedThreadOpenings.contains(where: { $0.key == key && $0.isCurrent }) == false else { continue }
                 guard let opening = await session?.prepareOpening(of: conversation.room, at: .liveEnd, thread: thread, speculative: true),

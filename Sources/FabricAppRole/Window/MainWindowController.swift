@@ -554,7 +554,9 @@ package final class MainWindowController: NSWindowController {
             self?.session?.prepareNearbyConversations()
             self?.prepareConversationTabs()
             self?.keepPreparedActivityPageAttached()
-            self?.prepareVisibleThreads()
+        }
+        timeline.visibleThreadsChanged = { [weak self] roots in
+            self?.prepareVisibleThreads(roots)
         }
         timeline.firstScreenChanged = { [weak self] in
             self?.liftPaneCurtainIfReady()

@@ -29,6 +29,7 @@ extension TimelineViewController {
         followPreviews()
         followLinkUnderPointer()
         uploadVisibilityChanged()
+        reportVisibleThreads()
     }
 
     /// Asks for the link previews of the messages near the viewport, in the shown room's encryption and for the shown

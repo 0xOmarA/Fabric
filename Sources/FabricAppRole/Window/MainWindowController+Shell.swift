@@ -1269,9 +1269,16 @@ extension MainWindowController: MenuBarFacts {
                 apply()
                 return
             }
-            session.list.prepareScopePalette(self.currentSidebarPalette)
-            apply()
-            self.followListScope()
+            self.timeline.changingPane {
+                if session.listView.tab == .directMessages {
+                    // Set the final width before creating preview rows, which wrap at that width.
+                    self.showActivityFeed(false)
+                    self.split.showDirectMessagesLayout(true)
+                }
+                session.list.prepareScopePalette(self.currentSidebarPalette)
+                apply()
+                self.followListScope()
+            }
         }
         followListScope()
     }

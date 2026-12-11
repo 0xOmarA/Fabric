@@ -287,6 +287,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     let readMarkerLabel = RowTextView()
     /// Hears that the rows shown changed (the composer's upload row reads the card's own uploads from them).
     package var displayedChanged: @MainActor () -> Void = {}
+    package var visibleThreadsChanged: (@MainActor ([EventId]) -> Void)?
+    private var reportedThreadRoots: [EventId] = []
     /// Hears that a media tile changed so mounted reply previews can read the delivered pixels.
     package var mediaTileChanged: @MainActor (TimelineRowID) -> Void = { _ in }
     /// Hears that the shown rows were measured again at a new width, which changes the height they take while the rows
@@ -806,6 +808,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             repeatedRowsReported = false
             let previousRows = displayed.count
             displayed = []
+            reportedThreadRoots = []
             rowMeasurements = [:]
             visibility.reset()
             focus = .none
@@ -851,14 +854,19 @@ package final class TimelineViewController: NSViewController, FrameClient {
         await layout.prepare(layout.unprepared(items, in: opening.key, width: width), in: opening.key)
     }
 
-    /// The threads whose replies buttons the reader can already see.
-    package var visibleThreadRoots: [EventId] {
+    /// Reports the first few replies buttons the reader can now see after an opening or a scroll.
+    func reportVisibleThreads() {
+        guard let visibleThreadsChanged, attention == .reported else { return }
         let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
-        return displayed.indices.clamped(to: visible.lowerBound..<visible.upperBound).compactMap { index in
-            let item = displayed[index]
+        let roots = displayed.indices.clamped(to: visible.lowerBound..<visible.upperBound).lazy.compactMap { index -> EventId? in
+            let item = self.displayed[index]
             guard case .root(let count, _)? = TimelineRowHeader.header(of: item.content)?.thread, count != .exact(0) else { return nil }
             return item.shownEvent
         }
+        let next = Array(roots.prefix(3))
+        guard next != reportedThreadRoots else { return }
+        reportedThreadRoots = next
+        visibleThreadsChanged(next)
     }
 
     /// Reports the rows again, or stops reporting them while another tab covers the timeline: set aside, the publisher
