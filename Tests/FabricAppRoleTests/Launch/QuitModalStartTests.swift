@@ -1,3 +1,4 @@
+import AppKit
 import FabricAppRole
 import FabricPlatform
 import Testing
@@ -40,6 +41,32 @@ struct QuitModalStartTests {
         // Assert
         #expect(sessions == 0)
     }
+
+    @Test func permittingTheUpdatePaneStillFindsConfirmationsOnAnyWindow() {
+        let main = TestSheetWindow()
+        let settings = TestSheetWindow()
+        let confirmation = TestSheetWindow()
+        let other = TestSheetWindow()
+        main.testSheet = settings
+        #expect(SheetsAtQuit.innermostAttached(in: [main]) === settings)
+        #expect(SheetsAtQuit.innermostAttached(in: [main], ignoring: settings) == nil)
+
+        settings.testSheet = confirmation
+        #expect(SheetsAtQuit.innermostAttached(in: [main], ignoring: settings) === confirmation)
+        settings.testSheet = nil
+        other.testSheet = confirmation
+        #expect(SheetsAtQuit.innermostAttached(in: [main, other], ignoring: settings) === confirmation)
+
+        main.testSheet = confirmation
+        confirmation.testSheet = settings
+        #expect(SheetsAtQuit.innermostAttached(in: [main], ignoring: settings) === settings)
+    }
+}
+
+@MainActor
+private final class TestSheetWindow: NSWindow {
+    var testSheet: NSWindow?
+    override var attachedSheet: NSWindow? { testSheet }
 }
 
 /// A turn that keeps what it is handed until the test runs it.

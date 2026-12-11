@@ -179,7 +179,10 @@ package final class AppComposition {
 
     private var canCheckpointForUpdate: Bool {
         guard let window, window.verificationClose == nil, window.form == nil, confirmedActsBeingSaved() == 0,
-              NSApp.modalWindow == nil, SheetsAtQuit.innermostAttached(in: NSApp.windows) == nil else { return false }
+              NSApp.modalWindow == nil else { return false }
+        // Software Updates is itself a Preferences sheet. Its page can stay open while the update checkpoints.
+        let updatePane = window.settings?.model.pane == .softwareUpdates ? window.settings?.window : nil
+        guard SheetsAtQuit.innermostAttached(in: NSApp.windows, ignoring: updatePane) == nil else { return false }
         return sessions.values.allSatisfy { !$0.calls.hasActiveCall }
     }
 

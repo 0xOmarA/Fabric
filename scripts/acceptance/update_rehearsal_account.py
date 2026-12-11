@@ -90,6 +90,17 @@ class AccountRehearsal:
         assert draft and draft[0] > 0
         assert self.pending_transaction() == self.txn
 
+    def install_from_preferences(self, pid):
+        app = self.app(pid)
+        app.menu("Fabric/Settings…")
+        pane = app.wait_for("the Software Updates pane", 20, role="AXCell", exact="Software Updates")
+        app.press(f"path={pane['path']}")
+        app.wait_for("the offered update", 20, role="AXButton", exact="Download and Install…")
+        app.press("role=AXButton;exact=Download and Install…")
+        app.wait_for("the install confirmation", 15, role="AXButton", exact="Install")
+        app.press("role=AXButton;exact=Install")
+        self.note("A requested a manual update from the open Software Updates pane.")
+
     def check_draft(self, pid):
         app = self.app(pid)
         steps.wait_listed(self, app, ROOM)

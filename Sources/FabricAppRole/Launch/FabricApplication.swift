@@ -236,10 +236,13 @@ extension QuitPreparing {
 /// The windows' sheets at a quit.
 @MainActor
 package enum SheetsAtQuit {
-    /// The innermost sheet attached to any of `windows` (a sheet on a sheet is the one in front), if any.
-    package static func innermostAttached(in windows: [NSWindow]) -> NSWindow? {
+    /// The innermost sheet attached to any of `windows`. A permitted sheet must be alone on its root window.
+    package static func innermostAttached(in windows: [NSWindow], ignoring permitted: NSWindow? = nil) -> NSWindow? {
         for window in windows where window.sheetParent == nil {
             var sheet = window.attachedSheet
+            if let sheet, sheet === permitted, sheet.attachedSheet == nil {
+                continue
+            }
             while let inner = sheet?.attachedSheet {
                 sheet = inner
             }

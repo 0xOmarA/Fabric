@@ -240,6 +240,7 @@ def main():
     parser.add_argument("--scratch-path", required=True, type=Path)
     parser.add_argument("--skip-build", action="store_true", help="use existing Fabric and FabricMCPBridge build products")
     parser.add_argument("--http", action="store_true", help="use normal role scheduling and a GitHub-shaped loopback HTTP feed")
+    parser.add_argument("--manual-from-settings", action="store_true", help="install from the GUI's open Software Updates pane")
     parser.add_argument("--tamper", action="store_true", help="offer a digest-correct DMG whose bundle seal was broken")
     parser.add_argument("--precommit-cancellation", action="store_true", help="exercise live opt-out and withdrawal after GUI drain")
     parser.add_argument("--exercise-preferences", action="store_true", help="verify disabled and check-only preferences before installing")
@@ -258,6 +259,10 @@ def main():
         parser.error("the legacy fault-injection modes run separately from HTTP scheduling")
     if options.tamper and (not options.http or options.role != "gui"):
         parser.error("tampering requires scheduled GUI updates over HTTP")
+    if options.manual_from_settings and (
+        options.role != "gui" or not options.http or not options.axdrive or options.tamper
+    ):
+        parser.error("manual installation from Settings requires a GUI, the HTTP feed, and account continuity")
     identifier = str(uuid.uuid4())
     root = Path("/private/tmp") / f"fabric-updates-rehearsal-{identifier}"
     root.mkdir(mode=0o700)
@@ -365,8 +370,15 @@ def main():
                 assert not (updater / "Download").exists()
                 assert info(target)["FabricBuildID"] == stamp_a
                 print("Checks off made no request. Turning checks back on found the offer and left installation off.", flush=True)
-                set_preferences(root, program, install_environment, log, installs=True)
-                if options.http:
+                if options.manual_from_settings:
+                    account.install_from_preferences(app_a["process"])
+                    wait_for(
+                        "the manual install's authorization",
+                        lambda: read(updater, "observation").get("installOnce") or (root / ".Fabric.Update/transaction.json").exists(),
+                    )
+                else:
+                    set_preferences(root, program, install_environment, log, installs=True)
+                if options.http and not options.manual_from_settings:
                     if options.tamper:
                         failure = wait_for("signature verification to reject the DMG", lambda: read(updater, "delivery-failure"))
                         assert "couldNotVerify" in failure["problem"]
@@ -433,6 +445,8 @@ def main():
                     account.check_draft(app_b["process"])
             assert info(target)["CFBundleShortVersionString"] == "1.10.0"
             assert read(root / ".Fabric.Update", "transaction")["phase"] == "finished"
+            if options.manual_from_settings:
+                assert not read(data / "Software Updates", "preferences")["installs"]
             if options.http:
                 requests = (root / "feed.log").read_text()
                 assert " /releases/download/v1.10.0/" in requests and " 304 " in requests
