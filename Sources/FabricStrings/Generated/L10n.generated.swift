@@ -8943,6 +8943,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Activity inbox ReactionPreview.
     case activityInboxReactionPreview
 
+    /// Activity inbox text when an event has no readable message preview.
+    case activityInboxPreviewUnavailable
+
     /// Activity inbox Image.
     case activityInboxImage
 
@@ -22470,6 +22473,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" to "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .activityInboxPreviewUnavailable:
+            return L10nTemplate(segments: [
+                .literal("Message preview unavailable"),
             ])
         case .activityInboxImage:
             return L10nTemplate(segments: [
@@ -48488,6 +48495,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func activityInboxReactionPreview(emoji: String, message: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.activityInboxReactionPreview, arguments: [.plain(emoji), .plain(message)])
+    }
+
+    /// Activity inbox text when an event has no readable message preview.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityInboxPreviewUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityInboxPreviewUnavailable, arguments: [])
     }
 
     /// Activity inbox Image.

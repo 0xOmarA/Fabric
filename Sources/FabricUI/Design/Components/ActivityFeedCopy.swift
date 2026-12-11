@@ -10,8 +10,17 @@ nonisolated package enum ActivityFeedCopy {
     /// A private profile or view title, revealed for display in the corresponding account window.
     package static func title(_ name: UserText) -> String { name.revealForDisplay() }
 
-    /// The safe current message snapshot. Undecrypted and unavailable messages have no snippet.
-    package static func snippet(_ preview: FabricNotify.MessagePreview) -> String {
+    /// A message shows a short status when its body is unavailable. Reactions keep their own description.
+    package static func snippet(_ preview: ActivityPreview) -> String {
+        let text = snippet(preview.message)
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, preview.reaction == nil, case .message = preview.target {
+            return L10n.activityInboxPreviewUnavailable()
+        }
+        return text
+    }
+
+    /// The readable content of the message, without the status shown in the row.
+    private static func snippet(_ preview: FabricNotify.MessagePreview) -> String {
         switch preview {
         case .text(let phrase), .emote(let phrase), .poll(let phrase): title(phrase)
         case .file(let name): title(name.name)

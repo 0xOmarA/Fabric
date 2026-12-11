@@ -814,7 +814,7 @@ final class ActivityInboxController: NSViewController {
             : selected == "direct" ? .direct : preview.reasons
         let context = available ? Self.context(reason, room: room, group: group) : ""
         let time = Date(timeIntervalSince1970: Double(preview.time.milliseconds) / 1000)
-        let body = ActivityFeedCopy.snippet(preview.message)
+        let body = ActivityFeedCopy.snippet(preview)
         let text = preview.reaction.map { body.isEmpty ? L10n.activityInboxReacted(emoji: $0) : L10n.activityInboxReactionPreview(emoji: $0, message: body) } ?? body
         let pills = ActivityFeedCopy.pills(preview.pills, of: body, in: text)
         let status: String? = switch preview.invitation {
@@ -1207,7 +1207,7 @@ extension ActivityInboxController {
         add(L10n.activityInboxAll(), to: submenu) { [weak self] in self?.submit(.restore, ids: Set(group.members)) }
         submenu.addItem(.separator())
         for (id, preview) in members {
-            let text = ActivityFeedCopy.snippet(preview.message).replacingOccurrences(of: "\n", with: " ")
+            let text = ActivityFeedCopy.snippet(preview).replacingOccurrences(of: "\n", with: " ")
             let time = Date(timeIntervalSince1970: Double(preview.time.milliseconds) / 1000)
             let title = text.isEmpty ? time.formatted(date: .abbreviated, time: .standard) : String(text.prefix(80))
             add(title, to: submenu) { [weak self] in self?.submit(.restore, ids: [id]) }

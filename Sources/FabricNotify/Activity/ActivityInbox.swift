@@ -421,7 +421,8 @@ package struct ActivityInbox: Sendable {
     ) throws(StoreFailure) -> (message: MessagePreview, pills: [ActivityPreviewPill]) {
         guard case .message(let room, let event, _) = target,
             case .interned(let reference) = try snapshot.lookup(event),
-            let original = try snapshot.query(StoredEventQuery.byNid, reference.nid).first
+            let original = try snapshot.query(StoredEventQuery.byNid, reference.nid).first,
+            original.redaction != .redacted
         else { return (.hidden, []) }
         let used: EventNid
         let edited: Bool
@@ -434,13 +435,14 @@ package struct ActivityInbox: Sendable {
         }
         let raw = if edited { try snapshot.query(StoredEventQuery.byNid, used).first } else { Optional(original) }
         guard let raw, raw.redaction != .redacted else { return (.hidden, []) }
-        if original.type == "m.room.encrypted" || raw.type == "m.room.encrypted" {
-            let trust = try SenderDeviceTrust.read(account: account, in: snapshot)
-            guard try trust.latest(event, in: snapshot)?.unverifiedDevice == false else { return (.hidden, []) }
+        // An edit can change the preview only while the original message is also readable.
+        if edited, original.type == "m.room.encrypted" {
+            guard case .decrypted = try plaintext.plaintext(of: reference.nid, in: snapshot) else { return (.hidden, []) }
         }
         let content: JSONView?
         let type: String
         if raw.type == "m.room.encrypted" {
+            // The decryption reader applies the current sender checks, as it does for the conversation.
             guard case .decrypted(let decoded) = try plaintext.plaintext(of: used, in: snapshot) else { return (.hidden, []) }
             type = decoded.type
             content = try? decoded.content.document().root

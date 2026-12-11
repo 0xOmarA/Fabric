@@ -1882,6 +1882,46 @@ def reaction_previews(t):
     capture(app, "reaction-origin-and-missing-text")
 
 
+@kit.row("UX101", "Activity shows readable encrypted DMs alongside plain DMs", unlocked=True)
+def activity_dm_previews(t):
+    import nio_peers
+
+    server = t.server()
+    alice, bob, cara = (server.register(name) for name in ("alice", "bob", "cara"))
+    host = nio_peers.NioHost(t)
+    signed = host.open(bob, device_name="Signed test laptop")
+    signed.call("ext_ei_verify_identity", password=bob.password)
+    unsigned = host.open(bob, device_name="Unsigned test phone")
+    encrypted = bob.create_room("Encrypted DM", invite=[alice.user_id], direct=True, encrypted=True)
+    plain = cara.create_room("Plain DM", invite=[alice.user_id], direct=True)
+    for room in (encrypted, plain):
+        alice.join(room)
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct",
+               {bob.user_id: [encrypted], cara.user_id: [plain]})
+    app = launch(t)
+    device = steps.sign_in(t, app, server, alice)
+    t.wait("Alice's device keys", lambda: steps.keys_uploaded(alice, device), 60)
+    t.wait("the unsigned phone to know Alice's device",
+           lambda: device in unsigned.call("ext_ei_nio_track", user=alice.user_id)["devices"], 60)
+    t.wait("the unsigned phone to have the encrypted DM", lambda: (unsigned.sync() or True)
+           and encrypted in unsigned.call("joined_rooms").get("rooms", []), 40)
+    app.press("role=AXRadioButton;label=Activity")
+
+    first = "Plain DM preview here"
+    second = "Encrypted DM from the unsigned phone"
+    cara.send_text(plain, first)
+    t.wait("the plain DM preview", lambda: includes(app, [first]), 25)
+    unsigned.call("send_text", room=encrypted, body=second)
+    t.wait("both readable DM previews in All", lambda: includes(app, [first, second]), 35)
+    capture(app, "activity-readable-dm-previews")
+    press_tab(t, app, "DMs")
+    t.wait("both readable DM previews in DMs", lambda: includes(app, [first, second]), 20)
+
+    cara.send_text(plain, "   ")
+    t.wait("a status for the latest DM without a readable snippet",
+           lambda: includes(app, ["Message preview unavailable", second]), 20)
+
+
 @kit.row("UX30", "Spoken Activity rows and independently focused checkboxes identify their sender, source and state before long text", unlocked=True)
 def named_activity_controls(t):
     server = t.server()

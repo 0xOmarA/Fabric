@@ -9487,6 +9487,9 @@
 /* @args emoji:text, message:text */
 "activityInboxReactionPreview" = "Reacted %1$@ to %2$@";
 
+/* Activity inbox text when an event has no readable message preview. */
+"activityInboxPreviewUnavailable" = "Message preview unavailable";
+
 /* Activity inbox Image. */
 "activityInboxImage" = "Image";
 
