@@ -35,7 +35,7 @@ struct NotificationMappingTests {
                 "fab1.a.sent [] New activity",
                 "fab1.a.step [] ",
                 "health [] ",
-                "invite [accept:Accept:, decline:Decline:destructive] Invitation",
+                "invite [accept:Accept:foreground, decline:Decline:destructive] Invitation",
                 "message [reply:Reply:text, markRead:Mark as Read:] Message",
                 "missedCall [callBack:Call Back:foreground] Missed call",
                 "placeholder [markRead:Mark as Read:] Message",

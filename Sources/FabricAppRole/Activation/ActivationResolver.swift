@@ -66,6 +66,9 @@ nonisolated package struct StoreActivationResolver: ActivationResolving {
             return .destination(.settings(.agents(request: nil)))
         case .notification(let notification):
             return await destination(of: notification)
+        case .invitation(let account, let room):
+            guard case .found(let id) = await lookups.room(room, of: account) else { return unresolved() }
+            return .destination(.invitation(account, id))
         case .callAction(let notification, let action):
             return await destination(of: notification, acting: action)
         }

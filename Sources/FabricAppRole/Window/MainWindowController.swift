@@ -1582,6 +1582,10 @@ extension MainWindowController: DestinationNavigating {
         switch destination {
         case .room(let account, .room(let room), _):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+        case .invitation(let account, let room):
+            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { session in
+                session.revealInvitation(room, fromNotification: true)
+            }
         case .event(let account, let room, let event, let thread):
             showEvent(event, in: room, of: account, thread: thread)
         case .call(let account, let room, let call, let action):
@@ -1632,7 +1636,7 @@ extension MainWindowController: DestinationNavigating {
         case .user(let account, let user):
             statistics.navigations += 1
             openProfileFromOutside(user, of: account)
-        case .event, .call, .settings:
+        case .event, .call, .settings, .invitation:
             navigate(to: destination)
         case .callBack:
             refuse(.unreadable)

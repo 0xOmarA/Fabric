@@ -240,7 +240,8 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
         let sectionChanged = self.header?.section != header.section
         self.header = header
         self.listSize = listSize
-        label.stringValue = header.section.title
+        label.stringValue = header.section == .invitations && header.unread
+            ? "\(header.section.title) (\(header.count.formatted()))" : header.section.title
         icon.glyph = header.section.headingIcon
         if let add = header.section.headingAdd {
             let name = add == .newMessage ? L10n.menuNewMessage() : L10n.sidebarSectionNewRoom()
@@ -260,7 +261,7 @@ package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
             return
         }
         let appearance = sidebarPalette.appearance(effectiveAppearance)
-        let bold = header.collapsed && header.unread
+        let bold = header.unread && (header.collapsed || header.section == .invitations)
         let colour = sidebarPalette.color(bold ? .listTextUnread : .listText, in: appearance)
         chevron.pointsAhead = header.collapsed
         chevron.colour = colour

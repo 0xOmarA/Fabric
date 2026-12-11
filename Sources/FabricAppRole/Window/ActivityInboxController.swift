@@ -812,9 +812,10 @@ final class ActivityInboxController: NSViewController {
         }
         let reason = selected == "mentions" ? ActivityReasons.mentions : selected == "threads" ? .thread
             : selected == "direct" ? .direct : preview.reasons
-        let context = available ? Self.context(reason, room: room, group: group) : ""
+        let isInvitation = preview.reasons.contains(.invitation)
+        let context = isInvitation || !available ? "" : Self.context(reason, room: room, group: group)
         let time = Date(timeIntervalSince1970: Double(preview.time.milliseconds) / 1000)
-        let body = ActivityFeedCopy.snippet(preview)
+        let body = isInvitation && available ? L10n.activityInboxInvitation(room: room) : ActivityFeedCopy.snippet(preview)
         let text = preview.reaction.map { body.isEmpty ? L10n.activityInboxReacted(emoji: $0) : L10n.activityInboxReactionPreview(emoji: $0, message: body) } ?? body
         let pills = ActivityFeedCopy.pills(preview.pills, of: body, in: text)
         let status: String? = switch preview.invitation {
@@ -828,7 +829,7 @@ final class ActivityInboxController: NSViewController {
             time: timeText(time, now: now),
             unread: group.unread, total: group.members.count, opened: opened == group.id,
             checked: checked[group.id] != nil,
-            avatar: portrait(for: preview), reason: ActivityFeedCopy.glyph(reason, label: context),
+            avatar: portrait(for: preview), reason: ActivityFeedCopy.glyph(isInvitation ? .invitation : reason, label: context),
             absoluteTime: time.formatted(date: .complete, time: .shortened), status: status)
     }
 
@@ -842,7 +843,6 @@ final class ActivityInboxController: NSViewController {
     }
 
     private static func context(_ reasons: ActivityReasons, room: String, group: ActivityGroup) -> String {
-        if reasons.contains(.invitation) { return L10n.activityInboxInvitation(room: room) }
         if !reasons.intersection(.mentions).isEmpty { return L10n.activityInboxMention(room: room) }
         if reasons.contains(.thread) { return L10n.activityInboxThread(room: room) }
         if reasons.contains(.direct) { return L10n.activityInboxDirect() }

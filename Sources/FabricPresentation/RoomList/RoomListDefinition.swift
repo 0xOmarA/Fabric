@@ -275,6 +275,10 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         var ordinary = page.items
         var known = Set(ordinary.map(\.room))
         var unreadOnly: Set<RoomId> = []
+        if space != nil {
+            let invitations = try snapshot.query(RoomListPageQuery.invitations, count)
+            ordinary += invitations.filter { known.insert($0.room).inserted }
+        }
         if case .more = page.continuation {
             if space == nil {
                 let lowPriority = try snapshot.query(RoomListPageQuery.lowPriority, count)
@@ -291,6 +295,14 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 let added = unread.filter { known.insert($0.room).inserted }
                 unreadOnly = Set(added.map(\.room))
                 ordinary += added
+            }
+        }
+        if let room = parameters.revealedInvitation, !known.contains(room) {
+            let bindings = FabricStore.Parameters<String, Int64?>(room.rawValue, space?.value)
+            if let joined = try snapshot.query(JoinedInvitationRowQuery.row, bindings).first {
+                ordinary.append(joined)
+                known.insert(room)
+                unreadOnly.insert(room)
             }
         }
         var tagPages: [RoomId: [String: [UInt8]]] = [:]
@@ -493,13 +505,16 @@ nonisolated package struct RoomListParameters: Sendable, Hashable {
     /// a section is collapsed, which still lists its unread rows (3.4.3). The read of the whole account, a space or the
     /// DMs view then adds them.
     package let unreadRows: Bool
+    /// The joined invitation kept in its section while selected, even past the loaded page.
+    package let revealedInvitation: RoomId?
 
     /// Parameters from their parts.
-    package init(filter: RoomListFilter, rows: PageRows, locale: Locale, unreadRows: Bool = false) {
+    package init(filter: RoomListFilter, rows: PageRows, locale: Locale, unreadRows: Bool = false, revealedInvitation: RoomId? = nil) {
         self.filter = filter
         self.rows = rows
         self.locale = locale
         self.unreadRows = unreadRows
+        self.revealedInvitation = revealedInvitation
     }
 }
 

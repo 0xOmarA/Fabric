@@ -1818,14 +1818,24 @@ case "banners", "banner":
         exit(0)
     }
     guard arguments.count >= 3 else {
-        fail(64, "usage: axdrive banner <text> press|reply <reply>")
+        fail(64, "usage: axdrive banner <text> press|action <title>|reply <reply>")
     }
     guard let banner = banners.last(where: { $0.texts.contains { $0.localizedCaseInsensitiveContains(arguments[1]) } }) else {
-        fail(3, "no banner shows \(arguments[1]); shown: \(banners.map(\.texts))")
+        fail(3, "no banner shows \(arguments[1])")
     }
     switch arguments[2] {
     case "press":
         report(AXUIElementPerformAction(banner.element, kAXPressAction as CFString), "press")
+    case "action":
+        guard arguments.count >= 4 else { fail(64, "usage: axdrive banner <text> action <title>") }
+        let title = arguments[3]
+        if let action = actions(banner.element).first(where: { Banners.actionTitle($0) == title }) {
+            report(AXUIElementPerformAction(banner.element, action as CFString), "banner action")
+        }
+        if let button = Banners.descendants(of: banner.element).first(where: { Banners.isButton($0, title) }) {
+            report(AXUIElementPerformAction(button, kAXPressAction as CFString), "banner action")
+        }
+        fail(3, "the matching banner offers no \(title); it offers \(banner.actions)")
     case "reply":
         guard arguments.count >= 4 else { fail(64, "usage: axdrive banner <text> reply <reply>") }
         Banners.reply(arguments[3], on: banner)

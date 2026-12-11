@@ -206,13 +206,14 @@ struct RoomStateSource {
         case (.invited, .some(let invite)), (.knocked, .some(let invite)):
             return RoomStateSource(origin: .stripped(StrippedState(bytes: invite.stripped)), stored: [:])
         case (.invited, .none), (.knocked, .none), (.joined, _), (.left, _), (.banned, _), (.outsider, _):
-            // A room whose invitation ended before the account joined keeps that invitation's stripped state: a key the
-            // room's stored state lacks reads from it (C-380: its name, picture and alias).
-            let kept = room.meta.ownMembership == .joined ? nil : invite.map { StrippedState(bytes: $0.stripped) }
+            // Keep the invitation's display metadata until the joined room has received its own state.
+            let kept = invite.map { StrippedState(bytes: $0.stripped) }
             var stored: [StateKeyName: JSONView] = [:]
             for key in keys(account: room.account) {
+                let displayKey = ["m.room.name", "m.room.canonical_alias", "m.room.avatar"].contains(key.type)
+                let useInvite = room.meta.ownMembership == .joined ? displayKey : key.type != StateTypes.member
                 stored[key] = try store.query(StateContentQuery.byKey, Parameters(room.nid, key.type, key.stateKey)).first?.validContent()
-                    ?? (key.type == StateTypes.member ? nil : kept?.content(type: key.type, stateKey: key.stateKey))
+                    ?? (useInvite ? kept?.content(type: key.type, stateKey: key.stateKey) : nil)
             }
             return RoomStateSource(origin: .stored, stored: stored)
         }

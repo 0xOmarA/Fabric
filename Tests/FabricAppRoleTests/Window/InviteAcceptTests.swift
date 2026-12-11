@@ -2,7 +2,10 @@ import AppKit
 import FabricAPI
 @testable import FabricAppRole
 import FabricCore
+import FabricNotify
+import FabricPlatform
 import FabricPresentation
+import FabricRuntime
 import FabricStore
 import FabricStrings
 import FabricSync
@@ -232,6 +235,56 @@ struct InviteAcceptTests {
         #expect(pendingFocus && waitingFocus, "the keyboard was in \(pendingResponder)")
         #expect(acceptedFocus, "after the join the keyboard was in \(acceptedResponder)")
         #expect(!pendingSearch && !acceptedSearch)
+    }
+
+    /// The notification's Accept opens its room from a different space and keeps it selected beyond the first page.
+    @Test func notificationAcceptOpensAndListsTheJoinedChannel() async throws {
+        // Arrange
+        let invited = try RoomId("!late-invitation:fabric.test")
+        let space = try RoomId("!space:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 65, space: "Project", spaceChildren: [0]) { scene, account in
+            try await scene.invite(to: invited, name: "Zebra", in: account.key)
+        }
+        let nids = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> (RoomNid, Int64)? in
+            guard case .interned(let nid) = try snapshot.lookup(invited), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot) else {
+                return nil
+            }
+            return (nid, meta.membershipEpoch.value)
+        }
+        let (nid, epoch) = try #require(nids)
+        let key = open.account.key
+        let identifier = try NotificationIdentifier.ledger(account: key, storeTag: StoreTag("a1b2c3d4"), subject: .invite(room: nid, membershipEpoch: epoch))
+        let activation = ActivationURL(.notification(NotificationDestination(account: key, target: .room(nid))))
+        let fields = ResponseFields(identifier: identifier.rawValue, category: NotificationCategory.invite.rawValue,
+                                    action: NotificationAction.accept.rawValue, reply: .none, activation: .present(activation.text))
+        let join = #"/_matrix/client/v3/join/\#(invited.rawValue)"#
+        let joinByID = #"/_matrix/client/v3/rooms/\#(invited.rawValue)/join"#
+        for path in [join, joinByID] {
+            open.scene.transport.answer(.post, path, status: 200, body: #"{"room_id":"!late-invitation:fabric.test"}"#)
+        }
+        await open.waitUntilOwned()
+        open.session.chooseScope(.space(space))
+        await open.scene.settle { open.session.list.scope.matches(.space(space)) && open.session.list.row(of: invited) != nil }
+        let wasListedInSpace = open.session.list.row(of: invited) != nil
+
+        // Act
+        let outcome = await NotificationResponseDelegate(router: open.composition.router).respond(to: fields)
+        await open.scene.settle {
+            open.session.shownRoom == invited && open.session.list.filter.tag == nil
+                && open.window.pane.standing == .composer
+                && open.session.list.displayed.contains { $0.id == invited && $0.section != .invites }
+        }
+        let listed = open.session.list.displayed.first { $0.id == invited }
+        let selected = open.session.shownRoom
+        let scope = open.session.listModel.filter
+        let sends = open.scene.transport.count(.post, join) + open.scene.transport.count(.post, joinByID)
+        await open.close()
+
+        // Assert
+        #expect(wasListedInSpace)
+        #expect(outcome == .submittedThenActivated(MembershipCommand.kind, .url(ActivationURL(.invitation(key, nid)))))
+        #expect(selected == invited && scope == .all && sends == 1)
+        #expect(listed?.title == .plain(UserText("Zebra")) && listed?.unreadBeyondPage == true)
     }
 
 }

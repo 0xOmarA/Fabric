@@ -1107,6 +1107,17 @@ package final class AccountSession {
         announceView(after: before)
     }
 
+    /// An invitation can open from any space. Once joined, show it in the account list if that space does not contain it.
+    func revealInvitation(_ room: RoomId, fromNotification: Bool = false) {
+        if listView.tab != .home {
+            if fromNotification { chooseScope(.all) }
+        } else if case .space = listModel.filter, !list.space.contains(room) {
+            chooseScope(.all)
+        }
+        listModel.revealInvitation(room)
+        list.revealJoinedInvitation(room)
+    }
+
     /// The last conversations selected in the account's two room lists.
     private var lastDirectRoom: RoomId?
     private var lastHomeRoom: RoomId?
@@ -1133,7 +1144,9 @@ package final class AccountSession {
             // Slack opens a workspace on its last conversation, else its first, with focus in the composer.
             if let room = scopeRooms[listModel.filter], list.displayed.contains(where: { $0.id == room }) {
                 openWithLocalPage(room, origin: .pointer)
-            } else if let first = list.rows.lazy.compactMap({ row -> RoomId? in if case .room(let item, _) = row { item.id } else { nil } }).first {
+            } else if let first = list.rows.lazy.compactMap({ row -> RoomId? in
+                if case .room(let item, _) = row, item.section != .invites { item.id } else { nil }
+            }).first {
                 openWithLocalPage(first, origin: .pointer)
             } else if let explore = list.exploreUnjoined(space) {
                 // A space with no conversation joined shows what it offers, never another space's conversation.
@@ -1693,6 +1706,7 @@ package final class AccountSession {
                             if self.focusAfterAcceptance == room { self.focusAfterAcceptance = nil }
                             return
                         }
+                        self.revealInvitation(room)
                         self.focusAcceptedComposerIfVisible(room)
                     }
                 },
@@ -2317,7 +2331,8 @@ package final class AccountSession {
         case (.left(_, .successor), .bar(let held)):
             showReplacedBar(of: model, held: held)
         default:
-            services.pane.showStanding(content)
+            let reviewingInvitation: Bool = if case .invited = resolved { true } else { false }
+            services.pane.showStanding(content, reviewingInvitation: reviewingInvitation)
         }
         focusAcceptedComposerIfVisible(room)
     }

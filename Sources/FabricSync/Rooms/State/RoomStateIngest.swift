@@ -147,7 +147,7 @@ package struct RoomStateIngest: Sendable {
         let decision = OwnMembershipMachine.decide(prior: presence.prior, definitive: membership)
         let meta = try RoomMetaStore.ensureRow(presence, room: room, nid: nid, commit: commit, in: &txn)
         if case .transition(let transition) = decision {
-            try OwnMembershipWriter.write(transition, meta: meta, room: room, nid: nid, in: &txn)
+            try OwnMembershipWriter.write(transition, meta: meta, room: room, nid: nid, awaitingJoinState: true, in: &txn)
             if transition.entersJoined {
                 try OwnMembershipWriter.resetCoverageForJoin(room: room, nid: nid, commit: commit, in: &txn)
             }
@@ -231,6 +231,9 @@ package struct RoomStateIngest: Sendable {
             break
         }
         let coverage = try writeCoverage(decision, scope: scope, context: context, in: &txn)
+        if case .unchanged(.joined) = decision, case .complete = scope, coverage.commit == context.commit {
+            try OwnMembershipWriter.clearInvite(room: context.room, nid: context.nid, in: &txn)
+        }
         guard case .stream(.incremental) = delivery, final == .joined, case .stale(.epochChanged, _) = coverage, case .join = delta.section
         else {
             return .notNeeded

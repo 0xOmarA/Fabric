@@ -12,6 +12,12 @@ package import FabricStore
 /// let rooms = try ShownInvitations.rooms(in: snapshot)
 /// ```
 package enum ShownInvitations {
+    /// Whether the sidebar can show the invitation to this room.
+    package static func contains(_ room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard let row = try snapshot.query(PendingInvitationByRoom.query, room).first else { return false }
+        return try InviteVisibility.of(inviter: row.inviter, in: snapshot) == .shown
+    }
+
     /// Every listed invitation's room, in room order.
     package static func rooms(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {
         var rooms: [RoomId] = []
@@ -24,6 +30,30 @@ package enum ShownInvitations {
         }
         return rooms
     }
+}
+
+/// The pending invitation of a notification's room, using its primary key.
+private enum PendingInvitationByRoom: StoreQuery {
+    /// By room.
+    case query
+
+    /// The room nid.
+    typealias Bindings = RoomNid
+    /// The pending invitation and its inviter.
+    typealias Row = PendingInvitationRow
+
+    /// Matches the sidebar's membership and dismissal rules.
+    var sql: StaticString {
+        """
+        SELECT i.room_nid, i.inviter_nid FROM room_invite AS i
+        JOIN room_meta AS m ON m.room_nid = i.room_nid AND m.own_membership = 2
+        LEFT JOIN invite_dismissal AS d ON d.room_nid = i.room_nid AND d.digest = i.digest
+        WHERE i.room_nid = ?1 AND i.kind = 1 AND d.room_nid IS NULL
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// The rooms whose own membership is `invite` with an invitation row this Mac has not dismissed, with their inviters.

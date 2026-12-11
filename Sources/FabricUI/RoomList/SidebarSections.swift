@@ -120,15 +120,19 @@ nonisolated package struct SidebarSpace: Sendable, Equatable {
     /// The current full identities of this scope's subspaces.
     var disclosureSections: [SidebarSectionID] { subspaces.map { .subspace($0.section) } }
 
-    /// The list's form of `sections`, its subspaces named in `locale`; `.none` without a subspace, since every room is
-    /// then in Rooms.
+    /// The list's form of `sections`, its subspaces named in `locale`.
     package init(_ sections: SpaceSections, locale: Locale) {
         self.init(
-            children: sections.subspaces.isEmpty ? nil : sections.children,
+            children: sections.children,
             subspaces: sections.subspaces.enumerated().map { index, subspace in
                 let name = subspace.name.map { RoomListText.title($0, locale: locale) } ?? subspace.space.rawValue
                 return (SidebarSubspace(position: index, space: subspace.space, name: name), subspace.rooms)
             })
+    }
+
+    /// Whether the room is a child of this space or one of its subspaces.
+    package func contains(_ room: RoomId) -> Bool {
+        children?.contains(room) == true || subspaces.contains { $0.rooms.contains(room) }
     }
 
     /// Sections from their parts.

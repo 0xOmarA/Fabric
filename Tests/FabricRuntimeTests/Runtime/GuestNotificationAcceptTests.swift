@@ -29,11 +29,11 @@ struct GuestNotificationAcceptTests {
         let bob = try world.model.registerUser("bob")
         let room = try await GuestNotificationAccept.publicRoom(by: bob, inviting: world.guest.userId, in: world)
         await world.settle()
-        let identifier = try NotificationIdentifier("fab1.\(world.key.rawValue).e.7")
         let start = world.server.exchanges.count
 
         // Act
-        try await GuestNotificationAccept.accept(room, answering: identifier, in: launch)
+        let notification = try await GuestNotificationAccept.notification(for: room, in: launch)
+        let outcome = try await GuestNotificationAccept.respond(.accept, to: notification, in: launch)
         let joins = world.guestRequests(from: start).filter { $0.method == .post && $0.path.hasSuffix("/join") }.count
         let invited = try await GuestNotificationAccept.isInvited(to: room, in: launch)
         let alerts = try await GuestNotificationAccept.responseAlerts(in: launch)
@@ -41,10 +41,36 @@ struct GuestNotificationAcceptTests {
         world.server.shutDown()
 
         // Assert
+        #expect(outcome == .submittedThenActivated(MembershipCommand.kind, notification.target))
         #expect(joins == 1)
         #expect(world.model.membership(of: world.guest.userId, in: room) == "invite")
         #expect(invited)
         #expect(alerts == [.guestsNotAllowed])
+    }
+
+    @Test func acceptingOpensTheJoinedRoomAndAnOldDeclineCannotLeaveIt() async throws {
+        // Arrange
+        let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"])
+        let launch = try await world.launch()
+        let bob = try world.model.registerUser("bob")
+        let peer = try InProcessPeer(connection: world.server, account: bob)
+        let room = try await peer.createRoom(inviting: [world.guest.userId], encrypted: false)
+        await world.settle()
+        let notification = try await GuestNotificationAccept.notification(for: room, in: launch)
+
+        // Act
+        let outcome = try await GuestNotificationAccept.respond(.accept, to: notification, in: launch)
+        let joined = world.model.membership(of: world.guest.userId, in: room)
+        let stale = try await GuestNotificationAccept.respond(.decline, to: notification, in: launch)
+        let afterDecline = world.model.membership(of: world.guest.userId, in: room)
+        await launch.quit()
+        world.server.shutDown()
+
+        // Assert
+        #expect(outcome == .submittedThenActivated(MembershipCommand.kind, notification.target))
+        #expect(joined == "join")
+        #expect(stale == .activated(notification.target))
+        #expect(afterDecline == "join")
     }
 }
 
@@ -61,13 +87,35 @@ enum GuestNotificationAccept {
         return try RoomId(room)
     }
 
-    /// Submits the join of `room` with the origin of a response to notification `identifier` and settles.
-    static func accept(_ room: RoomId, answering identifier: NotificationIdentifier, in launch: GuestLaunch) async throws {
+    /// Builds the same room target and membership epoch carried by the delivered invitation.
+    static func notification(for room: RoomId, in launch: GuestLaunch) async throws -> (NotificationIdentifier, NotificationDestination, target: ActivationTarget) {
+        let account = launch.world.key
+        let stored = try await launch.owner().readers.read { snapshot throws(StoreFailure) -> (RoomNid, Int64)? in
+            guard case .interned(let nid) = try snapshot.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot)
+            else { return nil }
+            return (nid, meta.membershipEpoch.value)
+        }.value
+        let (nid, epoch) = try #require(stored)
+        let identifier = try NotificationIdentifier.ledger(account: account, storeTag: StoreTag("a1b2c3d4"), subject: .invite(room: nid, membershipEpoch: epoch))
+        return (identifier, NotificationDestination(account: account, target: .room(nid)), .url(ActivationURL(.invitation(account, nid))))
+    }
+
+    /// Supplies the actual notification router with the fields macOS delivers and settles its submitted command.
+    @MainActor static func respond(
+        _ action: NotificationAction, to notification: (NotificationIdentifier, NotificationDestination, target: ActivationTarget),
+        in launch: GuestLaunch
+    ) async throws -> ResponseOutcome {
         let owner = try await launch.owner()
-        let command = try Command(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)), origin: .notificationResponse(identifier))
-        _ = try await owner.submitter.submit(command)
+        let accounts = launch.runtime.accounts
+        let navigation = InvitationNavigation()
+        let router = NotificationResponseRouter(routing: .ui(navigation), resolver: StoreDestinationResolver(readers: accounts), submitters: accounts)
+        let outcome = await router.handle(DeliveredResponse(
+            identifier: notification.0, category: .known(.invite), action: .action(action),
+            activation: .present(ActivationURL(.notification(notification.1)).text)))
+        #expect(await navigation.target == notification.target)
         _ = try await owner.owner.importer.importPending()
         await launch.world.settle()
+        return outcome
     }
 
     /// Whether the guest's store holds it invited to `room`.
@@ -94,4 +142,10 @@ enum GuestNotificationAccept {
             return reasons
         }.value
     }
+}
+
+private actor InvitationNavigation: ActivationHandler {
+    private(set) var target: ActivationTarget?
+
+    func navigate(to target: ActivationTarget) async { self.target = target }
 }

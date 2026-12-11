@@ -19,7 +19,7 @@ extension MainWindowController {
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] session in
                 session.keepUnsentReply(text) { self?.sayReplyNotKept(text) }
             }
-        case .room, .link, .chat, .user, .settings:
+        case .room, .link, .chat, .user, .settings, .invitation:
             navigate(to: destination)
             sayReplyNotKept(text)
         }

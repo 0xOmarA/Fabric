@@ -179,6 +179,7 @@ extension NotificationResponse {
         let destination: NotificationDestination
         switch url.destination {
         case .notification(let named), .callAction(let named, _): destination = named
+        case .invitation(let account, let room): destination = NotificationDestination(account: account, target: .room(room))
         case .healthFix: return .healthFix(url)
         case .agentAccess: return .agentAccess(url)
         }
@@ -201,7 +202,7 @@ extension NotificationResponse {
         case .action(.markRead):
             return .response(.markRead(destination, category == .summary ? .room : .event))
         case .action(.accept):
-            return .response(.invite(destination, .accept))
+            return .response(category == .invite ? .invite(destination, .accept) : .open(destination))
         case .action(.decline):
             switch category {
             case .invite: return .response(.invite(destination, .decline))

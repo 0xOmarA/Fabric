@@ -925,6 +925,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             selectedSection = nil
         }
         selectedRoom = room
+        if room != pendingJoinedReveal { pendingJoinedReveal = nil }
         if moved {
             focus(nil)
             finishSelection(from: previousSection)
@@ -932,6 +933,24 @@ package final class RoomListViewController: NSViewController, FrameClient {
             restoreSelection()
             showKeyboardFocus()
         }
+    }
+
+    /// An invite can move a long way down the sidebar when joined. Reveal its new row when it arrives.
+    package func revealJoinedInvitation(_ room: RoomId) {
+        guard room == selectedRoom else { return }
+        pendingJoinedReveal = room
+        revealJoinedInvitationIfReady()
+    }
+
+    /// The selected invitation whose joined row has yet to appear.
+    private var pendingJoinedReveal: RoomId?
+
+    /// Scrolls once the room has moved into its joined section.
+    private func revealJoinedInvitationIfReady() {
+        guard let room = pendingJoinedReveal, let index = row(of: room),
+            case .room(let item, let section) = rows[index], item.section != .invites, item.standing == .member else { return }
+        pendingJoinedReveal = nil
+        revealSelectedRow(in: section)
     }
 
     /// A selection changes the row set only when a collapsed section or the unread filter keeps a selected row.
@@ -1583,6 +1602,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         } else {
             reloadRows(keepingScrollPosition: true)
         }
+        revealJoinedInvitationIfReady()
         statistics.applications += 1
         displayedChanged()
     }

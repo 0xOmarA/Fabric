@@ -22,7 +22,8 @@ internal import os
 /// | click, Verify | open the destination |
 /// | Reply | DC's send in the room, in the notification's thread (N19); one that cannot be recorded goes back into the conversation's message box |
 /// | Mark as Read | DC's mark-read at the notified event, or the whole room for a summary, with `userAction` evidence |
-/// | Accept / Decline invite | DC's join or leave |
+/// | Accept invite | record the join, then open the invitation's conversation |
+/// | Decline invite | record the leave |
 /// | Answer call, Call Back | open the call destination |
 /// | Decline call | ES's reject through DC's room send on the call's lane, without opening a window (V5) |
 /// | Ignore verification | EI's cancel of the flow |
@@ -61,6 +62,12 @@ package final class NotificationResponseRouter {
             effect = .activate(.lastState)
         case .healthFix(let url), .agentAccess(let url):
             effect = .activate(.url(url))
+        case .response(.open(let destination)) where delivered.category == .known(.invite):
+            if case .room(let room) = destination.target {
+                effect = .activate(.url(ActivationURL(.invitation(destination.account, room))))
+            } else {
+                effect = Self.opening(destination)
+            }
         case .response(let response):
             effect = await Self.effect(of: response, identifier: delivered.identifier, resolver: resolver)
         }
@@ -122,15 +129,25 @@ package final class NotificationResponseRouter {
             }
             return command(MarkRoomReadCommand(room: roomID, receipt: receipt, evidence: evidence), lane: .independent, origin: origin, fallback: destination)
         case .invite(let destination, let answer):
-            guard let roomNid = destination.target.roomNid, case .found(let room) = await resolver.room(roomNid, of: destination.account) else {
+            guard case .room(let roomNid) = destination.target else {
                 return opening(destination)
+            }
+            let target = ActivationTarget.url(ActivationURL(.invitation(destination.account, roomNid)))
+            guard let parts = try? identifier.parts, parts.account == destination.account,
+                case .invite(let notifiedRoom, let epoch) = parts.subject, notifiedRoom == roomNid,
+                case .found(let room) = await resolver.invitedRoom(roomNid, epoch: epoch, of: destination.account) else {
+                return .activate(target)
             }
             let action: MembershipAction =
                 switch answer {
                 case .accept: .join(via: [])
                 case .decline: .leave
                 }
-            return command(MembershipCommand(room: room, action: action), lane: .serial(.room(room)), origin: origin, fallback: destination)
+            let payload = MembershipCommand(room: room, action: action, answersInvitation: true)
+            guard let command = try? Command(payload, lane: .serial(.room(room)), origin: origin) else {
+                return .activate(target)
+            }
+            return answer == .accept ? .submitThenActivate(command, target) : .submit(command)
         case .call(let destination, .decline):
             guard case .call(let roomNid, let invite) = destination.target,
                 case .found(let room) = await resolver.room(roomNid, of: destination.account),

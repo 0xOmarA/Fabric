@@ -6,14 +6,15 @@ internal import FabricStore
 
 /// Writes the effects of an own-membership transition (DC 9.1): the membership and both epochs, the live-end
 /// seal on entering or leaving `joined`, the coverage reset on entering `joined`, and the invite's stripped
-/// state, which goes on joining.
+/// state, which goes once joined room state can supply its presentation.
 ///
 /// The synced path and the definitive path (an intent's recorded outcome, a verified member event) share this
 /// writer, so a join applied locally has exactly the epochs and seal a synced join has (Law 16).
 enum OwnMembershipWriter {
     /// Writes `transition` for the room whose row holds `meta`.
     static func write(
-        _ transition: OwnMembershipTransition, meta: RoomMeta, room: RoomId, nid: RoomNid, in txn: inout WriteTransaction
+        _ transition: OwnMembershipTransition, meta: RoomMeta, room: RoomId, nid: RoomNid, awaitingJoinState: Bool = false,
+        in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let epochs = try nextEpochs(transition, meta: meta)
         try RoomMetaStore.updateMembership(
@@ -21,12 +22,15 @@ enum OwnMembershipWriter {
         if transition.entersJoined || transition.leavesJoined {
             try RoomMetaStore.seal(room: room, nid: nid, in: &txn)
         }
-        // The invite's stripped state goes once the account joins: the room's own state names it from then on. An
-        // invitation that ends otherwise (withdrawn, declined, banned) keeps it, since a room never joined has no stored
-        // name, picture or alias, and the conversation still shown would lose them (C-380); a new invitation replaces it.
-        if transition.entersJoined {
-            try txn.execute(InviteDelete.byRoom, Parameters(nid), effect: .changes([.membership: [.room(room)]]))
+        // When a join request finishes before sync, the room can still take its name from the invitation.
+        if transition.entersJoined, !awaitingJoinState {
+            try clearInvite(room: room, nid: nid, in: &txn)
         }
+    }
+
+    /// Discards the invitation after joined state has replaced it.
+    static func clearInvite(room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(InviteDelete.byRoom, Parameters(nid), effect: .changes([.membership: [.room(room)]]))
     }
 
     /// Resets coverage for a room that entered `joined` without a complete snapshot: its state is stale since

@@ -45,6 +45,8 @@ package final class RoomPaneController: NSViewController {
     package let body = ConversationDropView()
     /// The bar shown in the composer's place while the account cannot send in the shown room (an invite, a left room).
     package private(set) var standingBar: RoomStandingBar?
+    /// Invitation actions are shown immediately below the conversation header.
+    private var reviewingInvitation = false
     private var makeStandingBar: (() -> RoomStandingBar?)?
     /// What the shown room's bottom area shows.
     package private(set) var standing = PaneStanding.composer
@@ -309,9 +311,11 @@ package final class RoomPaneController: NSViewController {
         case .room:
             composerSurface.frame.size.width = bounds.width
             let accessory = composerSurface.accessoryHeight(cardHeight: top)
-            let composerFrame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
-            let listBottom = accessory + ComposerLayout.listGap
-            let listFrame = NSRect(x: 0, y: listBottom, width: bounds.width, height: max(top - listBottom, 0))
+            let invitationInset = reviewingInvitation ? FabricMetric[.space12] : 0
+            let listHeight = max(top - accessory - invitationInset - ComposerLayout.listGap, 0)
+            let composerY = reviewingInvitation ? top - accessory - invitationInset : 0
+            let composerFrame = NSRect(x: 0, y: composerY, width: bounds.width, height: accessory)
+            let listFrame = NSRect(x: 0, y: reviewingInvitation ? 0 : accessory + ComposerLayout.listGap, width: bounds.width, height: listHeight)
             ComposerGrowth.place(
                 composer: composerSurface, at: composerFrame, transcript: timeline.view, at: listFrame)
             status.frame = .zero
@@ -351,14 +355,16 @@ package final class RoomPaneController: NSViewController {
         standingBar = nil
         self.makeStandingBar = makeStandingBar
         standing = .composer
+        reviewingInvitation = false
         composerSurface.showReplacement(nil)
         apply(.room(composer))
     }
 
     /// Shows the composer or the standing bar of the shown room. A bar ends an edit in place of the room, and forgets one
     /// kept for it: the account can no longer send there, so a save could only fail.
-    package func showStanding(_ standing: PaneStanding) {
+    package func showStanding(_ standing: PaneStanding, reviewingInvitation: Bool = false) {
         self.standing = standing
+        self.reviewingInvitation = reviewingInvitation
         timeline.expectsArrivals = standing == .composer
         let showsBar: Bool
         switch standing {

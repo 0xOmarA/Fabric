@@ -883,7 +883,8 @@ def activity_reaction_identity(t):
 def activity_invitation_history(t):
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    room = bob.create_room("Release invitation")
+    bob.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(bob.user_id)}/displayname", {"displayname": "Bob"})
+    room = bob.create_room("Release planning")
     app = launch(t)
     steps.sign_in(t, app, server, alice)
     rail = t.wait("Activity rail", lambda: activity_tile(app), 15)
@@ -897,16 +898,20 @@ def activity_invitation_history(t):
     original = t.wait("one unread invitation", lambda: invitation() and kit.name_of(activity_tile(app)) ==
                       "Activity, 1 unread notification" and invitation(), 20)
     capture(app, "activity-pending-invitation")
+    app.press("role=AXButton;exact=Dense")
+    t.wait("the same invitation in Dense", invitation, 10)
+    capture(app, "activity-pending-invitation-dense")
+    app.press("role=AXButton;exact=Detailed")
     bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/kick", {"user_id": alice.user_id})
     t.wait("the withdrawn invite and its badge to disappear", lambda: not feed_rows(app) and kit.name_of(activity_tile(app)) == "Activity", 20)
     bob.invite(room, alice.user_id)
     newest = t.wait("a real reinvite has a new occurrence", lambda: invitation() and invitation()["identifier"] != original["identifier"]
                     and invitation(), 20)
     app.press(f"path={newest['path']}")
-    accept = t.wait("the enabled Accept button in the opened invitation", lambda: next((n for n in app.tree(30)
+    t.wait("the enabled Accept button in the opened invitation", lambda: next((n for n in app.tree(30)
                     if n["role"] == "AXButton" and kit.named(n, "Accept") and n.get("enabled")), None), 20)
-    app.press(f"path={accept['path']}")
-    steps.wait_open(t, app, "Release invitation", 25)
+    app.press("role=AXButton;exact=Accept")
+    steps.wait_open(t, app, "Release planning", 25)
     t.wait("the same invitation to become Joined and read", lambda: invitation() and "Joined" in kit.name_of(invitation()) and
            invitation()["identifier"] == newest["identifier"] and kit.name_of(activity_tile(app)) == "Activity", 20)
     capture(app, "activity-joined-invitation")
@@ -916,9 +921,9 @@ def activity_invitation_history(t):
     decline = t.wait("the second room's pending invite", lambda: next((n for n in feed_rows(app)
                      if "Optional invitation" in kit.name_of(n) and "1 unread" in kit.name_of(n)), None), 20)
     app.press(f"path={decline['path']}")
-    reject = t.wait("the enabled Decline button in the opened invitation", lambda: next((n for n in app.tree(30)
+    t.wait("the enabled Decline button in the opened invitation", lambda: next((n for n in app.tree(30)
                     if n["role"] == "AXButton" and kit.named(n, "Decline") and n.get("enabled")), None), 20)
-    app.press(f"path={reject['path']}")
+    app.press("role=AXButton;exact=Decline")
     def neutral_decline():
         return next((n for n in feed_rows(app) if "declined" in kit.name_of(n).casefold() and "Optional invitation" not in kit.name_of(n)), None)
 
@@ -934,7 +939,7 @@ def activity_invitation_history(t):
     t.wait("the joined membership has a real mention", lambda: includes(app, [private]), 20)
     bob.call("POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/kick", {"user_id": alice.user_id})
     t.wait("the revoked room loses its mention and invitation metadata", lambda: len(feed_rows(app)) == 2 and
-           not includes(app, [private]) and not includes(app, ["Release invitation"]) and kit.name_of(activity_tile(app)) == "Activity", 20)
+           not includes(app, [private]) and not includes(app, ["Release planning"]) and kit.name_of(activity_tile(app)) == "Activity", 20)
     capture(app, "activity-invitation-after-revocation")
 
 

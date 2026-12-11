@@ -663,6 +663,29 @@ def e4(t: Row) -> None:
             background_unlisted(t, app, agent)
 
 
+@row("E15", "Accepting an invitation banner opens and lists the joined channel", notifications=True, unlocked=True)
+def e15(t: Row) -> None:
+    owner_away(t)
+    server, alice, bob, app, log = setup(t)
+    joined_room(t, alice, bob, "Notification test lobby", app=app)
+    for closed in (True, False):
+        name = f"Project invite {secrets.token_hex(5)}"
+        room = bob.create_room(name)
+        if closed:
+            quit_to_agent(t, app)
+            running = set(interfaces(t))
+        notified(t, log, lambda: bob.invite(room, alice.user_id), "the invitation banner", category="invite")
+        banner_action(t, name, "action", "Accept")
+        t.wait("the server to show joined membership", lambda: bob.membership(room, alice.user_id) == "join", 25)
+        if closed:
+            pid = t.wait("the notification to open a new interface window",
+                         lambda: next((p for p in interfaces(t) if p not in running and windows_on_screen(p) > 0), None), 30)
+            app = t.adopt(pid)
+        steps.wait_open(t, app, name, 25)
+        steps.wait_listed(t, app, name, 20)
+        t.note(f"Accept opened “{name}” and listed it in Home with Fabric {'closed' if closed else 'open'} before the click")
+
+
 @row("E5", "Reply from the notification", notifications=True, unlocked=True)
 def e5(t: Row) -> None:
     owner_away(t)

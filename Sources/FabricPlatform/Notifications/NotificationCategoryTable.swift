@@ -12,7 +12,7 @@ package import UserNotifications
 /// |---|---|---|
 /// | `message` | Reply (text input), Mark as Read | "Message" |
 /// | `placeholder` | Mark as Read | "Message" |
-/// | `invite` | Accept, Decline (destructive) | "Invitation" |
+/// | `invite` | Accept (foreground), Decline (destructive) | "Invitation" |
 /// | `ring` | Answer (foreground), Decline (destructive) | "Call" |
 /// | `callWaiting` | Answer (foreground), Decline | "Call" |
 /// | `missedCall` | Call Back (foreground) | "Missed call" |
@@ -43,7 +43,7 @@ package enum NotificationCategoryTable {
         switch category {
         case .message: [.textInput(.reply), .button(.markRead, .plain)]
         case .placeholder, .summary: [.button(.markRead, .plain)]
-        case .invite: [.button(.accept, .plain), .button(.decline, .destructive)]
+        case .invite: [.button(.accept, .foreground), .button(.decline, .destructive)]
         case .ring: [.button(.answer, .foreground), .button(.decline, .destructive)]
         case .callWaiting: [.button(.answer, .foreground), .button(.decline, .plain)]
         case .missedCall: [.button(.callBack, .foreground)]

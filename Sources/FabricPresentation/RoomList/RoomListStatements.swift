@@ -18,6 +18,8 @@ nonisolated enum RoomListPageQuery: StoreQuery {
     /// The Low Priority section: a seek on the order index between its section's first sort key and the next
     /// section's, so it costs the same steps however many rooms come before.
     case lowPriority
+    /// Pending invitations across the account, excluding requests to join.
+    case invitations
 
     /// The probe limit.
     typealias Bindings = Int64
@@ -66,6 +68,20 @@ nonisolated enum RoomListPageQuery: StoreQuery {
             ORDER BY e.sort_key
             LIMIT ?1
             """
+        case .invitations:
+            """
+            SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
+            FROM room_list_entry AS e
+            JOIN room_ref AS r ON r.room_nid = e.room_nid
+            JOIN room_summary AS s ON s.room_nid = e.room_nid
+            JOIN room_invite AS i ON i.room_nid = e.room_nid AND i.kind = 1
+            LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+            LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
+            WHERE e.sort_key >= X'01' AND e.sort_key < X'02'
+            ORDER BY e.sort_key
+            LIMIT ?1
+            """
         case .lowPriority:
             """
             SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
@@ -86,6 +102,35 @@ nonisolated enum RoomListPageQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
     /// The list waits for it at every frame that applies.
     var heat: StatementHeat { .hot }
+}
+
+/// The newly joined room to keep visible while it is selected, even beyond the current alphabetical page.
+nonisolated enum JoinedInvitationRowQuery: StoreQuery {
+    /// The joined room.
+    case row
+
+    /// Room ID and optional space ID.
+    typealias Bindings = Parameters<String, Int64?>
+    /// The conversation row.
+    typealias Row = RoomListRow
+
+    /// A point lookup that also enforces the scope of a space.
+    var sql: StaticString {
+        """
+        SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order
+        FROM room_ref AS r
+        JOIN room_list_entry AS e ON e.room_nid = r.room_nid
+        JOIN room_summary AS s ON s.room_nid = r.room_nid
+        LEFT JOIN room_unread AS u ON u.room_nid = r.room_nid AND u.thread = 1 AND u.root_nid = -1
+        LEFT JOIN held_room AS h ON h.room_nid = r.room_nid
+        WHERE r.room_id = ?1 AND e.section <> 1 AND h.room_nid IS NULL
+          AND (?2 IS NULL OR EXISTS (SELECT 1 FROM space_closure AS c WHERE c.space_nid = ?2 AND c.room_nid = r.room_nid))
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// The DMs page in preview date order, over all eligible rooms before applying the page limit.

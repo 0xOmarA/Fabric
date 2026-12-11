@@ -62,8 +62,12 @@ package final class ActivityNotificationRowView: NSTableCellView {
 
     // MARK: Metrics
 
-    /// A detailed row's content without its words: the padding, the name line, the footer and the rule.
-    private static let detailedChrome: CGFloat = 12 + 2 + 22 + 8 + 16.25 + 12 + 1
+    /// Padding, the name line and the divider in a detailed row.
+    private static let detailedChrome: CGFloat = 36 + 12 + 1
+    /// Gap and height of a detailed row's optional footer.
+    private static let footerChrome: CGFloat = 8 + 16.25
+    /// The space occupied by a reason glyph preceding the preview.
+    private static let previewReasonWidth: CGFloat = 20
     /// A dense row: its padding round Slack's 29 pt line, and the rule.
     private static let denseHeight: CGFloat = 50
     /// The day heading's band over a detailed and a dense row.
@@ -72,7 +76,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private static let selectionShift: CGFloat = 48
 
     package static func height(for density: ActivityFeedDensity, scale: CGFloat) -> CGFloat {
-        density == .detailed ? (detailedChrome + 22.5 * scale).rounded(.up) : denseHeight
+        density == .detailed ? (detailedChrome + footerChrome + 22.5 * scale).rounded(.up) : denseHeight
     }
 
     /// Measures the words at the same width and font as they draw.
@@ -80,8 +84,10 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let top = row.heading == nil ? 0 : headingHeight(density)
         guard density == .detailed else { return top + denseHeight }
         let words = words ?? ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: 2)
-        let textWidth = max(1, width - 52 - 20 - (selecting || row.checked ? selectionShift : 0))
-        return top + detailedChrome + words.height(width: textWidth)
+        let reasonWidth = row.context.isEmpty && !row.preview.isEmpty && row.reason != nil ? previewReasonWidth : 0
+        let textWidth = max(1, width - 52 - 20 - reasonWidth - (selecting || row.checked ? selectionShift : 0))
+        let hasFooter = !row.context.isEmpty || row.status?.isEmpty == false
+        return top + detailedChrome + words.height(width: textWidth) + (hasFooter ? footerChrome : 0)
     }
 
     /// The row's content: everything under its day heading.
@@ -156,7 +162,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         checkbox.isHidden = !(isSelecting || row.checked)
         let selectionAction = row.checked ? "Deselect notification" : "Select notification"
         checkbox.setAccessibilityIdentifier("activity-select-\(row.id)")
-        checkbox.setAccessibilityLabel([selectionAction, row.sender, row.context].filter { !$0.isEmpty }.joined(separator: ", "))
+        checkbox.setAccessibilityLabel([selectionAction, row.sender, row.context.isEmpty ? row.preview : row.context].filter { !$0.isEmpty }.joined(separator: ", "))
         let markTitle = row.unread > 0 ? "Mark as Read" : "Mark as Unread"
         let clearTitle = isCleared ? "Restore" : "Clear"
         setAccessibilityCustomActions([
@@ -234,17 +240,20 @@ package final class ActivityNotificationRowView: NSTableCellView {
         place(sender, x: x, lineTop: top + 14 - 0.25, line: 22.5 * style.scale, width: nameWidth)
         let timeWidth = ceil(timestamp.attributedStringValue.size().width)
         place(timestamp, x: x + nameWidth + 8, lineTop: top + 17.9, line: 16.25 * style.scale, width: min(timeWidth, max(0, end - x - nameWidth - 8)))
-        let textWidth = max(1, end - x)
+        let reasonBesidePreview = reason.image != nil && context.stringValue.isEmpty && row?.preview.isEmpty == false
+        let previewX = x + (reasonBesidePreview ? Self.previewReasonWidth : 0)
+        let textWidth = max(1, end - previewX)
         let wordsHeight = words?.height(width: textWidth) ?? 22.5 * style.scale
-        wordsFrame = CGRect(x: x, y: top + 36, width: textWidth, height: wordsHeight)
+        wordsFrame = CGRect(x: previewX, y: top + 36, width: textWidth, height: wordsHeight)
         let footer = top + 36 + wordsHeight + 8
-        let hasReason = reason.image != nil && !context.stringValue.isEmpty
-        place(reason, CGRect(x: x, y: footer + 0.125, width: hasReason ? 16 : 0, height: 16))
-        reason.isHidden = !hasReason
-        let contextX = x + (hasReason ? 20 : 0)
+        let reasonBesideContext = reason.image != nil && !context.stringValue.isEmpty
+        let reasonY = reasonBesidePreview ? wordsFrame.minY + (22.5 * style.scale - 16) / 2 : footer + 0.125
+        place(reason, CGRect(x: x, y: reasonY, width: 16, height: 16))
+        reason.isHidden = !reasonBesidePreview && !reasonBesideContext
+        let contextX = x + (reasonBesideContext ? 20 : 0)
         let contextWidth = min(ceil(context.attributedStringValue.size().width), max(0, end - contextX))
         place(context, x: contextX, lineTop: footer, line: 16.25 * style.scale, width: contextWidth)
-        let stateX = contextX + contextWidth + 8
+        let stateX = context.stringValue.isEmpty ? previewX : contextX + contextWidth + 8
         place(stateLabel, x: stateX, lineTop: footer, line: 16.25 * style.scale, width: max(0, end - stateX))
         context.isHidden = context.stringValue.isEmpty
         stateLabel.isHidden = stateLabel.stringValue.isEmpty
@@ -274,10 +283,15 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let trailing = timeX - 12
         let showsContext = !context.stringValue.isEmpty && trailing - x >= 350
         context.isHidden = !showsContext
-        stateLabel.isHidden = true
+        let showsStatus = !stateLabel.stringValue.isEmpty && context.stringValue.isEmpty
+        stateLabel.isHidden = !showsStatus
         let contextWidth = min(224, floor((trailing - x) / 2))
         place(context, x: trailing - contextWidth, lineTop: top + 17.2, line: small, width: contextWidth)
-        let end = showsContext ? trailing - contextWidth - 16 : trailing
+        let statusWidth = showsStatus ? min(ceil(stateLabel.attributedStringValue.size().width), max(0, (trailing - x) * 0.35)) : 0
+        if showsStatus {
+            place(stateLabel, x: trailing - statusWidth, lineTop: top + 17.2, line: small, width: statusWidth)
+        }
+        let end = showsContext ? trailing - contextWidth - 16 : showsStatus ? trailing - statusWidth - 12 : trailing
         wordsFrame = CGRect(x: x, y: top + 13.2, width: max(1, end - x), height: line)
         place(checkbox, CGRect(x: 22, y: top + 17, width: 16, height: 16))
     }

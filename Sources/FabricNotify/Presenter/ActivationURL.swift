@@ -72,6 +72,8 @@ package struct ActivationURL: Sendable, Equatable {
 package enum ActivationDestination: Sendable, Equatable {
     /// The destination of a ledger notification.
     case notification(NotificationDestination)
+    /// Opens an invitation's conversation in Home.
+    case invitation(AccountKey, RoomNid)
     /// The fix for a health notice of this scope.
     case healthFix(HealthScope)
     /// An agent-access notice's sheet (agent access 4.4, 4.7).
@@ -189,6 +191,8 @@ private struct ActivationFields {
             parameters = [Parameter(name: "k", value: "agentStep"), Parameter(name: "s", value: step.hex), Parameter(name: "o", value: token.hex)]
         case .agentAccess(.operation(let account, let command)):
             parameters = [Parameter(name: "k", value: "agentOperation"), Parameter(name: "a", value: account.rawValue), Parameter(name: "c", value: command.description)]
+        case .invitation(let account, let room):
+            parameters = [Parameter(name: "k", value: "invite"), Parameter(name: "a", value: account.rawValue), Self.room(room)]
         case .callAction(let destination, let action):
             let account = Parameter(name: "a", value: destination.account.rawValue)
             switch (destination.target, action) {
@@ -261,6 +265,7 @@ private struct ActivationFields {
         switch kind {
         case "account": target = .account
         case "room": target = .room(try room(parameters))
+        case "invite": return .invitation(destination, try room(parameters))
         case "event":
             target = .event(room: try room(parameters), event: try event("e", parameters), threadRoot: try parameters["t"].map { value throws(ActivationURLError) in try eventNid(value) })
         case "call": target = .call(room: try room(parameters), invite: try event("e", parameters))

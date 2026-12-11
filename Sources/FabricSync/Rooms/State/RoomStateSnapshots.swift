@@ -58,6 +58,9 @@ extension RoomStateIngest {
                 nid: context.nid, in: &txn)
         }
         try RoomMetaStore.updateStateCoverage(.full(asOf: context.commit), room: room, nid: context.nid, in: &txn)
+        if case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn), meta.ownMembership == .joined {
+            try OwnMembershipWriter.clearInvite(room: room, nid: context.nid, in: &txn)
+        }
         if try !MemberCapture.markedPartial(after: issuedAt, room: context.nid, in: txn) {
             try RoomMetaStore.updateMemberCoverage(.complete(asOf: context.commit), commit: context.commit, room: room, nid: context.nid, in: &txn)
         }

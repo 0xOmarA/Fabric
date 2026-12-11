@@ -57,6 +57,30 @@ struct RoomNamingTests {
         #expect(left?.displayName == .named(UserText("Budget review")), "\(String(describing: left?.displayName))")
     }
 
+    /// An accepted invitation keeps its title until a complete joined snapshot supplies the authoritative state.
+    @Test func acceptedInvitationKeepsItsNameUntilJoinedStateArrives() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let room = RoomID.make("accepted")
+        try await fixture.invite(room, stripped: [
+            #"{"type":"m.room.name","state_key":"","sender":"@bob:example.org","content":{"name":"Project planning"}}"#,
+            #"{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}"#,
+        ])
+        // Act
+        _ = try await fixture.writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
+            _ = try RoomStateIngest(account: SummaryFixture.me).applyOwnMembership(.joined, room: room, in: &txn)
+        }
+        let accepted = try await fixture.summary(room)
+        try await fixture.join(room, state: try SummaryState.room(room))
+        let synced = try await fixture.summary(room)
+        let audit = try await fixture.audit([room])
+
+        // Assert
+        #expect(accepted?.displayName == .named(UserText("Project planning")))
+        #expect(synced != nil && synced?.displayName != accepted?.displayName)
+        #expect(audit.isEmpty)
+    }
+
     /// A former direct room the user is invited to again has neither a name nor an avatar, and its other member
     /// is still stored: the invitation names the room, and the other member's avatar is the room's, because the
     /// members are read whenever no name or alias names the room.

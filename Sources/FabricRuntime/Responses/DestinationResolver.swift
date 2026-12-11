@@ -12,6 +12,8 @@ internal import os
 package protocol DestinationResolving: Sendable {
     /// The room of `nid` in `account`'s store.
     func room(_ nid: RoomNid, of account: AccountKey) async -> Resolved<RoomId>
+    /// The room of a pending invitation that the account can see.
+    func invitedRoom(_ nid: RoomNid, epoch: Int64, of account: AccountKey) async -> Resolved<RoomId>
     /// The event of `nid` in `account`'s store.
     func event(_ nid: EventNid, of account: AccountKey) async -> Resolved<EventId>
     /// The receipt kind the user chose (`notify_prefs.receipt_visibility`), read at the moment of reading; nil when the
@@ -21,6 +23,11 @@ package protocol DestinationResolving: Sendable {
     func call(invite nid: EventNid, of account: AccountKey) async -> Resolved<RingingCall>
     /// The verification flow of an alert digest.
     func verificationFlow(_ digest: AlertKeyDigest, of account: AccountKey) async -> Resolved<FlowID>
+}
+
+extension DestinationResolving {
+    /// A lookup that cannot verify invitation membership cannot act on the notification.
+    package func invitedRoom(_ nid: RoomNid, epoch: Int64, of account: AccountKey) async -> Resolved<RoomId> { .unresolvable }
 }
 
 /// A resolution.
@@ -75,6 +82,17 @@ package struct StoreDestinationResolver: DestinationResolving {
     package func room(_ nid: RoomNid, of account: AccountKey) async -> Resolved<RoomId> {
         await read(account) { snapshot throws(StoreFailure) in
             guard case .interned(let room) = try snapshot.identifier(of: nid) else {
+                return .unresolvable
+            }
+            return .found(room)
+        }
+    }
+
+    /// Confirms that the notification still names a visible invitation before submitting a membership action.
+    package func invitedRoom(_ nid: RoomNid, epoch: Int64, of account: AccountKey) async -> Resolved<RoomId> {
+        await read(account) { snapshot throws(StoreFailure) in
+            guard case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot), meta.membershipEpoch.value == epoch,
+                try ShownInvitations.contains(nid, in: snapshot), case .interned(let room) = try snapshot.identifier(of: nid) else {
                 return .unresolvable
             }
             return .found(room)
