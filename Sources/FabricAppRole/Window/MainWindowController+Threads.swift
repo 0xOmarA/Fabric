@@ -29,7 +29,9 @@ extension MainWindowController {
         guard !roots.isEmpty else { return }
         let clock = OpenedClock.continuous(of: parts.time)
         threadOpeningPreparation = tasks.spawnCancellable { [weak self, weak session] in
-            guard (try? await clock.sleep(for: .milliseconds(50))) != nil else { return }
+            guard (try? await clock.sleep(for: .milliseconds(50))) != nil, !Task.isCancelled,
+                  self?.timeline.model?.key == conversation else { return }
+            self?.threadCard.loadViewIfNeeded()
             for root in roots {
                 guard !Task.isCancelled, self?.timeline.model?.key == conversation else { return }
                 let thread = ThreadSelection.thread(root: root)
