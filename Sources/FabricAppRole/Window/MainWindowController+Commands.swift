@@ -833,14 +833,8 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         textLayout.restyle(.transcript(textSize: textLayout.style.textSize, appearance: appearance))
-        guard let model = timeline.model, let session else {
-            return
-        }
-        let jump = timeline.searchJump
-        // A change of appearance never scrolls the conversation: it opens again where the user was reading.
-        timeline.keepReadingPlace(of: model)
-        timeline.showAgain(model, history: session.surface.pagination)
-        timeline.restoreSearchJump(jump)
+        timeline.restyleAppearance()
+        threadCard.timeline.restyleAppearance()
     }
 
     /// Restyles and persists the size. The mounted transcript observes the style and replaces its measured rows in place.

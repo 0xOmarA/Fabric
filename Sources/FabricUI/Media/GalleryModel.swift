@@ -90,14 +90,17 @@ package final class GalleryModel {
     package var onUpdate: (@MainActor () -> Void)?
 
     /// The gallery of `room`, listing every kind.
-    package init(context: GalleryContext, room: RoomId, filter: GalleryFilter = .all, startImmediately: Bool = false, defersHistory: Bool = false) {
+    package init(
+        context: GalleryContext, room: RoomId, filter: GalleryFilter = .all, startImmediately: Bool = false, defersHistory: Bool = false,
+        includesLinks: Bool = false
+    ) {
         self.room = room
         self.defersHistory = defersHistory
         pagination = context.pagination
         eviction = context.eviction
         query = LiveQuery(
             definition: GalleryDefinition(own: context.own),
-            parameters: GalleryParameters(room: room, filter: filter, depth: .initial, formatter: context.formatter),
+            parameters: GalleryParameters(room: room, filter: filter, depth: .initial, formatter: context.formatter, includesLinks: includesLinks),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler)
         query.start(readImmediately: startImmediately) { [weak self] application in
             self?.applied(application)
@@ -276,6 +279,14 @@ package enum GalleryContent {
     package var entries: [GalleryEntry] {
         switch self {
         case .loaded(let output, _), .failedKeeping(let output, _, _): output.entries
+        case .loading, .failed: []
+        }
+    }
+
+    /// The website links in the current scan.
+    package var links: [GalleryLink] {
+        switch self {
+        case .loaded(let output, _), .failedKeeping(let output, _, _): output.links
         case .loading, .failed: []
         }
     }

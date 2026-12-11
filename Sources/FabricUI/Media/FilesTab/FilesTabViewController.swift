@@ -4,6 +4,8 @@ package import FabricCore
 internal import FabricMedia
 package import FabricPresentation
 package import FabricRuntime
+package import FabricRichText
+internal import FabricStrings
 
 /// The conversation header's Files tab (DESIGN.md 3.13.8, 3.26.4): the conversation's gallery inside the card, in place
 /// of the message list. A 44 pt top row holds the "Photos & Videos | Documents" switch, for Photos & Videos the filter
@@ -89,15 +91,19 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// Called each time the tab may have stopped showing nothing (`TabContentWait`).
     package var mayShowSomething: (() -> Void)?
     /// The cells' data.
-    private var dataSource: NSCollectionViewDiffableDataSource<Int, EventId>?
+    private var dataSource: NSCollectionViewDiffableDataSource<Int, FilesTabRowID>?
     /// The entries by event.
     private var entries: [EventId: GalleryEntry] = [:]
     /// The entries in their shown order.
     package private(set) var shownEntries: [GalleryEntry] = []
     /// The shown entries by section: the All view's photos and videos, then its files; one section otherwise.
     private var sections: [[GalleryEntry]] = [[]]
+    /// The links appended after the media sections.
+    private var links: [GalleryLink] = []
     /// The stand-ins VoiceOver reaches for the entries the grid has not loaded, by event (`FilesItemElement`).
     private var standIns: [EventId: FilesItemElement] = [:]
+    /// Retains link elements while their rows are listed so assistive clients can address them.
+    private var linkStandIns: [GalleryLink: FilesLinkElement] = [:]
 
     /// The last visual layout before a resize.
     private var lastGrid: FileGridGeometry?
@@ -156,6 +162,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         grid.backgroundColors = [.clear]
         grid.register(FilesTileItem.self, forItemWithIdentifier: FilesTileItem.identifier)
         grid.register(FilesDocumentItem.self, forItemWithIdentifier: FilesDocumentItem.identifier)
+        grid.register(FilesLinkItem.self, forItemWithIdentifier: FilesLinkItem.identifier)
         grid.register(FilesSectionHeader.self, forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader, withIdentifier: FilesSectionHeader.identifier)
         // Files are dragged out to other apps as copies (DESIGN.md 3.26.3); nothing is dropped inside the grid.
         grid.setDraggingSourceOperationMask(.copy, forLocal: false)
@@ -178,12 +185,20 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         scroll.setAccessibilityElement(false)
         grid.setAccessibilityElement(false)
         dataSource = NSCollectionViewDiffableDataSource(collectionView: grid) { [weak self] collection, indexPath, id in
-            self?.item(in: collection, at: indexPath, for: id) ?? NSCollectionViewItem()
+            guard let self else { return NSCollectionViewItem() }
+            switch id {
+            case .file(let event): return self.item(in: collection, at: indexPath, for: event)
+            case .link(let link):
+                let item = collection.makeItem(withIdentifier: FilesLinkItem.identifier, for: indexPath)
+                (item as? FilesLinkItem)?.show(link) { [weak self] in self?.actions.openURL(link.url) }
+                return item
+            }
         }
         dataSource?.supplementaryViewProvider = { [weak self] collection, kind, indexPath in
             let header = collection.makeSupplementaryView(ofKind: kind, withIdentifier: FilesSectionHeader.identifier, for: indexPath) as? FilesSectionHeader
-            header?.title.stringValue = MediaStrings.mediaSection
-            header?.onSeeAll = { [weak self] in self?.choose(.photosAndVideos) }
+            let links = self?.isLinkSection(indexPath.section) == true
+            header?.title.stringValue = links ? L10n.filesLinksPill() : MediaStrings.mediaSection
+            header?.onSeeAll = { [weak self] in self?.choose(links ? .links : .photosAndVideos) }
             return header
         }
         scroll.documentView = grid
@@ -263,27 +278,38 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// Draws the model's content: the items, the count, the footer and the state.
     private func redraw() {
         let content = model.content
-        let selected = grid.selectionIndexPaths.first.flatMap(entry(at:))?.id
-        let listed = Self.matching(content.entries, query: query)
-        sections = segment == .all ? Self.allSections(listed, columns: FileGridGeometry(width: scroll.frame.width).columns) : [listed]
+        let selected = grid.selectionIndexPaths.first.flatMap { dataSource?.itemIdentifier(for: $0) }
+        let listed = segment == .links ? [] : Self.matching(content.entries, query: query)
+        sections = segment == .all ? Self.allSections(listed, columns: FileGridGeometry(width: scroll.frame.width).columns)
+            : segment == .links ? [] : [listed]
+        let words = query.split(whereSeparator: \.isWhitespace)
+        links = segment == .all || segment == .links ? content.links.filter { link in
+            words.allSatisfy { link.url.rawValue.localizedStandardContains(String($0)) }
+        } : []
+        let listedLinks = Set(links)
+        linkStandIns = linkStandIns.filter { listedLinks.contains($0.key) }
         shownEntries = sections.flatMap { $0 }
         entries = Dictionary(content.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         standIns = standIns.filter { id, element in entries[id] == element.entry }
-        var snapshot = NSDiffableDataSourceSnapshot<Int, EventId>()
+        var snapshot = NSDiffableDataSourceSnapshot<Int, FilesTabRowID>()
         snapshot.appendSections(Array(sections.indices))
         for (index, section) in sections.enumerated() {
-            snapshot.appendItems(section.map(\.id), toSection: index)
+            snapshot.appendItems(section.map { .file($0.id) }, toSection: index)
+        }
+        if !links.isEmpty {
+            snapshot.appendSections([sections.count])
+            snapshot.appendItems(links.map { .link($0) }, toSection: sections.count)
         }
         dataSource?.apply(snapshot, animatingDifferences: false)
         grid.collectionViewLayout?.invalidateLayout()
         // The selected file stays selected through a redraw, where it is still listed (the keyboard's place, rule 4).
-        if let selected, let path = path(of: selected), grid.selectionIndexPaths != [path] {
+        if let selected, let path = dataSource?.indexPath(for: selected), grid.selectionIndexPaths != [path] {
             grid.selectionIndexPaths = [path]
         }
         let footer = FilesTabFooter(content: content, backward: model.backward)
         statusLabel.stringValue = footer.text
         olderButton.isHidden = !footer.offersOlder
-        showState(FilesTabState(content: content, footer: footer, loadingShown: loadingShown))
+        showState(FilesTabState(content: content, footer: footer, loadingShown: loadingShown, hasLinks: !links.isEmpty))
         view.needsLayout = true
         hover.recompute(.layout)
     }
@@ -434,7 +460,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             ? grid.supplementaryView(forElementKind: NSCollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: 0)) as? FilesSectionHeader
             : nil
         let heading: [Any] = header.map { [$0.title, $0.seeAll] } ?? []
-        return heading + shownEntries.map { entry -> Any in
+        let files = shownEntries.map { entry -> Any in
             if let view = loaded[entry.id] {
                 return view
             }
@@ -444,6 +470,16 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             let standIn = FilesItemElement(tab: self, entry: entry, parent: gridArea)
             standIns[entry.id] = standIn
             return standIn
+        }
+        let linkHeading = headed(sections.count)
+            ? grid.supplementaryView(forElementKind: NSCollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: sections.count))
+                as? FilesSectionHeader : nil
+        let linkButtons: [Any] = linkHeading.map { [$0.title, $0.seeAll] } ?? []
+        return heading + files + linkButtons + links.map { link in
+            if let existing = linkStandIns[link] { return existing }
+            let element = FilesLinkElement(link: link, tab: self)
+            linkStandIns[link] = element
+            return element
         }
     }
 
@@ -648,6 +684,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                 case (.photosAndVideos, .all):
                     TextStateView(title: MediaStrings.noPhotosOrVideos, body: MediaStrings.noPhotosBody, appearance: appearance)
                 case (.documents, _): TextStateView(title: MediaStrings.noDocuments, body: MediaStrings.noDocumentsBody, appearance: appearance)
+                case (.links, _): TextStateView(title: L10n.filesNoLinks(), body: L10n.filesNoLinksBody(), appearance: appearance)
                 }
             // As high on the tab as Pins' empty words, measured over the whole tab (the owner saw them at two heights).
             empty.placement = .highOnTheField
@@ -679,7 +716,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         switch segment {
         case .photosAndVideos, .all:
             return FileLoadingLayout.previews(width: view.bounds.width).map { SkeletonPlaceholderShape(frame: $0, radius: FabricMetric.avatarRadius(side: $0.width)) }
-        case .documents:
+        case .documents, .links:
             return FileLoadingLayout.documents(barHeight: MetricToken.skeleton.numbers[0]).enumerated().map { index, frame in
                 let radius = index.isMultiple(of: 3) ? FabricMetric.avatarRadius(side: frame.width) : FabricMetric[.skeletonBarRadius]
                 return SkeletonPlaceholderShape(frame: frame, radius: radius)
@@ -747,6 +784,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             switch (segment, visualFilter) {
             case (.all, _): .all
             case (.documents, _): .documents
+            case (.links, _): .links
             case (.photosAndVideos, .photos): .images
             case (.photosAndVideos, .videos): .videos
             case (.photosAndVideos, .all): .photosAndVideos
@@ -865,7 +903,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// The All view leaves Slack's wider gap under its photos and videos; an empty section takes no room.
     package func collectionView(_ collectionView: NSCollectionView, layout: NSCollectionViewLayout, insetForSectionAt section: Int) -> NSEdgeInsets {
-        guard sections.indices.contains(section), !sections[section].isEmpty else {
+        guard isLinkSection(section) || (sections.indices.contains(section) && !sections[section].isEmpty) else {
             return NSEdgeInsetsZero
         }
         let bottom = headed(section) ? Self.sectionGap : FileEntryMetrics.gap
@@ -874,8 +912,11 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Whether `section` is the All view's photos and videos, with something in it.
     private func headed(_ section: Int) -> Bool {
-        segment == .all && section == 0 && sections.first?.isEmpty == false
+        segment == .all && (isLinkSection(section) || (section == 0 && sections.first?.isEmpty == false))
     }
+
+    /// Links follow the file sections in All, and are the sole section in Links.
+    private func isLinkSection(_ section: Int) -> Bool { section == sections.count && !links.isEmpty }
 
     /// The gap under the All view's photos and videos.
     private static let sectionGap: CGFloat = 16
@@ -969,10 +1010,28 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
 
     /// Opens the selected item.
     private func openSelection() {
+        if let path = grid.selectionIndexPaths.first, case .link(let link)? = dataSource?.itemIdentifier(for: path) {
+            actions.openURL(link.url)
+            return
+        }
         guard let selected = selectedEntry, let index = shownEntries.firstIndex(where: { $0.id == selected.id }) else {
             return
         }
         actions.open(shownEntries, index)
+    }
+
+    /// Activates a still-listed link from its VoiceOver element.
+    fileprivate func openListedLink(_ link: GalleryLink) -> Bool {
+        guard links.contains(link) else { return false }
+        actions.openURL(link.url)
+        return true
+    }
+
+    /// Where the grid lays out the link.
+    fileprivate func screenFrame(of link: GalleryLink) -> NSRect {
+        guard let path = dataSource?.indexPath(for: .link(link)), let window = FormKit.window(of: grid),
+              let frame = grid.collectionViewLayout?.layoutAttributesForItem(at: path)?.frame else { return .zero }
+        return window.convertToScreen(grid.convert(frame, to: nil))
     }
 
     /// Opens the tab's items from `entry`.
@@ -1022,8 +1081,80 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     }
 }
 
+/// Keeps file event IDs and shared-link IDs distinct in the collection view.
+private enum FilesTabRowID: Hashable {
+    case file(EventId)
+    case link(GalleryLink)
+}
+
+/// A clickable URL listed in Files & links.
+private final class FilesLinkItem: NSCollectionViewItem {
+    static let identifier = NSUserInterfaceItemIdentifier("FilesLinkItem")
+    private let button = NSButton(title: "", target: nil, action: nil)
+    private var open: (() -> Void)?
+
+    override func loadView() {
+        view = NSView()
+        button.target = self
+        button.action = #selector(pressed)
+        button.isBordered = false
+        button.alignment = .left
+        button.lineBreakMode = .byTruncatingMiddle
+        button.font = FabricFont.font(.listRow)
+        button.contentTintColor = FabricColor.color(.link)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(button)
+        NSLayoutConstraint.activate([
+            button.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            button.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            button.topAnchor.constraint(equalTo: view.topAnchor),
+            button.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+    }
+
+    func show(_ link: GalleryLink, open: @escaping () -> Void) {
+        _ = view
+        button.title = link.url.rawValue
+        button.toolTip = link.url.rawValue
+        self.open = open
+    }
+
+    @objc private func pressed() { open?() }
+}
+
+/// A URL as VoiceOver reads it even if the collection view has not loaded its item.
+private nonisolated final class FilesLinkElement: NSAccessibilityElement {
+    private let link: GalleryLink
+    private weak var tab: FilesTabViewController?
+
+    @MainActor
+    init(link: GalleryLink, tab: FilesTabViewController) {
+        self.link = link
+        self.tab = tab
+        super.init()
+        setAccessibilityElement(true)
+        setAccessibilityRole(.link)
+        setAccessibilityLabel(link.url.rawValue)
+        setAccessibilityParent(tab.gridArea)
+    }
+
+    override func accessibilityFrame() -> NSRect {
+        let tab = tab
+        let link = link
+        return MainActor.assumeIsolated { tab?.screenFrame(of: link) ?? .zero }
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        let tab = tab
+        let link = link
+        return MainActor.assumeIsolated { tab?.openListedLink(link) ?? false }
+    }
+}
+
 /// What the Files tab's items ask of the window.
 package struct FilesTabActions {
+    /// Opens the displayed web destination through the window.
+    package var openURL: (LinkURL) -> Void
     /// Quick Look over the items from the one at an index.
     package var open: ([GalleryEntry], Int) -> Void
     /// The Share submenu over the original (DESIGN.md 3.26.3), whose file is fetched and decrypted only when a service
@@ -1050,7 +1181,7 @@ package struct FilesTabActions {
         open: @escaping ([GalleryEntry], Int) -> Void, shareItem: @escaping (GalleryEntry) -> NSMenuItem?, save: @escaping (GalleryEntry) -> Void,
         forward: @escaping (GalleryEntry) -> Void,
         show: @escaping (GalleryEntry) -> Void, copyImage: @escaping (GalleryEntry) -> Void, copyLink: @escaping (GalleryEntry) -> Void,
-        canForward: @escaping () -> Bool, writeFile: @escaping FileWriter
+        canForward: @escaping () -> Bool, writeFile: @escaping FileWriter, openURL: @escaping (LinkURL) -> Void = { _ in }
     ) {
         self.open = open
         self.shareItem = shareItem
@@ -1061,6 +1192,7 @@ package struct FilesTabActions {
         self.copyLink = copyLink
         self.canForward = canForward
         self.writeFile = writeFile
+        self.openURL = openURL
     }
 }
 
@@ -1086,6 +1218,8 @@ package enum FilesTabSegment: Sendable, CaseIterable {
     case documents
     /// Photos and videos in a grid.
     case photosAndVideos
+    /// Web links shared in the conversation.
+    case links
 
     /// The pill's label.
     var label: String {
@@ -1093,6 +1227,7 @@ package enum FilesTabSegment: Sendable, CaseIterable {
         case .all: MediaStrings.allPill
         case .documents: MediaStrings.filesPill
         case .photosAndVideos: MediaStrings.mediaPill
+        case .links: L10n.filesLinksPill()
         }
     }
 }
@@ -1157,11 +1292,11 @@ enum FilesTabState: Equatable {
     case failed
 
     /// The state of `content` with `footer`; `loadingShown` once the loading wait has passed.
-    init(content: GalleryContent, footer: FilesTabFooter, loadingShown: Bool) {
+    init(content: GalleryContent, footer: FilesTabFooter, loadingShown: Bool, hasLinks: Bool = false) {
         switch content {
         case .loading: self = loadingShown ? .loading : .waiting
         case .failed: self = .failed
-        case .loaded, .failedKeeping: self = content.entries.isEmpty && !footer.moreMayCome && !footer.offersOlder ? .empty : .grid
+        case .loaded, .failedKeeping: self = content.entries.isEmpty && !hasLinks && !footer.moreMayCome && !footer.offersOlder ? .empty : .grid
         }
     }
 }

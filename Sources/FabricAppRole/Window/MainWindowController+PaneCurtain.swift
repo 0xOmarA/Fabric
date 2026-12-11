@@ -35,8 +35,10 @@ extension MainWindowController {
     /// Lays the picture of the conversation pane over it as the window switches from the conversation it shows, with its
     /// rows, to `room`; nothing when nothing was shown, the same conversation is shown again, or the list showed no row.
     /// A picture already up stays (the conversation before the last switch), now waiting for `room`.
-    func coverRoomPreview(switchingTo room: RoomId?) {
-        guard !showsActivityFeedOnly, let room, let before = shownFacts?.room, before != room, !timeline.displayed.isEmpty else {
+    func coverRoomPreview(switchingTo room: RoomId?, allowingEmptyPane: Bool = false) {
+        let before = shownFacts?.room
+        guard !showsActivityFeedOnly, let room, before != room,
+              allowingEmptyPane || (before != nil && !timeline.displayed.isEmpty) else {
             return
         }
         if let curtain = paneCurtain {

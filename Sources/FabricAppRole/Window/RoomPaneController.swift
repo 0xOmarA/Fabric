@@ -440,7 +440,7 @@ package final class RoomPaneController: NSViewController {
     /// 3.7.3), or, with nil, the message list and the composer again. The transcript keeps its model, rows and scroll
     /// position and the composer its draft; while covered, the transcript reports no visible row, so nothing under the
     /// tab is marked read.
-    package func showTabContent(_ controller: NSViewController?, keepingWhenStatusChanges: Bool = false) {
+    package func showTabContent(_ controller: NSViewController?, keepingWhenStatusChanges: Bool = false, returnsFocusToComposer: Bool = true) {
         tabKeepsStatusUpdates = controller != nil && keepingWhenStatusChanges
         guard controller !== tabContent else {
             return
@@ -487,7 +487,7 @@ package final class RoomPaneController: NSViewController {
         }
         updateTimelineAttention()
         showTabOrMessages()
-        if controller == nil, keyboardInTab, case .room = content {
+        if returnsFocusToComposer, controller == nil, keyboardInTab, case .room = content {
             focusComposer()
         }
     }
@@ -1034,7 +1034,7 @@ extension RoomPaneController: TimelineActionHandling {
 
     /// Moves keyboard focus into the composer.
     private func focusComposer() {
-        guard let composer else {
+        guard let composer, !composer.textView.isHiddenOrHasHiddenAncestor else {
             return
         }
         hostWindow?.makeFirstResponder(composer.textView)

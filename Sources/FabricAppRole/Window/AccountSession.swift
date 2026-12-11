@@ -1111,6 +1111,10 @@ package final class AccountSession {
     func revealInvitation(_ room: RoomId, fromNotification: Bool = false) {
         if listView.tab != .home {
             if fromNotification { chooseScope(.all) }
+            else if listView.tab == .mentions {
+                lastHomeRoom = room
+                acceptedActivityRoomToReveal = room
+            }
         } else if case .space = listModel.filter, !list.space.contains(room) {
             chooseScope(.all)
         }
@@ -1142,6 +1146,10 @@ package final class AccountSession {
     /// The last conversations selected in the account's two room lists.
     private var lastDirectRoom: RoomId?
     private var lastHomeRoom: RoomId?
+    /// A Home tab change can restore its previously open conversation after the room list arrives.
+    private var restoresHomeRoom = false
+    /// A channel joined in Activity waits until Home actually shows its sidebar before scrolling to its row.
+    private var acceptedActivityRoomToReveal: RoomId?
     /// The last conversation shown in each Home scope, which Slack reopens when its workspace is chosen again.
     private var scopeRooms: [RoomListFilter: RoomId] = [:]
     /// Whether the Home scope changed since the rows last reached the window.
@@ -1176,8 +1184,14 @@ package final class AccountSession {
                 showNoRoom()
             }
         } else if listView.tab == .home {
-            if shownRoom == nil, let room = lastHomeRoom, list.displayed.contains(where: { $0.id == room }) {
+            defer { restoresHomeRoom = false }
+            if (restoresHomeRoom || shownRoom == nil), let room = lastHomeRoom, shownRoom != room,
+               list.displayed.contains(where: { $0.id == room }) {
                 openWithLocalPage(room, origin: reopenOrigin)
+            }
+            if let room = acceptedActivityRoomToReveal, room == shownRoom {
+                acceptedActivityRoomToReveal = nil
+                list.revealJoinedRoom(room)
             }
         } else if listView.tab == .directMessages {
             if list.displayed.contains(where: { $0.id == shownRoom }) { return }
@@ -1198,8 +1212,9 @@ package final class AccountSession {
     }
 
     /// A rail tab or its View menu item chose `tab`: the list shows the filter `SessionListView` gives for it.
-    package func chooseView(_ tab: RailTab) {
+    package func chooseView(_ tab: RailTab, restoringConversation: Bool = true) {
         let before = (filter: listModel.filter, tab: listView.tab)
+        restoresHomeRoom = restoringConversation && tab == .home && before.tab != .home
         if tab != before.tab, let room = shownRoom, !showsPreview {
             switch before.tab {
             case .home: lastHomeRoom = room
@@ -1531,6 +1546,10 @@ package final class AccountSession {
         preparingRooms = []
         let key = TimelineKey(account: surface.key, room: room, thread: thread)
         let opening = prepared ?? preparedOpenings.first { $0.key == key }
+        if interactive, let window = opening?.window ?? services.warm.window(for: key),
+           case .gap = window.output.older, window.output.cursors.count < 8 {
+            services.coverPartialOpening(room)
+        }
         preparedOpenings.removeAll { $0.key == key || !$0.isCurrent }
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
@@ -2605,6 +2624,8 @@ package struct SessionServices {
     package let visited: (HistoryEntry, LeftPlaces) -> Void
     /// Where the person reads the window now: the conversation and the thread card beside it.
     package let readingPlaces: () -> LeftPlaces
+    /// Keeps the previous pane visible while a short, incomplete first page fills.
+    package let coverPartialOpening: (RoomId) -> Void
     /// The window's account scopes: the session's own is its account's (`AccountUIScope`).
     package let scopes: AccountScopes
     /// The session the window shows now, if any: only that one draws into the window's timeline and pane.
@@ -2644,7 +2665,8 @@ package struct SessionServices {
         warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry, LeftPlaces) -> Void,
-        readingPlaces: @escaping () -> LeftPlaces = { LeftPlaces(main: nil) }, scopes: AccountScopes,
+        readingPlaces: @escaping () -> LeftPlaces = { LeftPlaces(main: nil) },
+        coverPartialOpening: @escaping (RoomId) -> Void = { _ in }, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
         typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false, storedRowCap: Int? = nil,
         activityOccurrences: @escaping (ComposerController, ComposerMode) -> Set<String> = { _, _ in [] },
@@ -2656,6 +2678,7 @@ package struct SessionServices {
         heldRoomListAction: @escaping (HeldRoomListAction, RoomId, AccountSession) -> Void
     ) {
         self.sidebarDisclosure = sidebarDisclosure
+        self.coverPartialOpening = coverPartialOpening
         self.storedRowCap = storedRowCap
         self.activityOccurrences = activityOccurrences
         self.activityLinesOffered = activityLinesOffered

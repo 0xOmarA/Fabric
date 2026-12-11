@@ -518,6 +518,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         hover.recompute(.layout)
         updateMentionsCapsule()
+        revealJoinedRoomIfReady()
         loadMoreIfNeeded()
     }
 
@@ -926,6 +927,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         selectedRoom = room
         if room != pendingJoinedReveal { pendingJoinedReveal = nil }
+        if room != joinedRoomInView { joinedRoomInView = nil }
         if moved {
             focus(nil)
             finishSelection(from: previousSection)
@@ -954,13 +956,25 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// The selected room whose joined row has yet to appear.
     private var pendingJoinedReveal: RoomId?
+    private var joinedRevealScheduled = false
+    /// A visible joined row can receive newly paged conversations above it.
+    private var joinedRoomInView: RoomId?
 
-    /// Scrolls once the room has moved into its joined section.
+    /// Scrolls after the joined rows, their viewport, and the unread capsule have been laid out.
     private func revealJoinedRoomIfReady() {
-        guard let room = pendingJoinedReveal, let index = row(of: room),
-            case .room(let item, let section) = rows[index], item.section != .invites, item.standing == .member else { return }
-        pendingJoinedReveal = nil
-        revealSelectedRow(in: section)
+        guard pendingJoinedReveal != nil, !joinedRevealScheduled else { return }
+        joinedRevealScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.joinedRevealScheduled = false
+            guard self.isViewLoaded, FormKit.window(of: self.view) != nil, !self.view.isHiddenOrHasHiddenAncestor,
+                  let room = self.pendingJoinedReveal, let index = self.row(of: room),
+                  case .room(let item, let section) = self.rows[index], item.section != .invites, item.standing == .member else { return }
+            self.pendingJoinedReveal = nil
+            self.view.layoutSubtreeIfNeeded()
+            self.joinedRoomInView = room
+            self.revealSelectedRow(in: section)
+        }
     }
 
     /// A selection changes the row set only when a collapsed section or the unread filter keeps a selected row.
@@ -1704,6 +1718,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func scrollAnchor(in next: [SidebarRow]) -> (row: Int, offset: CGFloat)? {
         let clip = scrollView.contentView
         guard clip.bounds.minY > 0 else { return nil }
+        if let joinedRoomInView, let index = row(of: joinedRoomInView),
+           listVisibleRect.contains(table.rect(ofRow: index)), let row = next.firstIndex(where: { $0.id == rows[index].id }) {
+            return (row, table.rect(ofRow: index).minY - clip.bounds.minY)
+        }
         for index in visibleRows where rows.indices.contains(index) {
             if let row = next.firstIndex(where: { $0.id == rows[index].id }) {
                 return (row, table.rect(ofRow: index).minY - clip.bounds.minY)
@@ -1719,10 +1737,19 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard let selectedRoom, let index = row(of: selectedRoom) else {
             return
         }
+        let row = table.rect(ofRow: index)
+        var target = row
         if let header = rows.firstIndex(where: { $0.id == .header(section) }) {
-            table.scrollRowToVisible(header)
+            let sectionStart = table.rect(ofRow: header).union(row)
+            if sectionStart.height <= listVisibleRect.height { target = sectionStart }
         }
-        table.scrollRowToVisible(index)
+        let viewport = listVisibleRect
+        guard !viewport.contains(target) else { return }
+        let clip = scrollView.contentView
+        let delta = target.minY < viewport.minY ? target.minY - viewport.minY : target.maxY - viewport.maxY
+        let destination = clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: delta))
+        clip.scroll(to: destination.origin)
+        scrollView.reflectScrolledClipView(clip)
     }
 
     /// The row under `point` (window coordinates) for the hover: the row the layout puts there, where a click would land

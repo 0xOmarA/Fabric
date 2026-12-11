@@ -6378,6 +6378,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The switch row for the per-conversation read receipt setting.
     case detailsSendReadReceipts
 
+    /// The Files & links tab's filter and section for URLs.
+    case filesLinksPill
+
+    /// The Links segment's empty heading.
+    case filesNoLinks
+
+    /// The Links segment's empty explanation.
+    case filesNoLinksBody
+
     /// The sentence beside the Send Read Receipts checkbox, saying what it does.
     case detailsSendReadReceiptsLine
 
@@ -18868,7 +18877,19 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .detailsSendReadReceipts:
             return L10nTemplate(segments: [
-                .literal("Send read receipts"),
+                .literal("Send read receipts and typing indicators"),
+            ])
+        case .filesLinksPill:
+            return L10nTemplate(segments: [
+                .literal("Links"),
+            ])
+        case .filesNoLinks:
+            return L10nTemplate(segments: [
+                .literal("No shared links"),
+            ])
+        case .filesNoLinksBody:
+            return L10nTemplate(segments: [
+                .literal("Website links shared in this conversation appear here."),
             ])
         case .detailsSendReadReceiptsLine:
             return L10nTemplate(segments: [
@@ -41573,6 +41594,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsSendReadReceipts(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsSendReadReceipts, arguments: [])
+    }
+
+    /// The Files & links tab's filter and section for URLs.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesLinksPill(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesLinksPill, arguments: [])
+    }
+
+    /// The Links segment's empty heading.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesNoLinks(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesNoLinks, arguments: [])
+    }
+
+    /// The Links segment's empty explanation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesNoLinksBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesNoLinksBody, arguments: [])
     }
 
     /// The sentence beside the Send Read Receipts checkbox, saying what it does.

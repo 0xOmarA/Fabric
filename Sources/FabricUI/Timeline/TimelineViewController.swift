@@ -709,7 +709,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         layingOutViewport = true
         let bounds = view.bounds
         let inset = min(bottomInset, bounds.height)
-        let frame = NSRect(x: bounds.minX, y: bounds.minY + inset, width: bounds.width, height: bounds.height - inset)
+        let banner = unreadBannerSpace
+        let frame = NSRect(x: bounds.minX, y: bounds.minY + inset, width: bounds.width, height: max(0, bounds.height - inset - banner))
         let resized = scrollView.frame.size != frame.size
         let pinned = resized && isPinnedToLiveEdge
         scrollView.frame = frame
@@ -910,6 +911,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let showsOpeningIndicator = showsOpeningIndicator
         clear()
         show(model, history: history, showsOpeningIndicator: showsOpeningIndicator)
+    }
+
+    /// Recolours the visible rows in place before the next frame, preserving the reading position and media views.
+    package func restyleAppearance() {
+        layoutJob?.cancel()
+        layoutJob = nil
+        if let model, let width = layoutWidth, !view.isHiddenOrHasHiddenAncestor, !displayed.isEmpty {
+            laidOutAt.removeAll(keepingCapacity: true)
+            layOutRowsOnScreen(at: width, model: model)
+        }
+        requestFrame()
     }
 
     /// Drops the shown timeline's rows, images, focus and visibility, and tells the attention publisher none is visible.
@@ -1723,7 +1735,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let gap = NewMessagesCapsule.gapBelowHeader
         if !unreadBar.isHidden {
             let clip = scrollView.contentView
-            let viewport = view.convert(clip.bounds, from: clip).intersection(view.bounds)
+            var viewport = view.convert(clip.bounds, from: clip).intersection(view.bounds)
+            viewport.size.height += unreadBannerSpace
             unreadBar.frame = UnreadBannerClearance.frame(
                 in: viewport, height: UnreadSinceBar.height, gap: gap, flipped: view.isFlipped)
         }
@@ -1803,7 +1816,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// How far under the top of the list the New line rests when the list is opened at it or jumps to it: under the bar
     /// while the bar shows, so the bar never covers it, else at the top.
     package var newLineRest: CGFloat {
-        barSince == nil ? 0 : UnreadBannerClearance.markerOffset(height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader)
+        guard barSince != nil else { return 0 }
+        if usesCompactUnreadBanner { return FabricMetric[.space8] }
+        return UnreadBannerClearance.markerOffset(height: UnreadSinceBar.height, gap: NewMessagesCapsule.gapBelowHeader)
+    }
+
+    /// Short transcripts keep the banner above the scroll view so it cannot hide a message's first line.
+    private var usesCompactUnreadBanner: Bool {
+        isViewLoaded && view.bounds.height < 280
+    }
+
+    /// The banner's own row when the transcript is short.
+    private var unreadBannerSpace: CGFloat {
+        guard usesCompactUnreadBanner, !unreadBar.isHidden else { return 0 }
+        return UnreadSinceBar.height + 2 * NewMessagesCapsule.gapBelowHeader
     }
 
     /// Shows the bar with `since`, or takes it out of the view when nil (nothing unread, Mark as Read pressed, a thread),
@@ -1829,6 +1855,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             }
             unreadBar.isHidden = true
             unreadBar.removeFromSuperview()
+            if usesCompactUnreadBanner { view.needsLayout = true }
             showAbovePills(abovePills)
             placeUnreadLandingCover()
             return
@@ -1838,6 +1865,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         unreadBar.isHidden = false
+        if usesCompactUnreadBanner { view.needsLayout = true }
         if !unreadBar.isDescendant(of: view) {
             view.addSubview(unreadBar)
         }
@@ -2086,6 +2114,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     func placeUnreadLandingCover() {
         let clip = scrollView.contentView
         placeReadMarkerLabel()
+        if usesCompactUnreadBanner {
+            unreadLandingRows = nil
+            unreadInkCover.isHidden = true
+            return
+        }
         unreadLandingRows = unreadLandingRange()
         guard let last = unreadLandingRows?.last else {
             placeUnreadBandCover()

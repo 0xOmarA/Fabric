@@ -423,7 +423,8 @@ extension TimelineViewController {
         if !isInLiveResize {
             requestFrame()
         }
-        layOutRowsOnScreen(at: width, model: model, holding: openThreadRoot.map { .item(.event($0)) }, heldEdge: openThreadAnchor.edge)
+        let held = followsLiveEdge ? nil : openThreadRoot.map { TimelineRowID.item(.event($0)) }
+        layOutRowsOnScreen(at: width, model: model, holding: held, heldEdge: openThreadAnchor.edge)
     }
 
     /// A live width pass can replace individual rows while the last complete measurement still reports the old width.
@@ -538,15 +539,27 @@ extension TimelineViewController {
     /// Whether the viewport's bottom is within 2 pt of the last row.
     var isPinnedToLiveEdge: Bool {
         let visible = scrollView.contentView.documentVisibleRect
-        return visible.maxY >= table.rowsHeight - Self.liveEdgeSlack
+        if visible.maxY >= table.rowsHeight - Self.liveEdgeSlack { return true }
+        guard let intro = compactIntroLimit else { return false }
+        return visible.minY >= intro - Self.liveEdgeSlack
     }
 
     /// Scrolls to the last row, using the measured rows even while AppKit is resizing the table.
     func scrollToLiveEdge() {
         let clip = scrollView.contentView
-        let y = max(table.rowsHeight - clip.bounds.height, 0)
+        let end = max(table.rowsHeight - clip.bounds.height, 0)
+        let y = min(end, compactIntroLimit ?? end)
         clip.scroll(to: NSPoint(x: 0, y: y))
         scrollView.reflectScrolledClipView(clip)
+    }
+
+    /// In an empty room, keep the introduction's heading in view even if its activity events push it past the header.
+    private var compactIntroLimit: CGFloat? {
+        guard displayed.count <= 12, Self.messageRowCount(of: displayed) == 0,
+              case .known(let intro) = rowContext.intro, !intro.isOneToOne, intro.invitation == nil,
+              let index = displayed.firstIndex(where: Self.showsIntro) else { return nil }
+        let width = layoutWidth.map { CGFloat($0.points) } ?? .greatestFiniteMagnitude
+        return table.rect(ofRow: index).minY + RoomIntroTokens.top(at: width) - FabricMetric[.space4]
     }
 
     /// Scrolls one viewport on a Page key from the composer, preserving the reading position on subsequent updates.

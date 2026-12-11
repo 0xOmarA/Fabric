@@ -848,6 +848,7 @@ NoticeRow legacy
 
 # Sources/FabricUI/Media/FilesTab
 FilesDocumentItem legacy
+FilesLinkItem part:FilesTabViewController
 FilesSectionHeader part:FilesTabViewController
 FilesItemBar legacy
 FilesTabViewController legacy

@@ -6831,7 +6831,16 @@
 "detailsHistoryShared" = "Earlier messages may be shared with new members";
 
 /* The switch row for the per-conversation read receipt setting. */
-"detailsSendReadReceipts" = "Send read receipts";
+"detailsSendReadReceipts" = "Send read receipts and typing indicators";
+
+/* The Files & links tab's filter and section for URLs. */
+"filesLinksPill" = "Links";
+
+/* The Links segment's empty heading. */
+"filesNoLinks" = "No shared links";
+
+/* The Links segment's empty explanation. */
+"filesNoLinksBody" = "Website links shared in this conversation appear here.";
 
 /* The sentence beside the Send Read Receipts checkbox, saying what it does. */
 "detailsSendReadReceiptsLine" = "Let people here see when you've read their messages and when you're typing.";

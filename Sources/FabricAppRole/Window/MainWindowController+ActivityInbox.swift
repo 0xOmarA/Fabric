@@ -47,10 +47,19 @@ extension MainWindowController {
         }
         let controller = session.activityPage ?? makeActivityInbox(in: session)
         session.activityPage = controller
+        if activityInbox === controller {
+            if activitySourceShown, session.sidebar.replacement === controller { return }
+            if !activitySourceShown, pane.tabContent === controller { return }
+        }
         activityInbox = controller
         controller.resume()
         if activitySourceShown {
-            if pane.tabContent === controller { pane.showTabContent(nil) }
+            if pane.tabContent === controller {
+                if let responder = window?.firstResponder as? NSView, responder.isDescendant(of: controller.view) {
+                    window?.makeFirstResponder(nil)
+                }
+                pane.showTabContent(nil, returnsFocusToComposer: false)
+            }
             pane.keepTabAttached(nil)
             session.sidebar.showReplacement(controller)
             split.showActivityLayout(detail: true)
@@ -170,7 +179,7 @@ extension MainWindowController {
     private func openActivitySource(_ group: ActivityGroup, from session: AccountSession, action: ActivitySourceAction, detached: Bool = false) {
         let account = session.surface.key
         if action == .home || detached {
-            if self.session === session { session.chooseView(.home) }
+            if self.session === session { session.chooseView(.home, restoringConversation: false) }
             bringForward()
         } else {
             guard self.session === session, lockedSlots.state == .active else { return }
@@ -217,7 +226,10 @@ extension MainWindowController {
         case .invitation(let room):
             if opensBesideFeed { presentActivityDetail() }
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: navigation,
-                 focusConversation: !keepsFeedFocus)
+                 focusConversation: false)
+            if !keepsFeedFocus, let button = pane.standingBar?.acceptButton, !button.isHiddenOrHasHiddenAncestor {
+                window?.makeFirstResponder(button)
+            }
         case .invitationUnavailable:
             break
         }

@@ -1201,14 +1201,15 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         }
         let timeEnd = slotStart < edge ? slotStart + SidebarRowMetrics.labelPadding : edge + SidebarRowMetrics.labelPadding
         let suffixWidth = suffix.isHidden ? 0 : suffix.frame.width + FabricMetric[.listSuffixGap]
-        // The count and the glyphs keep their place, as Slack's; the time keeps its place while the name keeps its whole
-        // text or `standardNameFloor`. Below that a room's time steps aside, and a direct message's date moves to the
-        // trailing end of the first preview line, so the name keeps the floor (A14).
+        // Keep the count and glyphs fixed. Move a DM's date to the preview if the name needs more than two lines.
         let nameWithTime = timeEnd - time.frame.width - FabricMetric[.space6] - labelX - suffixWidth
         let keepsDate = item?.directMessageDate != nil
         let squeezesName = nameWithTime < min(name.frame.width, SidebarRowMetrics.standardNameFloor)
+        let dateNameWidth = timeEnd - time.frame.width - StandardRowGeometry.nameTimeGap - labelX - suffixWidth
         time.isHidden = time.stringValue.isEmpty || (!keepsDate && squeezesName)
-        let dateOnPreview = keepsDate && !time.isHidden && squeezesName
+        let dateOnPreview = keepsDate && !time.isHidden && name.font.map {
+            StandardRowName.needsMoreRoom(roomTitle, font: $0, width: dateNameWidth)
+        } == true
         let dateEnd = dateOnPreview ? edge + SidebarRowMetrics.labelPadding : timeEnd
         let dateWidth = min(time.frame.width, max(dateEnd - labelX, 0))
         let previewCentre = StandardRowGeometry.previewTop + StandardRowGeometry.previewLineHeight / 2
@@ -1228,13 +1229,14 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             ? Int(((bounds.height - StandardRowGeometry.height(previewLines: 0)) / pitch).rounded()) + 1
             : Int(((bounds.height - StandardRowGeometry.previewTop - StandardRowGeometry.bottom) / pitch).rounded()) + 1
         let wrapped = name.font.map { PreviewLines.wrap(roomTitle, font: $0, width: wrapWidth) } ?? [roomTitle]
-        let nameLineCount = min(max(wrapped.count, 1), max(slots - (flat.isEmpty ? 0 : 1), 1))
+        let preferredNameLines = min(max(wrapped.count, 1), 2)
+        let nameLineCount = min(preferredNameLines, max(slots - (flat.isEmpty ? 0 : 1), 1))
         let fullWidth = max(edge + SidebarRowMetrics.labelPadding - labelX, 0)
         let firstWidth = max(min(fullWidth, firstLineEnd - labelX), 0)
         let previewFont = preview.font ?? FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
         let ownPreviewLines = flat.isEmpty ? 0 : min(max(PreviewLines.count(flat, font: previewFont, width: firstWidth - insets), 1), 2)
-        if max(wrapped.count, 1) + ownPreviewLines != slots, let onNameLines {
-            let lines = max(wrapped.count, 1)
+        if preferredNameLines + ownPreviewLines != slots, let onNameLines {
+            let lines = preferredNameLines
             let rowWidth = bounds.width
             let room = item?.id
             let title = roomTitle
@@ -1260,6 +1262,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         let suffixGap = ownSuffix ? Self.spaceWidth(of: name.font) - 2 * SidebarRowMetrics.labelPadding : FabricMetric[.listSuffixGap]
         place(suffix, NSRect(origin: NSPoint(x: lastName.maxX + suffixGap, y: suffixY), size: suffix.frame.size))
         let shift = CGFloat(nameLineCount - 1) * StandardRowGeometry.nameLineHeight
+        if dateOnPreview { time.frame.origin.y += shift }
         let width = fullWidth
         let previewLineCount = min(2, max(slots - nameLineCount, 1))
         let lines: (first: String, second: String?) = previewLineCount > 1 ? PreviewLines.split(flat, font: previewFont, firstWidth: firstWidth - insets) : (flat, nil)
@@ -1669,6 +1672,11 @@ nonisolated package enum PreviewLines {
 
 /// How a standard row's name wraps, as Slack's DMs list's does: by word, freely, short of the time and the suffix.
 nonisolated package enum StandardRowName {
+    static func needsMoreRoom(_ title: String, font: NSFont, width: CGFloat) -> Bool {
+        guard let secondLine = PreviewLines.split(title, font: font, firstWidth: width).second else { return false }
+        return PreviewLines.split(secondLine, font: font, firstWidth: width).second != nil
+    }
+
     /// The lines the name of `item`, titled `title`, takes in a row whose text may run `width` to the trailing inset and
     /// whose time reads `time`.
     package static func lines(of item: RoomListItem, title: String, time: String, width: CGFloat, listSize: ListSize) -> Int {
@@ -1680,24 +1688,28 @@ nonisolated package enum StandardRowName {
         let title: String
         private let font: NSFont
         private let extent: CGFloat
-        private let reserved: CGFloat
+        private let timeWidth: CGFloat
+        private let suffixWidth: CGFloat
+        private let keepsDate: Bool
 
         init(item: RoomListItem, title: String, time: String, listSize: ListSize) {
             self.title = title
             let unread = RowNameWeight.isBold(item)
             let timeFont = FabricFont.font(size: StandardRowGeometry.timeSize, weight: unread ? .bold : .regular, design: .standard)
-            let timeWidth = time.isEmpty ? 0 : PreviewLines.extent(time, font: timeFont) + StandardRowGeometry.nameTimeGap
+            timeWidth = time.isEmpty ? 0 : PreviewLines.extent(time, font: timeFont) + StandardRowGeometry.nameTimeGap
             let suffixFont = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
-            let suffixWidth = RoomListText.suffix(of: item).map { PreviewLines.extent("\u{00A0}" + $0, font: suffixFont) } ?? 0
+            suffixWidth = RoomListText.suffix(of: item).map { PreviewLines.extent("\u{00A0}" + $0, font: suffixFont) } ?? 0
             font = FabricFont.font(unread ? .listRowUnread : .listSection, list: listSize)
             extent = PreviewLines.extent(title, font: font)
-            reserved = timeWidth + suffixWidth
+            keepsDate = item.directMessageDate != nil
         }
 
         func lines(at width: CGFloat) -> Int {
-            let available = width - reserved
+            let afterTime = width - timeWidth - suffixWidth
+            if extent + 1 <= afterTime { return 1 }
+            let available = keepsDate && needsMoreRoom(title, font: font, width: afterTime) ? width - suffixWidth : afterTime
             if extent + 1 <= available { return 1 }
-            return max(PreviewLines.wrap(title, font: font, width: available).count, 1)
+            return max(PreviewLines.count(title, font: font, width: available), 1)
         }
     }
 }

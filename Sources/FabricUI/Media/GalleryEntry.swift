@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricMedia
 package import FabricPresentation
 package import FabricProtocol
+package import FabricRichText
 
 /// Which kinds of media a gallery lists.
 nonisolated package enum GalleryFilter: Sendable, Equatable, CaseIterable {
@@ -19,6 +20,8 @@ nonisolated package enum GalleryFilter: Sendable, Equatable, CaseIterable {
     case photosAndVideos
     /// Audio and files: the Files tab's Documents (DESIGN 3.13.8).
     case documents
+    /// Links from messages.
+    case links
 
     /// Whether the filter lists media of `kind`; stickers belong to the timeline and are never listed.
     func admits(_ kind: MediaKind) -> Bool {
@@ -26,9 +29,17 @@ nonisolated package enum GalleryFilter: Sendable, Equatable, CaseIterable {
         case (.all, .image), (.all, .video), (.all, .audio), (.all, .file): true
         case (.images, .image), (.videos, .video), (.audio, .audio), (.files, .file): true
         case (.photosAndVideos, .image), (.photosAndVideos, .video), (.documents, .audio), (.documents, .file): true
-        case (.all, .sticker), (.images, _), (.videos, _), (.audio, _), (.files, _), (.photosAndVideos, _), (.documents, _): false
+        case (.all, .sticker), (.images, _), (.videos, _), (.audio, _), (.files, _), (.photosAndVideos, _), (.documents, _), (.links, _): false
         }
     }
+}
+
+/// A website shared in a conversation, keyed by its message and destination.
+nonisolated package struct GalleryLink: Sendable, Hashable {
+    /// The message containing the link.
+    package let event: EventId
+    /// The web destination displayed to the user.
+    package let url: LinkURL
 }
 
 /// One file of a room as the gallery lists it: an unredacted media message of the room's main timeline.

@@ -153,7 +153,10 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// The part of the space viewport clear of clipping and fades, in tile coordinates. Nil for standalone tiles.
     var spaceBadgeArea: CGRect? {
         didSet {
-            if spaceBadgeArea != oldValue { placeCountBadge() }
+            if spaceBadgeArea != oldValue {
+                decoration.placeUnreadDot(in: markDotFrame)
+                placeCountBadge()
+            }
         }
     }
     /// What a space tile marks (3.5.3): its rooms with mentions, else a dot while one is unread with alerts on.
@@ -534,8 +537,12 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
 
     /// The unread dot's frame in the tile, if one is shown.
     package var markDotFrame: CGRect? {
-        (spaceMark == .dot || tabShowsDot) && !hidesMarks ? decoration.dotFrame : nil
+        guard hasUnreadDot else { return nil }
+        return visibleBadgeFrame(decoration.dotFrame)
     }
+
+    /// Whether the tile has an unread dot, before clipping its position.
+    private var hasUnreadDot: Bool { (spaceMark == .dot || tabShowsDot) && !hidesMarks }
 
     /// The mention count drawn on a space tile, nil without one (tests read it back).
     package var markCount: Int? {
@@ -606,7 +613,8 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// Places the kit's plate and the optional shared count mark at the native tile's bounds.
     override package func layout() {
         super.layout()
-        decoration.place(unread: markDotFrame != nil)
+        let frame = markDotFrame
+        decoration.place(unread: frame != nil, unreadFrame: frame)
         placeCountBadge()
     }
 
@@ -615,19 +623,20 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     private func placeCountBadge() {
         guard let markPill, !markPill.isHidden else { return }
         let preferred = decoration.badgeFrame(size: markPill.fittingSize)
-        guard let area = spaceBadgeArea else {
-            markPill.frame = preferred
-            markPill.alphaValue = 1
-            return
-        }
-        let adjustment = isFlipped ? max(ceil(area.minY) - preferred.minY, 0) : min(floor(area.maxY) - preferred.maxY, 0)
-        let frame = preferred.offsetBy(dx: 0, dy: adjustment)
-        if area.contains(frame) {
+        if let frame = visibleBadgeFrame(preferred) {
             markPill.frame = frame
             if markPill.alphaValue != 1 { markPill.alphaValue = 1 }
         } else if markPill.alphaValue != 0 {
             markPill.alphaValue = 0
         }
+    }
+
+    /// Fits a badge within the unobscured part of the space viewport.
+    private func visibleBadgeFrame(_ preferred: CGRect) -> CGRect? {
+        guard let area = spaceBadgeArea else { return preferred }
+        let adjustment = isFlipped ? max(ceil(area.minY) - preferred.minY, 0) : min(floor(area.maxY) - preferred.maxY, 0)
+        let frame = preferred.offsetBy(dx: 0, dy: adjustment)
+        return area.contains(frame) ? frame : nil
     }
 
     /// The chosen space's plate as laid out, in the tile's coordinates, when selected.
@@ -659,7 +668,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
             }
             decoration.paint(
                 .init(selected: isChosen, pressed: isPressed, hovered: isHovered, menuOpen: isMenuOpen,
-                      focused: showsFocusRing, unread: markDotFrame != nil, photo: spaceFace == .photo),
+                      focused: showsFocusRing, unread: hasUnreadDot, photo: spaceFace == .photo),
                 colours: .init(
                     glyph: kind == .create && !isHovered && !isPressed && !isMenuOpen && !showsFocusRing
                         ? FabricColor.resolved(.railCreateGlyph, in: appearance).color : roleColour(.railGlyph), selected: roleColour(.railTileSelected), hover: roleColour(.railTileHover),

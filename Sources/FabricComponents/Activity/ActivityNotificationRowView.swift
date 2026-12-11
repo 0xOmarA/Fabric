@@ -285,7 +285,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         context.isHidden = !showsContext
         let showsStatus = !stateLabel.stringValue.isEmpty && context.stringValue.isEmpty
         stateLabel.isHidden = !showsStatus
-        let contextWidth = min(224, floor((trailing - x) / 2))
+        let contextWidth = min(ceil(context.attributedStringValue.size().width), max(0, floor((trailing - x - 16) / 2)))
         place(context, x: trailing - contextWidth, lineTop: top + 17.2, line: small, width: contextWidth)
         let statusWidth = showsStatus ? min(ceil(stateLabel.attributedStringValue.size().width), max(0, (trailing - x) * 0.35)) : 0
         if showsStatus {

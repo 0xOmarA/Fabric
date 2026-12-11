@@ -180,7 +180,7 @@ extension MainWindowController {
     /// Gives the normal message landing a visible transcript before it starts scrolling or flashing.
     private func openNotifiedConversation(_ room: RoomId, in session: AccountSession, target: NotifiedConversationTarget) {
         if session.listView.tab == .mentions {
-            session.chooseView(.home)
+            session.chooseView(.home, restoringConversation: false)
             leaveActivityInbox()
         }
         let account = session.surface.key

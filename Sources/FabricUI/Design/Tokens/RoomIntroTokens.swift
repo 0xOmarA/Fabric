@@ -8,6 +8,8 @@ package import AppKit
 nonisolated package enum RoomIntroTokens {
     /// The row's top to the title's line: the foreword's top margin under the conversation's header.
     package static let top: CGFloat = 88
+    /// Shrinks whitespace before the introduction when a narrow conversation needs more wrapped lines.
+    package static func top(at width: CGFloat) -> CGFloat { width < 620 ? 28 : top }
     /// The title's line.
     package static let titleLine: CGFloat = 35
     /// The title's baseline under its line's top.

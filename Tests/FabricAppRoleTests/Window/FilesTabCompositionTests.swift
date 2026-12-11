@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricComponents
 import FabricCore
 import FabricPresentation
+import FabricRichText
 import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
@@ -16,6 +17,33 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FilesTabCompositionTests {
+    /// A link that appears in the room's transcript also appears in All and in the Links filter.
+    @Test func filesTabListsSharedLinksInAllAndLinks() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let url = "https://example.org/releases/fabric"
+        let message = SceneMessage.text("$release-link:fabric.test", in: room, body: "Release notes are at \(url).", at: 1_700_000_150_000)
+        let open = try await OpenWindow.launch(rooms: 1, extra: Self.media + [message])
+        try await open.showRoomWithRows(room)
+        await open.scene.settle { open.window.shownFacts?.room == room }
+        let button = try #require(open.window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
+
+        // Act
+        _ = button.accessibilityPerformPress()
+        await open.scene.settle { open.window.filesTab?.model.content.links.count == 1 }
+        let tab = try #require(open.window.filesTab)
+        let all = tab.model.content.links.map(\.url.rawValue)
+        let fileCount = tab.shownEntries.count
+        tab.choose(.links)
+        await open.scene.settle { tab.model.content.entries.isEmpty && tab.model.content.links.count == 1 }
+        let filtered = tab.model.content.links.map(\.url.rawValue)
+        await open.close()
+
+        // Assert
+        #expect(all == [url] && filtered == [url])
+        #expect(fileCount == 4)
+    }
+
     /// Changed assignments reach the Files tab and each segment or media filter in its own window.
     @Test func liveAssignmentsOpenTheFilesTabAndApplyItsFilters() async throws {
         // Arrange
@@ -161,7 +189,7 @@ struct FilesTabCompositionTests {
         await open.close()
 
         // Assert
-        #expect(opened.0 == .all && opened.1 == [true, false, false] && opened.2 == ["$report:fabric.test"] && opened.3)
+        #expect(opened.0 == .all && opened.1 == [true, false, false, false] && opened.2 == ["$report:fabric.test"] && opened.3)
         #expect(chosen.0 == .photosAndVideos && chosen.1 == L10n.filesTabNoPhotosOrVideos())
     }
 

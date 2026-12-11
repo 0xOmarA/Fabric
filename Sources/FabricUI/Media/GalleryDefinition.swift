@@ -1,8 +1,10 @@
 package import FabricCore
 package import FabricE2EE
+internal import FabricMedia
 package import FabricPresentation
 package import FabricStore
 internal import FabricSync
+internal import FabricRichText
 
 /// The live query behind a room's media gallery (MEDIA-09; ES 1.5, DC 7.8).
 ///
@@ -57,6 +59,8 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
     package func build(_ scan: GalleryScan, parameters: GalleryParameters, prior: Prior<GalleryOutput>) -> GalleryOutput {
         let timeline = TimelineDefinition(own: own)
         var entries: [GalleryEntry] = []
+        var links: [GalleryLink] = []
+        var seenLinks: Set<GalleryLink> = []
         var redacted: Set<EventId> = []
         var older = OlderHistory.nothingStored
         var rows = 0
@@ -70,6 +74,13 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
                 // (`UnverifiedDeviceHold`).
                 case .media(let media) where parameters.filter.admits(media.kind) && media.header.disclosure == .shown:
                     entries.append(GalleryEntry(media))
+                case .message(let message) where parameters.listsLinks && message.header.disclosure == .shown:
+                    for link in MessageLinks.links(in: message.document) where link.placement == .prose {
+                        guard let url = try? LinkURL(link.text), case .web(let scheme, _) = url.destination,
+                              scheme == .http || scheme == .https else { continue }
+                        let entry = GalleryLink(event: message.header.event, url: url)
+                        if seenLinks.insert(entry).inserted { links.append(entry) }
+                    }
                 case .redacted(let header):
                     redacted.insert(header.event)
                 case .media, .message, .location, .call, .verificationRequest, .poll, .stateChange, .collapsedRun, .awaitingDecryption,
@@ -78,7 +89,7 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
                 }
             }
         }
-        return GalleryOutput(entries: entries, redacted: redacted, older: older, scannedRows: rows)
+        return GalleryOutput(entries: entries, redacted: redacted, older: older, scannedRows: rows, links: links)
     }
 
     /// The cursor of the window's first row when more stored rows may lie before it: the first row is an event and
@@ -103,23 +114,29 @@ nonisolated package struct GalleryParameters: Sendable, Equatable {
     package let depth: GalleryDepth
     /// The formatter of the times the entries show.
     package let formatter: TimeFormatter
+    /// Whether the All view also includes links.
+    package let includesLinks: Bool
+
+    /// Whether the current filter asks for links.
+    var listsLinks: Bool { filter == .links || (includesLinks && filter == .all) }
 
     /// Parameters from their parts.
-    package init(room: RoomId, filter: GalleryFilter, depth: GalleryDepth, formatter: TimeFormatter) {
+    package init(room: RoomId, filter: GalleryFilter, depth: GalleryDepth, formatter: TimeFormatter, includesLinks: Bool = false) {
         self.room = room
         self.filter = filter
         self.depth = depth
         self.formatter = formatter
+        self.includesLinks = includesLinks
     }
 
     /// These parameters with another filter.
     func filtered(by filter: GalleryFilter) -> GalleryParameters {
-        GalleryParameters(room: room, filter: filter, depth: depth, formatter: formatter)
+        GalleryParameters(room: room, filter: filter, depth: depth, formatter: formatter, includesLinks: includesLinks)
     }
 
     /// These parameters with another scan budget.
     func scanning(_ depth: GalleryDepth) -> GalleryParameters {
-        GalleryParameters(room: room, filter: filter, depth: depth, formatter: formatter)
+        GalleryParameters(room: room, filter: filter, depth: depth, formatter: formatter, includesLinks: includesLinks)
     }
 
     /// The timeline window at `anchor` in the gallery's room.
@@ -166,4 +183,6 @@ nonisolated package struct GalleryOutput: Sendable, Equatable {
     package let older: OlderHistory
     /// How many stored rows the read walked, for diagnostics and the footprint check.
     package let scannedRows: Int
+    /// Website links in the same order as the scanned messages.
+    package var links: [GalleryLink] = []
 }

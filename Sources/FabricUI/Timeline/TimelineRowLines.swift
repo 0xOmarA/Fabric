@@ -653,10 +653,14 @@ nonisolated package enum TimelineRowLines {
     /// kind under it.
     private static func fileCard(of media: MediaItem, top: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
         let leading = TimelineRowMetrics.textLeading
-        let card = NSRect(x: leading, y: top, width: min(TimelineRowMetrics.fileCardWidth, textWidth), height: TimelineRowMetrics.fileCardHeight)
+        let name = media.media.fileName(body: media.body.revealForDisplay()).value
+        let minimum = TimelineRowMetrics.fileCardWidth
+        let base = NSRect(x: leading, y: top, width: minimum, height: TimelineRowMetrics.fileCardHeight)
+        let controls = fileTileFrame(in: base).maxX - leading + 24
+        let preferred = max(minimum, ceil(measure(name, font: RowLineStyle.fileTitle.font)) + controls)
+        let card = NSRect(x: leading, y: top, width: min(preferred, textWidth), height: TimelineRowMetrics.fileCardHeight)
         drawing.marks.append(RowMark(frame: card, shape: .rounded(radius: fileCardRadius, fill: .cardBackground, edge: .containerRim)))
         drawing.opens = card
-        let name = media.media.fileName(body: media.body.revealForDisplay()).value
         let tile = fileTileFrame(in: card)
         appendFileTile(tile, name: name, audio: media.kind == .audio, into: &drawing)
         let textX = tile.maxX + 12
@@ -1183,7 +1187,7 @@ nonisolated package enum TimelineRowLines {
         let glyph: SlackGlyph = intro.access == .closed ? .padlock : .hash
         let box = RoomIntroTokens.titleBox
         let boxX = leading - (glyph == .padlock ? RoomIntroTokens.privateTitleShift : 0)
-        let lineTop = RoomIntroTokens.top
+        let lineTop = RoomIntroTokens.top(at: textWidth)
         let lineHeight = RoomIntroTokens.titleLine
         drawing.marks.append(
             RowMark(
@@ -1517,7 +1521,8 @@ nonisolated package enum TimelineRowLines {
             let lines = roomIntroSentence(
                 naming: introTitle(intro.title, locale: locale), glyph: .hash, after: creationPieces(intro.creation, today: today, locale: locale),
                 x: TimelineRowMetrics.introInset, top: 0, width: width, into: &drawing)
-            let sentenceBottom = RoomIntroTokens.top + RoomIntroTokens.titleLine + RoomIntroTokens.titleToSentence + CGFloat(lines) * RoomIntroTokens.sentenceLine
+            let sentenceBottom = RoomIntroTokens.top(at: textWidth) + RoomIntroTokens.titleLine + RoomIntroTokens.titleToSentence
+                + CGFloat(lines) * RoomIntroTokens.sentenceLine
             let encryption = intro.encryption == .unknown ? 0 : RoomIntroTokens.sentenceToEncryption + RoomIntroTokens.encryptionLine
             return (sentenceBottom + encryption + RoomIntroTokens.bottom).rounded(.up)
         }

@@ -111,7 +111,7 @@ package class TranscriptInkView<Line: TranscriptInkLine, Mark: TranscriptInkMark
         let drawn: CTLine
         if CTLineGetTypographicBounds(text, nil, nil, nil) > Double(line.frame.width) {
             let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attributes))
-            drawn = CTLineCreateTruncatedLine(text, Double(line.frame.width), .end, ellipsis) ?? ellipsis
+            drawn = CTLineCreateTruncatedLine(text, Double(line.frame.width), line.truncatesInMiddle ? .middle : .end, ellipsis) ?? ellipsis
         } else {
             drawn = text
         }
@@ -146,8 +146,14 @@ nonisolated package protocol TranscriptInkLine: Equatable {
     var baseline: CGFloat? { get }
     /// Whether the line is visible only during hover or keyboard selection.
     var showsOnReveal: Bool { get }
+    /// Whether to keep the suffix when the text does not fit.
+    var truncatesInMiddle: Bool { get }
     /// Retains the content in a reflected frame.
     func placed(at frame: CGRect) -> Self
+}
+
+extension TranscriptInkLine {
+    nonisolated package var truncatesInMiddle: Bool { false }
 }
 
 /// A prepared mark under the transcript's text.

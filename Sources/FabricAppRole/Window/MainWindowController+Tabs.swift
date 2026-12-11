@@ -2,6 +2,7 @@ internal import AppKit
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricPresentation
+internal import FabricRichText
 internal import FabricSync
 package import FabricUI
 
@@ -162,7 +163,7 @@ extension MainWindowController {
         preparedTabs = PreparedConversationTabs(
             key: key,
             threads: makeThreadsModel(for: key.room, in: session, preparing: true),
-            files: GalleryModel(context: galleryContext(in: session, formatter: formatter), room: key.room, defersHistory: true))
+            files: GalleryModel(context: galleryContext(in: session, formatter: formatter), room: key.room, defersHistory: true, includesLinks: true))
     }
 
     private func makeThreadsModel(for room: RoomId, in session: AccountSession, preparing: Bool = false) -> ThreadListModel {
@@ -266,7 +267,7 @@ extension MainWindowController {
             self.preparedTabs?.files = nil
             model.openPrepared()
         } else {
-            model = GalleryModel(context: galleryContext(in: session, formatter: formatter), room: room, startImmediately: true)
+            model = GalleryModel(context: galleryContext(in: session, formatter: formatter), room: room, startImmediately: true, includesLinks: true)
         }
         let reach = session.forwardReach()
         let actions = FilesTabActions(
@@ -283,6 +284,10 @@ extension MainWindowController {
                     return finished(.failed)
                 }
                 self.writeMedia(entry, account: account, to: destination, finished: finished)
+            }, openURL: { [weak self] url in
+                if case .link(let target, _) = RichInline.link(url, [.text(url.rawValue)]) {
+                    self?.openMessageLink(target)
+                }
             })
         let files = FilesTabViewController(
             model: model, files: surface.media.repository, limit: downloadLimit,

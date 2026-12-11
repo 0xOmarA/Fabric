@@ -239,6 +239,18 @@ extension WindowFieldSurface {
             NSGradient(starting: .black, ending: .black.withAlphaComponent(0))?.draw(from: full, to: clear, options: [])
             context.endTransparencyLayer()
             context.restoreGState()
+            // A small directional mark is visible even when the next tile is entirely outside the viewport.
+            let centre = bounds.midX
+            let upper = bounds.midY - 1.5
+            let lower = bounds.midY + 1.5
+            let mark = NSBezierPath()
+            mark.move(to: CGPoint(x: centre - 3, y: edge == .top ? lower : upper))
+            mark.line(to: CGPoint(x: centre, y: edge == .top ? upper : lower))
+            mark.line(to: CGPoint(x: centre + 3, y: edge == .top ? lower : upper))
+            mark.lineWidth = 1.5
+            mark.lineCapStyle = .round
+            NSColor.labelColor.withAlphaComponent(0.65).setStroke()
+            mark.stroke()
         }
     }
 

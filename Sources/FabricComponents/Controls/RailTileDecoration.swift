@@ -253,17 +253,12 @@ extension ActionButtonView {
         }
 
         /// Places the overlay, outlines, mark and monogram within the native button's current bounds.
-        package func place(unread: Bool) {
+        package func place(unread: Bool, unreadFrame: CGRect? = nil) {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             defer { CATransaction.commit() }
             let bounds = button.bounds
-            if unread {
-                dot.frame = bounds
-                let mark = CGMutablePath()
-                mark.addEllipse(in: dotFrame)
-                dot.path = mark
-            }
+            placeUnreadDot(in: unread ? unreadFrame ?? dotFrame : nil)
             // The whole tile, so the label's cell puts the initials' capitals on the tile's middle (`CentredLineCell`;
             // centring the label's own line box put them 0.78 pt low).
             // Past the cell's own padding, so two wide initials such as "OW" are never clipped inside the tile.
@@ -283,6 +278,17 @@ extension ActionButtonView {
             let outset = Self.ringGap + halfStroke
             ring.lineWidth = measure.ringWidth
             ring.path = Self.rounded(bounds.insetBy(dx: -outset, dy: -outset), radius: measure.ringRadius - halfStroke)
+        }
+
+        /// Moves the unread mark clear of the viewport edge while its tile remains visible.
+        package func placeUnreadDot(in frame: CGRect?) {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            dot.frame = button.bounds
+            let path = CGMutablePath()
+            if let frame { path.addEllipse(in: frame) }
+            dot.path = path
+            CATransaction.commit()
         }
 
         /// The unread mark's frame in the button's own coordinate system.

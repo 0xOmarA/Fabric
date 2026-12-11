@@ -38,6 +38,8 @@ nonisolated package struct RowLine: TranscriptInkLine {
     package var ink: NSColor { style.color }
     /// A continuation's gutter time is visible only while the row is revealed.
     package var showsOnReveal: Bool { style == .gutterTime }
+    /// Keep the end of a filename visible when the card cannot fit its whole title.
+    package var truncatesInMiddle: Bool { style == .fileTitle }
     /// Retains the resolved font when the canvas reflects the frame.
     package func placed(at frame: CGRect) -> RowLine {
         RowLine(text: text, frame: frame, style: style, alignment: alignment, baseline: baseline, font: scaledFont)

@@ -623,7 +623,7 @@ struct TranscriptLiveResizeTests {
         await window.run { timeline.rowContext.intro != .unknown }
         _ = await window.settle(model)
         let intro = try #require(timeline.displayed.firstIndex { $0.content == .boundary(.roomStart) }, "the intro shows")
-        let wide = timeline.table.rect(ofRow: intro).height
+        let wide = timeline.table.rect(ofRow: intro).height - RoomIntroTokens.top(at: CGFloat(try #require(timeline.layoutWidth).points))
         var moved: [String] = []
 
         // Act
@@ -631,7 +631,7 @@ struct TranscriptLiveResizeTests {
         host.layoutIfNeeded()
         timeline.view.layoutSubtreeIfNeeded()
         let frame = Self.stale(timeline, in: host, model: model)
-        let narrow = timeline.table.rect(ofRow: intro).height
+        let narrow = timeline.table.rect(ofRow: intro).height - RoomIntroTokens.top(at: CGFloat(try #require(timeline.layoutWidth).points))
         let tops = Self.tops(timeline)
         _ = await window.settle(model)
         host.layoutIfNeeded()

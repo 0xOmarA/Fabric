@@ -29,6 +29,8 @@ final class ActivityInboxController: NSViewController {
     private var presented = false
     private var refreshOnPresentation = false
     private var renderOnPresentation = false
+    /// A commit arrived while a page read was still in flight.
+    private var refreshAfterRead = false
     private var page: ActivityPage?
     private var importingHistory = false
     private var olderMentions = OlderMentions.notAsked
@@ -135,7 +137,7 @@ final class ActivityInboxController: NSViewController {
         followChanges()
         if refreshOnPresentation || (page == nil && reading == nil) {
             refreshOnPresentation = false
-            refresh()
+            refreshFromStoreChange()
         }
         if isViewLoaded, renderOnPresentation { render() }
         renderOnPresentation = false
@@ -153,20 +155,24 @@ final class ActivityInboxController: NSViewController {
             for await _ in subscription.wakeups {
                 let records = subscription.drain()
                 guard let visible = self?.presented else { break }
-                if !visible {
-                    guard records.contains(where: { ChangeMatch.touches($0.changes, kinds: [.activityInbox, .redactions]) }) else {
-                        self?.refreshOnPresentation = true
-                        continue
-                    }
-                    // Combine sync commits while the feed is hidden. Opening the feed never waits on this delay.
+                if !visible && !records.contains(where: { ChangeMatch.touches($0.changes, kinds: [.activityInbox, .redactions]) }) {
                     self?.refreshOnPresentation = true
-                    guard (try? await clock.sleep(for: .milliseconds(50))) != nil, !Task.isCancelled else { break }
-                    _ = subscription.drain()
-                    guard self?.refreshOnPresentation == true else { continue }
+                    continue
                 }
+                guard (try? await clock.sleep(for: .milliseconds(40))) != nil, !Task.isCancelled else { break }
+                _ = subscription.drain()
                 self?.refreshOnPresentation = false
-                self?.refresh(quietly: self?.presented != true)
+                self?.refreshFromStoreChange()
             }
+        }
+    }
+
+    /// Live traffic must not cancel a page just before it becomes usable.
+    private func refreshFromStoreChange() {
+        if reading != nil {
+            refreshAfterRead = true
+        } else {
+            refresh(quietly: !presented)
         }
     }
 
@@ -273,6 +279,7 @@ final class ActivityInboxController: NSViewController {
 
     private func refresh(more: Bool = false, quietly: Bool = false) {
         guard let session, session.ui.isLive else { return }
+        refreshAfterRead = false
         revision += 1
         let read = revision
         let reader = session.surface.readers
@@ -293,7 +300,10 @@ final class ActivityInboxController: NSViewController {
         reading?.cancel()
         reading = tasks.spawnCancellable { [weak self, weak session] in
             defer {
-                if let self, read == self.revision { self.reading = nil }
+                if let self, read == self.revision {
+                    self.reading = nil
+                    if self.refreshAfterRead { self.refreshFromStoreChange() }
+                }
             }
             do {
                 #if DEBUG
