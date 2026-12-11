@@ -141,6 +141,14 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
 
     override package var wantsUpdateLayer: Bool { true }
 
+    override package func draw(_ dirtyRect: CGRect) {
+        if FormKit.window(of: self)?.isVisible == true {
+            updateLayer()
+        } else {
+            super.draw(dirtyRect)
+        }
+    }
+
     /// Updates the exact field geometry while leaving image sampling and gradient compositing to Core Animation.
     override package func updateLayer() {
         guard let layer, bounds.width > 0, bounds.height > 0 else { return }
@@ -153,6 +161,8 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
             layer.insertSublayer(backdrop, at: 0)
             backdrop.isGeometryFlipped = true
             backdrop.masksToBounds = true
+            linear.contentsFormat = .RGBA16Float
+            conic.contentsFormat = .RGBA16Float
             backdrop.addSublayer(linear)
             backdrop.addSublayer(conic)
         }
@@ -180,6 +190,7 @@ package final class FieldView: WindowFieldSurface, FieldDrawer {
         while lifts.count > placed.count { lifts.removeLast().removeFromSuperlayer() }
         while lifts.count < placed.count {
             let layer = CALayer()
+            layer.contentsFormat = .RGBA16Float
             backdrop.addSublayer(layer)
             lifts.append(layer)
         }
@@ -307,6 +318,11 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
     package var sidebarPalette = SidebarPalette.workspace {
         didSet { if sidebarPalette != oldValue { needsDisplay = true } }
     }
+    private let washLayer = CALayer()
+    private let tintLayer = CAGradientLayer()
+    private let washClip = CAShapeLayer()
+    private let rimLayer = CAShapeLayer()
+    private let rimExclusion = CAShapeLayer()
     /// The shared state.
     package let state: FieldState
     /// The window's field, whose coordinates the wash evaluates in.
@@ -322,6 +338,8 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
         self.state = state
         self.field = field
         super.init(frame: frame, opaque: false)
+        // Keep the wash's premultiplied colour through compositing over the field.
+        layer?.contentsFormat = .RGBA16Float
         artwork = { [weak self] in self?.washArtwork }
         state.register(self)
     }
@@ -329,6 +347,81 @@ package final class ListWashView: WindowFieldSurface, FieldDrawer {
     /// Washes are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    override package var wantsUpdateLayer: Bool { field != nil }
+
+    private func canCompositeWash() -> Bool {
+        guard let baseField = field, isDescendant(of: baseField) else { return false }
+        return true
+    }
+
+    /// The wash is a tint over the field at the same window point. Clip and stroke it in its own coordinates.
+    override package func updateLayer() {
+        guard let layer, canCompositeWash() else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if layer.contents != nil { layer.contents = nil }
+        if washLayer.superlayer !== layer {
+            layer.insertSublayer(washLayer, at: 0)
+            washLayer.isGeometryFlipped = true
+            washLayer.addSublayer(tintLayer)
+            washLayer.mask = washClip
+            layer.insertSublayer(rimLayer, at: 1)
+            rimLayer.isGeometryFlipped = true
+        }
+        washLayer.isHidden = false
+        let pane = CGRect(origin: .zero, size: bounds.size)
+        let leftToRight = userInterfaceLayoutDirection == .leftToRight
+        washLayer.frame = bounds
+        washClip.frame = pane
+        washClip.path = corners.path(in: pane, leftToRight: leftToRight)
+        tintLayer.frame = pane
+        tintLayer.startPoint = CGPoint(x: 0.5, y: 0)
+        tintLayer.endPoint = CGPoint(x: 0.5, y: 1)
+        let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: state.options.contrast)
+        switch sidebarPalette.painting(in: appearance) {
+        case .workspace:
+            switch painter.wash {
+            case .opaque(let colour):
+                tintLayer.colors = [colour.value.color.cgColor, colour.value.color.cgColor]
+                tintLayer.locations = nil
+            case .stops(let stops):
+                tintLayer.colors = stops.map { $0.colour.value.color.cgColor }
+                tintLayer.locations = stops.map { NSNumber(value: $0.location) }
+            }
+        case .directMessages, .homePeek:
+            let colour = DirectMessagesPalette.color(.surface, dark: appearance.isDark, increasedContrast: appearance.isHighContrast).cgColor
+            tintLayer.colors = [colour, colour]
+            tintLayer.locations = nil
+        }
+        rimLayer.frame = bounds
+        if let rim = rim(leftToRight: leftToRight) {
+            rimLayer.isHidden = false
+            rim.configure(stroke: rimLayer, exclusion: rimExclusion, in: pane)
+            tintLayer.mask = rimExclusion
+        } else {
+            rimLayer.isHidden = true
+            tintLayer.mask = nil
+        }
+        recordArtworkUpdate()
+    }
+
+    override package func draw(_ dirtyRect: CGRect) {
+        if FormKit.window(of: self)?.isVisible == true, canCompositeWash() {
+            // AppKit can request a drawing pass outside resize tracking and replay it during the drag.
+            updateLayer()
+            return
+        }
+        if !washLayer.isHidden || !rimLayer.isHidden {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            washLayer.isHidden = true
+            rimLayer.isHidden = true
+            CATransaction.commit()
+        }
+        super.draw(dirtyRect)
     }
 
     /// A move redraws the wash too: the field under it is another part of the window.

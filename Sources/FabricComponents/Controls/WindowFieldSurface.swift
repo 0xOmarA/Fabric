@@ -71,6 +71,21 @@ package struct WindowFieldRim {
         context.setLineWidth(width)
         context.strokePath()
     }
+
+    /// Gives the compositor the same stroke and the exclusion that keeps wash out from under it.
+    package func configure(stroke: CAShapeLayer, exclusion: CAShapeLayer, in pane: CGRect) {
+        let outline = path(in: pane)
+        stroke.path = outline
+        stroke.lineWidth = width
+        stroke.strokeColor = colour
+        stroke.fillColor = nil
+        exclusion.frame = pane
+        let outside = CGMutablePath()
+        outside.addRect(pane.insetBy(dx: -width, dy: -width))
+        outside.addPath(outline.copy(strokingWithWidth: width, lineCap: .butt, lineJoin: .miter, miterLimit: 10))
+        exclusion.path = outside
+        exclusion.fillRule = .evenOdd
+    }
 }
 
 /// Supplies one common background renderer and, for a sidebar, the measured wash and rim.
@@ -171,7 +186,7 @@ open class WindowFieldSurface: NSView {
     }
 
     /// Places the same background at the same window point in the field and the sidebar.
-    override public func draw(_ dirtyRect: CGRect) {
+    override open func draw(_ dirtyRect: CGRect) {
         guard let context = NSGraphicsContext.current?.cgContext, let artwork = artwork?() else {
             return
         }

@@ -196,7 +196,7 @@ nonisolated package struct FieldPainter: Sendable {
         if let cached = liftImages.first(where: { $0.colour == lift.colour && $0.stops == lift.stops }) { return cached.image }
         let side = 512
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let bitmap = unsafe CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+              let bitmap = unsafe CGContext(data: nil, width: side, height: side, bitsPerComponent: 16, bytesPerRow: 0,
                   space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let radius = CGFloat(side) / 2
         GradientDrawing.radial(lift.stops.map { GradientStop(lift.colour.withAlpha($0.alpha), at: $0.location) },
@@ -216,7 +216,7 @@ nonisolated package struct FieldPainter: Sendable {
         let resolution = 1_024
         func makeBitmap(in space: CGColorSpace) -> CGContext? {
             unsafe CGContext(
-                data: nil, width: resolution, height: resolution, bitsPerComponent: 8, bytesPerRow: 0,
+                data: nil, width: resolution, height: resolution, bitsPerComponent: 16, bytesPerRow: 0,
                 space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
             )
         }
