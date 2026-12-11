@@ -209,6 +209,7 @@ extension ThreadListViewController {
             center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
         ) { [weak self] in
             self?.hideCardBar()
+            self?.requestMediaViewport()
         }
     }
 }

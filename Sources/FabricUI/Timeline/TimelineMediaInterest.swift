@@ -73,6 +73,12 @@ package final class TimelineMediaInterest {
         tiles[row] ?? source.keptTile(for: media) ?? .waiting
     }
 
+    /// The row's picture, video preview, or loading state with its blurred preview when available.
+    package func shownTile(for item: TimelineItem) -> MediaTileShown? {
+        guard case .media(let media) = item.content else { return nil }
+        return MediaTileShown(tile(for: item.id, showing: media), preview: preview(for: item.id, of: media))
+    }
+
     /// The blurred preview `media`'s message carries for `row`, drawn while the row waits; decoded once per row while the
     /// row holds interest (a 32-pixel picture, no request).
     package func preview(for row: TimelineRowID, of media: MediaItem) -> CGImage? {

@@ -194,7 +194,8 @@ extension MainWindowController {
         let conversation = TimelineKey(account: session.surface.key, room: room, thread: .main)
         let services = ThreadsTabRowServices(
             account: session.surface.key, textLayout: textLayout, people: TimelinePeoplePhotos(source: peoplePhotos), room: { _ in room },
-            title: { [weak self] in self?.header.content?.name ?? "" }, now: { [time = parts.time] in time.mac.now() })
+            title: { [weak self] in self?.header.content?.name ?? "" }, now: { [time = parts.time] in time.mac.now() },
+            media: TimelineMediaInterest(source: mediaInterest))
         let threads = ThreadListViewController(
             scheduler: scheduler, locale: parts.locale, rows: services, clock: parts.time.continuous, formatting: parts.formatting
         ) { [weak self] root in

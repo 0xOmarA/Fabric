@@ -93,6 +93,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// A recycled view can miss the window's shared prepared-text cache even though its row height is still valid.
     private let preparingRecycledText = ModelTasks()
     private var isPreparingRecycledText = false
+    /// Coalesces scroll and layout changes before asking the account for visible media.
+    private let mediaViewportWork = ModelTasks()
+    private var mediaViewportPending = false
     /// The clock the loading state's 150 ms wait runs on.
     private let clock: any Clock<Duration>
     /// The 150 ms wait before the skeleton shows.
@@ -269,6 +272,21 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         services.people?.onPhoto = { [weak self] _ in
             self?.photosArrived()
         }
+        services.media?.onTile = { [weak self] row, _ in
+            self?.mediaArrived(for: row)
+        }
+    }
+
+    package override func viewDidAppear() {
+        super.viewDidAppear()
+        requestMediaViewport()
+    }
+
+    package override func viewDidDisappear() {
+        super.viewDidDisappear()
+        mediaViewportWork.cancelAll()
+        mediaViewportPending = false
+        services.media?.releaseAll()
     }
 
     /// Frames the list and the status line; a new width measures the rows again.
@@ -288,11 +306,13 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             reconfigure(IndexSet(rows.indices.filter { rows[$0].item != nil }))
             prepareText()
         }
+        requestMediaViewport()
     }
 
     /// Shows `model`'s threads.
     package func show(_ model: ThreadListModel) {
         letGoOfReply()
+        services.media?.releaseAll()
         preparing.cancelAll()
         preparingRecycledText.cancelAll()
         isPreparingRecycledText = false
@@ -494,6 +514,33 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         statistics.updates += 1
         didApply()
         prepareText()
+        requestMediaViewport()
+    }
+
+    /// Requests nearby attachments once the table has applied its current rows and viewport.
+    func requestMediaViewport() {
+        guard let media = services.media, !mediaViewportPending else { return }
+        mediaViewportPending = true
+        mediaViewportWork.onNextTurn { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            self.mediaViewportPending = false
+            guard FormKit.window(of: self.view) != nil, !self.view.isHiddenOrHasHiddenAncestor else { return }
+            let viewport = self.scrollView.contentView.documentVisibleRect
+            let range = self.table.rows(in: viewport.insetBy(dx: 0, dy: -viewport.height * TimelineMediaInterest.releaseScreens))
+            let frames = (range.lowerBound..<range.upperBound).compactMap { index -> RowFrame? in
+                guard self.rows.indices.contains(index), let item = self.rows[index].item, case .media = item.content else { return nil }
+                return RowFrame(item: item, rect: self.table.rect(ofRow: index))
+            }
+            media.viewportChanged(frames: frames, viewport: viewport)
+        }
+    }
+
+    /// Updates only the loaded tile for this message, without reconfiguring its row or measuring the cards.
+    private func mediaArrived(for id: TimelineRowID) {
+        guard let index = rows.firstIndex(where: { $0.item?.id == id }), let item = rows[index].item,
+              let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView,
+              row.item == item, let tile = services.media?.shownTile(for: item) else { return }
+        row.showTile(tile)
     }
 
     /// Runs `change` with the first row in view held at its place: its distance from the visible top is the same after.
@@ -771,7 +818,8 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                     context: TimelineRowContext(
                         backward: .idle, freshness: .live, names: services.textLayout.mentionNames, locale: locale, capabilities: accountCapabilities(),
                         room: rowRules(of: row.id.root), thread: .thread(root: row.id.root), linkedRoom: room(of: row.id.root)),
-                    handler: self, photos: services.people?.images ?? [:], columnWidth: CGFloat(width.points), measurement: measurement))
+                    handler: self, photos: services.people?.images ?? [:], columnWidth: CGFloat(width.points),
+                    tile: services.media?.shownTile(for: item), measurement: measurement))
             updateMessageReceipt(on: rowView, at: index)
             if prepared == nil, case .message = item.content {
                 requestRecycledText()
@@ -1156,6 +1204,10 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
 /// A card's rows act as the conversation's do: the replies bar and "Show N more replies" open the thread card, and the
 /// message menu's actions go to the window.
 extension ThreadListViewController: TimelineRowHandling {
+    package func retryMedia(of item: TimelineItem) {
+        services.media?.retry(item.id)
+    }
+
     /// The Threads tab shows no single timeline: a menu built in another one does not act.
     package var shownTimeline: TimelineKey? {
         nil
@@ -1231,6 +1283,8 @@ package struct ThreadsTabRowServices {
     package let textLayout: TimelineTextLayout
     /// People's pictures, when the window shows them.
     package let people: TimelinePeoplePhotos?
+    /// Attachment previews, requested near the viewport through the account's media repository.
+    package let media: TimelineMediaInterest?
     /// The room a thread belongs to when no model is shown (never in use: the rows come from a model).
     package let room: (EventId) -> RoomId?
     /// The conversation's name as its header shows it, which each card's head shows over its people.
@@ -1241,11 +1295,12 @@ package struct ThreadsTabRowServices {
     /// Services from their parts.
     package init(
         account: AccountKey, textLayout: TimelineTextLayout, people: TimelinePeoplePhotos?, room: @escaping (EventId) -> RoomId?,
-        title: @escaping () -> String, now: @escaping () -> ServerInstant
+        title: @escaping () -> String, now: @escaping () -> ServerInstant, media: TimelineMediaInterest? = nil
     ) {
         self.account = account
         self.textLayout = textLayout
         self.people = people
+        self.media = media
         self.room = room
         self.title = title
         self.now = now
