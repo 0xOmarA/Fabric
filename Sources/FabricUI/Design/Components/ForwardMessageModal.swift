@@ -647,16 +647,27 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
     package private(set) var shown: [ForwardRecipient] = []
     /// The highlighted result.
     package private(set) var highlighted = 0
-    /// The rows.
-    package private(set) var rows: [ForwardRecipientRow] = []
+    /// Only the visible results and their immediate neighbours need views or avatar requests.
+    package private(set) var rows: [Int: ForwardRecipientRow] = [:]
+    private var scrollObservation: NotificationObservation?
     /// Hears a row chosen.
     var onChoose: (ForwardRecipient) -> Void = { _ in }
     /// Keep a failed recipient search distinct from a closed menu.
     private let empty = FormKit.label(L10n.searchNoResults(), font: FabricFont.font(.messageBody), ink: .metaText)
+    /// Find a DM can still search the account's message history on a miss.
+    var emptyAction: NSButton? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            if let emptyAction { addSubview(emptyAction) }
+            needsLayout = true
+        }
+    }
     /// The rows' scroll view.
     private let scroll = NSScrollView()
     /// The rows' column.
     private let rowColumn = ForwardFlippedView()
+    /// The inbox picker always shows full rows, with a gutter at each end of the scroll view.
+    private let inSidebar: Bool
     /// Where the people's pictures come from.
     private let avatars: (any RoomAvatarImages)?
 
@@ -672,7 +683,8 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
     private static let overlap: CGFloat = 4.5
 
     /// An empty panel, with people's pictures read from `avatars`.
-    init(avatars: (any RoomAvatarImages)?) {
+    init(avatars: (any RoomAvatarImages)?, inSidebar: Bool = false) {
+        self.inSidebar = inSidebar
         self.avatars = avatars
         super.init(palette: { (FabricColor.color(.cardBackground), FabricColor.color(.hairline)) }) { appearance in
             CardShadow.shadows(in: DesignAppearance(appearance)).last.map { ($0.colour.color, $0.blur, $0.offsetY) }
@@ -685,27 +697,34 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
         scroll.documentView = rowColumn
         addSubview(scroll)
         addSubview(empty)
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.displayRows()
+        }
     }
 
     /// Panels are built in code only.
     package required init?(coder: NSCoder) { nil }
 
-    /// Shows `recipients`, highlighting the first.
-    func show(_ recipients: [ForwardRecipient]) {
+    /// A live inbox update can move a conversation to the top while its picker is open.
+    /// Keep existing targets in place, update their details and append fresh matches.
+    func refresh(_ matches: [ForwardRecipient]) {
+        guard matches != shown else { return }
+        let positions = Dictionary(uniqueKeysWithValues: shown.enumerated().map { ($0.element.room, $0.offset) })
+        let stable = matches.sorted { positions[$0.room, default: Int.max] < positions[$1.room, default: Int.max] }
+        if stable != shown { show(stable, keeping: current?.room) }
+    }
+
+    /// Each new query starts at the first match. A refresh keeps the current conversation.
+    func show(_ recipients: [ForwardRecipient], keeping selection: RoomId? = nil) {
         shown = recipients
         empty.isHidden = !recipients.isEmpty
         scroll.isHidden = recipients.isEmpty
-        highlighted = 0
-        rows.forEach { $0.removeFromSuperview() }
-        rows = recipients.enumerated().map { index, recipient in
-            let row = ForwardRecipientRow(recipient, avatars: avatars)
-            row.isHighlighted = index == 0
-            row.onClick = { [weak self] in self?.onChoose(recipient) }
-            row.onHover = { [weak self] in self?.highlight(index, reveal: false) }
-            rowColumn.addSubview(row)
-            return row
-        }
-        scroll.contentView.scroll(to: .zero)
+        let keptIndex = selection.flatMap { room in recipients.firstIndex(where: { $0.room == room }) }
+        highlighted = keptIndex ?? 0
+        if keptIndex == nil { scroll.contentView.scroll(to: .zero) }
         needsLayout = true
     }
 
@@ -722,36 +741,76 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
 
     /// Highlights row `index`, scrolled into view when `reveal`.
     private func highlight(_ index: Int, reveal: Bool) {
-        guard rows.indices.contains(index), index != highlighted || reveal else { return }
-        if rows.indices.contains(highlighted) {
-            rows[highlighted].isHighlighted = false
-        }
+        guard shown.indices.contains(index), index != highlighted || reveal else { return }
+        rows[highlighted]?.isHighlighted = false
         highlighted = index
-        rows[index].isHighlighted = true
+        rows[index]?.isHighlighted = true
         if reveal {
-            rowColumn.scrollToVisible(rows[index].frame)
+            // Up can arrive in the same turn as the first letter, before the first layout.
+            layoutSubtreeIfNeeded()
+            rowColumn.scrollToVisible(rowFrame(index))
+        }
+    }
+
+    private func rowFrame(_ index: Int) -> NSRect {
+        NSRect(x: 0, y: CGFloat(index) * Self.rowHeight, width: bounds.width, height: Self.rowHeight)
+    }
+
+    private func displayRows() {
+        let viewport = scroll.contentView.bounds
+        let start = max(0, Int(floor(viewport.minY / Self.rowHeight)) - 1)
+        let end = min(shown.count, Int(ceil(viewport.maxY / Self.rowHeight)) + 1)
+        let visible = start..<max(start, end)
+        for (index, row) in rows where !visible.contains(index) || row.recipient != shown[index] {
+            row.removeFromSuperview()
+            rows[index] = nil
+        }
+        for index in visible {
+            if rows[index] == nil {
+                let recipient = shown[index]
+                let row = ForwardRecipientRow(recipient, avatars: avatars)
+                row.onClick = { [weak self] in self?.onChoose(recipient) }
+                row.onHover = { [weak self] in self?.highlight(index, reveal: false) }
+                rows[index] = row
+                rowColumn.addSubview(row)
+            }
+            rows[index]?.isHighlighted = index == highlighted
+            rows[index]?.frame = rowFrame(index)
         }
     }
 
     /// The panel's frame for a field whose face is `face`, in the same coordinates.
     func frame(under face: NSRect) -> NSRect {
-        let rowsHeight = CGFloat(rows.count) * Self.rowHeight
+        let rowsHeight = CGFloat(shown.count) * Self.rowHeight
         let visible = min(rowsHeight, Self.tallest)
         let height = Self.top + visible + (rowsHeight > Self.tallest ? 0 : Self.bottom)
         let overhang = RecipientSuggestionsSurface.overhang
-        return NSRect(x: face.minX - overhang, y: face.maxY - Self.overlap, width: face.width + 2 * overhang, height: rows.isEmpty ? Self.top + Self.rowHeight + Self.bottom : height)
+        return NSRect(x: face.minX - overhang, y: face.maxY - Self.overlap, width: face.width + 2 * overhang, height: shown.isEmpty ? Self.top + Self.rowHeight + Self.bottom : height)
+    }
+
+    /// The inbox has room for up to seven complete names beneath the field.
+    func sidebarHeight(available: CGFloat) -> CGFloat {
+        let space = Self.top + Self.bottom
+        let visible = min(7, max(1, CGFloat(shown.count)), max(1, floor((available - space) / Self.rowHeight)))
+        return max(0, min(available, visible * Self.rowHeight + space))
     }
 
     /// Lays the rows out.
     package override func layout() {
         super.layout()
         let textHeight = empty.intrinsicContentSize.height
-        empty.frame = NSRect(x: 16, y: ((bounds.height - textHeight) / 2).rounded(), width: max(bounds.width - 32, 0), height: textHeight)
-        scroll.frame = NSRect(x: 0, y: Self.top, width: bounds.width, height: max(bounds.height - Self.top, 0))
-        rowColumn.frame = NSRect(x: 0, y: 0, width: bounds.width, height: CGFloat(rows.count) * Self.rowHeight)
-        for (index, row) in rows.enumerated() {
-            row.frame = NSRect(x: 0, y: CGFloat(index) * Self.rowHeight, width: bounds.width, height: Self.rowHeight)
+        var emptyWidth = max(bounds.width - 32, 0)
+        if let action = emptyAction {
+            action.isHidden = !shown.isEmpty
+            let width = min(action.intrinsicContentSize.width, max(0, emptyWidth - empty.intrinsicContentSize.width - 8))
+            action.frame = NSRect(x: bounds.width - 16 - width, y: ((bounds.height - 28) / 2).rounded(), width: width, height: 28)
+            emptyWidth -= width + 8
         }
+        empty.frame = NSRect(x: 16, y: ((bounds.height - textHeight) / 2).rounded(), width: max(0, emptyWidth), height: textHeight)
+        let gutter = inSidebar ? Self.bottom : 0
+        scroll.frame = NSRect(x: 0, y: Self.top, width: bounds.width, height: max(bounds.height - Self.top - gutter, 0))
+        rowColumn.frame = NSRect(x: 0, y: 0, width: bounds.width, height: CGFloat(shown.count) * Self.rowHeight)
+        displayRows()
     }
 }
 
@@ -867,11 +926,17 @@ package final class ForwardRecipientRow: NSView {
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow], owner: self))
     }
 
     /// The highlight follows the pointer.
-    package override func mouseEntered(with event: NSEvent) { onHover() }
+    package override func mouseEntered(with event: NSEvent) {
+        guard bounds.intersection(visibleRect).contains(convert(event.locationInWindow, from: nil)) else { return }
+        onHover()
+    }
+
+    /// A keyboard move may have changed the highlight while the pointer stayed inside this row.
+    package override func mouseMoved(with event: NSEvent) { mouseEntered(with: event) }
 
     /// A click chooses the row.
     package override func mouseDown(with event: NSEvent) { onClick() }

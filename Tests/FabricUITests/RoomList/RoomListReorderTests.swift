@@ -116,6 +116,33 @@ struct RoomListReorderTests {
         return window
     }
 
+    /// A new message may reorder the inbox underneath an open picker, but must not move its click targets.
+    @Test func findingADirectMessageKeepsTargetsStableWhileTheInboxReorders() async throws {
+        let store = try await ListsStore.make()
+        let window = try await Self.datedConversations(in: store)
+        let field = window.list.findField
+        _ = window.window.makeFirstResponder(field)
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        editor.insertText("Room", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let picker = try #require(window.list.directMatches)
+        let original = picker.shown.map(\.room)
+        #expect(original == window.shownRooms)
+        editor.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        #expect(picker.rows[9]?.isHighlighted == true)
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        #expect(picker.highlighted == 1)
+
+        try await store.sync([Self.message("$bump", in: Self.rooms[0], at: 1_000)])
+        await window.run { window.shownRooms.first == Self.rooms[0] && window.scheduler.state == .paused }
+        #expect(picker.shown.map(\.room) == original)
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(window.opened.map(\.room) == [Self.rooms[8]])
+        #expect(window.list.directMatches == nil)
+        window.close()
+        await store.release()
+    }
+
     /// A mouse user selects a room and keeps the pointer over the list: the list never takes keyboard focus, a
     /// reorder waits at most 2 s for the pointer and then applies, and the selection follows the selected room to
     /// its new row (R2-PERFORMANCE-14).

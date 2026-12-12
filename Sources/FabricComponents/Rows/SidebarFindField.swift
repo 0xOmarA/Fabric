@@ -131,6 +131,9 @@ package final class SidebarFindField: NSSearchField, NSSearchFieldDelegate {
     package var leaveDown: @MainActor () -> Bool = { false }
     /// Return accepts a matching conversation without leaving the editor on a missed search.
     package var openMatch: @MainActor () -> Bool = { false }
+    /// An open list of direct matches follows Up and Down inside the field.
+    package var moveMatch: @MainActor (Int) -> Bool = { _ in false }
+    package var leftField: @MainActor () -> Void = {}
     /// The host's conversion of a rect in a view to the screen, nil while the view is in no window: it places the box
     /// assistive applications see.
     package var screenFrame: (@MainActor (NSView, CGRect) -> CGRect?)?
@@ -333,6 +336,7 @@ package final class SidebarFindField: NSSearchField, NSSearchFieldDelegate {
     override package func textDidEndEditing(_ notification: Notification) {
         super.textDidEndEditing(notification)
         setKeyboardFocused(currentEditor() != nil)
+        if !keyboardFocused { leftField() }
     }
 
     /// Redraws when the keyboard came or went.
@@ -363,7 +367,9 @@ package final class SidebarFindField: NSSearchField, NSSearchFieldDelegate {
             }
             return true
         case #selector(NSResponder.moveDown(_:)):
-            return leaveDown()
+            return moveMatch(1) || leaveDown()
+        case #selector(NSResponder.moveUp(_:)):
+            return moveMatch(-1)
         case #selector(NSResponder.insertNewline(_:)):
             return openMatch()
         default:

@@ -16,14 +16,16 @@ struct ForwardCommentTests {
     static let destination = try! RoomId("!design:example.org")
 
     /// A modal over a window of its own, offering `destination`, its comment written in a composer made from a room's.
-    static func modal(answers: @escaping (ForwardModalAnswer) -> Void) throws -> (modal: ForwardMessageModal, comment: ComposerController, window: NSWindow) {
+    static func modal(
+        others: [ForwardRecipient] = [], answers: @escaping (ForwardModalAnswer) -> Void
+    ) throws -> (modal: ForwardMessageModal, comment: ComposerController, window: NSWindow) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 760), styleMask: [.titled], backing: .buffered, defer: true)
         let comment = ComposerControllerFixture().controller.makeComment()
         let subject = ForwardSubject(
             preview: MessagePreview(sender: "Ava", senderID: "@ava:example.org", time: "4:04 AM", text: "Release checklist"), room: nil, avatars: nil,
             comment: (comment, ComposerFormattingPreference()))
         let recipient = ForwardRecipient(room: destination, name: "design", face: .room(.open))
-        let modal = try #require(ForwardMessageModal.show([recipient], subject: subject, in: window, answer: answers))
+        let modal = try #require(ForwardMessageModal.show([recipient] + others, subject: subject, in: window, answer: answers))
         let card = modal.card
         card.search.stringValue = "design"
         card.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
@@ -36,6 +38,30 @@ struct ForwardCommentTests {
         for character in text {
             composer.textView.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
         }
+    }
+
+    /// A long directory still has a complete keyboard path without loading every avatar.
+    @Test func upImmediatelyAfterTypingRevealsTheLastRecipient() throws {
+        let people = try (0..<1_000).map { index in
+            ForwardRecipient(room: try RoomId("!room\(index):example.org"), name: "Team \(index)", face: .room(.open))
+        }
+        let (modal, _, window) = try Self.modal(others: people) { _ in }
+        defer { window.orderOut(nil) }
+        let card = modal.card
+        card.search.stringValue = "Team"
+        card.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        card.layoutSubtreeIfNeeded()
+        #expect(card.list.shown.count == 1_000)
+        #expect(card.list.rows.count <= 10)
+        #expect(card.list.rows[0]?.isHighlighted == true)
+        _ = card.control(card.search, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveUp(_:)))
+        #expect(card.list.highlighted == 999)
+        #expect(card.list.rows[999]?.isHighlighted == true)
+        #expect(card.list.rows[0] == nil)
+        #expect(card.list.rows.count <= 10)
+        _ = card.control(card.search, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
+        #expect(card.list.rows[0]?.isHighlighted == true)
+        #expect(card.list.rows[999] == nil)
     }
 
     /// Searching for another destination suspends every way of forwarding to the old chip.

@@ -69,9 +69,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var density: RoomListDensity
     /// The list header.
     package let header = ListHeaderView()
-    /// The find field under the header (C32): Slack's "Find a conversation…" in Home and a space, "Find a DM…" in the
-    /// DMs view, which narrows the list to the conversations whose names match as the person types (`SidebarFind`).
+    /// The find field filters Home and spaces in place. DMs shows a picker over the inbox.
     package let findField = SidebarFindField.sidebar()
+    /// Keep the DM inbox intact behind its search results, including its current scroll position.
+    package private(set) var directMatches: ForwardRecipientList?
+    private var findOutsideClick: Any?
     /// Whether the list fills a rail peek card: over DMs, Slack's peek header with a rule under it and no find field.
     package var isPeek = false {
         didSet {
@@ -312,6 +314,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Gives back the observation on the account window's display settings.
     isolated deinit {
         mentionsDisplay?.cancel()
+        if let findOutsideClick { NSEvent.removeMonitor(findOutsideClick) }
     }
 
     /// The footer boundary, drawn in the sidebar's palette, or the workspace one once the list is gone.
@@ -459,8 +462,24 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         findField.changed = { [weak self] typed in self?.findChanged(typed) }
         findField.leaveDown = { [weak self] in self?.enterListFromFind() ?? false }
+        findField.moveMatch = { [weak self] step in
+            guard let self, let matches = self.directMatches else { return false }
+            matches.moveHighlight(step)
+            if let row = matches.rows[matches.highlighted] {
+                self.environment.poster.post(.focusedUIElementChanged, for: row)
+            }
+            return true
+        }
+        findField.leftField = { [weak self] in
+            if self?.directMatches != nil { self?.clearFind() }
+        }
         findField.openMatch = { [weak self] in
-            guard let self, !self.findText.isEmpty, let first = self.rows.lazy.compactMap(\.item).first else { return false }
+            guard let self, !self.findText.isEmpty else { return false }
+            if let matches = self.directMatches {
+                if let current = matches.current { self.chooseDirectMatch(current) }
+                return true
+            }
+            guard let first = self.rows.lazy.compactMap(\.item).first else { return false }
             self.environment.open(first.id, .keyboard)
             return true
         }
@@ -576,6 +595,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         findField.isHidden = header.peeks
         placePeekRule(under: layout.header)
         findField.frame = SidebarFindFieldMetrics.frame(top: layout.find.maxY - SidebarFindFieldMetrics.above(findField.variant), minX: content.minX, maxX: content.maxX)
+        positionDirectMatches()
         heldStrip.frame = layout.held
         var scrollFrame = layout.listFrame
         listFoot = scrollFrame.minY
@@ -797,6 +817,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let query = SidebarFind.query(typed)
         guard query != findText else { return }
         findText = query
+        if scope == .directMessages {
+            if query.isEmpty {
+                closeDirectMatches()
+            } else {
+                showDirectMatches(newQuery: true)
+                loadMoreIfNeeded()
+            }
+            return
+        }
         reloadRows()
         let clip = scrollView.contentView
         clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: .zero, size: clip.bounds.size)).origin)
@@ -807,8 +836,79 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Another view's rows are coming: the field and the list forget the words typed for this one.
     private func clearFind() {
+        closeDirectMatches()
         findField.stringValue = ""
         findText = ""
+    }
+
+    /// The DMs field has a compact picker. The real list keeps receiving live updates underneath.
+    private func showDirectMatches(newQuery: Bool = false) {
+        guard scope == .directMessages, !findText.isEmpty else { return }
+        let panel: ForwardRecipientList
+        if let directMatches {
+            panel = directMatches
+        } else {
+            panel = ForwardRecipientList(avatars: environment.avatars, inSidebar: true)
+            panel.onChoose = { [weak self] in self?.chooseDirectMatch($0) }
+            if searchAccount != nil {
+                let button = SidebarOutlinedButton(title: L10n.listFindSearch(scope: workspaceName ?? L10n.railHome()))
+                button.target = self
+                button.action = #selector(searchForFind(_:))
+                panel.emptyAction = button
+            }
+            directMatches = panel
+            view.addSubview(panel)
+            findOutsideClick = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+                MainActor.assumeIsolated {
+                    guard let self, let panel = self.directMatches else { return }
+                    let point = self.view.convert(event.locationInWindow, from: nil)
+                    if event.windowNumber != FormKit.window(of: self.view)?.windowNumber
+                        || (!panel.frame.contains(point) && !self.findField.frame.contains(point)) {
+                        self.clearFind()
+                    }
+                }
+                return event
+            }
+        }
+        let matches = SidebarFind.matching(displayed, query: findText, locale: environment.locale)
+        let candidates = matches.map { item in
+            let face: ForwardRecipient.Face
+            switch item.face {
+            case .person(let user): face = .person(user, photo: item.personAvatar)
+            case .group(let lead, _): face = .person(lead, photo: item.personAvatar)
+            case .personNotKnown, .room: face = .room(item.access)
+            }
+            return ForwardRecipient(
+                room: item.id, name: RoomListText.title(item.title, locale: environment.locale), face: face, own: item.ownConversation,
+                presence: RoomListRowView.presenceMark(item.directPeer.flatMap(presence)))
+        }
+        if newQuery {
+            panel.show(candidates)
+        } else {
+            panel.refresh(candidates)
+        }
+        positionDirectMatches()
+    }
+
+    private func positionDirectMatches() {
+        guard let panel = directMatches else { return }
+        let box = SidebarFindFieldMetrics.box(in: findField.frame)
+        let top = box.minY + 4
+        let height = panel.sidebarHeight(available: top)
+        panel.frame = CGRect(x: 0, y: top - height, width: view.bounds.width, height: height)
+    }
+
+    private func chooseDirectMatch(_ recipient: ForwardRecipient) {
+        guard directMatches?.shown.contains(where: { $0.room == recipient.room }) == true else { return }
+        clearFind()
+        environment.open(recipient.room, .keyboard)
+    }
+
+    private func closeDirectMatches() {
+        directMatches?.removeFromSuperview()
+        directMatches = nil
+        if let findOutsideClick { NSEvent.removeMonitor(findOutsideClick) }
+        findOutsideClick = nil
     }
 
     /// Down enters the results on the first match. Keep an unfiltered list's usual
@@ -1325,7 +1425,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         let appearance = sidebarPalette.appearance(view.effectiveAppearance)
-        if !findText.isEmpty {
+        if !findText.isEmpty, scope != .directMessages {
             showFindNothing(appearance: appearance)
             return
         }
@@ -1628,6 +1728,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Applies `list` in one update, keeping the selected room selected.
     private func apply(_ list: [RoomListItem], replacingScope: Bool = false) {
         displayed = list
+        if directMatches != nil { showDirectMatches() }
         if replacingScope {
             rows = layoutRows()
             previewLines = measurePreviews(rows, earlier: previewLines)
@@ -1828,7 +1929,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         // While the find field holds words, the list shows only the conversations whose names match, every section open,
         // the open conversation too only when it matches, as Slack's sidebar find.
         let collapsed = findText.isEmpty ? collapsed : []
-        let items = SidebarFind.matching(displayed, query: findText, locale: environment.locale)
+        let items = scope == .directMessages ? displayed : SidebarFind.matching(displayed, query: findText, locale: environment.locale)
         let layout = { (section: SidebarSectionID?) -> [SidebarRow] in
             self.scope == .directMessages
                 ? SidebarLayout.directMessageRows(of: items, selected: self.selectedRoom, filter: self.filter, keepingOrder: self.pending.since != nil)
@@ -2209,6 +2310,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// The presence the account holds changed: the shown one-to-one rows take their person's again.
     package func presenceChanged() {
+        if directMatches != nil { showDirectMatches() }
         table.enumerateAvailableRowViews { view, _ in
             guard let row = view as? RoomListRowView, let peer = row.item?.directPeer else {
                 return
