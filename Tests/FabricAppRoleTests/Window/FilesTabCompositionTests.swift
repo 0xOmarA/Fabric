@@ -139,6 +139,24 @@ struct FilesTabCompositionTests {
         #expect(documents == ["$report:fabric.test"])
     }
 
+    /// An empty segment keeps the keyboard in Files and gives it back to Media when the user switches back.
+    @Test func switchingBetweenMediaAndEmptyFilesKeepsFocusLocal() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, extra: [FilesTabShareTests.pictureWithoutExtension()])
+        let tab = try await FilesTabActionsTests.showFilesTab(in: open, count: 1)
+        let window = try #require(open.window.window)
+        let focused = window.makeFirstResponder(tab.grid)
+        tab.choose(FilesTabSegment.documents)
+        await open.scene.settle { (tab.stateView as? TextStateView)?.titleLabel?.stringValue == L10n.filesTabNoDocuments() }
+        let stayed = window.firstResponder === tab.view
+        tab.choose(FilesTabSegment.photosAndVideos)
+        await open.scene.settle { tab.shownEntries.count == 1 }
+        let returned = window.firstResponder === tab.grid
+        await open.close()
+        #expect(focused)
+        #expect(stayed)
+        #expect(returned)
+    }
+
     /// A room with no media shows All's empty state ("No Files") once its history is read, and each pill's own.
     @Test func filesTabOfARoomWithoutMediaShowsItsEmptyStates() async throws {
         // Arrange

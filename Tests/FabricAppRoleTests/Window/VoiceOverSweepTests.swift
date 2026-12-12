@@ -358,7 +358,7 @@ struct VoiceOverSweepTests {
     }
 
     /// New Room's steps pass the audit: step 1's fields read their visible labels ("Name", "Topic"), never their example
-    /// placeholders, and step 2's Who can join reads as a radio group of that name whose radio buttons have tooltips
+    /// placeholders, and step 2's Visibility reads as a radio group of that name whose radio buttons have tooltips
     /// (DESIGN.md 3.32.2, 3.32.3).
     @Test func newRoomStepsPassTheAuditAndFieldsReadTheirLabels() async throws {
         // Arrange
@@ -377,7 +377,7 @@ struct VoiceOverSweepTests {
         sheet.prefill(draft, step: 2)
         window?.layoutIfNeeded()
         let stepTwo = VoiceOverSweep.findings(of: window)
-        let choices = VoiceOverSweep.members(of: FormsCopy.whoCanJoin, in: window)
+        let choices = VoiceOverSweep.members(of: FormsCopy.visibility, in: window)
         await open.close()
 
         // Assert

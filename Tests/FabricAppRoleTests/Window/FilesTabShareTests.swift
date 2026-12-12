@@ -66,9 +66,8 @@ struct FilesTabShareTests {
     @Test func aPictureSentWithoutAnExtensionIsSharedNamedAndTypedAsAPicture() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.pictureWithoutExtension()])
-        let tab = try await FilesTabActionsTests.showFilesTab(in: open, count: 0)
-        tab.choose(FilesTabSegment.photosAndVideos)
-        await open.scene.settle { tab.shownEntries.count == 1 }
+        // The helper already chooses Media. A cached image can be present on the first layout.
+        let tab = try await FilesTabActionsTests.showFilesTab(in: open, count: 1)
         let entry = try #require(tab.shownEntries.first)
 
         // Act

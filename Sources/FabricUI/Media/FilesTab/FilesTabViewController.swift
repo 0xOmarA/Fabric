@@ -723,8 +723,16 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             let retry = StateAction(title: MediaStrings.tryAgain) { [weak self] in self?.model.refresh() }
             shown = TextStateView(title: MediaStrings.filesReadFailed, body: MediaStrings.filesReadFailedBody, actions: [retry], appearance: appearance)
         }
+        // Hiding the focused grid otherwise transfers focus to global search and opens Recent Conversations.
+        let window = FormKit.window(of: view)
+        if shown != nil, let focused = window?.firstResponder as? NSView, focused.isDescendant(of: gridArea) {
+            window?.makeFirstResponder(view)
+        }
         scroll.isHidden = shown != nil
         gridArea.isHidden = shown != nil
+        if shown == nil, window?.firstResponder === view {
+            window?.makeFirstResponder(grid)
+        }
         let coversTheTab = if case .empty = state { true } else { false }
         if let shown {
             // Under the segments and the filter, which stay where they are and take their clicks over an empty tab.
