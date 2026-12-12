@@ -19,6 +19,10 @@ package enum ShortcutCatalog {
         /// The shown keys as key caps: one group per shortcut, each its modifiers then its key (`⌘` `⇧` `#`); empty
         /// for an action with no assignment.
         package let caps: [[String]]
+        /// The same command can appear in Basics and in its own section.
+        let commandID: String
+        /// The actual assignments allow the same named-key searches as Preferences.
+        let equivalents: [MenuKeyEquivalent]
     }
 
     /// Every published shortcut Fabric has a command for, and every assigned Fabric command with no Slack counterpart,
@@ -35,7 +39,7 @@ package enum ShortcutCatalog {
                 let id = matching.count == 1 ? "slack.\(source.id)" : "slack.\(source.id).\(command.id)"
                 return Row(
                     id: id, section: shownSection(source.section), title: panelTitle(command), keys: keyLabels(keys, pointer: pointer),
-                    available: true, caps: keyCaps(keys, pointer: pointer))
+                    available: true, caps: keyCaps(keys, pointer: pointer), commandID: command.id, equivalents: keys)
             }
         }
         let further = commands.filter { $0.slackRows.isEmpty && $0.id != WindowShortcuts.mentionsFilter.id }.compactMap { command -> Row? in
@@ -44,7 +48,7 @@ package enum ShortcutCatalog {
             guard !keys.isEmpty || pointer != nil else { return nil }
             return Row(
                 id: command.id, section: L10n.shortcutsFurther(), title: panelTitle(command), keys: keyLabels(keys, pointer: pointer), available: true,
-                caps: keyCaps(keys, pointer: pointer))
+                caps: keyCaps(keys, pointer: pointer), commandID: command.id, equivalents: keys)
         }
         return published + further
     }

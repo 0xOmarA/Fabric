@@ -56,6 +56,8 @@ package struct ShortcutHelpView: View {
     private let bindings: ShortcutBindings
     /// The words the rows are narrowed to.
     @ObservedObject private var query: ShortcutPanelQuery
+    /// A new search starts at its first match, even after scrolling to the end of the full list.
+    @State private var position = ScrollPosition(edge: .top)
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
@@ -75,6 +77,11 @@ package struct ShortcutHelpView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 hint
+                if rows.isEmpty {
+                    PrefsText(L10n.shortcutsNoMatches(), role: .prefsBody, colour: .fixed(.metaText))
+                        .padding(.horizontal, Metrics.inset)
+                        .padding(.top, Metrics.firstHeadingTop)
+                }
                 ForEach(Array(sections.enumerated()), id: \.element) { index, section in
                     heading(section, first: index == 0)
                     ForEach(rows.filter { $0.section == section }) { row in
@@ -87,6 +94,8 @@ package struct ShortcutHelpView: View {
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .background(SlackScrollerInstaller())
         }
+        .scrollPosition($position)
+        .onChange(of: words) { position.scrollTo(edge: .top) }
         .accessibilityLabel(L10n.shortcutsTitle())
     }
 
@@ -95,7 +104,14 @@ package struct ShortcutHelpView: View {
         guard !words.isEmpty else {
             return rows
         }
-        return rows.filter { $0.title.localizedStandardContains(words) || $0.keys.localizedStandardContains(words) }
+        var listed = Set<String>()
+        return rows.filter { row in
+            guard row.title.localizedStandardContains(words) || row.keys.localizedStandardContains(words)
+                || row.equivalents.contains(where: { $0.matchesSearch(words) })
+                || row.caps.contains(where: { $0.joined(separator: " ").localizedStandardContains(words) })
+            else { return false }
+            return listed.insert(row.commandID).inserted
+        }
     }
 
     /// "⌘ / to toggle this panel", with the keys that open the panel now; nothing while none do.
@@ -119,7 +135,7 @@ package struct ShortcutHelpView: View {
         Text(title)
             .font(Font(FabricFont.font(size: 18, weight: .black, design: .standard)))
             .foregroundStyle(colour(.bodyText))
-            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, minHeight: Metrics.headingLine, alignment: .leading)
             .padding(.bottom, Metrics.headingBottom)
             .overlay(alignment: .bottom) { rule.offset(y: Metrics.rule) }
@@ -133,15 +149,22 @@ package struct ShortcutHelpView: View {
     private func line(_ row: ShortcutCatalog.Row, words: String) -> some View {
         let font = FabricFont.font(size: 15, weight: .regular, design: .standard)
         let native = font.ascender - font.descender + font.leading
-        return HStack(alignment: .center, spacing: 0) {
-            Text(title(row.title, marking: words))
-                .font(Font(font))
-                .lineSpacing(max(0, Metrics.titleLine - native))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, Metrics.titlePadding + max(0, Metrics.titleLine - native) / 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            caps(of: row).fixedSize()
+        let label = Text(title(row.title, marking: words))
+            .font(Font(font))
+            .lineSpacing(max(0, Metrics.titleLine - native))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) {
+                label
+                caps(of: row).fixedSize()
+            }
+            VStack(alignment: .trailing, spacing: 6) {
+                label
+                caps(of: row)
+            }
         }
+        .padding(.vertical, Metrics.titlePadding + max(0, Metrics.titleLine - native) / 2)
         .overlay(alignment: .bottom) { rule.offset(y: Metrics.rule) }
         .padding(.bottom, Metrics.rule)
         .padding(.horizontal, Metrics.inset)
@@ -179,15 +202,33 @@ package struct ShortcutHelpView: View {
         if row.caps.isEmpty {
             PrefsText(row.keys, role: .prefsBody, colour: .fixed(.metaText)).padding(.horizontal, Metrics.capMargin)
         } else {
-            HStack(spacing: 0) {
-                ForEach(Array(row.caps.enumerated()), id: \.offset) { index, shortcut in
-                    if index > 0 {
-                        PrefsText(L10n.shortcutsOr(), role: .prefsCaption, colour: .fixed(.bodyText)).padding(.horizontal, Metrics.orMargin)
-                    }
-                    ForEach(Array(shortcut.enumerated()), id: \.offset) { _, key in
-                        PrefsKeyCap(key, size: .panel).padding(.horizontal, Metrics.capMargin)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(Array(row.caps.enumerated()), id: \.offset) { index, shortcut in
+                        if index > 0 { alternative }
+                        keyGroup(shortcut)
                     }
                 }
+                VStack(alignment: .trailing, spacing: 4) {
+                    ForEach(Array(row.caps.enumerated()), id: \.offset) { index, shortcut in
+                        HStack(spacing: 0) {
+                            if index > 0 { alternative }
+                            keyGroup(shortcut)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var alternative: some View {
+        PrefsText(L10n.shortcutsOr(), role: .prefsCaption, colour: .fixed(.bodyText)).padding(.horizontal, Metrics.orMargin)
+    }
+
+    private func keyGroup(_ keys: [String]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
+                PrefsKeyCap(key, size: .panel).padding(.horizontal, Metrics.capMargin)
             }
         }
     }

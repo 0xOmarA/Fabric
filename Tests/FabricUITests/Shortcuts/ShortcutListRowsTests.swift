@@ -45,6 +45,17 @@ struct ShortcutListRowsTests {
         #expect(bindings.keys(for: help).contains(MenuKeyEquivalent("ö", [.command])))
     }
 
+    /// Users can type what the key caps say. Searching one command listed in two sections returns it once.
+    @Test func searchAcceptsKeyNamesAndReturnsEachCommandOnce() {
+        let rows = ShortcutCatalog.panelRows(bindings: ShortcutBindings())
+        let option = ShortcutHelpView.rows(matching: "Option", in: rows)
+        let chord = ShortcutHelpView.rows(matching: "cmd shift #", in: rows)
+        let react = ShortcutHelpView.rows(matching: "React", in: rows)
+        #expect(option.contains { $0.title == "Find in Conversation" })
+        #expect(chord.contains { $0.title == "React" })
+        #expect(react.count(where: { $0.title == "React" }) == 1)
+    }
+
     /// Mistake: the panel's search field narrowing nothing, matching only the title's case, or dropping a section's
     /// matching rows; an empty field lists every row.
     @Test func theSearchNarrowsRowsByTitleWhateverTheCase() {
