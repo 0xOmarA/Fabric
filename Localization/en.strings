@@ -1565,14 +1565,14 @@
 /* View menu item that closes the details panel. */
 "menuHideDetails" = "Hide Details";
 
-/* View menu item that shows every conversation (the Filter menu's Messages scope). */
-"menuMessagesScope" = "Messages";
+/* View menu item for the Home rail tab, showing all conversations. */
+"menuMessagesScope" = "Home";
 
 /* View menu item that shows only unread conversations. */
 "menuUnreadFilter" = "Unread";
 
-/* View menu item that shows only conversations with one person. */
-"menuPeopleFilter" = "People";
+/* View menu item for the DMs rail tab. */
+"menuPeopleFilter" = "DMs";
 
 /* The Mentions view's header in the list pane (DESIGN.md 3.5.6). */
 "mentionsHeader" = "Mentions";

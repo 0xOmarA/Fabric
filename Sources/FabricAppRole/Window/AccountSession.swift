@@ -1212,8 +1212,12 @@ package final class AccountSession {
     }
 
     /// A rail tab or its View menu item chose `tab`: the list shows the filter `SessionListView` gives for it.
-    package func chooseView(_ tab: RailTab, restoringConversation: Bool = true) {
+    package func chooseView(_ tab: RailTab, restoringConversation: Bool = true, wholeAccount: Bool = false) {
         let before = (filter: listModel.filter, tab: listView.tab)
+        if wholeAccount, tab == .home, before.tab == .home {
+            chooseScope(.all)
+            return
+        }
         restoresHomeRoom = restoringConversation && tab == .home && before.tab != .home
         if tab != before.tab, let room = shownRoom, !showsPreview {
             switch before.tab {
@@ -1222,7 +1226,14 @@ package final class AccountSession {
             case .mentions: break
             }
         }
-        let filter = listView.choose(tab, showing: listModel.filter)
+        let filter: RoomListFilter
+        if tab == .home, wholeAccount {
+            // View > Home clears the filter, but follows the same return path as the Home tile.
+            listView.scoped(.all)
+            filter = .all
+        } else {
+            filter = listView.choose(tab, showing: listModel.filter)
+        }
         scopeChanged = scopeChanged || tab != before.tab || filter != before.filter
         chooseFilter(filter)
         announceView(after: before)
@@ -1317,7 +1328,7 @@ package final class AccountSession {
     private var openingPreparation: ModelTask?
     private var preparingRooms: [RoomId] = []
     private var targetOpening: ModelTask?
-    private var preparingDirectRoom: RoomId?
+    private var preparingRailRoom: RoomId?
 
     /// Prepares the alternate rail list as it is approached or after the first screen has drawn.
     func prepareRailList(_ tab: RailTab) {
@@ -1334,16 +1345,18 @@ package final class AccountSession {
         }
         tasks.spawn { [weak self] in
             guard let self, self.drawsInWindow else { return }
-            guard let page = await self.listModel.prepareFilter(filter), filter == .people,
-                  self.drawsInWindow, self.listView.tab != .directMessages else { return }
-            let target = page.items.first { $0.id == self.lastDirectRoom } ?? page.items.first
-            guard let target, target.standing == .member, target.id != self.shownRoom, self.preparingDirectRoom == nil,
+            guard let page = await self.listModel.prepareFilter(filter),
+                  self.drawsInWindow, self.listView.tab != tab else { return }
+            // The two rail lists have different widths. Prepare the matching conversation too, so the outgoing
+            // transcript doesn't rewrap at the destination's width for one frame. Only DMs defaults to its first row.
+            let remembered = tab == .directMessages ? self.lastDirectRoom : self.lastHomeRoom
+            let target = page.items.first { $0.id == remembered } ?? (tab == .directMessages ? page.items.first : nil)
+            guard let target, target.standing == .member, target.id != self.shownRoom, self.preparingRailRoom == nil,
                   !self.preparedOpenings.contains(where: { $0.key.room == target.id && $0.isCurrent }) else { return }
-            self.preparingDirectRoom = target.id
-            defer { self.preparingDirectRoom = nil }
-            // The first DM is a likely destination as soon as its rail page is known.
+            self.preparingRailRoom = target.id
+            defer { self.preparingRailRoom = nil }
             if let opening = await self.prepareOpening(of: target.id, at: .readPosition, speculative: true),
-               self.drawsInWindow, target.id != self.shownRoom {
+               self.drawsInWindow, self.listView.tab != tab, target.id != self.shownRoom, opening.isCurrent {
                 self.rememberOpening(opening)
             }
         }

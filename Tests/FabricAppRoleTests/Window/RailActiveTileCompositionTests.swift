@@ -115,6 +115,36 @@ struct RailActiveTileCompositionTests {
         #expect(homeScope == .account)
     }
 
+    /// The old DM must never take Home's width while we wait for a local read of the previous channel.
+    @Test(arguments: [Route.click, .menu])
+    func homeRestoresItsConversationAlongWithItsSidebar(route: Route) async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 10) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[0])
+        open.window.perform(.directMessages)
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] && open.window.timeline.model?.room == open.rooms[1] }
+        _ = await open.scene.rest()
+        open.session.prepareNearbyConversations()
+        _ = await open.scene.rest()
+
+        switch route {
+        case .click: open.session.chooseView(.home)
+        case .menu: open.window.perform(.home)
+        }
+        let scope = open.session.list.scope
+        let conversation = open.window.timeline.model?.room
+        let editor = open.window.pane.composer?.model.room
+        let hasRows = !open.window.timeline.displayed.isEmpty
+        await open.close()
+
+        #expect(scope == .account)
+        #expect(conversation == open.rooms[0])
+        #expect(editor == open.rooms[0])
+        #expect(hasRows)
+    }
+
     // MARK: Support
 
     /// Two rooms, a space Work holding the first and a space Play holding the second.

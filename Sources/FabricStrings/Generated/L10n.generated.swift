@@ -1483,13 +1483,13 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// View menu item that closes the details panel.
     case menuHideDetails
 
-    /// View menu item that shows every conversation (the Filter menu's Messages scope).
+    /// View menu item for the Home rail tab, showing all conversations.
     case menuMessagesScope
 
     /// View menu item that shows only unread conversations.
     case menuUnreadFilter
 
-    /// View menu item that shows only conversations with one person.
+    /// View menu item for the DMs rail tab.
     case menuPeopleFilter
 
     /// The Mentions view's header in the list pane (DESIGN.md 3.5.6).
@@ -11730,7 +11730,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .menuMessagesScope:
             return L10nTemplate(segments: [
-                .literal("Messages"),
+                .literal("Home"),
             ])
         case .menuUnreadFilter:
             return L10nTemplate(segments: [
@@ -11738,7 +11738,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .menuPeopleFilter:
             return L10nTemplate(segments: [
-                .literal("People"),
+                .literal("DMs"),
             ])
         case .mentionsHeader:
             return L10nTemplate(segments: [
@@ -28141,7 +28141,7 @@ package enum L10n {
         resolver.render(.menuHideDetails, arguments: [])
     }
 
-    /// View menu item that shows every conversation (the Filter menu's Messages scope).
+    /// View menu item for the Home rail tab, showing all conversations.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -28157,7 +28157,7 @@ package enum L10n {
         resolver.render(.menuUnreadFilter, arguments: [])
     }
 
-    /// View menu item that shows only conversations with one person.
+    /// View menu item for the DMs rail tab.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.

@@ -51,9 +51,9 @@ struct MainMenuTests {
             "View",
             [
                 "Show Sidebar", "Show Details",
-                "Messages",
+                "Home",
             ] + (1...9).map { "Space \($0)" } + [
-                "Unread", "People",
+                "Unread", "DMs",
                 "Activity", "All Unreads", "Threads",
                 "Show Joins and Leaves", "Bigger", "Smaller",
                 "Actual Size", "Enter Full Screen",

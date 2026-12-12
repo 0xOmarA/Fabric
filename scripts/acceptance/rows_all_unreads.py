@@ -81,5 +81,5 @@ def s42(t: Row) -> None:
     t.wait(f"the group of “{name}” gone once marked read", lambda: group_lines(unreads_texts(app), name, words)["header"] is None, 20)
     t.wait("the view saying everything is read", lambda: app.find(label="You're all caught up") is not None, 20)
 
-    app.menu("View/Messages")
+    app.menu("View/Home")
     steps.wait_listed(t, app, name, 20)
