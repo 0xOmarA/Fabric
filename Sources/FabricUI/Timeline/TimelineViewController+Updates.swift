@@ -372,7 +372,7 @@ extension TimelineViewController {
 
     /// Applies heights measured at a new width or in a new text style to every row in one anchored update.
     func refreshHeights(width: LayoutWidth, model: TimelineModel) {
-        let held = measurementsNeedWidth(width) ? openThreadRoot.map { TimelineRowID.item(.event($0)) } : nil
+        let held = measurementsNeedWidth(width) ? threadRowForWidthChange : nil
         let before = captureAnchor(model: model, holding: held, followingHeldEnd: false, heldEdge: openThreadAnchor.edge)
         var resized = IndexSet()
         for (index, item) in displayed.enumerated() {
@@ -423,8 +423,17 @@ extension TimelineViewController {
         if !isInLiveResize {
             requestFrame()
         }
-        let held = followsLiveEdge ? nil : openThreadRoot.map { TimelineRowID.item(.event($0)) }
-        layOutRowsOnScreen(at: width, model: model, holding: held, heldEdge: openThreadAnchor.edge)
+        layOutRowsOnScreen(at: width, model: model, holding: threadRowForWidthChange, heldEdge: openThreadAnchor.edge)
+    }
+
+    /// Both width passes need the same edge. When opening an earlier thread at the bottom of the
+    /// conversation, let newer messages rewrap below the clicked row. Keep following the bottom
+    /// for a live resize or when the thread itself ends the conversation.
+    private var threadRowForWidthChange: TimelineRowID? {
+        guard let openThreadRoot else { return nil }
+        let row = TimelineRowID.item(.event(openThreadRoot))
+        if followsLiveEdge, isInLiveResize || displayed.last?.id == row { return nil }
+        return row
     }
 
     /// A live width pass can replace individual rows while the last complete measurement still reports the old width.
