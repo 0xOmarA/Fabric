@@ -38,6 +38,7 @@ final class ActivityInboxController: NSViewController {
     private var olderAwaitingRows: OlderMentionsBatch?
     private var readingOlder: ModelTask?
     private var groups: [ActivityGroup] = []
+    private var arrivalHold: ModelTask?
     /// Only mask captured members until the next store snapshot. New replies retain their own unread state.
     private var pendingReads: [String: UUID] = [:]
     private var checked: [String: Set<String>] = [:]
@@ -89,6 +90,10 @@ final class ActivityInboxController: NSViewController {
                               plaintext: DecryptedRelationPlaintext(), vocabulary: AppProcess.vocabulary)
         super.init(nibName: nil, bundle: nil)
         feed.onAction = { [weak self] action in self?.perform(action) }
+        feed.onDismissActions = { bar in
+            if Tooltips.shared.target?.isDescendant(of: bar) == true { Tooltips.shared.dismiss() }
+        }
+        feed.onLeaveActions = { [weak self] in self?.releaseArrivals() }
         feed.onLinkHover = { [weak self] id, link, view in
             guard let link, let (target, timeline) = self?.link(link, in: id) else {
                 TimelineHoverPreview.shared.leave(view)
@@ -218,6 +223,8 @@ final class ActivityInboxController: NSViewController {
     /// Removes interaction state and visible media without discarding the locally read feed.
     func hide() {
         presented = false
+        releaseArrivals()
+        feed.clearActionHover()
         if let anchor = TimelineHoverPreview.shared.owner, anchor.isDescendant(of: feed) {
             TimelineHoverPreview.shared.close()
         }
@@ -364,6 +371,7 @@ final class ActivityInboxController: NSViewController {
                 guard let self, let session, session.ui.isLive, !Task.isCancelled, read == self.revision else { return }
                 self.applySavedViews(saved)
                 guard read == self.revision else { return }
+                let canHold = !more && self.presented && !self.replacingFilterResults && self.pendingNextUnreadOnly == nil
                 self.replacingFilterResults = false
                 if !more {
                     self.pendingReads = self.pendingReads.filter { readsAtStart[$0.key] != $0.value }
@@ -375,8 +383,7 @@ final class ActivityInboxController: NSViewController {
                     self.olderAwaitingRows = nil
                 }
                 self.viewBadges = badges
-                let earlier = Set(self.groups.map(\.id))
-                self.groups = more ? self.groups + page.groups.filter { !earlier.contains($0.id) } : page.groups
+                self.installGroups(page.groups, more: more, canHold: canHold)
                 if let subject = self.rowMenuGroup, self.group(subject.id) != subject { self.dismissRowMenu() }
                 if let opened = self.opened, self.group(opened)?.open == .invitationUnavailable {
                     self.opened = nil
@@ -413,6 +420,42 @@ final class ActivityInboxController: NSViewController {
                 self.render()
             }
         }
+    }
+
+    /// Only leading insertions can wait. Refresh every visible group's contents and unread count now,
+    /// and never extend the first deadline for another arrival. The full, current order stays in page.
+    private func installGroups(_ updated: [ActivityGroup], more: Bool, canHold: Bool) {
+        guard canHold, feed.pointingAtActions, !groups.isEmpty, updated.count > groups.count,
+            updated.suffix(groups.count).elementsEqual(groups, by: { $0.id == $1.id })
+        else {
+            arrivalHold?.cancel()
+            arrivalHold = nil
+            if more {
+                let earlier = Set(groups.map(\.id))
+                groups += updated.filter { !earlier.contains($0.id) }
+            } else {
+                groups = updated
+            }
+            return
+        }
+        groups = Array(updated.suffix(groups.count))
+        guard arrivalHold == nil else { return }
+        let clock = OpenedClock.continuous(of: timeSource)
+        arrivalHold = tasks.spawnCancellable { [weak self] in
+            try? await clock.sleep(for: RoomListReorderPolicy.pointerHold)
+            if !Task.isCancelled { self?.releaseArrivals() }
+        }
+    }
+
+    private func releaseArrivals() {
+        guard let arrivalHold else { return }
+        arrivalHold.cancel()
+        self.arrivalHold = nil
+        guard let page else { return }
+        feed.clearActionHover()
+        groups = page.groups
+        if presented, let session { followPortraits(for: session) }
+        if isViewLoaded { render() }
     }
 
     /// Reconciles definitions from this or another window without replacing a window's incidental filter choices.
@@ -494,6 +537,8 @@ final class ActivityInboxController: NSViewController {
 
     /// Invalidates pending selections and reads when the query changes.
     private func changedQuery(keepingMatches: Bool = false, keepingPage: Bool = false) {
+        arrivalHold?.cancel()
+        arrivalHold = nil
         dismissRowMenu()
         selectionRevision += 1
         checked = [:]
@@ -520,6 +565,7 @@ final class ActivityInboxController: NSViewController {
     }
 
     private func perform(_ action: ActivityFeedAction) {
+        releaseArrivals()
         // The outgoing page is still painted while the store resolves new filters. Never apply a new predicate's
         // bulk or row operation to those outgoing IDs.
         if replacingFilterResults {

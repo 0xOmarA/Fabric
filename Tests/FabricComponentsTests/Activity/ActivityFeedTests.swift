@@ -306,6 +306,38 @@ struct ActivityFeedTests {
         #expect(bar.isHidden)
     }
 
+    @Test func aMovingOrRetiredToolbarEndsItsButtonHoverAndTooltip() throws {
+        let feed = ActivityFeedPane()
+        feed.frame.size = CGSize(width: 800, height: 480)
+        let table = try #require(feed.keyboardTarget as? NSTableView)
+        let original = ActivityFeedRow(id: "target", sender: "Kai", context: "Mention", preview: "Ready?", time: "11:00", unread: 1)
+        var state = ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: [original])
+        feed.show(state)
+        feed.layoutSubtreeIfNeeded()
+        let cell = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let bar = try #require(feed.subviews.compactMap { $0 as? RowActionsBar }.first)
+        let mark = try #require(bar.buttons.first as? IconButtonView)
+        var dismissed = false
+        feed.onDismissActions = { dismissed = $0 === bar }
+
+        cell.onHover(cell.convert(CGPoint(x: 200, y: cell.bounds.midY), to: nil))
+        mark.setHovered(true, animated: false)
+        feed.show(state)
+        feed.layoutSubtreeIfNeeded()
+        #expect(feed.pointingAtActions)
+        #expect(!dismissed)
+
+        state.rows.insert(.init(id: "new", sender: "Sarah", context: "Direct message", preview: "Hi", time: "11:03"), at: 0)
+        feed.show(state)
+        feed.layoutSubtreeIfNeeded()
+        #expect(!feed.pointingAtActions)
+        #expect(dismissed)
+        dismissed = false
+        feed.clearActionHover()
+        #expect(dismissed)
+        #expect(bar.isHidden)
+    }
+
     @Test func resizingReflowsActivityWithoutReplacingTheSelectedRow() throws {
         let feed = ActivityFeedPane()
         feed.frame.size = CGSize(width: 800, height: 480)

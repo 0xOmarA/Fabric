@@ -5,6 +5,13 @@ internal import FabricCore
 /// table of full-width rows, which keeps scrolling, keyboard and accessible row navigation independent of source detail.
 package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     package var onAction: (ActivityFeedAction) -> Void = { _ in }
+    /// A live prepend would move the action the person is reaching for at the top of the feed.
+    package var pointingAtActions: Bool {
+        !hoverBar.isHidden && scroll.contentView.bounds.minY <= 0 &&
+            (markHovered.isHovered || clearHovered.isHovered || moreHovered.isHovered)
+    }
+    package var onLeaveActions: () -> Void = {}
+    package var onDismissActions: (NSView) -> Void = { _ in }
     package var onLinkHover: (String, ActivityFeedLink?, NSView) -> Void = { _, _, _ in }
     package var onLinkOpen: (String, ActivityFeedLink) -> Void = { _, _ in }
     package var keyboardTarget: NSView { table }
@@ -242,7 +249,9 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         let anchor = sameView && !atTop ? scrollAnchor() : nil
         let selection = sameView ? row(at: table.selectedRow)?.id : nil
         self.state = state
-        if let hoveredRow, index(of: hoveredRow) == nil { self.hoveredRow = nil }
+        if let hoveredRow, !sameView || previous.density != state.density || index(of: hoveredRow) == nil {
+            self.hoveredRow = nil
+        }
         updateTabs()
         updateToolbar()
         NSAnimationContext.runAnimationGroup { context in
@@ -581,6 +590,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         clearHovered.image = ActivityFeedGlyphs.clear()
         clearHovered.setAccessibilityLabel(clearTitle)
         clearHovered.toolTip = clearTitle
+        if !hoverBar.isHidden, hoverBarTracking?.rect != box { retireActions() }
         hoverBar.frame = RowActionsBarMetrics.frame(around: box)
         hoverBar.isHidden = false
         guard hoverBarTracking?.rect != box else { return }
@@ -590,7 +600,20 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         hoverBarTracking = tracking
     }
 
+    /// A live change can move the actions out from under a stationary pointer without an exit event.
+    private func retireActions() {
+        for button in [markHovered, clearHovered, moreHovered] { button.setHovered(false, animated: false) }
+        onDismissActions(hoverBar)
+    }
+
+    package func clearActionHover() {
+        guard hoveredRow != nil else { return }
+        hoveredRow = nil
+        refreshHover()
+    }
+
     private func hideHoverBar() {
+        if !hoverBar.isHidden { retireActions() }
         hoverBar.isHidden = true
         if let hoverBarTracking {
             removeTrackingArea(hoverBarTracking)
@@ -600,6 +623,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     package override func mouseExited(with event: NSEvent) {
         guard let hoverBarTracking, event.trackingArea === hoverBarTracking else { return super.mouseExited(with: event) }
+        onLeaveActions()
         updateHover(at: event.locationInWindow)
     }
 
