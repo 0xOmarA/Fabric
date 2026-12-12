@@ -60,11 +60,11 @@ extension ThreadListViewController {
         FormKit.window(of: view)?.makeFirstResponder(made.composer.textView)
     }
 
-    /// Only follow an editor the user is currently looking at. Scrolling away to read
-    /// an earlier reply or moving the keyboard to another control cancels the follow.
+    /// The reply's own emoji picker temporarily takes the keyboard for search. Keep the
+    /// tools in view behind it, but let the user scroll away or focus another control.
     var visibleReplyBeingEdited: EventId? {
         guard let root = replyingIn, let live = liveReply,
-            FormKit.window(of: view)?.firstResponder === live.composer.textView,
+            FormKit.window(of: view)?.firstResponder === live.composer.textView || live.composer.emojiPicker?.isShown == true,
             let index = rows.firstIndex(where: { $0.id.root == root && $0.id.place == .reply }),
             table.rect(ofRow: index).intersects(scrollView.contentView.bounds) else { return nil }
         return root

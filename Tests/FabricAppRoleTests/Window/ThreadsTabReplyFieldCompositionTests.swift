@@ -102,8 +102,9 @@ struct ThreadsTabReplyFieldCompositionTests {
         #expect(changed && editing)
     }
 
-    /// A reply being edited must stay within the visible rows as the window gets shorter.
-    @Test func aFocusedCardFollowsAWindowResize() async throws {
+    /// The reply row, including its tools, stays visible while typing or searching for an emoji.
+    @Test(arguments: [false, true])
+    func aFocusedCardFollowsAWindowResize(withPicker: Bool) async throws {
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let window = try #require(open.window.window)
@@ -115,12 +116,19 @@ struct ThreadsTabReplyFieldCompositionTests {
         let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
         let composer = try #require(list.replyComposer)
         composer.textView.insertText("Review at 2", replacementRange: composer.textView.selectedRange())
+        if withPicker {
+            composer.openEmojiPicker(from: list.replySurface.emojiButton, preferences: list.replySurface.formatting)
+            #expect(composer.emojiPicker?.isShown == true)
+            // Recorded pickers have no on-screen search field to take the keyboard.
+            if window.firstResponder === composer.textView { window.makeFirstResponder(nil) }
+        }
         window.setContentSize(NSSize(width: 820, height: 480))
         window.layoutIfNeeded()
         _ = await open.scene.rest()
         let row = list.table.rect(ofRow: index)
         let visible = list.table.visibleRect
-        let focused = window.firstResponder === composer.textView
+        let focused = withPicker ? composer.emojiPicker?.isShown == true : window.firstResponder === composer.textView
+        composer.emojiPicker?.close()
         let draft = composer.textView.string
         await open.close()
         #expect(focused && draft == "Review at 2")
