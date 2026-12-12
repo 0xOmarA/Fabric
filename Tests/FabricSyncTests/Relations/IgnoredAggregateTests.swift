@@ -39,6 +39,26 @@ struct IgnoredAggregateTests {
         #expect(audit.mismatches == [])
     }
 
+    /// The first screen uses room order rather than insertion order, taking the newest visible replies up to the budget.
+    @Test func replyPreviewUsesRoomOrderAndSkipsIgnoredSenders() async throws {
+        let fixture = try await RelationsFixture.make()
+        let room = RoomID.make("preview")
+        let root = EventID.make("root")
+        try await fixture.store([.message("root", "topic", sender: RelationsFixture.alice)], in: room)
+        for id in ["first", "last", "middle", "hidden"] {
+            let sender = id == "hidden" ? RelationsFixture.carol : RelationsFixture.bob
+            try await fixture.store([.threadReply(id, root: "root", id, sender: sender)], in: room)
+        }
+        let order = ["first", "middle", "hidden", "last"].map { EventID.make($0) }
+        try await fixture.place(order, in: room, from: 10)
+        try await IgnoredUserRows.ignore(RelationsFixture.carol, writer: fixture.writer)
+        let replies = try await fixture.read { snapshot throws(StoreFailure) -> [EventId] in
+            guard case .summary(let summary) = try RelationsRead.threadSummary(of: root, in: snapshot) else { return [] }
+            return try RelationsRead.previewReplies(of: root, summary: summary, limit: 2, in: snapshot)
+        }
+        #expect(replies == [EventID.make("middle"), EventID.make("last")])
+    }
+
     /// A thread whose every reply an ignored user sent has no shown reply.
     @Test func threadWithOnlyIgnoredRepliesReadsNoReplies() async throws {
         // Arrange

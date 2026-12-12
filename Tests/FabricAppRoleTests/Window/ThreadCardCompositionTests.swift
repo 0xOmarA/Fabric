@@ -30,19 +30,23 @@ struct ThreadCardCompositionTests {
     /// Launches over two rooms, the first holding Alice's root (saying `rootBody`) and `replies` thread replies (the first
     /// `$reply`), placed in the thread's order as the sync engine places live thread replies. `inlineCode` gives each a chip.
     /// `streaming` records an earlier owner's sync position for threads that need to fetch their history on first open.
+    /// A reported count above the locally placed replies forces a server fetch even when the room has no gaps.
     static func launch(
         replies: Int = 1, rootBody: String = "where should we meet?", direct: Bool = false, laterMessages: Int = 0, inlineCode: Bool = false,
-        streaming: Bool = false, orderReplies: Bool = true, state: [Int: [SceneState]] = [:]
+        streaming: Bool = false, orderReplies: Bool = true, reportedReplies: Int? = nil, state: [Int: [SceneState]] = [:]
     ) async throws -> OpenWindow {
         let room = try RoomId("!room0:fabric.test")
         let ids = try (0..<replies).map { $0 == 0 ? reply : try EventId("$reply\($0):fabric.test") }
         /// The optional formatted body, common to the root and replies in the appearance test.
         let formatted = inlineCode ? #","format":"org.matrix.custom.html","formatted_body":"<code>code</code> after""# : ""
-        let thread = [
-            SceneMessage(
-                room: room, id: root.rawValue, type: "m.room.message", content: #"{"msgtype":"m.text","body":"\#(rootBody)"\#(formatted)}"#,
-                timestamp: 1_700_000_100_000)
-        ]
+        var rootMessage = SceneMessage(
+            room: room, id: root.rawValue, type: "m.room.message", content: #"{"msgtype":"m.text","body":"\#(rootBody)"\#(formatted)}"#,
+            timestamp: 1_700_000_100_000)
+        if let reportedReplies {
+            let latest = ThreadPanelOpensInOneFrameTests.serverReply
+            rootMessage.unsigned = #"{"m.relations":{"m.thread":{"count":\#(reportedReplies),"current_user_participated":false,"latest_event":\#(latest)}}}"#
+        }
+        let thread = [rootMessage]
             + ids.enumerated().map { index, id in
                 SceneMessage(
                     room: room, id: id.rawValue, type: "m.room.message",

@@ -173,8 +173,8 @@ package final class ThreadListModel: Observable {
     /// "Show N more replies" on `root`'s card (R8, as Slack's Threads view expands a thread in place): the card shows up
     /// to `expansionStep` more of the thread's replies, older ones above those it shows, read from the store; nothing is
     /// asked of the server, sent or marked read. Answers whether the card expands: not when the list does not show the
-    /// thread, its card shows every reply, or the thread has no stored order yet (never opened; its card shows its newest
-    /// reply read by ID), where only the thread card's seeding can bring the older replies.
+    /// thread, its card shows every reply, or the thread has no stored order yet (never opened; its card shows a preview from
+    /// the room timeline), where only the thread card's seeding can bring the older replies.
     @discardableResult
     package func showMoreReplies(of root: EventId) -> Bool {
         let parameters = query.parameters
@@ -416,7 +416,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 if case .stored(let event) = root.root {
                     events.append(event)
                 }
-                events += thread.latestStoredThreadReply.map { [$0] } ?? []
+                events += thread.storedThreadReplies
                 events += MentionedPeople.events(of: thread.rows)
                 if let index = mentioning.firstIndex(where: { $0.room == root.room }) {
                     mentioning[index].events += events
@@ -475,8 +475,8 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             let output = timelines.build(thread, parameters: parameters.cardTimeline(of: item.id, in: item.room), prior: .nothingShown)
             var replies = output.items.filter(ThreadsTabCard.showsInCard)
             var ordered = true
-            if replies.isEmpty, let latest = output.latestStoredThreadReply {
-                replies = [latest]
+            if replies.isEmpty, !output.storedThreadReplies.isEmpty {
+                replies = output.storedThreadReplies
                 ordered = false
             }
             let people = page.people[item.id] ?? []

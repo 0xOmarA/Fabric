@@ -424,7 +424,7 @@ package final class TimelineModel: Observable {
                     + (edges.newer ? [TimelineItem(id: .windowEdge(.newer), content: .windowEdge(.newer))] : [])
                 return TranscriptRuns.placed(items, own: output.own)
             }
-            let received = output.latestStoredThreadReply.map { output.items + [$0] } ?? output.items
+            let received = output.items + output.storedThreadReplies
             if windowEdges.older {
                 let placed = Set(received.map(\.id))
                 let shown = echoes.filter { !Self.isPlaced($0, among: placed) }
@@ -1642,7 +1642,7 @@ package final class TimelineModel: Observable {
         }
         if case .loaded(let loaded) = next {
             let output = loaded.output
-            fetchMissingTargets(of: output.latestStoredThreadReply.map { output.items + [$0] } ?? output.items)
+            fetchMissingTargets(of: output.items + output.storedThreadReplies)
             resolveMentioned(loaded.output.unknownMentioned)
             placeFocusedEvent(in: loaded.output)
             startThread(of: loaded.output)

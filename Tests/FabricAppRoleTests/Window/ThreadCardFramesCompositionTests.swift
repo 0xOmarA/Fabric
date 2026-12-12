@@ -173,7 +173,7 @@ struct ThreadCardFramesCompositionTests {
     }
 
     @Test func cachedReplyDrawsInTheFirstFrameWhileThreadHistoryIsHeld() async throws {
-        let open = try await ThreadCardCompositionTests.launch(streaming: true, orderReplies: false)
+        let open = try await ThreadCardCompositionTests.launch(streaming: true, orderReplies: false, reportedReplies: 2)
         let room = open.rooms[0]
         let root = ThreadCardCompositionTests.root
         let reply = ThreadCardCompositionTests.reply
@@ -203,10 +203,40 @@ struct ThreadCardFramesCompositionTests {
         open.scene.transport.answerOnce(.get, relations, status: 200, body: history)
         await open.scene.settle {
             guard case .loaded(let loaded)? = card.model?.content else { return false }
-            return loaded.output.latestStoredThreadReply == nil && loaded.output.items.contains { $0.shownEvent == reply }
+            return loaded.output.storedThreadReplies.isEmpty && loaded.output.items.contains { $0.shownEvent == reply }
         }
         #expect(card.displayed.compactMap(\.shownEvent) == [root, reply])
         card.onApplied = applied
+        await open.close()
+    }
+
+    /// A first visit has no thread order yet. The composer must follow all the replies already in the room
+    /// from the first frame, even when the network is slow.
+    @Test func aFirstVisitShowsTheStoredConversationWhileThreadHistoryIsHeld() async throws {
+        let open = try await ThreadCardCompositionTests.launch(replies: 3, streaming: true, orderReplies: false, reportedReplies: 4)
+        let room = open.rooms[0]
+        let root = ThreadCardCompositionTests.root
+        let expected = [root, ThreadCardCompositionTests.reply, try EventId("$reply1:fabric.test"), try EventId("$reply2:fabric.test")]
+        let relations = "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(root.rawValue)"
+        open.scene.transport.hold(.get, relations)
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        let window = open.window
+        let card = window.threadCard.timeline
+        var first: [EventId]?
+        let applied = card.onApplied
+        card.onApplied = {
+            applied()
+            if first == nil, card.displayed.contains(where: { $0.shownEvent == root }) {
+                first = card.displayed.compactMap(\.shownEvent)
+            }
+        }
+        window.openThread(root, in: TimelineKey(account: open.account.key, room: room, thread: .main))
+        await open.scene.settle { first != nil && open.scene.transport.count(.get, relations) == 1 }
+        card.onApplied = applied
+        #expect(first == expected)
+        #expect(window.threadCard.timeline.displayed.compactMap(\.shownEvent) == expected)
+        open.scene.transport.answerOnce(.get, relations, status: 200, body: #"{"chunk":[]}"#)
         await open.close()
     }
 

@@ -113,6 +113,24 @@ package enum RelationsRead {
                 participation: row.participation, activityCommit: shown.activityCommit))
     }
 
+    /// A first screen of replies the room already orders, before the thread has its own history.
+    /// Keep these separate from pagination and receipts. A reply known only by its relation is still a useful
+    /// preview, but without a position in the conversation it cannot give us an order for the other replies.
+    package static func previewReplies(of root: EventId, summary: ThreadSummary, limit: Int, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> [EventId]
+    {
+        guard limit > 0 else { return [] }
+        guard summary.knownReplies > 1, limit > 1, case .interned(let reference) = try snapshot.lookup(root) else {
+            return [summary.latest]
+        }
+        let rows = try snapshot.query(PreviewReplyQuery.newest, Parameters(reference.nid, Int64(limit)))
+        var replies: [EventId] = []
+        for row in rows.reversed() {
+            replies.append(try eventID(row, in: snapshot))
+        }
+        return replies.last == summary.latest ? replies : [summary.latest]
+    }
+
     /// The timeline `event` belongs to.
     package static func threadAssignment(of event: EventId, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> ThreadAssignmentRead
@@ -390,6 +408,29 @@ private enum IgnoredThreadReplyQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
     /// Runs per thread root in a read.
     var heat: StatementHeat { .hot }
+}
+
+/// Scan the replies of this root and look up their main timeline positions, even in a room with a long history.
+/// Order by the room's sequence, never by sender clocks. Use the same visibility rules as the thread summary.
+private enum PreviewReplyQuery: StoreQuery {
+    case newest
+
+    typealias Bindings = Parameters<EventNid, Int64>
+    typealias Row = EventNid
+
+    var sql: StaticString {
+        """
+        SELECT r.relating_nid FROM event_relation AS r
+        CROSS JOIN timeline_item AS i ON i.event_nid = r.relating_nid
+        JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id AND s.room_nid = r.room_nid AND s.role = 1
+        WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1
+          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+        ORDER BY i.order_key DESC LIMIT ?2
+        """
+    }
+
+    var module: SchemaModuleID { .sync }
+    var heat: StatementHeat { .ordinary }
 }
 
 /// A root's counted thread replies whose senders are not ignored, as `ThreadReplyInputQuery` reads them (hot: per thread

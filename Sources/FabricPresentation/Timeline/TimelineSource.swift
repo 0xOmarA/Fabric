@@ -56,8 +56,8 @@ nonisolated package struct TimelinePage: Sendable {
     /// redaction and decryption), so the thread card's root follows the store (DESIGN.md C54); nil in the main timeline
     /// and when the store does not hold the root in the room or the account blocked its sender.
     package var threadRoot: SourceEvent? = nil
-    /// A reply already stored through sync or history, before it has a slot in the thread's own order.
-    package var latestStoredThreadReply: SourceEvent? = nil
+    /// Replies already stored through sync or history, before they have slots in the thread's own order.
+    package var storedThreadReplies: [SourceEvent] = []
     /// Where the New line and the bar over the transcript say the unread messages start, as the window holds it
     /// (`UnreadHold`); nothing in a thread.
     package var unreadStart: UnreadStartPosition = .nothingUnread
@@ -804,14 +804,18 @@ nonisolated struct TimelineSnapshot {
         page.holdsThreadNewest = window.newest
         if case .liveEnd = parameters.anchor, !threadRows.contains(where: { if case .event = $0.content { true } else { false } }) {
             let summary = if let rootRead { rootRead.thread } else { try RelationsRead.threadSummary(of: root, in: snapshot) }
-            if case .summary(let summary) = summary,
-                let reply = try storedThreadEvent(summary.latest, room: parameters.room, names: names, highlights: highlights, clear: clear, in: snapshot),
-                case .event(let marked) = Self.marking(.event(reply), with: marks)
-            {
-                page.latestStoredThreadReply = marked
+            if case .summary(let summary) = summary {
+                let replies = try RelationsRead.previewReplies(of: root, summary: summary, limit: parameters.rows.value, in: snapshot)
+                for id in replies {
+                    if let reply = try storedThreadEvent(id, room: parameters.room, names: names, highlights: highlights, clear: clear, in: snapshot),
+                        case .event(let marked) = Self.marking(.event(reply), with: marks)
+                    {
+                        page.storedThreadReplies.append(marked)
+                    }
+                }
             }
         }
-        let events = [page.threadRoot, page.latestStoredThreadReply].compactMap { $0 } + MentionedPeople.events(of: rows)
+        let events = [page.threadRoot].compactMap { $0 } + page.storedThreadReplies + MentionedPeople.events(of: rows)
         (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(in: events, room: parameters.room, names: &names, snapshot: snapshot)
         page.mentionedRooms = try MentionedRooms.rooms(in: events, snapshot: snapshot)
         return page
