@@ -1570,6 +1570,7 @@ nonisolated package enum TimelineRowLines {
         }
         var drawing = RowDrawing()
         let state = TimelineText.gapState(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
+        if state == .loading, context.deferredLoadingGap == gap.gap { return drawing }
         let offersAction = gapOffersLoading(gap, context: context)
         if state == .failed, offersAction {
             return failedGap(width: width, height: height, retry: L10n.timelineJumpTryAgain(), date: TimelineText.gapAnchor(gap))

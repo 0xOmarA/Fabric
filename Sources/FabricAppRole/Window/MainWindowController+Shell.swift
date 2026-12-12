@@ -257,6 +257,9 @@ extension MainWindowController: MenuBarFacts {
         // The same conversation shown again (a New Message draft closing over it, Escape restoring it) keeps the facts
         // it was read with while they are read again: clearing them refused View › Show Details and every other
         // conversation item without a word until the read ended, so the first ⌥⌘I after a draft closed did nothing.
+        if let session, let room = session.shownRoom, shownFacts?.room != room {
+            shownFacts = session.preparedHeader(for: room)
+        }
         conversation = shownFacts.flatMap { $0.room == session?.shownRoom ? $0.menu : nil } ?? .none
         guard let session, let room = session.shownRoom else {
             liftPaneCurtain()
@@ -1765,10 +1768,20 @@ final class ConversationWatch {
     /// listener parks at the feed's tracked wait between commits).
     private let tasks: ModelTasks
 
-    private static let roomInputs: Set<InputKind> = [
+    private nonisolated static let roomInputs: Set<InputKind> = [
         .roomState, .membership, .summary, .unreadCounts, .accountData, .activityInbox, .health, .roomListOrder,
     ]
-    private static let accountInputs: Set<InputKind> = [.pushRules, .trust]
+    private nonisolated static let accountInputs: Set<InputKind> = [.pushRules, .trust]
+
+    /// The first frame and the live header follow exactly the same store changes.
+    static func changes(to room: RoomId, on feed: ChangeFeed) -> CommitLatch {
+        feed.latch { touches($0, room: room) }
+    }
+
+    private nonisolated static func touches(_ record: CommitRecord, room: RoomId) -> Bool {
+        ChangeMatch.touches(record.changes, kinds: roomInputs, room: room)
+            || ChangeMatch.touches(record.changes, kinds: accountInputs)
+    }
 
     /// Follows `room` of `session`.
     init(session: AccountSession, room: RoomId, changed: @escaping @MainActor (ShownConversationFacts) -> Void) {
@@ -1782,10 +1795,7 @@ final class ConversationWatch {
             changed(current)
             for await _ in commits.wakeups {
                 let records = commits.drain()
-                guard records.contains(where: { record in
-                    ChangeMatch.touches(record.changes, kinds: Self.roomInputs, room: room)
-                        || ChangeMatch.touches(record.changes, kinds: Self.accountInputs)
-                }) else { continue }
+                guard records.contains(where: { Self.touches($0, room: room) }) else { continue }
                 let facts = await Self.read(room, of: user, readers: readers)
                 if facts != current {
                     current = facts

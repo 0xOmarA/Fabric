@@ -1948,7 +1948,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         }
         let context = configuration.context
         let state = TimelineText.gapState(gap, activity: context.activity(of: gap.gap), freshness: context.freshness)
-        if state == .loading {
+        if state == .loading, context.deferredLoadingGap != gap.gap {
             let spinner = self.spinner ?? WaitingSpinner()
             if self.spinner == nil {
                 spinner.style = .spinning

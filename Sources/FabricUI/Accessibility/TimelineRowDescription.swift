@@ -294,6 +294,8 @@ nonisolated package struct TimelineRowContext: Equatable {
     package let backward: PaginationActivity
     /// The timeline's own requests for gaps inside the window, by gap.
     package let gaps: [HistoryGap: PaginationActivity]
+    /// A leading gap being filled during a room switch. Only its transient loading ink waits.
+    package var deferredLoadingGap: HistoryGap?
     /// The account's stream freshness (gap rows offline).
     package let freshness: StreamFreshness
     /// The names pills read as.
@@ -392,7 +394,7 @@ nonisolated package struct TimelineRowContext: Equatable {
             lhs.linkedRoom == rhs.linkedRoom, lhs.serverSupportAvailable == rhs.serverSupportAvailable, lhs.datesTimes == rhs.datesTimes,
             lhs.minute == rhs.minute,
             same(lhs.backward, rhs.backward),
-            lhs.gaps.count == rhs.gaps.count
+            lhs.gaps.count == rhs.gaps.count, lhs.deferredLoadingGap == rhs.deferredLoadingGap
         else {
             return false
         }

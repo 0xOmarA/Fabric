@@ -2,12 +2,13 @@ import AppKit
 import CoreImage
 import FabricAPI
 import FabricAccount
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricNotify
 import FabricPresentation
 import FabricProtocol
+import FabricRuntime
 import FabricSearch
 import FabricStore
 import FabricSync
@@ -105,35 +106,78 @@ struct WindowHeaderTests {
     /// room before with its facts; once the facts are read the header shows the star and all four tabs.
     @Test func headerChangesToTheShownConversationAtOnce() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2)
+        let open = try await OpenWindow.launch(rooms: 8)
         try await open.showHeader(of: open.rooms[0])
 
         // Act
-        open.session.open(open.rooms[1], origin: .keyboard)
+        open.session.open(open.rooms[7], origin: .keyboard)
         let meanwhile = open.window.header.content
         let titleMeanwhile = open.window.window?.title
         let menuMeanwhile = open.window.conversation
         let placeholderMeanwhile = open.window.pane.composerSurface.subject.name
-        try await open.showHeader(of: open.rooms[1])
+        try await open.showHeader(of: open.rooms[7])
         let after = open.window.header.content
         await open.close()
 
         // Assert
-        #expect(meanwhile?.conversation == open.rooms[1].rawValue)
-        #expect(meanwhile?.name == "Room 1")
+        #expect(meanwhile?.conversation == open.rooms[7].rawValue)
+        #expect(meanwhile?.name == "Room 7")
         #expect(meanwhile?.star == .absent)
         #expect(meanwhile?.alerts == .absent)
         #expect(meanwhile?.details == HeaderDetails.none)
         #expect(meanwhile?.held == HeaderHeldPlaces(star: true, bell: true))
         #expect(meanwhile?.tabs == .all)
-        #expect(titleMeanwhile == "Room 1")
-        #expect(placeholderMeanwhile == "Room 1")
+        #expect(titleMeanwhile == "Room 7")
+        #expect(placeholderMeanwhile == "Room 7")
         #expect(menuMeanwhile == .none)
-        #expect(after?.conversation == open.rooms[1].rawValue)
-        #expect(after?.name == "Room 1")
+        #expect(after?.conversation == open.rooms[7].rawValue)
+        #expect(after?.name == "Room 7")
         #expect(after?.star == .off)
         #expect(after?.held == HeaderHeldPlaces.none)
         #expect(after?.tabs == .all)
+    }
+
+    /// The buttons and the editor's subject are complete at the first draw when we already read this room.
+    /// Receiving a change before opening it invalidates those facts even without a live watcher for that room.
+    @Test func preparedHeaderIsCompleteOnArrivalAndInvalidatedBeforeReuse() async throws {
+        let open = try await OpenWindow.launch(rooms: 8, messages: 5)
+        await open.waitUntilOwned()
+        try await open.showHeader(of: open.rooms[0])
+        _ = await open.scene.rest()
+        let room = open.rooms[1]
+        let opening = await open.session.prepareOpening(of: room, at: .liveEnd, speculative: true)
+        open.session.open(room, origin: .pointer, prepared: opening)
+        let first = open.window.header.content
+        let subject = open.window.pane.composerSurface.subject.name
+        #expect(first?.conversation == room.rawValue)
+        #expect(first?.star == .off)
+        #expect(first?.notEncrypted == true)
+        #expect(first?.held == HeaderHeldPlaces.none)
+        #expect(subject == "Room 1")
+
+        let other = open.rooms[7]
+        _ = await open.session.prepareOpening(of: other, at: .liveEnd, speculative: true)
+        #expect(open.session.preparedHeader(for: other) != nil)
+        let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
+        let rename = try AppScene.event(
+            #"{"event_id":"$newname:fabric.test","type":"m.room.name","state_key":"","sender":"\#(AppScene.me.rawValue)","origin_server_ts":1800000000000,"content":{"name":"New name"}}"#,
+            in: other)
+        let delta = RoomDelta(
+            room: other, section: .join, state: .after(StateBlock(events: [rename]), scope: .delta),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)),
+            receipts: [], accountData: [], hints: .none)
+        let ingest = RoomStateIngest(account: AppScene.me)
+        _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+            _ = try txn.isolated(.room(other)) { txn throws(StoreFailure) in
+                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+            }
+        }
+        // The runtime sends the commit to the window's feed after the writer returns.
+        await open.scene.settle { open.session.preparedHeader(for: other) == nil }
+        #expect(open.session.preparedHeader(for: other) == nil)
+        try await open.showHeader(of: other)
+        #expect(open.window.header.content?.name == "New name")
+        await open.close()
     }
 
     /// The parts a header's facts decide arrive without moving anything, frame by frame through a switch whose facts are
@@ -143,10 +187,11 @@ struct WindowHeaderTests {
     /// star, the bell and the title's details button can be.
     @Test func headerPartsArriveWithoutMovingAnything() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2)
+        let open = try await OpenWindow.launch(rooms: 8)
         try await open.showHeader(of: open.rooms[0])
         let window = open.window
-        let room = open.rooms[1]
+        // Exercise a cold destination outside the nearby rooms already prepared by the sidebar.
+        let room = open.rooms[7]
         var frames: [HeaderFrame] = []
         func take() {
             let frame = HeaderFrame(of: window)
@@ -172,7 +217,7 @@ struct WindowHeaderTests {
         let arrived = try #require(frames.last)
         #expect(whileHeld.allSatisfy { !$0.factsRead })
         #expect(arrived.factsRead)
-        #expect(frames.allSatisfy { $0.conversation == room.rawValue && $0.name == "Room 1" })
+        #expect(frames.allSatisfy { $0.conversation == room.rawValue && $0.name == "Room 7" })
         #expect(frames.allSatisfy { $0.titleStart == arrived.titleStart && $0.nameStart == arrived.nameStart })
         #expect(frames.allSatisfy { $0.find == arrived.find && $0.more == arrived.more })
         #expect(whileHeld.allSatisfy { $0.pressable == ["find", "more"] })

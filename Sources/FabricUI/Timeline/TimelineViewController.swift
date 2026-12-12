@@ -458,6 +458,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var history: (any PaginationRequesting)?
     /// The timeline's own requests for the gaps of the window, by gap.
     var gapRequests: [HistoryGap: PaginationActivity] = [:]
+    private var deferredLoadingGap: HistoryGap?
+    private let openingGapDelay = ModelTasks()
     /// The update at which each gap's last request began: a gap is asked for again only once the rows changed since.
     var gapAsked: [HistoryGap: UInt64] = [:]
     /// Whether an update is being applied: the table's scrolls meanwhile pass through positions the update then leaves, so
@@ -809,6 +811,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             wantedLoadState = .hidden
             loadStateDelay.cancelAll()
             loadState.hide()
+            openingGapDelay.cancelAll()
+            deferredLoadingGap = nil
             resetStickyDate()
             // A loading line waiting to show belongs to the timeline replaced, and so does a saved edit's editor waiting
             // for its row.
@@ -1069,6 +1073,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
         flashVisibleLanding()
     }
 
+    /// Keep the new room and editor interactive while the first history request runs. A fast response must not
+    /// flash a spinner above the messages. Longer requests and any failure still show on their own gap row.
+    private func deferOpeningGapIfNeeded(in rows: [TimelineItem]) {
+        guard !showsFirstRows, !showsOpeningIndicator, deferredLoadingGap == nil, rows.count > 1,
+            let first = rows.first, case .gap(let gap) = first.content, let time = environment.animationTime else { return }
+        deferredLoadingGap = gap.gap
+        let clock = OpenedClock.continuous(of: time)
+        openingGapDelay.spawn(tracked: time.activity, "timeline.openingGap") { [weak self] in
+            guard (try? await clock.sleep(for: MotionToken.loadingDelay.duration)) != nil, let self else { return }
+            self.deferredLoadingGap = nil
+            if self.rowContext.deferredLoadingGap == gap.gap { self.requestFrame() }
+        }
+    }
+
     /// Draws the opening root immediately even if the live model already has replies, then schedules the live rows.
     private func draw(openingRoot: TimelineItem? = nil, restoring place: ReadingPlace? = nil, firstScreenNow: Bool = false) {
         frameRequest = .idle
@@ -1099,13 +1117,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }) {
             requestServerSupport(model.key)
         }
-        let context = TimelineRowContext(
+        var context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             forwarding: model.forwardReach, thread: model.key.thread, today: today,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
             introPresence: introPresence, remedies: undecryptableRemedies, historyKeys: HistoryKeysLine.of(target, remedies: undecryptableRemedies),
             linkedRoom: model.key.room, serverSupportAvailable: serverSupportAvailable, minute: Self.threadMinute(of: model.key.thread, reader: environment.today))
+        deferOpeningGapIfNeeded(in: target)
+        context.deferredLoadingGap = deferredLoadingGap
         followMinute(context.minute, rows: target)
         guard let width = layoutWidth else {
             return

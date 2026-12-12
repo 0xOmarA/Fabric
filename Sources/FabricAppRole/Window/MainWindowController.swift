@@ -920,7 +920,6 @@ package final class MainWindowController: NSWindowController {
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry, leaving in self?.visit(entry, leaving: leaving) },
             readingPlaces: { [weak self] in self?.readingPlaces() ?? LeftPlaces(main: nil) },
-            coverPartialOpening: { [weak self] room in self?.coverRoomPreview(switchingTo: room, allowingEmptyPane: true) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
             typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.conversationActivityOffered,
             storedRowCap: parts.storedRowCap,

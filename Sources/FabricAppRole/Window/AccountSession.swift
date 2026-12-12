@@ -1325,6 +1325,8 @@ package final class AccountSession {
     }
 
     private var preparedOpenings: [PreparedTimelineOpening] = []
+    /// Prepared on this account only. The live watch takes over as soon as a room opens.
+    private var preparedHeaders: [(facts: ShownConversationFacts, dirty: CommitLatch)] = []
     private var openingPreparation: ModelTask?
     private var preparingRooms: [RoomId] = []
     private var targetOpening: ModelTask?
@@ -1411,8 +1413,23 @@ package final class AccountSession {
     ) async -> PreparedTimelineOpening? {
         let key = TimelineKey(account: surface.key, room: room, thread: thread)
         let context = services.context(for: surface, capabilities: capabilities, forwarding: nil)
-        return await TimelineModel.prepareOpening(
+        async let opening = TimelineModel.prepareOpening(
             context: context, key: key, at: anchor, visibility: activityLines.visibility(of: room), speculative: speculative)
+        if thread == .main, preparedHeader(for: room) == nil {
+            let dirty = ConversationWatch.changes(to: room, on: surface.feed)
+            let facts = await ConversationWatch.read(room, of: surface.account.userId, readers: surface.readers)
+            if !Task.isCancelled, !dirty.isSet, facts.header != nil {
+                preparedHeaders.removeAll { $0.dirty.isSet || $0.facts.room == room }
+                preparedHeaders.append((facts, dirty))
+                if preparedHeaders.count > 4 { preparedHeaders.removeFirst() }
+            }
+        }
+        return await opening
+    }
+
+    /// Never reuse a header after a change to the room, its permissions, or account-wide settings.
+    func preparedHeader(for room: RoomId) -> ShownConversationFacts? {
+        preparedHeaders.first { $0.facts.room == room && !$0.dirty.isSet }?.facts
     }
 
     /// The click counts even when the next navigation supersedes the transcript opening. Preserve the first unread
@@ -1559,10 +1576,6 @@ package final class AccountSession {
         preparingRooms = []
         let key = TimelineKey(account: surface.key, room: room, thread: thread)
         let opening = prepared ?? preparedOpenings.first { $0.key == key }
-        if interactive, let window = opening?.window ?? services.warm.window(for: key),
-           case .gap = window.output.older, window.output.cursors.count < 8 {
-            services.coverPartialOpening(room)
-        }
         preparedOpenings.removeAll { $0.key == key || !$0.isCurrent }
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
@@ -2652,8 +2665,6 @@ package struct SessionServices {
     package let visited: (HistoryEntry, LeftPlaces) -> Void
     /// Where the person reads the window now: the conversation and the thread card beside it.
     package let readingPlaces: () -> LeftPlaces
-    /// Keeps the previous pane visible while a short, incomplete first page fills.
-    package let coverPartialOpening: (RoomId) -> Void
     /// The window's account scopes: the session's own is its account's (`AccountUIScope`).
     package let scopes: AccountScopes
     /// The session the window shows now, if any: only that one draws into the window's timeline and pane.
@@ -2694,7 +2705,7 @@ package struct SessionServices {
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry, LeftPlaces) -> Void,
         readingPlaces: @escaping () -> LeftPlaces = { LeftPlaces(main: nil) },
-        coverPartialOpening: @escaping (RoomId) -> Void = { _ in }, scopes: AccountScopes,
+        scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
         typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false, storedRowCap: Int? = nil,
         activityOccurrences: @escaping (ComposerController, ComposerMode) -> Set<String> = { _, _ in [] },
@@ -2706,7 +2717,6 @@ package struct SessionServices {
         heldRoomListAction: @escaping (HeldRoomListAction, RoomId, AccountSession) -> Void
     ) {
         self.sidebarDisclosure = sidebarDisclosure
-        self.coverPartialOpening = coverPartialOpening
         self.storedRowCap = storedRowCap
         self.activityOccurrences = activityOccurrences
         self.activityLinesOffered = activityLinesOffered

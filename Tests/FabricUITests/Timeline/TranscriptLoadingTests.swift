@@ -1,6 +1,7 @@
 import FabricCore
 import FabricPresentation
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -40,5 +41,29 @@ struct TranscriptLoadingTests {
         #expect(drawnWhileReading.0)
         #expect(drawnWhileReading.1 == 0)
         #expect(!drawnAfter)
+    }
+
+    /// A short room can display its messages while history is still loading above them. The delay belongs
+    /// to that first gap only and expires even when the server does not send another update.
+    @Test func openingGapWaitsForTheLoadingDelay() async throws {
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Loading", members: [ListsStore.alice])
+        try await store.syncLimited(
+            [ListsMessage("$latest", in: Self.room, from: ListsStore.alice, body: "latest", at: 1_700_000_100_000)],
+            prevBatch: "older")
+        let window = TimelineWindow(store: store, manualMotion: true)
+        let timeline = window.timeline
+        let model = window.model(of: Self.room)
+        timeline.show(model, history: window.pagination, showsOpeningIndicator: false)
+        await window.run { !timeline.displayed.isEmpty }
+        let first = try #require(timeline.displayed.first)
+        #expect(timeline.rowContext.deferredLoadingGap != nil)
+        #expect(TimelineViewController.messageRowCount(of: timeline.displayed) == 1)
+        await window.time.advance(by: MotionToken.loadingDelay.duration)
+        await window.run { timeline.rowContext.deferredLoadingGap == nil }
+        #expect(timeline.displayed.first?.id == first.id)
+        #expect(TimelineViewController.messageRowCount(of: timeline.displayed) == 1)
+        window.close()
+        await store.release()
     }
 }

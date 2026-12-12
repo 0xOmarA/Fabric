@@ -332,12 +332,16 @@ struct TranscriptSendingTests {
         let row = TimelineItem(id: .item(.gap(try GapID(7))), content: .gap(GapItem(gap: gap, fill: .idle)))
         let stored = TimelineItem(id: .item(.gap(try GapID(7))), content: .gap(GapItem(gap: gap, fill: .retrying)))
         let live = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Self.locale)
+        var opening = live
+        opening.deferredLoadingGap = gap
         let shownRows = [
             (row, live),
             (row, TimelineRowContext(backward: .idle, gaps: [gap: .loading(gap)], freshness: .live, names: NoMentionNames(), locale: Self.locale)),
             (row, TimelineRowContext(backward: .idle, freshness: .offline, names: NoMentionNames(), locale: Self.locale)),
             (row, TimelineRowContext(backward: .idle, gaps: [gap: .failing(gap, .connectivity)], freshness: .live, names: NoMentionNames(), locale: Self.locale)),
             (stored, live),
+            (row, opening),
+            (stored, opening),
         ]
 
         // Act
@@ -351,7 +355,9 @@ struct TranscriptSendingTests {
         #expect(shown[2].button == nil && shown[2].line == "Offline" && !shown[2].spins)
         #expect(shown[3].button == "Try Again" && shown[3].line == "Couldn't load messages." && !shown[3].spins)
         #expect(shown[4].button == "Try Again" && shown[4].line == "Couldn't load messages." && !shown[4].spins)
-        #expect(actions == [[], [], [], [.loadMissing], [.loadMissing]])
+        #expect(shown[5].button == nil && shown[5].line == nil && !shown[5].spins)
+        #expect(shown[6].button == "Try Again" && shown[6].line == "Couldn't load messages." && !shown[6].spins)
+        #expect(actions == [[], [], [], [.loadMissing], [.loadMissing], [], [.loadMissing]])
     }
 
     /// While the New line is above the visible rows, the unread pill counts the messages after it, and it goes for good
