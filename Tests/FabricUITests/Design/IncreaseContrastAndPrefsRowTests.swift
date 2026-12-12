@@ -177,7 +177,7 @@ struct IncreaseContrastAndPrefsRowTests {
 
     /// C69's checkbox rows: Slack's 13 pt checkbox, rows 26 pt apart, and a help line under a title in 15 pt
     /// `prefsDescriptionText`, as Slack's "Includes external people…" (`preferences/057`); the checked mark fills with
-    /// `prefsChoiceFill`, Slack's own choice blue, never the system accent.
+    /// `checkboxChecked`, the same blue as Preferences' native checkbox.
     @Test func checkboxRowsAreSlacksMarksTwentySixPointsApart() throws {
         // Arrange
         let rows = VStack(alignment: .leading, spacing: 0) {
@@ -200,7 +200,7 @@ struct IncreaseContrastAndPrefsRowTests {
         #expect(boxes.map { $0.accessibilityLabel() } == ["Desktop notifications", "Mobile notifications"] && boxes.allSatisfy(\.title.isEmpty))
         #expect(abs(frames[1].minY - frames[0].minY - PrefsCheckboxRow.pitch) < 0.5, "\(frames)")
         #expect(PrefsCheckboxRow.helpColour(enabled: true) == .fixed(.metaText))
-        #expect(corner.map { Self.near($0, FabricColor.resolved(.prefsChoiceFill, in: .light).hex) } == true, "\(String(describing: corner))")
+        #expect(corner.map { Self.near($0, FabricColor.resolved(.checkboxChecked, in: .light).hex) } == true, "\(String(describing: corner))")
     }
 
     /// Whether two `0xRRGGBB` colours are within 40 levels in each channel: a colour space's rounding apart, never the
@@ -303,11 +303,13 @@ struct IncreaseContrastAndPrefsRowTests {
 
     /// C69's banner row: a C37 banner card as wide as the measure and as tall as its words need there, made in the
     /// row's contrast, 12 pt above the section's next row. Made in a dark window and moved to a light one, as a live
-    /// appearance change moves it, its title takes `bodyText` of the appearance it now draws in.
+    /// appearance change moves it, its title takes `listButtonText` of the appearance it now draws in.
     @Test func bannerRowIsABannerCardAsWideAsTheMeasure() throws {
         // Arrange
         let text = BannerText(title: "Your session ended", body: "Sign in again to change these settings.")
-        let probe = BannerCardView(kind: .warning, text: text, actions: [StateAction(title: "Sign In Again") {}], close: nil, appearance: .light)
+        let probe = BannerCardView(
+            kind: .warning, text: text, actions: [StateAction(title: "Sign In Again") {}], close: nil,
+            contrast: .increased, appearance: .highContrastLight, settings: true)
         let made = Self.host(PrefsBannerRow(kind: .warning, text: text, action: StateAction(title: "Sign In Again") {}), in: .highContrastDark)
 
         // Act
@@ -333,7 +335,7 @@ struct IncreaseContrastAndPrefsRowTests {
         #expect(abs(rowHeight - size.height - 12) < 0.5, "row \(rowHeight), banner \(size.height)")
         #expect(banner.contrast == .increased && banner.buttons.map(\.title) == ["Sign In Again"])
         let titleValue = titleColour.map { FabricColor.components(of: $0, in: .highContrastLight) }
-        #expect(titleValue == FabricColor.resolved(.bodyText, in: .highContrastLight), "\(String(describing: titleValue))")
+        #expect(titleValue == FabricColor.resolved(.listButtonText, in: .highContrastLight), "\(String(describing: titleValue))")
     }
 
     /// `view` hosted in a borderless window that is never shown, in `appearance` and its contrast, laid out at its

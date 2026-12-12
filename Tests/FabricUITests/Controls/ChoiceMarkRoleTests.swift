@@ -36,7 +36,7 @@ struct ChoiceMarkRoleTests {
         // Assert
         #expect(selectedSettings.width == 26 && selectedSettings.height == 26)
         #expect(selectedDetails.width == 28 && selectedDetails.height == 28)
-        #expect(settingsFill.deltaE(to: FabricColor.resolved(.prefsChoiceFill, in: appearance)) < 3)
+        #expect(settingsFill.deltaE(to: FabricColor.resolved(.checkboxChecked, in: appearance)) < 3)
         #expect(detailsFill.deltaE(to: FabricColor.resolved(.checkboxOn, in: appearance)) < 3)
     }
 
