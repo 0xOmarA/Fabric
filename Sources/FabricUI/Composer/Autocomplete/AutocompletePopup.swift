@@ -536,6 +536,7 @@ package final class SuggestionCell: NSView, PointerHoverable {
         }
         packImage?.hideFromVoiceOver()
         if case .person(let id) = suggestion.leading {
+            detail.cell?.usesSingleLineMode = true
             detail.lineBreakMode = .byTruncatingHead
             toolTip = id
             setAccessibilityHelp(id)
@@ -717,6 +718,13 @@ package final class SuggestionCell: NSView, PointerHoverable {
     package func attributedDetail() -> NSAttributedString {
         let ink = FabricColor.color(detailInk)
         let words = suggestion.detail ?? ""
+        if case .person = suggestion.leading {
+            // The server is often the only difference between two Matrix IDs. Preserve
+            // the end in the attributed run, including when the selection changes ink.
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byTruncatingHead
+            return NSAttributedString(string: words, attributes: [.font: Self.detailFont, .foregroundColor: ink, .paragraphStyle: paragraph])
+        }
         guard suggestion.leading == .app else {
             return NSAttributedString(string: words, attributes: [.font: Self.detailFont, .foregroundColor: ink])
         }

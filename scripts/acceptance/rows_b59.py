@@ -79,7 +79,8 @@ def federated_recipients(t):
         capture(app, "mention-local-diagnostic")
         raise
     t.wait("the directory is waiting", directory.waiting.is_set, 12)
-    app.ax("keys", COMPOSER, *(["down"] * 9), backend=backends.IN_APP)
+    # The first Down activates the default row. Each subsequent Down advances one person.
+    app.ax("keys", COMPOSER, *(["down"] * len(local)), backend=backends.IN_APP)
 
     def last_local():
         return app.find(role="AXCell", label=local[-1])

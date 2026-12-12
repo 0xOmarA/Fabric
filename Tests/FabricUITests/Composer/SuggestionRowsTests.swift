@@ -8,6 +8,24 @@ import Testing
 /// full-bleed blue bar with white words that the row draws itself, never the table's grey unemphasised selection.
 @MainActor
 struct SuggestionRowsTests {
+    @Test func longMentionAddressesKeepTheirServerWhenTheHighlightMoves() throws {
+        let popup = AutocompletePopup(presentation: .offscreen(SurfaceRecorder()))
+        popup.panel.setFrame(CGRect(x: 0, y: 0, width: 320, height: 64), display: false)
+        let ids = ["east", "west"].map { "@robin.with.a.long.shared.local.part:\($0).example" }
+        let rows = ids.map { AutocompleteSuggestion(title: "Robin Ellis", insertion: .text($0), leading: .person(userID: $0), detail: $0) }
+        popup.show(rows, typed: "robin", selected: 0, at: SuggestionPlacement(caret: nil, composer: nil, rows: 2, commands: false), engaged: true)
+        for index in rows.indices {
+            popup.select(index)
+            let cell = try #require(popup.table.view(atColumn: 0, row: index, makeIfNecessary: true) as? SuggestionCell)
+            cell.layoutSubtreeIfNeeded()
+            let line = cell.detail.attributedStringValue
+            let paragraph = try #require(unsafe line.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+            #expect(line.string == ids[index] && cell.toolTip == ids[index])
+            #expect(line.size().width > cell.detail.bounds.width)
+            #expect(paragraph.lineBreakMode == .byTruncatingHead)
+        }
+    }
+
     /// `:red_circle:` and `:white_circle:` for ":circle", then a person: the first row is chosen, so its row view draws
     /// the bar and white words, its typed part underlined, and the others mark it in gold. Each emoji sits 16 pt in, with the title 8 pt
     /// after it, and the person's row shows Slack's default avatar and the user ID in grey. Moving the choice moves the
