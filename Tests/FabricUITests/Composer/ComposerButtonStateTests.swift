@@ -190,12 +190,14 @@ struct ComposerButtonStateTests {
         // Act
         let children = chip.accessibilityChildren() ?? []
         let overlayChildren = chip.removeOverlay.accessibilityChildren() ?? []
+        let action = try #require(chip.remove.cell)
         window.close()
 
         // Assert
-        #expect(children.contains { ($0 as AnyObject) === chip.remove })
+        #expect(children.filter { ($0 as AnyObject) === action }.count == 1)
+        #expect(action.accessibilityRole() == .button)
         #expect(overlayChildren.isEmpty)
-        #expect((chip.remove.accessibilityParent() as AnyObject?) === chip)
+        #expect((action.accessibilityParent() as AnyObject?) === chip)
     }
 
     /// Mounts `chip` as the composer's chip band does, with its Remove over it.

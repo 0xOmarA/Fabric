@@ -176,12 +176,14 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(spoken)
-        remove.setAccessibilityParent(self)
     }
 
-    /// Remove is read as part of the chip, though its view overhangs the chip from the band.
+    /// AppKit exposes the button's cell to VoiceOver. Listing the view instead gives
+    /// external clients an unknown element with no press action.
     override public func accessibilityChildren() -> [Any]? {
-        (super.accessibilityChildren() ?? []) + [remove]
+        let action: any NSAccessibilityProtocol = remove.cell ?? remove
+        action.setAccessibilityParent(self)
+        return (super.accessibilityChildren() ?? []) + [action]
     }
 
     /// Chips are created with draft attachment facts.
