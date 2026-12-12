@@ -31,12 +31,11 @@ package final class DirectoriesPageController: NSViewController {
         let directoryPeople: (String) async -> [SearchPerson]?
         /// The rooms the account is joined to, private ones included.
         let joinedRooms: () async -> [PublicRoomSummary]
-        /// The rooms of the space the sidebar shows, at every depth, which Rooms keeps to as Slack's Browse keeps to its
-        /// workspace; nil on Home, where every room lists.
-        let spaceRooms: () async -> Set<RoomId>?
-        /// The people joined to the rooms of the space the sidebar shows, whom People keeps to as Slack's People keeps to
-        /// its workspace's members; nil on Home, where everyone lists.
-        let spaceMembers: () async -> Set<UserId>?
+        /// The selected space, known before the first frame. Home shows the entire account.
+        let space: @MainActor () -> RoomId?
+        /// Rooms and members must be read for the same space, even if the sidebar changes between the reads.
+        let spaceRooms: (RoomId) async -> Set<RoomId>
+        let spaceMembers: (RoomId) async -> Set<UserId>
         /// Each call reads the people's presence once.
         let presence: @MainActor () -> (UserId) -> DetailsMemberPresence?
         /// The people's pictures.
@@ -55,8 +54,10 @@ package final class DirectoriesPageController: NSViewController {
             directoryPeople: @escaping (String) async -> [SearchPerson]?, joinedRooms: @escaping () async -> [PublicRoomSummary],
             presence: @escaping @MainActor () -> (UserId) -> DetailsMemberPresence?,
             photos: any RoomAvatarImages, sleep: @escaping (Duration) async throws -> Void, tasks: ModelTasks, bannerClosed: Bool = false,
-            spaceRooms: @escaping () async -> Set<RoomId>? = { nil }, spaceMembers: @escaping () async -> Set<UserId>? = { nil }
+            space: @escaping @MainActor () -> RoomId?, spaceRooms: @escaping (RoomId) async -> Set<RoomId>,
+            spaceMembers: @escaping (RoomId) async -> Set<UserId>
         ) {
+            self.space = space
             self.bannerClosed = bannerClosed
             self.spaceRooms = spaceRooms
             self.spaceMembers = spaceMembers
@@ -164,6 +165,8 @@ package final class DirectoriesPageController: NSViewController {
     private var roomsEmptyKey: String?
     /// The rooms the account is joined to, as last read.
     private var joinedRooms: [PublicRoomSummary] = []
+    /// The space both membership lists belong to. A nil list is only valid on Home.
+    private var loadedSpace: RoomId?
     /// The shown space's rooms, as last read; nil on Home.
     private var spaceRooms: Set<RoomId>?
     /// The shown space's members, as last read; nil on Home.
@@ -248,7 +251,7 @@ package final class DirectoriesPageController: NSViewController {
         }
         follower?.update()
         // The people read as the session started fill the grid in the first frame; skeleton cards stand in until a read ends.
-        if let seeded = sources.seededPeople() {
+        if sources.space() == loadedSpace, let seeded = sources.seededPeople() {
             showPeople(known: seeded, directory: [], text: "")
         } else {
             people.showLoading()
@@ -317,6 +320,22 @@ package final class DirectoriesPageController: NSViewController {
     /// Reads the account's joined rooms and the shown space's rooms and members again, then lists them; called again
     /// while a read runs, it reads once more after it, so a space chosen meanwhile is the one listed.
     package func readJoinedRooms() {
+        let space = sources.space()
+        if isViewLoaded, space != loadedSpace {
+            // The old cards and rows are also keyboard targets. Retire them before waiting for the new scope.
+            peopleSearch?.cancel()
+            peopleSearch = nil
+            peopleSearches += 1
+            rooms.startAtTop()
+            rooms.show([], more: false)
+            roomsEmptyKey = nil
+            (view as? DirectoriesPageView)?.roomsEmpty = nil
+            (view as? DirectoriesPageView)?.peopleEmpty = nil
+            if !people.showsLoading {
+                people.show([], own: sources.own, presence: { _ in nil })
+                people.showLoading()
+            }
+        }
         guard !readingJoined else {
             readAgain = true
             return
@@ -328,14 +347,20 @@ package final class DirectoriesPageController: NSViewController {
         let readMembers = sources.spaceMembers
         sources.tasks.spawn { [weak self] in
             let rooms = await read()
-            let inSpace = await readSpace()
-            let members = await readMembers()
+            let inSpace: Set<RoomId>? = if let space { await readSpace(space) } else { nil }
+            let members: Set<UserId>? = if let space { await readMembers(space) } else { nil }
             guard let self else { return }
             readingJoined = false
+            guard sources.space() == space else {
+                readAgain = false
+                readJoinedRooms()
+                return
+            }
+            loadedSpace = space
             joinedRooms = rooms
             spaceRooms = inSpace
             drawRooms()
-            if members != spaceMembers {
+            if members != spaceMembers || (people.showsLoading && peopleSearch == nil) {
                 spaceMembers = members
                 searchPeople()
             }
@@ -382,6 +407,7 @@ package final class DirectoriesPageController: NSViewController {
         guard isViewLoaded else { return }
         let state = model.state
         if state.joined != joinedSeen { readJoinedRooms() }
+        guard sources.space() == loadedSpace else { return }
         let typed = roomsField.text.trimmingCharacters(in: .whitespacesAndNewlines)
         (view as? DirectoriesPageView)?.filtering = !typed.isEmpty || roomFilter.narrows
         let directory = typedRooms.map { $0 == state.query?.text ? state.rooms : DirectoriesRoomText.filtered(state.rooms, by: $0) } ?? state.rooms
@@ -604,7 +630,9 @@ package final class DirectoriesPageController: NSViewController {
     /// Lists the known people matching People's field at once, and the homeserver's once typing rests.
     private func searchPeople() {
         peopleSearch?.cancel()
+        peopleSearch = nil
         peopleSearches += 1
+        guard sources.space() == loadedSpace else { return }
         let search = peopleSearches
         let text = peopleField.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let sources = self.sources
@@ -627,6 +655,7 @@ package final class DirectoriesPageController: NSViewController {
 
     /// Shows the people found for `text`.
     private func showPeople(known: [SearchPerson]?, directory: [SearchPerson], text: String) {
+        guard sources.space() == loadedSpace else { return }
         let members = spaceMembers
         let inScope = { (person: SearchPerson) in members?.contains(person.user) ?? true }
         let found = DirectoriesPeople.merge(own: sources.ownPerson(), known: (known ?? []).filter(inScope), directory: directory.filter(inScope), text: text)

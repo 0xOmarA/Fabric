@@ -102,8 +102,9 @@ extension MainWindowController {
         }
         let page = session.directoryPage ?? makeDirectoriesPage(in: session)
         session.directoryPage = page
+        // A new page starts its own read in viewDidLoad. A cached one needs the current scope before it mounts.
+        if page.isViewLoaded { page.readJoinedRooms() }
         if let tab { page.show(tab) }
-        page.readJoinedRooms()
         mountRoomBrowser(.directory(page), in: session)
     }
 
@@ -231,14 +232,12 @@ extension MainWindowController {
             },
             presence: Self.memberPresence(in: session), photos: session.profilePhotos,
             sleep: { try await clock.sleep(for: $0) }, tasks: tasks, bannerClosed: parts.preferences.roomsBannerDismissed,
-            spaceRooms: { [weak session, readers = surface.readers] in
+            space: { [weak session] in
                 guard let session, case .space(let space) = session.listModel.filter else { return nil }
-                return await Self.rooms(of: space, readers: readers)
+                return space
             },
-            spaceMembers: { [weak session, readers = surface.readers] in
-                guard let session, case .space(let space) = session.listModel.filter else { return nil }
-                return await Self.members(of: space, account: own, readers: readers)
-            })
+            spaceRooms: { [readers = surface.readers] in await Self.rooms(of: $0, readers: readers) },
+            spaceMembers: { [readers = surface.readers] in await Self.members(of: $0, account: own, readers: readers) })
         weak var page: DirectoriesPageController?
         let actions = DirectoriesPageController.Actions(
             openRoom: { [weak self] link in

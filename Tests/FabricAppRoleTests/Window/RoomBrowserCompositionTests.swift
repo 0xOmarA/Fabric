@@ -482,6 +482,43 @@ struct RoomBrowserCompositionTests {
         #expect(!shownAfter && kept && !shownAgain)
     }
 
+    /// A fast server can answer before the space membership read. Neither the cached grid nor a public room
+    /// should be available to click outside the selected space, even in the first frame.
+    @Test func aSpaceNeverPaintsTheAccountWideDirectoryWhileReadingMembership() async throws {
+        let open = try await Self.launch(space: "Work", spaceChildren: [0], crowdedIn: [1])
+        let carol = try UserId("@carol:fabric.test")
+        let space = try RoomId("!space:fabric.test")
+        open.session.knownPeople = [SearchPerson(user: carol, name: "Carol", photo: nil)]
+        open.session.chooseScope(.space(space))
+        open.window.presentDirectory(tab: .people)
+        let directory = try #require(open.window.directoryPage)
+        let firstPeople = directory.people.people.map(\.user)
+        let placeholders = directory.people.showsLoading
+        await open.scene.settle { !directory.people.people.isEmpty && directory.rooms.rows.map(\.name) == ["Room 0"] }
+        let afterRead = directory.people.people.map(\.user)
+
+        open.session.chooseScope(.all)
+        await open.scene.settle {
+            directory.people.people.contains { $0.user == carol } && directory.rooms.rows.count == 3
+        }
+        let allRooms = directory.rooms.rows.count
+        open.session.chooseScope(.space(space))
+        directory.readJoinedRooms()
+        let oldRooms = directory.rooms.rows.map(\.name)
+        let oldPeople = directory.people.people.map(\.user)
+        await open.scene.settle { directory.rooms.rows.map(\.name) == ["Room 0"] && !directory.people.people.isEmpty }
+        let names = directory.rooms.rows.map(\.name)
+        let people = directory.people.people.map(\.user)
+        await open.close()
+
+        #expect(firstPeople.isEmpty && placeholders)
+        #expect(!afterRead.isEmpty && !afterRead.contains(carol))
+        #expect(allRooms == 3)
+        #expect(oldRooms.isEmpty && oldPeople.isEmpty)
+        #expect(names == ["Room 0"])
+        #expect(!people.isEmpty && !people.contains(carol))
+    }
+
     /// Rooms opened while the sidebar shows a space lists that space's rooms alone, as Slack's Browse keeps to its
     /// workspace: the space's joined room, not the account's other room nor the server's public room.
     @Test func roomsInASpaceKeepToTheSpace() async throws {
