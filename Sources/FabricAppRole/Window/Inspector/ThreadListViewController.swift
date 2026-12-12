@@ -842,7 +842,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                     textHeight: services.textLayout.textHeight(of: item, in: key, width: width) ?? 0, image: nil,
                     context: TimelineRowContext(
                         backward: .idle, freshness: .live, names: services.textLayout.mentionNames, locale: locale, capabilities: accountCapabilities(),
-                        room: rowRules(of: row.id.root), thread: .thread(root: row.id.root), linkedRoom: room(of: row.id.root)),
+                        room: rowRules(of: row.id.root), thread: .thread(root: row.id.root), linkedRoom: room(of: row.id.root),
+                        // Pending replies have a local stamp instead of an event header.
+                        // Give both the same relative time while sync replaces one with the other.
+                        minute: services.now()),
                     handler: self, photos: services.people?.images ?? [:], columnWidth: CGFloat(width.points),
                     tile: services.media?.shownTile(for: item), measurement: measurement))
             updateMessageReceipt(on: rowView, at: index)
