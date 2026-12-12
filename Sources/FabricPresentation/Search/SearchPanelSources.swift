@@ -289,6 +289,8 @@ nonisolated package struct StoreSearchPanelDirectory: SearchPanelDirectory {
 /// The account's recent searches: up to ten, newest first, sealed in the store as message text is. The store step that
 /// keeps them is the lead's to give; `InMemoryRecentSearches` stands in until then.
 nonisolated package protocol RecentSearchKeeping: Sendable {
+    /// An immediately available snapshot for the first frame. Never read storage on the caller's thread.
+    var cachedRecents: [String]? { get }
     /// The recent searches, newest first, up to the panel's limit.
     func recent() async -> [String]
     /// `query` was run: it becomes the newest (moved up if kept), the oldest beyond five goes.
@@ -297,6 +299,11 @@ nonisolated package protocol RecentSearchKeeping: Sendable {
     func forget(_ query: String) async
     /// Every recent search is removed (Clear, turning the setting off, signing out).
     func forgetAll() async
+}
+
+extension RecentSearchKeeping {
+    /// Storage-backed sources without an in-memory view answer asynchronously.
+    package var cachedRecents: [String]? { nil }
 }
 
 /// Recent searches held in memory only: what the store step will keep, without keeping it past the process. A lock,
@@ -309,6 +316,9 @@ nonisolated package final class InMemoryRecentSearches: RecentSearchKeeping {
     package init(_ kept: [String] = []) {
         self.kept = Mutex(Array(kept.prefix(SearchPanelRules.recentSearchLimit)))
     }
+
+    /// The same bounded, account-local list before the first layout.
+    package var cachedRecents: [String]? { kept.withLock { $0 } }
 
     /// Newest first.
     package func recent() async -> [String] {

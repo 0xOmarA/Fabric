@@ -418,6 +418,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// Connects the panel's actions to the field's, and places it under the field when it shows.
     private func wireDriver() {
+        driver.jumpCancelled = { [weak self] in self?.returnKeyboard() }
         driver.canMessage = { [weak self] user in
             self?.offersMessage(to: user) ?? false
         }
@@ -477,15 +478,19 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         if event.windowNumber == window.windowNumber, Self.lands(event, in: field) || Self.lands(event, in: driver.panel) {
             return
         }
-        if isField(window.firstResponder) {
-            let back = (returnResponder as? NSView).flatMap { view in
-                window.contentView.flatMap { content in view.isDescendant(of: content) ? view : nil }
-            }
-            if !(back.map { window.makeFirstResponder($0) } ?? false) {
-                window.makeFirstResponder(nil)
-            }
-        }
+        returnKeyboard()
         driver.dismissSuggestions()
+    }
+
+    /// Restore the exact editor (including a thread reply) if it still belongs to this window.
+    private func returnKeyboard() {
+        guard let window, isField(window.firstResponder) else { return }
+        if let back = returnResponder as? NSView, let content = window.contentView,
+            back.isDescendant(of: content), !back.isHiddenOrHasHiddenAncestor, window.makeFirstResponder(back)
+        {
+            return
+        }
+        window.makeFirstResponder(nil)
     }
 
     /// Whether `event`, a mouse-down in the window holding `view`, landed inside `view`.

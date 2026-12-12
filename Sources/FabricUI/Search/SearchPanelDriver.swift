@@ -95,6 +95,9 @@ package final class SearchPanelDriver {
     private var searchAbilities: SearchAbilities = []
     /// The last complete local answer. The people lookup can finish before or after it.
     private var answeredNumber: UInt64 = 0
+    /// A fast Return in the switcher belongs to this particular directory read. A later
+    /// edit, dismissal or account change invalidates it through the same generation check.
+    private var confirmJumpOnAnswer: UInt64?
     /// The off-main reads.
     private let tasks: ModelTasks
     /// Whether the panel was closed by Escape while the field kept its text.
@@ -104,6 +107,7 @@ package final class SearchPanelDriver {
     private(set) var showsQuickFilters = false
 
     func toggleQuickFilters() {
+        confirmJumpOnAnswer = nil
         showsQuickFilters.toggle()
         showsShortcutFilters = false
         show(selection: firstSelection)
@@ -133,6 +137,8 @@ package final class SearchPanelDriver {
     package var message: (UserId) -> Void = { _ in }
     /// A person's profile opens.
     package var openProfile: (UserId) -> Void = { _ in }
+    /// Return the keyboard to the view that the temporary switcher interrupted.
+    var jumpCancelled: () -> Void = {}
     /// The panel closed or showed: the host places it.
     var placed: () -> Void = {}
 
@@ -191,7 +197,7 @@ package final class SearchPanelDriver {
     /// Cancelling a jump hands the field back to the results below it. Selecting a destination or
     /// submitting a new search hides the suggestions directly and keeps the new destination instead.
     func dismissSuggestions() {
-        let restore = jumpsToConversations ? resultsQuery() : nil
+        let restore = jumpsToConversations ? (resultsQuery() ?? "") : nil
         hide()
         if let restore { showQuery(restore) }
     }
@@ -308,7 +314,13 @@ package final class SearchPanelDriver {
         asked.append(reading.text)
         let sources = SearchPanelAskSources(directory: feeds.directory, use: feeds.use, recents: feeds.recents)
         let remembers = feeds.remembersSearches()
-        let rooms = feeds.recentRooms()
+        let rooms = reading.place == .nothing ? Array(feeds.recentRooms().prefix(SearchPanelRules.recentConversationLimit)) : []
+        if reading.place == .nothing {
+            // Use the current account and sidebar, even on the very first open. The directory
+            // still supplies the full records, including rooms outside the current list.
+            if remembers, let cached = feeds.recents?.cachedRecents { inputs.recentSearches = cached }
+            inputs.recentConversations = rooms.compactMap { feeds.conversation($0) }
+        }
         let now = feeds.now()
         tasks.spawn { [weak self] in
             let answer = await Self.answer(for: reading, feeds: sources, remembers: remembers, rooms: rooms, now: now)
@@ -330,10 +342,9 @@ package final class SearchPanelDriver {
         }
         // Every answer reads the recent conversations, not only the empty field's, so clearing typed text shows them in
         // its first frame instead of an empty panel until the empty field's answer comes.
-        answer.recentConversations = await directory?.conversations(of: Array(rooms.prefix(SearchPanelRules.recentConversationLimit))) ?? []
         switch reading.place {
         case .nothing:
-            break
+            answer.recentConversations = await directory?.conversations(of: rooms) ?? []
         case .modifierValue(let modifier, let value, _):
             let typed = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”"))
             switch modifier.values {
@@ -376,10 +387,12 @@ package final class SearchPanelDriver {
     /// Takes the feeds' answer for the newest text.
     private func answered(_ answer: SearchPanelAnswer) {
         answeredNumber = askNumber
+        // A typed query doesn't need another trip through recent-room storage on every letter.
+        let recentRooms = reading.place == .nothing ? answer.recentConversations : inputs.recentConversations
         inputs = SearchPanelInputs(open: feeds.open())
         inputs.recentSearches = answer.recentSearches
         readConversations(in: answer.recentSearches)
-        inputs.recentConversations = answer.recentConversations
+        inputs.recentConversations = recentRooms
         inputs.conversations = answer.conversations
         knownPeople = answer.people
         if reading.isTypingTerms {
@@ -388,6 +401,11 @@ package final class SearchPanelDriver {
         inputs.valuePeople = answer.valuePeople
         inputs.valueConversations = answer.valueConversations
         show()
+        if confirmJumpOnAnswer == answeredNumber {
+            confirmJumpOnAnswer = nil
+            guard jumpsToConversations, !panel.isHidden, queryInField().text == reading.text else { return }
+            confirm()
+        }
     }
 
     /// Shows an explicit selection for a new query or preserves the chosen result when its matches change.
@@ -571,6 +589,7 @@ package final class SearchPanelDriver {
     /// ↑ ↓: from nothing to the chips or the first row; from the chips to the first row; between rows; ↑ from the
     /// first row to the chips.
     package func move(by step: Int) {
+        confirmJumpOnAnswer = nil
         let before = panel.selection
         defer {
             // A key pressed before any row arrived leaves the first row to take the selection when it does.
@@ -606,6 +625,14 @@ package final class SearchPanelDriver {
             // it is read now, as typing would have read it, so the confirm acts on the text the field holds.
             textChanged()
         }
+        // Until the local matches arrive, the provisional first row may just say “Search”.
+        // Explicit choices and regular message search still act immediately.
+        if jumpsToConversations, reading.isTypingTerms, !reading.terms.isEmpty, answeredNumber != askNumber,
+            !showsShortcutFilters, !showsQuickFilters, automaticSelection == panel.selection
+        {
+            confirmJumpOnAnswer = askNumber
+            return
+        }
         switch panel.selection {
         case .row(let index):
             act(onRow: index)
@@ -634,14 +661,16 @@ package final class SearchPanelDriver {
         return true
     }
 
-    /// Escape: closes the panel and keeps the text; true when it did, false when the panel was already closed (the
-    /// field then clears).
+    /// Escape closes regular suggestions but keeps the text. A temporary jump returns the keyboard
+    /// and restores the query underneath it. False means the panel was already closed.
     package func escape() -> Bool {
         guard !panel.isHidden else {
             return false
         }
+        let returnFocus = jumpsToConversations
         dismissSuggestions()
         closedByEscape = true
+        if returnFocus { jumpCancelled() }
         return true
     }
 

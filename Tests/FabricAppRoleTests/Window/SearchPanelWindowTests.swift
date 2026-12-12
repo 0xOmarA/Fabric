@@ -227,6 +227,59 @@ struct SearchPanelWindowTests {
         await open.close()
     }
 
+    /// The local sidebar and in-memory recents are available before the directory can answer.
+    @Test func openingTheSwitcherDoesNotShowAnEmptyFirstFrame() async throws {
+        let (open, field) = try await Self.launch(recents: ["budget"])
+        let window = try #require(open.window.window as? ShellWindow)
+        let opened = window.shortcuts.perform("navigation.switcher")
+        let first = field.driver.panel.rowViews.map { SearchPanelRowView.key(of: $0.row) }
+        await field.driver.settled()
+        let final = field.driver.panel.rowViews.map { SearchPanelRowView.key(of: $0.row) }
+        await open.close()
+
+        #expect(opened)
+        #expect(first.count == 2 && first == final, "\(first) -> \(final)")
+    }
+
+    @Test func cancellingAJumpReturnsTheKeyboardToTheDraft() async throws {
+        let (open, field) = try await Self.launch()
+        let window = try #require(open.window.window as? ShellWindow)
+        let composer = try #require(open.window.pane.composer?.textView)
+        window.makeFirstResponder(composer)
+        let opened = window.shortcuts.perform("navigation.switcher")
+        await Self.typeWithoutRefocusing("Room 1", open, field)
+        await Self.key(#selector(NSResponder.cancelOperation(_:)), open, field)
+        #expect(opened && field.driver.panel.isHidden)
+        #expect(window.firstResponder === composer)
+        #expect(field.field.stringValue.isEmpty)
+        await open.close()
+    }
+
+    /// Paste and press Return in the same turn of the event loop, before any lookup can finish.
+    @Test func aFastReturnInTheSwitcherOpensTheMatchUnlessCancelled() async throws {
+        let (open, field) = try await Self.launch(rooms: 3)
+        let window = try #require(open.window.window as? ShellWindow)
+        let search = try #require(open.window.search)
+        for cancel in [true, false] {
+            let opened = window.shortcuts.perform("navigation.switcher")
+            #expect(opened)
+            field.field.stringValue = "Room 1"
+            let editor = try #require(window.firstResponder as? NSTextView)
+            editor.setSelectedRange(NSRange(location: 6, length: 0))
+            field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
+            field.driver.confirm()
+            if cancel {
+                let closed = field.driver.escape()
+                #expect(closed)
+            }
+            await field.driver.settled()
+            await open.scene.settled {}
+            let target = open.rooms[cancel ? 0 : 1]
+            #expect(!search.isOpen && open.session.shownRoom == target)
+        }
+        await open.close()
+    }
+
     /// ⌘K jumps to a conversation (B-132): with a conversation named from the typed text, it leads the rows above the
     /// search rows, as Slack's flyout lists it, holds the selection with "— Open" completing the field, and Return opens
     /// it; ⌘F's panel for the same text keeps "Search for" first. Fails if ⌘K leaves "Search for" selected, so Return
