@@ -349,9 +349,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
             case .divider?, .hint?, nil: .none
             }
         }
-        hover.changed = { [weak self] _, _ in
-            self?.updateRowCursor()
-            self?.showHover()
+        hover.changed = { [weak self] _, row in
+            guard let self else { return }
+            updateRowCursor()
+            showHover()
+            if row == nil, case .held = pending { requestFrame() }
         }
         hover.pointerMoved = { [weak self] row in
             guard let self else { return }
@@ -726,10 +728,14 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         let now = environment.clock.now()
         let since = pending.since ?? now
+        // A row can be under the pointer before AppKit delivers mouseEntered, for example when
+        // switching panes. Give its visible actions the same two-second hold as a tracked entry.
+        var currentPolicy = policy
+        if hover.current != nil { currentPolicy.pointer = .inside }
         let decision: ReorderDecision =
             switch refresh {
             case .requested: .apply
-            case .none: policy.decision(pendingSince: since, at: now)
+            case .none: currentPolicy.decision(pendingSince: since, at: now)
             }
         refresh = .none
         switch decision {
@@ -742,12 +748,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
             statistics.reorders += 1
             pending = .none
         case .hold(let until):
-            apply(frozen)
             pending = .held(since: since)
+            apply(frozen)
             scheduleHold(until: until)
         case .freeze:
-            apply(frozen)
             pending = .frozen(since: since)
+            apply(frozen)
         }
     }
 
@@ -1817,7 +1823,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let items = SidebarFind.matching(displayed, query: findText, locale: environment.locale)
         let layout = { (section: SidebarSectionID?) -> [SidebarRow] in
             self.scope == .directMessages
-                ? SidebarLayout.directMessageRows(of: items, selected: self.selectedRoom, filter: self.filter)
+                ? SidebarLayout.directMessageRows(of: items, selected: self.selectedRoom, filter: self.filter, keepingOrder: self.pending.since != nil)
                 : SidebarLayout.rows(
                     of: items, collapsed: collapsed, selected: self.selectedRoom, selectedIn: section, filter: self.filter, space: self.space,
                     locale: self.environment.locale, adding: self.findText.isEmpty,

@@ -486,9 +486,11 @@ nonisolated package enum SidebarLayout {
 
     /// The DMs rows (DESIGN.md 3.5.5), with the dated previews first. When filtering for unread,
     /// the selected row stays visible.
-    package static func directMessageRows(of items: [RoomListItem], selected: RoomId?, filter: SidebarFilter) -> [SidebarRow] {
+    package static func directMessageRows(of items: [RoomListItem], selected: RoomId?, filter: SidebarFilter, keepingOrder: Bool = false) -> [SidebarRow] {
         let direct = items.filter { $0.directness == .direct || $0.section == .serverNotices }
         let listed = filter.unread ? direct.filter { $0.id == selected || isUnread($0) } : direct
+        // Fresh previews have fresh timestamps. Sorting them here would undo a pointer or focus hold.
+        if keepingOrder { return listed.map { .room($0, in: .directMessages) } }
         return listed.sorted { lhs, rhs in
             let left = lhs.directMessageDate
             let right = rhs.directMessageDate

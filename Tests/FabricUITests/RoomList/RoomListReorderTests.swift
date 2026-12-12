@@ -20,7 +20,7 @@ struct RoomListReorderTests {
         ListsMessage(id, in: room, body: "hello \(id)", at: 1_700_000_100_000 + second * 1_000)
     }
 
-    /// Ten joined rooms, room n with its last message at n seconds, so the list shows room 9 first.
+    /// Ten joined rooms with distinct message times. Home sorts these by name and DMs by recency.
     static func tenRooms(in store: ListsStore) async throws {
         try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Room \($0)", members: [ListsStore.alice]) })
         try await store.sync(rooms.enumerated().map { message("$m\($0)", in: $1, at: Int64($0)) })
@@ -103,15 +103,26 @@ struct RoomListReorderTests {
         #expect(after == [inside])
     }
 
+    /// A bump can only exercise the hold policy on a list sorted by activity. On Home the name-sorted
+    /// list never put Room 2 first, so the next-frame check waited forever.
+    private static func datedConversations(in store: ListsStore) async throws -> RoomListWindow {
+        try await tenRooms(in: store)
+        let direct = rooms.map { "\"\($0.rawValue)\"" }.joined(separator: ",")
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":[\#(direct)]}"#)
+        let window = RoomListWindow(store: store)
+        window.model.setFilter(.people)
+        await window.run { window.list.scope == .directMessages && window.shownRooms.count == 10 && window.scheduler.state == .paused }
+        #expect(window.shownRooms == Array(rooms.reversed()))
+        return window
+    }
+
     /// A mouse user selects a room and keeps the pointer over the list: the list never takes keyboard focus, a
     /// reorder waits at most 2 s for the pointer and then applies, and the selection follows the selected room to
     /// its new row (R2-PERFORMANCE-14).
     @Test func mouseSelectedRoomKeepsListUnfrozenAndReorders() async throws {
         // Arrange
         let store = try await ListsStore.make()
-        try await Self.tenRooms(in: store)
-        let window = RoomListWindow(store: store)
-        await window.run { window.shownRooms.count == 10 && window.scheduler.state == .paused }
+        let window = try await Self.datedConversations(in: store)
         let selected = window.shownRooms[3]
         window.list.pointerMoved(.inside)
         window.list.table.selectRowIndexes(IndexSet(integer: try #require(window.list.row(of: selected))), byExtendingSelection: false)
@@ -137,13 +148,37 @@ struct RoomListReorderTests {
         await store.release()
     }
 
+    /// The list can appear under a stationary pointer without first receiving mouseEntered.
+    /// A visible menu button still belongs to its row until the pointer leaves or the hold expires.
+    @Test func aHoveredRowHoldsItsPlaceWithoutAnEntryEvent() async throws {
+        let store = try await ListsStore.make()
+        let window = try await Self.datedConversations(in: store)
+        let list = window.list
+        let initial = window.shownRooms
+        let index = try #require(list.row(of: initial[1]))
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
+        let point = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        list.hover.pointerSource = { point }
+        list.hover.recompute(.move)
+        #expect(list.hover.current != nil)
+        try await store.sync([Self.message("$bump", in: Self.rooms[0], at: 1_000)])
+        await window.run { window.modelRooms.first == Self.rooms[0] && window.scheduler.state == .paused }
+        #expect(window.shownRooms == initial)
+        #expect(list.shownRooms == initial)
+        list.hover.pointerSource = { nil }
+        list.hover.recompute(.move)
+        await window.run { window.scheduler.state == .paused }
+        #expect(window.shownRooms == window.modelRooms)
+        #expect(list.shownRooms == window.modelRooms)
+        window.close()
+        await store.release()
+    }
+
     /// With the pointer outside and no focus in the list, a reorder applies at the next frame.
     @Test func reorderWithoutPointerOrFocusAppliesAtTheNextFrame() async throws {
         // Arrange
         let store = try await ListsStore.make()
-        try await Self.tenRooms(in: store)
-        let window = RoomListWindow(store: store)
-        await window.run { window.shownRooms.count == 10 && window.scheduler.state == .paused }
+        let window = try await Self.datedConversations(in: store)
         let applications = window.list.statistics.applications
 
         // Act
@@ -163,9 +198,7 @@ struct RoomListReorderTests {
     @Test func keyboardFocusedListFreezesMovesUntilFocusLeaves() async throws {
         // Arrange
         let store = try await ListsStore.make()
-        try await Self.tenRooms(in: store)
-        let window = RoomListWindow(store: store)
-        await window.run { window.shownRooms.count == 10 && window.scheduler.state == .paused }
+        let window = try await Self.datedConversations(in: store)
         _ = window.window.makeFirstResponder(window.list.table)
         let focusedRoom = window.shownRooms[4]
         window.list.table.selectRowIndexes(IndexSet(integer: try #require(window.list.row(of: focusedRoom))), byExtendingSelection: false)

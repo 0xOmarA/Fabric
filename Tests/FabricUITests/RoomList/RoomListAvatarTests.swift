@@ -24,7 +24,7 @@ struct RoomListAvatarTests {
         try await store.joinAll([ListsRoom(room: sky, name: "Sky", avatar: "sky-picture"), ListsRoom(room: plain, name: "Plain")])
         try await store.sync([ListsMessage("$sky", in: sky, body: "hi", at: 1_700_000_200_000), ListsMessage("$plain", in: plain, body: "yo", at: 1_700_000_100_000)])
         let window = RoomListWindow(store: store)
-        await window.run { window.shownRooms == [sky, plain] && window.scheduler.state == .paused }
+        await window.run { Set(window.shownRooms) == [sky, plain] && window.scheduler.state == .paused }
 
         try #require(window.list.shownRooms.count == 2, "both rows must be in the table before a row view is read")
 
