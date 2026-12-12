@@ -101,6 +101,12 @@ struct ReferenceModel {
             closeTrailingGaps(after: newest)
         }
         coalesce()
+        // Position zero is the creation, even when a second sync supplied it before an existing run.
+        if events.first == 0, let creation = locate(event: 0), creation.index == 1,
+            sequences[creation.sequence].tag == mainTag, items(of: mainTag).first?.gapTag != nil
+        {
+            mutateItems(of: mainTag) { $0[0] = .boundary(.roomStart) }
+        }
         let newestNow = items(of: mainTag).last { $0.event != nil }?.event
         liveEnd = events.isEmpty || newestNow == events.last ? .continuous(epoch: edges.epoch) : .sealed
     }

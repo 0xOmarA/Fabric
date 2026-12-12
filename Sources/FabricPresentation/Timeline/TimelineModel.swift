@@ -206,11 +206,16 @@ package final class TimelineModel: Observable {
         pollDetailsReading = PollDetailsReading(room: room, account: context.ownUser, readers: context.reader)
         feed = context.feed
         reactionsList = ReactionsListReading(room: room, account: context.ownUser, readers: context.reader)
+        let key = TimelineKey(account: context.account, room: room, thread: thread)
+        let opening = prepared.flatMap { $0.matches(key, at: anchor, visibility: visibility) ? $0 : nil }
+        if let initial = opening?.intro {
+            context.warm.remember(initial, for: key)
+        }
         intro =
             thread == .main
             ? TranscriptIntroModel(
                 room: room, own: context.ownUser, formatter: context.formatter, reader: context.reader, feed: context.feed, start: .whenAsked,
-                warm: (context.warm, TimelineKey(account: context.account, room: room, thread: thread)))
+                warm: (context.warm, key))
             : nil
         trust =
             thread == .main ? ConversationTrustModel(room: room, own: context.own, reader: context.reader, feed: context.feed, start: .whenAsked) : nil
@@ -231,8 +236,6 @@ package final class TimelineModel: Observable {
             storedFocus = .placing(event)
         }
         echoChanges = context.feed.subscribe([.outgoing, .trust])
-        let key = TimelineKey(account: context.account, room: room, thread: thread)
-        let opening = prepared.flatMap { $0.matches(key, at: anchor, visibility: visibility) ? $0 : nil }
         let warmWindow = opening?.window ?? Self.warmStart(of: key, at: anchor, visibility: visibility, in: context.warm)
         if let warmWindow {
             storedContent = .loaded(warmWindow)
@@ -290,23 +293,34 @@ package final class TimelineModel: Observable {
         let definition = TimelineDefinition(own: context.own)
         let parameters = openingParameters(
             room: key.room, thread: key.thread, anchor: anchor, rows: TimelineRows(reading: 28), formatter: context.formatter, visibility: visibility)
-        let dirty = speculative ? context.feed.latch { definition.touches($0.changes, parameters: parameters) } : nil
-        guard let window = await readOpening(definition, parameters: parameters, reader: context.reader),
-              dirty?.isSet != true, !Task.isCancelled, !window.output.items.isEmpty else { return nil }
+        let dirty = speculative ? context.feed.latch {
+            definition.touches($0.changes, parameters: parameters)
+                || (key.thread == .main && ChangeMatch.touches($0.changes, kinds: [.roomState], room: key.room))
+        } : nil
+        guard let (window, intro) = await readOpening(definition, parameters: parameters, reader: context.reader),
+            dirty?.isSet != true, !Task.isCancelled, !window.output.items.isEmpty
+        else { return nil }
         if let placement = window.output.openingPlacement {
             parameters.opening?.apply(placement)
         }
-        return PreparedTimelineOpening(key: key, parameters: parameters, window: window, dirty: dirty)
+        return PreparedTimelineOpening(key: key, parameters: parameters, window: window, intro: intro, dirty: dirty)
     }
 
     @concurrent private nonisolated static func readOpening(
         _ definition: TimelineDefinition, parameters: TimelineParameters, reader: any SnapshotReading
-    ) async -> LoadedTimeline? {
-        guard let page = try? await reader.read({ snapshot throws(StoreFailure) -> TimelinePage? in
+    ) async -> (LoadedTimeline, TranscriptIntro?)? {
+        guard let page = try? await reader.read({ snapshot throws(StoreFailure) -> (TimelinePage, TranscriptIntro?)? in
             guard !Task.isCancelled else { return nil }
-            return try definition.read(parameters, in: snapshot)
-        }), let value = page.value, !Task.isCancelled else { return nil }
-        return LoadedTimeline(output: definition.build(value, parameters: parameters, prior: .nothingShown), version: page.version)
+            let page = try definition.read(parameters, in: snapshot)
+            // A real history gap still needs pagination. For a short room whose start is already present,
+            // get the introduction in this same local read. A missing summary must never hold up messages.
+            guard parameters.thread == .main, case .boundary(.roomStart) = page.rows.first?.content else { return (page, nil) }
+            let facts = IntroRead(room: parameters.room, own: definition.account, formatter: parameters.formatter, reader: reader)
+            guard case .known(let intro) = try? facts.read(in: snapshot) else { return (page, nil) }
+            return (page, intro)
+        }), let (value, intro) = page.value, !Task.isCancelled else { return nil }
+        let output = definition.build(value, parameters: parameters, prior: .nothingShown)
+        return (LoadedTimeline(output: output, version: page.version), intro)
     }
 
     /// The window a timeline opened at `anchor` shows while its first read runs: its warm window (the conversation's last
@@ -2518,12 +2532,14 @@ package struct PreparedTimelineOpening {
     package let key: TimelineKey
     fileprivate let parameters: TimelineParameters
     package let window: LoadedTimeline
+    fileprivate let intro: TranscriptIntro?
     private let dirty: CommitLatch?
 
-    fileprivate init(key: TimelineKey, parameters: TimelineParameters, window: LoadedTimeline, dirty: CommitLatch?) {
+    fileprivate init(key: TimelineKey, parameters: TimelineParameters, window: LoadedTimeline, intro: TranscriptIntro?, dirty: CommitLatch?) {
         self.key = key
         self.parameters = parameters
         self.window = window
+        self.intro = intro
         self.dirty = dirty
     }
 

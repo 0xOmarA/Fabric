@@ -226,7 +226,7 @@ package enum ReadStart: Sendable, Equatable {
 }
 
 /// Reads the intro's facts in one snapshot, off the main actor.
-nonisolated private struct IntroRead: Sendable {
+nonisolated struct IntroRead: Sendable {
     /// Keep setup eligibility cheap across message and summary updates.
     private let power = RoomPowerMemo()
     /// The room.
@@ -240,80 +240,82 @@ nonisolated private struct IntroRead: Sendable {
 
     /// The current facts; unknown when the store cannot be read now.
     @concurrent func current() async -> TranscriptIntroState {
-        let room = room
-        let own = own
-        let formatter = formatter
-        let locale = formatter.locale
         do {
-            return try await reader.read { snapshot throws(StoreFailure) -> TranscriptIntroState in
-                let facts = RoomFacts(account: own)
-                guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
-                    // An invitation has no full summary: its intro is drawn from what the invite carries, its name as the
-                    // sidebar shows it, and encrypted only when its stripped state says so (DESIGN 3.15.2).
-                    guard let inviter = try facts.invitingPerson(of: room, in: snapshot).map(InviterName.init),
-                        let name = try RoomSummaryRead.storedDisplayName(of: room, in: snapshot)
-                    else {
-                        return .unknown
-                    }
-                    let encryption: IntroEncryption = try facts.strippedStateShowsEncryption(of: room, in: snapshot) ? .encrypted : .unknown
-                    var intro = TranscriptIntro(room: room, title: RoomTitle(name, locale: locale), direct: false, encryption: encryption)
-                    intro.invitation = inviter
-                    return .known(intro)
-                }
-                // Who the conversation is drawn as, by the one rule the sidebar and the header follow (`ConversationFaces`): a
-                // conversation marked direct, or one with no name or picture of its own and exactly one other person,
-                // joined, invited or left, is that person's, also after they left.
-                let face = try ConversationFaces.face(of: room, own: own, summary: summary, in: snapshot)
-                let direct = face != .room
-                let person = face.person
-                var group = false
-                if case .group = face {
-                    group = true
-                }
-                var title = RoomTitle(summary.displayName, locale: locale)
-                var personName: UserText?
-                if let person {
-                    // A one-to-one conversation is titled by its person, as their rows name them, whatever name the room
-                    // carries (a bridged DM's `m.room.name`).
-                    switch try RoomSummaryRead.memberName(of: person, in: room, snapshot: snapshot) {
-                    case .named(let name):
-                        title = .plain(name)
-                        personName = name
-                    case .notNamed:
-                        title = .plain(UserText(person.rawValue))
-                    }
-                }
-                let personAvatar = try person.flatMap { user throws(StoreFailure) in try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot) }
-                var intro = TranscriptIntro(
-                    room: room, title: title, direct: direct, encryption: IntroEncryption(summary.encryption), person: person, personAvatar: personAvatar,
-                    personName: personName)
-                intro.group = group
-                intro.access = RoomAccessGlyph(joinRule: try facts.joinRule(of: room, in: snapshot))
-                intro.invitation = try facts.invitingPerson(of: room, in: snapshot).map(InviterName.init)
-                if !direct, let creation = try facts.creation(of: room, in: snapshot), let day = try? formatter.dayStamp(of: creation.at) {
-                    let name: UserText? =
-                        switch try RoomSummaryRead.memberName(of: creation.creator, in: room, snapshot: snapshot) {
-                        case .named(let name): name
-                        case .notNamed: nil
-                        }
-                    intro.creation = IntroCreation(creator: creation.creator, isOwn: creation.creator == own, name: name, day: day)
-                    if creation.creator == own, summary.kind == .room, summary.successor == nil {
-                        // Read the rules in this same snapshot. A warm introduction must know its full height
-                        // before the separate live capability query delivers its first value.
-                        let rules = try facts.capabilities(of: room, in: snapshot, memo: power)
-                        intro.setup = [IntroSetup.invite, .topic].filter { $0.isOffered(to: .member, in: rules) }
-                        if intro.setup.contains(.topic), case .content(let view) = try facts.state("m.room.topic", of: room, in: snapshot),
-                            (try? view.decode(String.self, at: JSONKey("topic")))?.isEmpty != true
-                        {
-                            intro.setup.removeAll { $0 == .topic }
-                        }
-                    }
-                }
-                return .known(intro)
+            return try await reader.read { snapshot throws(StoreFailure) in
+                try read(in: snapshot)
             }.value
         } catch {
             Log.ui.error("the conversation intro could not be read: \(cases: error)")
             return .unknown
         }
+    }
+
+    /// Also used inside a prepared timeline's existing snapshot if its first row is the room introduction.
+    func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TranscriptIntroState {
+        let locale = formatter.locale
+        let facts = RoomFacts(account: own)
+        guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
+            // An invitation has no full summary: its intro is drawn from what the invite carries, its name as the
+            // sidebar shows it, and encrypted only when its stripped state says so (DESIGN 3.15.2).
+            guard let inviter = try facts.invitingPerson(of: room, in: snapshot).map(InviterName.init),
+                let name = try RoomSummaryRead.storedDisplayName(of: room, in: snapshot)
+            else {
+                return .unknown
+            }
+            let encryption: IntroEncryption = try facts.strippedStateShowsEncryption(of: room, in: snapshot) ? .encrypted : .unknown
+            var intro = TranscriptIntro(room: room, title: RoomTitle(name, locale: locale), direct: false, encryption: encryption)
+            intro.invitation = inviter
+            return .known(intro)
+        }
+        // Who the conversation is drawn as, by the one rule the sidebar and the header follow (`ConversationFaces`): a
+        // conversation marked direct, or one with no name or picture of its own and exactly one other person,
+        // joined, invited or left, is that person's, also after they left.
+        let face = try ConversationFaces.face(of: room, own: own, summary: summary, in: snapshot)
+        let direct = face != .room
+        let person = face.person
+        var group = false
+        if case .group = face {
+            group = true
+        }
+        var title = RoomTitle(summary.displayName, locale: locale)
+        var personName: UserText?
+        if let person {
+            // A one-to-one conversation is titled by its person, as their rows name them, whatever name the room
+            // carries (a bridged DM's `m.room.name`).
+            switch try RoomSummaryRead.memberName(of: person, in: room, snapshot: snapshot) {
+            case .named(let name):
+                title = .plain(name)
+                personName = name
+            case .notNamed:
+                title = .plain(UserText(person.rawValue))
+            }
+        }
+        let personAvatar = try person.flatMap { user throws(StoreFailure) in try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot) }
+        var intro = TranscriptIntro(
+            room: room, title: title, direct: direct, encryption: IntroEncryption(summary.encryption), person: person, personAvatar: personAvatar,
+            personName: personName)
+        intro.group = group
+        intro.access = RoomAccessGlyph(joinRule: try facts.joinRule(of: room, in: snapshot))
+        intro.invitation = try facts.invitingPerson(of: room, in: snapshot).map(InviterName.init)
+        if !direct, let creation = try facts.creation(of: room, in: snapshot), let day = try? formatter.dayStamp(of: creation.at) {
+            let name: UserText? =
+                switch try RoomSummaryRead.memberName(of: creation.creator, in: room, snapshot: snapshot) {
+                case .named(let name): name
+                case .notNamed: nil
+                }
+            intro.creation = IntroCreation(creator: creation.creator, isOwn: creation.creator == own, name: name, day: day)
+            if creation.creator == own, summary.kind == .room, summary.successor == nil {
+                // Read the rules in this same snapshot. A warm introduction must know its full height
+                // before the separate live capability query delivers its first value.
+                let rules = try facts.capabilities(of: room, in: snapshot, memo: power)
+                intro.setup = [IntroSetup.invite, .topic].filter { $0.isOffered(to: .member, in: rules) }
+                if intro.setup.contains(.topic), case .content(let view) = try facts.state("m.room.topic", of: room, in: snapshot),
+                    (try? view.decode(String.self, at: JSONKey("topic")))?.isEmpty != true
+                {
+                    intro.setup.removeAll { $0 == .topic }
+                }
+            }
+        }
+        return .known(intro)
     }
 }

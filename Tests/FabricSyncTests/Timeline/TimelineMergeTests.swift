@@ -97,6 +97,33 @@ struct TimelineMergeTests {
         #expect(shape.islands.isEmpty)
     }
 
+    /// An initial skeleton brings just the latest message. A bootstrap chunk can prove the start, even if
+    /// both replies carry backward tokens. A chunk short of creation must leave the older gap fetchable.
+    @Test(arguments: [false, true])
+    func bootstrapExtendingTheSkeletonEndsOnlyAtCreation(complete: Bool) async throws {
+        let fixture = try await TimelineFixture.make()
+        let server = try ServerRoom(tag: "skeleton-start", head: 10)
+        let skeleton = try server.sync(since: nil, limit: 1, epoch: 1)
+        let snapshot = try server.sync(since: nil, limit: complete ? 20 : 9, epoch: 1)
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(server.room, &txn)
+            _ = try TimelineFixture.applySync(skeleton, &txn)
+            let before = try ShapeReader.read(server.room, tag: server.tag, txn)
+            let merged = try TimelineFixture.applySync(snapshot, &txn)
+            let after = try ShapeReader.read(server.room, tag: server.tag, txn)
+            let replay = try TimelineFixture.applySync(snapshot, &txn)
+            let repeated = try ShapeReader.read(server.room, tag: server.tag, txn)
+            return (before: before.shape, merged: merged, after: after.shape, replay: replay, repeated: repeated.shape)
+        }
+        let gap = ShapeItem.gap(ShapeGap(backward: 9, forward: nil, cause: .limitedSync))
+        #expect(result.before.main == [gap, .event(9)])
+        let events = ((complete ? 0 : 1)...9).map(ShapeItem.event)
+        #expect(result.after.main == [complete ? .boundary(.roomStart) : gap] + events)
+        #expect(result.merged.gapsClosed.count == (complete ? 1 : 0))
+        #expect(result.replay.gapsClosed.isEmpty)
+        #expect(result.repeated == result.after)
+    }
+
     /// The catch-up of 2026-11-15 in forced order: a first sync from the room's creation (the room start, no gap above
     /// it), 500 messages missed, a catch-up sync of the 50 newest, then the gap filled backward page by page, with and
     /// without the `to` bound, the creation's page with and without an `end`, in small and full pages. Neither

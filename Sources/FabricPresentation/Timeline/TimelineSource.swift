@@ -664,6 +664,15 @@ nonisolated struct TimelineSnapshot {
         let storedBefore = try examinedStart.map { first throws(StoreFailure) in
             try !snapshot.query(WindowRowsQuery.before, Parameters(first.sequence, first.order, 1)).isEmpty
         } ?? false
+        // Snapshots merged by earlier versions could leave a gap in front of the very first create
+        // event. Interpret only that pair as the room start, keeping the cursor a repair would use.
+        if !storedBefore, rows.count >= 2, case .gap = rows[0].content,
+            case .main(let cursor) = rows[0].cursor, cursor.sequence == main.sequence, cursor == examinedStart,
+            case .event(let first) = rows[1].content, first.type.rawValue == "m.room.create", StateEnvelope(first.raw).stateKey == ""
+        {
+            rows[0] = SourceRow(
+                id: .boundary(cursor.sequence, .roomStart, cursor.order), cursor: .main(cursor), content: .boundary(.roomStart))
+        }
         let storedAfter = try windowRows.last.map { last throws(StoreFailure) in
             try !snapshot.query(WindowRowsQuery.after, Parameters(last.cursor.sequence, last.cursor.order, 1)).isEmpty
         } ?? false

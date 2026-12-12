@@ -50,6 +50,15 @@ extension MergeRun {
             try closeTrailingGaps(after: newest, &txn)
         }
         try coalesceTouchedGaps(&txn)
+        // The skeleton may have left a gap above its single event. An overlapping bootstrap chunk can
+        // extend that run all the way to creation without ever calling recordLiveEndBreak. Only the gap
+        // at the very start, immediately followed by this create event, has been proved empty.
+        if let creation = entries.first, creation.event.isRoomCreate,
+            let first = try slots.first(of: main, txn), let gap = first.gap,
+            try slots.item(after: first.order, in: main, txn)?.event == creation.nid
+        {
+            try replace(gap, with: .roomStart, &txn)
+        }
         let after = try liveEndAfterMerge(entries, main: main, edges: edges, txn)
         try slots.updateLive(after, gapSeqStep: closed ? 0 : 1, &txn)
         liveEnd = closed ? .continued(after) : .broken(after)

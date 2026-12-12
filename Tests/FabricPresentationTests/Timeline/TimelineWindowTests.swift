@@ -20,6 +20,77 @@ struct TimelineModelWindowTests {
     static let legacyPillContent =
         #"{"msgtype":"m.text","body":"Carol","format":"org.matrix.custom.html","formatted_body":"<a href=\"https://matrix.to/#/@carol:example.org\">Carol</a>"}"#
 
+    /// A short conversation can start with its introduction and message already complete, before rowsShown.
+    /// A truncated page still needs pagination and must not start with the room's introduction.
+    @Test(arguments: [false, true])
+    func preparedPageIncludesIntroOnlyAtTheStart(complete: Bool) async throws {
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Weekend plans", members: [PresentationStore.alice])
+        var events = [TestMessage("$latest", in: Self.room, body: "Hi!", at: Self.dayTwo)]
+        if complete {
+            events.insert(
+                .state("$timeline-create", type: "m.room.create", key: "", in: Self.room, content: #"{"room_version":"11"}"#, at: 1_700_000_000_000),
+                at: 0)
+        }
+        try await store.syncLimited(events, prevBatch: "more")
+        let context = store.timelineContext(frames: TestFrames())
+        let key = TimelineKey(account: context.account, room: Self.room, thread: .main)
+        let page = try #require(
+            await TimelineModel.prepareOpening(context: context, key: key, at: .readPosition, visibility: .everything, speculative: true))
+        let model = TimelineModel(context: context, room: Self.room, thread: .main, anchor: .readPosition, prepared: page)
+        let message = try EventId("$latest")
+        #expect(model.rows.contains { $0.id == .item(.event(message)) })
+        if complete {
+            #expect(model.rows.first?.content == .boundary(.roomStart))
+            if case .known(let intro)? = model.intro?.state {
+                #expect(intro.title == .plain(UserText("Weekend plans")))
+            } else {
+                Issue.record("The opening would show a blank introduction")
+            }
+            // A topic or permissions change can affect the introduction even without a timeline event.
+            let other = try RoomId("!elsewhere:example.org")
+            let generation = try OwnershipGeneration(1)
+            store.feed.publish(CommitRecord(
+                commitSeq: try CommitSeq(900), generation: generation, origin: .otherProcess, changes: DirtySet([.roomState: [.room(other)]])))
+            #expect(page.isCurrent)
+            store.feed.publish(CommitRecord(
+                commitSeq: try CommitSeq(901), generation: generation, origin: .otherProcess, changes: DirtySet([.roomState: [.room(Self.room)]])))
+            #expect(!page.isCurrent)
+        } else {
+            let needsHistory = if case .gap = model.rows.first?.content { true } else { false }
+            #expect(needsHistory)
+            #expect(model.intro?.state == .unknown)
+        }
+        await store.release()
+    }
+
+    /// Older stores left an initial gap above the room's creation. Overlapping a stored event via
+    /// context gives us precisely that order. A lookalike with another state key cannot prove the start.
+    @Test(arguments: ["", "other"])
+    func oldGapBeforeCreationDoesNotRequireAnotherPage(stateKey: String) async throws {
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Existing", members: [PresentationStore.alice])
+        let latest = TestMessage("$latest", in: Self.room, body: "Weekend forecast", at: Self.dayTwo)
+        let first = TestMessage.state(
+            "$early", type: "m.room.create", key: stateKey, in: Self.room, content: #"{"room_version":"11"}"#, at: 1_700_000_000_000)
+        try await store.syncLimited([latest], prevBatch: "earlier")
+        try await store.island([first, latest], in: Self.room, focus: "$early", start: "start", end: "end")
+
+        let frames = TestFrames()
+        let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
+        await frames.run { model.statistics.applications == 1 }
+        if case .loaded(let snapshot) = model.content {
+            switch snapshot.output.older {
+            case .boundary(.roomStart): #expect(stateKey.isEmpty)
+            case .gap: #expect(!stateKey.isEmpty)
+            default: Issue.record("Missing history edge")
+            }
+        } else {
+            Issue.record("No loaded timeline")
+        }
+        await store.release()
+    }
+
     /// Two messages on two days and an edit of the first: under the history-visibility boundary the window shows a
     /// day separator before each day's first message, the first message with the edit's content marked edited, and
     /// no row for the edit itself.
