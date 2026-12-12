@@ -60,6 +60,8 @@ package struct NewMessagePresence {
     var combineDraft: ShownPrompt?
     /// Text entered before a recipient was chosen, including a second Return during the lookup.
     var unaddressed: (composer: ComposerController, host: NewConversationHost)?
+    /// Keep the previous editor alive until the field finishes committing its chip.
+    var transferring: ComposerController?
 
     /// The composer under the pane's header: the shown conversation's, or the new conversation's.
     package var composerUnder: ComposerController? {
@@ -73,7 +75,7 @@ package struct NewMessagePresence {
     /// so replacing this pane would lose the only copy.
     var hasUnsavedFirstMessage: Bool {
         if heldText != nil { return true }
-        guard let editor = composerUnder ?? unaddressed?.composer else { return false }
+        guard let editor = composerUnder ?? unaddressed?.composer ?? transferring else { return false }
         return !editor.textView.string.isEmpty || !editor.attachments.isEmpty || editor.pollDraft != nil || editor.model.phase != .editing
     }
 }
@@ -119,7 +121,7 @@ extension MainWindowController {
         newMessage = NewMessagePresence(
             pane: shown, photos: photos, account: session.surface.key, list: session.list, previous: session.shownRoom, previousPlace: previousPlace,
             previousFocus: previousFocus, expected: session.shownRoom, body: .nothing)
-        _ = shown.view
+        shown.view.frame = conversationCard.view.bounds
         shown.restriction = Self.startRestriction(of: session)
         pane.setConversationCover(true)
         session.list.selectionCovered = true
@@ -236,8 +238,12 @@ extension MainWindowController {
             return
         }
         let firstDraft = shown.composerUnder
+        if let firstDraft, window?.firstResponder === firstDraft.textView {
+            shown.pane.focus(suggesting: false)
+        }
         if case .newConversation(_, let starter, _, _) = shown.body {
             starter.dismissConfirmation()
+            if shown.hasUnsavedFirstMessage { shown.transferring = firstDraft }
             shown.body = .nothing
         }
         shown.ticket += 1
@@ -245,10 +251,6 @@ extension MainWindowController {
         shown.resolving = !people.isEmpty
         let ticket = shown.ticket
         newMessage = shown
-        if let firstDraft {
-            offerUnaddressedDraft(in: session)
-            newMessage?.unaddressed?.composer.recoverFirstDraft(from: firstDraft)
-        }
         guard !people.isEmpty else {
             show(.nothing, in: session)
             return
@@ -258,6 +260,12 @@ extension MainWindowController {
         let links = session.surface.links
         let landing = newMessageLookup
         session.ui.spawn { [weak self, weak session, weak editor = shown.pane] _ in
+            // Constructing a replacement editor inside an accessibility value change
+            // makes AppKit report a failed edit even though it accepted the chip.
+            // Return can still request this draft synchronously before the lookup.
+            if let session, self?.newMessage?.pane === editor, self?.newMessage?.ticket == ticket, self?.newMessage?.transferring != nil {
+                self?.offerUnaddressedDraft(in: session)
+            }
             let lookup = await links.conversation(with: people)
             await landing(people)
             guard let self, let session, let editor, self.session === session, self.newMessage?.pane === editor,
@@ -401,6 +409,10 @@ extension MainWindowController {
         surface.bind(draft)
         newMessage?.unaddressed = (draft, host)
         shown.pane.showDraft(surface)
+        if let previous = shown.transferring {
+            newMessage?.transferring = nil
+            draft.recoverFirstDraft(from: previous)
+        }
     }
 
     /// The draft of the conversation with `people` (DESIGN 3.17.1). Only its confirmed first send
