@@ -519,6 +519,35 @@ struct RoomBrowserCompositionTests {
         #expect(!people.isEmpty && !people.contains(carol))
     }
 
+    /// When a new room joins the open space, its people and its row appear together. Removing the child
+    /// again also removes people who are only in that room, without navigating away or repeating the search.
+    @Test func anOpenDirectoryFollowsChangesToSpaceChildren() async throws {
+        let open = try await Self.launch(space: "Work", spaceChildren: [0], crowdedIn: [1], incremental: true)
+        let carol = try UserId("@carol:fabric.test")
+        open.session.chooseScope(.space(try RoomId("!space:fabric.test")))
+        open.window.presentDirectory(tab: .rooms)
+        let directory = try #require(open.window.directoryPage)
+        await open.scene.settle { directory.rooms.rows.map(\.name) == ["Room 0"] && !directory.people.people.isEmpty }
+
+        func change(_ index: Int, content: String) {
+            let child = #"{"event_id":"$child-\#(index):fabric.test","type":"m.space.child","state_key":"!room1:fabric.test","sender":"@alice:fabric.test","origin_server_ts":170000050000\#(index),"content":\#(content)}"#
+            let response = #"{"next_batch":"space-\#(index)","rooms":{"join":{"!space:fabric.test":{"timeline":{"limited":false,"events":[\#(child)]}}}}}"#
+            open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: response)
+        }
+        change(1, content: #"{"via":["fabric.test"]}"#)
+        await open.scene.settle { directory.rooms.rows.count == 2 && directory.people.people.contains { $0.user == carol } }
+        let added = directory.rooms.rows.map(\.name)
+        change(2, content: "{}")
+        await open.scene.settle { directory.rooms.rows.count == 1 && !directory.people.people.contains { $0.user == carol } }
+        let remaining = directory.rooms.rows.map(\.name)
+        let samePage = open.window.directoryPage === directory
+        await open.close()
+
+        #expect(Set(added) == ["Room 0", "Room 1"])
+        #expect(remaining == ["Room 0"])
+        #expect(samePage)
+    }
+
     /// Rooms opened while the sidebar shows a space lists that space's rooms alone, as Slack's Browse keeps to its
     /// workspace: the space's joined room, not the account's other room nor the server's public room.
     @Test func roomsInASpaceKeepToTheSpace() async throws {
@@ -575,9 +604,12 @@ struct RoomBrowserCompositionTests {
     /// An open account with two joined rooms, the space `space` of the rooms at `spaceChildren` when named, Carol in the
     /// rooms of `crowdedIn`, and one public result.
     private static func launch(
-        rule: String = "public", readable: Bool = false, space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = []
+        rule: String = "public", readable: Bool = false, space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
+        incremental: Bool = false
     ) async throws -> OpenWindow {
         let open = try await OpenWindow.launch(rooms: 2, space: space, spaceChildren: spaceChildren, crowdedIn: crowdedIn) { scene, account in
+            // An incremental sync keeps the other rooms and space edges the scene already joined.
+            if incremental { try await scene.syncGlobalAccountData(type: "org.fabric.test.position", content: "{}", in: account.key) }
             try await scene.recordFacts(versions: ["v1.15"], of: account.key)
             scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.15"]}"#)
         }

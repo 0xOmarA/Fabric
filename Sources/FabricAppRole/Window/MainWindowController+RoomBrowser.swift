@@ -103,7 +103,7 @@ extension MainWindowController {
         let page = session.directoryPage ?? makeDirectoriesPage(in: session)
         session.directoryPage = page
         // A new page starts its own read in viewDidLoad. A cached one needs the current scope before it mounts.
-        if page.isViewLoaded { page.readJoinedRooms() }
+        if page.isViewLoaded { page.refreshMembership() }
         if let tab { page.show(tab) }
         mountRoomBrowser(.directory(page), in: session)
     }
@@ -282,7 +282,7 @@ extension MainWindowController {
             liftPaneCurtain()
             session.composing.releaseAll()
         }
-        directoryPage?.keepFieldEdits()
+        directoryPage?.leaveDirectory()
         roomPreviewPage?.model.close()
         threadsPage?.threads.letGoOfReply()
         // The Threads and Drafts & sent pages are destinations: Back from one never returns to a directory shown before it.
@@ -295,6 +295,7 @@ extension MainWindowController {
         conversationCard.overlayReach = .inPlaceOfHeader(0)
         switch page {
         case .directory(let page):
+            page.followMembership(in: session.surface.feed)
             conversationCard.slots.fill(.overlay, with: page)
             page.focus()
         case .preview(let page):
@@ -334,7 +335,7 @@ extension MainWindowController {
     /// Unmounts the browser and reveals the conversation without reopening it.
     func closeRoomBrowser(restoringFocus: Bool = false) {
         guard let browser = roomBrowser else { return }
-        directoryPage?.keepFieldEdits()
+        directoryPage?.leaveDirectory()
         roomPreviewPage?.model.close()
         threadsPage?.threads.letGoOfReply()
         roomBrowser = nil

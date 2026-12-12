@@ -4,6 +4,7 @@ package import FabricComponents
 package import FabricCore
 package import FabricPresentation
 internal import FabricRuntime
+internal import FabricStore
 internal import FabricStrings
 package import FabricUI
 
@@ -153,6 +154,8 @@ package final class DirectoriesPageController: NSViewController {
     private let actions: Actions
     /// Follows the rooms' model.
     private var follower: FormFollower?
+    /// Membership and space changes are only followed while the directory is mounted.
+    private var membershipChanges: ModelTask?
     /// The running people search.
     private var peopleSearch: ModelTask?
     /// Counts the people searches, so an older one's answer is dropped.
@@ -376,8 +379,30 @@ package final class DirectoriesPageController: NSViewController {
         model.offer(for: room) == .joined || joinedRooms.contains { $0.id == room.id }
     }
 
-    /// Commits field-editor contents locally before the page leaves its window.
-    package func keepFieldEdits() {
+    /// The public listing need not change when another device joins a room or adds one to the current space.
+    /// Follow those local changes separately, without refreshing on messages, receipts or typing.
+    func followMembership(in feed: ChangeFeed) {
+        guard membershipChanges == nil else { return }
+        let changes = feed.subscribe([.membership, .spaceGraph])
+        membershipChanges = sources.tasks.spawnCancellable { [weak self] in
+            for await _ in changes.wakeups {
+                _ = changes.drain()
+                guard let self, !Task.isCancelled else { return }
+                refreshMembership()
+            }
+        }
+    }
+
+    /// The space read refreshes People when its member list changes. Home has no space list to compare.
+    func refreshMembership() {
+        readJoinedRooms()
+        if sources.space() == nil, loadedSpace == nil { searchPeople() }
+    }
+
+    /// Keep the field contents locally and stop following the store when the page leaves the window.
+    func leaveDirectory() {
+        membershipChanges?.cancel()
+        membershipChanges = nil
         for box in [peopleField, roomsField] {
             guard let editor = box.field.currentEditor() else { continue }
             let text = editor.string
