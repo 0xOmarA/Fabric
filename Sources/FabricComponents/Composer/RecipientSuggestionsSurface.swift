@@ -13,7 +13,8 @@ open class RecipientSuggestionsSurface: ComposerSurfacePlate {
     /// The field's text inset combines with the panel's overhang.
     package static let rowInset = overhang + TextFieldChromeVariant.inset
     /// Text wraps inside the panel's measured row columns.
-    package static let noticeWidth = NewMessageHeader.suggestionsWidth - 2 * rowInset
+    package static let noticeWidth: CGFloat = 360 - 2 * rowInset
+    private var heightLimit: NSLayoutConstraint?
     /// The progress arc's measured square.
     package static let progressSide: CGFloat = 16
     /// Directory search occupies one compact progress row.
@@ -28,6 +29,7 @@ open class RecipientSuggestionsSurface: ComposerSurfacePlate {
 
     /// Builds the popover face and measures its overlapping attachment to the field.
     package init(
+        scrolls: Bool = false,
         palette: @escaping () -> (fill: NSColor?, edge: NSColor?),
         shadowStyle: @escaping (NSAppearance) -> (colour: NSColor, blur: CGFloat, offset: CGFloat)?
     ) {
@@ -36,12 +38,42 @@ open class RecipientSuggestionsSurface: ComposerSurfacePlate {
         translatesAutoresizingMaskIntoConstraints = false
         shadow = NSShadow()
         layer?.masksToBounds = false
-        addSubview(column)
+        let contents: NSView
+        if scrolls {
+            let scroll = NSScrollView()
+            scroll.translatesAutoresizingMaskIntoConstraints = false
+            scroll.drawsBackground = false
+            scroll.hasVerticalScroller = true
+            scroll.autohidesScrollers = true
+            scroll.scrollerStyle = .overlay
+            let page = FlippedFormDocumentView()
+            page.translatesAutoresizingMaskIntoConstraints = false
+            scroll.documentView = page
+            page.addSubview(column)
+            let fit = scroll.heightAnchor.constraint(equalTo: page.heightAnchor)
+            fit.priority = .defaultHigh
+            let limit = scroll.heightAnchor.constraint(lessThanOrEqualToConstant: 512)
+            heightLimit = limit
+            NSLayoutConstraint.activate([
+                page.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+                page.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
+                page.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+                column.leadingAnchor.constraint(equalTo: page.leadingAnchor),
+                column.trailingAnchor.constraint(equalTo: page.trailingAnchor),
+                column.topAnchor.constraint(equalTo: page.topAnchor),
+                column.bottomAnchor.constraint(equalTo: page.bottomAnchor),
+                fit, limit,
+            ])
+            contents = scroll
+        } else {
+            contents = column
+        }
+        addSubview(contents)
         NSLayoutConstraint.activate([
-            column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: -Self.overhang),
-            column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: Self.overhang),
-            column.topAnchor.constraint(equalTo: topAnchor, constant: Self.verticalInset - Self.attachGap),
-            column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.verticalInset),
+            contents.leadingAnchor.constraint(equalTo: leadingAnchor, constant: -Self.overhang),
+            contents.trailingAnchor.constraint(equalTo: trailingAnchor, constant: Self.overhang),
+            contents.topAnchor.constraint(equalTo: topAnchor, constant: Self.verticalInset - Self.attachGap),
+            contents.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.verticalInset),
         ])
         setAccessibilityElement(true)
         setAccessibilityRole(.list)
@@ -49,6 +81,14 @@ open class RecipientSuggestionsSurface: ComposerSurfacePlate {
 
     /// Panels are assembled in code.
     public required init?(coder: NSCoder) { nil }
+
+    /// Keep the first line of the message exposed even in a short window.
+    package func fit(in available: CGFloat, rowHeight: CGFloat) {
+        let rows = max(1, floor((available - 2 * Self.verticalInset) / rowHeight))
+        if let heightLimit, heightLimit.constant != rows * rowHeight {
+            heightLimit.constant = rows * rowHeight
+        }
+    }
 
     /// The alignment rectangle excludes the parts of the frame that overlap the field's column.
     override public var alignmentRectInsets: NSEdgeInsets {

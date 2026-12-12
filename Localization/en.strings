@@ -7684,7 +7684,10 @@
 "newMessageToLabel" = "To";
 
 /* Placeholder of New Message's people field while no one is chosen. */
-"newMessageToPlaceholder" = "Name or Matrix ID";
+"newMessageToPlaceholder" = "Name, #room, or Matrix ID";
+
+/* No joined conversation matches the local room name typed in New Message. */
+"newMessageNoRoom" = "No matching rooms. Try another room name.";
 
 /* Placeholder after at least one recipient has been chosen in New Message. */
 "newMessageAddRecipientPlaceholder" = "Add another recipient";

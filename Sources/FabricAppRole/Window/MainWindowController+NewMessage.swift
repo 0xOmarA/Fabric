@@ -86,7 +86,9 @@ extension MainWindowController {
         closeDetailsOrRightCard()
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
         let photos = SuggestionPhotoSource(images: session.avatars)
-        let shown = NewMessagePaneController(people: people, server: session.surface.account.userId.server.rawValue, photos: photos)
+        let shown = NewMessagePaneController(
+            people: people, server: session.surface.account.userId.server.rawValue, photos: photos,
+            recent: recentRecipients(in: session))
         shown.onRequest = { [weak self, weak session, weak shown] request in
             guard let self, let session, let shown, self.newMessage?.pane === shown, self.session === session else {
                 return
@@ -110,7 +112,25 @@ extension MainWindowController {
         conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
         if choosingPeople { offerUnaddressedDraft(in: session) }
         conversationCard.view.layoutSubtreeIfNeeded()
-        shown.focus()
+        shown.focus(suggesting: choosingPeople)
+    }
+
+    /// Use the same joined destinations as the sidebar, with the most recently active ones first.
+    /// Nothing is read over the network when the recipient field opens.
+    private func recentRecipients(in session: AccountSession) -> [ForwardRecipient] {
+        session.list.displayed.filter(Self.offeredRecipient).sorted { $0.activity > $1.activity }.compactMap { item in
+            let face: ForwardRecipient.Face
+            switch item.face {
+            case .person(let peer): face = .person(peer, photo: item.personAvatar)
+            case .room: face = .room(item.access)
+            case .group, .personNotKnown: return nil
+            }
+            return ForwardRecipient(room: item.id, name: RoomListText.title(item.title, locale: parts.locale), face: face)
+        }
+    }
+
+    nonisolated private static func offeredRecipient(_ item: RoomListItem) -> Bool {
+        item.kind == .room && item.standing == .member && item.section != .invites && item.section != .serverNotices
     }
 
     /// A held new conversation of the list's top was opened (DESIGN 3.12.3): its held creation is removed, so nothing of it
@@ -170,6 +190,13 @@ extension MainWindowController {
         switch request {
         case .cancel:
             closeNewMessage(restoring: true)
+        case .room(let room):
+            guard newMessage?.pane.field.tokens.isEmpty == true,
+                session.list.displayed.contains(where: { $0.id == room && Self.offeredRecipient($0) && $0.face == .room })
+            else { return }
+            show(.conversation(room), in: session)
+            closeNewMessage(restoring: false)
+            focus.focus(.mainComposer(room))
         case .focusComposer:
             if newMessage?.resolving == true {
                 offerUnaddressedDraft(in: session)

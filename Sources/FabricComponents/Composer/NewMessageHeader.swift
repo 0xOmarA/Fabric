@@ -10,9 +10,6 @@ package enum NewMessageHeader {
     nonisolated package static let recipientHeight: CGFloat = PeopleTokenLayout.compactHeight + 2 * recipientInset
     /// Space above and below the recipient chips.
     nonisolated private static let recipientInset: CGFloat = 12
-    /// The full suggestion panel width including its overhang: the least it is; a host widens it to its widest row, up to
-    /// the header's trailing inset.
-    nonisolated package static let suggestionsWidth: CGFloat = 360
     /// The title and text align with the conversation.
     private static let inset: CGFloat = 20
     /// The gap after the recipient field's caption.
@@ -35,11 +32,6 @@ package enum NewMessageHeader {
         let noticeBottom = notice.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -feedbackInset)
         noticeBottom.priority = .defaultHigh
         let line = ComposerFieldMetrics.edge
-        // The panel keeps its least width unless its host widens it, and never passes the header's trailing inset.
-        let least = suggestions.widthAnchor.constraint(equalToConstant: suggestionsWidth - 2 * suggestionsOverhang)
-        least.priority = .defaultLow
-        let inside = suggestions.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor, constant: -(inset + suggestionsOverhang))
-        inside.priority = .init(999)
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: overlay.topAnchor),
             header.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
@@ -70,9 +62,8 @@ package enum NewMessageHeader {
             notice.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -inset),
             noticeBottom,
             suggestions.leadingAnchor.constraint(equalTo: recipients.leadingAnchor),
-            suggestions.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: suggestionsGap),
-            suggestions.widthAnchor.constraint(greaterThanOrEqualToConstant: suggestionsWidth - 2 * suggestionsOverhang),
-            least, inside,
+            suggestions.topAnchor.constraint(equalTo: recipients.bottomAnchor, constant: suggestionsGap),
+            suggestions.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -(inset + suggestionsOverhang)),
         ])
         return header.bottomAnchor.constraint(equalTo: divider.bottomAnchor)
     }

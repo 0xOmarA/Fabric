@@ -24,7 +24,7 @@ package final class PeoplePicker {
     /// The token field.
     package let field: PeopleTokenField
     /// The suggestions panel.
-    package let panel = PeopleSuggestionsView()
+    package let panel: PeopleSuggestionsView
     /// The people search, when the form has one.
     private let people: PeopleSuggestionsModel?
     /// The account's server, named while its directory is read.
@@ -37,6 +37,9 @@ package final class PeoplePicker {
     package var acceptsEmail: () -> Bool = { false }
     /// How the suggestions read.
     private let style: PeoplePickerStyle
+    /// A snapshot of the current account's joined conversations. Empty in invitation forms.
+    var recent: [ForwardRecipient] = []
+    private var returningToQuery: String?
 
     /// A picker over `field`, searching `people` (none: only typed Matrix IDs), naming `server` while its directory is
     /// read, in `style`, its rows pictured from `photos`; the search's state is applied in the field's constraint passes.
@@ -47,25 +50,42 @@ package final class PeoplePicker {
         self.people = people
         self.server = server
         self.style = style
+        panel = PeopleSuggestionsView(newMessage: style == .newMessage)
         field.photos = photos
         panel.photos = photos
         panel.isHidden = true
         panel.onChoose = { [weak self] suggestion in self?.choose(suggestion) }
         field.onTextChange = { [weak self] text in self?.typed(text) }
         field.onMoveHighlight = { [weak self] step in
-            guard let self, !self.panel.isHidden else {
-                return false
-            }
-            return self.panel.moveHighlight(step)
+            guard let self else { return false }
+            if panel.isHidden { suggestRecent() }
+            return !panel.isHidden && panel.moveHighlight(step)
         }
         field.onChoose = { [weak self] in
-            guard let self, !self.panel.isHidden, let current = self.panel.current else {
-                return self?.commitTyped() ?? false
+            guard let self else { return false }
+            if !panel.isHidden {
+                if let current = panel.current {
+                    choose(current)
+                    return true
+                }
+                if let room = panel.currentRoom {
+                    panel.onRoom?(room)
+                    return true
+                }
+                if style == .newMessage, field.tokens.isEmpty, field.text.trimmingCharacters(in: .whitespaces).hasPrefix("#") {
+                    return true
+                }
+                if style == .newMessage, panel.searching != nil {
+                    returningToQuery = field.text
+                    return true
+                }
             }
-            self.choose(current)
-            return true
+            return commitTyped()
         }
-        field.onTokensChange = { [weak self] tokens in self?.onTokensChange?(tokens) }
+        field.onTokensChange = { [weak self] tokens in
+            self?.onTokensChange?(tokens)
+            if tokens.isEmpty { self?.suggestRecent() }
+        }
         if let people {
             follower = FormFollower(host: field) { [weak self] in
                 self?.show(people.state)
@@ -99,25 +119,55 @@ package final class PeoplePicker {
 
     /// Closes the suggestions and drops the search that runs (Escape with the panel open).
     package func hideSuggestions() {
+        returningToQuery = nil
         people?.clear()
         panel.isHidden = true
+    }
+
+    /// Recents are ready at first paint. A # query stays local and never contacts the people directory.
+    func suggestRecent() {
+        guard !recent.isEmpty, field.tokens.isEmpty, field.text.isEmpty else { return }
+        let suggestions = Array(knownPeople(matching: "", chosen: []).prefix(5))
+        let rooms = matchingRooms("")
+        panel.show(suggestions, rooms: rooms)
+        panel.isHidden = suggestions.isEmpty && rooms.isEmpty
+    }
+
+    private func matchingRooms(_ query: String) -> [ForwardRecipient] {
+        let rooms = recent.filter { if case .room = $0.face { true } else { false } }
+        return ForwardRecipientSearch.matching(query, in: rooms)
+    }
+
+    private func knownPeople(matching query: String, chosen: Set<UserId>) -> [PersonSuggestion] {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        var seen = chosen
+        var found: [PersonSuggestion] = []
+        for entry in recent {
+            guard case .person(let user, let photo) = entry.face, seen.insert(user).inserted else { continue }
+            let localpart = user.rawValue.prefix { $0 != ":" }
+            guard words.allSatisfy({ entry.name.localizedStandardContains($0) || localpart.localizedStandardContains($0) }) else { continue }
+            found.append(PersonSuggestion(user: user, name: entry.name, showsUserID: true, photo: photo))
+            if found.count == 8 { break }
+        }
+        return found
     }
 
     /// Draws the people search's state.
     private func show(_ state: PeopleSuggestions) {
         let typed = field.text.trimmingCharacters(in: .whitespaces)
-        guard !typed.isEmpty else {
-            panel.isHidden = true
-            return
-        }
+        guard !typed.isEmpty, !(style == .newMessage && typed.hasPrefix("#") && field.tokens.isEmpty) else { return }
         let chosen = Set(field.tokens.compactMap(\.user))
         switch state {
         case .none:
             panel.isHidden = true
         case .unavailable, .timedOut:
-            show(asTyped(typed, besides: [], chosen: chosen), notice: L10n.peopleSearchDirectoryFailed(server: server), allowsRetry: true)
+            let known = knownPeople(matching: typed, chosen: chosen)
+            let exact = asTyped(typed, besides: known.map(\.user), chosen: chosen)
+            show(known + exact, notice: L10n.peopleSearchDirectoryFailed(server: server), allowsRetry: true)
         case .searching:
-            let kept = stillMatching(typed, chosen: chosen)
+            var kept = stillMatching(typed, chosen: chosen)
+            let ids = chosen.union(kept.map(\.user))
+            kept += knownPeople(matching: typed, chosen: ids)
             let typedRow = style.offersTypedID ? asTyped(typed, besides: kept.map(\.user), chosen: chosen) : []
             if kept.isEmpty {
                 show(typedRow, searching: true)
@@ -128,9 +178,10 @@ package final class PeoplePicker {
         case .found(let people, let failure):
             let found = people.filter { !chosen.contains($0.user) }
             var list = PersonSuggestion.list(found.map { ($0.user, $0.displayName?.revealForDisplay(), $0.photo) }, showsEveryID: style.showsEveryID)
+            list += knownPeople(matching: typed, chosen: chosen.union(list.map(\.user)))
             let failed = if case .failed? = failure { true } else { false }
             if list.isEmpty || style.offersTypedID || failed {
-                list += asTyped(typed, besides: found.map(\.user), chosen: chosen)
+                list += asTyped(typed, besides: list.map(\.user), chosen: chosen)
             }
             let notice: String? =
                 if failed {
@@ -140,7 +191,13 @@ package final class PeoplePicker {
                 } else {
                     nil
                 }
-            show(list, notice: notice, allowsRetry: failed)
+            let selected = panel.isHidden ? nil : panel.current?.user
+            let index = selected.flatMap { user in list.firstIndex { $0.user == user } } ?? 0
+            show(list, highlighted: index, notice: notice, allowsRetry: failed)
+            if returningToQuery == field.text, list.count == 1, let current = panel.current {
+                choose(current)
+            }
+            returningToQuery = nil
         }
     }
 
@@ -178,17 +235,28 @@ package final class PeoplePicker {
 
     /// The typed text changed: search for it.
     private func typed(_ text: String) {
+        returningToQuery = nil
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty {
             people?.clear()
             panel.isHidden = true
+            suggestRecent()
             return
         }
         if trimmed.hasSuffix(",") {
             _ = commitTyped()
             return
         }
+        if style == .newMessage, field.tokens.isEmpty, trimmed.hasPrefix("#") {
+            people?.clear()
+            let rooms = matchingRooms(String(trimmed.dropFirst()))
+            panel.show([], rooms: rooms, notice: rooms.isEmpty ? L10n.newMessageNoRoom() : nil)
+            panel.isHidden = false
+            return
+        }
         people?.search(trimmed)
+        // Return can arrive in the same event turn. Replace the old selection before handling it.
+        if style == .newMessage, people != nil { show(.searching) }
     }
 
     /// Adds `suggestion`'s chip, as a click, an Accessibility press, Return or Tab on its row does.

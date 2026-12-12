@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricComponents
 package import FabricCore
+internal import FabricRuntime
 internal import FabricStrings
 
 /// One chip of the people token field (DESIGN.md 3.17.1): a person found by Matrix ID, or text that finds no one.
@@ -590,6 +591,12 @@ package final class PeopleFieldBox: RecipientFieldChrome {
 package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     /// The suggestions shown.
     package private(set) var suggestions: [PersonSuggestion] = []
+    /// Conversation rows are available in New Message only, and only before adding a person.
+    private var rooms: [ForwardRecipient] = []
+    var onRoom: ((RoomId) -> Void)?
+    private let newMessage: Bool
+    private let hover = HoverTracker<Int>(container: .searchSuggestions, clock: TimeSourceInstantClock(.system))
+    private let cursor = PointerCursor()
     /// The highlighted row.
     package private(set) var highlighted = 0
     /// The server whose directory is being read, nil when none is.
@@ -614,15 +621,33 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     package var noticeWrapWidth = RecipientSuggestionsSurface.noticeWidth
 
     /// An empty panel using the card's roles and current shadow.
-    package init() {
-        super.init(palette: { (FabricColor.color(.cardBackground), FabricColor.color(.hairline)) }) { appearance in
+    package init(newMessage: Bool = false) {
+        self.newMessage = newMessage
+        super.init(scrolls: newMessage, palette: { (FabricColor.color(.cardBackground), FabricColor.color(.hairline)) }) { appearance in
             CardShadow.shadows(in: DesignAppearance(appearance)).last.map { ($0.colour.color, $0.blur, $0.offsetY) }
+        }
+        hover.element = { [weak self] point in
+            guard let self, !isHiddenOrHasHiddenAncestor else { return nil }
+            return rows.firstIndex { $0.bounds.intersection($0.visibleRect).contains($0.convert(point, from: nil)) }
+        }
+        hover.elementKind = { $0 == nil ? .none : .row }
+        hover.changed = { [weak self] _, row in
+            if row == nil { self?.cursor.leave() } else { self?.cursor.follow(.pointingHand) }
+        }
+        // Stationary pointers must not undo an arrow key or choose a result as the directory fills.
+        hover.pointerMoved = { [weak self] row in
+            if let row { self?.highlight(row) }
         }
     }
 
     /// Panels are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        hover.install(on: self)
     }
 
     /// Called when the panel opens or closes.
@@ -635,6 +660,10 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     override package var isHidden: Bool {
         didSet {
             if isHidden != oldValue {
+                if isHidden {
+                    hover.forget()
+                    cursor.leave()
+                }
                 onShownChange?(!isHidden)
                 onContentChange?()
             }
@@ -644,12 +673,24 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     /// Shows `suggestions` with `highlighted` highlighted, the searching row for `searching` when given, and `notice`
     /// at the end when given.
     package func show(
-        _ suggestions: [PersonSuggestion], highlighted: Int = 0, searching: String? = nil, notice: String? = nil, retry: (() -> Void)? = nil
+        _ suggestions: [PersonSuggestion], rooms: [ForwardRecipient] = [], highlighted: Int = 0, searching: String? = nil,
+        notice: String? = nil, retry: (() -> Void)? = nil
     ) {
-        self.suggestions = Array(suggestions.prefix(8))
-        self.highlighted = min(max(highlighted, 0), max(self.suggestions.count - 1, 0))
+        let people = Array(suggestions.prefix(8))
+        let rooms = Array(rooms.prefix(8 - people.count))
+        let line = notice ?? (suggestions.count > 8 ? L10n.peopleSearchFirstEight() : nil)
+        let index = min(max(highlighted, 0), max(people.count + rooms.count - 1, 0))
+        if people == self.suggestions, rooms == self.rooms, searching == self.searching, line == self.notice,
+            (retry == nil) == (self.retry == nil), !isHidden {
+            self.retry = retry
+            highlight(index)
+            return
+        }
+        self.suggestions = people
+        self.rooms = rooms
+        self.highlighted = index
         self.searching = searching
-        self.notice = notice ?? (suggestions.count > 8 ? L10n.peopleSearchFirstEight() : nil)
+        self.notice = line
         self.retry = retry
         rebuild()
     }
@@ -664,21 +705,22 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
 
     /// Moves the highlight by `step`; answers whether there was a row to move to.
     package func moveHighlight(_ step: Int) -> Bool {
-        guard !suggestions.isEmpty else {
-            return false
-        }
-        let next = (highlighted + step % suggestions.count + suggestions.count) % suggestions.count
-        if next != highlighted {
-            (rows[highlighted] as? SuggestionRowView)?.setHighlighted(false)
-            highlighted = next
-            (rows[next] as? SuggestionRowView)?.setHighlighted(true)
-        }
+        guard !rows.isEmpty else { return false }
+        highlight((highlighted + step % rows.count + rows.count) % rows.count)
+        if newMessage { rows[highlighted].scrollToVisible(rows[highlighted].bounds) }
         return true
     }
 
-    /// The width the widest suggestion row needs to show its name and user ID whole; 0 with none.
-    package var widestRow: CGFloat {
-        rows.compactMap { ($0 as? SuggestionRowView)?.fittingWidth }.max() ?? 0
+    private func highlight(_ next: Int) {
+        guard rows.indices.contains(next), next != highlighted else { return }
+        (rows[highlighted] as? SuggestionRowView)?.setHighlighted(false)
+        highlighted = next
+        (rows[next] as? SuggestionRowView)?.setHighlighted(true)
+    }
+
+    var currentRoom: RoomId? {
+        let index = highlighted - suggestions.count
+        return rooms.indices.contains(index) ? rooms[index].room : nil
     }
 
     /// The highlighted suggestion.
@@ -692,7 +734,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
         releasePhotos()
         rows = []
         for (index, suggestion) in suggestions.enumerated() {
-            let row = SuggestionRowView(suggestion, isHighlighted: index == highlighted)
+            let row = SuggestionRowView(suggestion, isHighlighted: index == highlighted, newMessage: newMessage)
             row.onClick = { [weak self, weak row] in
                 guard let self, let row, rows.contains(where: { $0 === row }) else { return }
                 onChoose?(suggestion)
@@ -700,6 +742,16 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
             if let photos {
                 let pixels = Int((SuggestionRowView.avatarSide * (FormKit.window(of: self)?.backingScaleFactor ?? 2)).rounded(.up))
                 photoTokens.append(photos.subscribe(suggestion.user, known: suggestion.photo, pixels: pixels) { [weak row] image in row?.showPhoto(image) })
+            }
+            column.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+            rows.append(row)
+        }
+        for room in rooms {
+            let row = SuggestionRowView(room: room, isHighlighted: rows.count == highlighted)
+            row.onClick = { [weak self, weak row] in
+                guard let self, let row, rows.contains(where: { $0 === row }) else { return }
+                onRoom?(room.room)
             }
             column.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
@@ -745,43 +797,80 @@ package final class SuggestionRowView: NSView {
     static let avatarSide = CompactListRowVariant.pictureSide
     /// Called on a click or a press.
     var onClick: (() -> Void)?
-    /// The avatar.
-    private let avatar = AvatarView(side: SuggestionRowView.avatarSide, surface: .card)
+    private let avatar: AvatarView?
+    private let keycap: EnterKeycapView?
     /// The native click follows the usual release-inside rule.
     private let click = RowClickTarget()
     /// The component keeps the pressed face separate from its keyboard selection.
-    private lazy var body = CompactListRowView(variant: .recipient, leading: avatar)
+    private let body: CompactListRowView
     /// Whether the current press is held inside the row.
     private(set) var showingPress = false {
         didSet { body.pressedFill = showingPress ? FabricColor.color(.suggestionPressed) : nil }
     }
 
     /// A row for `suggestion`, highlighted or not.
-    init(_ suggestion: PersonSuggestion, isHighlighted: Bool) {
+    convenience init(_ suggestion: PersonSuggestion, isHighlighted: Bool, newMessage: Bool = false) {
+        let avatar = AvatarView(side: Self.avatarSide, surface: .card)
+        avatar.show(.defaultAvatar(userID: suggestion.user))
+        let detail = suggestion.showsUserID && suggestion.name != nil ? suggestion.user.rawValue : nil
+        self.init(
+            name: suggestion.name ?? suggestion.user.rawValue, detail: detail, spoken: suggestion.spoken,
+            leading: avatar, isHighlighted: isHighlighted, newMessage: newMessage)
+    }
+
+    convenience init(room: ForwardRecipient, isHighlighted: Bool) {
+        let face = ForwardRecipientRow.face(of: room, side: Self.avatarSide, glyph: 18, avatars: nil)
+        face.translatesAutoresizingMaskIntoConstraints = true
+        self.init(name: room.name, detail: nil, spoken: room.name, leading: face, isHighlighted: isHighlighted, newMessage: true)
+    }
+
+    private init(name: String, detail: String?, spoken: String, leading: NSView, isHighlighted: Bool, newMessage: Bool) {
+        avatar = leading as? AvatarView
+        body = CompactListRowView(variant: .recipient, leading: leading)
+        keycap = newMessage ? EnterKeycapView(
+            title: L10n.composerSuggestionKeycap(), font: FabricFont.font(size: EnterKeycapView.standardSize, weight: .regular, design: .standard)) : nil
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
-        avatar.show(.defaultAvatar(userID: suggestion.user))
-        body.title.stringValue = suggestion.name ?? suggestion.user.rawValue
+        body.title.stringValue = name
         body.title.font = FabricFont.font(size: CompactListRowVariant.recipientTitleSize, weight: .bold, design: .standard)
-        body.detail.stringValue = suggestion.user.rawValue
+        body.detail.stringValue = detail ?? ""
         body.detail.font = FormKit.metaFont
-        body.detail.isHidden = !suggestion.showsUserID || suggestion.name == nil
+        body.detail.isHidden = detail == nil
         body.frame = bounds
         body.autoresizingMask = [.width, .height]
         addSubview(body)
+        if let keycap {
+            keycap.colours = (FabricColor.color(.threadsField), FabricColor.color(.bodyText), nil)
+            addSubview(keycap)
+        }
         heightAnchor.constraint(equalToConstant: PeopleSuggestionsView.rowHeight).isActive = true
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel(suggestion.spoken)
+        setAccessibilityLabel(spoken)
         setHighlighted(isHighlighted)
     }
 
     /// A keyboard move repaints the two affected rows while preserving their picture subscriptions.
     func setHighlighted(_ highlighted: Bool) {
-        body.title.textColor = FabricColor.color(highlighted ? .onPrimary : .bodyText)
-        body.detail.textColor = FabricColor.color(highlighted ? .onPrimary : .metaText)
-        body.selection = highlighted ? FabricColor.color(.prefsNavSelected) : nil
+        let primary = keycap == nil && highlighted
+        body.title.textColor = FabricColor.color(primary ? .onPrimary : .nameText)
+        body.detail.textColor = FabricColor.color(primary ? .onPrimary : .metaText)
+        body.selection = highlighted ? FabricColor.color(keycap == nil ? .prefsNavSelected : .cardHighlight) : nil
+        keycap?.isHidden = !highlighted
         setAccessibilitySelected(highlighted)
+        needsLayout = true
+    }
+
+    override package func layout() {
+        super.layout()
+        guard let keycap else { return }
+        let fits = bounds.width >= fittingWidth + keycap.width + 40
+        let x = userInterfaceLayoutDirection == .rightToLeft ? 24 : bounds.width - keycap.width - 24
+        keycap.frame = fits ? NSRect(x: x, y: ((bounds.height - keycap.height) / 2).rounded(), width: keycap.width, height: keycap.height) : .zero
+    }
+
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
     }
 
     /// Rows are never decoded from archives.
@@ -791,7 +880,7 @@ package final class SuggestionRowView: NSView {
 
     /// Shows the person's picture in place of the default avatar.
     func showPhoto(_ image: CGImage) {
-        avatar.show(.photo(image))
+        avatar?.show(.photo(image))
     }
 
     /// The width the row needs to show the name and the user ID whole.
@@ -826,6 +915,14 @@ package final class SuggestionRowView: NSView {
 /// The To field's input: its prompt and resting text drawn on the field editor's line by the kit's cell
 /// (`EditorLineFieldCell`), so the 18 pt prompt never hangs above the caret, the typed text or the To label (A114).
 package final class PeopleTokenInput: AccessibleTextField {
+    var onFocus: (() -> Void)?
+
+    override package func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { onFocus?() }
+        return became
+    }
+
     /// The prompt shown while the field holds nothing, also while it has the keyboard.
     package var placeholder: NSAttributedString {
         get { (cell as? EditorLineFieldCell)?.prompt ?? EditorLineFieldCell.noPrompt }

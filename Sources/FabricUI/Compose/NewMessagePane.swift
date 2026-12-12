@@ -7,10 +7,12 @@ internal import FabricStrings
 nonisolated package enum NewMessageRequest: Sendable, Equatable {
     /// The people in "To:" changed: the window shows the conversation with exactly them under the pane (the existing one's
     /// history and composer), or a composer whose first send creates it; with nobody, or with a chip that finds no one,
-    /// it shows no composer.
+    /// it keeps an unaddressed first message.
     case people([UserId], unknown: Bool)
     /// Return in the emptied To field: the cursor goes to the composer under the pane.
     case focusComposer
+    /// A joined conversation chosen directly from recents or by #name.
+    case room(RoomId)
     /// Escape: close the pane, change nothing.
     case cancel
 }
@@ -24,7 +26,7 @@ nonisolated package enum NewMessageRequest: Sendable, Equatable {
 /// suggestions closed, closes the pane and changes nothing.
 ///
 /// The pane's view spans the card so the suggestions can lie over the conversation, but it draws and answers clicks
-/// only in its header and its suggestions: the rest passes through to the conversation under it.
+/// in its header, its suggestions and any unaddressed draft. The rest passes through to the conversation under it.
 ///
 /// ```swift
 /// let pane = NewMessagePaneController(people: suggestions, server: "example.org", photos: avatars)
@@ -37,9 +39,6 @@ package final class NewMessagePaneController: NSViewController {
     package static let titleRowHeight = NewMessageHeader.titleHeight
     /// The To row's height with one line of chips.
     package static let toRowHeight = NewMessageHeader.recipientHeight
-    /// The suggestions panel's width (3.17.1: 360 pt).
-    package static let suggestionsWidth = NewMessageHeader.suggestionsWidth
-
     /// The people token field and its suggestions.
     package let picker: PeoplePicker
     /// Closes the draft and returns to the previous conversation.
@@ -60,11 +59,12 @@ package final class NewMessagePaneController: NSViewController {
 
     /// A pane suggesting people from `people`, naming `server` while its directory is read, its suggestions and chips
     /// pictured from `photos`.
-    package init(people: PeopleSuggestionsModel?, server: String, photos: (any SuggestionPhotos)? = nil) {
+    package init(people: PeopleSuggestionsModel?, server: String, photos: (any SuggestionPhotos)? = nil, recent: [ForwardRecipient] = []) {
         let field = PeopleTokenField(
             placeholder: L10n.newMessageToPlaceholder(), compact: true, additionalRecipientPrompt: L10n.newMessageAddRecipientPlaceholder())
         field.photos = photos
         picker = PeoplePicker(field: field, people: people, server: server, style: .newMessage, photos: photos)
+        picker.recent = recent
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -111,14 +111,15 @@ package final class NewMessagePaneController: NSViewController {
         noticeHeight = NewMessageHeader.attach(
             header: header, to: pane, title: title, titleRule: titleRule, cancel: cancelButton, recipientLabel: to, recipients: field, divider: edge, notice: notice, suggestions: picker.panel,
             suggestionsGap: PeopleSuggestionsView.attachGap, suggestionsOverhang: PeopleSuggestionsView.overhang)
-        let fit = picker.panel.widthAnchor.constraint(equalToConstant: Self.panelWidth(forRow: 0))
-        fit.priority = .defaultHigh + 10
-        fit.isActive = true
-        picker.panel.onContentChange = { [weak self, weak fit] in
-            guard let self, let fit else { return }
-            fit.constant = Self.panelWidth(forRow: picker.panel.widestRow)
+        picker.panel.onRoom = { [weak self] room in
+            self?.picker.hideSuggestions()
+            self?.onRequest?(.room(room))
         }
         field.input.setVoiceOverLabel(L10n.newMessageToLabel())
+        field.input.onFocus = { [weak self] in self?.picker.suggestRecent() }
+        field.onEditing = { [weak self] editing in
+            if !editing { self?.picker.hideSuggestions() }
+        }
         field.onReturn = { [weak self] in self?.returnInEmptyField() }
         field.onEscape = { [weak self] in self?.escape() ?? false }
         picker.onTokensChange = { [weak self] _ in self?.peopleChanged() }
@@ -129,12 +130,6 @@ package final class NewMessagePaneController: NSViewController {
         pane.setAccessibilityLabel(L10n.newMessagePaneTitle())
         self.edge = edge
         view = pane
-    }
-
-    /// The suggestions panel's width for rows `row` wide: 360 pt, or as wide as the widest row so two people of one long
-    /// name show their names and user IDs whole (C-81 A45), up to the header's trailing inset.
-    static func panelWidth(forRow row: CGFloat) -> CGFloat {
-        max(row, suggestionsWidth) - 2 * PeopleSuggestionsView.overhang
     }
 
     /// The hard edge under the To row.
@@ -154,8 +149,9 @@ package final class NewMessagePaneController: NSViewController {
     }
 
     /// Puts the cursor in the To field.
-    package func focus() {
+    package func focus(suggesting: Bool = true) {
         FormKit.window(of: view)?.makeFirstResponder(field.input)
+        if suggesting { picker.suggestRecent() }
     }
 
     /// Installs the roomless editor under the recipient suggestions.
@@ -199,7 +195,7 @@ package final class NewMessagePaneController: NSViewController {
 
     /// Escape: the open suggestions close first; otherwise the pane asks to close. Answers whether Escape was used.
     private func escape() -> Bool {
-        if !picker.panel.isHidden {
+        if !picker.panel.isHidden, !field.text.isEmpty {
             picker.hideSuggestions()
             return true
         }
@@ -237,6 +233,9 @@ package final class NewMessagePaneController: NSViewController {
             draftSurface.frame = CGRect(x: 0, y: view.bounds.maxY - height, width: view.bounds.width, height: height)
         }
         let height = header.frame.height
+        let bottom = draftSurface?.frame.minY ?? view.bounds.maxY
+        let space = bottom - field.convert(field.bounds, to: view).maxY
+        picker.panel.fit(in: space, rowHeight: PeopleSuggestionsView.rowHeight)
         guard abs(height - lastHeight) > 0.5 else {
             return
         }

@@ -60,7 +60,12 @@ struct NewMessagePaneTests {
     @Test func recipientPlaceholderSitsOnTheLineTypedTextTakes() async throws {
         // Arrange
         let scene = try await Self.typed("")
+        // Installing the controller sizes this offscreen window to its fitting width. Give the field
+        // enough room for the whole prompt, including punctuation that extends below the baseline.
+        scene.window.setContentSize(NSSize(width: 800, height: 600))
+        scene.draw()
         let input = scene.pane.field.input
+        try #require(input.bounds.width >= input.placeholder.size().width)
         try #require(scene.window.makeFirstResponder(input))
         let editor = try #require(input.currentEditor() as? NSTextView)
         editor.insertionPointColor = .clear
@@ -69,6 +74,7 @@ struct NewMessagePaneTests {
 
         // Act
         editor.insertText(L10n.newMessageToPlaceholder(), replacementRange: editor.selectedRange())
+        #expect(scene.pane.field.tokens.isEmpty && editor.string == L10n.newMessageToPlaceholder())
         scene.draw()
         let typed = try #require(Self.inkRows(of: input))
 
@@ -151,6 +157,68 @@ struct NewMessagePaneTests {
             clickCount: 1, pressure: 1))
     }
 
+    @Test func recentsOfferJoinedRoomsWithoutSendingTheRoomNameToPeopleSearch() async throws {
+        let scene = try await Self.typed("")
+        let dm = try RoomId("!ava:example.org")
+        let studio = try RoomId("!studio:example.org")
+        let picker = scene.pane.picker
+        picker.recent = [
+            ForwardRecipient(room: dm, name: "Ava Chen", face: .person(Self.ava, photo: nil)),
+            ForwardRecipient(room: studio, name: "Studio", face: .room(.closed)),
+        ]
+        scene.pane.focus()
+        scene.draw()
+        #expect(picker.panel.current?.user == Self.ava && picker.panel.rows.count == 2)
+        scene.press(#selector(NSResponder.moveDown(_:)))
+        #expect(picker.panel.currentRoom == studio)
+        try await scene.type("#stu")
+        #expect(scene.people.state == .none)
+        #expect(picker.panel.rows.count == 1)
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        #expect(scene.requests == [.room(studio)] && scene.pane.field.tokens.isEmpty)
+    }
+
+    @Test func typingAndReturningInOneTurnChoosesTheMatchInsteadOfTheFirstRecent() async throws {
+        let scene = try await Self.typed("")
+        let picker = scene.pane.picker
+        picker.recent = [
+            ForwardRecipient(room: try RoomId("!ben:example.org"), name: "Ben Ito", face: .person(Self.ben, photo: nil)),
+            ForwardRecipient(room: try RoomId("!ava:example.org"), name: "Ava Chen", face: .person(Self.ava, photo: nil)),
+        ]
+        scene.pane.focus()
+        #expect(picker.panel.current?.user == Self.ben)
+        picker.field.text = "av"
+        picker.field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: picker.field.input))
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        await scene.people.settled()
+        scene.draw()
+        #expect(scene.pane.people == [Self.ava] && picker.panel.isHidden)
+        #expect(scene.requests == [.people([Self.ava], unknown: false)])
+    }
+
+    @Test func shortRecipientListScrollsToBothEndsAndNeverTurnsAMissingRoomIntoAPerson() async throws {
+        let scene = try await Self.typed("")
+        scene.window.setContentSize(NSSize(width: 450, height: 310))
+        let picker = scene.pane.picker
+        picker.recent = try (0..<8).map { i in
+            ForwardRecipient(room: try RoomId("!studio\(i):example.org"), name: "Studio \(i)", face: .room(.closed))
+        }
+        scene.pane.focus()
+        scene.draw()
+        let first = try #require(picker.panel.rows.first)
+        let last = try #require(picker.panel.rows.last)
+        #expect(picker.panel.frame.maxY <= scene.pane.view.bounds.maxY)
+        #expect(first.visibleRect.contains(first.bounds) && !last.visibleRect.intersects(last.bounds))
+        scene.press(#selector(NSResponder.moveUp(_:)))
+        #expect(last.visibleRect.contains(last.bounds) && !first.visibleRect.intersects(first.bounds))
+        scene.press(#selector(NSResponder.moveDown(_:)))
+        #expect(first.visibleRect.contains(first.bounds))
+        try await scene.type("#missing")
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        #expect(picker.panel.notice == L10n.newMessageNoRoom())
+        #expect(scene.requests.isEmpty && picker.field.tokens.isEmpty)
+    }
+
     /// ↓ then Return chooses the second person.
     @Test func downAndReturnChooseTheHighlightedPerson() async throws {
         // Arrange
@@ -185,9 +253,7 @@ struct NewMessagePaneTests {
         #expect(panel.rows.map { $0.accessibilityRole() } == [.button, .button])
     }
 
-    /// Two people of one long name show their names and user IDs whole: the panel widens to its widest row within the
-    /// pane, and keeps 360 pt for short names (C-81 A45: both read 'Field Planner With A Long Dis…' beside
-    /// '@fieldplanner:e…' in a 360 pt panel while the pane to its right stood empty).
+    /// Short and long results fill the same field width. Same-name people remain distinguishable by their IDs.
     @Test func twoPeopleOfOneLongNameShowTheirNamesAndIDsWhole() async throws {
         // Arrange
         let scene = try await Self.typed("")
@@ -216,7 +282,7 @@ struct NewMessagePaneTests {
         #expect(rows.count == 2)
         #expect(cut.isEmpty, "rows cut: \(cut), panel \(card.width) pt")
         #expect(longRight <= paneWidth, "the panel ends at \(longRight) in a pane \(paneWidth) pt wide")
-        #expect(abs(shortWidth - (NewMessagePaneController.suggestionsWidth - 2 * PeopleSuggestionsView.overhang)) < 0.5, "\(shortWidth)")
+        #expect(abs(shortWidth - card.width) < 0.5 && shortWidth > 600, "\(shortWidth)")
     }
 
     /// A full Matrix ID nobody found is offered as typed, and choosing it makes a person chip.

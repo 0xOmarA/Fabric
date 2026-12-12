@@ -7173,6 +7173,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Placeholder of New Message's people field while no one is chosen.
     case newMessageToPlaceholder
 
+    /// No joined conversation matches the local room name typed in New Message.
+    case newMessageNoRoom
+
     /// Placeholder after at least one recipient has been chosen in New Message.
     case newMessageAddRecipientPlaceholder
 
@@ -20089,7 +20092,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .newMessageToPlaceholder:
             return L10nTemplate(segments: [
-                .literal("Name or Matrix ID"),
+                .literal("Name, #room, or Matrix ID"),
+            ])
+        case .newMessageNoRoom:
+            return L10nTemplate(segments: [
+                .literal("No matching rooms. Try another room name."),
             ])
         case .newMessageAddRecipientPlaceholder:
             return L10nTemplate(segments: [
@@ -43870,6 +43877,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func newMessageToPlaceholder(resolver: L10nResolver = .main) -> String {
         resolver.render(.newMessageToPlaceholder, arguments: [])
+    }
+
+    /// No joined conversation matches the local room name typed in New Message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageNoRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageNoRoom, arguments: [])
     }
 
     /// Placeholder after at least one recipient has been chosen in New Message.
