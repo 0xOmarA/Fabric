@@ -19,7 +19,7 @@ nonisolated package enum ForwardModalAnswer: Sendable, Equatable {
 /// a search field for the conversation with its results under it, a comment box, the message's card (its sender, time,
 /// where it was sent and its body as the transcript draws it), then Copy Link and Forward.
 ///
-/// The search field has the keyboard at first. Typing, ↓ or a click opens the results; ↑ and ↓ move the highlight and
+/// The search field starts with focus and the available conversations. ↑ and ↓ move the highlight and
 /// Return or a click chooses it, which shows it as a chip in the field. Backspace in the empty field removes the chip.
 /// Forward waits for a conversation; Return in the field or the comment box forwards once there is one (Shift-Return
 /// starts a new line in the comment). Escape closes the results, then the modal; ✕ and a click on the scrim cancel.
@@ -93,6 +93,7 @@ package final class ForwardMessageModal {
         modal.card.comment?.composer.window = window
         modal.previousResponder = Self.owner(of: window.firstResponder)
         window.makeFirstResponder(modal.card.search)
+        modal.card.openList()
         AccessibilityNotificationIsland.post(.created, for: modal.card)
         return modal
     }
@@ -387,7 +388,7 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
     }
 
     /// The card takes its own clicks, so a click on it never reaches the scrim.
-    package override func mouseDown(with event: NSEvent) {}
+    package override func mouseDown(with event: NSEvent) { closeList() }
 
     /// The modal's own keys, before the responder: Escape closes the results, then the modal; Return presses a button
     /// that has the keyboard. Every other key goes to the part with the keyboard.
@@ -425,7 +426,7 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
     }
 
     /// The results for the search field's text, highlighting the first.
-    private func openList() {
+    fileprivate func openList() {
         let found = ForwardRecipientSearch.matching(search.stringValue, in: recipients)
         list.show(found)
         list.isHidden = false
@@ -444,7 +445,7 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
         chosen = recipient
         box.input.show(recipient, avatars: subject.avatars)
         search.stringValue = ""
-        closeList()
+        if recipient == nil { openList() } else { closeList() }
         forwardButton.isEnabled = recipient != nil
         FormKit.window(of: self)?.makeFirstResponder(search)
     }
@@ -605,6 +606,14 @@ package final class ForwardRecipientInput: NSView {
     private static let textInset: CGFloat = 11
     /// The chip's inset from the box's edge.
     private static let chipInset: CGFloat = 8
+
+    /// The empty field's editor fills most of the box. A click there should reopen
+    /// the picker just like a click on the padding, without taking clicks from a chip.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        if field.stringValue.isEmpty, hit === field || hit.isDescendant(of: field) { return self }
+        return hit
+    }
 
     /// A click in the box opens the results and gives the field the keyboard.
     package override func mouseDown(with event: NSEvent) {

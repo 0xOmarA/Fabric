@@ -207,6 +207,18 @@ struct AccountSheetEndingTests {
         let shown = prompts.chooseConversation(from: choices, on: window) { _ in }
         let modal = try #require(ForwardMessageModal.showing(in: window))
         let enabled = modal.card.forwardButton.isEnabled
+        #expect(!modal.card.list.isHidden)
+        #expect(modal.card.list.shown.map(\.room) == choices.map(\.room))
+        #expect(modal.card.chosen == nil)
+        let editor = NSTextView()
+        let card = modal.card
+        _ = card.control(card.search, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+        #expect(modal.isShown && card.list.isHidden)
+        _ = card.control(card.search, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:)))
+        _ = card.control(card.search, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        #expect(card.chosen?.room == choices.first?.room && card.list.isHidden)
+        _ = card.control(card.search, textView: editor, doCommandBy: #selector(NSResponder.deleteBackward(_:)))
+        #expect(!card.list.isHidden && card.chosen == nil && !card.forwardButton.isEnabled)
         shown.dismiss()
 
         // Assert
