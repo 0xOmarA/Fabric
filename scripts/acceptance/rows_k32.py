@@ -5,11 +5,12 @@ import time
 import rows_b30
 import rows_b4_b5 as messages
 import rows_c2
+import rows_k29
 import steps
 from kit import Row, row
 
 
-@row("K32", "Only sustained transcript scrolling shows the floating date, and thin pictures fit their message")
+@row("K32", "The pinned date stays in place across scrolling, and thin pictures fit their message")
 def k32(t: Row) -> None:
     # Own history cannot raise an unread-message bar that intentionally takes precedence over the date.
     _, sender, _, app = messages.setup(t, "Design review")
@@ -40,20 +41,25 @@ def k32(t: Row) -> None:
     query = "path=" + viewport
 
     def dates():
-        return [r for r in rows_b30.record_now(app) if r.get("kind") == "datePill" and r.get("shown", True)]
+        return rows_k29.pills({"rows": rows_b30.record_now(app)})
 
-    t.check(not dates(), "no date floats above the newest messages at rest")
-    app.scroll(query, by=-2)
-    t.check(not dates(), "a two-point wheel movement keeps the date hidden")
-    app.in_app_picture("date-nudge", "the transcript after a two-point scroll")
+    # All messages are from today. The inline divider is several screens above the viewport.
+    # The pinned date must keep its label, bounds and opacity even through a tiny wheel movement.
+    initial = dates()
+    t.check(len(initial) == 1 and initial[0][0] == "Today" and initial[0][2:] == ("opacity 100%", False),
+            f"one solid date above the newest messages at rest: {initial}")
     rows_b30.record(app, "start")
+    app.scroll(query, by=-2)
+    t.check(dates() == initial, "a two-point wheel movement keeps the date in place")
+    app.in_app_picture("date-nudge", "the transcript after a two-point scroll")
     app.scroll(query, by=-26, times=8)
-    t.wait("the date during travel into older messages", dates, 0.7, interval=0.02)
     app.in_app_picture("date-browsing", "the date during deliberate travel")
-    t.wait("the date to settle after movement ends", lambda: not dates(), 3, interval=0.08)
+    # Include the old 900 ms dismissal deadline in the recording.
+    time.sleep(1.1)
     ticks = rows_b30.record(app, "stop")
-    states = [any(r.get("kind") == "datePill" and r.get("shown", True) for r in tick.get("rows", [])) for tick in ticks]
-    changes = [v for i, v in enumerate(states) if not i or states[i-1] != v]
-    (t.folder / "date-motion.json").write_text(json.dumps({"frames": len(states), "transitions": changes}))
-    t.check(changes in ([False, True, False], [True, False]), f"{len(states)} rendered frames; date visibility {changes}")
+    changed = [{"at": tick.get("at"), "dates": observed} for tick in ticks
+               if (observed := rows_k29.pills(tick)) != initial]
+    (t.folder / "date-motion.json").write_text(json.dumps({"frames": len(ticks), "initial": initial, "changes": changed}))
+    t.check(bool(ticks) and not changed and dates() == initial,
+            f"date holds its position while scrolling and at rest across {len(ticks)} frames, changes: {changed[:3]}")
     app.in_app_picture("date-rest", "the settled transcript")

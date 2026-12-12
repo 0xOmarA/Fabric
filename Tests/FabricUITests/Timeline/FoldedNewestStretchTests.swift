@@ -426,7 +426,9 @@ final class ArrivalAfterRead: SnapshotReading {
         _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
     ) async throws(StoreFailure) -> Versioned<Value> {
         let answer = try await pool.read(body)
-        let chosen = Value.self == TimelinePage.self && state.withLock { counted in
+        // A cancelled live query returns nil. Count actual pages even when the query
+        // wraps them in an optional, so the arrival happens before its answer returns.
+        let chosen = answer.value is TimelinePage && state.withLock { counted in
             counted.pages += 1
             guard counted.pages == afterRead, !counted.done else {
                 return false

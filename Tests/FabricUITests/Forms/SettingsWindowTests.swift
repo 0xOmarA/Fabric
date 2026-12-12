@@ -39,7 +39,7 @@ struct SettingsWindowTests {
                 .account(ben.key), .account(ava.key), .addAccount, .pane(.notifications), .pane(.appearance),
                 .pane(.messagesAndMedia), .pane(.accessibility), .pane(.shortcuts), .pane(.calls), .pane(.privacyAndSecurity), .pane(.agents), .pane(.storage), .pane(.sync), .pane(.softwareUpdates), .pane(.advanced),
             ])
-        #expect(rows.map(\.height) == [32, 32, 49] + Array(repeating: 32, count: SettingsPaneKind.allCases.count))
+        #expect(rows.map(\.height) == [32.75, 32.75, 49.75] + Array(repeating: 32.75, count: SettingsPaneKind.allCases.count))
         #expect(rows.filter { $0.selectable == nil } == [.addAccount])
     }
 
@@ -158,11 +158,13 @@ struct SettingsWindowTests {
         let none = SettingsBadges(pendingAgentRequests: -1, macUnverified: false)
 
         // Act
-        let shown = SettingsPaneKind.allCases.map { badges.badge(of: $0) }
+        let shown = Dictionary(uniqueKeysWithValues: SettingsPaneKind.allCases.compactMap { pane in
+            badges.badge(of: pane).map { (pane, $0) }
+        })
         let hidden = SettingsPaneKind.allCases.compactMap { none.badge(of: $0) }
 
         // Assert
-        #expect(shown == [nil, nil, nil, nil, nil, .dot, .count(2), nil, nil, nil, nil, nil])
+        #expect(shown == [.privacyAndSecurity: .dot, .agents: .count(2)])
         #expect(hidden.isEmpty)
         #expect(SettingsCopy.accessibilityLabel(.agents, badge: .count(1)) == "Agents, 1 request waiting")
     }

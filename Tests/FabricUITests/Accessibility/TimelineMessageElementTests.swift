@@ -117,9 +117,8 @@ struct TimelineMessageElementTests {
         #expect(interactions.map(\.row) == [Self.row("$linked"), Self.row("$root")])
         #expect(performed == [PerformedAction(action: .replyInThread, row: Self.row("$root"))])
     }
-    /// A received file's message offers Open first among its actions and a press, and both open it in its viewer, as a
-    /// double click does, once they have answered; its message menu, as Slack's, has no Open (Save to File… stays); a text message offers no Open and no press (a press that did nothing
-    /// would read as broken).
+    /// A received file opens from its first accessibility action, a press or a double click.
+    /// Its message menu offers Save to file… without Open. Plain text offers neither Open nor a press.
     @Test func aFilesMessageOpensFromItsActionAndItsPressAndATextHasNoPress() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -156,7 +155,9 @@ struct TimelineMessageElementTests {
 
         // Assert
         #expect(fileActions.first == "Open")
-        #expect(!menuTitles.isEmpty && !menuTitles.contains("Open") && menuTitles.contains("Save to File…"))
+        #expect(fileActions.contains("Save to File…"))
+        #expect(!menuTitles.contains("Open"))
+        #expect(menuTitles.contains("Save to file…"))
         #expect(!textActions.contains("Open"))
         #expect(filePressOffered && !textPressOffered)
         #expect(pressed && opened && !textPressed)

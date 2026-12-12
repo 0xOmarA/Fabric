@@ -54,8 +54,8 @@ struct TimelineTableTests {
 
     /// The sticky date pill shows the topmost visible day once that day's divider has scrolled above the top of the list,
     /// and that divider's own row hides its pill meanwhile; scrolled back into the earlier day, the pill shows that day and
-    /// the later divider's row shows its own pill again; once a jump pill shows, the sticky pill gives way and the divider's
-    /// row shows its pill.
+    /// the later divider's row shows its own pill again. A jump pill replaces the sticky date. A clipped inline
+    /// date stays hidden until its whole pill fits in the list.
     @Test func stickyDatePillShowsTheTopmostDayAndGivesTheDividerItsPillBack() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -97,13 +97,17 @@ struct TimelineTableTests {
             pillHidden: (timeline.table.rowView(atRow: second, makeIfNecessary: false) as? TimelineRowView)?.dividerPillHidden
         )
 
+        let fullyVisible = scrolled(to: timeline.table.rect(ofRow: second).minY - 68)
+
         // Assert
         #expect(stuck.label != nil && stuck.label == label(second))
         #expect(stuck.pillHidden == true)
         #expect(earlier.label != nil && earlier.label == label(first))
         #expect(earlier.pillHidden == false)
         #expect(withJumpPill.label == nil)
-        #expect(withJumpPill.pillHidden == false)
+        #expect(withJumpPill.pillHidden == true)
+        #expect(fullyVisible.label == nil)
+        #expect(fullyVisible.pillHidden == false)
         window.close()
         await store.release()
     }
@@ -142,12 +146,9 @@ struct TimelineTableTests {
         await store.release()
     }
 
-    /// Slack's sticky date pill floats over its day's rows while they scroll under it, and at rest it never covers words
-    /// (owner decision, round 3): scrolled so a long message's line lies under the pill, the pill does not show at rest,
-    /// shows for as long as a live scroll runs, and goes again once the scroll ends. The scroll to the message starts the
-    /// preparation of the rows it brings into view, and the controller's own tasks report when their lines are handed to
-    /// the row views, so a row that never gets its lines fails, never hangs.
-    @Test func stickyDatePillNeverCoversWordsAtRest() async throws {
+    /// The same date stays pinned through a touch, a nudge, a longer scroll and the return to rest.
+    /// Moving a line beneath the pill must not cause a blink or change its day.
+    @Test func stickyDateStaysPinnedAcrossScrollingAndRest() async throws {
         // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
@@ -183,6 +184,7 @@ struct TimelineTableTests {
         timeline.scrollView.reflectScrolledClipView(timeline.scrollView.contentView)
         window.layout()
         let atRest = shown()
+        let initialFrame = timeline.stickyDate.frame
         let touched = shown(NSScrollView.willStartLiveScrollNotification)
         let clip = timeline.scrollView.contentView
         func move(_ distance: CGFloat) {
@@ -200,10 +202,9 @@ struct TimelineTableTests {
 
         // Assert
         #expect(line.width > TimelineWindow.size.width / 2)
-        #expect(atRest == nil)
-        #expect(touched == nil && nudged == nil)
-        #expect(browsing != nil && paused == browsing)
-        #expect(ended == nil)
+        #expect(atRest != nil)
+        #expect([touched, nudged, browsing, paused, ended].allSatisfy { $0 == atRest })
+        #expect(timeline.stickyDate.frame == initialFrame)
         window.close()
         await store.release()
     }
