@@ -2474,6 +2474,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// New Message does what ⌘N does. Its name is not the menu's `newMessage(_:)`: with focus in the list this controller
     /// is in the responder chain, so an action of that name sent up the chain would come back here for ever.
     @objc private func newMessageClicked(_ sender: Any?) {
+        // Accessibility activation need not produce the mouse-up that normally dismisses the tip.
+        if Tooltips.shared.target === header.newMessage { Tooltips.shared.dismiss() }
         FabricMenuAction.newMessage.send(from: (sender as? NSView) ?? header.newMessage)
     }
 
