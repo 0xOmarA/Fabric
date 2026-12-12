@@ -27,6 +27,8 @@ package struct TextFieldCallbacks {
 package final class TextFieldEditor: NSObject, NSTextFieldDelegate {
     /// The binding for the current host identity.
     package var callbacks: TextFieldCallbacks
+    /// Search fields clear their active edit before Escape can dismiss the surrounding dialog.
+    package var clearsSearchOnEscape = false
     /// Whether the field has the keyboard, as it last said.
     private var hasKeyboard = false
 
@@ -138,7 +140,14 @@ package final class TextFieldEditor: NSObject, NSTextFieldDelegate {
         let command: (() -> Void)?
         switch selector {
         case #selector(NSResponder.insertNewline(_:)): command = callbacks.submit
-        case #selector(NSResponder.cancelOperation(_:)): command = callbacks.cancel
+        case #selector(NSResponder.cancelOperation(_:)):
+            if clearsSearchOnEscape, !textView.string.isEmpty, !textView.hasMarkedText() {
+                // A state-only clear doesn't reach the editor until the next view update.
+                // Replace the live query now so a following key starts the next search.
+                textView.insertText("", replacementRange: NSRange(location: 0, length: textView.string.utf16.count))
+                return true
+            }
+            command = callbacks.cancel
         default: command = nil
         }
         guard let command else {

@@ -7,6 +7,21 @@ import Testing
 /// Offscreen proofs for the native field editor, its chrome, and both selection strips.
 @MainActor
 struct FieldAndStripTests {
+    /// A second query can start before SwiftUI has had a chance to display the empty field.
+    @Test func escapeEmptiesTheActiveSearchBeforeTheNextKeystroke() {
+        let field = NSTextField()
+        let editor = TextFieldEditor(TextFieldCallbacks(changed: { _ in }, focusChanged: { _ in }))
+        editor.clearsSearchOnEscape = true
+        let native = NSTextView()
+        native.string = "thread 👋"
+        let escape = #selector(NSResponder.cancelOperation(_:))
+        #expect(editor.control(field, textView: native, doCommandBy: escape))
+        #expect(native.string.isEmpty)
+        #expect(!editor.control(field, textView: native, doCommandBy: escape))
+        native.insertText("settings", replacementRange: native.selectedRange())
+        #expect(native.string == "settings")
+    }
+
     /// Both native field kinds pass editing and accessibility edits to the latest form without submitting on blur.
     @Test(arguments: [false, true])
     func nativeEditAndFocusFollowTheCurrentBinding(secure: Bool) {

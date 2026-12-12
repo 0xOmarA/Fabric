@@ -16,6 +16,8 @@ struct ShortcutRecorder: View {
     var recordClick: ((MenuModifiers) -> Void)?
     /// The enabled Clear and Reset controls beside the recorder.
     let rowActions: [ShortcutEditorRowAction: () -> Void]
+    @Environment(\.fabricContrast) private var contrast
+    @State private var hovered = false
 
     /// Keeps the native recorder in place when Settings updates its assignment.
     var body: some View {
@@ -29,7 +31,14 @@ struct ShortcutRecorder: View {
         }, update: { view in
             view.setAssignment(label, commandName: commandName, record: record, rowActions: rowActions)
             view.recordClick = recordClick
+            view.contentTintColor = FabricColor.color(.fixed(label == L10n.shortcutsUnbound() ? .metaText : .nameText), contrast: contrast)
         })
+        .background {
+            RoundedRectangle(cornerRadius: 5)
+                .fill(Color(nsColor: FabricColor.color(.fixed(hovered ? .iconButtonHover : .suggestionKeycap), contrast: contrast)))
+        }
+        .prefsPointer { hovered = $0 }
+        .help(L10n.shortcutsRecord())
     }
 }
 
@@ -53,6 +62,8 @@ package final class ShortcutRecorderButton: ActionButtonView, NativeControlSizin
         super.init(frame: frame)
         reach = .local
         bezelStyle = .rounded
+        isBordered = false
+        font = FabricFont.font(.prefsBody)
         setButtonType(.momentaryChange)
         setAccessibilityRole(.button)
         cell?.setAccessibilityRole(.button)
@@ -79,6 +90,11 @@ package final class ShortcutRecorderButton: ActionButtonView, NativeControlSizin
     /// Recording can take focus even with system keyboard navigation turned off.
     override package var acceptsFirstResponder: Bool { true }
 
+    /// Leave a full click target around even a single key. Keep the same height while recording.
+    override package var intrinsicContentSize: NSSize {
+        NSSize(width: max(52, super.intrinsicContentSize.width + 20), height: 30)
+    }
+
     /// Shows the live binding unless the button is waiting for a key.
     func setAssignment(
         _ title: String, commandName: String, record: @escaping (MenuKeyEquivalent) -> Void,
@@ -99,11 +115,12 @@ package final class ShortcutRecorderButton: ActionButtonView, NativeControlSizin
 
     /// Shows and announces the current key or recording state.
     private func showTitle(_ title: String) {
+        let changed = self.title != title
         self.title = title
         let spoken = commandName + " " + title
         setAccessibilityLabel(spoken)
         cell?.setAccessibilityLabel(spoken)
-        sizeChanged?()
+        if changed { sizeChanged?() }
     }
 
     /// Starts recording with this button as the first responder.

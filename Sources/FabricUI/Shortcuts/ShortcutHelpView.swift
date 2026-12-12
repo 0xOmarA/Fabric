@@ -149,7 +149,7 @@ package struct ShortcutHelpView: View {
     private func line(_ row: ShortcutCatalog.Row, words: String) -> some View {
         let font = FabricFont.font(size: 15, weight: .regular, design: .standard)
         let native = font.ascender - font.descender + font.leading
-        let label = Text(title(row.title, marking: words))
+        let label = Text(Self.title(row.title, marking: words, contrast: contrast))
             .font(Font(font))
             .lineSpacing(max(0, Metrics.titleLine - native))
             .fixedSize(horizontal: false, vertical: true)
@@ -174,7 +174,10 @@ package struct ShortcutHelpView: View {
     }
 
     /// `text` in the row ink, each case-insensitive occurrence of `words` in Slack's match colours.
-    private func title(_ text: String, marking words: String) -> AttributedString {
+    static func title(_ text: String, marking words: String, contrast: ContrastSetting) -> AttributedString {
+        func colour(_ role: ColourRole) -> Color {
+            Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
+        }
         var shown = AttributedString(text)
         shown.foregroundColor = colour(.bodyText)
         guard !words.isEmpty else {

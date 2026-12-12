@@ -11,6 +11,8 @@ package struct ShortcutSettingsView: View {
     /// The confirmation or explanation for the proposed change.
     @State private var prompt: Prompt?
 
+    @Environment(\.fabricContrast) private var contrast
+
     /// A pane over the live local assignments.
     package init(bindings: ShortcutBindings = .shared) {
         self.bindings = bindings
@@ -20,11 +22,24 @@ package struct ShortcutSettingsView: View {
     package var body: some View {
         let exit: (() -> Void)? = query.isEmpty ? nil : { clearSearch() }
         LazyVStack(alignment: .leading, spacing: FormSectionMetrics.breakGap) {
-            PrefsTextInput(L10n.shortcutsSearch(), text: $query, exit: exit)
-            Button(L10n.shortcutsRestoreDefaults(), action: askToRestore)
-                .buttonStyle(PrefsButtonStyle())
-                .accessibilityLabel(L10n.shortcutsRestoreDefaults())
-                .disabled(bindings.changedCount == 0)
+            HStack(spacing: 12) {
+                FocusedTextInput { focus in
+                    HStack(spacing: 8) {
+                        glyph(.search).accessibilityHidden(true)
+                        PrefsTextField(label: L10n.shortcutsSearch(), placeholder: L10n.shortcutsSearch(), text: $query,
+                                       focused: focus, clearsSearchOnEscape: true)
+                        if let exit {
+                            clearButton(L10n.shortcutClearSearch(), action: exit)
+                        }
+                    }
+                    .prefsField(focused: focus.wrappedValue)
+                }
+                Button(L10n.shortcutsRestoreDefaults(), action: askToRestore)
+                    .buttonStyle(PrefsButtonStyle())
+                    .fixedSize()
+                    .accessibilityLabel(L10n.shortcutsRestoreDefaults())
+                    .disabled(bindings.changedCount == 0)
+            }
             if case .restore? = prompt, let prompt {
                 confirmation(for: prompt)
             }
@@ -45,15 +60,31 @@ package struct ShortcutSettingsView: View {
         ForEach(ShortcutScope.allCases.filter { groups[$0] != nil }, id: \.self) { scope in
             let commands = groups[scope] ?? []
             FormSection(hasRows: true, description: nil as PrefsText?) {
-                PrefsText(scope.title, role: .prefsLabel, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
+                PrefsText(scope.title, role: .prefsLeadTitle, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
             } content: {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    rule
                     ForEach(commands, id: \.id) { command in
                         row(command)
+                        rule
                     }
                 }
             }
         }
+    }
+
+    private var rule: some View {
+        Rectangle().fill(Color(nsColor: FabricColor.color(.fixed(.shortcutRule), contrast: contrast))).frame(height: 1)
+    }
+
+    private func glyph(_ icon: SlackComposerGlyph) -> some View {
+        Image(nsImage: icon.image(side: 16)).renderingMode(.template)
+            .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.quietIconGlyph), contrast: contrast)))
+    }
+
+    private func clearButton(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { glyph(.close).frame(width: 28, height: 28) }
+            .buttonStyle(PrefsPlainButtonStyle()).help(label).accessibilityLabel(label)
     }
 
     /// Places the confirmation or explanation next to the affected controls.
@@ -150,9 +181,6 @@ package struct ShortcutSettingsView: View {
         let name = ShortcutCatalog.title(command)
         let pointer = bindings.pointerGesture(for: command)
         let assignment = ShortcutCatalog.assignment(for: command, bindings: bindings)
-        let help = assignment.customized
-            ? L10n.shortcutsCustomizedDefault(keys: assignment.defaults)
-            : L10n.shortcutsDefault(keys: assignment.defaults)
         let clear = {
             bindings.clear(command)
             cancelPrompt()
@@ -166,34 +194,43 @@ package struct ShortcutSettingsView: View {
             }
         }
         let canClear = !keys.isEmpty || pointer != nil
-        let showsDefault = canClear || assignment.customized || !command.defaultKeys.isEmpty || command.pointerDefault != nil
         let rowActions: [ShortcutEditorRowAction: (() -> Void)?] = [
             .clear: canClear ? clear : nil,
             .reset: assignment.customized ? reset : nil,
         ]
-        let inlineConfirmation = prompt.flatMap { $0.commandID == command.id ? confirmation(for: $0) : nil }
-        return LabeledFormRow(
-            style: .field, label: PrefsText(name, role: .prefsLabel, colour: .fixed(.bodyText)),
-            confirmation: inlineConfirmation, validation: nil as PrefsText?,
-            help: showsDefault ? PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)) : nil
-        ) {
-            HStack {
+        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(ShortcutHelpView.title(name, marking: words, contrast: contrast))
+                    .font(Font(FabricFont.font(.prefsBody)))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 ShortcutRecorder(
                     label: assignment.current, commandID: command.id, commandName: name,
                     record: { propose([$0], for: command) },
                     recordClick: command.pointerDefault == nil ? nil : { bindings.setClick($0, for: command) },
                     rowActions: rowActions.compactMapValues { $0 })
-                Spacer()
-                Button(L10n.shortcutsClear(), action: clear)
-                    .buttonStyle(PrefsButtonStyle())
-                    .accessibilityLabel(L10n.shortcutsClear() + " " + name)
-                    .disabled(!canClear)
-                Button(L10n.shortcutsReset(), action: reset)
-                    .buttonStyle(PrefsButtonStyle())
-                    .accessibilityLabel(L10n.shortcutsReset() + " " + name)
-                    .disabled(!assignment.customized)
+                    .fixedSize()
+                if canClear {
+                    clearButton(L10n.shortcutsClear() + " " + name, action: clear)
+                } else {
+                    Color.clear.frame(width: 28, height: 28)
+                }
+            }
+            if assignment.customized {
+                HStack(spacing: 12) {
+                    PrefsText(L10n.shortcutsCustomizedDefault(keys: assignment.defaults), role: .prefsHelp, colour: .fixed(.metaText))
+                    Spacer(minLength: 0)
+                    Button(L10n.shortcutsReset(), action: reset)
+                        .buttonStyle(PrefsButtonStyle()).fixedSize()
+                        .accessibilityLabel(L10n.shortcutsReset() + " " + name)
+                }
+            }
+            if let prompt, prompt.commandID == command.id {
+                confirmation(for: prompt)
             }
         }
+        .padding(.vertical, 8)
     }
 
     /// Saves a binding or presents the reason it needs confirmation or another choice.

@@ -474,13 +474,17 @@ package struct PrefsTextField: NSViewRepresentable {
     let exit: (() -> Void)?
     /// Whether it shows the large chrome's larger text.
     let large: Bool
+    /// Escape clears the search before it reaches the rest of the sheet.
+    let clearsSearchOnEscape: Bool
 
     /// A field for `text`, read as `label`, showing `placeholder` while empty.
     package init(
         label: String, placeholder: String, text: Binding<String>, focused: Binding<Bool>? = nil, takesFocus: Bool = false,
-        lines: ClosedRange<Int>? = nil, large: Bool = false, submit: (() -> Void)? = nil, exit: (() -> Void)? = nil
+        lines: ClosedRange<Int>? = nil, large: Bool = false, clearsSearchOnEscape: Bool = false,
+        submit: (() -> Void)? = nil, exit: (() -> Void)? = nil
     ) {
         self.large = large
+        self.clearsSearchOnEscape = clearsSearchOnEscape
         self.label = label
         self.placeholder = placeholder
         _text = text
@@ -528,6 +532,7 @@ package struct PrefsTextField: NSViewRepresentable {
     /// Follows a form revert, a cleared field or a change in availability.
     package func updateNSView(_ field: AccessibleTextField, context: Context) {
         context.coordinator.callbacks = callbacks
+        context.coordinator.clearsSearchOnEscape = clearsSearchOnEscape
         context.coordinator.show(text, in: field, enabled: context.environment.isEnabled, label: label)
         context.coordinator.follow(focus: focused?.wrappedValue == true, in: field)
     }
