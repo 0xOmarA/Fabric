@@ -641,9 +641,10 @@ package final class MainWindowController: NSWindowController {
             if self.answerUndoSend(event) == .handled { return .handled }
             return self.answerHiddenKey(event)
         }
-        // Escape leaves a directory or a preview; the Threads and Drafts & sent pages are destinations, as Slack's are, and stay.
+        // Escape clears a directory search before leaving. Threads and Drafts & sent are destinations and stay.
         window.paneEscape = { [weak self] in
             guard let self, roomBrowser?.page.isDestination != true else { return false }
+            if directoryPage?.clearSearch() == true { return true }
             return leaveRoomBrowserPage()
         }
         installNavigationShortcuts(on: window)

@@ -222,13 +222,14 @@ package final class DirectoriesPageController: NSViewController {
         people.open = { [weak self] person in self?.actions.openPerson(person.user) }
         for field in [peopleField, roomsField] {
             field.onEscape = { [weak self] in
-                self?.actions.close()
+                self?.cancelOperation(nil)
                 return true
             }
         }
         peopleField.onChange = { [weak self] _ in self?.searchPeople() }
         roomsField.onChange = { [weak self] text in
             self?.typedRooms = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            self?.rooms.startAtTop()
             self?.model.typed(text)
             self?.drawRooms()
         }
@@ -360,9 +361,18 @@ package final class DirectoriesPageController: NSViewController {
         }
     }
 
-    /// Escape leaves the page.
+    /// Escape first clears the visible search. Back and navigation to another pane retain the draft.
+    package func clearSearch() -> Bool {
+        let box = tab == .people ? peopleField : roomsField
+        guard !box.text.isEmpty else { return false }
+        box.text = ""
+        box.onChange?("")
+        focus()
+        return true
+    }
+
     override package func cancelOperation(_ sender: Any?) {
-        actions.close()
+        if !clearSearch() { actions.close() }
     }
 
     // MARK: Rooms
@@ -373,6 +383,7 @@ package final class DirectoriesPageController: NSViewController {
         let state = model.state
         if state.joined != joinedSeen { readJoinedRooms() }
         let typed = roomsField.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        (view as? DirectoriesPageView)?.filtering = !typed.isEmpty || roomFilter.narrows
         let directory = typedRooms.map { $0 == state.query?.text ? state.rooms : DirectoriesRoomText.filtered(state.rooms, by: $0) } ?? state.rooms
         let joined = DirectoriesRoomText.filtered(joinedRooms, by: typedRooms ?? state.query?.text ?? "")
         var items: [DirectoriesRoomRow.Kind] = []
@@ -542,7 +553,9 @@ package final class DirectoriesPageController: NSViewController {
     /// Narrows or orders Rooms' list as a menu choice does.
     package func choose(_ filter: DirectoriesRoomFilter) {
         roomFilter = filter
+        rooms.startAtTop()
         refreshMenus()
+        view.needsLayout = true
         drawRooms()
     }
 
@@ -970,6 +983,7 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
         super.init()
         table.dataSource = self
         table.delegate = self
+        table.selectionHighlightStyle = .regular
         table.target = self
         table.action = #selector(clicked(_:))
         table.onReturn = { [weak self] row in self?.press(row) }
@@ -1000,6 +1014,13 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
         document.fit()
         hover.install(on: scroll)
         hover.recompute(.layout)
+    }
+
+    /// A new search or menu choice starts at the first result, not the old scroll offset or row number.
+    func startAtTop() {
+        table.deselectAll(nil)
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
     }
 
     /// The view of the row at `index`, made if need be.
@@ -1231,6 +1252,10 @@ private final class DirectoriesPageView: NSView {
     private var showsRooms = false
     /// Rooms' list, whose lead holds the banner and the filter row so they scroll away with its rows.
     private let rooms: DirectoriesRoomList
+    /// Keep search results and restricted lists above the fold without dismissing the banner permanently.
+    var filtering = false {
+        didSet { if oldValue != filtering { needsLayout = true } }
+    }
     /// Rooms' closable banner, nil once closed.
     var banner: DirectoriesRoomsBanner? {
         didSet {
@@ -1335,9 +1360,13 @@ private final class DirectoriesPageView: NSView {
         var filterTop: CGFloat = 0
         if let banner {
             let height = banner.height(in: bounds.width, column: column)
-            banner.frame = NSRect(x: 0, y: 0, width: bounds.width, height: height)
-            banner.column = column
-            filterTop = height + Self.bannerGap
+            let required = height + Self.bannerGap + Self.filterHeight + Self.filterGap + 112
+            banner.isHidden = filtering || people.height < required || !banner.titleFits(in: column.width)
+            if !banner.isHidden {
+                banner.frame = NSRect(x: 0, y: 0, width: bounds.width, height: height)
+                banner.column = column
+                filterTop = height + Self.bannerGap
+            }
         }
         var x = column.x
         for filter in filters {
@@ -1345,9 +1374,12 @@ private final class DirectoriesPageView: NSView {
             filter.frame = NSRect(x: x, y: filterTop, width: width, height: Self.filterHeight)
             x += width + Self.filterGap
         }
-        let sortWidth = sort.measuredWidth
-        sort.frame = NSRect(x: column.x + column.width - sortWidth, y: filterTop, width: sortWidth, height: Self.filterHeight)
-        let leadHeight = filterTop + Self.filterHeight + Self.filterGap
+        let sortWidth = min(sort.measuredWidth, column.width)
+        let trailing = column.x + column.width - sortWidth
+        let wrap = trailing < x
+        let sortTop = filterTop + (wrap ? Self.filterHeight + Self.filterGap : 0)
+        sort.frame = NSRect(x: wrap ? column.x : trailing, y: sortTop, width: sortWidth, height: Self.filterHeight)
+        let leadHeight = sortTop + Self.filterHeight + Self.filterGap
         lists[0].frame = people
         lists[1].frame = people
         rooms.leadHeight = leadHeight
@@ -1483,6 +1515,11 @@ private final class DirectoriesRoomsBanner: NSView {
     /// The paragraph's last baseline from the band's top.
     private func lastBaseline(width: CGFloat) -> CGFloat {
         Metrics.bodyBaseline + CGFloat(lines(at: width) - 1) * Metrics.bodyLine
+    }
+
+    /// The heading needs its full line with an inset on both sides.
+    func titleFits(in width: CGFloat) -> Bool {
+        width >= title.intrinsicContentSize.width + 2 * Metrics.textInset
     }
 
     /// The band's height in a page `width` wide.
@@ -1703,13 +1740,13 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
         }
     }
 
-    /// The button at the card's top right.
+    /// The action is centred beside the two lines it belongs to.
     override func layout() {
         super.layout()
         let card = cardFrame
         for button in [joinButton, viewButton, retryButton] {
             let width = max(button.intrinsicContentSize.width, 80)
-            button.frame = NSRect(x: card.maxX - 16 - width, y: card.minY + 16, width: width, height: 36)
+            button.frame = NSRect(x: card.maxX - 16 - width, y: (card.midY - 18).rounded(), width: width, height: 36)
         }
     }
 
@@ -1727,6 +1764,10 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
             NSRect(x: card.minX + 1, y: card.minY + 1, width: card.width - 2, height: card.height - 1 - (last ? 1 : 0)),
             top: max(top - 1, 0), bottom: max(bottom - 1, 0)))
         edges.windingRule = .evenOdd
+        if hovered || isSelected {
+            FabricColor.color(.directoryCardHoverWash).setFill()
+            PageCardPath.make(card, top: top, bottom: bottom).fill()
+        }
         FabricColor.color(.directoryRowEdge).setFill()
         edges.fill()
         drawWords(of: row, in: card)
@@ -1753,7 +1794,7 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
             DirectoriesText.draw(suffix, font: small, ink: FabricColor.color(.metaText), x: x + nameWidth + 8, baseline: nameBaseline, width: suffixWidth - 8)
         }
         var metaX = card.minX + Self.inset
-        let end = card.maxX - Self.inset
+        let end = buttonEdge
         if row.joined {
             let green = FabricColor.color(.primaryGreen)
             let baseline = Self.metaTop + 14.33
@@ -1774,8 +1815,13 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
         return false
     }
 
-    /// No selection look: the keyboard's row shows by VoiceOver and Return.
-    override func drawSelection(in dirtyRect: NSRect) {}
+    /// Make the target of Return visible even when the mouse is over a different card.
+    override func drawSelection(in dirtyRect: NSRect) {
+        let ring = NSBezierPath(roundedRect: cardFrame.insetBy(dx: 2, dy: 2), xRadius: Self.radius - 2, yRadius: Self.radius - 2)
+        ring.lineWidth = 2
+        FabricColor.color(.accent).setStroke()
+        ring.stroke()
+    }
 
     /// Redraws in the new appearance.
     override func viewDidChangeEffectiveAppearance() {
@@ -1794,9 +1840,9 @@ private final class DirectoriesPeopleGridView: NSView {
     /// Between the cards.
     static let gap: CGFloat = 16
     /// A card's narrowest.
-    static let narrowest: CGFloat = 200
+    static let narrowest: CGFloat = 168
     /// The words' band under a card's photo.
-    static let infoHeight: CGFloat = 84
+    static let infoHeight: CGFloat = 56
 
     /// The cards, one a person shown.
     private var cards: [DirectoriesPersonCardView] = []

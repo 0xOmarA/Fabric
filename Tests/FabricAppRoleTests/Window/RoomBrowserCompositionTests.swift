@@ -99,11 +99,15 @@ struct RoomBrowserCompositionTests {
         let sidebarUsable = window.contentView.map { sidebar.isDescendant(of: $0) } == true && !sidebar.isHiddenOrHasHiddenAncestor
         Self.pressEscape(in: window)
         let afterEscape = open.window.directoryPage
+        let restoredSearch = search.text
+        Self.pressEscape(in: window)
+        let clearedSearch = search.text.isEmpty && open.window.directoryPage === directory
         Self.pressEscape(in: window)
         let roomAfterEscape = open.session.shownRoom
         let closedByEscape = open.window.directoryPage == nil
         open.window.perform(.joinRoom)
         let reopenedRow = try await Self.firstResult(in: directory, open: open)
+        search.text = "next search"
         #expect(reopenedRow.accessibilityPerformPress())
         open.session.open(open.rooms[1], origin: .selection)
         let roomAfterSelection = open.session.shownRoom
@@ -120,10 +124,11 @@ struct RoomBrowserCompositionTests {
         #expect(noSheet)
         #expect(browseSelected == .on)
         #expect(sidebarUsable)
-        #expect(afterEscape === directory)
+        #expect(afterEscape === directory && restoredSearch == "partly typed search")
+        #expect(clearedSearch)
         #expect(closedByEscape && roomAfterEscape == originalRoom)
         #expect(closedBySelection && roomAfterSelection == open.rooms[1])
-        #expect(reopened === directory && draft == "partly typed search")
+        #expect(reopened === directory && draft == "next search")
         #expect(joins == 0 && knocks == 0)
     }
 
@@ -410,6 +415,31 @@ struct RoomBrowserCompositionTests {
         #expect(offered == retries, "\(status): Try Again \(offered ? "offered" : "not offered")")
     }
 
+    /// The first result, both filters and the sort control can all be reached in the shortest window.
+    @Test func aCompactDirectoryKeepsTheFirstRowInSight() async throws {
+        let open = try await Self.launch()
+        let window = try #require(open.window.window)
+        open.window.perform(.joinRoom)
+        let directory = try #require(open.window.directoryPage)
+        directory.show(.rooms)
+        window.setContentSize(CGSize(width: 472, height: 480))
+        _ = try await Self.firstResult(in: directory, open: open)
+        let result = try #require(directory.rooms.rowView(at: 0))
+        let membership = directory.membershipSelect.frame
+        let type = directory.typeSelect.frame
+        let sort = directory.sortSelect.frame
+        let visible = result.visibleRect.height
+        let height = result.bounds.height
+        let keyboard = directory.rooms.table.selectionHighlightStyle
+        let dismissed = open.window.parts.preferences.roomsBannerDismissed
+        await open.close()
+
+        #expect(!membership.intersects(type) && !type.intersects(sort) && !membership.intersects(sort))
+        #expect(visible >= height - 1 && visible > 0)
+        #expect(keyboard != .none)
+        #expect(!dismissed)
+    }
+
     /// Rooms shows Slack's banner until its × closes it, which the window's preferences keep for the next page; the
     /// membership menu's choices narrow the list and the menus name the choice.
     @Test func roomsBannerClosesForGoodAndTheMenusNarrowTheList() async throws {
@@ -457,7 +487,7 @@ struct RoomBrowserCompositionTests {
     @Test func roomsInASpaceKeepToTheSpace() async throws {
         // Arrange
         let open = try await Self.launch(space: "Work", spaceChildren: [0])
-        open.session.listModel.setFilter(.space(try RoomId("!space:fabric.test")))
+        open.session.chooseScope(.space(try RoomId("!space:fabric.test")))
         let browse = try #require(open.window.createMenu().items.first { $0.action == FabricMenuAction.browsePublicRooms.selector })
 
         // Act
@@ -486,7 +516,7 @@ struct RoomBrowserCompositionTests {
         let onHome = directory.people.people.map(\.user)
 
         // Act
-        open.session.listModel.setFilter(.space(try RoomId("!space:fabric.test")))
+        open.session.chooseScope(.space(try RoomId("!space:fabric.test")))
         await open.scene.settle { !directory.people.people.isEmpty && !directory.people.people.contains { $0.user == carol } }
         let inSpace = directory.people.people.map(\.user)
         await open.close()
@@ -530,7 +560,10 @@ struct RoomBrowserCompositionTests {
         open.window.window?.layoutIfNeeded()
         directory.view.updateConstraintsForSubtreeIfNeeded()
         directory.view.layoutSubtreeIfNeeded()
-        return try #require(directory.rooms.rowView(at: 0))
+        // The user's joined rooms are listed first. Exercise the advertised server result.
+        let index = try #require(directory.rooms.rows.firstIndex { $0.name == "Directory Room" })
+        let row = directory.rooms.rowView(at: index)
+        return try #require(row)
     }
 
     /// Waits for the room facts and the corresponding action.
