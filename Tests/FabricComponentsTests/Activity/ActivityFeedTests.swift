@@ -306,6 +306,36 @@ struct ActivityFeedTests {
         #expect(bar.isHidden)
     }
 
+    @Test(arguments: [340, 530, 1000])
+    func filteringKeepsTheFirstRowInPlaceAndLetsDownEnterTheList(width: Int) throws {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: 520), styleMask: .borderless, backing: .buffered, defer: true)
+        let feed = ActivityFeedPane()
+        window.contentView = feed
+        let item = ActivityFeedRow(id: "new", sender: "Sara", context: "Mention", preview: "Ready?", time: "09:30")
+        feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: [item]))
+        feed.layoutSubtreeIfNeeded()
+        let table = try #require(feed.keyboardTarget as? NSTableView)
+        let list = try #require(table.enclosingScrollView)
+        let top = list.frame.minY
+        feed.focusSearch()
+        let field = try #require(feed.subviews.compactMap { $0 as? NSSearchField }.first)
+        // A nonempty NSSearchField exposes the native cancel cell to accessibility even under our close button.
+        let nativeCancel = try #require((field.cell as? NSSearchFieldCell)?.cancelButtonCell)
+        #expect(nativeCancel.isTransparent && !nativeCancel.isAccessibilityElement())
+        #expect(!field.isHidden && field.frame.width <= 500 && field.frame.width >= 180)
+        #expect(field.frame.maxY < top)
+        #expect(list.frame.minY == top)
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        #expect(window.firstResponder === table)
+        #expect(table.selectedRow == 0)
+        feed.focusSearch()
+        try #require(field.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        feed.layoutSubtreeIfNeeded()
+        #expect(field.isHidden && list.frame.minY == top)
+        window.orderOut(nil)
+    }
+
     @Test func firstRowLeavesSpaceForActionsWithoutReflowingOnHover() throws {
         let style = ActivityFeedStyle.system
         let item = ActivityFeedRow(id: "new", sender: "Ava", context: "Mention", preview: "Can you review the new layout this afternoon?", time: "09:30", unread: 1)

@@ -40,6 +40,7 @@ final class ActivityInboxController: NSViewController {
     private var readingOlder: ModelTask?
     private var groups: [ActivityGroup] = []
     private var arrivalHold: ModelTask?
+    private var searchFeedback: ModelTask?
     /// Only mask captured members until the next store snapshot. New replies retain their own unread state.
     private var pendingReads: [String: UUID] = [:]
     private var checked: [String: Set<String>] = [:]
@@ -92,7 +93,9 @@ final class ActivityInboxController: NSViewController {
         super.init(nibName: nil, bundle: nil)
         feed.onAction = { [weak self] action in self?.perform(action) }
         feed.onDismissActions = { bar in
-            if Tooltips.shared.target?.isDescendant(of: bar) == true { Tooltips.shared.dismiss() }
+            if let target = Tooltips.shared.target, target === bar || target.isDescendant(of: bar) {
+                Tooltips.shared.dismiss()
+            }
         }
         feed.onLeaveActions = { [weak self] in self?.releaseArrivals() }
         let clock = OpenedClock.continuous(of: timeSource)
@@ -251,6 +254,8 @@ final class ActivityInboxController: NSViewController {
 
     func pause() {
         hide()
+        searchFeedback?.cancel()
+        searchFeedback = nil
         refreshOnPresentation = true
         revision += 1
         following?.cancel()
@@ -572,13 +577,28 @@ final class ActivityInboxController: NSViewController {
             refresh()
             return
         }
+        let hadResults = !groups.isEmpty || searchFeedback != nil
         if keepingMatches {
             if let match = ActivityFeedCopy.search(search, locale: .current) { groups.removeAll { !match($0.preview) } }
         } else {
             groups = []
         }
         page = nil
-        render()
+        if keepingMatches && hadResults && groups.isEmpty {
+            // The old IDs are already gone. Give the local read one short chance to replace the
+            // painted page directly. Success, failure and another query all supersede this timer.
+            if searchFeedback == nil {
+                let clock = OpenedClock.continuous(of: timeSource)
+                searchFeedback = tasks.spawnCancellable { [weak self] in
+                    try? await clock.sleep(for: .milliseconds(150))
+                    guard !Task.isCancelled, let self else { return }
+                    self.searchFeedback = nil
+                    self.render()
+                }
+            }
+        } else {
+            render()
+        }
         refresh()
     }
 
@@ -840,6 +860,8 @@ final class ActivityInboxController: NSViewController {
     private func group(_ id: String) -> ActivityGroup? { groups.first { $0.id == id } }
 
     private func render() {
+        searchFeedback?.cancel()
+        searchFeedback = nil
         let rows = query.unreadOnly ? groups.filter { displayedUnread($0) > 0 } : groups
         let count = checked.count
         let currentPage = currentSelectionPage

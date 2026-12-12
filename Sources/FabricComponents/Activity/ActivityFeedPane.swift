@@ -44,7 +44,13 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private let overflow = ActivityFeedPane.iconButton()
     private let scope = NSTextField(labelWithString: "")
     private let bulk = ActivityBulkSelectionBar(frame: .zero)
-    private let query = NSSearchField()
+    private let closeSearch = ActivityFeedPane.iconButton()
+    private lazy var query = MemberLookupField(editorFont: style.controlFont(15), palette: { [weak self] _ in
+        let style = self?.style ?? .system
+        return .init(ink: style.unreadText, fill: style.surface, edge: style.actionRing, placeholder: style.rowMeta, focus: style.link)
+    }) { ink in
+        ToolbarSearchField.tinted(ActivityFeedGlyphs.search(), ink)
+    }
     private let scroll = ListScrollView()
     /// The host supplies the same rest interval and window-local pointer as the transcript.
     package var pointerAfterScrolling: (@MainActor () async throws -> CGPoint?)?
@@ -75,7 +81,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private var scrollObservation: NotificationObservation?
     private var actions: [NSView] { [select, unread, filters, search, scope] }
     private var iconButtons: [IconButtonView] {
-        [settings, density.detailed, density.dense, addView, viewOverflow, overflow, markHovered, clearHovered, moreHovered]
+        [settings, density.detailed, density.dense, addView, viewOverflow, overflow, closeSearch, markHovered, clearHovered, moreHovered]
     }
     /// Gives each icon button the host's pointer hover and pointing hand.
     private let installIconButton: (IconButtonView) -> Void
@@ -115,7 +121,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         if let header { headerBand.addSubview(header) }
         for view in [heading, settings, density, tabs, addView, viewOverflow] { headerBand.addSubview(view) }
         addSubview(headerBand)
-        for view in [bulk, query, scroll, emptyEmoji, emptyHeading, empty, emptyLink, notice, olderMentions] + actions + [overflow] {
+        for view in [bulk, query, closeSearch, scroll, emptyEmoji, emptyHeading, empty, emptyLink, notice, olderMentions] + actions + [overflow] {
             addSubview(view)
         }
         heading.isHidden = header != nil
@@ -185,8 +191,16 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         bind(filters, #selector(openFilters))
         bind(search, #selector(revealSearch))
         icon(overflow, NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil), labels.more, #selector(showOverflow))
-        query.placeholderString = labels.search
+        query.placeholderString = labels.typeToFilter
+        // AppKit enumerates the native button as a child when assistive clients read a nonempty field.
+        // Leave the cell in place under our larger close target, with a single visible and spoken action.
+        let cancel = (query.cell as? NSSearchFieldCell)?.cancelButtonCell
+        cancel?.isTransparent = true
+        cancel?.setAccessibilityElement(false)
+        icon(closeSearch, SlackComposerGlyph.close.image(side: 18), labels.closeSearch, #selector(dismissSearch))
         query.setAccessibilityIdentifier("activity-search")
+        query.identifier = NSUserInterfaceItemIdentifier("activity-search")
+        query.cell?.setAccessibilityIdentifier("activity-search")
         query.setAccessibilityLabel(labels.search)
         query.delegate = self
         query.sendsSearchStringImmediately = true
@@ -370,6 +384,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     private func updateToolbar() {
         updateSelectionTitle()
+        settings.setAccessibilityValue(labels.sortOrder(state.oldestFirst ? labels.oldest : labels.newest))
         select.isEnabled = !state.rows.isEmpty
         select.state = state.checkedCount == 0 ? .off : state.pageCheck
         unread.isOn = state.unreadOnly
@@ -392,6 +407,8 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         rowWords.removeAll()
         self.style = style
         updateSurface()
+        query.font = style.controlFont(15)
+        query.applyColours()
         heading.font = style.headingFont
         heading.textColor = style.ink
         for button in iconButtons {
@@ -460,6 +477,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     }
 
     package func focusSearch() {
+        onDismissActions(search)
         searching = true
         needsLayout = true
         layoutSubtreeIfNeeded()
@@ -699,16 +717,31 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     }
 
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        guard control === query, commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        guard control === query else { return false }
+        if commandSelector == #selector(NSResponder.moveDown(_:)), !state.rows.isEmpty {
+            table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+            table.scrollRowToVisible(0)
+            hostingWindow?.makeFirstResponder(table)
+            return true
+        }
+        guard commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
         if query.stringValue.isEmpty {
-            searching = false
-            needsLayout = true
-            hostingWindow?.makeFirstResponder(search)
+            dismissSearch()
         } else {
             query.stringValue = ""
             searchEdited()
         }
         return true
+    }
+
+    @objc private func dismissSearch() {
+        onDismissActions(closeSearch)
+        query.stringValue = ""
+        searchEdited()
+        searching = false
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        hostingWindow?.makeFirstResponder(search.isHidden ? overflow : search)
     }
 
     @objc private func searchEdited() {
@@ -795,7 +828,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         }
         if unread.isHidden { add(labels.unreadOnly, #selector(toggleUnreads), checked: state.unreadOnly) }
         if filters.isHidden { add(filterTitle, #selector(openFilters)) }
-        if search.isHidden { add(labels.search, #selector(revealSearch)) }
+        if search.isHidden && !searching { add(labels.search, #selector(revealSearch)) }
         if state.canReset { add(labels.resetFilters, #selector(resetQuery)) }
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: overflow.bounds.height), in: overflow)
     }
@@ -844,7 +877,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private func layoutToolbar(start: CGFloat) -> CGFloat {
         let selected = state.checkedCount > 0
         if selected {
-            handOffFocus(from: [unread, filters, search, scope, query], to: [table])
+            handOffFocus(from: [unread, filters, search, scope, query, closeSearch], to: [table])
         } else {
             handOffFocus(from: [bulk], to: [unread, search, table])
         }
@@ -852,17 +885,14 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         for view in [unread, filters, search, scope] { view.isHidden = selected }
         place(select, x: 16, y: start, w: ActivitySelectSplit.size.width, h: ActivitySelectSplit.size.height)
         var y = Self.listTop
+        query.isHidden = selected || !searching
+        closeSearch.isHidden = query.isHidden
         if selected {
             place(bulk, x: 0, y: start, w: bounds.width, h: ActivityBulkSelectionBar.bandTop + ActivityBulkSelectionBar.bandHeight)
             y = start + ActivityBulkSelectionBar.bandTop + ActivityBulkSelectionBar.bandHeight + 17
             overflow.isHidden = true
         } else {
             layoutActions(y: start)
-        }
-        query.isHidden = selected || !searching
-        if !query.isHidden {
-            place(query, x: 16, y: y - 1, w: bounds.width - 32, h: 28)
-            y += 36
         }
         return y
     }
@@ -871,19 +901,29 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         let gap: CGFloat = 8
         let inset: CGFloat = 16
         var x = inset + ActivitySelectSplit.size.width + gap
-        let leading: [ActivityToolbarButton] = [unread, filters, search]
-        let needed = x + leading.reduce(CGFloat(0)) { $0 + $1.intrinsicContentSize.width + gap } - gap
+        // Expand in place so opening search never moves a notification out from under the pointer.
+        // As the detail pane narrows, move the least useful controls into the overflow menu.
+        let reserve: CGFloat = searching ? 180 + gap : 0
+        let leading = searching ? [unread, filters] : [unread, filters, search]
+        search.isHidden = searching
+        let needed = x + leading.reduce(CGFloat(0)) { $0 + $1.intrinsicContentSize.width + gap } - gap + reserve
         let compact = needed > bounds.width - inset
         overflow.isHidden = !compact
         let limit = compact ? bounds.width - inset - 28 - gap : bounds.width - inset
         if compact { place(overflow, x: bounds.width - inset - 28, y: y + 2, w: 28, h: 28) }
         for control in leading {
             let size = control.intrinsicContentSize.width
-            control.isHidden = x + size > limit + 0.5
+            control.isHidden = x + size + reserve > limit + 0.5
             if !control.isHidden {
                 place(control, x: x, y: y, w: size, h: 32)
                 x += size + gap
             }
+        }
+        if searching {
+            let width = min(500, max(0, limit - x))
+            place(query, x: x, y: y, w: width, h: 32)
+            place(closeSearch, x: x + width - 32, y: y + 2, w: 28, h: 28)
+            x += width + gap
         }
         scope.isHidden = compact || scope.stringValue.isEmpty || limit <= x
         if !scope.isHidden { place(scope, x: x, y: y + 7, w: limit - x, h: 18) }

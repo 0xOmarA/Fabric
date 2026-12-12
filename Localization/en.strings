@@ -10175,3 +10175,9 @@
 
 /* VoiceOver label of the Remove button on Forward…'s chosen conversation. */
 "forwardModalRemoveRecipient" = "Remove";
+
+/* Placeholder inside Activity's inline filter. */
+"activityFeedTypeToFilter" = "Type to filter";
+
+/* Dismisses the Activity search field and clears its query. */
+"activityFeedCloseSearch" = "Close search";

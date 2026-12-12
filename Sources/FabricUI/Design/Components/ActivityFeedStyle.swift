@@ -85,6 +85,8 @@ extension ActivityFeedLabels {
         labels.reset = L10n.shortcutsReset()
         labels.resetFilters = L10n.activityFeedResetFilters()
         labels.search = L10n.agentsActivitySearch()
+        labels.typeToFilter = L10n.activityFeedTypeToFilter()
+        labels.closeSearch = L10n.activityFeedCloseSearch()
         labels.more = L10n.activityFeedMore()
         labels.density = L10n.activityFeedDensity()
         labels.detailed = L10n.activityFeedDetailed()

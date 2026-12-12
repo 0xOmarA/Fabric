@@ -13,6 +13,8 @@ package struct ActivityFeedLabels {
     package var reset = "Reset"
     package var resetFilters = "Reset filters"
     package var search = "Search activity"
+    package var typeToFilter = "Type to filter"
+    package var closeSearch = "Close search"
     package var more = "More Activity controls"
     package var density = "Row density"
     package var detailed = "Detailed"

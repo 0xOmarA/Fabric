@@ -1721,12 +1721,14 @@ def activity_calendar_and_cleared_search(t):
             epoch = int(datetime(date_year, 1, 4, 12, tzinfo=timezone.utc).timestamp() * 1000)
             db.execute("UPDATE activity_occurrence SET origin_ts=? WHERE occurrence_id=?", (epoch, row[0]))
     press_tab(t, app, "Mentions")
-    sort = "role=AXButton;label=Sort activity"
-    app.in_app_built_menu(sort, "Oldest first", "change the visible Activity to oldest first")
-    t.wait("sort announces oldest first", lambda: app.find(role="AXButton", label="Oldest first", quick=True), 15)
+    app.press("role=AXButton;exact=Activity settings")
+    app.press("role=AXMenuItem;exact=Oldest first")
+    t.wait("settings announces oldest first", lambda: any(
+        n.get("identifier") == "activity-settings" and "Oldest first" in str(n.get("value"))
+        for n in app.tree(30)), 15)
     t.wait("the older January notification leads", lambda: feed_rows(app) and "First January" in kit.name_of(feed_rows(app)[0]), 15)
     for density in ["Dense", "Detailed"]:
-        app.press(f"role=AXRadioButton;exact={density}")
+        app.press(f"role=AXButton;exact={density}")
         capture(app, f"activity-january-{density.lower()}")
     row_action(t, app, "First January", "Clear")
     t.wait("only the current January remains", lambda: len(feed_rows(app)) == 1, 15)

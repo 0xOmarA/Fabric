@@ -9654,6 +9654,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver label of the Remove button on Forward…'s chosen conversation.
     case forwardModalRemoveRecipient
 
+    /// Placeholder inside Activity's inline filter.
+    case activityFeedTypeToFilter
+
+    /// Dismisses the Activity search field and clears its query.
+    case activityFeedCloseSearch
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -23542,6 +23548,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .forwardModalRemoveRecipient:
             return L10nTemplate(segments: [
                 .literal("Remove"),
+            ])
+        case .activityFeedTypeToFilter:
+            return L10nTemplate(segments: [
+                .literal("Type to filter"),
+            ])
+        case .activityFeedCloseSearch:
+            return L10nTemplate(segments: [
+                .literal("Close search"),
             ])
         }
     }
@@ -50607,5 +50621,21 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func forwardModalRemoveRecipient(resolver: L10nResolver = .main) -> String {
         resolver.render(.forwardModalRemoveRecipient, arguments: [])
+    }
+
+    /// Placeholder inside Activity's inline filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedTypeToFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedTypeToFilter, arguments: [])
+    }
+
+    /// Dismisses the Activity search field and clears its query.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityFeedCloseSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedCloseSearch, arguments: [])
     }
 }
