@@ -7176,6 +7176,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// No joined conversation matches the local room name typed in New Message.
     case newMessageNoRoom
 
+    /// Confirm before putting the first message after an existing draft in the chosen conversation.
+    case newMessageCombineDraft
+
+    /// Explains what happens to both unsent messages.
+    case newMessageCombineDraftDetail
+
+    /// Adds the message to the draft without sending anything.
+    case newMessageAddToDraft
+
     /// Placeholder after at least one recipient has been chosen in New Message.
     case newMessageAddRecipientPlaceholder
 
@@ -20097,6 +20106,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .newMessageNoRoom:
             return L10nTemplate(segments: [
                 .literal("No matching rooms. Try another room name."),
+            ])
+        case .newMessageCombineDraft:
+            return L10nTemplate(segments: [
+                .literal("Add your message to the existing draft?"),
+            ])
+        case .newMessageCombineDraftDetail:
+            return L10nTemplate(segments: [
+                .literal("This conversation already has an unsent draft. Your message will go below it so you can review both before sending. Cancel to keep them separate and choose another destination."),
+            ])
+        case .newMessageAddToDraft:
+            return L10nTemplate(segments: [
+                .literal("Add to Draft"),
             ])
         case .newMessageAddRecipientPlaceholder:
             return L10nTemplate(segments: [
@@ -43885,6 +43906,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func newMessageNoRoom(resolver: L10nResolver = .main) -> String {
         resolver.render(.newMessageNoRoom, arguments: [])
+    }
+
+    /// Confirm before putting the first message after an existing draft in the chosen conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageCombineDraft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageCombineDraft, arguments: [])
+    }
+
+    /// Explains what happens to both unsent messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageCombineDraftDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageCombineDraftDetail, arguments: [])
+    }
+
+    /// Adds the message to the draft without sending anything.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageAddToDraft(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageAddToDraft, arguments: [])
     }
 
     /// Placeholder after at least one recipient has been chosen in New Message.

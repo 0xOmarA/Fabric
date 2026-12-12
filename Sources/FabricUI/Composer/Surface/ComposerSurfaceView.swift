@@ -942,7 +942,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func layoutTools(glassWidth: CGFloat, glassHeight: CGFloat) {
         let rtl = userInterfaceLayoutDirection == .rightToLeft
         let previous = formattingButton.frame
-        let compact = glassWidth < sendButton.intrinsicContentSize.width + 186
+        let compact = glassWidth < sendButton.intrinsicContentSize.width + 186 || composer?.model.room == nil
         draftsButton.isHidden = compact
         ComposerActionStrip.placeTools(
             in: CGRect(x: 0, y: 0, width: glassWidth, height: glassHeight),

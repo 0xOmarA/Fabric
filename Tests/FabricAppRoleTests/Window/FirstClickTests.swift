@@ -227,6 +227,15 @@ struct FirstClickTests {
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let window = try #require(open.window.window)
         window.layoutIfNeeded()
+        // Empty composers have no drafts to open. Check that disabled state, then exercise every
+        // enabled control, including the pencil and the live Send buttons in both composers.
+        let surfaces = Self.views(of: ComposerSurfaceView.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let unavailable = surfaces.filter { !$0.draftsButton.isEnabled }.map { Self.answer("Empty drafts", $0.draftsButton) }
+        for surface in surfaces {
+            surface.composer?.textView.insertText("Unsent", replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        window.layoutIfNeeded()
+        let available = surfaces.count { $0.draftsButton.isEnabled }
         let sends = Self.views(of: ComposerSendButton.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor }
         let others = Self.views(of: IconButton.self, in: window.contentView).filter {
             !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 0 && ($0.shape == .composer || $0.shape.isCircle)
@@ -238,6 +247,8 @@ struct FirstClickTests {
         await open.close()
 
         // Assert
+        #expect(unavailable.count == 2 && unavailable.allSatisfy { $0.hitIsTheControl && !$0.takesFirstClick })
+        #expect(available == 2)
         #expect(sendAnswers.count == 2 && sendAnswers.filter { !($0.hitIsTheControl && !$0.takesFirstClick) }.isEmpty, "\(sendAnswers)")
         #expect(otherAnswers.count >= 2 && otherAnswers.filter { !$0.holds }.isEmpty, "\(otherAnswers)")
     }

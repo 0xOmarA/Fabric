@@ -358,7 +358,7 @@ package final class ComposerController: NSObject {
     /// Preserve work when a first message changes addressees. A send in progress and its queued
     /// follow-ups stay with their original recipient list, as do drafts in established rooms.
     package func recoverFirstDraft(from previous: ComposerController) {
-        guard model.room == nil, previous.model.room == nil, !previous.startingConversation else { return }
+        guard previous.model.room == nil, !previous.startingConversation else { return }
         let document = previous.textView.document
         if !document.blocks.isEmpty, !textView.string.isEmpty {
             textView.setDocument(RichDocument(blocks: textView.document.blocks + document.blocks))
@@ -369,7 +369,11 @@ package final class ComposerController: NSObject {
                 textView.setSelectedRange(selection)
             }
         }
-        attach(previous.attachments)
+        if !previous.attachments.isEmpty { attach(previous.attachments) }
+        if !document.blocks.isEmpty {
+            if draftKey != nil { scheduleDraftSave() }
+            stateChanged()
+        }
     }
 
     /// The suggestions the autocomplete popup shows.

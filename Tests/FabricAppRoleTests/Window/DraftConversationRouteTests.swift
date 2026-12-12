@@ -152,6 +152,33 @@ struct DraftConversationRouteTests {
         await open.close()
     }
 
+    @Test func aFirstMessageReaddressedToTheOpenRoomNeverSilentlyCombinesWithItsDraft() async throws {
+        let open = try await Self.launch(messages: 1)
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+        let window = open.window
+        let original = try #require(window.pane.composer)
+        original.textView.insertText("Earlier", replacementRange: NSRange(location: NSNotFound, length: 0))
+        open.scene.prompts.holds = true
+        window.perform(.newMessage)
+        let editor = try #require(window.newMessage?.pane)
+        let scratch = try #require(window.newMessage?.unaddressed?.composer)
+        scratch.textView.insertText("New note", replacementRange: NSRange(location: NSNotFound, length: 0))
+        editor.onRequest?(.room(room))
+        await open.scene.settle { open.scene.prompts.held.contains { $0.isOpen } }
+        #expect(original.textView.string == "Earlier")
+        open.scene.prompts.held.last?.answer(.cancelled)
+        #expect(window.newMessage?.unaddressed?.composer === scratch)
+        #expect(scratch.textView.string == "New note" && original.textView.string == "Earlier")
+        editor.onRequest?(.room(room))
+        await open.scene.settle { open.scene.prompts.held.contains { $0.isOpen } }
+        open.scene.prompts.held.last?.answer(.confirmed)
+        #expect(window.newMessage == nil)
+        #expect(original.textView.string == "Earlier\nNew note")
+        #expect(open.scene.transport.count(.post, "/_matrix/client/v3/createRoom") == 0)
+        await open.close()
+    }
+
     /// The room underneath cannot rename the draft, and a changed recipient list covers its old editor until resolved.
     @Test func theEditorFollowsTheResolvedRecipientsWhileTheRoomRefreshes() async throws {
         // Arrange
@@ -189,6 +216,10 @@ struct DraftConversationRouteTests {
         editor.field.remove(at: 1)
         await open.scene.settle { window.pane.newConversationComposer !== group && window.pane.newConversationComposer != nil }
         #expect(window.pane.newConversationComposer?.textView.string == "Print proofs")
+        editor.field.remove(at: 0)
+        let unaddressed = try #require(window.newMessage?.unaddressed?.composer)
+        #expect(unaddressed.textView.string == "Print proofs")
+        #expect(unaddressed.textView.selectedRange() == selected)
         #expect(open.scene.transport.count(.post, "/_matrix/client/v3/createRoom") == 0)
         await open.close()
 

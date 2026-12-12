@@ -151,7 +151,11 @@ package final class NewMessagePaneController: NSViewController {
     /// Puts the cursor in the To field.
     package func focus(suggesting: Bool = true) {
         FormKit.window(of: view)?.makeFirstResponder(field.input)
-        if suggesting { picker.suggestRecent() }
+        if suggesting {
+            picker.suggestRecent()
+        } else {
+            picker.hideSuggestions()
+        }
     }
 
     /// Installs the roomless editor under the recipient suggestions.

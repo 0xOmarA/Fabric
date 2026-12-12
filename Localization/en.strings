@@ -7689,6 +7689,15 @@
 /* No joined conversation matches the local room name typed in New Message. */
 "newMessageNoRoom" = "No matching rooms. Try another room name.";
 
+/* Confirm before putting the first message after an existing draft in the chosen conversation. */
+"newMessageCombineDraft" = "Add your message to the existing draft?";
+
+/* Explains what happens to both unsent messages. */
+"newMessageCombineDraftDetail" = "This conversation already has an unsent draft. Your message will go below it so you can review both before sending. Cancel to keep them separate and choose another destination.";
+
+/* Adds the message to the draft without sending anything. */
+"newMessageAddToDraft" = "Add to Draft";
+
 /* Placeholder after at least one recipient has been chosen in New Message. */
 "newMessageAddRecipientPlaceholder" = "Add another recipient";
 
