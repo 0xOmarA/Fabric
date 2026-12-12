@@ -97,6 +97,7 @@ struct TimelineTableTests {
             pillHidden: (timeline.table.rowView(atRow: second, makeIfNecessary: false) as? TimelineRowView)?.dividerPillHidden
         )
 
+        let partlyCovered = scrolled(to: timeline.table.rect(ofRow: second).minY - 18)
         let fullyVisible = scrolled(to: timeline.table.rect(ofRow: second).minY - 68)
 
         // Assert
@@ -106,6 +107,7 @@ struct TimelineTableTests {
         #expect(earlier.pillHidden == false)
         #expect(withJumpPill.label == nil)
         #expect(withJumpPill.pillHidden == true)
+        #expect(partlyCovered.label == nil && partlyCovered.pillHidden == true)
         #expect(fullyVisible.label == nil)
         #expect(fullyVisible.pillHidden == false)
         window.close()

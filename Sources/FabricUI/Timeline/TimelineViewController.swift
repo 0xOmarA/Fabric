@@ -131,6 +131,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var openThreadRoot: EventId? {
         didSet {
             if openThreadRoot != oldValue, isViewLoaded {
+                liveActionAnchor = nil
                 retintThreadRoots(oldValue, openThreadRoot)
             }
         }
@@ -189,6 +190,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// What the pointer is over as the last enter or exit reported it (`pointerPlace(at:crossing:)`); nil until the
     /// pointer first crossed into the transcript.
     var pointerOver: PointerPlace?
+    /// Only while someone is aiming at a message control, with new messages arriving below.
+    /// A scroll, send, or navigation takes precedence over resuming at the bottom.
+    var liveActionAnchor: (row: TimelineRowID, origin: CGFloat)?
     /// Pending removal after the pointer leaves the row and action strip.
     var hoverExit: ModelTask?
     /// One settling interval for wheel and momentum events. Content updates alone never start it.
@@ -1996,6 +2000,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Hides the jump pill and forgets the unseen count.
     func hideJumpPill(animated: Bool = true) {
+        liveActionAnchor = nil
         unseenBelow = 0
         show(newMessagesPill, count: nil, animated: animated)
         layoutJumpPill()
@@ -2055,6 +2060,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if layingOutViewport {
             viewportMovedDuringLayout = true
             return
+        }
+        if let held = liveActionAnchor, abs(held.origin - scrollView.contentView.bounds.minY) >= 0.5 {
+            liveActionAnchor = nil
         }
         flashVisibleLanding()
         updateDateScroll(in: scrollView.contentView.documentVisibleRect)
@@ -2151,7 +2159,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         } else {
             stickyDate.show(.hidden)
         }
-        var hidden = dividersUnderUnreadBar(in: visible)
+        var hidden = dividersUnderTopControls(in: visible)
         if !stickyDate.isHidden, let stuck {
             hidden.insert(stuck)
         }
@@ -2327,12 +2335,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
         })
     }
 
-    /// The day dividers whose pills would show through or peek out above the unread bar.
-    private func dividersUnderUnreadBar(in visible: NSRect) -> Set<TimelineRowID> {
-        guard !unreadBar.isHidden else {
-            return []
+    /// An inline date can sit just below the point where it would stick, still partly under
+    /// a jump button. Keep its rule and restore the date once its whole face clears the controls.
+    private func dividersUnderTopControls(in visible: NSRect) -> Set<TimelineRowID> {
+        var cover = unreadBar.isHidden ? 0 : UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader)
+        for pill in visibleJumpPills {
+            let bottom = table.convert(pill.bounds, from: pill).maxY - visible.minY
+            cover = max(cover, bottom + TranscriptOverlayMetrics.gap)
         }
-        let cover = UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader)
+        guard cover > 0 else { return [] }
         let strip = NSRect(x: visible.minX, y: visible.minY, width: visible.width, height: cover)
         let rows = table.rows(in: strip)
         guard rows.length > 0 else {

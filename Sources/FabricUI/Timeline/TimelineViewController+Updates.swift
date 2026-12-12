@@ -67,10 +67,14 @@ extension TimelineViewController {
             guard case .item(.outgoing(let transaction)) = item.id else { return false }
             return waiting.contains(transaction)
         }
-        let heldActivityRun = activityRunAnchor
+        let arrivals = shownReachLiveEnd ? newArrivals(in: target) : []
+        let canHold = !arrivals.isEmpty && !landsAtUnread && !sendArrives && !model.movedToLatestForSend
+            && activityRunAnchor == nil && (followsLiveEdge || liveActionAnchor != nil)
+        let action = canHold ? actionUnderPointer() : nil
+        let held = activityRunAnchor ?? action
         activityRunAnchor = nil
         let before = captureAnchor(
-            model: model, holding: heldActivityRun, landingAtUnread: landsAtUnread, followingHeldEnd: heldActivityRun == nil, pinning: sendArrives)
+            model: model, holding: held, landingAtUnread: landsAtUnread, followingHeldEnd: held == nil, pinning: sendArrives)
         // A saved edit's editor whose row now shows the save goes before the rows are measured: the row takes its new
         // text and its height in this update, the frame the editor leaves.
         releaseSavedInlineEdit(arriving: target)
@@ -79,7 +83,6 @@ extension TimelineViewController {
         applyingUpdate = true
         let diff = ListDiffer.diff(from: displayed, to: target)
         let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))
-        let arrivals = shownReachLiveEnd ? newArrivals(in: target) : []
         let notices = Self.newNotices(from: displayed, to: target)
         shownReachLiveEnd = model.reachesLiveEnd
         // Until the model shows rows of its window (a thread card shows its root alone while they are read), the view
@@ -160,7 +163,7 @@ extension TimelineViewController {
             }
         }
         fitViewportToRows()
-        restore(before, keeping: heldActivityRun == nil ? .unchangedRow : .firstShown, opening: wasEmpty && !showsOpeningIndicator)
+        restore(before, keeping: held == nil ? .unchangedRow : .firstShown, opening: wasEmpty && !showsOpeningIndicator)
         if landsAtUnread {
             model.placedUnreadOpening()
         }
@@ -178,6 +181,7 @@ extension TimelineViewController {
         refreshHoverBar()
         statistics.applications += 1
         if !arrivals.isEmpty, case .unpinned = before.edge, !isPinnedToLiveEdge {
+            if let action { liveActionAnchor = (action, scrollView.contentView.bounds.minY) }
             showJumpPill(adding: arrivals.count)
         }
         if loopAlarm.applied(rows: target.map(\.id), arrived: !arrivals.isEmpty) {

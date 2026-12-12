@@ -72,6 +72,7 @@ extension TimelineViewController {
         let report = PointerReport(point: point, crossing: nil)
         pointerReport = report
         guard scrollHoverRest == nil else { return }
+        defer { resumeAfterAction(at: point) }
         let reach = clickReach(at: point)
         let place = pointerPlace(at: point, crossing: nil, reach: reach)
         guard place != pointerOver else {
@@ -90,6 +91,7 @@ extension TimelineViewController {
     private func pointerCrossed(_ crossing: PointerCrossing, at point: CGPoint) {
         pointerReport = PointerReport(point: point, crossing: crossing)
         guard scrollHoverRest == nil else { return }
+        defer { resumeAfterAction(at: point) }
         let reach = clickReach(at: point)
         let place = pointerPlace(at: point, crossing: crossing, reach: reach)
         pointerOver = place
@@ -101,6 +103,7 @@ extension TimelineViewController {
     /// Don't light up each message passing under a still pointer. Re-hit the final position once, when
     /// the wheel comes to rest. Keyboard selection, a menu, and a programmatic jump retain their own rules.
     func pausePointerHoverWhileScrolling() {
+        liveActionAnchor = nil
         guard menuItem == nil, table.rowsHeight > scrollView.contentView.bounds.height else { return }
         if scrollHoverRest == nil, table.selectedRow < 0 {
             pointerOver = .nothing
@@ -128,6 +131,7 @@ extension TimelineViewController {
 
     /// A delayed hit test belongs to the conversation that started the gesture.
     func resetScrollHover() {
+        liveActionAnchor = nil
         scrollHoverRest?.cancel()
         scrollHoverRest = nil
     }
@@ -180,6 +184,40 @@ extension TimelineViewController {
     func refreshHoverBar() {
         if hoveredItem != nil {
             placeHoverBar()
+        }
+    }
+
+    /// Only a reachable control can interrupt following the newest message. Moving over ordinary
+    /// text, a keyboard highlight, and a stale hover behind a sheet all leave the live edge alone.
+    func actionUnderPointer(at position: CGPoint? = nil) -> TimelineRowID? {
+        guard let hoveredItem, let point = position ?? pointerLocation(), menuItem == nil,
+            scrollHoverRest == nil, !selectionDragging,
+            case .view(let hit) = view.windowHit(at: point)
+        else { return nil }
+        if !hoverBar.isHidden, hit.isDescendant(of: hoverBar) { return hoveredItem }
+        guard let row = hoveredRow, hit.isDescendant(of: row) else { return nil }
+        if hit.isDescendant(of: row.repliesBar) || row.pills.buttons.contains(where: { hit.isDescendant(of: $0) }) {
+            return hoveredItem
+        }
+        return nil
+    }
+
+    /// The rows were applied immediately and the new-messages pill counted them. Follow once
+    /// when the pointer leaves, unless the person has begun reading or acting on the message.
+    private func resumeAfterAction(at point: CGPoint) {
+        guard let held = liveActionAnchor, !applyingUpdate, menuItem == nil,
+            actionUnderPointer(at: point) != held.row else { return }
+        liveActionAnchor = nil
+        guard abs(held.origin - scrollView.contentView.bounds.minY) < 0.5, shownHoldsNewest,
+            !isLiveScrolling, !selectionDragging, !isPinnedToLiveEdge else { return }
+        scrollToLiveEdge()
+        hideJumpPill()
+    }
+
+    /// Window updates need not be posted between a row move and the next displayed frame.
+    private func dismissBarTooltip() {
+        if let target = Tooltips.shared.target, target.isDescendant(of: hoverBar) {
+            Tooltips.shared.dismiss()
         }
     }
 
@@ -500,12 +538,15 @@ extension TimelineViewController {
         // One bar for every message (the owner's report of 2026-11-24): its full set at the trailing edge, rising over the
         // row above as Slack's does, whatever text lies under it; it shows in one frame, with no fade (DECISIONS, Motion).
         guard width <= visible.width else {
+            dismissBarTooltip()
             hoverBar.isHidden = true
             followPointerInBar()
             return
         }
+        let frame = CGRect(x: x, y: y, width: width, height: height)
+        if hoverBar.frame != frame || hoverBar.cells != wanted.cells { dismissBarTooltip() }
         hoverBar.show(wanted.cells, disabled: wanted.disabled, selected: HoverBarCells.given(wanted.cells, on: item))
-        hoverBar.frame = CGRect(x: x, y: y, width: width, height: height)
+        hoverBar.frame = frame
         hoverBar.reveal(fade: 0)
         followPointerInBar()
     }
@@ -517,6 +558,7 @@ extension TimelineViewController {
 
     /// Takes the bar away.
     func hideHoverBar() {
+        dismissBarTooltip()
         hoverExit?.cancel()
         hoverExit = nil
         hoverBar.isHidden = true
@@ -535,6 +577,7 @@ extension TimelineViewController {
     /// A cell of the bar was chosen: the emoji toggle their reaction, Add Reaction opens the picker from the cell, Reply,
     /// Reply in Thread and Forward act as the row's actions, More opens the message menu card from the cell.
     package func hoverCellChosen(_ cell: TimelineHoverBar.Cell, anchor: NSView) {
+        liveActionAnchor = nil
         guard let row = hoveredRow, let item = row.item else {
             return
         }

@@ -14,6 +14,42 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HoverBarFollowTests {
+    /// The user is reaching for Reply while traffic arrives. The timeline receives the new rows
+    /// immediately. Moving away resumes following unless they scrolled to read the history.
+    @Test(arguments: [false, true])
+    func newMessagesKeepTheActionUnderThePointer(scrolling: Bool) async throws {
+        let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)
+        let timeline = scene.window.timeline
+        let pointer = PointerPath(window: scene.window.window)
+        pointer.move(to: scene.inLowerRowAwayFromBar)
+        let cell = try scene.cellFrame(.reply)
+        var position = CGPoint(x: cell.midX, y: cell.midY)
+        pointer.move(to: position)
+        timeline.pointerSource = { position }
+        try #require(timeline.followsLiveEdge && scene.hitCell(at: position) == .reply)
+        let room = try RoomId("!reach:example.org")
+        for i in 1...2 {
+            let event = try EventId("$landing\(i)")
+            try await scene.window.store.sync([
+                ListsMessage(event.rawValue, in: room, from: ListsStore.bob, body: "One more thought \(i)",
+                             at: 1_699_968_000_000 + Int64(i) * 1000)
+            ])
+            await scene.window.run { timeline.displayed.contains { $0.id == .item(.event(event)) } }
+            scene.window.layout()
+            let after = try scene.cellFrame(.reply)
+            #expect(abs(after.midY - cell.midY) < 0.5)
+            #expect(timeline.hoveredItem == scene.lower.id && scene.hitCell(at: position) == .reply)
+            #expect(timeline.jumpPillCount == i)
+        }
+        if scrolling { scene.scroll(by: 100) }
+        position = CGPoint(x: -30, y: -30)
+        pointer.move(to: position)
+        scene.window.layout()
+        #expect(timeline.isPinnedToLiveEdge == !scrolling)
+        #expect((timeline.jumpPillCount == nil) == !scrolling)
+        await scene.close()
+    }
+
     /// The pointer rests on the bar's Reply cell, which draws its hover fill; the bar then moves to another message
     /// without the pointer moving (as when ↑ selects the message above from the keyboard): the Reply cell, now away from
     /// the pointer, draws no fill.
