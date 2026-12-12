@@ -82,12 +82,12 @@ open class RecipientSuggestionsSurface: ComposerSurfacePlate {
     /// Panels are assembled in code.
     public required init?(coder: NSCoder) { nil }
 
-    /// Keep the first line of the message exposed even in a short window.
-    package func fit(in available: CGFloat, rowHeight: CGFloat) {
+    /// Keep the first line of the message exposed. Tell the host if the height has changed.
+    package func fit(in available: CGFloat, rowHeight: CGFloat) -> Bool {
         let rows = max(1, floor((available - 2 * Self.verticalInset) / rowHeight))
-        if let heightLimit, heightLimit.constant != rows * rowHeight {
-            heightLimit.constant = rows * rowHeight
-        }
+        guard let heightLimit, heightLimit.constant != rows * rowHeight else { return false }
+        heightLimit.constant = rows * rowHeight
+        return true
     }
 
     /// The alignment rectangle excludes the parts of the frame that overlap the field's column.

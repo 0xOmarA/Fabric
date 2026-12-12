@@ -707,8 +707,23 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     package func moveHighlight(_ step: Int) -> Bool {
         guard !rows.isEmpty else { return false }
         highlight((highlighted + step % rows.count + rows.count) % rows.count)
-        if newMessage { rows[highlighted].scrollToVisible(rows[highlighted].bounds) }
+        revealChoice()
         return true
+    }
+
+    override package func layout() {
+        let scroll = newMessage ? column.enclosingScrollView : nil
+        let height = scroll?.bounds.height
+        super.layout()
+        // A shorter viewport can hide the row Return will choose. Leave a manual
+        // scroll alone as long as the viewport itself hasn't shrunk.
+        if let scroll, let height, scroll.bounds.height < height { revealChoice() }
+    }
+
+    private func revealChoice() {
+        guard newMessage, rows.indices.contains(highlighted) else { return }
+        let row = rows[highlighted]
+        row.scrollToVisible(row.bounds)
     }
 
     private func highlight(_ next: Int) {
@@ -730,6 +745,11 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
 
     /// Rebuilds the rows.
     private func rebuild() {
+        // Reopening recents resets the selection to the first choice. The clip view can
+        // still be scrolled to the last recipient from before the editor took focus.
+        if newMessage && highlighted == 0 {
+            column.enclosingScrollView?.contentView.scroll(to: .zero)
+        }
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         releasePhotos()
         rows = []

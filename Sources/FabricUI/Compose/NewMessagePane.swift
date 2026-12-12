@@ -100,7 +100,7 @@ package final class NewMessagePaneController: NSViewController {
         pane.translatesAutoresizingMaskIntoConstraints = true
         pane.onCancel = { [weak self] in self?.escape() ?? false }
         pane.passesThrough = { [weak self] point in self?.passesThrough(point) ?? true }
-        pane.onLayout = { [weak self] in self?.reportHeight() }
+        pane.onLayout = { [weak self] in self?.reportHeight() ?? false }
         let title = FormKit.label(L10n.newMessagePaneTitle(), font: FabricFont.font(.headerTitle), ink: .nameText)
         let to = FormKit.label(L10n.newMessageTo(), font: FabricFont.font(.messageBody), ink: .metaText)
         to.hideFromVoiceOver()
@@ -226,8 +226,8 @@ package final class NewMessagePaneController: NSViewController {
         return picker.panel.isHidden || !picker.panel.frame.contains(point)
     }
 
-    /// Tells the window when the header's height changed.
-    private func reportHeight() {
+    /// Tells the window when the header's height changed and reports a changed list height.
+    private func reportHeight() -> Bool {
         if let draftSurface {
             let available = max(view.bounds.height - header.frame.height, 0)
             if draftSurface.frame.width != view.bounds.width {
@@ -237,13 +237,14 @@ package final class NewMessagePaneController: NSViewController {
             draftSurface.frame = CGRect(x: 0, y: view.bounds.maxY - height, width: view.bounds.width, height: height)
         }
         let height = header.frame.height
-        let bottom = draftSurface?.frame.minY ?? view.bounds.maxY
+        // Keep clear of the editor's top edge, including at the point a whole extra row fits.
+        let bottom = draftSurface.map { $0.frame.minY - PeopleSuggestionsView.attachGap } ?? view.bounds.maxY
         let space = bottom - field.convert(field.bounds, to: view).maxY
-        picker.panel.fit(in: space, rowHeight: PeopleSuggestionsView.rowHeight)
-        guard abs(height - lastHeight) > 0.5 else {
-            return
+        let resized = picker.panel.fit(in: space, rowHeight: PeopleSuggestionsView.rowHeight)
+        if abs(height - lastHeight) > 0.5 {
+            lastHeight = height
+            onHeaderHeightChange?()
         }
-        lastHeight = height
-        onHeaderHeightChange?()
+        return resized
     }
 }

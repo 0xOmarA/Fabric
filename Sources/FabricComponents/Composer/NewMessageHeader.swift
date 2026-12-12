@@ -75,8 +75,8 @@ package final class NewMessageOverlayView: NSView {
     package var onCancel: (() -> Bool)?
     /// The host supplies the active header and suggestion bounds.
     package var passesThrough: ((CGPoint) -> Bool)?
-    /// The host hears when the header's fitting height changes.
-    package var onLayout: (() -> Void)?
+    /// The host measures the draft and returns whether the suggestions changed height.
+    package var onLayout: (() -> Bool)?
 
     /// Layout and hit regions are measured from the top leading edge.
     override package var isFlipped: Bool { true }
@@ -90,7 +90,9 @@ package final class NewMessageOverlayView: NSView {
     /// Reports the mounted header's geometry.
     override package func layout() {
         super.layout()
-        onLayout?()
+        // The available rows depend on the laid-out header and draft. If that count
+        // changed, apply the new outer panel frame before laying out its children.
+        if onLayout?() == true { super.layout() }
     }
 
     /// Escape routes to the pane before AppKit tries the underlying conversation.

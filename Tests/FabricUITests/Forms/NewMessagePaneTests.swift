@@ -219,6 +219,39 @@ struct NewMessagePaneTests {
         #expect(scene.requests.isEmpty && picker.field.tokens.isEmpty)
     }
 
+    /// Narrowing the space for a visible list must resize its plate too. Returning from
+    /// the composer starts at the first recipient, even if the last scroll was to the end.
+    @Test func shrinkingAndReopeningRecentsKeepsTheActiveChoiceVisible() async throws {
+        let scene = try await Self.typed("")
+        let picker = scene.pane.picker
+        let panel = picker.panel
+        picker.recent = try (0..<8).map { i in
+            ForwardRecipient(room: try RoomId("!studio\(i):example.org"), name: "Studio \(i)", face: .room(.closed))
+        }
+        scene.window.setContentSize(NSSize(width: 490, height: 500))
+        scene.pane.focus()
+        scene.draw()
+        scene.press(#selector(NSResponder.moveUp(_:)))
+        let last = try #require(panel.rows.last)
+        let scroll = try #require(last.enclosingScrollView)
+        let padding = panel.bounds.height - scroll.frame.height
+        #expect(last.visibleRect.contains(last.bounds))
+        scene.window.setContentSize(NSSize(width: 490, height: 314))
+        scene.draw()
+        #expect(panel.frame.maxY <= scene.pane.view.bounds.maxY)
+        #expect(panel.bounds.height == scroll.frame.height + padding)
+        #expect(last.visibleRect.contains(last.bounds))
+        picker.hideSuggestions()
+        scene.draw()
+        scene.window.setContentSize(NSSize(width: 490, height: 273))
+        scene.pane.focus()
+        scene.draw()
+        let first = try #require(panel.rows.first)
+        #expect(panel.highlighted == 0 && first.visibleRect.contains(first.bounds))
+        #expect(panel.frame.maxY <= scene.pane.view.bounds.maxY)
+        #expect(panel.bounds.height == scroll.frame.height + padding)
+    }
+
     /// ↓ then Return chooses the second person.
     @Test func downAndReturnChooseTheHighlightedPerson() async throws {
         // Arrange
