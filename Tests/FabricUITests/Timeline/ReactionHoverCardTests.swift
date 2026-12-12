@@ -13,7 +13,7 @@ import Testing
 /// pointer resting on a reaction pill lights the pill (Slack's hover edge) and, after the tooltip delay, shows Slack's
 /// dark card with the emoji on a white tile and who reacted, the names set apart, "You" for the account; on the Add
 /// Reaction pill it darkens the pill and shows the tip "Add reaction…". The card goes when the pointer leaves, another
-/// part lights, the pill is rebuilt or clicked. A hover never acts: nothing is sent, toggled or opened.
+/// part lights, the pill goes away or is clicked. A hover never acts: nothing is sent, toggled or opened.
 ///
 /// Each test is a real row in a window that is never ordered in (no window or panel reaches the screen), driven as the
 /// pointer drives it: `pointerIsAt` with the window point at the middle of a pill, which the window's own hit test must
@@ -115,22 +115,47 @@ struct ReactionHoverCardTests {
         #expect(HoverCard.shared.content.map(Self.withoutIsolates).map { if case .reaction(let emoji, _, _, _) = $0 { emoji } else { "" } } == "🔥")
     }
 
-    /// A changed count withdraws the old hover card while the native pill keeps its identity.
-    @Test func rebuiltPillsTakeTheCardAway() throws {
-        // Arrange
+    /// A live update should not blink the tooltip or restart the hover delay under a stationary pointer.
+    @Test(arguments: [true, false])
+    func freshNamesReplaceTheCardInPlace(visible: Bool) throws {
+        var reactions = try Self.reactions()
+        let scene = try Scene(reactions)
+        defer { scene.close() }
+        scene.rest(onPill: 0)
+        if visible { HoverCard.shared.showPending() }
+        let waiting = HoverCard.shared.waiting
+        let first = scene.pills[0]
+        reactions[0] = ReactionItem(
+            key: "🎉", count: 3, own: .none,
+            reactors: .named(["Ava Chen", "Ben Ortiz", "Jules Park"].map(WhoReactedTests.named)))
+        scene.show(reactions)
+        #expect(first === scene.pills[0] && first.isHovered)
+        #expect(HoverCard.shared.owner === first)
+        #expect(HoverCard.shared.waiting == waiting)
+        #expect(HoverCard.shared.isShown == visible)
+        #expect(HoverCard.shared.content?.words.contains("Jules Park") == true)
+        scene.show([reactions[1]])
+        #expect(HoverCard.shared.owner == nil)
+    }
+
+    /// Pressing a pill dismisses its card, even if the pointer stays while the server confirms the toggle.
+    @Test func clickingKeepsTheCardClosedUntilTheNextVisit() throws {
         var reactions = try Self.reactions()
         let scene = try Scene(reactions)
         defer { scene.close() }
         scene.rest(onPill: 0)
         HoverCard.shared.showPending()
-
-        // Act
-        reactions[0] = ReactionItem(key: "🎉", count: 3, own: .none, reactors: reactions[0].reactors)
+        let pressed = scene.pills[0].accessibilityPerformPress()
+        #expect(pressed && HoverCard.shared.owner == nil)
+        reactions[0] = ReactionItem(key: "🎉", count: 3, own: try WhoReactedTests.own(), reactors: reactions[0].reactors)
         scene.show(reactions)
-
-        // Assert
+        scene.rest(onPill: 0)
+        HoverCard.shared.showPending()
         #expect(!HoverCard.shared.isShown)
-        #expect(HoverCard.shared.owner == nil)
+        scene.pills[0].pointerIsAt(nil)
+        scene.rest(onPill: 0)
+        HoverCard.shared.showPending()
+        #expect(HoverCard.shared.content?.words.contains("You") == true)
     }
 
     /// A local selection keeps the same native control and follows the injected motion setting after placement.

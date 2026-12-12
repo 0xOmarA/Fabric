@@ -11,7 +11,7 @@ package typealias HoverCardContent = MessageHoverCardContent
 extension MessageHoverCardContent {
     /// The card of `reaction` under `gating`, its names joined as `locale` joins a list: VoiceOver's sentence
     /// (`ReactionWords`) with the reaction called by its `:name:`, as Slack's card calls it.
-    package static func of(_ reaction: ReactionItem, gating: ReactionGating, locale: Locale) -> HoverCardContent {
+    package static func of(_ reaction: ReactionItem, gating: ReactionGating, locale: Locale, spoken: Bool = false) -> HoverCardContent {
         let note: String? =
             switch reaction.own {
             case .none: nil
@@ -24,7 +24,8 @@ extension MessageHoverCardContent {
                 }
             }
         // Slack's card names an emoji by its `:name:`, where VoiceOver says its name.
-        let sentence = ReactionWords.whoReacted(reaction, locale: locale, name: EmojiTable.entry(for: reaction.key)?.shortcode)
+        let name = spoken ? nil : EmojiTable.entry(for: reaction.key)?.shortcode
+        let sentence = ReactionWords.whoReacted(reaction, locale: locale, name: name)
         let names = ReactionWords.namesPart(of: reaction, locale: locale)
         let you = L10n.actionsReactorYou()
         // Slack sets "(click to remove)" right after the account's own name rather than on a line of its own.

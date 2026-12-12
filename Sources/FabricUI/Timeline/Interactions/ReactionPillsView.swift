@@ -183,13 +183,15 @@ package final class ReactionPillsView: NSView {
 /// One reaction's capsule. While the pointer rests on it (`ListPointerLight`: one lit part in the window, decided
 /// again after every scroll) it shows Slack's hover look, a 1 pt `reactionHoverEdge` round an others' pill and a wider
 /// `ownReactionEdge` round the account's own, and asks for Slack's dark hover card with the emoji and who reacted
-/// (`HoverCard`). AppKit's own tooltip is not set: the card says the same words (`toolTip` answers them), so two never
-/// show. A hover never sends, marks or opens anything.
+/// (`HoverCard`). AppKit never registers a second tooltip. Its getter supplies the spoken version of the card.
+/// A hover never sends, marks or opens anything.
 final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress, OwnsHoverCard {
     /// The reaction.
     private(set) var reaction: ReactionItem
     /// What the hover card says over it.
     private(set) var card: HoverCardContent
+    /// The native tooltip and accessibility help use spoken emoji names, including skin tones.
+    private var spokenWords = ""
     /// The measured placement starts any pending change animation.
     var motionAtPlacement: MotionSetting?
     /// Whether the transcript pointer reaches this pill.
@@ -224,7 +226,8 @@ final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress, Ow
         let nextCard = HoverCardContent.of(reaction, gating: gating, locale: locale)
         let isButton = gating.pillIsButton(reaction)
         if card != nextCard || self.reaction != reaction || isEnabled != isButton {
-            pointerIsAt(nil)
+            // A new reaction count is not a pointer exit. Keep the existing hover (and any elapsed
+            // tooltip delay), but invalidate a press whose meaning might have changed under it.
             click.press(inside: false)
             face.pressed = false
         }
@@ -239,7 +242,8 @@ final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress, Ow
         setAccessibilityRole(isButton ? .button : .staticText)
         setVoiceOverLabel(L10n.a11yReaction(reaction: EmojiNames.reaction(reaction.key), count: Int(clamping: reaction.count)))
         setAccessibilitySelected(own)
-        setAccessibilityHelp(own && isButton ? L10n.a11yRemovesYourReaction() : card.words)
+        spokenWords = Self.tooltip(of: reaction, gating: gating, locale: locale)
+        setAccessibilityHelp(own && isButton ? L10n.a11yRemovesYourReaction() : spokenWords)
     }
 
     /// Resolves the design palette from selection and the current pointer state.
@@ -258,6 +262,7 @@ final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress, Ow
     func showGeometry(_ geometry: ReactionLayout.Pill) {
         face.frame = bounds
         face.show(geometry)
+        if isHovered { HoverCard.shared.updateContent(card, for: self) }
         guard let motion = motionAtPlacement else { return }
         motionAtPlacement = nil
         guard FormKit.window(of: self) != nil, !visibleRect.isEmpty else { return }
@@ -297,6 +302,7 @@ final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress, Ow
     /// VoiceOver can toggle the same enabled reaction.
     override func accessibilityPerformPress() -> Bool {
         guard isEnabled else { return false }
+        hoverCard(nil, self)
         return sendAction(action, to: target)
     }
 
@@ -324,7 +330,7 @@ final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress, Ow
 
     /// The card's words, which AppKit's tooltip would have said; setting it registers nothing with AppKit.
     override var toolTip: String? {
-        get { card.words }
+        get { spokenWords }
         set {}
     }
 
@@ -395,7 +401,7 @@ final class ReactionPill: NSControl, PointerFollowing, SuiteNontrackingPress, Ow
     /// The pill's words (C49): who reacted with the reaction and, on the account's own pill, a second line: how to take
     /// it back where it may, or that it cannot be taken back in this conversation.
     static func tooltip(of reaction: ReactionItem, gating: ReactionGating, locale: Locale) -> String {
-        HoverCardContent.of(reaction, gating: gating, locale: locale).words
+        HoverCardContent.of(reaction, gating: gating, locale: locale, spoken: true).words
     }
 }
 
