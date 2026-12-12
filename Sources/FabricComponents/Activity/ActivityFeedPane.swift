@@ -44,7 +44,10 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private let scope = NSTextField(labelWithString: "")
     private let bulk = ActivityBulkSelectionBar(frame: .zero)
     private let query = NSSearchField()
-    private let scroll = NSScrollView()
+    private let scroll = ListScrollView()
+    /// The host supplies the same rest interval and window-local pointer as the transcript.
+    package var pointerAfterScrolling: (@MainActor () async throws -> CGPoint?)?
+    private var scrollRest: Task<Void, Never>?
     private let table = ActivityFeedTable()
     private let emptyEmoji = NSTextField(labelWithString: "")
     private let emptyHeading = NSTextField(labelWithString: "")
@@ -138,6 +141,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     }
 
     package override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if hostingWindow !== newWindow { clearActionHover() }
         hostingWindow = newWindow
         super.viewWillMove(toWindow: newWindow)
     }
@@ -216,11 +220,8 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         table.contextAction = { [weak self] row in self?.send(ActivityFeedAction.more, at: row) }
         table.dataSource = self
         table.delegate = self
-        scroll.documentView = table
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.scrollerStyle = .overlay
-        scroll.autohidesScrollers = true
+        scroll.onWheel = { [weak self] in self?.personScrolled() }
+        scroll.show(table)
         scroll.contentView.postsBoundsChangedNotifications = true
         scrollObservation = NotificationObservation(
             center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
@@ -245,13 +246,12 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     package func show(_ state: ActivityFeedState) {
         let previous = self.state
         let sameView = previous.selectedTab == state.selectedTab && previous.cleared == state.cleared
+        if !sameView || previous.density != state.density { clearActionHover() }
         let atTop = scroll.contentView.bounds.minY <= 0
         let anchor = sameView && !atTop ? scrollAnchor() : nil
         let selection = sameView ? row(at: table.selectedRow)?.id : nil
         self.state = state
-        if let hoveredRow, !sameView || previous.density != state.density || index(of: hoveredRow) == nil {
-            self.hoveredRow = nil
-        }
+        if let hoveredRow, index(of: hoveredRow) == nil { self.hoveredRow = nil }
         updateTabs()
         updateToolbar()
         NSAnimationContext.runAnimationGroup { context in
@@ -540,6 +540,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     /// The detailed toolbar straddles two rows. Resolve the destination of the move once, regardless
     /// of which row's exit, entry or toolbar tracking event arrives first.
     private func updateHover(at windowPoint: CGPoint) {
+        guard scrollRest == nil else { return }
         let point = convert(windowPoint, from: nil)
         if !hoverBar.isHidden, hoverBar.box.contains(hoverBar.convert(point, from: self)) { return }
         let index = table.row(at: table.convert(windowPoint, from: nil))
@@ -607,6 +608,8 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     }
 
     package func clearActionHover() {
+        scrollRest?.cancel()
+        scrollRest = nil
         guard hoveredRow != nil else { return }
         hoveredRow = nil
         refreshHover()
@@ -699,6 +702,19 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     }
 
     private var requestedPage: String?
+
+    /// Keep the buttons off the moving rows. A page load or keyboard scroll doesn't start a wheel gesture.
+    func personScrolled() {
+        guard let pointerAfterScrolling, table.bounds.height > scroll.contentView.bounds.height else { return }
+        if pointingAtActions { onLeaveActions() }
+        clearActionHover()
+        scrollRest = ComponentTask.start { [weak self] in
+            let point = try? await pointerAfterScrolling()
+            guard !Task.isCancelled, let self else { return }
+            scrollRest = nil
+            if let point { updateHover(at: point) }
+        }
+    }
 
     private func didScroll() {
         updateSelectionTitle()

@@ -3,6 +3,14 @@ package import AppKit
 /// The list's scroll view: overlay scrollers whatever the pointing device, as Slack's sidebar never gives a scroller
 /// track any of its width, so rows keep their geometry (3.4.4) on every Mac.
 package final class ListScrollView: NSScrollView {
+    /// A vertical wheel or trackpad gesture. Programmatic scrolls leave the list's hover policy alone.
+    package var onWheel: (() -> Void)?
+
+    package override func scrollWheel(with event: NSEvent) {
+        if event.scrollingDeltaY != 0 { onWheel?() }
+        super.scrollWheel(with: event)
+    }
+
     /// Installs a list document with optional scrollable space after it and no scroller track or window insets.
     package func show(_ document: NSView, endInset: CGFloat = 0) {
         if endInset > 0 { contentView = SidebarClipView(frame: contentView.frame) }

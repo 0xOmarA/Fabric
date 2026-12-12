@@ -2109,7 +2109,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
 
     /// How long the scroller stays once the pointer leaves the pane, as Slack's.
-    static let scrollerRest = Duration.milliseconds(160)
+    package static let scrollerRest = Duration.milliseconds(160)
 
     /// A changed conversation releases the old pill, its action and its clock.
     private func resetStickyDate() {

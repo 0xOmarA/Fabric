@@ -338,6 +338,46 @@ struct ActivityFeedTests {
         #expect(bar.isHidden)
     }
 
+    @Test func wheelMovementSkipsIntermediateHoversAndRestoresOnlyTheFinalTarget() async throws {
+        let feed = ActivityFeedPane()
+        feed.frame.size = CGSize(width: 800, height: 480)
+        let table = try #require(feed.keyboardTarget as? NSTableView)
+        let rows = (0..<14).map {
+            ActivityFeedRow(id: String($0), sender: "Kai", context: "Mention", preview: "Note", time: "11:00", unread: 1)
+        }
+        feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: rows))
+        feed.layoutSubtreeIfNeeded()
+        let bar = try #require(feed.subviews.compactMap { $0 as? RowActionsBar }.first)
+        let mark = try #require(bar.buttons.first as? IconButtonView)
+        let first = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let second = try #require(table.view(atColumn: 0, row: 1, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let start = first.convert(CGPoint(x: 208, y: first.bounds.midY), to: nil)
+        let end = second.convert(CGPoint(x: 208, y: second.bounds.midY), to: nil)
+        var actions: [ActivityFeedAction] = []
+        feed.onAction = { actions.append($0) }
+        let rest = AsyncStream<Void>.makeStream()
+        var events = rest.stream.makeAsyncIterator()
+        feed.pointerAfterScrolling = {
+            if Task.isCancelled { return nil }
+            rest.continuation.yield()
+            rest.continuation.finish()
+            return end
+        }
+
+        first.onHover(start)
+        #expect(!bar.isHidden)
+        feed.personScrolled()
+        first.onHover(start)
+        try #require(bar.isHidden)
+        feed.personScrolled()
+        second.onHover(end)
+        #expect(bar.isHidden)
+        _ = await events.next()
+        #expect(!bar.isHidden)
+        mark.performClick(nil)
+        #expect(actions == [.mark("1", unread: false)])
+    }
+
     @Test func resizingReflowsActivityWithoutReplacingTheSelectedRow() throws {
         let feed = ActivityFeedPane()
         feed.frame.size = CGSize(width: 800, height: 480)

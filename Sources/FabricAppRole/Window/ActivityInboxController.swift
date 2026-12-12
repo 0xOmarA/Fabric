@@ -2,6 +2,7 @@ internal import AppKit
 internal import FabricComponents
 internal import FabricCore
 internal import FabricNotify
+internal import FabricPlatform
 internal import FabricPresentation
 internal import FabricRichText
 internal import FabricRuntime
@@ -94,6 +95,14 @@ final class ActivityInboxController: NSViewController {
             if Tooltips.shared.target?.isDescendant(of: bar) == true { Tooltips.shared.dismiss() }
         }
         feed.onLeaveActions = { [weak self] in self?.releaseArrivals() }
+        let clock = OpenedClock.continuous(of: timeSource)
+        feed.pointerAfterScrolling = { [weak self] in
+            try await clock.sleep(for: TimelineViewController.scrollerRest)
+            guard let self, presented, rowMenu == nil, popover == nil, let window = FormKit.window(of: feed),
+                window.isVisible, let content = window.contentView else { return nil }
+            let point = SuiteTrackingLocation.point(in: window) ?? window.mouseLocationOutsideOfEventStream
+            return content.hitTest(point)?.isDescendant(of: feed) == true ? point : nil
+        }
         feed.onLinkHover = { [weak self] id, link, view in
             guard let link, let (target, timeline) = self?.link(link, in: id) else {
                 TimelineHoverPreview.shared.leave(view)
