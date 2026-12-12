@@ -10127,6 +10127,9 @@
 /* Forward…'s modal heading for a message from a direct or invite-only conversation, Slack's words. */
 "forwardModalPrivateTitle" = "Forward this private message";
 
+/* Forward… shows the source for context. Matrix sends the copy as a new message from the person forwarding it. */
+"forwardModalCopyNotice" = "The copy will appear under your name, without the original sender or reactions.";
+
 /* Forward…'s search field placeholder, Slack's words in Fabric's room wording. */
 "forwardModalSearch" = "Search for room or person";
 

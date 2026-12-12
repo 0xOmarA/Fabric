@@ -45,6 +45,7 @@ open class RecipientTokenView: ComposerSurfacePlate {
         if let maximumTitleWidth {
             name.translatesAutoresizingMaskIntoConstraints = false
             name.maximumNumberOfLines = 1
+            name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             name.lineBreakMode = .byTruncatingTail
             name.widthAnchor.constraint(lessThanOrEqualToConstant: maximumTitleWidth).isActive = true
         }

@@ -49,8 +49,10 @@ nonisolated package struct AppKitConfirmationLayout: Equatable {
 
     /// Places the existing controls and measured text from top to bottom.
     @MainActor
-    package init(titleInkHeight: CGFloat, questionHeight: CGFloat, previewHeight: CGFloat, cancellation: CGSize, confirmation: CGSize) {
-        let measure = Self.contentWidth
+    package init(
+        titleInkHeight: CGFloat, questionHeight: CGFloat, previewHeight: CGFloat, cancellation: CGSize, confirmation: CGSize, width: CGFloat = Self.width
+    ) {
+        let measure = max(width - Self.inset * 2, 1)
         let title = CGRect(x: Self.inset, y: Self.titleTop, width: measure - Self.titleClearance, height: titleInkHeight + Self.titleExtra)
         let sentence = CGRect(x: Self.inset, y: title.maxY + Self.questionGap, width: measure, height: questionHeight)
         let preview = CGRect(x: Self.inset, y: sentence.maxY + Self.previewGap, width: measure, height: previewHeight)
@@ -88,13 +90,15 @@ extension AppKitConfirmationLayout {
 
     /// Fits the card using the actual displayed fonts and question.
     @MainActor
-    package init(titleFont: NSFont, question: String, questionFont: NSFont, previewHeight: CGFloat, cancellation: CGSize, confirmation: CGSize) {
+    package init(
+        titleFont: NSFont, question: String, questionFont: NSFont, previewHeight: CGFloat, cancellation: CGSize, confirmation: CGSize, width: CGFloat = Self.width
+    ) {
         let questionHeight = ceil((question as NSString).boundingRect(
-            with: CGSize(width: Self.contentWidth, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], attributes: [.font: questionFont]
+            with: CGSize(width: max(width - 2 * Self.inset, 1), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], attributes: [.font: questionFont]
         ).height)
         self.init(
             titleInkHeight: ceil(titleFont.ascender - titleFont.descender), questionHeight: questionHeight, previewHeight: previewHeight,
-            cancellation: cancellation, confirmation: confirmation)
+            cancellation: cancellation, confirmation: confirmation, width: width)
     }
 
     /// Places the existing floating-card shadow behind the confirmation.

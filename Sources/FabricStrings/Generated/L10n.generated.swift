@@ -9606,6 +9606,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Forward…'s modal heading for a message from a direct or invite-only conversation, Slack's words.
     case forwardModalPrivateTitle
 
+    /// Forward… shows the source for context. Matrix sends the copy as a new message from the person forwarding it.
+    case forwardModalCopyNotice
+
     /// Forward…'s search field placeholder, Slack's words in Fabric's room wording.
     case forwardModalSearch
 
@@ -23455,6 +23458,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .forwardModalPrivateTitle:
             return L10nTemplate(segments: [
                 .literal("Forward this private message"),
+            ])
+        case .forwardModalCopyNotice:
+            return L10nTemplate(segments: [
+                .literal("The copy will appear under your name, without the original sender or reactions."),
             ])
         case .forwardModalSearch:
             return L10nTemplate(segments: [
@@ -50419,6 +50426,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func forwardModalPrivateTitle(resolver: L10nResolver = .main) -> String {
         resolver.render(.forwardModalPrivateTitle, arguments: [])
+    }
+
+    /// Forward… shows the source for context. Matrix sends the copy as a new message from the person forwarding it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func forwardModalCopyNotice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.forwardModalCopyNotice, arguments: [])
     }
 
     /// Forward…'s search field placeholder, Slack's words in Fabric's room wording.

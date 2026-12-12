@@ -38,6 +38,45 @@ struct ForwardCommentTests {
         }
     }
 
+    /// Searching for another destination suspends every way of forwarding to the old chip.
+    @Test func noMatchDoesNotForwardToThePreviousSelection() throws {
+        var answers: [ForwardModalAnswer] = []
+        let (modal, comment, window) = try Self.modal { answers.append($0) }
+        let card = modal.card
+        card.search.stringValue = "nowhere"
+        card.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        card.layoutSubtreeIfNeeded()
+        #expect(card.list.shown.isEmpty && !card.list.isHidden && card.list.frame.height > 0)
+        #expect(!card.forwardButton.isEnabled)
+        _ = card.control(card.search, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        window.makeFirstResponder(comment.textView)
+        comment.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(modal.isShown && answers.isEmpty)
+        card.search.stringValue = ""
+        card.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        #expect(card.forwardButton.isEnabled)
+        card.forwardButton.performClick(nil)
+        #expect(answers == [.forward(Self.destination, comment: nil)])
+    }
+
+    /// Changing the window width on an open card keeps the complete preview column and footer inside it.
+    @Test func openForwardCardTracksAWindowResize() throws {
+        let (modal, _, window) = try Self.modal { _ in }
+        defer { modal.close(.cancelled) }
+        let card = modal.card
+        let fullWidth = card.frame.width
+        for size in [NSSize(width: 472, height: 480), NSSize(width: 925, height: 780)] {
+            window.setContentSize(size)
+            window.layoutIfNeeded()
+            #expect(modal.scrim.bounds.insetBy(dx: 15, dy: 15).contains(card.frame))
+            #expect(card.bounds.contains(card.closeButton.frame))
+            #expect(card.bounds.contains(card.forwardButton.frame))
+            #expect(card.bounds.contains(card.copyLinkButton.frame))
+            #expect(abs(card.frame.midX - modal.scrim.bounds.midX) <= 0.5)
+        }
+        #expect(card.frame.width == fullWidth)
+    }
+
     @Test func aCommentBoldedFromTheBarForwardsFormatted() throws {
         // Arrange
         var answers: [ForwardModalAnswer] = []

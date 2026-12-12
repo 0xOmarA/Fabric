@@ -100,6 +100,23 @@ struct SlackPromptTests {
         window.close()
     }
 
+    /// A confirmation that is already open follows the window down to its minimum supported width.
+    @Test func deleteDialogReflowsAtTheMinimumWidth() throws {
+        let (window, _) = Self.window()
+        let preview = MessagePreview(sender: "Jules", senderID: "@jules:example.org", time: "4:04 AM", text: "Release checklist")
+        let modal = try #require(DeleteMessageModal.show(preview, in: window) { _ in })
+        defer { modal.close(confirmed: false) }
+        let wide = modal.card.parts
+        window.setContentSize(NSSize(width: 472, height: 480))
+        window.layoutIfNeeded()
+        let card = modal.card
+        #expect(modal.scrim.bounds.insetBy(dx: 15, dy: 15).contains(card.frame))
+        #expect(card.bounds.contains(card.parts.close) && card.bounds.contains(card.parts.delete))
+        #expect(card.parts.sentence.width < wide.sentence.width)
+        #expect(card.parts.sentence.maxY < card.parts.preview.minY)
+        #expect(card.parts.preview.maxY < card.parts.cancel.minY)
+    }
+
     /// The modal holds the keyboard while it shows and gives it back when it closes, as the sheet it replaced did: Delete
     /// has it first, as in Slack; Tab and Shift-Tab move it round ✕, Cancel and Delete, never to the composer behind; a
     /// typed letter is the modal's; Return presses the button with the keyboard, so Return at open deletes. After Cancel,

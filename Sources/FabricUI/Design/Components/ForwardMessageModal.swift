@@ -75,7 +75,7 @@ package final class ForwardMessageModal {
         content.addSubview(modal.scrim, positioned: .above, relativeTo: nil)
         modal.isShown = true
         modal.scrim.addSubview(modal.card)
-        modal.card.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
+        modal.scrim.onResize = { [weak modal] in modal?.place() }
         modal.card.onAnswer = { [weak modal] answer in modal?.close(answer) }
         modal.card.onHeightChange = { [weak modal] in modal?.place() }
         modal.scrim.onClick = { [weak modal] in modal?.close(.cancelled) }
@@ -97,10 +97,10 @@ package final class ForwardMessageModal {
     /// Sizes the card to its content within the window and centres it.
     private func place() {
         let bounds = scrim.bounds
-        let height = card.fittedHeight(within: bounds.height - 2 * ForwardModalLayout.windowMargin)
+        let width = scrim.fittedWidth(ForwardModalLayout.width)
+        let height = card.fittedHeight(within: bounds.height - 2 * ForwardModalLayout.windowMargin, width: width)
         card.frame = NSRect(
-            x: ((bounds.width - ForwardModalLayout.width) / 2).rounded(), y: ((bounds.height - height) / 2).rounded(),
-            width: ForwardModalLayout.width, height: height)
+            x: ((bounds.width - width) / 2).rounded(), y: ((bounds.height - height) / 2).rounded(), width: width, height: height)
         card.layoutSubtreeIfNeeded()
         scrim.ringAround = card.frame
     }
@@ -148,26 +148,30 @@ nonisolated enum ForwardModalLayout {
     static let tallest: CGFloat = 640
     /// The least room kept between the card and the window's edges.
     static let windowMargin: CGFloat = 32
-    /// The heading's band.
-    static let header: CGFloat = 70
+    /// Position of the short explanation below the heading.
+    static let noticeTop: CGFloat = 52
     /// The heading's top.
     static let titleTop: CGFloat = 21
-    /// The ✕'s frame.
-    static let close = NSRect(x: 464, y: 20, width: 36, height: 36)
+    /// The ✕ keeps its trailing margin when the window narrows.
+    static func close(in width: CGFloat) -> NSRect {
+        NSRect(x: width - 56, y: 20, width: 36, height: 36)
+    }
     /// The buttons' band.
     static let footer: CGFloat = 84
     /// The buttons' top in their band.
     static let footerTop: CGFloat = 24
-    /// The search field's top in the scrolling part.
+    /// The recipient stays visible when scrolling the comment and preview.
     static let fieldTop: CGFloat = 8
     /// The search field's height.
     static let fieldHeight: CGFloat = 36
     /// The gap between the parts of the scrolling part.
     static let gap: CGFloat = 16
-    /// The space under the message's card.
-    static let bottom: CGFloat = 8
+    /// Padding around the scrolling document.
+    static let documentInset: CGFloat = 8
+    /// The fixed recipient area meets the document in the middle of the field-to-comment gap.
+    static var recipientHeight: CGFloat { fieldTop + fieldHeight + gap - documentInset }
     /// The width of the parts.
-    static var contentWidth: CGFloat { width - 2 * inset }
+    static func contentWidth(in width: CGFloat) -> CGFloat { max(width - 2 * inset, 1) }
 }
 
 /// The modal's card: the heading, the scrolling search field, comment box and message, and the buttons.
@@ -197,6 +201,9 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
     package let closeButton = IconButton(
         symbol: SymbolUse(.xmark, AppKitConfirmationLayout.closeGlyphSize), tint: .quietIconGlyph, label: L10n.forwardModalClose(),
         shape: .header, hover: .pointer(.activeInActiveApp), keyLoop: .always)
+    /// The preview identifies the source, but the copy is sent as a message from the forwarding user.
+    private let notice = FormKit.label(
+        L10n.forwardModalCopyNotice(), font: FabricFont.font(size: 13, weight: .regular, design: .standard), ink: .metaText, lines: 3)
     /// The scrolling part.
     private let scroll = NSScrollView()
     /// The scrolling part's content.
@@ -233,16 +240,18 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
         scroll.borderType = .noBorder
         scroll.documentView = content
         rule.wantsLayer = true
-        for view in [box, comment, preview, list].compactMap(\.self) as [NSView] {
-            content.addSubview(view)
-        }
-        for view in [scroll, rule, copyLinkButton, forwardButton, closeButton] as [NSView] {
+        if let comment { content.addSubview(comment) }
+        content.addSubview(preview)
+        for view in [notice, box, scroll, list, rule, copyLinkButton, forwardButton, closeButton] as [NSView] {
             addSubview(view)
         }
         list.isHidden = true
         search.delegate = self
         if let comment {
-            comment.onFocus = { [weak self] focused in self?.box.showsHalo = !focused }
+            comment.onFocus = { [weak self] focused in
+                self?.box.showsHalo = !focused
+                if focused { self?.closeList() }
+            }
             comment.onHeightChange = { [weak self] in
                 self?.needsLayout = true
                 self?.onHeightChange()
@@ -310,11 +319,9 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
     /// The heading's font.
     private static var titleFont: NSFont { FabricFont.font(size: AppKitConfirmationLayout.headingSize, weight: .black, design: .standard) }
 
-    /// The scrolling part's height: the field, the comment box and the message's card.
-    private var contentHeight: CGFloat {
-        let width = ForwardModalLayout.contentWidth
-        return ForwardModalLayout.fieldTop + ForwardModalLayout.fieldHeight + ForwardModalLayout.gap + commentSpace
-            + preview.height(for: width) + ForwardModalLayout.bottom
+    /// The comment box and message scroll together between the fixed recipient and actions.
+    private func contentHeight(for width: CGFloat) -> CGFloat {
+        2 * ForwardModalLayout.documentInset + commentSpace + preview.height(for: width)
     }
 
     /// The comment box's height and the gap under it; nothing without one.
@@ -323,19 +330,31 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
     }
 
     /// The card's height within `room`: its content's, no taller than Slack's.
-    package func fittedHeight(within room: CGFloat) -> CGFloat {
-        let natural = ForwardModalLayout.header + contentHeight + ForwardModalLayout.footer
-        return max(min(natural, ForwardModalLayout.tallest, room), ForwardModalLayout.header + ForwardModalLayout.footer + ForwardModalLayout.fieldHeight)
+    package func fittedHeight(within room: CGFloat, width: CGFloat) -> CGFloat {
+        let inner = ForwardModalLayout.contentWidth(in: width)
+        let bands = headerHeight(for: inner) + ForwardModalLayout.recipientHeight + ForwardModalLayout.footer
+        let natural = bands + contentHeight(for: inner)
+        return max(min(natural, ForwardModalLayout.tallest, room), bands + ForwardModalLayout.fieldHeight)
+    }
+
+    /// Include the copy notice in both the measured height and the scrolling region's top.
+    private func headerHeight(for width: CGFloat) -> CGFloat {
+        let height = ceil(notice.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height)
+        return ForwardModalLayout.noticeTop + height + 8
     }
 
     /// Places the parts.
     package override func layout() {
         super.layout()
         let inset = ForwardModalLayout.inset
-        let width = ForwardModalLayout.contentWidth
-        closeButton.frame = ForwardModalLayout.close
+        let width = ForwardModalLayout.contentWidth(in: bounds.width)
+        closeButton.frame = ForwardModalLayout.close(in: bounds.width)
+        let header = headerHeight(for: width)
+        let top = ForwardModalLayout.noticeTop
+        notice.frame = NSRect(x: inset, y: top, width: width, height: header - top - 8)
         let footerTop = bounds.height - ForwardModalLayout.footer
-        scroll.frame = NSRect(x: 0, y: ForwardModalLayout.header, width: bounds.width, height: max(footerTop - ForwardModalLayout.header, 0))
+        let documentTop = header + ForwardModalLayout.recipientHeight
+        scroll.frame = NSRect(x: 0, y: documentTop, width: bounds.width, height: max(footerTop - documentTop, 0))
         rule.frame = NSRect(x: 0, y: footerTop, width: bounds.width, height: 1)
         rule.layer?.backgroundColor = FabricColor.resolved(.threadsCardEdge, in: DesignAppearance(effectiveAppearance)).color.cgColor
         let buttons = footerTop + ForwardModalLayout.footerTop
@@ -344,14 +363,16 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
         let send = forwardButton.intrinsicContentSize
         forwardButton.frame = NSRect(x: inset + width - send.width, y: buttons, width: send.width, height: send.height)
         let halo = ComposerFieldMetrics.halo
-        let face = NSRect(x: inset, y: ForwardModalLayout.fieldTop, width: width, height: ForwardModalLayout.fieldHeight)
+        let face = NSRect(x: inset, y: header + ForwardModalLayout.fieldTop, width: width, height: ForwardModalLayout.fieldHeight)
         box.frame = face.insetBy(dx: -halo, dy: -halo)
-        let commentTop = face.maxY + ForwardModalLayout.gap
+        let commentTop = ForwardModalLayout.documentInset
         comment?.frame = NSRect(x: inset, y: commentTop, width: width, height: comment?.height ?? 0)
         let previewTop = commentTop + commentSpace
         preview.frame = NSRect(x: inset, y: previewTop, width: width, height: preview.height(for: width))
-        content.frame = NSRect(x: 0, y: 0, width: bounds.width, height: contentHeight)
-        list.frame = list.frame(under: face)
+        content.frame = NSRect(x: 0, y: 0, width: bounds.width, height: contentHeight(for: width))
+        var results = list.frame(under: face)
+        results.size.height = min(results.height, max(footerTop - results.minY - 4, 0))
+        list.frame = results
     }
 
     /// Draws the card and its heading.
@@ -392,6 +413,8 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
     /// Escape: closes the results, or the modal when none show.
     func escape() {
         if !list.isHidden {
+            search.stringValue = ""
+            forwardButton.isEnabled = chosen != nil
             closeList()
         } else {
             onAnswer(.cancelled)
@@ -403,6 +426,8 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
         let found = ForwardRecipientSearch.matching(search.stringValue, in: recipients)
         list.show(found)
         list.isHidden = false
+        forwardButton.isEnabled = chosen != nil && search.stringValue.isEmpty
+        scroll.contentView.scroll(to: .zero)
         needsLayout = true
     }
 
@@ -437,8 +462,10 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
             if !list.isHidden { list.moveHighlight(-1) }
             return true
         case #selector(NSResponder.insertNewline(_:)):
-            if !list.isHidden, let current = list.current {
-                choose(current)
+            if !list.isHidden {
+                if let current = list.current { choose(current) }
+            } else if !search.stringValue.isEmpty {
+                openList()
             } else if chosen != nil {
                 forward(nil)
             }
@@ -457,7 +484,12 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
 
     /// Forward was pressed.
     @objc func forward(_ sender: Any?) {
-        guard let chosen else { return }
+        // A partial recipient search cannot silently send to the previously selected room.
+        guard let chosen, search.stringValue.isEmpty else {
+            FormKit.window(of: self)?.makeFirstResponder(search)
+            openList()
+            return
+        }
         onAnswer(.forward(chosen.room, comment: comment?.composer.writtenMessage()))
     }
 
@@ -557,7 +589,9 @@ package final class ForwardRecipientInput: NSView {
         var x = ForwardRecipientInput.textInset
         if let chip {
             let size = chip.fittingSize
-            chip.frame = NSRect(x: ForwardRecipientInput.chipInset, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+            // Preserve room to see another search while a long recipient name is selected.
+            let available = max(bounds.width - 2 * Self.chipInset - Self.textInset - 96, 0)
+            chip.frame = NSRect(x: Self.chipInset, y: ((bounds.height - size.height) / 2).rounded(), width: min(size.width, available), height: size.height)
             x = chip.frame.maxX + ForwardRecipientInput.chipInset
         }
         let height = field.intrinsicContentSize.height
@@ -614,6 +648,8 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
     package private(set) var rows: [ForwardRecipientRow] = []
     /// Hears a row chosen.
     var onChoose: (ForwardRecipient) -> Void = { _ in }
+    /// Keep a failed recipient search distinct from a closed menu.
+    private let empty = FormKit.label(L10n.searchNoResults(), font: FabricFont.font(.messageBody), ink: .metaText)
     /// The rows' scroll view.
     private let scroll = NSScrollView()
     /// The rows' column.
@@ -645,6 +681,7 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
         scroll.scrollerStyle = .overlay
         scroll.documentView = rowColumn
         addSubview(scroll)
+        addSubview(empty)
     }
 
     /// Panels are built in code only.
@@ -653,6 +690,8 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
     /// Shows `recipients`, highlighting the first.
     func show(_ recipients: [ForwardRecipient]) {
         shown = recipients
+        empty.isHidden = !recipients.isEmpty
+        scroll.isHidden = recipients.isEmpty
         highlighted = 0
         rows.forEach { $0.removeFromSuperview() }
         rows = recipients.enumerated().map { index, recipient in
@@ -697,12 +736,14 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
         let visible = min(rowsHeight, Self.tallest)
         let height = Self.top + visible + (rowsHeight > Self.tallest ? 0 : Self.bottom)
         let overhang = RecipientSuggestionsSurface.overhang
-        return NSRect(x: face.minX - overhang, y: face.maxY - Self.overlap, width: face.width + 2 * overhang, height: rows.isEmpty ? 0 : height)
+        return NSRect(x: face.minX - overhang, y: face.maxY - Self.overlap, width: face.width + 2 * overhang, height: rows.isEmpty ? Self.top + Self.rowHeight + Self.bottom : height)
     }
 
     /// Lays the rows out.
     package override func layout() {
         super.layout()
+        let textHeight = empty.intrinsicContentSize.height
+        empty.frame = NSRect(x: 16, y: ((bounds.height - textHeight) / 2).rounded(), width: max(bounds.width - 32, 0), height: textHeight)
         scroll.frame = NSRect(x: 0, y: Self.top, width: bounds.width, height: max(bounds.height - Self.top, 0))
         rowColumn.frame = NSRect(x: 0, y: 0, width: bounds.width, height: CGFloat(rows.count) * Self.rowHeight)
         for (index, row) in rows.enumerated() {

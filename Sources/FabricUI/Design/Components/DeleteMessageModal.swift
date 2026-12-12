@@ -208,10 +208,9 @@ package final class DeleteMessageModal {
         content.addSubview(modal.scrim, positioned: .above, relativeTo: nil)
         modal.scrim.fadeIn()
         modal.isShown = true
-        let size = modal.card.fittingSize
-        modal.card.frame = NSRect(x: (content.bounds.width - size.width) / 2, y: (content.bounds.height - size.height) / 2, width: size.width, height: size.height)
-        modal.card.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
         modal.scrim.addSubview(modal.card)
+        modal.scrim.onResize = { [weak modal] in modal?.place() }
+        modal.place()
         modal.card.onAnswer = { [weak modal] confirmed in modal?.close(confirmed: confirmed) }
         modal.scrim.onClick = { [weak modal] in modal?.close(confirmed: false) }
         modal.monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak modal] event in
@@ -226,6 +225,14 @@ package final class DeleteMessageModal {
         window.makeFirstResponder(modal.card.deleteButton)
         AccessibilityNotificationIsland.post(.created, for: modal.card)
         return modal
+    }
+
+    /// Refit the sentence and preview when the available width changes.
+    private func place() {
+        let bounds = scrim.bounds
+        let width = scrim.fittedWidth(DeleteMessageCardView.width)
+        let height = card.parts(forWidth: width).height
+        card.frame = NSRect(x: ((bounds.width - width) / 2).rounded(), y: ((bounds.height - height) / 2).rounded(), width: width, height: height)
     }
 
     /// Whether the modal still shows.
@@ -268,6 +275,19 @@ package final class DeleteMessageModal {
 /// The dimmed window behind a modal: `modalScrim` over everything, taking every click (a click on it cancels).
 @MainActor
 package final class ModalScrimView: AppKitFormSurface {
+    /// A manually fitted modal follows its own scrim through live window resizes.
+    var onResize: () -> Void = {}
+
+    /// Keep at least 16 points at either edge of the window, even at the shell's minimum width.
+    func fittedWidth(_ preferred: CGFloat) -> CGFloat {
+        min(preferred, max(bounds.width - 32, 1))
+    }
+
+    package override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
+        if bounds.size != oldSize { onResize() }
+    }
+
     /// Hears a click on the scrim itself.
     var onClick: () -> Void = {}
     /// The modal the ring is drawn just outside, in the scrim's coordinates; nil for no ring.
@@ -530,16 +550,21 @@ package final class DeleteMessageCardView: NSView {
     static var bodyFont: NSFont { FabricFont.font(size: AppKitConfirmationLayout.bodySize, weight: .regular, design: .standard) }
     /// The measured geometry used by drawing, controls and VoiceOver.
     package var parts: AppKitConfirmationLayout {
+        parts(forWidth: bounds.width)
+    }
+
+    /// The width used for measurement must match the preview, hit targets and accessibility frames.
+    fileprivate func parts(forWidth width: CGFloat) -> AppKitConfirmationLayout {
         AppKitConfirmationLayout(
             titleFont: Self.titleFont, question: words.question, questionFont: Self.bodyFont,
-            previewHeight: previewCard.measuredHeight(for: AppKitConfirmationLayout.contentWidth),
-            cancellation: cancelButton.intrinsicContentSize, confirmation: deleteButton.intrinsicContentSize
+            previewHeight: previewCard.measuredHeight(for: max(width - 2 * AppKitConfirmationLayout.inset, 1)),
+            cancellation: cancelButton.intrinsicContentSize, confirmation: deleteButton.intrinsicContentSize, width: width
         )
     }
 
     /// The card's size.
     package override var fittingSize: NSSize {
-        NSSize(width: Self.width, height: parts.height)
+        NSSize(width: Self.width, height: parts(forWidth: Self.width).height)
     }
 
     /// The scrim rings the card wherever it moves, as Slack's modal edge.
