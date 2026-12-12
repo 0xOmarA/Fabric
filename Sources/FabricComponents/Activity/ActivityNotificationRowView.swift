@@ -23,7 +23,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private var onAction: ((ActivityFeedAction) -> Void)?
     private var style: ActivityFeedStyle
     /// Hears the pointer enter and leave the row's content.
-    package var onHover: (String, Bool) -> Void = { _, _ in }
+    var onHover: (CGPoint) -> Void = { _ in }
     var onLinkHover: (String, ActivityFeedLink?, NSView) -> Void = { _, _, _ in }
     var onLinkOpen: (String, ActivityFeedLink) -> Void = { _, _ in }
     private var links: [ActivityLinkView] = []
@@ -212,11 +212,11 @@ package final class ActivityNotificationRowView: NSTableCellView {
     }
 
     package override func mouseEntered(with event: NSEvent) {
-        if let id = row?.id { onHover(id, true) }
+        onHover(event.locationInWindow)
     }
 
     package override func mouseExited(with event: NSEvent) {
-        if let id = row?.id { onHover(id, false) }
+        onHover(event.locationInWindow)
     }
 
     @objc private func check() {

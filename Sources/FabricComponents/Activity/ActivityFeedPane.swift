@@ -53,8 +53,6 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private var hoverBarTracking: NSTrackingArea?
     /// The row under the pointer, whose buttons show.
     private var hoveredRow: String?
-    /// Whether the pointer is over the hovered row's buttons.
-    private var barHovered = false
     private var state = ActivityFeedState(tabs: [], selectedTab: "", rows: [])
     private var searching = false
     private var measuredRowWidth: CGFloat = 0
@@ -498,7 +496,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         let cell = (tableView.makeView(withIdentifier: identifier, owner: self) as? ActivityNotificationRowView)
             ?? ActivityNotificationRowView(style: style, installIconButton: installIconButton)
         cell.identifier = identifier
-        cell.onHover = { [weak self] id, inside in self?.rowHover(id, inside: inside) }
+        cell.onHover = { [weak self] point in self?.updateHover(at: point) }
         cell.onLinkHover = { [weak self] id, link, view in self?.onLinkHover(id, link, view) }
         cell.onLinkOpen = { [weak self] id, link in self?.onLinkOpen(id, link) }
         configure(cell, index: index)
@@ -530,12 +528,15 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     // MARK: Hover
 
-    private func rowHover(_ id: String, inside: Bool) {
-        if inside {
-            hoveredRow = id
-        } else if hoveredRow == id, !barHovered {
-            hoveredRow = nil
-        }
+    /// The detailed toolbar straddles two rows. Resolve the destination of the move once, regardless
+    /// of which row's exit, entry or toolbar tracking event arrives first.
+    private func updateHover(at windowPoint: CGPoint) {
+        let point = convert(windowPoint, from: nil)
+        if !hoverBar.isHidden, hoverBar.box.contains(hoverBar.convert(point, from: self)) { return }
+        let index = table.row(at: table.convert(windowPoint, from: nil))
+        let next = scroll.frame.contains(point) ? row(at: index)?.id : nil
+        guard next != hoveredRow else { return }
+        hoveredRow = next
         refreshHover()
     }
 
@@ -582,35 +583,24 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         clearHovered.toolTip = clearTitle
         hoverBar.frame = RowActionsBarMetrics.frame(around: box)
         hoverBar.isHidden = false
+        guard hoverBarTracking?.rect != box else { return }
         if let hoverBarTracking { removeTrackingArea(hoverBarTracking) }
-        let tracking = NSTrackingArea(rect: box, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self, userInfo: ["bar": true])
+        let tracking = NSTrackingArea(rect: box, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self)
         addTrackingArea(tracking)
         hoverBarTracking = tracking
     }
 
     private func hideHoverBar() {
         hoverBar.isHidden = true
-        barHovered = false
         if let hoverBarTracking {
             removeTrackingArea(hoverBarTracking)
             self.hoverBarTracking = nil
         }
     }
 
-    package override func mouseEntered(with event: NSEvent) {
-        guard event.trackingArea === hoverBarTracking else { return super.mouseEntered(with: event) }
-        barHovered = true
-    }
-
     package override func mouseExited(with event: NSEvent) {
-        guard event.trackingArea === hoverBarTracking else { return super.mouseExited(with: event) }
-        barHovered = false
-        let point = table.convert(event.locationInWindow, from: nil)
-        let index = table.row(at: point)
-        if let id = hoveredRow, index < 0 || row(at: index)?.id != id {
-            hoveredRow = nil
-            refreshHover()
-        }
+        guard let hoverBarTracking, event.trackingArea === hoverBarTracking else { return super.mouseExited(with: event) }
+        updateHover(at: event.locationInWindow)
     }
 
     @objc private func markHoveredRow() {

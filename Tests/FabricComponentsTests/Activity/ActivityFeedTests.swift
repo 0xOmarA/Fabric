@@ -272,6 +272,40 @@ struct ActivityFeedTests {
         #expect(kept?.trackingAreas.first === tracking)
     }
 
+    @Test(arguments: [ActivityFeedDensity.detailed, .dense])
+    func movingOntoAnActionKeepsItsNotificationUntilThePointerLeavesTheBar(_ density: ActivityFeedDensity) throws {
+        let feed = ActivityFeedPane()
+        feed.frame.size = CGSize(width: 800, height: 480)
+        let table = try #require(feed.keyboardTarget as? NSTableView)
+        let above = ActivityFeedRow(id: "above", sender: "Kai", context: "Mention", preview: "An older note", time: "09:20")
+        let target = ActivityFeedRow(id: "target", sender: "Sarah", context: "Mention", preview: "Ready?", time: "09:19", unread: 1)
+        feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: [above, target], density: density))
+        feed.layoutSubtreeIfNeeded()
+        let first = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let second = try #require(table.view(atColumn: 0, row: 1, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let bar = try #require(feed.subviews.compactMap { $0 as? RowActionsBar }.first)
+        let mark = try #require(bar.buttons.first as? NSButton)
+        var actions: [ActivityFeedAction] = []
+        feed.onAction = { actions.append($0) }
+
+        second.onHover(second.convert(CGPoint(x: 220, y: second.bounds.midY), to: nil))
+        try #require(!bar.isHidden)
+        let point = mark.convert(CGPoint(x: mark.bounds.midX, y: 8), to: nil)
+        if density == .detailed {
+            // The top of the mark button overlaps the previous notification.
+            #expect(table.row(at: table.convert(point, from: nil)) == 0)
+            first.onHover(point)
+            second.onHover(point)
+        }
+        #expect(!bar.isHidden)
+        mark.performClick(nil)
+        first.onHover(first.convert(CGPoint(x: 220, y: first.bounds.midY), to: nil))
+        mark.performClick(nil)
+        #expect(actions == [.mark("target", unread: false), .mark("above", unread: true)])
+        first.onHover(feed.convert(CGPoint(x: -2, y: 20), to: nil))
+        #expect(bar.isHidden)
+    }
+
     @Test func resizingReflowsActivityWithoutReplacingTheSelectedRow() throws {
         let feed = ActivityFeedPane()
         feed.frame.size = CGSize(width: 800, height: 480)
