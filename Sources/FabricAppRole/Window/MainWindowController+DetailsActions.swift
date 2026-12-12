@@ -94,7 +94,15 @@ extension MainWindowController {
         case .revokeInvite(let token):
             askToCancelInvitation(token, in: room, of: session)
         case .editName, .editTopic:
-            details.sheet?.select(.settings)
+            guard let sheet = details.sheet, let settings = sheet.settings as? RoomSettingsTabController,
+                settings.editSheet == nil
+            else { return }
+            sheet.select(.settings)
+            if command == .editTopic {
+                settings.editTopic()
+            } else {
+                settings.editName()
+            }
         case .sharedConversations:
             if let peer {
                 pushSharedConversations(with: peer, in: session)

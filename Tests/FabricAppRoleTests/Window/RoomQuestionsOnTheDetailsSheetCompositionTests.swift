@@ -20,6 +20,28 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomQuestionsOnTheDetailsSheetCompositionTests {
+    @Test func editLinksInAboutOpenTheirEditorsInOnePress() async throws {
+        let levels = ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [levels]])
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+        open.window.openConversationDetails()
+        await open.scene.settle { open.window.details.sheet != nil }
+        let sheet = try #require(open.window.details.sheet)
+        let tab = try #require(sheet.settings as? RoomSettingsTabController)
+        for action in [DetailsCommand.editTopic, .editName] {
+            sheet.select(.about)
+            open.window.handleDetails(action, room: room)
+            let edit = try #require(tab.editSheet as? SettingsEditSheet)
+            #expect(edit.kind == (action == .editName ? .name : .topic))
+            open.window.handleDetails(action, room: room)
+            #expect(tab.editSheet === edit)
+            edit.onCancel?()
+            #expect(tab.editSheet == nil)
+        }
+        await open.close()
+    }
+
     /// Whether `press` asked at least one question and every question it asked was begun on the details sheet of `open`:
     /// false for a press that asked nothing, so a question that went missing never passes on the one asked before it.
     static func asksOnTheDetails(_ open: OpenWindow, _ press: () throws -> Void) rethrows -> Bool {

@@ -89,9 +89,9 @@ nonisolated package enum FormsCopy {
     package static let save = "Save"
     /// The topic dialog's title.
     package static let editTopic = "Edit topic"
-    /// The help under the topic dialog's field, Slack's words, with the conversation's name set apart to draw bold.
+    /// The help under the topic dialog's field, with the conversation's name set apart to draw bold.
     package static func topicHelp(name: String) -> (before: String, name: String, after: String) {
-        ("Let people know what ", "#" + name, " is focused on right now (ex. a project milestone). Topics are always visible in the header.")
+        ("Let people know what ", "#" + name, " is focused on right now. The topic appears in room details.")
     }
 
     /// A permission menu choice that opens an integer field.

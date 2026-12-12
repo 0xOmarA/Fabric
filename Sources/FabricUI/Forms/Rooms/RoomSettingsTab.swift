@@ -779,6 +779,7 @@ package final class RoomSettingsTabController: NSViewController {
 
     /// Edit on the Name row.
     @objc package func editName() {
+        guard editable, !Self.refuses(roomRules, "m.room.name") || !Self.refuses(roomRules, "m.room.avatar") else { return }
         let sheet = SettingsEditSheet(model: model, kind: .name)
         sheet.chooser = chooser
         open(sheet)
@@ -786,6 +787,7 @@ package final class RoomSettingsTabController: NSViewController {
 
     /// Edit on the Topic row.
     @objc package func editTopic() {
+        guard editable, !Self.refuses(roomRules, "m.room.topic") else { return }
         open(SettingsEditSheet(model: model, kind: .topic))
     }
 
