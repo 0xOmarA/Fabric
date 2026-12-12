@@ -417,9 +417,14 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             return
         }
         defer { mayShowSomething?() }
-        let content = withObservationTracking {
+        let (content, cards) = withObservationTracking {
             _ = services.textLayout.style
-            return model.content
+            let content = model.content
+            var cards = content.cards
+            if let root = replyingIn, let timeline = liveReply?.model, let index = cards.firstIndex(where: { $0.id == root }) {
+                cards[index] = cards[index].includingReplies(from: timeline, preview: Self.cardReplies)
+            }
+            return (content, cards)
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
@@ -435,7 +440,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         let locale = locale
         let today = (try? model.formatter.dayStamp(of: now)).map(TranscriptToday.known) ?? .unknown
         let unique = ThreadsTabRow.firstOfEach(
-            ThreadsTabRow.rows(of: output?.cards ?? []) { item in
+            ThreadsTabRow.rows(of: cards) { item in
                 item.withHeader { $0.time = Self.cardTime(of: $0.timestamp, time: $0.time, day: $0.day, now: now, today: today, locale: locale) }
             })
         if unique.dropped > 0 {
@@ -474,10 +479,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             if showsMessageReceipts || !messageReceipts.isEmpty { refreshMountedMessageReceipts() }
         }
         displayed = items
-        guard target != rows else {
-            return
+        if target != rows { apply(target) }
+        if let root = replyingIn, let timeline = liveReply?.model, !timeline.echoesAwaitingDraw.isEmpty {
+            timeline.echoesDrawn(rows.compactMap { $0.id.root == root ? $0.item : nil })
         }
-        apply(target)
     }
 
     /// Installs the feedback for the current read before the room replaces its transcript.
@@ -1152,7 +1157,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     }
 
     /// Asks for one frame unless one is asked for.
-    private func requestFrame() {
+    func requestFrame() {
         guard !frameRequested else {
             return
         }

@@ -51,6 +51,7 @@ extension ThreadListViewController {
         }
         liveReply = made
         replyingIn = root
+        requestFrame()
         made.composer.host = self
         made.composer.prompts = replyHost
         replySurface.bind(made.composer)
@@ -95,6 +96,7 @@ extension ThreadListViewController {
         replyDrop.removeFromSuperview()
         liveReply = nil
         replyingIn = nil
+        requestFrame()
         replyHeightChanged(replying)
     }
 

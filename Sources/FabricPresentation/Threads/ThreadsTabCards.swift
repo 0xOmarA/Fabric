@@ -17,7 +17,9 @@ nonisolated package struct ThreadsTabCard: Sendable, Equatable, Identifiable {
     /// The root as a timeline row; none while the store lacks it (`thread.root` says how its fetch stands).
     package let root: TimelineItem?
     /// The newest replies, oldest first.
-    package let replies: [TimelineItem]
+    package private(set) var replies: [TimelineItem]
+    /// Replies still in the outbox, absent from the stored total.
+    private var additionalReplies: Int64 = 0
     /// Who else took part, each with their name in the room: the root's sender, then each person who replied in the order
     /// of their first reply (`ThreadParticipants`), the account left out; the card's head names them under the
     /// conversation's name, as Slack's does ("Greg Taylor and you").
@@ -49,7 +51,7 @@ nonisolated package struct ThreadsTabCard: Sendable, Equatable, Identifiable {
     /// shows (the newest `unreadReplies` of them, all of them when more are unread than shown); none when every reply is
     /// read or the card shows none. Slack's Threads view draws its red New line there (`threads/028`).
     package var newLine: Int? {
-        guard unreadReplies > 0, !replies.isEmpty else {
+        guard unreadReplies > 0, !replies.isEmpty, additionalReplies == 0 else {
             return nil
         }
         return replies.count - Int(min(unreadReplies, Int64(replies.count)))
@@ -68,7 +70,30 @@ nonisolated package struct ThreadsTabCard: Sendable, Equatable, Identifiable {
             case .approximate(atLeast: let count): count
             }
         let shown = Int64(replies.count)
-        return max(count - shown, 0)
+        return max(count - (shown - additionalReplies), 0)
+    }
+
+    /// The active editor owns a timeline even though the tab displays summary rows. Draw its
+    /// pending replies in this card, pairing them with sync just as the full timeline does.
+    @MainActor
+    package func includingReplies(from model: TimelineModel, preview: Int) -> Self {
+        guard model.room == thread.room, model.thread == .thread(root: id), !model.echoes.isEmpty else { return self }
+        let placed = Set(replies.map(\.id))
+        let pending = model.rows.compactMap { row -> TimelineItem? in
+            guard case .outgoing = row.content, !placed.contains(row.id) else { return nil }
+            var item = row
+            // A card displays separate name rows even for consecutive messages from the same person.
+            item.placement.run = .first
+            return item
+        }
+        guard !pending.isEmpty else { return self }
+        let paired = TimelineModel.sendsShownAsTheirEvents(pending, in: replies)
+        let previous = replies.filter { !paired.contains($0.id) }
+        var result = self
+        let capacity = max(preview, replies.count)
+        result.replies = Array(previous.suffix(max(0, capacity - pending.count))) + pending
+        result.additionalReplies = Int64(pending.count - paired.count)
+        return result
     }
 
     /// Whether a row of a thread's timeline shows in a card: its replies do; a card draws no day separator, gap or

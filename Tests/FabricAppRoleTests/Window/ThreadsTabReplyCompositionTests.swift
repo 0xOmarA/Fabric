@@ -43,10 +43,18 @@ struct ThreadsTabReplyCompositionTests {
         let sendsBefore = open.scene.transport.requests(.put, under: Self.sendPrefix).count
         await ThreadCardCompositionTests.send("on my way", in: composer, open: open)
         await open.scene.settle { !open.scene.transport.requests(.post, under: Self.receiptPrefix).isEmpty }
+        // Sync is still held back. Show the outgoing message and free the editor in the
+        // same frame, before the homeserver sends the event back.
+        _ = await open.scene.rest()
+        let beforeSync = list.rows.filter { $0.id.root == older && $0.item.map(Self.says("on my way")) == true }
+        #expect(beforeSync.count == 1)
+        #expect(composer.textView.string.isEmpty)
         let sender = open.account.userId.rawValue
         let echo = #"{"next_batch":"s-sent","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[{"event_id":"$sent:fabric.test","type":"m.room.message","sender":"\#(sender)","origin_server_ts":1700000500000,"content":{"msgtype":"m.text","body":"on my way","m.relates_to":{"rel_type":"m.thread","event_id":"\#(older.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(older.rawValue)"}}}}],"limited":false}}}}}"#
         open.scene.transport.answer(.get, ThreadsTabCardsCompositionTests.syncPath, status: 200, body: echo)
-        await open.scene.settle { list.rows.contains { $0.id.root == older && $0.item.map(Self.says("on my way")) == true } }
+        let sent = try EventId("$sent:fabric.test")
+        await open.scene.settle { list.rows.contains { $0.id.root == older && $0.item?.shownEvent == sent } }
+        #expect(list.rows.count { $0.id.root == older && $0.item.map(Self.says("on my way")) == true } == 1)
         let sends = open.scene.transport.requests(.put, under: Self.sendPrefix).count - sendsBefore
         let receipts = open.scene.transport.requests(.post, under: Self.receiptPrefix)
         let receiptPaths = open.scene.transport.paths.filter { $0.hasPrefix(Self.receiptPrefix) }
