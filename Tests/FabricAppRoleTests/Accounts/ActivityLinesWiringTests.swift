@@ -52,7 +52,7 @@ struct ActivityLinesWiringTests {
         // Assert
         #expect(everShown > 0)
         #expect(!joinShown)
-        #expect(visibility == ActivityLineVisibility(hidden: [.joinsAndLeaves, .pins]))
+        #expect(visibility == ActivityLineVisibility(hidden: [.joinsAndLeaves, .pins, .deletedMessages]))
     }
 
     /// The session's choices start from the read made before the session exists: before any later read, a conversation
@@ -71,7 +71,7 @@ struct ActivityLinesWiringTests {
         await open.close()
 
         // Assert
-        #expect(visibility == ActivityLineVisibility(hidden: [.joinsAndLeaves, .pins]))
+        #expect(visibility == ActivityLineVisibility(hidden: [.joinsAndLeaves, .pins, .deletedMessages]))
     }
 
     /// The open conversation follows the account's choice: hiding joins in Settings takes Carol's join out at once, while
@@ -103,9 +103,9 @@ struct ActivityLinesWiringTests {
         await open.close()
 
         // Assert
-        #expect(hidden == ActivityLineVisibility(hidden: [.joinsAndLeaves, .pins]))
+        #expect(hidden == ActivityLineVisibility(hidden: [.joinsAndLeaves, .pins, .deletedMessages]))
         #expect(sameModel)
-        #expect(shownAgain == ActivityLineVisibility(hidden: [.pins]))
+        #expect(shownAgain == ActivityLineVisibility(hidden: [.pins, .deletedMessages]))
         #expect(historyAfter == historyBefore)
     }
 
@@ -127,7 +127,7 @@ struct ActivityLinesWiringTests {
         await open.close()
 
         // Assert
-        #expect(visibility == ActivityLineVisibility(hidden: [.joinsAndLeaves, .pins]))
+        #expect(visibility == ActivityLineVisibility(hidden: [.joinsAndLeaves, .pins, .deletedMessages]))
     }
 
     /// The path of every `/sync` request.
