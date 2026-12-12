@@ -426,7 +426,7 @@ struct WindowFocusOrderTests {
     }
 
     /// The keys of 3.29.8 that are not menu items, on the production window: in the list ↓ moves to the next
-    /// conversation and opens it with focus kept in the list, ← collapses the selected row's section and → expands it,
+    /// conversation without opening or reading it, ← collapses the selected row's section and → expands it,
     /// ↑ reaches the section's header, where Return collapses and expands the section; in the transcript ↓ moves the
     /// selection, Escape clears it, and Return on a thread root opens its thread in the thread card.
     @Test func listAndTranscriptKeysActOnTheProductionWindow() async throws {
@@ -448,7 +448,8 @@ struct WindowFocusOrderTests {
 
         // Act
         window.sendEvent(down)
-        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        let highlighted = list.rowUnderShortcutCursor?.item?.id
+        let stillOpen = open.session.shownRoom
         let listFocusAfterDown = window.firstResponder === list.table
         let section = try #require(Self.section(of: list.table.selectedRow, in: list))
         window.sendEvent(left)
@@ -485,6 +486,8 @@ struct WindowFocusOrderTests {
         await open.close()
 
         // Assert
+        #expect(highlighted == open.rooms[1])
+        #expect(stillOpen == open.rooms[0])
         #expect(listFocusAfterDown)
         #expect(collapsedAfterLeft)
         #expect(!collapsedAfterRight)

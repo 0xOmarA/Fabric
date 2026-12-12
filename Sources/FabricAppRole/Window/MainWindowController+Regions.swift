@@ -79,6 +79,9 @@ extension MainWindowController {
             return nil
         }
         if focused === shell.sidebarDivider { return .sidebarDivider }
+        // The floating header can sit above the card in the shell. Its controls still belong
+        // to the conversation when cycling sections, including the star reached by F6.
+        if focused.isDescendant(of: header) { return .conversation }
         if focused.isDescendant(of: pane.composerSurface) {
             return .composer
         }

@@ -219,9 +219,20 @@ open class SidebarListTable: NSTableView {
     /// Up and Down step through rows and section headers, Left collapses the focused section and Right expands it,
     /// Return opens the row or toggles the header under the cursor; every other key is the table's.
     public override func keyDown(with event: NSEvent) {
+        movingKeyboardCursor { handleKey(event) }
+    }
+
+    /// A shortcut handled by the window can move the cursor before AppKit calls keyDown on the table.
+    /// Tell the selection delegate that both paths move the highlight without opening the conversation.
+    package func movingKeyboardCursor(_ action: () -> Void) {
+        let previous = isMovingKeyboardCursor
         focusedByPointer = false
         isMovingKeyboardCursor = true
-        defer { isMovingKeyboardCursor = false }
+        defer { isMovingKeyboardCursor = previous }
+        action()
+    }
+
+    private func handleKey(_ event: NSEvent) {
         if onShortcutKey(event) { return }
         if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
             let handled: Bool =

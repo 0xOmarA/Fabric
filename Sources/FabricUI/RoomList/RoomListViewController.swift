@@ -1463,7 +1463,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Moves the sidebar cursor through the same rows as its arrow keys.
     package func stepShortcutCursor(_ direction: RowStep) {
-        if !step(direction) {
+        table.movingKeyboardCursor {
+            guard !step(direction) else { return }
             switch direction {
             case .up: table.moveUp(nil)
             case .down: table.moveDown(nil)
