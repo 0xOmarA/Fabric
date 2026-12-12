@@ -109,6 +109,7 @@ package final class ThreadCardController: NSViewController {
             self?.view.needsLayout = true
         }
         timeline.displayedChanged = { [weak self] in
+            self?.followReplyCount()
             self?.composerSurface.replyPreviewMayHaveChanged()
             self?.view.needsLayout = true
             self?.inlineEditRowsChanged()
@@ -216,9 +217,25 @@ package final class ThreadCardController: NSViewController {
         composerSurface.bind(composer)
         composerSurface.show(subject: content.composerSubject)
         uploads.follow(model)
-        view.setAccessibilityLabel(L10n.threadCardLabel(replies: content.repliesWords))
+        view.setAccessibilityLabel(L10n.threadCardLabel(replies: self.content?.repliesWords ?? content.repliesWords))
         view.needsLayout = true
         restoreParkedEdit()
+    }
+
+    /// Read the same count as the divider, including after a reply, retry or history refresh.
+    private func followReplyCount() {
+        guard let content, let first = timeline.displayed.first, first.shownEvent == content.root,
+            let header = TimelineRowHeader.header(of: first.content) else { return }
+        let words: String
+        switch header.thread {
+        case .root(let replies, _): words = RowInteractionsLayout.repliesText(replies)
+        case .none: words = ""
+        }
+        guard words != content.repliesWords else { return }
+        self.content = ThreadCardContent(
+            room: content.room, root: content.root, roomName: content.roomName, kind: content.kind,
+            notEncrypted: content.notEncrypted, repliesWords: words)
+        view.setAccessibilityLabel(L10n.threadCardLabel(replies: words))
     }
 
     /// The editor's visibility and the card's file-drop target become reachable in the same frame.

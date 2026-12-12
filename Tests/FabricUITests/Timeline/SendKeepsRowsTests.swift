@@ -122,17 +122,26 @@ struct SendKeepsRowsTests {
 
     /// A reply sent in the thread card, as the main window's right card holds it, with the answer first and with the
     /// event first: the same list controller, the same rules (one row from queued to sent, the other replies untouched).
-    @Test(arguments: [SendRig.Order.answerFirst, .eventFirst])
-    func replyInTheThreadCardKeepsOneRowAndTouchesNoOtherRow(_ order: SendRig.Order) async throws {
+    @Test(arguments: [SendRig.Order.answerFirst, .eventFirst, .answerLostThenTriedAgain])
+    func replyInTheThreadCardUpdatesTheDividerAndTouchesNoOtherReply(_ order: SendRig.Order) async throws {
         // Arrange
         let rig = try await SendRig.make(thread: true)
 
         // Act
         let moments = try await rig.send(order: order)
+        let counts = rig.threadCounts
         await rig.close()
 
         // Assert
         Self.expectNothingElseTouched(moments, rig: rig)
+        let sent = RowInteractionsLayout.repliesText(.exact(31))
+        let failed = RowInteractionsLayout.repliesText(.exact(30))
+        #expect(counts.first == failed)
+        if case .answerLostThenTriedAgain = order {
+            #expect(counts == [failed, sent, failed, sent])
+        } else {
+            #expect(counts == [failed, sent])
+        }
     }
 
     /// Expects no moment of a send to have touched another row or the send's own row going wrong, and the probe to
@@ -192,6 +201,8 @@ final class SendRig {
     var checksSendRow = true
     /// Rows besides the send's that a moment is about (a message arriving from someone else).
     var alsoExempt: Set<TimelineRowID> = []
+    /// Consecutive distinct counts, recording every frame from opening to server reconciliation.
+    private(set) var threadCounts: [String] = []
     /// The view of the send's row since it appeared.
     private var sendView: ObjectIdentifier?
     /// The next commit number published for a change the store does not write here (a send's item, a device query).
@@ -239,6 +250,9 @@ final class SendRig {
         await window.run { window.timeline.roomRulesRead }
         let rig = SendRig(store: store, window: window, model: model, queue: queue, gate: gate)
         _ = await rig.drive("open") { true }
+        if let words = window.card?.content?.repliesWords, rig.threadCounts.last != words {
+            rig.threadCounts.append(words)
+        }
         return rig
     }
 
@@ -384,11 +398,27 @@ final class SendRig {
             }
             // The next frame the list or its model asks for (a read applied, the echoes read again), never a yield.
             await window.frames.untilRunning()
+            let previousRoot = window.card == nil ? nil : window.timeline.displayed.first
             window.frames.refresh()
             window.layout()
             frames += 1
             let after = probe.shot()
-            var found = probe.changes(from: before, to: after, exempt: exempt)
+            var permitted = exempt
+            if let card = window.card, let root = window.timeline.displayed.first, let previousRoot,
+                let header = TimelineRowHeader.header(of: root.content), case .root(let replies, _) = header.thread
+            {
+                // The divider is part of the root. Permit changes only when its reply metadata actually changed.
+                let updated = previousRoot.withHeader {
+                    $0.thread = header.thread
+                    $0.replies = header.replies
+                }
+                if updated != previousRoot, updated == root { permitted.insert(root.id) }
+                let words = RowInteractionsLayout.repliesText(replies)
+                if threadCounts.last != words { threadCounts.append(words) }
+                #expect(card.content?.repliesWords == words)
+                #expect(card.view.accessibilityLabel()?.contains(words) == true)
+            }
+            var found = probe.changes(from: before, to: after, exempt: permitted)
             found += checksSendRow ? sendRowProblems() : []
             if let watched, let index = window.timeline.displayed.firstIndex(where: { $0.shownEvent == watched }) {
                 let view = window.timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView

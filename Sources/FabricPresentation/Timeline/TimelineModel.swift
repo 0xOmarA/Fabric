@@ -697,8 +697,39 @@ package final class TimelineModel: Observable {
     /// first read and after a first failure, and `.read(nil)` in the main timeline once read.
     package var threadRoot: ThreadRootRead {
         switch content {
-        case .loaded(let loaded), .failedKeeping(let loaded, _): .read(loaded.output.threadRoot)
-        case .loading, .failed: .notRead
+        case .loaded(let loaded), .failedKeeping(let loaded, _):
+            let output = loaded.output
+            guard let root = output.threadRoot, holdsNewest(output), !echoes.isEmpty else {
+                return .read(output.threadRoot)
+            }
+            return .read(Self.includingSends(in: root, echoes: echoes, received: output.items + output.storedThreadReplies))
+        case .loading, .failed: return .notRead
+        }
+    }
+
+    /// The divider belongs in the same frame as the first reply. Count only local rows that add a reply,
+    /// following the same transaction links and unlinked server echoes as the visible rows. A failed send
+    /// is still available to retry but contributes nothing until it is on its way again.
+    static func includingSends(in root: TimelineItem, echoes: [TimelineItem], received: [TimelineItem]) -> TimelineItem {
+        let placed = Set(received.map(\.id))
+        let sending = echoes.filter { row in
+            guard case .outgoing(let item) = row.content, !isPlaced(row, among: placed) else { return false }
+            if case .sent = item.phase { return true }
+            return isOnItsWay(item.phase)
+        }
+        guard !sending.isEmpty else { return root }
+        let added = Int64(sending.count - sendsShownAsTheirEvents(sending, in: received).count)
+        guard added > 0 else { return root }
+        return root.withHeader { header in
+            func including(_ count: Int64) -> Int64 { min(count, Int64.max - added) + added }
+            switch header.thread {
+            case .none:
+                header.thread = .root(replies: .exact(added), participation: .yes)
+            case .root(.exact(let count), let participation):
+                header.thread = .root(replies: .exact(including(count)), participation: participation)
+            case .root(.approximate(let count), let participation):
+                header.thread = .root(replies: .approximate(atLeast: including(count)), participation: participation)
+            }
         }
     }
 

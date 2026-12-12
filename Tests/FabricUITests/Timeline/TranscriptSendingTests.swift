@@ -471,6 +471,25 @@ struct TranscriptSendingTests {
         #expect(cancellable?.actions == [.deleteUnsent, .copy])
     }
 
+    /// The first local reply adds its divider at once. Neither a stored event still waiting for its
+    /// transaction link nor a send already identified by the store counts twice.
+    @Test func firstReplyAddsItsDividerAndNeverDuplicatesIt() throws {
+        let root = try Self.message("$root", from: ListsStore.alice)
+        let sent = try Self.echo("tx", phase: .sent(EventId("$reply")))
+        let sending = try Self.echo("other", phase: .sending)
+        let failed = try Self.echo("failed", phase: .failed(.noAnswer))
+        let reply = try Self.message("$reply", from: Self.me)
+        let one = TimelineModel.includingSends(in: root, echoes: [sent, failed], received: [])
+        let two = TimelineModel.includingSends(in: one, echoes: [sent, sending], received: [reply])
+        let known = one.withHeader { $0.thread = .root(replies: .approximate(atLeast: 12), participation: .yes) }
+        let partial = TimelineModel.includingSends(in: known, echoes: [sending], received: [])
+        #expect(TimelineRowHeader.header(of: one.content)?.thread == .root(replies: .exact(1), participation: .yes))
+        #expect(TimelineRowHeader.header(of: two.content)?.thread == .root(replies: .exact(2), participation: .yes))
+        #expect(TimelineRowHeader.header(of: partial.content)?.thread == .root(replies: .approximate(atLeast: 13), participation: .yes))
+        #expect(TimelineModel.includingSends(in: one, echoes: [sent], received: [sent]) == one)
+        #expect(TimelineModel.includingSends(in: root, echoes: [failed], received: []) == root)
+    }
+
     /// An own echo row of transaction `id`, starting a run with the account named Noor, stamped at 9:00 AM.
     static func echo(
         _ id: String, phase: OutgoingPhase, queue: OutgoingQueueState = .waiting, pendingLook: PendingLook = .notYet, media: EchoMedia? = nil,
