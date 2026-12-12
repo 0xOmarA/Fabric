@@ -20,8 +20,6 @@ enum ActivityFeedGlyphs {
     static func search() -> NSImage { SlackComposerGlyph.search.image(side: 20) }
     /// Clear (Slack's `eraser`).
     static func clear(side: CGFloat = 18) -> NSImage { SlackComposerGlyph.eraser.image(side: side) }
-    /// The hovered row's More actions (Slack's `ellipsis-vertical-filled`).
-    static func more(side: CGFloat = 18) -> NSImage { SlackComposerGlyph.ellipsisVertical.image(side: side) }
     /// The tab glyphs (Slack's `direct-messages`, `mentions` and `threads`).
     static func directMessages() -> NSImage { SlackComposerGlyph.directMessages.image(side: 16) }
     static func mentions() -> NSImage { SlackComposerGlyph.mentions.image(side: 16) }

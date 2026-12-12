@@ -117,6 +117,7 @@ final class ActivityInboxController: NSViewController {
             openLink(target, timeline)
         }
         feed.addViewAnchor.tooltipPlacement = .above
+        feed.rowActions.tooltipPlacement = .above
     }
 
     required init?(coder: NSCoder) { nil }
@@ -431,23 +432,31 @@ final class ActivityInboxController: NSViewController {
         }
     }
 
-    /// Only leading insertions can wait. Refresh every visible group's contents and unread count now,
-    /// and never extend the first deadline for another arrival. The full, current order stays in page.
+    /// Arrivals can add a row or move an existing group to the top. Keep the target under the pointer,
+    /// using fresh contents in the displayed order. A removal always takes effect immediately.
     private func installGroups(_ updated: [ActivityGroup], more: Bool, canHold: Bool) {
-        guard canHold, feed.pointingAtActions, !groups.isEmpty, updated.count > groups.count,
-            updated.suffix(groups.count).elementsEqual(groups, by: { $0.id == $1.id })
-        else {
-            arrivalHold?.cancel()
-            arrivalHold = nil
-            if more {
-                let earlier = Set(groups.map(\.id))
-                groups += updated.filter { !earlier.contains($0.id) }
-            } else {
-                groups = updated
+        if canHold, feed.pointingAtActions, !groups.isEmpty, updated.count >= groups.count,
+            !updated.elementsEqual(groups, by: { $0.id == $1.id }) {
+            let byID = Dictionary(uniqueKeysWithValues: updated.map { ($0.id, $0) })
+            let refreshed = groups.compactMap { byID[$0.id] }
+            if refreshed.count == groups.count {
+                groups = refreshed
+                holdArrivals()
+                return
             }
-            return
         }
-        groups = Array(updated.suffix(groups.count))
+        arrivalHold?.cancel()
+        arrivalHold = nil
+        if more {
+            let earlier = Set(groups.map(\.id))
+            groups += updated.filter { !earlier.contains($0.id) }
+        } else {
+            groups = updated
+        }
+    }
+
+    /// The full current order stays in page. Further arrivals do not extend the first deadline.
+    private func holdArrivals() {
         guard arrivalHold == nil else { return }
         let clock = OpenedClock.continuous(of: timeSource)
         arrivalHold = tasks.spawnCancellable { [weak self] in

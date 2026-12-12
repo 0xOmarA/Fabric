@@ -306,6 +306,28 @@ struct ActivityFeedTests {
         #expect(bar.isHidden)
     }
 
+    @Test func firstRowLeavesSpaceForActionsWithoutReflowingOnHover() throws {
+        let style = ActivityFeedStyle.system
+        let item = ActivityFeedRow(id: "new", sender: "Ava", context: "Mention", preview: "Can you review the new layout this afternoon?", time: "09:30", unread: 1)
+        let height = ActivityNotificationRowView.height(for: item, density: .detailed, style: style, width: 460, reservesActions: true)
+        let regular = ActivityNotificationRowView.height(for: item, density: .detailed, style: style, width: 460)
+        #expect(height > regular)
+        let row = ActivityNotificationRowView(style: style)
+        row.frame.size = CGSize(width: 460, height: height)
+        row.show(item, density: .detailed, style: style, cleared: false, selecting: false, focused: false, reservesActions: true) { _ in }
+        row.layoutSubtreeIfNeeded()
+        let fields = row.subviews.compactMap { $0 as? NSTextField }
+        let badge = try #require(fields.first { $0.stringValue == "1" })
+        let footer = try #require(fields.first { $0.stringValue == "Mention" })
+        let original = footer.frame
+        row.showHover(true)
+        row.layoutSubtreeIfNeeded()
+        #expect(badge.isHidden)
+        #expect(footer.frame == original)
+        row.showHover(false)
+        #expect(!badge.isHidden)
+    }
+
     @Test func aMovingOrRetiredToolbarEndsItsButtonHoverAndTooltip() throws {
         let feed = ActivityFeedPane()
         feed.frame.size = CGSize(width: 800, height: 480)
@@ -321,7 +343,15 @@ struct ActivityFeedTests {
         feed.onDismissActions = { dismissed = $0 === bar }
 
         cell.onHover(cell.convert(CGPoint(x: 200, y: cell.bounds.midY), to: nil))
+        feed.layoutSubtreeIfNeeded()
+        let content = feed.convert(cell.contentFrame, from: cell)
+        let controls = feed.convert(bar.box, from: bar)
+        #expect(controls.minY == content.minY + 16)
+        #expect(content.contains(controls))
+        let hit = mark.frame
         mark.setHovered(true, animated: false)
+        #expect(mark.frame == hit)
+        #expect(mark.cell?.accessibilityLabel() == mark.accessibilityLabel())
         feed.show(state)
         feed.layoutSubtreeIfNeeded()
         #expect(feed.pointingAtActions)

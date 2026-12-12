@@ -19,6 +19,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     private var isCleared = false
     private var isSelecting = false
     private var hovered = false
+    private var reservesActions = false
     private var keyboardFocused = false
     private var onAction: ((ActivityFeedAction) -> Void)?
     private var style: ActivityFeedStyle
@@ -82,18 +83,24 @@ package final class ActivityNotificationRowView: NSTableCellView {
     /// The room a checkbox takes before the row while rows are being selected.
     private static let selectionShift: CGFloat = 32
     private static let detailedTextX: CGFloat = 52
+    /// The first entry's actions are inside the row. Leave room even before hover so the preview never rewraps.
+    private static let actionsInset = RowActionsBarMetrics.box(buttons: 3, inRow: .zero).width + 16 + 8
 
     package static func height(for density: ActivityFeedDensity, scale: CGFloat) -> CGFloat {
         density == .detailed ? ceil(previewTop(scale) + 22.5 * scale + footerHeight(scale) + 13) : denseHeight(scale)
     }
 
     /// Measures the words at the same width and font as they draw.
-    static func height(for row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, width: CGFloat, selecting: Bool = false, words: ActivityRowWords? = nil) -> CGFloat {
+    static func height(
+        for row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, width: CGFloat, selecting: Bool = false,
+        reservesActions: Bool = false, words: ActivityRowWords? = nil
+    ) -> CGFloat {
         let top = row.heading == nil ? 0 : headingHeight(density)
         guard density == .detailed else { return top + denseHeight(style.scale) }
         let words = words ?? ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: 2, emphasis: row.reactionEmphasis)
         let reasonWidth = row.context.isEmpty && !row.preview.isEmpty && row.reason != nil ? previewReasonWidth : 0
-        let textWidth = max(1, width - detailedTextX - 20 - reasonWidth - (selecting || row.checked ? selectionShift : 0))
+        let end = reservesActions ? actionsInset : 20
+        let textWidth = max(1, width - detailedTextX - end - reasonWidth - (selecting || row.checked ? selectionShift : 0))
         let hasFooter = !row.context.isEmpty || row.status?.isEmpty == false
         return top + Self.previewTop(style.scale) + words.height(width: textWidth) + (hasFooter ? footerHeight(style.scale) : 0) + 13
     }
@@ -109,7 +116,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     /// Clears stale data whenever the table assigns the view to a different occurrence.
     package func show(
         _ row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, cleared: Bool,
-        selecting: Bool, focused: Bool, hovered: Bool = false, onAction: @escaping (ActivityFeedAction) -> Void
+        selecting: Bool, focused: Bool, hovered: Bool = false, reservesActions: Bool = false, onAction: @escaping (ActivityFeedAction) -> Void
     ) {
         if self.row?.id != row.id || self.row?.pills != row.pills || self.row?.sender != row.sender {
             links.forEach { $0.disconnect() }
@@ -125,6 +132,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         self.density = density
         self.style = style
         self.hovered = hovered
+        self.reservesActions = reservesActions
         isCleared = cleared
         isSelecting = selecting
         keyboardFocused = focused
@@ -139,6 +147,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
     package func showHover(_ on: Bool) {
         guard on != hovered else { return }
         hovered = on
+        if reservesActions { unreadCount.isHidden = on || (row?.unread ?? 0) == 0 }
         if density == .dense { needsLayout = true }
         needsDisplay = true
     }
@@ -149,7 +158,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         sender.stringValue = row.sender
         let nameFont = style.font(15, emphasized: unread)
         sender.font = unread && density == .detailed ? (style.senderFont ?? nameFont) : nameFont
-        unreadCount.isHidden = !unread
+        unreadCount.isHidden = !unread || (reservesActions && hovered)
         unreadCount.stringValue = row.unread > 99 ? "99+" : row.unread.formatted(.number.grouping(.never))
         unreadCount.font = style.controlFont(10, emphasized: true)
         unreadCount.textColor = style.badgeText
@@ -311,13 +320,14 @@ package final class ActivityNotificationRowView: NSTableCellView {
         avatar.layer?.cornerRadius = side * 2 / 9
         placeInitials(in: avatar.frame)
         let x = Self.detailedTextX + shift
-        let end = bounds.width - 20
+        let end = bounds.width - (reservesActions ? Self.actionsInset : 20)
         let timeWidth = ceil(timestamp.attributedStringValue.size().width)
         let middle = top + 13.75 + 11.25 * style.scale
         layoutCount(centerY: middle)
-        let timeX = layoutSender(x: x, top: top + 13.75, width: max(0, end - badgeSpace - x - min(80, timeWidth + 8)))
+        let headerEnd = reservesActions ? end : end - badgeSpace
+        let timeX = layoutSender(x: x, top: top + 13.75, width: max(0, headerEnd - x - min(80, timeWidth + 8)))
         place(timestamp, x: timeX + 8, lineTop: middle - 8.125 * style.scale, line: 16.25 * style.scale,
-              width: min(timeWidth, max(0, end - badgeSpace - timeX - 8)))
+              width: min(timeWidth, max(0, headerEnd - timeX - 8)))
         let reasonBesidePreview = reason.image != nil && context.stringValue.isEmpty && row?.preview.isEmpty == false
         let previewX = x + (reasonBesidePreview ? Self.previewReasonWidth : 0)
         let textWidth = max(1, end - previewX)

@@ -23,6 +23,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     }
     package var addViewAnchor: NSView { addView }
     package var settingsAnchor: NSView { settings }
+    package var rowActions: NSView { hoverBar }
     package var sortAnchor: NSView { settings }
     package var selectAnchor: NSView { select }
     package var surfaceFill: NSColor { style.surface }
@@ -58,7 +59,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private let olderMentions = NSButton(title: "", target: nil, action: nil)
     private let markHovered = IconButtonView(image: nil, label: "", shape: .messageAction, colours: ActivityFeedStyle.system.icon)
     private let clearHovered = IconButtonView(image: nil, label: "", shape: .messageAction, colours: ActivityFeedStyle.system.icon)
-    private let moreHovered = IconButtonView(image: ActivityFeedGlyphs.more(), label: "", shape: .messageAction, colours: ActivityFeedStyle.system.icon)
+    private let moreHovered = IconButtonView(image: nil, label: "", shape: .messageAction, colours: ActivityFeedStyle.system.icon)
     private lazy var hoverBar = RowActionsBar(buttons: [markHovered, clearHovered, moreHovered], fill: style.surface, ring: style.actionRing)
     private var hoverBarTracking: NSTrackingArea?
     /// The row under the pointer, whose buttons show.
@@ -191,11 +192,15 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         query.sendsSearchStringImmediately = true
         query.target = self
         query.action = #selector(searchEdited)
+        markHovered.installHoverGlyph(.markAsUnread)
+        clearHovered.installHoverGlyph(.eraser)
+        moreHovered.installHoverGlyph(.ellipsisVertical)
         markHovered.setAccessibilityIdentifier("activity-hover-mark")
         bind(markHovered, #selector(markHoveredRow))
         bind(clearHovered, #selector(clearHoveredRow))
         bind(moreHovered, #selector(moreHoveredRow))
         moreHovered.setAccessibilityLabel(labels.moreActions)
+        moreHovered.cell?.setAccessibilityLabel(labels.moreActions)
         moreHovered.toolTip = labels.moreActions
     }
 
@@ -482,14 +487,15 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         guard width > 0 else { return [] }
         let selecting = state.checkedCount > 0
         let detailed = state.density == .detailed
-        var heights = state.rows.map { row -> CGFloat in
+        var heights = state.rows.enumerated().map { index, row -> CGFloat in
             var words = rowWords[row.id]
             if detailed, words == nil {
                 let layout = ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: 2, emphasis: row.reactionEmphasis)
                 rowWords[row.id] = layout
                 words = layout
             }
-            return ActivityNotificationRowView.height(for: row, density: state.density, style: style, width: width, selecting: selecting, words: words)
+            return ActivityNotificationRowView.height(for: row, density: state.density, style: style, width: width, selecting: selecting,
+                                                      reservesActions: reservesActions(at: index), words: words)
         }
         if state.hasHistoryFooter {
             heights.append(ActivityHistoryFooter.height(message: state.notices, hasAction: state.olderMentionsAction != nil, width: width, style: style))
@@ -528,11 +534,15 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         updateHoverBar()
     }
 
+    private func reservesActions(at index: Int) -> Bool {
+        index == 0 && state.density == .detailed && state.checkedCount == 0
+    }
+
     private func configure(_ cell: ActivityNotificationRowView, index: Int) {
         guard let row = row(at: index) else { return }
         cell.show(row, density: state.density, style: style, cleared: state.cleared, selecting: state.checkedCount > 0,
                   focused: table.selectedRow == index && table.hasFocus,
-                  hovered: row.id == hoveredRow) { [weak self] in self?.onAction($0) }
+                  hovered: row.id == hoveredRow, reservesActions: reservesActions(at: index)) { [weak self] in self?.onAction($0) }
     }
 
     // MARK: Hover
@@ -573,7 +583,11 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         let content = convert(cell.contentFrame, from: cell)
         let width = cell.actionWidth
         let height = 2 * RowActionsBarMetrics.padding + RowActionsBarMetrics.button
-        let top = state.density == .detailed ? content.minY - 26 : content.minY + (content.height - 1 - height) / 2
+        // Slack brings the first entry's controls inside the row, clear of the filters.
+        // Later rows can straddle the previous entry. Dense actions replace the timestamp.
+        let top = state.density == .detailed
+            ? content.minY + (index == 0 ? 16 : -26)
+            : content.minY + (content.height - 1 - height) / 2
         let inset = state.density == .dense ? 20 + cell.badgeSpace : 16
         let leading = userInterfaceLayoutDirection == .rightToLeft ? inset : bounds.width - inset - width
         let box = CGRect(x: leading, y: top, width: width, height: height)
@@ -583,13 +597,13 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         }
         let unread = item.unread > 0
         let markTitle = unread ? labels.markRead : labels.markUnread
-        markHovered.image = ActivityFeedGlyphs.unreads(side: 18)
         markHovered.setAccessibilityLabel(markTitle)
+        markHovered.cell?.setAccessibilityLabel(markTitle)
         markHovered.toolTip = markTitle
         markHovered.isHidden = !cell.showsMark
         let clearTitle = state.cleared ? labels.restore : labels.clear
-        clearHovered.image = ActivityFeedGlyphs.clear()
         clearHovered.setAccessibilityLabel(clearTitle)
+        clearHovered.cell?.setAccessibilityLabel(clearTitle)
         clearHovered.toolTip = clearTitle
         if !hoverBar.isHidden, hoverBarTracking?.rect != box { retireActions() }
         hoverBar.frame = RowActionsBarMetrics.frame(around: box)

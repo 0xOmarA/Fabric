@@ -153,6 +153,8 @@ open class IconButtonView: ActionButtonView {
     package private(set) var isHovered = false
     /// The underline uses the glyph's current colour.
     private let indicator = NSView()
+    /// Activity enlarges the glyph on hover without moving the plate or the click target.
+    private var hoverGlyph: CALayer?
     /// The work indicator that can replace the icon without moving the action.
     private var activity: ProgressArcView?
 
@@ -230,9 +232,47 @@ open class IconButtonView: ActionButtonView {
         }
     }
 
+    /// For buttons whose artwork grows on hover. Keep the mask sharp at the largest Retina size.
+    func installHoverGlyph(_ symbol: SlackComposerGlyph) {
+        let side = IconButtonMetrics.glyph
+        let glyph = CALayer()
+        glyph.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        let mask = CALayer()
+        mask.frame = glyph.bounds
+        mask.contents = symbol.image(side: side * 3)
+        glyph.mask = mask
+        hoverGlyph?.removeFromSuperlayer()
+        hoverGlyph = glyph
+        layer?.addSublayer(glyph)
+        placePlate()
+    }
+
+    private func zoom(_ glyph: CALayer, hovered: Bool, animated: Bool) {
+        let key = "transform.scale"
+        let scale: CGFloat = hovered ? 1.2 : 1
+        let from = (glyph.presentation() ?? glyph).affineTransform().a
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glyph.removeAnimation(forKey: key)
+        glyph.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
+        if animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let zoom = CABasicAnimation(keyPath: key)
+            zoom.fromValue = from
+            zoom.toValue = scale
+            zoom.duration = IconButtonMetrics.colourDuration
+            let curve = IconButtonMetrics.colourCurve
+            zoom.timingFunction = CAMediaTimingFunction(controlPoints: curve.0, curve.1, curve.2, curve.3)
+            glyph.add(zoom, forKey: key)
+        }
+        CATransaction.commit()
+    }
+
     /// Shows or drops the hover. The plate and glyph fade over Slack's 80 ms when `animated`; a host reusing the button
     /// for other content, or a covering view, drops it at once.
     package func setHovered(_ hovered: Bool, animated: Bool = true) {
+        if let hoverGlyph, hovered != isHovered || !animated {
+            zoom(hoverGlyph, hovered: hovered, animated: animated)
+        }
         guard hovered != isHovered else {
             if !animated { layer?.removeAnimation(forKey: ReachableHover.contentsAnimationKey) }
             return
@@ -370,6 +410,13 @@ open class IconButtonView: ActionButtonView {
             InteractionTreatmentLayer.placeFace(
                 on: layer, geometry: InteractionGeometry(radius: shape.radius(in: bounds), continuous: false), fill: colours.plate(plate))
             indicator.layer?.backgroundColor = currentInk.cgColor
+            if let hoverGlyph {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                hoverGlyph.backgroundColor = currentInk.cgColor
+                hoverGlyph.position = CGPoint(x: bounds.midX, y: bounds.midY)
+                CATransaction.commit()
+            }
         }
     }
 
