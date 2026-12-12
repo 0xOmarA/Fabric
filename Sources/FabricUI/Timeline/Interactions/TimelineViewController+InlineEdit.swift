@@ -4,6 +4,7 @@ package import FabricCore
 internal import FabricPresentation
 internal import FabricRuntime
 internal import FabricSync
+internal import FabricTextLayout
 
 /// A message edited in place (DESIGN.md C61, Slack's `message-actions/033`): the editor stands in the message's row, over
 /// its name and body, its box's top level with the avatar's and its edge on the text column; the row takes the editor's
@@ -303,7 +304,12 @@ extension TimelineViewController {
         guard let model, let width = layoutWidth, let index = displayed.firstIndex(where: { $0.id == item }) else {
             return
         }
-        let measurement = measure(of: displayed[index], width: width, key: model.key)
+        // Live resizing skips the message under the editor. Fit both its text and the reply preview
+        // before uncovering the row, including Cancel and saves that don't produce a new event.
+        let row = displayed[index]
+        let layout = environment.textLayout
+        let prepared = layout.textRow(for: row, width: width).map { layout.prepareTextNow($0, in: model.key) }
+        let measurement = measure(of: row, width: width, key: model.key, preparedHeight: prepared?.measurement.height)
         let shown = rowMeasurements[item]?.height
         rowMeasurements[item] = measurement
         if let shown {
@@ -311,6 +317,11 @@ extension TimelineViewController {
             placeInlineEditHeight(measurement.height, at: index, pinned: pinned, revealsEditor: false)
         } else {
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+        }
+        if let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView,
+           !view.reflow(row, prepared: prepared, measurement: measurement, columnWidth: CGFloat(width.points)),
+           let configuration = configuration(at: index) {
+            view.configure(configuration)
         }
     }
 }

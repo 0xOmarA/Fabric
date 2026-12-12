@@ -80,8 +80,8 @@ struct EditInPlaceCompositionTests {
         #expect(editing.text == "see you at nine" && editing.focused)
         #expect(editing.selection == NSRange(location: editing.text.utf16.count, length: 0))
         #expect(retained)
-        #expect(editing.editor.minX == TimelineRowMetrics.textLeading && editing.editor.minY == editing.row.minY + TimelineRowMetrics.runTop)
-        #expect(editing.row.height == TimelineRowMetrics.runTop + editing.height + 8)
+        #expect(editing.editor.minX == TimelineRowMetrics.textLeading && editing.editor.minY == editing.row.minY + TimelineRowMetrics.avatarTop)
+        #expect(editing.row.height == TimelineRowMetrics.avatarTop + editing.height + 8)
         #expect(editing.draft == "half a thought" && editing.mode == .new && editing.tinted)
         #expect(saved.editor == nil && saved.drawn && saved.text == "see you at nine sharp" && !saved.typing && !saved.focusedBack)
         #expect(after.drawn == nil && after.row == restingHeight && after.waited >= TimelineViewController.inlineSaveWait)
@@ -222,6 +222,37 @@ struct EditInPlaceCompositionTests {
         // Assert
         #expect(opened)
         #expect(after.shown && after.focused && after.drawn, "\(after)")
+    }
+
+    /// The editor covers a cached row while the window narrows. Cancel must redraw that row at the new width.
+    @Test func cancellingAfterAResizeRewrapsTheCoveredMessage() async throws {
+        let text = String(repeating: "Please review these changes before Thursday. ", count: 3)
+        let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: text)])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let window = bench.window
+        let shell = try #require(window.window)
+        let timeline = window.timeline
+        let index = try #require(timeline.displayed.lastIndex { TimelineActionsTests.isOwnMessage($0) })
+        let row = timeline.displayed[index]
+        func messageFrame() -> NSRect? {
+            let view = timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
+            return view?.partsInWindow.first { $0.name == "text" }?.frame
+        }
+        let before = try #require(messageFrame())
+        window.pane.perform(.edit, on: row, in: bench.open.timelineKey)
+        let editor = try #require(window.pane.inlineEditor)
+        _ = await bench.scene.rest()
+        shell.setContentSize(NSSize(width: 520, height: 520))
+        shell.layoutIfNeeded()
+        _ = await bench.scene.rest()
+        editor.composer.textView.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        _ = await bench.scene.rest()
+        shell.layoutIfNeeded()
+        let after = try #require(messageFrame())
+        let visible = timeline.view.convert(timeline.view.bounds, to: nil)
+        await bench.close()
+        #expect(after.maxX <= visible.maxX)
+        #expect(after.width < before.width && after.height > before.height)
     }
 
     /// The text a message row shows; nil for any other row.
