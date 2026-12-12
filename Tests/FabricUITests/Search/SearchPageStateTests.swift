@@ -42,6 +42,39 @@ struct SearchPageStateTests {
         #expect(!page.cards.isEmpty)
     }
 
+    /// A fast replacement goes directly from one answer to the next. If the read is still waiting
+    /// after the loading delay, the previous heading and its cards give way together.
+    @Test(arguments: [false, true])
+    func replacingResultsSkipsTransientSkeletons(slow: Bool) async throws {
+        let time = ManualTimeSource()
+        let gate = AnswerGate()
+        let page = try Self.page(clock: TimeSourceInstantClock(time.timeSource)) { request throws(SearchPageFailure) in
+            if request.text == "pricng" { await gate.pass() }
+        }
+        page.model.search("pricing")
+        await page.model.settled()
+        page.refresh()
+        let initial = page.cards.map(ObjectIdentifier.init)
+        #expect(!initial.isEmpty)
+        page.model.search("pricng")
+        page.refresh()
+        #expect(Self.plain(page.titleLabel.stringValue) == "Results for: pricing")
+        #expect(page.cards.map(ObjectIdentifier.init) == initial && page.skeletons.isEmpty)
+        if slow {
+            await time.advance(by: .milliseconds(151))
+            await page.settled()
+            #expect(Self.plain(page.titleLabel.stringValue) == "Results for: pricng")
+            #expect(page.cards.isEmpty && page.skeletons.count == 5)
+        }
+        gate.open()
+        await page.model.settled()
+        page.refresh()
+        await time.advance(by: .milliseconds(200))
+        await page.settled()
+        #expect(!page.cards.isEmpty && page.skeletons.isEmpty)
+        #expect(!page.correction.isHidden)
+    }
+
     /// Applying a filter keeps the visible results during the read and offers Retry beside them on failure.
     @Test func aFilterRefreshDoesNotClearAnExistingResultsPage() async throws {
         // Arrange
@@ -257,13 +290,14 @@ struct SearchPageStateTests {
 
     /// A page over the stand-in's company, its source running `before` ahead of each answer, laid out 900 by 700.
     static func page(
+        clock: any InstantClock = TimeSourceInstantClock(.system),
         before: @escaping @Sendable (SearchPageRequest) async throws(SearchPageFailure) -> Void = { _ in }
     ) throws -> SearchResultsPageController {
         let calendar = calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         let corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
         let model = SearchPageModel(source: SearchStandInSource(corpus: corpus, before: before), today: { today }, calendar: calendar)
-        let page = SearchResultsPageController(model: model)
+        let page = SearchResultsPageController(model: model, loadingClock: clock)
         page.locale = Locale(identifier: "en_US")
         page.view.frame = CGRect(x: 0, y: 0, width: 900, height: 700)
         return page

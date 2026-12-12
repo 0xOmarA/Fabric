@@ -529,33 +529,34 @@ package final class SearchPageModel: Observable {
     ) async -> Result<SearchPageShown, SearchPageFailure> {
         do throws(SearchPageFailure) {
             let page = try await source.page(request)
-            let firstPage = SearchPageShown(
-                request: request, searched: request, page: page, items: page.items, counts: [:], correction: nil,
-                loadingMore: false, olderMention: page.olderMention)
+            // A real match is useful immediately. A zero, however, can be replaced by the
+            // local spelling lookup. Do not paint or announce an empty page in between.
+            func alternative() async -> SearchPageRequest? {
+                guard !Task.isCancelled, page.unresolved.isEmpty, page.items.count < SpellingHelp.enoughFound,
+                    !asTypedByChoice, request.kind == .messages || request.kind == .files else { return nil }
+                let parsed = SearchQueryParser.parse(text.text, dates: QueryDateContext(now: Date(timeIntervalSince1970: 0), timeZone: .gmt))
+                let suggestion = await SpellingHelp.correctedText(in: parsed, suggestion: { await source.corrections(of: $0).first })
+                return suggestion.map { request.searching($0) }
+            }
+            let firstPage: SearchPageShown
+            if page.items.isEmpty, let other = await alternative(), !Task.isCancelled,
+                let found = try? await source.page(other), found.unresolved.isEmpty, !found.items.isEmpty
+            {
+                firstPage = SearchPageShown(
+                    request: request, searched: other, page: found, items: found.items, counts: [:],
+                    correction: .showingInstead(corrected: other.text, typed: text.text), loadingMore: false, olderMention: found.olderMention)
+            } else {
+                firstPage = SearchPageShown(
+                    request: request, searched: request, page: page, items: page.items, counts: [:], correction: nil,
+                    loadingMore: false, olderMention: page.olderMention)
+            }
+            guard !Task.isCancelled else { return .success(firstPage) }
             await first?(firstPage)
             guard !Task.isCancelled else { return .success(firstPage) }
-            let counts = (try? await source.counts(request)) ?? [:]
-            let shown = firstPage.details(counts: counts, correction: nil)
-            // Names on Conversations and People are not corrected with the messages' word list (T7 is the names').
-            guard page.unresolved.isEmpty, page.items.count < SpellingHelp.enoughFound, !asTypedByChoice,
-                request.kind == .messages || request.kind == .files
-            else {
+            let counts = (try? await source.counts(firstPage.searched)) ?? [:]
+            let shown = firstPage.details(counts: counts, correction: firstPage.correction)
+            guard !page.items.isEmpty, let otherRequest = await alternative() else {
                 return .success(shown)
-            }
-            let parsed = SearchQueryParser.parse(text.text, dates: QueryDateContext(now: Date(timeIntervalSince1970: 0), timeZone: .gmt))
-            guard let other = await SpellingHelp.correctedText(in: parsed, suggestion: { await source.corrections(of: $0).first }) else {
-                return .success(shown)
-            }
-            let otherRequest = request.searching(other)
-            if page.items.isEmpty {
-                guard let found = try? await source.page(otherRequest), found.unresolved.isEmpty, !found.items.isEmpty else {
-                    return .success(shown)
-                }
-                let otherCounts = (try? await source.counts(otherRequest)) ?? [:]
-                return .success(
-                    SearchPageShown(
-                        request: request, searched: otherRequest, page: found, items: found.items, counts: otherCounts,
-                        correction: .showingInstead(corrected: other, typed: text.text), loadingMore: false, olderMention: found.olderMention))
             }
             guard let otherCounts = try? await source.counts(otherRequest) else {
                 return .success(shown)
@@ -566,7 +567,7 @@ package final class SearchPageModel: Observable {
                 return .success(shown)
             }
             // The line names what the link runs: the corrected query, its words in the order typed (T5).
-            return .success(shown.correcting(.didYouMean(word: other, suggested: other)))
+            return .success(shown.correcting(.didYouMean(word: otherRequest.text, suggested: otherRequest.text)))
         } catch {
             return .failure(error)
         }

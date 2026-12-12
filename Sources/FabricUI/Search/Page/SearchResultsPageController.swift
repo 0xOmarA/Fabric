@@ -3,7 +3,7 @@ package import FabricComponents
 package import FabricCore
 internal import FabricPlatform
 package import FabricPresentation
-internal import FabricRuntime
+package import FabricRuntime
 package import FabricTextLayout
 package import FabricSearch
 internal import FabricStrings
@@ -133,6 +133,9 @@ package final class SearchResultsPageController: NSViewController {
     package private(set) var cards: [SearchPageCardView] = []
     /// The request whose result views are mounted.
     private var displayedRequest: SearchPageRequest?
+    /// The grace period belongs to one replacement read. Its result can paint immediately.
+    private var replacement: (request: SearchPageRequest, timer: ModelTask)?
+    private let loadingClock: any InstantClock
     /// Whether the draft in the toolbar was rejected because its date cannot be read.
     private var unreadableDateDraft = false
     /// The rows of the other kinds.
@@ -182,8 +185,12 @@ package final class SearchResultsPageController: NSViewController {
     private let conversationPhotos = SearchConversationBadgePhotos()
 
     /// A page over `model`.
-    package init(model: SearchPageModel, avatars: (any RoomAvatarImages)? = nil, displayOptions: DisplayOptionsSource = .shared) {
+    package init(
+        model: SearchPageModel, avatars: (any RoomAvatarImages)? = nil, displayOptions: DisplayOptionsSource = .shared,
+        loadingClock: any InstantClock = TimeSourceInstantClock(.system)
+    ) {
         self.model = model
+        self.loadingClock = loadingClock
         self.avatars = avatars
         self.displayOptions = displayOptions
         super.init(nibName: nil, bundle: nil)
@@ -205,6 +212,7 @@ package final class SearchResultsPageController: NSViewController {
 
     /// Releases the display observation with the page.
     isolated deinit {
+        replacement?.timer.cancel()
         displayRegistration?.cancel()
     }
 
@@ -399,10 +407,37 @@ package final class SearchResultsPageController: NSViewController {
         if isViewLoaded { refreshConversationBadges() }
     }
 
+    /// Keep an existing heading and its results together across a quick local lookup. The first
+    /// search still has immediate feedback, as do filter changes on the current results.
+    private func waitingForReplacement(_ state: SearchPageState) -> Bool {
+        guard case .loading(let request, _) = state, let before = displayedRequest,
+            before.kind == request.kind, before.text != request.text, !cards.isEmpty || !rows.isEmpty,
+            !keepsVisibleResults(during: request)
+        else {
+            replacement?.timer.cancel()
+            replacement = nil
+            return false
+        }
+        if replacement?.request == request { return true }
+        replacement?.timer.cancel()
+        let deadline = loadingClock.now().advanced(by: MotionToken.loadingDelay.duration)
+        let timer = tasks.spawnCancellable { [weak self, loadingClock] in
+            try? await loadingClock.sleep(until: deadline)
+            guard !Task.isCancelled, let self, self.replacement?.request == request,
+                case .loading(let pending, _) = self.model.state, pending == request else { return }
+            self.replacement = nil
+            self.displayedRequest = nil
+            self.refresh()
+        }
+        replacement = (request, timer)
+        return true
+    }
+
     /// Shows what the model holds.
     package func refresh() {
         let text = model.text
         let state = model.state
+        guard !waitingForReplacement(state) else { return }
         let kind = model.kind
         showCategories(state, selected: kind)
         buildChips(text: text, kind: kind, names: model.names)
