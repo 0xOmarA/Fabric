@@ -563,6 +563,38 @@ struct SearchPanelWindowTests {
         #expect(placeholder == "Search \u{2068}fabric.test\u{2069}")
     }
 
+    /// Repeating Find replaces the previous words. Selection follows the visible room name even though
+    /// the submitted query uses an ID, and neither a person nor a trailing date is selected.
+    @Test func repeatedFindSelectsWordsBetweenFilters() async throws {
+        let (open, field) = try await Self.launch(messages: 1)
+        await open.scene.settle { open.window.canPerform(.findInConversation) }
+        let window = try #require(open.window.window as? ShellWindow)
+        #expect(window.shortcuts.perform("navigation.switcher"))
+        await Self.typeWithoutRefocusing("from:me \"final 📚\" notes after:2026-01-01", open, field)
+        open.window.perform(.findInConversation)
+        await field.driver.settled()
+        let editor = try #require(field.field.currentEditor() as? NSTextView)
+        #expect(!field.driver.jumpsToConversations)
+        #expect((editor.string as NSString).substring(with: editor.selectedRange()) == "\"final 📚\" notes")
+        editor.insertText("lunch", replacementRange: editor.selectedRange())
+        await field.driver.settled()
+        #expect(field.field.stringValue == "in:\"\u{2003}Room 0\" from:me lunch after:2026-01-01")
+        await open.close()
+    }
+
+    /// With only modifiers left, typing a word needs its own space after the last filter.
+    @Test func findWithOnlyFiltersLeavesRoomForWords() async throws {
+        let (open, field) = try await Self.launch(messages: 1)
+        await Self.focus(open, field)
+        await Self.typeWithoutRefocusing("from:me", open, field)
+        open.window.perform(.findInConversation)
+        await field.driver.settled()
+        let editor = try #require(field.field.currentEditor() as? NSTextView)
+        editor.insertText("proofs", replacementRange: editor.selectedRange())
+        #expect(field.field.stringValue == "in:\"\u{2003}Room 0\" from:me proofs")
+        await open.close()
+    }
+
     /// The pointer over a row selects it and opens nothing: the conversation shown, the field's text and the results stay.
     /// Fails if hovering a row acts on it.
     @Test func hoveringARowNeverOpensIt() async throws {

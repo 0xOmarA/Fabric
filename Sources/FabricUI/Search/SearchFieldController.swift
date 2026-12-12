@@ -202,16 +202,22 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// Writes the open conversation into the query and focuses the field.
     package func findInConversation() {
-        window?.makeFirstResponder(field)
-        noteFocus()
+        focusForFind()
         driver.writeOpenConversation()
     }
 
     /// Writes `conversation` into the query and focuses the field, as ⌘F does for the open one.
     package func find(in conversation: SearchOpenConversation) {
+        focusForFind()
+        driver.write(scope: conversation)
+    }
+
+    /// Returning focus to the field ends its previous edit. Leave jump mode first so that
+    /// ending the edit does not discard the words just typed in the switcher.
+    private func focusForFind() {
+        driver.jumpsToConversations = false
         window?.makeFirstResponder(field)
         noteFocus()
-        driver.write(scope: conversation)
     }
 
     /// Reads whether the field has focus now: a command that focused it calls this, as the window's own focus changes

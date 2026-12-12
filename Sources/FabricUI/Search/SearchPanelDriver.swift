@@ -711,8 +711,7 @@ package final class SearchPanelDriver {
         perform(action)
     }
 
-    /// Writes the open conversation's `in:` clause at the start of the text, a space and the caret after it (⌥⌘F, Q14,
-    /// S21); false when no conversation is open.
+    /// Scopes Find to the open conversation (⌥⌘F, Q14, S21). False when no conversation is open.
     @discardableResult
     package func writeOpenConversation() -> Bool {
         guard let open = feeds.open() else {
@@ -722,23 +721,43 @@ package final class SearchPanelDriver {
         return true
     }
 
-    /// Writes `conversation`'s `in:` clause at the start of the text in place of any other, a space and the caret after it.
+    /// Replaces any earlier scope while keeping the other filters and words available for another search.
     package func write(scope conversation: SearchOpenConversation) {
-        let clause = conversation.clause
-        let rest = SearchFilterText(queryInField().text).removingAll(.in).text.trimmingCharacters(in: .whitespaces)
-        let text = clause + " " + rest
-        write(SearchFieldEdit(text: text, caret: (clause as NSString).length + 1))
+        prepareFind(in: conversation)
     }
 
     /// Removes the conversation filter while keeping any other filters and the search words.
     package func removeConversationScope() {
-        let query = queryInField().text
-        let unscoped = SearchFilterText(query).removingAll(.in).text
-        guard query != unscoped else {
+        prepareFind(in: nil)
+    }
+
+    /// Repeating Find should let the next keystroke replace the previous search. Select the last
+    /// uninterrupted group of words so that typing never overwrites an intervening filter.
+    private func prepareFind(in conversation: SearchOpenConversation?) {
+        guard (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+        let rest = SearchFilterText(queryInField().text).removingAll(.in).text.trimmingCharacters(in: .whitespaces)
+        let text = [conversation?.clause, rest].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        var words: Range<String.Index>?
+        var groupStart: String.Index?
+        for clause in SearchFilterText(text).clauses {
+            switch clause.kind {
+            case .filter: groupStart = nil
+            case .words:
+                let start = groupStart ?? clause.range.lowerBound
+                groupStart = start
+                words = start..<clause.range.upperBound
+            }
+        }
+        guard let words else {
+            let prefix = text.isEmpty ? "" : text + " "
+            write(SearchFieldEdit(text: prefix, caret: prefix.utf16.count))
             return
         }
-        let text = unscoped.trimmingCharacters(in: .whitespaces)
-        write(SearchFieldEdit(text: text, caret: (text as NSString).length))
+        let range = NSRange(words, in: text)
+        write(SearchFieldEdit(text: text, caret: range.location))
+        let start = presentation.shownCaret(range.location)
+        let end = presentation.shownCaret(NSMaxRange(range))
+        (field.currentEditor() as? NSTextView)?.setSelectedRange(NSRange(location: start, length: end - start))
     }
 
     /// Carries out `action`.
