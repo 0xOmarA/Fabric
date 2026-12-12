@@ -748,12 +748,12 @@ package final class MainWindowController: NSWindowController {
         pane.saveMedia = { [weak self] item, timeline in
             self?.saveMedia(item, in: timeline)
         }
-        pane.sendFiles = { [weak self] files, placement, unrecorded in
+        pane.sendFiles = { [weak self] files, room, placement, unrecorded in
             guard let self else {
                 files.forEach { unrecorded($0.transaction) }
                 return
             }
-            self.sendFiles(files, placement: placement, unrecorded: unrecorded)
+            self.sendFiles(files, in: room, placement: placement, unrecorded: unrecorded)
         }
         for composerSurface in [pane.composerSurface, threadCard.composerSurface] {
             composerSurface.openDrafts = { [weak self] in self?.presentDraftsPage() }
@@ -773,10 +773,12 @@ package final class MainWindowController: NSWindowController {
             self?.startPoll(poll, from: composer)
         }
         pane.threadCardTimeline = { [weak self] composer in
-            guard let self, composer === self.threadCard.composer else {
-                return nil
+            guard let self else { return nil }
+            if composer === self.threadCard.composer { return self.threadCard.composerTimeline }
+            for case let list? in [self.threadsTab, self.threadsPage?.threads] where composer === list.replyComposer {
+                return list.liveReply?.model
             }
-            return self.threadCard.composerTimeline
+            return nil
         }
         for transcript in [timeline, threadCard.timeline] {
             transcript.requestServerSupport = { [weak self] key in

@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricComponents
 import FabricCore
 import FabricStrings
+import FabricSync
 import FabricTestScratchTesting
 import FabricUI
 import Testing
@@ -133,6 +134,55 @@ struct ThreadsTabReplyFieldCompositionTests {
         await open.close()
         #expect(focused && draft == "Review at 2")
         #expect(row.minY >= visible.minY - 1 && row.maxY <= visible.maxY + 1, "reply \(row) in \(visible)")
+    }
+
+    /// Scrolling to a previous thread is intentional. The next keystroke must bring the draft back.
+    @Test func resumingAnOffscreenReplyShowsWhatWasTyped() async throws {
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let window = try #require(open.window.window)
+        window.setContentSize(NSSize(width: 820, height: 480))
+        window.layoutIfNeeded()
+        let root = ThreadsTabCardsCompositionTests.older
+        list.reply(in: root)
+        let editor = try #require(list.replyComposer?.textView)
+        let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
+        list.table.scroll(.zero)
+        _ = await open.scene.rest()
+        let scrolledAway = !list.table.visibleRect.intersects(list.table.rect(ofRow: index))
+        editor.insertText("An update", replacementRange: editor.selectedRange())
+        _ = await open.scene.rest()
+        let row = list.table.rect(ofRow: index)
+        let visible = list.table.visibleRect
+        await open.close()
+        #expect(scrolledAway)
+        #expect(visible.contains(row), "typing left the editor at \(row) outside \(visible)")
+    }
+
+    /// A file-only send from a card must reach the window with the card's own room and thread.
+    @Test func aFileInAReplyUsesTheThreadDestination() async throws {
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let root = ThreadsTabCardsCompositionTests.newer
+        list.reply(in: root)
+        let composer = try #require(list.replyComposer)
+        var sent: [FileToSend] = []
+        var destination: RoomId?
+        var relation: MessagePlacement?
+        open.window.pane.sendFiles = { files, room, placement, unrecorded in
+            sent += files.map(\.file)
+            destination = room
+            relation = placement
+            for file in files { unrecorded(file.transaction) }
+        }
+        let file = URL(fileURLWithPath: "/review-notes.txt")
+        let dropped = list.replySurface.dropCard?.dropSurface?.receiveDrop([.file(file)])
+        composer.send()
+        await open.close()
+        #expect(dropped == true)
+        #expect(sent == [.file(file)])
+        #expect(destination == ThreadsTabCardsCompositionTests.room)
+        #expect(relation == .thread(root: root))
     }
 
     /// Every card shows the whole message box at rest, resting for a thread reply, under one target VoiceOver reads as

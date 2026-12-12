@@ -40,7 +40,10 @@ extension MainWindowController {
 
     /// The open picker from a visible composer or editor.
     private var emojiPickerForShortcuts: EmojiPickerController? {
-        let composers = [pane.composer, threadCard.composer, pane.inlineEditor?.composer, threadCard.inlineEditor?.composer, threadsTab?.replyComposer]
+        let composers = [
+            pane.composer, threadCard.composer, pane.inlineEditor?.composer, threadCard.inlineEditor?.composer,
+            threadsTab?.replyComposer, threadsPage?.threads.replyComposer,
+        ]
         return composers.compactMap { $0?.emojiPicker }.first { $0.isShown }
     }
 
@@ -59,7 +62,7 @@ extension MainWindowController {
         }
         guard let focused = current else { return nil }
         let views: [NSView?] = [
-            pane.inlineEditor?.view, threadCard.inlineEditor?.view, threadsTab?.replySurface,
+            pane.inlineEditor?.view, threadCard.inlineEditor?.view, threadsTab?.replySurface, threadsPage?.threads.replySurface,
             threadCard.composerSurface, pane.composerSurface,
         ]
         return views.compactMap { $0 }.first { focused.isDescendant(of: $0) } as? any ComposerShortcutControl

@@ -140,11 +140,11 @@ package final class RoomPaneController: NSViewController {
     package var markConversationRead: (TimelineKey) -> Void = { _ in }
     /// Saves a media row's original where the user chooses (Save to File…; the window asks for the place and fetches it).
     package var saveMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
-    /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file), placed in its
+    /// Sends files as media messages of the composer's room (chips or text sent as a file), placed in its
     /// thread or as a reply as the composer's placement says, each with the transaction its send takes; each file whose
     /// send ends without being recorded (it could not be staged, or its command could not be recorded) is handed to the
     /// last closure.
-    package var sendFiles: ([PlannedFileSend], MessagePlacement, _ unrecorded: @escaping @MainActor (TransactionId) -> Void) -> Void = { _, _, _ in }
+    package var sendFiles: ([PlannedFileSend], RoomId, MessagePlacement, _ unrecorded: @escaping @MainActor (TransactionId) -> Void) -> Void = { _, _, _, _ in }
     /// The timeline of the thread card whose composer is `composer`, if it is the thread card's: the thread model that
     /// composer came with, which the card's upload pill follows, so its files count as that card's uploads whether or not
     /// the card's timeline shows a model at the moment of the send.
@@ -1095,10 +1095,11 @@ extension RoomPaneController: ComposerHost {
     /// the conversation's shows those it sends into a thread (Reply in Thread), the thread card's never shows them. A
     /// send that is never recorded has its note dropped again.
     private func send(_ files: [FileToSend], from composer: ComposerController, placement: MessagePlacement) {
+        guard let room = composer.model.room else { return }
         let planned = files.map { PlannedFileSend(file: $0, transaction: .generate()) }
         let card = composer === self.composer ? timeline.model : threadCardTimeline(composer)
         card?.noteCardUploads(planned.map(\.transaction))
-        sendFiles(planned, placement) { [weak card] transaction in
+        sendFiles(planned, room, placement) { [weak card] transaction in
             card?.forgetCardUploads([transaction])
         }
     }

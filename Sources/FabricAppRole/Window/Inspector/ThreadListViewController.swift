@@ -128,6 +128,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// The live reply box's surface, hosted by the reply row of the card being typed in (`ThreadsTabReplyBox.swift`); it
     /// follows the app's formatting bar choice, as every card's box at rest does.
     package let replySurface: ComposerSurfaceView
+    /// Only the active editor accepts file drops. The other cards can belong to different rooms.
+    let replyDrop = ConversationDropView(frame: .zero)
+    let replyUploads: ComposerUploadsFollower
+    weak var replyHost: (any ComposerHost & ComposerPrompting)?
     /// The card whose reply box holds the live composer, nil while every box is at rest.
     package internal(set) var replyingIn: EventId?
     /// The live composer and the thread model it came with.
@@ -210,6 +214,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         services = rows
         self.open = open
         replySurface = ComposerSurfaceView(formatting: formatting)
+        replyUploads = ComposerUploadsFollower(surface: replySurface)
         let table = ThreadsTabTable()
         self.table = table
         scrollView = DetailsScrollView(rows: table, alwaysOverlay: true)
@@ -262,6 +267,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         view = container
         installCardBar(in: container)
         replySurface.overlayHost = container
+        replyDrop.dropSurface = replySurface
+        replySurface.frame = replyDrop.bounds
+        replySurface.autoresizingMask = [.width, .height]
+        replyDrop.addSubview(replySurface)
         replySurface.sideInset = Self.replyFieldInset
         replySurface.bottomInset = ComposerFieldMetrics.cardBottomInset
         replySurface.heightChanged = { [weak self] in
@@ -857,7 +866,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 head: head(of: row.part))
             if case .reply = row.part {
                 // The card being typed in hosts the live composer; every other card its box at rest.
-                chrome.showReply(replyingIn == root ? replySurface : nil, resting: replySurface.formatting) { [weak self] in
+                chrome.showReply(replyingIn == root ? replyDrop : nil, resting: replySurface.formatting) { [weak self] in
                     guard let self else { return nil }
                     reply(in: root)
                     return replyingIn == root ? replySurface : nil

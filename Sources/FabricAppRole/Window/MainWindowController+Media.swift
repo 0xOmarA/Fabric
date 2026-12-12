@@ -170,12 +170,12 @@ extension MainWindowController {
         quickLooks.append(controller)
     }
 
-    /// Sends `files` to the shown room (the composer's attachment chips, or pasted text sent as a file), one media
+    /// Sends `files` to the composer's room, which may differ from the last room open behind Threads, one media
     /// message each, in order, each under its planned transaction, placed as the composer's `placement` says (its
     /// thread, or the reply being written); a file that could not be sent tells the user why. Each file whose send is
     /// never recorded (no room shown, not staged, or not recorded) is handed to `unrecorded`.
-    func sendFiles(_ files: [PlannedFileSend], placement: MessagePlacement, unrecorded: @escaping @MainActor (TransactionId) -> Void) {
-        guard let session, let room = session.shownRoom else {
+    func sendFiles(_ files: [PlannedFileSend], in room: RoomId, placement: MessagePlacement, unrecorded: @escaping @MainActor (TransactionId) -> Void) {
+        guard let session else {
             files.forEach { unrecorded($0.transaction) }
             return
         }

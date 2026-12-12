@@ -1,8 +1,9 @@
 package import AppKit
 internal import FabricComponents
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricStrings
+package import FabricSync
 package import FabricUI
 
 /// A Threads tab card's reply box (DESIGN.md C54, Slack's Threads view, the reference Slack, 2026-12-05): the card ends
@@ -30,7 +31,7 @@ extension ThreadListViewController {
             return replySurface.restingGlassHeight + gaps
         }
         let insets = Self.replyEditorInsets
-        replySurface.frame.size.width = max(table.bounds.width - 2 * Self.replyFieldInset + insets.left + insets.right, 1)
+        replyDrop.frame.size.width = max(table.bounds.width - 2 * Self.replyFieldInset + insets.left + insets.right, 1)
         let box = replySurface.accessoryHeight(cardHeight: max(scrollView.contentSize.height, 1)) - insets.top - insets.bottom
         return box + gaps
     }
@@ -50,7 +51,10 @@ extension ThreadListViewController {
         }
         liveReply = made
         replyingIn = root
+        made.composer.host = self
+        made.composer.prompts = replyHost
         replySurface.bind(made.composer)
+        replyUploads.follow(made.model)
         replySurface.show(subject: ComposerSubject(name: conversationTitle(of: root), glyph: nil, notEncrypted: false))
         made.composer.onSent = { [weak self] in
             self?.sentReply(in: root)
@@ -86,8 +90,9 @@ extension ThreadListViewController {
         }
         liveReply?.composer.onSent = nil
         liveReply?.composer.keepDraftNow()
+        replyUploads.follow(nil)
         replySurface.bind(nil)
-        replySurface.removeFromSuperview()
+        replyDrop.removeFromSuperview()
         liveReply = nil
         replyingIn = nil
         replyHeightChanged(replying)
@@ -145,6 +150,48 @@ extension ThreadListViewController {
         }
         if follow { revealReply(in: root) }
     }
+}
+
+/// The reply owns focus and scrolling. The window handles file transfers and prompts using
+/// the composer of this card, even on the Threads page spanning multiple rooms.
+extension ThreadListViewController: ComposerHost {
+    package func composerDidEditText(_ composer: ComposerController) {
+        guard let root = replyingIn, composer === replyComposer,
+            !replySurface.visibleRect.contains(replySurface.bounds) else { return }
+        revealReply(in: root)
+    }
+
+    package func composerAttachmentsChanged(_ composer: ComposerController) {
+        composerDidEditText(composer)
+    }
+
+    package func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {
+        replyHost?.composer(composer, sendAttachments: attachments, placement: placement)
+    }
+
+    package func composer(_ composer: ComposerController, sendAsFile text: String) {
+        replyHost?.composer(composer, sendAsFile: text)
+    }
+
+    package func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction) {
+        replyHost?.composer(composer, needsFullAccountFor: action)
+    }
+
+    package func composer(_ composer: ComposerController, perform action: SlashAction) {
+        replyHost?.composer(composer, perform: action)
+    }
+
+    package func composer(_ composer: ComposerController, moveFocus direction: FocusDirection) {
+        replyHost?.composer(composer, moveFocus: direction)
+    }
+
+    package func composerReturnFocus(_ composer: ComposerController) {
+        FormKit.window(of: view)?.makeFirstResponder(table)
+    }
+
+    // A summary card has no inline editor. Never edit the underlying conversation's last message.
+    package func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup { .none }
+    package func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {}
 }
 
 /// A card's reply box at rest: the thread's message box as it rests (an unbound surface resting for a thread reply),

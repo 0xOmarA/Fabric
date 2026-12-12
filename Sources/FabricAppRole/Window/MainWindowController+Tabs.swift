@@ -246,6 +246,10 @@ extension MainWindowController {
     func configureThreadRows(in threads: ThreadListViewController, session: AccountSession) {
         let surface = session.surface
         let account = surface.key
+        threads.replyHost = pane
+        threads.replySurface.choose = pane.composerSurface.choose
+        threads.replySurface.attachmentLimit = pane.composerSurface.attachmentLimit
+        threads.replySurface.attachmentLimitReason = pane.composerSurface.attachmentLimitReason
         threads.accountCapabilities = { [weak session] in session?.capabilities.current ?? .member }
         threads.makeRoomRules = { [weak session] room in session?.roomCapabilities(of: room) }
         threads.react = { [weak self] interaction, item, room, anchor in
