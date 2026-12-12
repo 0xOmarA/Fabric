@@ -26,6 +26,8 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
         case composer
         /// By the reaction control it came from, or `rect` in its coordinates, below the window's toolbar.
         case reaction(rect: NSRect?)
+        /// The status sheet is shorter than the picker, so give the grid a child panel.
+        case status
     }
 
     /// The picker's size, Slack's.
@@ -51,6 +53,8 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
     private var resizeObservation: NotificationObservation?
     /// What had the keyboard before the card took it, which gets it back when the card closes.
     private weak var previousResponder: NSResponder?
+    /// Small dialogs cannot fit a full grid inside their content view.
+    private weak var sheetPopover: CardPopover?
     /// Whether the picker shows.
     package private(set) var isShown = false
     /// The picker's view, built with the controller.
@@ -106,6 +110,23 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
             if let other = Self.showing(in: window), other !== self {
                 other.close()
             }
+            if case .status = placement {
+                // Keep the sheet's field editor and its selection intact. The grid takes the keyboard
+                // in a child panel and can extend beyond the dialog's short content area.
+                preferredContentSize = Self.size
+                let card = CardPopover(content: self, usesWindowShadow: true)
+                card.cornerRadius = 8
+                card.togglesFromAnchor = true
+                card.onClose = { [weak self] in self?.close() }
+                sheetPopover = card
+                card.show(relativeTo: anchor.bounds, of: anchor, placement: .below)
+                guard let panel = card.panel else {
+                    close()
+                    return
+                }
+                focusSearch(in: panel)
+                return
+            }
             let rect: CGRect? = if case .reaction(let source) = placement { source } else { nil }
             let original = anchor.convert(rect ?? anchor.bounds, to: nil)
             place(placement, from: original, in: content, window: window)
@@ -120,9 +141,7 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
             content.addSubview(pickerView, positioned: .above, relativeTo: nil)
             Self.shown[ObjectIdentifier(window)] = self
             previousResponder = window.firstResponder
-            window.makeFirstResponder(pickerView.search)
-            (pickerView.search.currentEditor() as? NSTextView)?.insertionPointColor = FabricColor.color(.pickerSearchText)
-            pickerView.searchFocused(true)
+            focusSearch(in: window)
             outsideClicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
                 guard let self, event.windowNumber == window.windowNumber else {
                     return event
@@ -150,10 +169,19 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
             var area = bounds
             area.size.height = max(area.height - toolbar, 0)
             frame = ComposerEmojiFrames.placement(size: MenuCardViewport.fittedSize(Self.size, in: area), anchor: source, in: area)
+        case .status:
+            return
         case .reaction:
             frame = ReactionPickerPlacement.frame(of: Self.size, from: source, in: bounds, toolbarHeight: toolbar, flipped: false)
         }
         pickerView.frame = content.convert(frame, from: nil)
+    }
+
+    /// The search field takes the first keystroke in both an inline picker and a dialog's child panel.
+    private func focusSearch(in window: NSWindow) {
+        window.makeFirstResponder(pickerView.search)
+        (pickerView.search.currentEditor() as? NSTextView)?.insertionPointColor = FabricColor.color(.pickerSearchText)
+        pickerView.searchFocused(true)
     }
 
     /// A command available while the emoji picker owns focus.
@@ -205,6 +233,11 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
         resizeObservation = nil
         switch presentation {
         case .onScreen:
+            if let card = sheetPopover {
+                sheetPopover = nil
+                card.close()
+                break
+            }
             let window = FormKit.window(of: pickerView)
             if let window, Self.shown[ObjectIdentifier(window)] === self {
                 Self.shown[ObjectIdentifier(window)] = nil

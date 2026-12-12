@@ -14,6 +14,8 @@ struct StatusSheet: View {
     let current: String
     /// Whether Show when I'm online is on, without which nobody sees a status.
     let enabled: Bool
+    /// The same skin tone as the composer and reaction picker.
+    let formatting: ComposerFormattingPreference
     /// Writes the typed status and answers whether the server took it.
     let save: (String) async -> Bool
     /// Cancel, the close × and Escape.
@@ -26,13 +28,12 @@ struct StatusSheet: View {
     @State private var saving = false
     /// Whether the last save failed.
     @State private var failed = false
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
 
     /// A sheet over `current`.
-    init(current: String, enabled: Bool, save: @escaping (String) async -> Bool, cancel: @escaping () -> Void) {
+    init(current: String, enabled: Bool, formatting: ComposerFormattingPreference, save: @escaping (String) async -> Bool, cancel: @escaping () -> Void) {
         self.current = current
         self.enabled = enabled
+        self.formatting = formatting
         self.save = save
         self.cancel = cancel
         _typed = State(initialValue: current)
@@ -48,10 +49,12 @@ struct StatusSheet: View {
         let leading = warning.map { AnyView(PrefsText($0, role: .prefsHelp, colour: .fixed(.metaText))) }
         FormSheet(L10n.statusSheetTitle(), size: .standard, leading: leading, fitsWidth: true, close: cancel) {
             HStack(spacing: StatusSheetMetrics.glyphGap) {
-                Image(nsImage: SlackComposerGlyph.emoji.image(side: StatusSheetMetrics.glyph))
-                    .renderingMode(.template)
-                    .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast)))
-                    .accessibilityHidden(true)
+                StatusEmojiButton(formatting: formatting) { emoji, editor in
+                    typed = Self.status(typed, choosing: emoji, in: editor)
+                    focused = true
+                }
+                .frame(width: 28, height: 28)
+                .padding(.horizontal, -4)
                 PrefsTextField(
                     label: L10n.statusSheetTitle(), placeholder: L10n.statusSheetPlaceholder(), text: $typed, focused: $focused,
                     takesFocus: enabled, large: true, submit: commit, exit: cancel)
@@ -69,6 +72,29 @@ struct StatusSheet: View {
         }
     }
 
+    /// Matrix stores one plain-text status. Keep the chosen emoji visible in the editable text,
+    /// so clearing the field clears the entire status and the length check counts exactly what we send.
+    static func status(_ draft: String, choosing emoji: String, in editor: NSTextView? = nil) -> String {
+        var message = draft.drop(while: { $0.isWhitespace })
+        if let first = message.first, EmojiTable.entry(for: String(first)) != nil {
+            message = message.dropFirst().drop(while: { $0.isWhitespace })
+        }
+        let prefix = emoji + " "
+        guard let editor, editor.isFieldEditor, editor.string == draft, !editor.hasMarkedText() else {
+            return prefix + message
+        }
+        // Treat this like a normal edit. Keep the insertion point in the same part of the
+        // message even when replacing a multi-scalar emoji or a skin-tone sequence.
+        let removed = draft.utf16.count - message.utf16.count
+        let selection = editor.selectedRange()
+        let after = prefix.utf16.count + max(0, min(draft.utf16.count, NSMaxRange(selection)) - removed)
+        editor.breakUndoCoalescing()
+        editor.insertText(prefix, replacementRange: NSRange(location: 0, length: removed))
+        editor.breakUndoCoalescing()
+        editor.setSelectedRange(NSRange(location: min(editor.string.utf16.count, after), length: 0))
+        return editor.string
+    }
+
     /// Saves the trimmed text; the window closes the sheet once the server took it.
     private func commit() {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -80,6 +106,63 @@ struct StatusSheet: View {
             let took = await save(text)
             saving = false
             failed = !took
+        }
+    }
+}
+
+/// The same searchable picker, key commands and pointer feedback as the message composer.
+private struct StatusEmojiButton: NSViewRepresentable {
+    let formatting: ComposerFormattingPreference
+    let choose: (String, NSTextView?) -> Void
+    @Environment(\.fabricContrast) private var contrast
+
+    func makeCoordinator() -> Coordinator { Coordinator(formatting, choose: choose) }
+
+    func makeNSView(context: Context) -> IconButton {
+        let button = IconButton(
+            image: SlackComposerGlyph.emoji.image(side: StatusSheetMetrics.glyph),
+            tint: .metaText, label: L10n.emojiPickerLabel(), keyLoop: .always)
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.open(_:))
+        return button
+    }
+
+    func updateNSView(_ button: IconButton, context: Context) {
+        context.coordinator.choose = choose
+        button.isEnabled = context.environment.isEnabled
+        button.contrast = contrast
+    }
+
+    static func dismantleNSView(_ button: IconButton, coordinator: Coordinator) {
+        coordinator.picker?.close()
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        let formatting: ComposerFormattingPreference
+        var choose: (String, NSTextView?) -> Void
+        var picker: EmojiPickerController?
+
+        init(_ formatting: ComposerFormattingPreference, choose: @escaping (String, NSTextView?) -> Void) {
+            self.formatting = formatting
+            self.choose = choose
+        }
+
+        @objc func open(_ sender: NSButton) {
+            guard sender.isEnabled else { return }
+            if let picker {
+                picker.close()
+                return
+            }
+            Tooltips.shared.dismiss()
+            let picker = EmojiPickerController(preferences: formatting, presentation: .onScreen)
+            self.picker = picker
+            picker.onChoose = { [weak self, weak sender] emoji in
+                guard let sender else { return }
+                self?.choose(emoji, FormKit.window(of: sender)?.firstResponder as? NSTextView)
+            }
+            picker.onClose = { [weak self] in self?.picker = nil }
+            picker.show(from: sender, placement: .status)
         }
     }
 }
@@ -98,10 +181,11 @@ extension FormHosting {
     /// Set a status over `current`, whose Save hands `save` the trimmed text and whose Cancel, close × and Escape run
     /// `cancel`.
     package static func setStatus(
-        current: String, enabled: Bool, save: @escaping (String) async -> Bool, cancel: @escaping () -> Void
+        current: String, enabled: Bool, formatting: ComposerFormattingPreference,
+        save: @escaping (String) async -> Bool, cancel: @escaping () -> Void
     ) -> NSViewController {
         FormSheetHostingController(
-            rootView: StatusSheet(current: current, enabled: enabled, save: save, cancel: cancel),
+            rootView: StatusSheet(current: current, enabled: enabled, formatting: formatting, save: save, cancel: cancel),
             title: L10n.statusSheetTitle(), fittingWidth: SheetShellSize.standard.width)
     }
 }

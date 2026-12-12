@@ -1046,7 +1046,7 @@ extension MainWindowController: MenuBarFacts {
         }
         let presence = session.settings.presence
         let controller = FormHosting.setStatus(
-            current: presence.statusMessage ?? "", enabled: presence.showOnline == .shown,
+            current: presence.statusMessage ?? "", enabled: presence.showOnline == .shown, formatting: parts.formatting,
             save: { [weak self, weak presence] text in
                 guard let presence, await presence.setStatus(text) == .recorded else {
                     return false

@@ -49,6 +49,21 @@ struct EagerDraftRestorer: DraftRestoring {
 /// client walk of `SwiftUIFormsAccessibilityTests` (FabricAppRoleTests).
 @MainActor
 struct FormHostingTests {
+    /// Choosing again replaces a leading status badge without eating a character of the message.
+    @Test func choosingAStatusEmojiKeepsTheRestOfTheEditableStatus() {
+        #expect(StatusSheet.status("", choosing: "🏝️") == "🏝️ ")
+        #expect(StatusSheet.status(" In a meeting", choosing: "📆") == "📆 In a meeting")
+        #expect(StatusSheet.status("👩🏽‍💻 In a meeting", choosing: "☕️") == "☕️ In a meeting")
+        #expect(StatusSheet.status("1 hour 🛴", choosing: "🏡") == "🏡 1 hour 🛴")
+        let editor = NSTextView()
+        editor.isFieldEditor = true
+        editor.string = "☕️ Working"
+        editor.setSelectedRange(NSRange(location: "☕️ Wor".utf16.count, length: 0))
+        let edited = StatusSheet.status(editor.string, choosing: "👩🏽‍💻", in: editor)
+        #expect(edited == "👩🏽‍💻 Working")
+        #expect(editor.selectedRange() == NSRange(location: "👩🏽‍💻 Wor".utf16.count, length: 0))
+    }
+
     /// A key reaches the visible form that owns it, and the menu can still target the window.
     @Test func hostedKeysReachTheVisibleFormThatOwnsTheirBinding() throws {
         // Arrange
