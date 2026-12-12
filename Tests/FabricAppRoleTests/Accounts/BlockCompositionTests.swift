@@ -126,14 +126,15 @@ struct BlockCompositionTests {
         let write = await open.scene.transport.firstWrite(under: Self.listPath)
         _ = try await Self.listed(in: open, afterEchoOf: write) { $0.contains(AppScene.alice) }
         let stored = try await Self.storedPreview(of: room, in: open)
-        await open.scene.settle { Self.preview(of: room, in: open) == stored }
+        await open.scene.settle { Self.preview(of: room, in: open) == .yours(.text(UserText("my message"))) }
         let blocked = Self.preview(of: room, in: open)
         await open.close()
 
         // Assert
         #expect(shown == .text(UserText("her message")))
         #expect(outcome == .recorded)
-        #expect(blocked == .text(UserText("my message")))
+        #expect(stored == .text(UserText("my message")))
+        #expect(blocked == .yours(.text(UserText("my message"))))
     }
 
     /// Scripts the list `before` until the edit's `PUT` starts and `after` from then on, in its own reads and in sync.
@@ -166,8 +167,7 @@ struct BlockCompositionTests {
         return list
     }
 
-    /// The preview of `room` the store's summary holds now, as the room list shows a text preview; the live row is
-    /// waited for until it shows this, so a wrong summary fails the assertion instead of a wait.
+    /// The store's preview text, before the room list adds its own “You” marker.
     static func storedPreview(of room: RoomId, in open: OpenWindow) async throws -> RoomPreview? {
         try await open.session.surface.readers.read { snapshot throws(StoreFailure) -> RoomPreview? in
             guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot), case .text(let text) = summary.preview else {

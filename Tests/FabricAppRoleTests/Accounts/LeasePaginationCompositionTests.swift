@@ -350,7 +350,10 @@ private struct ThreadHistory: Sendable {
             try Self.reply(first, in: room, at: 1_700_000_110_000, root: root),
             try Self.reply(latest, in: room, at: 1_700_000_140_000, root: root),
         ].map { String(decoding: $0.encoded(), as: UTF8.self) }
-        try await SharedHistoryRoom.placeAfterLimitedSync(events, prevBatch: "thread-p0", in: room, scene: scene, account: account)
+        // The room must have a real gap too. A continuous room batch proves that r1 and r4
+        // are adjacent, so the thread loader can close the gap locally without a request.
+        try await SharedHistoryRoom.placeAfterLimitedSync(Array(events.prefix(2)), prevBatch: "thread-p0", in: room, scene: scene, account: account)
+        try await SharedHistoryRoom.placeAfterLimitedSync(Array(events.suffix(1)), prevBatch: "thread-p3", in: room, scene: scene, account: account)
         let earlier = ThreadLiveReply(event: first, root: root)
         let later = ThreadLiveReply(event: latest, root: root)
         let firstBatch = try SyncToken("thread-s1")

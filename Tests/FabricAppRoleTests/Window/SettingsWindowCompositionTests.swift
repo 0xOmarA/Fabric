@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAccount
 @testable import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricNotify
 import FabricPlatform
@@ -36,7 +37,9 @@ struct SettingsWindowCompositionTests {
         open.window.openSettings(.appearance)
         let settings = try #require(open.window.settings?.window as? SheetWindow)
         let attached = main.presentedSheet === settings
-        let centered = abs(main.frame.midX - settings.frame.midX) < 1 && abs(main.frame.midY - settings.frame.midY) < 1
+        // The overlay leaves the title bar above Preferences and the side margin below it.
+        let drop = (AppKitFormLayout.Modal.overlayTop - AppKitFormLayout.Modal.overlaySide) / 2
+        let centered = abs(main.frame.midX - settings.frame.midX) < 1 && abs(main.frame.midY - drop - settings.frame.midY) < 1
         let dimmed = main.frameView?.subviews.contains { $0 is ModalScrimView } == true
         main.setContentSize(ShellWindow.minimumSize)
         settings.layoutIfNeeded()
