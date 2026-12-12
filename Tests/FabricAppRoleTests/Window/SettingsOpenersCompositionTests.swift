@@ -149,6 +149,22 @@ struct SettingsOpenersCompositionTests {
         #expect(leavePane == .account(key, tab: .accountInformation))
     }
 
+    /// Reopening the account menu shows the saved status and retains the edit action for VoiceOver.
+    @Test func profileStatusShowsTheSavedMessageUntilCleared() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = open.window
+        let presence = try #require(window.session?.settings.presence)
+        let action = #selector(MainWindowController.openStatusSettings(_:))
+        _ = await presence.setStatus("In a meeting")
+        let saved = window.profileMenu().items.first { $0.action == action }
+        _ = await presence.setStatus("")
+        let cleared = window.profileMenu().items.first { $0.action == action }
+        await open.close()
+        #expect(saved?.title == "In a meeting")
+        #expect(saved?.accessibilityLabel() == "Update your status, In a meeting")
+        #expect(cleared?.title == "Update your status")
+    }
+
     /// The profile menu's head, the account's name over its user ID and its presence line, is Slack's account header in
     /// the menu card, as tall as all its lines (A67: the card's one-line row cut "Online" off after the user ID).
     @Test func theProfileMenusHeadShowsEveryLineInTheCard() async throws {

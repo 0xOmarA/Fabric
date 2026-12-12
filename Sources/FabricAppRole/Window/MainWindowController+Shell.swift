@@ -1099,8 +1099,12 @@ extension MainWindowController: MenuBarFacts {
         menu.addItem(head)
         let guest = session.capabilities.current.tokenAccess == .guest
         if !guest, presence.offered {
-            // Slack's status field shows no keys.
-            let status = NSMenuItem(title: L10n.profileMenuUpdateStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
+            // Keep the edit action audible when the current status replaces the field's placeholder.
+            let prompt = L10n.profileMenuUpdateStatus()
+            let message = session.settings.presence.statusMessage?.split(whereSeparator: \.isNewline).joined(separator: " ") ?? ""
+            let status = NSMenuItem(
+                title: message.isEmpty ? prompt : message, action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
+            if !message.isEmpty { status.setAccessibilityLabel(prompt + ", " + message) }
             status.target = self
             status.identifier = MenuCard.statusField
             menu.addItem(status)

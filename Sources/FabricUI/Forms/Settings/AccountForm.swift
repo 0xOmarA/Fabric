@@ -1,6 +1,7 @@
 internal import FabricComponents
 package import FabricCore
 internal import FabricStrings
+internal import FabricSync
 package import FabricPresentation
 package import FabricMedia
 package import AppKit
@@ -223,11 +224,13 @@ nonisolated package enum AccountFormCopy {
     /// The Status field's placeholder.
     package static let statusPlaceholder = "Add a status"
     /// The Status field's help while Show when I'm online is off.
-    package static let statusNeedsOnline = "People see your status only while Show when I'm online is on."
+    package static let statusNeedsOnline = "To update your status, turn on “\(showOnline)” in Settings."
     /// A name that could not be changed.
     package static let nameFailed = "Fabric couldn't change your name."
     /// A status that could not be changed.
     package static let statusFailed = "Fabric couldn't change your status."
+    /// A status that exceeds the local character limit can be corrected before another attempt.
+    package static let statusTooLong = "Use \(PresenceStatusText.maximumCharacters) characters or fewer."
     /// Show when I'm online that could not be changed.
     package static let showOnlineFailed = "Fabric couldn't change whether people see you online."
     /// Online status when whether people see the account online could not be read.

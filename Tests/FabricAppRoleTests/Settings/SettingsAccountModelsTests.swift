@@ -94,6 +94,7 @@ struct SettingsAccountModelsTests {
         #expect(done == nil)
         #expect(presence == AccountFormFailure(row: .showOnline, sentence: AccountFormCopy.showOnlineFailed, retry: .showOnline(false), attempt: 4))
         #expect(tooLong?.retry == nil)
+        #expect(tooLong?.sentence == "Use 256 characters or fewer.")
         #expect(recorded == nil)
     }
 

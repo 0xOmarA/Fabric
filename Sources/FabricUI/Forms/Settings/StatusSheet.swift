@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricComponents
 internal import FabricStrings
+internal import FabricSync
 package import SwiftUI
 
 /// Slack's Set a status dialog (⇧⌘Y, the profile menu's Update your status, a profile's Set a status): a 520 pt sheet
@@ -39,8 +40,13 @@ struct StatusSheet: View {
 
     /// The sheet.
     var body: some View {
-        let changed = typed.trimmingCharacters(in: .whitespacesAndNewlines) != current
-        FormSheet(L10n.statusSheetTitle(), size: .standard, close: cancel) {
+        let status = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let tooLong = status.count > PresenceStatusText.maximumCharacters
+        let changed = status != current
+        // Keep the field and actions still when a paste crosses the length limit.
+        let warning = tooLong ? AccountFormCopy.statusTooLong : failed ? AccountFormCopy.statusFailed : nil
+        let leading = warning.map { AnyView(PrefsText($0, role: .prefsHelp, colour: .fixed(.metaText))) }
+        FormSheet(L10n.statusSheetTitle(), size: .standard, leading: leading, fitsWidth: true, close: cancel) {
             HStack(spacing: StatusSheetMetrics.glyphGap) {
                 Image(nsImage: SlackComposerGlyph.emoji.image(side: StatusSheetMetrics.glyph))
                     .renderingMode(.template)
@@ -48,26 +54,26 @@ struct StatusSheet: View {
                     .accessibilityHidden(true)
                 PrefsTextField(
                     label: L10n.statusSheetTitle(), placeholder: L10n.statusSheetPlaceholder(), text: $typed, focused: $focused,
-                    takesFocus: enabled, large: true, submit: { if changed { commit() } }, exit: cancel)
+                    takesFocus: enabled, large: true, submit: commit, exit: cancel)
             }
             .prefsField(focused: focused, large: true)
             .disabled(!enabled || saving)
             if !enabled {
                 PrefsText(AccountFormCopy.statusNeedsOnline, role: .prefsHelp, colour: .fixed(.metaText))
-            } else if failed {
-                PrefsText(AccountFormCopy.statusFailed, role: .prefsHelp, colour: .fixed(.metaText))
             }
         } footer: {
             Button(L10n.statusSheetCancel(), action: cancel).buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(L10n.statusSheetCancel())
             Button(L10n.statusSheetSave(), action: commit).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
-                .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.statusSheetSave()).disabled(!enabled || !changed || saving)
+                .keyboardShortcut(.defaultAction).accessibilityLabel(L10n.statusSheetSave()).disabled(!enabled || !changed || saving || tooLong)
         }
     }
 
     /// Saves the trimmed text; the window closes the sheet once the server took it.
     private func commit() {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Return can arrive before SwiftUI redraws the Save button after typing or pasting.
+        guard enabled, !saving, text != current, text.count <= PresenceStatusText.maximumCharacters else { return }
         saving = true
         failed = false
         Task { @MainActor in
@@ -94,6 +100,8 @@ extension FormHosting {
     package static func setStatus(
         current: String, enabled: Bool, save: @escaping (String) async -> Bool, cancel: @escaping () -> Void
     ) -> NSViewController {
-        FormSheetHostingController(rootView: StatusSheet(current: current, enabled: enabled, save: save, cancel: cancel), title: L10n.statusSheetTitle())
+        FormSheetHostingController(
+            rootView: StatusSheet(current: current, enabled: enabled, save: save, cancel: cancel),
+            title: L10n.statusSheetTitle(), fittingWidth: SheetShellSize.standard.width)
     }
 }

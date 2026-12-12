@@ -6,13 +6,22 @@ open class FormSheetHostingController<Content: View>: NSHostingController<Conten
     /// The sheet's surface color if the form extends through the title bar.
     private let titleBarFill: (() -> NSColor)?
 
+    /// The natural width for a flexible form whose parent controls its frame.
+    private let fittingWidth: CGFloat?
+
     /// Hosts the fitted sheet with an optional body-coloured title bar.
-    package init(rootView: Content, title: String, titleBarFill: (() -> NSColor)? = nil) {
+    package init(rootView: Content, title: String, fittingWidth: CGFloat? = nil, titleBarFill: (() -> NSColor)? = nil) {
+        self.fittingWidth = fittingWidth
         self.titleBarFill = titleBarFill
         super.init(rootView: rootView)
         self.title = title
-        sizingOptions.insert(.preferredContentSize)
-        if titleBarFill != nil {
+        if fittingWidth != nil {
+            // Publishing the ideal size back to AppKit would undo the narrower frame the parent just supplied.
+            sizingOptions = []
+        } else {
+            sizingOptions.insert(.preferredContentSize)
+        }
+        if titleBarFill != nil || fittingWidth != nil {
             safeAreaRegions = []
         }
     }
@@ -22,7 +31,11 @@ open class FormSheetHostingController<Content: View>: NSHostingController<Conten
     @MainActor public dynamic required init?(coder: NSCoder) { nil }
 
     /// The unconstrained size the SwiftUI shell asks for when attached to an AppKit window.
-    package var sheetFittingSize: NSSize { sizeThatFits(in: .zero) }
+    package var sheetFittingSize: NSSize {
+        guard let fittingWidth else { return sizeThatFits(in: .zero) }
+        let fitted = sizeThatFits(in: NSSize(width: fittingWidth, height: 0))
+        return NSSize(width: fittingWidth, height: fitted.height)
+    }
 
     /// Keeps the AppKit window's title and its accessibility name in step with the form.
     package func nameSheet(_ name: String) {

@@ -627,7 +627,7 @@ package final class SettingsAccountModels {
         switch outcome {
         case .recorded: return nil
         case .notRecorded: return AccountFormFailure(row: row, sentence: sentence, retry: retry, attempt: attempt)
-        case .invalidStatus: return AccountFormFailure(row: row, sentence: sentence, retry: nil, attempt: attempt)
+        case .invalidStatus: return AccountFormFailure(row: row, sentence: AccountFormCopy.statusTooLong, retry: nil, attempt: attempt)
         }
     }
 

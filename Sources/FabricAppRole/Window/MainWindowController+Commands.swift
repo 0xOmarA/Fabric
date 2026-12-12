@@ -737,6 +737,9 @@ extension MainWindowController: MenuCommandHandling {
             closeForm(presentingHeld: false)
         }
         let sheet = kind.isSignInPage ? FormHosting.dialogWindow(controller) : Self.formSheet(for: controller, titled: title)
+        if case .setStatus = kind, let host = controller as? any SwiftUISheetSizing {
+            sheet.centeredSize = host.sheetFittingSize
+        }
         let holder = Self.topmostSheet(of: parent ?? window)
         let presentation = ui.attach(sheet, to: holder, as: .form) { [weak self, weak sheet] in
             if let sheet, self?.form?.window === sheet {
