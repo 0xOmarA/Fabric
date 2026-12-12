@@ -136,7 +136,7 @@ class FilesThumbnailItem: FileCardItem {
     }
 
     /// Draws a decoded thumbnail unless the item has moved on to another entry.
-    private func thumbnailArrived(_ image: CGImage, for id: EventId) {
+    func thumbnailArrived(_ image: CGImage, for id: EventId) {
         guard entry?.id == id else {
             return
         }

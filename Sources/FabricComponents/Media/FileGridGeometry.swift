@@ -9,6 +9,9 @@ nonisolated package struct FileGridGeometry: Equatable {
     package let columns: Int
     /// All tiles have the same measured width.
     package let side: CGFloat
+    /// Include the unused width in layout identity. Even when the column count stays
+    /// the same a resize changes the section inset AppKit caches.
+    package let trailingInset: CGFloat
     /// The tiles' height, in Slack's landscape proportion.
     package var height: CGFloat { (side * FileEntryMetrics.tileAspect).rounded() }
 
@@ -19,6 +22,8 @@ nonisolated package struct FileGridGeometry: Equatable {
         let available = max(width - 2 * FileEntryMetrics.tabInset, 1)
         columns = max(Int(((available + gap) / (tile + gap)).rounded(.down)), 1)
         side = min(tile, available.rounded(.down))
+        let occupied = CGFloat(columns) * side + CGFloat(columns - 1) * gap
+        trailingInset = FileEntryMetrics.tabInset + max(available.rounded(.down) - occupied, 0)
     }
 
     /// The vertical pitch, including the gap after each row.

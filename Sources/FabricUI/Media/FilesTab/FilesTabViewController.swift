@@ -94,6 +94,12 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     private var dataSource: NSCollectionViewDiffableDataSource<Int, FilesTabRowID>?
     /// The entries by event.
     private var entries: [EventId: GalleryEntry] = [:]
+    /// A local filter can remove and reinsert a tile before the next frame. Its image can be
+    /// used in that frame if still resident, without extending the lifetime of decoded media.
+    private struct Preview {
+        weak var image: CGImage?
+    }
+    private var previews: [EventId: Preview] = [:]
     /// The entries in their shown order.
     package private(set) var shownEntries: [GalleryEntry] = []
     /// The shown entries by section: the All view's photos and videos, then its files; one section otherwise.
@@ -279,7 +285,11 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     private func redraw() {
         let content = model.content
         let selected = grid.selectionIndexPaths.first.flatMap { dataSource?.itemIdentifier(for: $0) }
-        let listed = segment == .links ? [] : Self.matching(content.entries, query: query)
+        // The query can still hold the preceding segment while its new read is in flight.
+        // Never put document rows in a section being measured as a grid of pictures.
+        let filter = currentFilter
+        let eligible = filter == .all ? content.entries : content.entries.filter { filter.admits($0.kind) }
+        let listed = Self.matching(eligible, query: query)
         sections = segment == .all ? Self.allSections(listed, columns: FileGridGeometry(width: scroll.frame.width).columns)
             : segment == .links ? [] : [listed]
         let words = query.split(whereSeparator: \.isWhitespace)
@@ -289,7 +299,14 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         let listedLinks = Set(links)
         linkStandIns = linkStandIns.filter { listedLinks.contains($0.key) }
         shownEntries = sections.flatMap { $0 }
-        entries = Dictionary(content.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let current = Dictionary(content.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for case let item as FilesThumbnailItem in grid.visibleItems() {
+            if let entry = item.entry, let image = item.drawnThumbnail, entry == entries[entry.id] {
+                previews[entry.id] = Preview(image: image)
+            }
+        }
+        previews = previews.filter { id, preview in preview.image != nil && current[id] != nil && current[id] == entries[id] }
+        entries = current
         standIns = standIns.filter { id, element in entries[id] == element.entry }
         var snapshot = NSDiffableDataSourceSnapshot<Int, FilesTabRowID>()
         snapshot.appendSections(Array(sections.indices))
@@ -309,7 +326,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         let footer = FilesTabFooter(content: content, backward: model.backward)
         statusLabel.stringValue = footer.text
         olderButton.isHidden = !footer.offersOlder
-        showState(FilesTabState(content: content, footer: footer, loadingShown: loadingShown, hasLinks: !links.isEmpty))
+        let state = FilesTabState(content: content, footer: footer, loadingShown: loadingShown, hasLinks: !links.isEmpty)
+        let unmatched = !words.isEmpty && shownEntries.isEmpty && links.isEmpty
+        showState(unmatched && (state == .grid || state == .empty) ? .noMatches : state)
         view.needsLayout = true
         hover.recompute(.layout)
     }
@@ -318,6 +337,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     private func prepare(_ item: NSCollectionViewItem, for entry: GalleryEntry) {
         guard let item = item as? FilesThumbnailItem else {
             return
+        }
+        if let image = previews[entry.id]?.image {
+            item.thumbnailArrived(image, for: entry.id)
         }
         item.focused = grid.focused
         item.listingParent = gridArea
@@ -669,6 +691,14 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             shown = nil
         case .waiting:
             shown = NSView()
+        case .noMatches:
+            let clear = StateAction(title: L10n.shortcutClearSearch()) { [weak self] in
+                guard let self else { return }
+                searchField.stringValue = ""
+                searchChanged()
+                FormKit.window(of: view)?.makeFirstResponder(searchField)
+            }
+            shown = TextStateView(title: L10n.searchNoResults(), body: L10n.designSearchNoResultsBody(), actions: [clear], appearance: appearance)
         case .loading:
             shown = SkeletonPlaceholderView(shapes: skeletonShapes(), fade: .none, label: MediaStrings.loading, frame: gridArea.frame) { native in
                 FabricColor.resolved(SkeletonSurface.card.role, in: DesignAppearance(native)).color
@@ -706,7 +736,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         showsNothingYet =
             switch state {
             case .waiting: true
-            case .grid, .loading, .empty, .failed: false
+            case .grid, .loading, .empty, .noMatches, .failed: false
             }
         mayShowSomething?()
     }
@@ -778,20 +808,23 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         applyFilter()
     }
 
+    /// Which items the selected segment and filter can show.
+    private var currentFilter: GalleryFilter {
+        switch (segment, visualFilter) {
+        case (.all, _): .all
+        case (.documents, _): .documents
+        case (.links, _): .links
+        case (.photosAndVideos, .photos): .images
+        case (.photosAndVideos, .videos): .videos
+        case (.photosAndVideos, .all): .photosAndVideos
+        }
+    }
+
     /// Asks the model for the kinds of the segment and the filter.
     private func applyFilter() {
-        let filter: GalleryFilter =
-            switch (segment, visualFilter) {
-            case (.all, _): .all
-            case (.documents, _): .documents
-            case (.links, _): .links
-            case (.photosAndVideos, .photos): .images
-            case (.photosAndVideos, .videos): .videos
-            case (.photosAndVideos, .all): .photosAndVideos
-            }
         sizeItems(width: scroll.frame.width)
         grid.collectionViewLayout?.invalidateLayout()
-        model.setFilter(filter)
+        model.setFilter(currentFilter)
         redraw()
     }
 
@@ -907,6 +940,12 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             return NSEdgeInsetsZero
         }
         let bottom = headed(section) ? Self.sectionGap : FileEntryMetrics.gap
+        // Flow layout otherwise stretches the gaps between thumbnails to fill the row,
+        // even when only two fit. Match the fixed pitch of the loading placeholders.
+        if sections.indices.contains(section), let entry = sections[section].first, Self.isVisual(entry) {
+            let geometry = FileGridGeometry(width: scroll.frame.width)
+            return NSEdgeInsets(top: 0, left: Self.sideInset, bottom: bottom, right: geometry.trailingInset)
+        }
         return NSEdgeInsets(top: 0, left: Self.sideInset, bottom: bottom, right: Self.sideInset)
     }
 
@@ -1288,6 +1327,8 @@ enum FilesTabState: Equatable {
     case loading
     /// The segment's empty state.
     case empty
+    /// A nonempty search filtered out all visible entries.
+    case noMatches
     /// The first read failed.
     case failed
 

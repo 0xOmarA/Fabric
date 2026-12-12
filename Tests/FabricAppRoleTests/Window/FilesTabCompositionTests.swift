@@ -104,6 +104,7 @@ struct FilesTabCompositionTests {
         let tab = try #require(window.filesTab)
         let all = tab.shownEntries.map(\.id.rawValue)
         tab.choose(FilesTabSegment.photosAndVideos)
+        #expect(tab.shownEntries.allSatisfy { $0.kind == .image || $0.kind == .video })
         await open.scene.settle { window.filesTab?.shownEntries.count == 3 }
         let media = tab.shownEntries.map(\.id.rawValue)
         let inCard = tab.view.isDescendant(of: window.conversationCard.view) && !tab.view.isHiddenOrHasHiddenAncestor

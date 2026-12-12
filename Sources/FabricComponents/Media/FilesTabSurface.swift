@@ -53,26 +53,37 @@ package final class FilesTabSurface: TabContentFocusView {
     override package func layout() {
         super.layout()
         let metrics = FileEntryMetrics.self
-        let top = metrics.tabHeader
+        var top = metrics.tabHeader
         let inset = metrics.tabInset
         let gap = metrics.gap
         let labelHeight = metrics.lineHeight
         let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
         let (search, pills, select) = navigation
         search.frame = CGRect(x: inset, y: metrics.searchTop, width: max(0, bounds.width - 2 * inset), height: metrics.searchHeight)
+        let selectWidth = (select as? CommandSelectView)?.measuredWidth ?? select.intrinsicContentSize.width
+        let group = pills.reduce(CGFloat.zero) { $0 + $1.intrinsicContentSize.width + FilterPillMetrics.gap }
+        let available = max(bounds.width - 2 * inset, 0)
+        // Keep the category buttons in place across tabs. Borrow at most two points per
+        // side from their padding before giving the filter its own line.
+        let deficit = max(group + selectWidth - available, 0)
+        let trim = min(4, ceil(deficit / CGFloat(max(pills.count, 1))))
         var x = inset
         for pill in pills {
-            let width = pill.intrinsicContentSize.width
+            let width = pill.intrinsicContentSize.width - trim
             pill.frame = CGRect(x: rightToLeft ? bounds.width - x - width : x, y: metrics.pillTop, width: width, height: FilterPillMetrics.height)
             x += width + FilterPillMetrics.gap
         }
-        let selectWidth = (select as? CommandSelectView)?.measuredWidth ?? select.intrinsicContentSize.width
-        select.frame = CGRect(x: rightToLeft ? inset : bounds.width - inset - selectWidth, y: metrics.pillTop,
-                              width: selectWidth, height: FilterPillMetrics.height)
+        let wrap = !select.isHidden && x + selectWidth > bounds.width - inset
+        let extra = wrap ? FilterPillMetrics.height + FilterPillMetrics.gap : 0
+        top += extra
+        let width = min(selectWidth, available)
+        select.frame = CGRect(x: rightToLeft != wrap ? inset : bounds.width - inset - width, y: metrics.pillTop + extra,
+                              width: width, height: FilterPillMetrics.height)
         let (status, action) = footer
         let footerHeight = status.stringValue.isEmpty && action.isHidden ? 0 : metrics.tabFooter
         body.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top - footerHeight))
         stateView?.frame = stateCoversTheTab ? bounds : body.frame
+        (stateView as? ContentStateView)?.reservedTop = stateCoversTheTab ? top + gap : 0
         action.sizeToFit()
         action.frame.origin = CGPoint(x: max(0, bounds.width - inset - action.frame.width), y: body.frame.maxY + (footerHeight - action.frame.height) / 2)
         status.frame = CGRect(x: inset, y: body.frame.maxY + (footerHeight - labelHeight) / 2,

@@ -119,6 +119,7 @@ package final class FileDocumentRow: FileEntryCard {
         let lines = FileDocumentActionLayout.textFrames(in: bounds.size, leading: x, reservedBarWidth: reservedActionWidth, nameWidth: naturalNameWidth)
         nameLabel.maximumNumberOfLines = lines.wrapsName ? 2 : 1
         nameLabel.lineBreakMode = lines.wrapsName ? .byWordWrapping : .byTruncatingMiddle
+        nameLabel.cell?.truncatesLastVisibleLine = lines.wrapsName
         nameLabel.frame = lines.name
         lineLabel.frame = lines.metadata
     }

@@ -1,16 +1,55 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
+import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
 import Testing
 
 /// The Files tab's grid under a window resize (DECISIONS.md, Motion; the viewer helper's B-30 line): a resize that adds a
-/// column shrinks the tiles as `FileGridGeometry` decides, and the new grid is final in the first frame, with no tile
+/// column keeps the tiles at their measured size, and the new grid is final in the first frame, with no tile
 /// moving afterwards and the file that led the visible rows still on screen.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FilesTabResizeTests {
+    /// The media menu and the empty-state wording must leave the category buttons usable.
+    @Test func shortWindowsKeepTheControlsAndEmptyMessageSeparate() async throws {
+        let (open, tab) = try await FilesTabPointerTests.filesTab()
+        let window = try #require(open.window.window)
+        window.setContentSize(CGSize(width: 472, height: 480))
+        window.layoutIfNeeded()
+        tab.view.layoutSubtreeIfNeeded()
+        let filter = tab.filterButton.frame
+        #expect(tab.pills.allSatisfy { !$0.frame.intersects(filter) })
+        #expect(tab.gridArea.frame.minY > filter.maxY)
+        tab.choose(FilesTabSegment.links)
+        await open.scene.settle { tab.stateView is TextStateView }
+        let empty = try #require(tab.stateView as? TextStateView)
+        tab.view.layoutSubtreeIfNeeded()
+        let title = try #require(empty.titleLabel)
+        let frame = title.convert(title.bounds, to: tab.view)
+        let bottom = tab.pills.map(\.frame.maxY).max() ?? 0
+        await open.close()
+        #expect(frame.minY > bottom)
+    }
+
+    /// A file search that excludes the final tile has a way straight back to the same segment.
+    @Test func clearingAnUnmatchedFileSearchRestoresTheGrid() async throws {
+        let (open, tab) = try await FilesTabPointerTests.filesTab()
+        let ids = tab.shownEntries.map(\.id)
+        tab.searchField.stringValue = "missing-file-1234"
+        _ = tab.searchField.sendAction(tab.searchField.action, to: tab.searchField.target)
+        let empty = try #require(tab.stateView as? TextStateView)
+        let clear = try #require(empty.buttons.first)
+        #expect(empty.titleLabel?.stringValue == L10n.searchNoResults())
+        #expect(tab.shownEntries.isEmpty)
+        clear.performClick(nil)
+        #expect(tab.searchField.stringValue.isEmpty)
+        #expect(tab.stateView == nil && tab.shownEntries.map(\.id) == ids)
+        await open.close()
+    }
+
     /// How many columns the laid-out tiles stand in, read from their window frames (only tiles near the visible rows are
     /// laid out).
     static func columns(in tab: FilesTabViewController, of ids: [EventId]) -> Int {

@@ -159,6 +159,10 @@ open class ContentStateView: NSView {
     package var upperShare = ContentStateView.upperAnchor {
         didSet { needsLayout = true }
     }
+    /// Minimum space above an upper card's copy when controls share the same field.
+    package var reservedTop: CGFloat = 0 {
+        didSet { if reservedTop != oldValue { needsLayout = true } }
+    }
 
     /// Hosts provide the resolved artwork, labels, and controls. This view measures and presents the whole state.
     package init(
@@ -283,6 +287,7 @@ open class ContentStateView: NSView {
         let rowHeight = verticalActions || controls.isEmpty ? 0 : placement.actionGap + (controls.map(\.frame.height).max() ?? 0)
         let totalHeight = parts.reduce(rowHeight) { $0 + $1.gap + $1.size.height }
         var y = placement.top(height: bounds.height, contentHeight: totalHeight, anchor: upperShare)
+        if placement == .upperCard { y = max(y, reservedTop) }
         for part in parts {
             y += part.gap
             let height = placement == .card || placement == .upperCard ? part.size.height.rounded(.up) : part.size.height
