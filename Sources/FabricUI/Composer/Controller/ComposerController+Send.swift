@@ -27,6 +27,10 @@ extension ComposerController {
         guard !textView.hasMarkedText(), !draftSendCheckPending, !holdsSave, heldSend == nil else {
             return
         }
+        if let needsRecipient {
+            needsRecipient()
+            return
+        }
         guard attachmentDraftIsSendable() else { return }
         if pollDraft != nil {
             recentTextSend = nil

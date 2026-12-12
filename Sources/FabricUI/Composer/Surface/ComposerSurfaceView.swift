@@ -600,7 +600,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// What Send and the Return hint follow.
     package var sendability: ComposerSendability {
-        guard let composer, !composer.draftSendCheckPending else {
+        guard let composer, !composer.draftSendCheckPending, composer.needsRecipient == nil else {
             return ComposerSendability(text: "", chips: 0, tooLargeChips: 0, editing: false, windowIsKey: keyState == .key)
         }
         let editing: Bool
@@ -713,7 +713,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             shownAttachments = composer.attachmentsRevision
             rebuildChips(composer.attachments)
         }
-        let canUpload = refreshAttachmentLimitNotice(liveNotice: composer.notice)
+        let canUpload = refreshAttachmentLimitNotice(liveNotice: composer.notice) && composer.needsRecipient == nil
         plusButton.showActivity(
             composer.isReadingLocation ? L10n.composerLocationReading() : nil,
             animates: composer.isReadingLocation && composer.presentation == .onScreen && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
@@ -1107,7 +1107,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         if let fitted = fittedPlaceholder, fitted.subject == subject, fitted.purpose == purpose, fitted.width == textFrame.width {
             placeholder = fitted.value
         } else {
-            let full = ComposerPlaceholder(subject: subject, purpose: purpose)
+            let full = composer?.needsRecipient == nil
+                ? ComposerPlaceholder(subject: subject, purpose: purpose)
+                : ComposerPlaceholder(lead: L10n.newMessagePaneTitle(), glyph: nil, name: nil, suffix: nil)
             let ink: ColourRole = isFirstMessage ? .composerGlyph : .composerPlaceholder
             placeholder = full.fitted(to: textFrame.width) { Self.placeholderText($0, ink: ink, typography: typography).size().width }
             fittedPlaceholder = (subject, purpose, textFrame.width, placeholder)

@@ -54,6 +54,9 @@ package final class NewMessagePaneController: NSViewController {
     private let header = FormSurfaceView(fill: .cardBackground, edge: nil, radius: 0)
     /// The header's last height.
     private var lastHeight: CGFloat = 0
+    /// A draft without a destination has its own field. The previous room stays covered and
+    /// its text, selection and typing notifications remain entirely independent.
+    private var draftSurface: ComposerSurfaceView?
 
     /// A pane suggesting people from `people`, naming `server` while its directory is read, its suggestions and chips
     /// pictured from `photos`.
@@ -155,6 +158,16 @@ package final class NewMessagePaneController: NSViewController {
         FormKit.window(of: view)?.makeFirstResponder(field.input)
     }
 
+    /// Installs the roomless editor under the recipient suggestions.
+    package func showDraft(_ surface: ComposerSurfaceView?) {
+        draftSurface?.removeFromSuperview()
+        draftSurface = surface
+        guard let surface else { return }
+        surface.heightChanged = { [weak self] in self?.view.needsLayout = true }
+        view.addSubview(surface, positioned: .below, relativeTo: header)
+        view.needsLayout = true
+    }
+
     /// Updates the recipient notice and conversation as soon as the field commits or removes a chip.
     private func peopleChanged() {
         let tokens = field.tokens
@@ -209,11 +222,20 @@ package final class NewMessagePaneController: NSViewController {
         if header.frame.contains(point) {
             return false
         }
+        if let draftSurface, draftSurface.frame.contains(point) { return false }
         return picker.panel.isHidden || !picker.panel.frame.contains(point)
     }
 
     /// Tells the window when the header's height changed.
     private func reportHeight() {
+        if let draftSurface {
+            let available = max(view.bounds.height - header.frame.height, 0)
+            if draftSurface.frame.width != view.bounds.width {
+                draftSurface.frame.size.width = view.bounds.width
+            }
+            let height = min(available, draftSurface.accessoryHeight(cardHeight: available))
+            draftSurface.frame = CGRect(x: 0, y: view.bounds.maxY - height, width: view.bounds.width, height: height)
+        }
         let height = header.frame.height
         guard abs(height - lastHeight) > 0.5 else {
             return

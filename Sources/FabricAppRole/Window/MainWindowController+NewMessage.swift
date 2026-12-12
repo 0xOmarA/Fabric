@@ -17,7 +17,7 @@ internal import Foundation
 /// What the New Message pane shows under its header.
 @MainActor
 enum NewMessageBody {
-    /// Nobody chosen, or a chip that finds no one: no composer.
+    /// Nobody chosen or an unknown chip. The pane can hold a local draft without any destination.
     case nothing
     /// The conversation the chosen people already share: its history and its own composer.
     case conversation(RoomId)
@@ -59,6 +59,8 @@ package struct NewMessagePresence {
     /// An unsent first message belongs to the open New Message pane. Keep it when editing
     /// the recipient chips, without importing a draft from or into an existing conversation.
     var firstDraft: ComposerController?
+    /// Text entered before a recipient was chosen, including a second Return during the lookup.
+    var unaddressed: (composer: ComposerController, host: NewConversationHost)?
 
     /// The composer under the pane's header: the shown conversation's, or the new conversation's.
     package var composerUnder: ComposerController? {
@@ -76,7 +78,7 @@ extension MainWindowController {
     /// whose first send creates it. Nothing is created on the server before that send. The pane closes on Escape (the
     /// conversation shown before shows again), when the window shows another conversation or account, when the
     /// account is locked, and once a message was sent, when it becomes that conversation.
-    func showNewMessage(in session: AccountSession) {
+    func showNewMessage(in session: AccountSession, choosingPeople: Bool = true) {
         closeRoomBrowser()
         closeNewMessage(restoring: false)
         let previousPlace = timeline.readingPlace()
@@ -106,6 +108,7 @@ extension MainWindowController {
         session.list.selectionCovered = true
         conversationCard.slots.fill(.overlay, with: shown)
         conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
+        if choosingPeople { offerUnaddressedDraft(in: session) }
         conversationCard.view.layoutSubtreeIfNeeded()
         shown.focus()
     }
@@ -126,7 +129,7 @@ extension MainWindowController {
     /// events show them, and the card shows the conversation with exactly them (the existing one) or a composer whose
     /// first send creates it. Nothing is created before that send.
     func showNewMessage(to people: [UserId], in session: AccountSession) {
-        showNewMessage(in: session)
+        showNewMessage(in: session, choosingPeople: people.isEmpty)
         guard let shown = newMessage?.pane, !people.isEmpty else {
             return
         }
@@ -168,6 +171,13 @@ extension MainWindowController {
         case .cancel:
             closeNewMessage(restoring: true)
         case .focusComposer:
+            if newMessage?.resolving == true {
+                offerUnaddressedDraft(in: session)
+                if let draft = newMessage?.unaddressed?.composer {
+                    window?.makeFirstResponder(draft.textView)
+                }
+                return
+            }
             guard !pane.view.isHidden, let composer = newMessage?.composerUnder ?? pane.composer,
                 !composer.textView.isHiddenOrHasHiddenAncestor
             else {
@@ -233,13 +243,19 @@ extension MainWindowController {
         guard var shown = newMessage else {
             return
         }
+        let pending = shown.unaddressed
+        let wasWriting = pending.map { window?.firstResponder === $0.composer.textView } ?? false
+        shown.unaddressed = nil
         shown.resolving = false
         shown.body = body
         switch body {
         case .nothing:
+            shown.unaddressed = pending
             newMessage = shown
             pane.setConversationCover(true)
             session.list.selectionCovered = true
+            offerUnaddressedDraft(in: session)
+            return
         case .conversation(let room):
             shown.expected = room
             newMessage = shown
@@ -252,28 +268,56 @@ extension MainWindowController {
             pane.composer?.onSent = { [weak self] in self?.newMessageSent() }
             if let composer = pane.composer {
                 giveHeldText(to: composer, in: session)
+                if let draft = pending?.composer {
+                    composer.attach(draft.attachments)
+                    let text = draft.textView.document
+                    if !text.blocks.isEmpty {
+                        session.ui.spawn { _ in await composer.giveBack(text) }
+                    }
+                }
+                if wasWriting { window?.makeFirstResponder(composer.textView) }
             }
         case .newConversation(let composer, _, let host, let line):
             newMessage = shown
+            if let draft = pending?.composer { composer.recoverFirstDraft(from: draft) }
             pane.showNewConversation(composer: composer, host: host, line: line)
             pane.setConversationCover(false)
+            if wasWriting { window?.makeFirstResponder(composer.textView) }
         }
+        shown.pane.showDraft(nil)
         conversationCard.view.needsLayout = true
     }
 
-    /// The draft of the conversation with `people` (DESIGN 3.17.1): a composer whose first send creates it, its
-    /// placeholder naming them, and the note above the box that says what sending will do. Nothing is
-    /// created and nobody is invited before that send.
-    private func showNewConversation(with people: [UserId], in session: AccountSession) {
-        guard let shown = newMessage else {
-            return
-        }
+    /// This field has no room, typing sink or draft key until the user chooses a destination.
+    private func firstMessageEditor(in session: AccountSession) -> ComposerController {
         let model = ComposerModel(newConversationOf: session.surface.account.userId, capabilities: session.capabilities)
-        let composer = ComposerController(
+        return ComposerController(
             configuration: ComposerConfiguration(
                 model: model, draftKey: nil, drafts: UnsavedDrafts(), suggestions: SlashCommandSuggestions(),
                 typography: ComposerTypography(pointSize: textLayout.style.textSize.points), time: session.surface.time,
                 presentation: parts.presentation))
+    }
+
+    private func offerUnaddressedDraft(in session: AccountSession) {
+        guard let shown = newMessage, shown.unaddressed == nil, shown.pane.restriction == nil else { return }
+        let draft = firstMessageEditor(in: session)
+        let host = NewConversationHost(window: self)
+        draft.host = host
+        draft.window = window
+        draft.prompts = pane
+        draft.needsRecipient = { [weak editor = shown.pane] in editor?.focus() }
+        let surface = ComposerSurfaceView(formatting: parts.formatting)
+        surface.choose = pane.composerSurface.choose
+        surface.bind(draft)
+        newMessage?.unaddressed = (draft, host)
+        shown.pane.showDraft(surface)
+    }
+
+    /// The draft of the conversation with `people` (DESIGN 3.17.1). Only its confirmed first send
+    /// creates the conversation or invites anyone.
+    private func showNewConversation(with people: [UserId], in session: AccountSession) {
+        guard let shown = newMessage else { return }
+        let composer = firstMessageEditor(in: session)
         giveHeldText(to: composer, in: session)
         let starter = NewConversationStarter(window: self, session: session, people: people, draft: composer)
         let host = NewConversationHost(window: self)

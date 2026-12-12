@@ -120,6 +120,38 @@ struct DraftConversationRouteTests {
         #expect((try? creations.first?.decode(Bool.self, at: "is_direct")) != true)
     }
 
+    /// A fast second Return is an instruction to write, even when the local conversation lookup is behind.
+    @Test func writingDuringRecipientLookupFollowsTheChosenPeople() async throws {
+        let open = try await Self.launch(messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let original = try #require(window.pane.composer)
+        original.textView.insertText("In the room", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let held = HeldFirstPass()
+        window.newMessageLookup = { _ in await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        window.perform(.newMessage)
+        let draft = try #require(window.newMessage?.unaddressed?.composer)
+        let editor = try #require(window.newMessage?.pane)
+        draft.textView.insertText("First ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        draft.send()
+        #expect(draft.textView.string == "First ")
+        editor.field.add(PersonToken(user: AppScene.alice, name: "Alice"))
+        await open.scene.settle { held.gate.waiting == 1 }
+        editor.returnInEmptyField()
+        #expect(window.window?.firstResponder === draft.textView)
+        draft.textView.insertText("words", replacementRange: NSRange(location: NSNotFound, length: 0))
+        held.gate.release()
+        await open.scene.settle { window.pane.newConversationComposer != nil }
+        let resolved = try #require(window.pane.newConversationComposer)
+        #expect(window.window?.firstResponder === resolved.textView)
+        #expect(resolved.textView.string == "First words")
+        #expect(editor.field.text.isEmpty)
+        #expect(original.textView.string == "In the room")
+        #expect(open.scene.transport.count(.post, "/_matrix/client/v3/createRoom") == 0)
+        await open.close()
+    }
+
     /// The room underneath cannot rename the draft, and a changed recipient list covers its old editor until resolved.
     @Test func theEditorFollowsTheResolvedRecipientsWhileTheRoomRefreshes() async throws {
         // Arrange

@@ -49,6 +49,9 @@ package final class ComposerController: NSObject {
     /// New Message's starter, for a composer with no room yet (DESIGN.md 3.17.1): its send hands the first message and
     /// the attachment chips to it instead of to a room.
     package weak var starter: (any ConversationStarting)?
+    /// The initial New Message field can accept text before its destination exists. Return
+    /// asks for a recipient instead of sending or handing the text to a directory search.
+    package var needsRecipient: (() -> Void)?
     /// Called after a send of this composer went out (New Message closes its pane then and shows the conversation).
     package var onSent: (() -> Void)?
     /// Whether a conversation is being started from this composer: a second send waits for it.
@@ -357,7 +360,9 @@ package final class ComposerController: NSObject {
     package func recoverFirstDraft(from previous: ComposerController) {
         guard model.room == nil, previous.model.room == nil, !previous.startingConversation else { return }
         let document = previous.textView.document
-        if !document.blocks.isEmpty {
+        if !document.blocks.isEmpty, !textView.string.isEmpty {
+            textView.setDocument(RichDocument(blocks: textView.document.blocks + document.blocks))
+        } else if !document.blocks.isEmpty {
             let selection = previous.textView.selectedRange()
             textView.setDocument(document)
             if NSMaxRange(selection) <= textView.string.utf16.count {
