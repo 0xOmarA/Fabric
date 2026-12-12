@@ -71,6 +71,7 @@ extension TimelineViewController {
     package func pointerMoved(in row: TimelineRowView, to point: CGPoint) {
         let report = PointerReport(point: point, crossing: nil)
         pointerReport = report
+        guard scrollHoverRest == nil else { return }
         let reach = clickReach(at: point)
         let place = pointerPlace(at: point, crossing: nil, reach: reach)
         guard place != pointerOver else {
@@ -88,6 +89,7 @@ extension TimelineViewController {
     /// do, `message-actions/015`).
     private func pointerCrossed(_ crossing: PointerCrossing, at point: CGPoint) {
         pointerReport = PointerReport(point: point, crossing: crossing)
+        guard scrollHoverRest == nil else { return }
         let reach = clickReach(at: point)
         let place = pointerPlace(at: point, crossing: crossing, reach: reach)
         pointerOver = place
@@ -96,12 +98,46 @@ extension TimelineViewController {
         }
     }
 
+    /// Don't light up each message passing under a still pointer. Re-hit the final position once, when
+    /// the wheel comes to rest. Keyboard selection, a menu, and a programmatic jump retain their own rules.
+    func pausePointerHoverWhileScrolling() {
+        guard menuItem == nil, table.rowsHeight > scrollView.contentView.bounds.height else { return }
+        if scrollHoverRest == nil, table.selectedRow < 0 {
+            pointerOver = .nothing
+            applyPointer(.nothing, lingers: false)
+        }
+        scrollHoverRest?.cancel()
+        let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
+        let deadline = clock.now.advanced(by: Self.scrollerRest)
+        scrollHoverRest = tasks.spawnCancellable { [weak self] in
+            do {
+                try await clock.sleep(until: deadline)
+            } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            scrollHoverRest = nil
+            guard menuItem == nil, !selectionDragging, table.selectedRow < 0, pointerReport != nil,
+                let point = pointerLocation()
+            else { return }
+            pointerReport = PointerReport(point: point, crossing: nil)
+            let place = pointerPlace(at: point, crossing: nil)
+            pointerOver = place
+            applyPointer(place, lingers: false)
+            followLinkUnderPointer()
+        }
+    }
+
+    /// A delayed hit test belongs to the conversation that started the gesture.
+    func resetScrollHover() {
+        scrollHoverRest?.cancel()
+        scrollHoverRest = nil
+    }
+
     /// The rows moved under a pointer that did not move (a scroll, the list following new messages): the bar has been
     /// placed over its row's new position, and the hover goes to what is under the pointer now, the bar's message while
     /// the pointer is still over the bar; the shown replies bars follow too. Only while the pointer is over the
     /// transcript.
     func pointerRested() {
-        guard let over = pointerOver, over != .nothing, let point = pointerLocation() else {
+        guard scrollHoverRest == nil, let over = pointerOver, over != .nothing, let point = pointerLocation() else {
             return
         }
         pointerReport = PointerReport(point: point, crossing: nil)

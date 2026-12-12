@@ -191,6 +191,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var pointerOver: PointerPlace?
     /// Pending removal after the pointer leaves the row and action strip.
     var hoverExit: ModelTask?
+    /// One settling interval for wheel and momentum events. Content updates alone never start it.
+    var scrollHoverRest: ModelTask?
     /// Looks at the real cursor while the pointer is read as over the bar (`watchPointerOnBar`).
     var barWatch: ModelTask?
     /// What the in-app driver reads of the hover (`TranscriptHoverProbe`).
@@ -582,6 +584,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if let personal = scrollView as? TimelineScrollView {
             personal.personScrolled = { [weak self] in
                 self?.showScrollerForPerson()
+                self?.pausePointerHoverWhileScrolling()
                 self?.beginDateScroll()
                 if self?.isLiveScrolling == false { self?.finishDateScrollAfterRest() }
             }
@@ -694,6 +697,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Starts tracking the distance of a scroll gesture and gives its momentum time to settle before hiding the date.
     private func liveScrollChanged(scrolling: Bool) {
         isLiveScrolling = scrolling
+        pausePointerHoverWhileScrolling()
         if scrolling {
             replyJumpScroll = nil
             beginDateScroll()
@@ -817,6 +821,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             loadState.hide()
             openingGapDelay.cancelAll()
             deferredLoadingGap = nil
+            resetScrollHover()
             resetStickyDate()
             // A loading line waiting to show belongs to the timeline replaced, and so does a saved edit's editor waiting
             // for its row.
@@ -947,6 +952,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private func clear() {
         layoutJob?.cancel()
         layoutJob = nil
+        resetScrollHover()
         resetStickyDate()
         jumpLoadingReveal?.cancel()
         jumpLoadingReveal = nil

@@ -8,11 +8,8 @@ import Testing
 
 @testable import FabricUI
 
-/// A link in a message's text underlines while the pointer is on it and shows the pointing hand, as Slack's does (DESIGN
-/// C41); when the pointer leaves, both go. Each test lays out real messages in the timeline window (flipped, as the app's
-/// is), moves the pointer through it with real pointer events (`PointerPath`), and reads what the text draws: the
-/// underline it declares and the pixels it renders under the link. Only the link under the pointer lights, the whole of
-/// it when it wraps, none while a drag selects text, and after a scroll under a resting pointer the link now under it.
+/// The timeline always underlines links. Pointer tracking chooses the active link for the hand
+/// and hover actions without changing the underline, including on links spanning several lines.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LinkUnderlineTests {
@@ -27,10 +24,7 @@ struct LinkUnderlineTests {
     static let longLink =
         #"{"msgtype":"m.text","body":"long","format":"org.matrix.custom.html","formatted_body":"read <a href='https://example.org/long'>a long link whose words run on and on across the text column until it has wrapped onto several lines of the message so that it ends low</a> please"}"#
 
-    /// The pointer moves from plain words onto the first link and off it again, then out of the message: on the link the
-    /// link is underlined (declared and drawn under its words) and the pointer is the hand; on the plain words and outside
-    /// the message nothing is underlined, the pixels under the link are as they were before, and the pointer is the arrow.
-    @Test func aLinkUnderlinesUnderThePointerAndNotOnceItLeaves() async throws {
+    @Test func hoveringALinkChangesThePointerButKeepsTheUnderline() async throws {
         // Arrange
         let scene = try await LinkScene.make(contents: [1: Self.twoLinks])
         let text = try scene.text(of: 1)
@@ -58,20 +52,16 @@ struct LinkUnderlineTests {
         #expect(onLink.link == first.target)
         #expect(onLink.frames.count == 1)
         let strip = try #require(onLink.frames.first)
-        #expect(
-            LinkScene.drawsOnly([strip], between: onLink.pixels, and: atRest),
-            "the underline is drawn under the link and nothing else changes: \(LinkScene.changes(onLink.pixels, atRest).prefix(8)) for \(strip)")
+        #expect(LinkScene.hasUnderline(in: atRest, at: strip))
+        #expect(LinkScene.changes(onLink.pixels, atRest).isEmpty)
         #expect(onPlain.link == nil)
-        #expect(LinkScene.changes(onPlain.pixels, atRest).isEmpty, "no underline once the pointer is on plain words")
+        #expect(LinkScene.changes(onPlain.pixels, atRest).isEmpty)
         #expect(gone.link == nil)
-        #expect(LinkScene.changes(gone.pixels, atRest).isEmpty, "no underline once the pointer left the message")
+        #expect(LinkScene.changes(gone.pixels, atRest).isEmpty)
         #expect(shapes == [.arrow, .pointingHand, .arrow, .pointingHand, .arrow], "\(shapes)")
     }
 
-    /// The pointer moves from the first link to the second in the same message and back, and then onto a link of another
-    /// message: at every point exactly the link under the pointer is underlined, never the other, and the pixels under
-    /// the link not hovered stay as at rest.
-    @Test func twoLinksLightOneAtATime() async throws {
+    @Test func onlyOneLinkIsActiveWhileBothStayUnderlined() async throws {
         // Arrange
         let scene = try await LinkScene.make(contents: [1: Self.twoLinks(1), 3: Self.twoLinks(3)])
         let text = try scene.text(of: 1)
@@ -89,12 +79,12 @@ struct LinkUnderlineTests {
 
         // Act
         var seen: [[RegionTarget?]] = []
-        var drawn: [(first: Bool, second: Bool)] = []
+        var stable = true
         for link in [links[0], links[1], links[0]] {
             pointer.move(to: link.center)
             seen.append([text.underlinedLink, other.underlinedLink])
             let pixels = scene.pixels(of: text)
-            drawn.append((LinkScene.drawsOnly([firstStrip], between: pixels, and: atRest), LinkScene.drawsOnly([secondStrip], between: pixels, and: atRest)))
+            stable = stable && LinkScene.changes(pixels, atRest).isEmpty
         }
         pointer.move(to: otherLink.center)
         let acrossMessages = [text.underlinedLink, other.underlinedLink]
@@ -102,7 +92,9 @@ struct LinkUnderlineTests {
 
         // Assert
         #expect(seen == [[links[0].target, nil], [links[1].target, nil], [links[0].target, nil]], "\(seen)")
-        #expect(drawn.map { [$0.first, $0.second] } == [[true, false], [false, true], [true, false]], "\(drawn)")
+        #expect(stable)
+        #expect(LinkScene.hasUnderline(in: atRest, at: firstStrip))
+        #expect(LinkScene.hasUnderline(in: atRest, at: secondStrip))
         #expect(acrossMessages == [nil, otherLink.target], "\(acrossMessages)")
     }
 
@@ -130,13 +122,13 @@ struct LinkUnderlineTests {
         // Assert
         #expect(underlined == link.target)
         #expect(frames.count == link.rects.count, "\(frames) for \(link.rects)")
-        #expect(LinkScene.drawsOnly(frames, between: pixels, and: atRest), "every line's underline is drawn: \(LinkScene.changes(pixels, atRest).prefix(8)) for \(frames)")
+        #expect(frames.allSatisfy { LinkScene.hasUnderline(in: atRest, at: $0) })
+        #expect(LinkScene.changes(pixels, atRest).isEmpty)
         #expect(shape == .pointingHand)
     }
 
-    /// A drag that selects text from plain words across a link underlines nothing while it lasts, however the pointer
-    /// moves or the rows move under it; when the button comes up on the link, the link under the pointer underlines.
-    @Test func noUnderlineWhileADragSelectsText() async throws {
+    /// Dragging across links suspends hover until the mouse comes up.
+    @Test func noActiveLinkWhileADragSelectsText() async throws {
         // Arrange
         let scene = try await LinkScene.make(contents: [1: Self.twoLinks])
         let text = try scene.text(of: 1)
@@ -162,10 +154,8 @@ struct LinkUnderlineTests {
         #expect(afterDrag == link.target)
     }
 
-    /// The pointer rests on a link while the list scrolls under it, a little at a time: after each step the one link
-    /// underlined in the whole transcript is the link now under the pointer, if any, and no other text shows one, so a
-    /// link the rows carried away from the pointer is no longer underlined.
-    @Test func afterAScrollTheLinkUnderThePointerIsTheOneUnderlined() async throws {
+    /// Programmatic scrolling retargets hover at the pointer's resting place.
+    @Test func afterAScrollOnlyTheLinkUnderThePointerIsActive() async throws {
         // Arrange
         let contents = Dictionary(uniqueKeysWithValues: (0..<40).map { ($0, Self.twoLinks($0)) })
         let scene = try await LinkScene.make(messages: 40, contents: contents)
@@ -332,7 +322,7 @@ struct LinkScene {
         return CGPoint(x: max(frame.minX - 30, 4), y: frame.midY)
     }
 
-    /// Every loaded message text that shows a link underlined, with the link.
+    /// Every loaded message text with a pointer-active link.
     func underlined() -> [(text: MessageTextView, target: RegionTarget)] {
         window.rowViews().values.compactMap { row in row.textView.underlinedLink.map { (row.textView, $0) } }
     }
@@ -404,16 +394,21 @@ struct LinkScene {
         return found
     }
 
-    /// Whether what changed between `a` and `b` is an underline under each of `strips` and nothing else: every changed
-    /// row lies within a point of a strip's height and inside its width, and every strip has a changed row.
-    static func drawsOnly(_ strips: [CGRect], between a: Rendered, and b: Rendered) -> Bool {
-        let changed = changes(a, b)
-        let near = { (row: (row: CGFloat, minX: CGFloat, maxX: CGFloat), strip: CGRect) in
-            abs(row.row - strip.midY) <= strip.height / 2 + 1
+    /// A continuous blue stroke across almost the entire link near its baseline. Allow for
+    /// pixel rounding and the small gaps Core Text can leave under descenders.
+    static func hasUnderline(in image: Rendered, at strip: CGRect) -> Bool {
+        let x0 = max(0, Int((strip.minX - image.origin.x) * image.scale))
+        let x1 = min(image.rep.pixelsWide, Int((strip.maxX - image.origin.x) * image.scale))
+        let y0 = max(0, Int((strip.minY - image.origin.y - 2) * image.scale))
+        let y1 = min(image.rep.pixelsHigh, Int((strip.maxY - image.origin.y + 2) * image.scale))
+        guard x1 > x0, y1 > y0 else { return false }
+        return (y0..<y1).contains { y in
+            let ink = (x0..<x1).count { x in
+                guard let color = image.rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return false }
+                return color.alphaComponent > 0.15 && color.blueComponent - color.redComponent > 0.15
+            }
+            return ink * 5 >= (x1 - x0) * 4
         }
-        let inside = changed.allSatisfy { row in strips.contains { strip in near(row, strip) && row.minX >= strip.minX - 1 && row.maxX <= strip.maxX + 1 } }
-        let each = strips.allSatisfy { strip in changed.contains { near($0, strip) } }
-        return !changed.isEmpty && inside && each
     }
 
     func close() async {

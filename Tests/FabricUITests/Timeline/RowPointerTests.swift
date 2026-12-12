@@ -190,6 +190,39 @@ struct RowPointerTests {
         #expect(underEvent != nil && after == [underEvent!], "lit \(after), under the pointer \(String(describing: underEvent)), before \(before)")
     }
 
+    /// The wheel keeps sending tracking-area crossings as rows pass the pointer. Only the destination gets a bar.
+    @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
+    func gestureSuppressesPassingMessageActionsAndRechecksTheRestingPoint(direction: LayoutDirection) async throws {
+        let scene = try await HoverScene.make(direction: direction, messages: 40)
+        let window = scene.window
+        let timeline = window.timeline
+        let pointer = PointerPath(window: window.window, order: .exitsFirst)
+        let resting = scene.inLowerRowAwayFromBar
+        timeline.pointerSource = { resting }
+        pointer.move(to: resting)
+        let scroll = try #require(timeline.scrollView as? TimelineScrollView)
+        #expect(!timeline.hoverBar.isHidden)
+        for _ in 0..<4 {
+            scroll.personScrolled()
+            scene.scroll(by: 67)
+            pointer.move(to: resting)
+            #expect(timeline.hoverBar.isHidden && Self.lit(in: window).isEmpty)
+            await window.time.advance(by: .milliseconds(80))
+        }
+        #expect(timeline.hoverBar.isHidden)
+        await window.time.advance(by: TimelineViewController.scrollerRest)
+        await window.run { timeline.scrollHoverRest == nil }
+        #expect(!timeline.hoverBar.isHidden)
+        #expect(timeline.hoveredItem == scene.rowItem(under: resting)?.id)
+        #expect(Self.lit(in: window).count == 1)
+        scroll.personScrolled()
+        timeline.pointerSource = { nil }
+        await window.time.advance(by: TimelineViewController.scrollerRest)
+        await window.run { timeline.scrollHoverRest == nil }
+        #expect(timeline.hoverBar.isHidden && Self.lit(in: window).isEmpty)
+        await scene.close()
+    }
+
     // MARK: Keyboard selection
 
     /// A message the arrow keys chose, while the transcript holds keyboard focus, draws Slack's ring alone: a 1 pt

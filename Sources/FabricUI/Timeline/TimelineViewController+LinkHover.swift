@@ -9,7 +9,7 @@ extension TimelineViewController {
     /// No row is walked and nothing is laid out: one row lookup by position, and a window hit test only when the
     /// pointer is on a link, or on a part with a hover look of its own.
     func followLinkUnderPointer() {
-        let point = linkPointer()
+        let point = scrollHoverRest == nil ? linkPointer() : nil
         MessageTextView.pointerRested(at: point, over: point.flatMap(messageText(under:)), in: scrollView)
         // Every other hover look in the rows (a sender's name, a link card, the intro's button) follows the same
         // pointer: the part under it, among the parts of the one row there, lights, and the one lit before dims. The

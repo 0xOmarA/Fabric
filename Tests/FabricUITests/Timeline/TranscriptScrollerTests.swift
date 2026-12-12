@@ -30,7 +30,12 @@ struct TranscriptScrollerTests {
 
         // Act
         let opened = (timeline.scroller.showsForPerson, timeline.scroller.alphaValue, timeline.scrollView.verticalScroller === timeline.scroller)
-        let style = (TimelineScroller.isCompatibleWithOverlayScrollers, timeline.scrollView.scrollerStyle, NSScroller.preferredScrollerStyle)
+        // Even when the system prefers a permanent scrollbar, it mustn't take width from the transcript.
+        let width = timeline.scrollView.contentView.bounds.width
+        timeline.scrollView.scrollerStyle = .legacy
+        timeline.scrollView.tile()
+        let style = (TimelineScroller.isCompatibleWithOverlayScrollers, timeline.scrollView.scrollerStyle)
+        let tiledWidth = timeline.scrollView.contentView.bounds.width
         timeline.scrollToLiveEdge()
         _ = timeline.scrollToTop(of: timeline.displayed[5].id)
         let appScrolled = (timeline.scroller.showsForPerson, timeline.scroller.alphaValue)
@@ -41,7 +46,8 @@ struct TranscriptScrollerTests {
 
         // Assert
         #expect(opened.0 == false && opened.1 == 0 && opened.2, "\(opened)")
-        #expect(style.0 && style.1 == style.2, "the scroller keeps AppKit's overlay style, which takes no width from the rows: \(style)")
+        #expect(style.0 && style.1 == .overlay, "\(style)")
+        #expect(width > 0 && width == tiledWidth)
         #expect(appScrolled.0 == false && appScrolled.1 == 0, "\(appScrolled)")
         #expect(personScrolled.0 && personScrolled.1 > 0, "\(personScrolled)")
     }
