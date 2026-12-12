@@ -1,6 +1,7 @@
 import AppKit
 import FabricComponents
 import FabricCore
+import FabricE2EE
 import FabricRichText
 import FabricStore
 import FabricStrings
@@ -193,7 +194,7 @@ struct TranscriptPeopleTests {
         #expect(height == roomHeight)
     }
 
-    /// A rich reply that also draws the highlight badge places the badge after the "replied to" context, 6 pt on, never
+    /// A rich reply that also draws an authenticity shield places the shield after the "replied to" context, 6 pt on, never
     /// under it.
     @Test func badgeSlotFollowsARichReplysContext() throws {
         // Arrange
@@ -201,7 +202,7 @@ struct TranscriptPeopleTests {
         guard case .item(.event(let originalEvent)) = original.id else {
             return
         }
-        let header = try Self.header("$reply", from: Self.alice, avatar: nil)
+        let header = try Self.header("$reply", from: Self.alice, avatar: nil, authenticity: .decrypted(.notCrossSigned))
         let reply = TimelineItem(
             id: .item(.event(header.event)),
             content: .message(
@@ -215,7 +216,8 @@ struct TranscriptPeopleTests {
         let row = Self.row(reply, photos: [:], handler: handler)
 
         // Assert
-        let badge = try #require(row.drawnMarks.first { $0.shape == .rounded(radius: 3, fill: .mentionSelfFill, edge: nil) })
+        #expect(!row.drawnMarks.contains { $0.shape == .rounded(radius: 3, fill: .mentionSelfFill, edge: nil) })
+        let badge = try #require(row.drawnMarks.first { $0.shape == .symbol(.exclamationmarkShield, size: 11, weight: .regular, colour: .metaText) })
         #expect(!row.replyContext.isHidden)
         #expect(badge.frame.minX >= row.replyContext.frame.maxX + FabricMetric[.contextToBadge] - 0.01)
         #expect(!badge.frame.intersects(row.replyContext.frame))
@@ -256,11 +258,11 @@ struct TranscriptPeopleTests {
     static let context = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: Locale(identifier: "en_US"))
 
     /// The header of `event` from `sender`, with their picture `avatar`.
-    static func header(_ event: String, from sender: UserId, avatar: MxcUri?) throws -> EventHeader {
+    static func header(_ event: String, from sender: UserId, avatar: MxcUri?, authenticity: AuthenticityMark = .notEncrypted) throws -> EventHeader {
         var header = EventHeader(
             event: try EventId(event), sender: sender, senderLabel: .named(UserText("Alice")), authorship: sender == alice ? .others : .own,
             timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "9:00 AM", edit: .unedited, reactions: [], thread: .none,
-            authenticity: .notEncrypted)
+            authenticity: authenticity)
         header.senderAvatar = avatar
         return header
     }
