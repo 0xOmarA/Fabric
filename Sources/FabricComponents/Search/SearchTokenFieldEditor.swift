@@ -210,6 +210,7 @@ package final class SearchTokenFieldEditor: NSTextView {
     /// and AppKit sizes it to its text again after each change of it and of the field's value.
     var leastWidth: CGFloat = 0 {
         didSet {
+            if leastWidth != oldValue { fitLead() }
             if frame.width < leastWidth {
                 setFrameSize(frame.size)
             }
@@ -231,11 +232,21 @@ package final class SearchTokenFieldEditor: NSTextView {
     /// Drawn before the text, which starts after it; nil for none.
     var lead: NSAttributedString? {
         didSet {
-            guard lead != oldValue else { return }
-            leadWidth = lead?.size().width ?? 0
-            invalidateTextContainerOrigin()
+            if lead != oldValue { fitLead() }
             needsDisplay = true
         }
+    }
+
+    /// The results prefix is decoration outside the text storage. Leave it out when it would
+    /// put the end of the query past the farthest position the field editor can scroll to.
+    private func fitLead() {
+        let wanted = lead?.size().width ?? 0
+        let space = leastWidth - 2 * (textContainerInset.width + tokenContainer.lineFragmentPadding)
+        let width = wanted > 0 && wanted + tokenStorage.size().width <= space ? wanted : 0
+        guard width != leadWidth else { return }
+        leadWidth = width
+        invalidateTextContainerOrigin()
+        needsDisplay = true
     }
 
     /// The text starts after the lead.
@@ -249,7 +260,7 @@ package final class SearchTokenFieldEditor: NSTextView {
 
     /// Where the lead's top-left corner is drawn, in the editor's coordinates; nil while there is no lead or text.
     package var leadOrigin: NSPoint? {
-        guard let shown = lead, tokenStorage.length > 0 else { return nil }
+        guard leadWidth > 0, let shown = lead, tokenStorage.length > 0 else { return nil }
         let line = unsafe tokenLayout.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil)
         let baseline = super.textContainerOrigin.y + line.minY + tokenLayout.location(forGlyphAt: 0).y
         let ascender = (unsafe shown.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.ascender ?? 0
@@ -305,6 +316,7 @@ package final class SearchTokenFieldEditor: NSTextView {
     /// Draws `tokens` over the text: their attributes as the layout's temporary attributes, everywhere but inside the
     /// input method's marked text, whose own underline AppKit keeps; their fills through the layout.
     func show(_ tokens: [SearchFieldToken], fill: NSColor, ink: NSColor, unresolvedInk: NSColor) {
+        if lead != nil { fitLead() }
         let layout = tokenLayout
         let length = tokenStorage.length
         let marked = hasMarkedText() ? markedRange() : NSRange(location: NSNotFound, length: 0)

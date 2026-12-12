@@ -341,6 +341,17 @@ open class ToolbarSearchField: NSSearchField {
         }
         editor.setFrameSize(NSSize(width: area.width, height: editor.frame.height))
         editor.sizeToFit()
+        revealCaret()
+    }
+
+    /// Changing the field's width resets the native clip view to the start of the query.
+    /// Follow an insertion point only, leaving selections and input method composition to AppKit.
+    private func revealCaret() {
+        guard currentEditor() === editor, !editor.hasMarkedText() else { return }
+        let range = editor.selectedRange()
+        if range.length == 0, range.location <= editor.tokenStorage.length {
+            editor.scrollRangeToVisible(range)
+        }
     }
 
     /// The direction changed: the magnifier, the text and the clear button take the mirrored places.
@@ -412,7 +423,11 @@ open class ToolbarSearchField: NSSearchField {
         super.draw(dirtyRect)
         // The editor's lead, drawn here under the editor: the editor's own drawing left of its text does not show.
         if currentEditor() === editor, let lead = editor.lead, let origin = editor.leadOrigin {
-            lead.draw(at: editor.convert(origin, to: self))
+            let viewport = viewport(in: bounds)
+            let area = (cell as? NSSearchFieldCell)?.searchTextRect(forBounds: bounds) ?? bounds
+            viewport.drawIdleText(in: area) {
+                lead.draw(at: editor.convert(origin, to: self))
+            }
         }
     }
 
@@ -476,6 +491,7 @@ open class ToolbarSearchField: NSSearchField {
     override public func textDidChange(_ notification: Notification) {
         super.textDidChange(notification)
         refreshTokens()
+        revealCaret()
     }
 
     /// The editing ended: the idle drawing takes over with the tokens of the text kept.
@@ -563,7 +579,7 @@ open class ToolbarSearchField: NSSearchField {
         return (storage, layout, container, origin, viewport.textClip(in: rect))
     }
 
-    /// A compact idle query ends at a whole filter boundary and reports the omitted filters.
+    /// Collapse whole filters, preserving free text even when it comes after a filter.
     /// The editor and accessible field keep the complete original query.
     private func idleQuery(_ text: String, width: CGFloat, attributes: [NSAttributedString.Key: Any]) -> (
         text: String, tokens: [SearchFieldToken], prefixLength: Int
@@ -573,16 +589,28 @@ open class ToolbarSearchField: NSSearchField {
         func fits(_ value: String) -> Bool { (value as NSString).size(withAttributes: attributes).width <= width }
         if fitting.isEmpty || fits(text) { return (text, fitting, original.length) }
 
-        for count in stride(from: fitting.count - 1, through: 0, by: -1) {
+        var suffix = ""
+        var unresolved = 0
+        var next = original.length
+        for count in fitting.indices.reversed() {
+            let token = fitting[count]
+            let start = NSMaxRange(token.range)
+            let words = original.substring(with: NSRange(location: start, length: next - start)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !words.isEmpty { suffix = suffix.isEmpty ? words : words + " " + suffix }
+            if token.kind == .notFound { unresolved += 1 }
             let end = fitting[count].range.location
+            next = end
             let prefix = original.substring(to: end).replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
             let remaining = fitting.count - count
-            let unresolved = fitting.dropFirst(count).filter { $0.kind == .notFound }.count
             let filters = remaining == 1 ? "+1 filter" : "+\(remaining) filters"
             let detail = unresolved > 0 ? filters + " · \(unresolved) unresolved" : filters
-            let candidate = prefix.isEmpty ? detail : prefix + "  " + detail
+            let terms = [prefix, suffix].filter { !$0.isEmpty }.joined(separator: " ")
+            let candidate = terms.isEmpty ? detail : terms + "  " + detail
             if fits(candidate) { return (candidate, Array(fitting.prefix(count)), end) }
-            if count == 0 && fits(detail) { return (detail, [], 0) }
+            if count == 0 && !terms.isEmpty {
+                let brief = terms + "  +\(remaining)"
+                return (fits(brief) ? brief : terms, [], 0)
+            }
         }
         let count = fitting.count
         return (count == 1 ? "1 filter" : "\(count) filters", [], 0)

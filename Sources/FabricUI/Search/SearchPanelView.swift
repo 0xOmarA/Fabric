@@ -542,6 +542,21 @@ package final class SearchPanelRowView: SearchSuggestionRow {
         }
     }
 
+    /// Below this width the two actions would both read "Show resul…". The query is already in the field.
+    private var compactActions: Bool { bounds.width < 320 }
+
+    /// Update the wording only when crossing the width boundary. Moving the Enter keycap on hover
+    /// should never change the action under the pointer.
+    override package func setFrameSize(_ newSize: NSSize) {
+        let wasCompact = compactActions
+        super.setFrameSize(newSize)
+        guard wasCompact != compactActions else { return }
+        switch row {
+        case .query, .queryIn: apply()
+        default: break
+        }
+    }
+
     /// Sets every part from the row: what a row of another kind set is cleared first.
     private func apply() {
         configurationCount += 1
@@ -607,11 +622,20 @@ package final class SearchPanelRowView: SearchSuggestionRow {
             text = plain(L10n.searchMessagePerson(user: user.rawValue))
         case .query(let query):
             image = SlackComposerGlyph.entityShowResults.image(side: SearchSuggestionRow.glyphSide)
-            if let room = queryConversation(query) { conversationLead(room) }
+            let room = queryConversation(query)
+            if let room { conversationLead(room) }
+            if compactActions {
+                text = plain(room == nil ? L10n.searchScopeEverywhere() : L10n.toolbarSearch())
+                return
+            }
             let shown = displayQuery(query)
             text = Self.emphasised(L10n.searchForQuery(query: UserText(shown)), part: shown, regular: regular, bold: semibold)
         case .queryIn(let query, let open):
             image = SlackComposerGlyph.entityInChannel.image(side: SearchSuggestionRow.glyphSide)
+            if compactActions {
+                text = plain(L10n.searchScopeIn(conversation: UserText(SearchWords.conversationName(open.conversation.conversation))))
+                return
+            }
             let shown = displayQuery(query)
             text = Self.emphasised(Self.inThis(open.conversation.conversation, query: shown), part: shown, regular: regular, bold: semibold)
         case .filter(let offer):

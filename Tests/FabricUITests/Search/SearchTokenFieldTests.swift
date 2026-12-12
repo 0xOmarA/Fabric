@@ -421,6 +421,44 @@ struct SearchTokenFieldTests {
         window.close()
     }
 
+    /// A scope inserted by Find in Conversation generally precedes the words being searched for.
+    @Test func anIdleQueryKeepsWordsAfterCollapsedScopes() throws {
+        let scope = "in:#" + String(repeating: "quarterly-planning-", count: 4)
+        let query = scope + " studio from:@avery closed"
+        let (field, _, window) = try Self.editing(query)
+        defer { window.close() }
+        window.makeFirstResponder(window)
+        field.setFrameSize(CGSize(width: 250, height: field.bounds.height))
+        let idle = field.idleLayout(in: field.bounds)
+        #expect(idle.storage.string == "studio closed  +2 filters")
+        #expect(field.tokenShapes.isEmpty)
+        #expect(field.stringValue == query)
+
+        field.setFrameSize(CGSize(width: 170, height: field.bounds.height))
+        #expect(field.idleLayout(in: field.bounds).storage.string.hasPrefix("studio closed"))
+        window.makeFirstResponder(field)
+        #expect(field.currentText == query)
+    }
+
+    /// The non-editable results prefix is optional when it would push the last letters out of view.
+    @Test func shrinkingAResultsFieldMakesRoomForTheInsertionPoint() throws {
+        let query = "in:#general closed"
+        let (field, editor, window) = try Self.editing(query)
+        defer { window.close() }
+        field.idlePrefix = "Search: "
+        field.editorShowsPrefix = true
+        let caret = NSRange(location: query.utf16.count, length: 0)
+        editor.setSelectedRange(caret)
+        #expect(editor.leadOrigin != nil)
+        field.setFrameSize(CGSize(width: 185, height: field.bounds.height))
+        #expect(editor.leadOrigin == nil)
+        #expect(editor.selectedRange() == caret)
+        #expect(field.currentText == query)
+        field.setFrameSize(CGSize(width: 400, height: field.bounds.height))
+        #expect(editor.leadOrigin != nil)
+        #expect(editor.selectedRange() == caret)
+    }
+
     /// An overlong idle room token becomes a filter count while retaining the full query for its next edit.
     @Test(arguments: [214.0, 400.0], [false, true])
     func idleRoomTokenReservesTheClearButton(width: CGFloat, dark: Bool) throws {
