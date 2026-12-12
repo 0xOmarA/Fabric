@@ -45,14 +45,21 @@ package enum SetupFieldLine {
         guard empty || editor == nil else {
             return false
         }
-        var text = cell.attributedStringValue
-        if cell is NSSecureTextFieldCell, !empty {
-            // A secure field's resting bullets on the field editor's line, as the editor draws them while typing:
-            // AppKit's secure cell drew them 1 pt lower than its editor (`CenteredTextTests`).
-            let bullets = String(repeating: SetupEditorLine.bullet, count: (cell.stringValue as NSString).length)
-            let shown = NSMutableAttributedString(attributedString: text.length > 0 ? text : NSAttributedString(string: " ", attributes: [.font: cell.font ?? fallback.font]))
-            shown.replaceCharacters(in: NSRange(location: 0, length: shown.length), with: bullets)
-            text = shown
+        // NSCell.attributedStringValue can promote a plain value by setting it back on
+        // the cell. That invalidates constraints mid-draw, which AppKit rejects when a
+        // search field clears in the same display cycle as its results change.
+        let text: NSAttributedString
+        if empty {
+            text = NSAttributedString(string: "")
+        } else if !(cell is NSSecureTextFieldCell), let styled = cell.objectValue as? NSAttributedString {
+            text = styled
+        } else {
+            let line = cell is NSSecureTextFieldCell
+                ? String(repeating: SetupEditorLine.bullet, count: (cell.stringValue as NSString).length)
+                : cell.stringValue
+            text = NSAttributedString(string: line, attributes: [
+                .font: cell.font ?? fallback.font, .foregroundColor: cell.textColor ?? .controlTextColor,
+            ])
         }
         let tight = (cell as? SetupLineTextCell)?.tightLine ?? false
         SetupEditorLine.draw(

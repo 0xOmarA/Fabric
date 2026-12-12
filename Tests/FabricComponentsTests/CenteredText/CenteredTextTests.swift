@@ -12,6 +12,35 @@ struct CenteredTextTests {
     /// The most the text's or the insertion point's middle may lie from the box's middle.
     static let tolerance: CGFloat = 0.5
 
+    /// Accessing NSCell's attributed value can rewrite a plain string and ask the
+    /// window to update its constraints from inside the display pass.
+    @Test(arguments: ["", "thread"])
+    func drawingSearchTextDoesNotPromoteTheCellValue(_ query: String) throws {
+        let cell = DrawingProbeCell(textCell: query)
+        cell.placeholderString = "Search commands or keys"
+        let control = NSView(frame: NSRect(x: 0, y: 0, width: 330, height: 36))
+        let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 330, pixelsHigh: 36))
+        let graphics = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = graphics
+        cell.reads = 0
+        cell.drawInterior(withFrame: control.bounds, in: control)
+        #expect(cell.reads == 0)
+        #expect(cell.stringValue == query)
+    }
+
+    private final class DrawingProbeCell: SetupLineTextCell {
+        var reads = 0
+        override var attributedStringValue: NSAttributedString {
+            get {
+                reads += 1
+                return super.attributedStringValue
+            }
+            set { super.attributedStringValue = newValue }
+        }
+    }
+
     /// Checks `reading` against the half point: the text's middle and, with `cursor`, the insertion point's.
     static func expectCentred(_ reading: CenteredTextProbe.Reading, text: Bool = true, cursor: Bool, _ context: String) {
         if text {
