@@ -194,6 +194,32 @@ struct DraftsNeverLostCompositionTests {
         #expect(left == DraftRead.none)
     }
 
+    /// Changing tabs with the list focused must never move the keyboard into global search.
+    @Test(arguments: [false, true])
+    func switchingFromAFocusedDraftHandsTheKeyboardToSent(hasSent: Bool) async throws {
+        let room = try RoomId("!room0:fabric.test")
+        let messages = hasSent ? [SceneMessage.ownText("$sent:fabric.test", in: room, body: "Sent draft", at: 1_700_000_100_000)] : []
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: messages)
+        let window = open.window
+        let key = DraftKey(account: open.account.key, room: open.rooms[0], thread: .main)
+        let keeper = try #require(window.draftKeeper)
+        try await keeper.save(Self.document("Draft for tomorrow"), for: key)
+        window.presentDraftsPage()
+        let page = try #require(window.draftsPage)
+        await open.scene.settle { page.drafts.loaded && page.sent.loaded }
+        page.focus()
+        let startedInDrafts = window.window?.firstResponder === page.drafts.table
+        page.show(.sent)
+        let responder = window.window?.firstResponder
+        let stayedOnPage = hasSent ? responder === page.sent.table : responder === page.view
+        page.show(.drafts)
+        let returned = window.window?.firstResponder === page.drafts.table
+        await open.close()
+        #expect(startedInDrafts)
+        #expect(stayedOnPage)
+        #expect(returned)
+    }
+
     /// One paragraph of `text`.
     static func document(_ text: String) -> RichDocument {
         RichDocument(blocks: [.paragraph([.text(text)])])

@@ -208,6 +208,7 @@ package final class DraftsPageController: NSViewController {
         root.setAccessibilityRole(.group)
         root.setAccessibilityLabel(L10n.draftsPageTitle())
         tabs.setAccessibilityLabel(L10n.draftsPageTabs())
+        tabs.moveFocus = { button in FormKit.window(of: button)?.makeFirstResponder(button) }
         for list in [drafts, sent] {
             list.people = sources.people
             list.loadMore = { [weak self] in self?.sources.sent.loadMore() }
@@ -257,9 +258,10 @@ package final class DraftsPageController: NSViewController {
         }
     }
 
-    /// The view taking the keyboard: the shown list.
+    /// The visible list takes the keyboard. The page holds it while the list is empty or loading.
     package var keyboardTarget: NSView {
-        tab == .drafts ? drafts.table : sent.table
+        let list = tab == .drafts ? drafts : sent
+        return list.isEmpty ? view : list.table
     }
 
     /// Puts the keyboard in the shown list.
@@ -423,6 +425,15 @@ package final class DraftsPageController: NSViewController {
     private func updateShown() {
         guard isViewLoaded else { return }
         let showsDrafts = tab == .drafts
+        // Move the keyboard before hiding its table. AppKit otherwise puts it in global search.
+        if let window = FormKit.window(of: view), let focused = window.firstResponder,
+            focused === drafts.table || focused === sent.table || focused === view,
+            focused !== keyboardTarget
+        {
+            let next = showsDrafts ? drafts : sent
+            if !next.isEmpty { next.scroll.isHidden = false }
+            window.makeFirstResponder(keyboardTarget)
+        }
         drafts.scroll.isHidden = !showsDrafts || drafts.isEmpty
         sent.scroll.isHidden = showsDrafts || sent.isEmpty
         draftsEmpty.isHidden = !showsDrafts || !drafts.isEmpty || !drafts.loaded
@@ -716,9 +727,15 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
         loaded = true
         self.more = more
         guard rows != self.rows else { return }
+        let selected = self.rows.indices.contains(table.selectedRow) ? self.rows[table.selectedRow].id : nil
         self.rows = rows
         hover.forget()
         table.reloadData()
+        if let selected, let index = rows.firstIndex(where: { $0.id == selected }) {
+            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        } else {
+            table.deselectAll(nil)
+        }
         hover.install(on: scroll)
         hover.recompute(.layout)
     }
@@ -830,6 +847,9 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
 /// The page's view: the header along the top with its buttons at the trailing end, the tabs under it, or Select all
 /// while choosing, and the shown list or empty state in the field below.
 private final class DraftsPageView: NSView {
+    /// Keep focus on this page even when neither table is visible.
+    override var acceptsFirstResponder: Bool { true }
+
     /// The tab strip's band.
     static let stripHeight: CGFloat = 32.5
     /// Select all's band.
@@ -1277,6 +1297,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
     /// The draft's actions in the time's place while hovered.
     private func updateHover() {
         let offers = hovered && deletes && !choosing
+        if actions.isHidden == offers { needsLayout = true }
         actions.isHidden = !offers
         time.isHidden = offers
         if !offers { actions.resetHover() }
@@ -1300,7 +1321,11 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         time.frame = NSRect(
             x: card.maxX - (deletes ? 14 : 18.5) - time.attributedStringValue.size().width, y: (timeTop + (16.25 - timeHeight) / 2).rounded(),
             width: time.frame.width, height: timeHeight)
-        let end = (time.isHidden ? card.maxX - pad : time.frame.minX) - 8
+        // Only the first line yields to the actions. Keep the message preview in place and unobscured.
+        let size = DraftsPageActionGroup.size
+        actions.frame = NSRect(
+            x: card.maxX - DraftsPageActionGroup.inset - size.width, y: card.minY + 4, width: size.width, height: size.height)
+        let end = (actions.isHidden ? time.frame.minX : actions.frame.minX) - 8
         var x = content - 2
         let lineOne = card.minY + 12
         if !threadIn.isHidden {
@@ -1316,9 +1341,6 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         name.frame = centred(name, x: x, width: min(name.frame.width, max(end - x, 0)), line: lineOne)
         words.sizeToFit()
         words.frame = centred(words, x: content - 2, width: max(card.maxX - pad - content + 4, 0), line: lineOne + 22.5, half: .down)
-        let size = DraftsPageActionGroup.size
-        actions.frame = NSRect(
-            x: card.maxX - DraftsPageActionGroup.inset - size.width, y: card.minY + DraftsPageActionGroup.inset, width: size.width, height: size.height)
     }
 
     /// `label`'s frame on Slack's 22.5 pt line at `line`, `width` wide from `x`.
@@ -1336,8 +1358,14 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         let bottom: CGFloat = card.place == .alone || card.place == .last ? Self.radius : 0
         let outer = PageCardPath.make(frame, top: top, bottom: bottom)
         // Slack keeps a draft card's fill on hover, where its action group shows instead.
-        FabricColor.color(hovered && !deletes ? .listCardHover : .cardBackground).setFill()
+        FabricColor.color(isSelected || (hovered && !deletes) ? .listCardHover : .cardBackground).setFill()
         outer.fill()
+        if isSelected {
+            let outline = PageCardPath.make(frame.insetBy(dx: 1, dy: 1), top: max(top - 1, 0), bottom: max(bottom - 1, 0))
+            FabricColor.color(.focusRing).setStroke()
+            outline.lineWidth = 2
+            outline.stroke()
+        }
         if deletes {
             // Slack rings a draft's card outside its edge, light, where a sent card's rows draw dark lines inside.
             let ring = NSBezierPath(roundedRect: frame.insetBy(dx: -Self.ring, dy: -Self.ring), xRadius: Self.radius + Self.ring, yRadius: Self.radius + Self.ring)
@@ -1369,7 +1397,11 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         }
     }
 
-    /// No selection look: the keyboard's row shows by VoiceOver and Return.
+    /// The table has no native highlight. Show which card Return will open, separately from bulk selection.
+    override var isSelected: Bool {
+        didSet { needsDisplay = true }
+    }
+
     override func drawSelection(in dirtyRect: NSRect) {}
 
     /// Redraws in the new appearance.
@@ -1389,13 +1421,13 @@ private final class DraftsPageActionGroup: NSView {
     static let radius: CGFloat = 4
     /// The glyphs' side.
     static let glyph: CGFloat = 18
-    /// The box's inset from the card's top and trailing edges.
+    /// The box's inset from the card's trailing edge.
     static let inset: CGFloat = 12
     /// The ring drawn outside the box.
     static let ring: CGFloat = 1
     /// The box's size, the ring outside it.
     static var size: CGSize {
-        let side = IconButtonShape.messageAction.side
+        let side = IconButtonShape.header.side
         return CGSize(width: 2 * padding + 3 * side, height: 2 * padding + side)
     }
 
@@ -1417,7 +1449,7 @@ private final class DraftsPageActionGroup: NSView {
             (SlackComposerGlyph.trash, L10n.draftsPageDelete()), (SlackComposerGlyph.edit, L10n.draftsPageEditDraft()),
             (SlackComposerGlyph.sendOutline, L10n.draftsPageSendDraft()),
         ].map { glyph, label in
-            let button = IconButton(image: glyph.image(side: Self.glyph), tint: .directoryDetail, label: label, shape: .messageAction)
+            let button = IconButton(image: glyph.image(side: Self.glyph), tint: .directoryDetail, label: label, shape: .header)
             button.colours = colours
             return button
         }
@@ -1445,7 +1477,7 @@ private final class DraftsPageActionGroup: NSView {
     /// The buttons side by side inside the padding.
     override func layout() {
         super.layout()
-        let side = IconButtonShape.messageAction.side
+        let side = IconButtonShape.header.side
         for (index, button) in buttons.enumerated() {
             button.frame = NSRect(x: Self.padding + CGFloat(index) * side, y: Self.padding, width: side, height: side)
         }
