@@ -108,8 +108,8 @@ struct ThreadsTabCardsCompositionTests {
         #expect(rootMark == ThreadMark.none, "\(String(describing: rootMark))")
     }
 
-    /// A card's times say how long ago, as Slack's Threads view does ("2 years ago" for the fixture's messages); a reply
-    /// sent this moment says "now", and two minutes later "2 minutes ago" with no new read (the minute tick). The row's
+    /// A card shows a date and time including the year for older messages. A reply
+    /// sent this moment says "Just now", and two minutes later "2 minutes ago" with no new read (the minute tick). The row's
     /// tooltip keeps the full date and time from the event's timestamp.
     @Test func aCardsTimesSayHowLongAgoAndMoveWithTheClock() async throws {
         // Arrange
@@ -132,8 +132,8 @@ struct ThreadsTabCardsCompositionTests {
         await open.close()
 
         // Assert
-        #expect(rootTime == "2 years ago", "\(String(describing: rootTime))")
-        #expect(fresh == "now", "\(String(describing: fresh))")
+        #expect(rootTime?.contains("2023") == true && rootTime?.contains(" at ") == true, "\(String(describing: rootTime))")
+        #expect(fresh == L10n.threadCardTimeJustNow(), "\(String(describing: fresh))")
         #expect(later == "2 minutes ago", "\(String(describing: later))")
     }
 
@@ -153,7 +153,7 @@ struct ThreadsTabCardsCompositionTests {
         let root = try #require(list.rows.firstIndex { $0.item?.id == .item(.event(Self.older)) })
         let view = list.table.rowView(atRow: root, makeIfNecessary: true) as? TimelineRowView
         let words = view?.drawnLines.map(\.text) ?? []
-        let trash = view?.drawnMarks.contains { if case .symbol(.trash, _, _, _) = $0.shape { true } else { false } } ?? false
+        let trash = view?.drawnMarks.contains { if case .trash(side: 20, colour: .tombstoneGlyph) = $0.shape { true } else { false } } ?? false
         let parts = list.rows.filter { $0.id.root == Self.older }.map(Self.describe)
         await open.close()
 

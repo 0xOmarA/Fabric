@@ -12,7 +12,7 @@ package import FabricUI
 /// The Threads tab of a conversation (ES 1.8.2, DC 9.6; DESIGN.md C54, Slack's Threads view `threads/028`, `031`): one card
 /// per thread on the grey field, most recently active first, each holding the root and the thread's newest reply as the
 /// conversation's own rows (`TimelineRowView`, the same text layout, pictures and row metrics) and, when the thread has
-/// more replies than the card shows, "Show N more replies", which opens the thread card. The cards come from
+/// more replies than the card shows, "Show N more replies", which expands the card. The cards come from
 /// `ThreadListModel`'s read with `cardReplies` (`ThreadsTabCard`) and are applied once per frame as one table of rows, each
 /// card flattened into its top, its rows, its "more" line and its bottom (`ThreadsTabRow`).
 ///
@@ -294,7 +294,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     package override func viewDidLayout() {
         super.viewDidLayout()
         let margin = Self.fieldMargin
-        scrollView.frame = view.bounds.insetBy(dx: margin, dy: 0)
+        let frame = view.bounds.insetBy(dx: margin, dy: 0)
+        let editing = scrollView.frame.size == frame.size ? nil : visibleReplyBeingEdited
+        let heightChanged = scrollView.frame.height != frame.height
+        scrollView.frame = frame
         emptyState?.frame = view.bounds
         layoutReadFailure()
         if skeletonAtOnce, loading, skeleton == nil, view.bounds.width > 0 {
@@ -306,7 +309,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             // Rows that came before the tab had a width were drawn without their words: lay them out at this width.
             reconfigure(IndexSet(rows.indices.filter { rows[$0].item != nil }))
             prepareText()
+        } else if heightChanged, let root = replyingIn {
+            replyHeightChanged(root)
         }
+        if let editing { revealReply(in: editing) }
         requestMediaViewport()
     }
 
@@ -546,6 +552,8 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
 
     /// Runs `change` with the first row in view held at its place: its distance from the visible top is the same after.
     func keepingReadingPlace(_ target: [ThreadsTabRow], _ change: () -> Void) {
+        let editing = visibleReplyBeingEdited
+        defer { if let editing { revealReply(in: editing) } }
         let visible = scrollView.contentView.bounds
         let first = table.rows(in: visible).location
         let anchor: (key: ThreadsTabRowKey, offset: CGFloat)? =
@@ -848,7 +856,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             if case .reply = row.part {
                 // The card being typed in hosts the live composer; every other card its box at rest.
                 chrome.showReply(replyingIn == root ? replySurface : nil, resting: replySurface.formatting) { [weak self] in
-                    self?.reply(in: root)
+                    guard let self else { return nil }
+                    reply(in: root)
+                    return replyingIn == root ? replySurface : nil
                 }
             } else {
                 chrome.showReply(nil)
@@ -1621,11 +1631,12 @@ final class ThreadsTabChromeRow: NSTableRowView {
 
     /// Updates the component's reply slot without rebuilding its native targets: the live editor, or, with `press`, the
     /// box at rest, made following `formatting` the first time the row rests a box.
-    func showReply(_ live: NSView?, resting formatting: ComposerFormattingPreference? = nil, press: (() -> Void)? = nil) {
+    func showReply(_ live: NSView?, resting formatting: ComposerFormattingPreference? = nil, press: (() -> ComposerSurfaceView?)? = nil) {
         if live == nil, press != nil, face.restingLook == nil, let formatting {
             face.restingLook = ThreadsTabRestingBox(formatting: formatting)
         }
-        face.showReply(live, press: press)
+        (face.restingLook as? ThreadsTabRestingBox)?.activate = press
+        face.showReply(live, press: press.map { open in { _ = open() } })
     }
 
     /// What the row says through its press target: the card's thread on its top, the conversation's name and the people on

@@ -80,6 +80,53 @@ struct ThreadsTabReplyFieldCompositionTests {
         #expect(abs(cardBottom - field.maxY - 25) <= 0.5, "box \(field), card bottom \(cardBottom)")
     }
 
+    /// A tool on an inactive box uses the same click to enter the thread and perform the action.
+    @Test func clickingFormattingOnARestingBoxTogglesItOnce() async throws {
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let root = ThreadsTabCardsCompositionTests.newer
+        let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
+        row.layoutSubtreeIfNeeded()
+        let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        let tool = box.surface.formattingButton
+        let point = tool.convert(CGPoint(x: tool.bounds.midX, y: tool.bounds.midY), to: list.table)
+        let original = list.replySurface.formatting.shown
+        let hit = try #require(row.hitTest(point) as? NSButton)
+        hit.performClick(nil)
+        let changed = list.replySurface.formatting.shown != original
+        let editing = list.replyingIn == root
+        list.replySurface.formatting.shown = original
+        await open.close()
+        #expect(hit === tool)
+        #expect(changed && editing)
+    }
+
+    /// A reply being edited must stay within the visible rows as the window gets shorter.
+    @Test func aFocusedCardFollowsAWindowResize() async throws {
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let window = try #require(open.window.window)
+        let root = ThreadsTabCardsCompositionTests.older
+        window.setContentSize(NSSize(width: 1200, height: 900))
+        window.layoutIfNeeded()
+        _ = await open.scene.rest()
+        list.reply(in: root)
+        let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
+        let composer = try #require(list.replyComposer)
+        composer.textView.insertText("Review at 2", replacementRange: composer.textView.selectedRange())
+        window.setContentSize(NSSize(width: 820, height: 480))
+        window.layoutIfNeeded()
+        _ = await open.scene.rest()
+        let row = list.table.rect(ofRow: index)
+        let visible = list.table.visibleRect
+        let focused = window.firstResponder === composer.textView
+        let draft = composer.textView.string
+        await open.close()
+        #expect(focused && draft == "Review at 2")
+        #expect(row.minY >= visible.minY - 1 && row.maxY <= visible.maxY + 1, "reply \(row) in \(visible)")
+    }
+
     /// Every card shows the whole message box at rest, resting for a thread reply, under one target VoiceOver reads as
     /// Reply in Thread (the box's own controls are not read); a click on the target makes that card's box the live
     /// composer, focused, with the resting box gone from the card.
@@ -112,10 +159,9 @@ struct ThreadsTabReplyFieldCompositionTests {
         #expect(boxGone)
     }
 
-    /// Hiding the formatting bar from the box being typed in takes the bar out of every card's box, the boxes at rest
-    /// too, as one choice of the app; the card being typed in stays where it stood in view while the card above it
-    /// grows shorter.
-    @Test func hidingTheBarShortensEveryBoxAndKeepsTheLiveCardInPlace() async throws {
+    /// The inline tools toggle within the same strip on every card. Neither the resting boxes
+    /// nor the live reply should change height or move when the choice changes.
+    @Test func togglingInlineFormattingKeepsEveryBoxInPlace() async throws {
         // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
@@ -131,19 +177,21 @@ struct ThreadsTabReplyFieldCompositionTests {
         let place = { () -> CGFloat? in
             replyRow(older).map { list.table.rect(ofRow: $0).minY - list.table.visibleRect.minY }
         }
+        let original = list.replySurface.formatting.shown
+        list.replySurface.formatting.shown = true
+        list.table.layoutSubtreeIfNeeded()
         let before = (place: place(), newer: replyRow(newer).map { list.table.rect(ofRow: $0).height }, box: list.replySurface.restingGlassHeight)
 
         // Act
         list.replySurface.formatting.shown = false
         list.table.layoutSubtreeIfNeeded()
         let after = (place: place(), newer: replyRow(newer).map { list.table.rect(ofRow: $0).height }, box: list.replySurface.restingGlassHeight)
-        list.replySurface.formatting.shown = true
+        list.replySurface.formatting.shown = original
         await open.close()
 
         // Assert
-        let shrink = before.box - after.box
-        #expect(shrink > 0)
-        #expect(before.newer.map { $0 - shrink } == after.newer, "newer box: \(String(describing: before.newer)) then \(String(describing: after.newer))")
+        #expect(before.box == after.box)
+        #expect(before.newer != nil && before.newer == after.newer, "newer box: \(String(describing: before.newer)) then \(String(describing: after.newer))")
         #expect(before.place != nil && before.place == after.place, "the live card's place: \(String(describing: before.place)) then \(String(describing: after.place))")
     }
 

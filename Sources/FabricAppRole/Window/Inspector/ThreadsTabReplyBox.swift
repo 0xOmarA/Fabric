@@ -40,6 +40,7 @@ extension ThreadListViewController {
     /// rest (one composer per thread).
     package func reply(in root: EventId) {
         if replyingIn == root, let live = liveReply {
+            revealReply(in: root)
             FormKit.window(of: view)?.makeFirstResponder(live.composer.textView)
             return
         }
@@ -55,7 +56,26 @@ extension ThreadListViewController {
             self?.sentReply(in: root)
         }
         replyHeightChanged(root)
+        revealReply(in: root)
         FormKit.window(of: view)?.makeFirstResponder(made.composer.textView)
+    }
+
+    /// Only follow an editor the user is currently looking at. Scrolling away to read
+    /// an earlier reply or moving the keyboard to another control cancels the follow.
+    var visibleReplyBeingEdited: EventId? {
+        guard let root = replyingIn, let live = liveReply,
+            FormKit.window(of: view)?.firstResponder === live.composer.textView,
+            let index = rows.firstIndex(where: { $0.id.root == root && $0.id.place == .reply }),
+            table.rect(ofRow: index).intersects(scrollView.contentView.bounds) else { return nil }
+        return root
+    }
+
+    /// Scroll only as far as needed to see the editor and the tools below it.
+    func revealReply(in root: EventId) {
+        guard replyingIn == root,
+            let index = rows.firstIndex(where: { $0.id.root == root && $0.id.place == .reply }),
+            index < table.numberOfRows else { return }
+        table.scrollRowToVisible(index)
     }
 
     /// Lets go of the live composer, its draft handed to the drafts at once, the card's box back at rest; with `root`,
@@ -111,6 +131,7 @@ extension ThreadListViewController {
         guard let index = rows.firstIndex(where: { $0.id.root == root && $0.id.place == .reply }), let width = layoutWidth else {
             return
         }
+        let follow = visibleReplyBeingEdited == root
         rowMeasurements[rows[index].id] = measure(of: rows[index], width: width)
         // The card grows in the frame the box goes live in: NSTableView animates a changed height by default, which drew
         // the rows below the box at their old places for a quarter of a second.
@@ -122,14 +143,17 @@ extension ThreadListViewController {
         if let view = table.rowView(atRow: index, makeIfNecessary: false) {
             configure(view, at: index)
         }
+        if follow { revealReply(in: root) }
     }
 }
 
 /// A card's reply box at rest: the thread's message box as it rests (an unbound surface resting for a thread reply),
-/// under the card's resting target, which takes the click; VoiceOver reads the target alone.
+/// with the same entry actions as a live box. VoiceOver enters through the single reply target.
 package final class ThreadsTabRestingBox: NSView {
     /// The message box at rest.
     package let surface: ComposerSurfaceView
+    /// Bind the thread's own editor before passing it the chosen tool.
+    var activate: (() -> ComposerSurfaceView?)?
 
     /// A box at rest following the app's formatting bar choice.
     init(formatting: ComposerFormattingPreference) {
@@ -139,6 +163,10 @@ package final class ThreadsTabRestingBox: NSView {
         surface.bottomInset = ComposerFieldMetrics.cardBottomInset
         surface.resting = .threadReply
         addSubview(surface)
+        for button in [surface.emojiButton, surface.plusButton, surface.formattingButton] {
+            button.target = self
+            button.action = #selector(openTool(_:))
+        }
     }
 
     /// Views are built in code only.
@@ -152,12 +180,21 @@ package final class ThreadsTabRestingBox: NSView {
         surface.frame = bounds
     }
 
-    /// The resting target above the box takes every click.
+    /// Only the entry actions are live. All other clicks, including Send, just focus the editor.
     override package func hitTest(_ point: NSPoint) -> NSView? {
-        nil
+        guard let hit = super.hitTest(point),
+            hit === surface.emojiButton || hit === surface.plusButton || hit === surface.formattingButton else { return nil }
+        return hit
     }
 
-    /// The box's controls act on nothing at rest, so VoiceOver reaches none of them.
+    @objc private func openTool(_ sender: NSButton) {
+        guard let live = activate?() else { return }
+        live.layoutSubtreeIfNeeded()
+        let button = sender === surface.emojiButton ? live.emojiButton : sender === surface.plusButton ? live.plusButton : live.formattingButton
+        if button.isEnabled, let action = button.action { _ = button.sendAction(action, to: button.target) }
+    }
+
+    /// The box exposes its complete controls to VoiceOver once the reply target has been pressed.
     override package func accessibilityChildren() -> [Any]? {
         []
     }

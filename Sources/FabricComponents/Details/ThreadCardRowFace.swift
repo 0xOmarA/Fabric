@@ -23,6 +23,7 @@ package final class ThreadCardRowFace: NSView {
     private let glyph = NSImageView()
     /// The action that opens the hidden replies.
     private let more = NSButton(title: "", target: nil, action: nil)
+    private let moreHover = ControlHoverView(frame: .zero)
     /// The text roles for More share the context line's measured height.
     private let linkFont: NSFont
     /// The More link's semantic ink.
@@ -39,7 +40,7 @@ package final class ThreadCardRowFace: NSView {
             oldValue?.removeFromSuperview()
             if let restingLook {
                 restingLook.isHidden = rest.isHidden
-                addSubview(restingLook, positioned: .below, relativeTo: rest)
+                    addSubview(restingLook, positioned: .above, relativeTo: rest)
             }
             needsLayout = true
         }
@@ -94,6 +95,11 @@ package final class ThreadCardRowFace: NSView {
         more.action = #selector(openMore)
         more.isHidden = true
         addSubview(more)
+        moreHover.changed = { [weak self] inside, _ in
+            guard let self, !more.isHidden else { return }
+            showMoreTitle(more.attributedTitle.string, hovered: inside)
+        }
+        more.addSubview(moreHover)
         rest.isHidden = true
         addSubview(rest)
     }
@@ -114,12 +120,24 @@ package final class ThreadCardRowFace: NSView {
         glyph.image = heading == nil ? nil : image
         glyph.isHidden = glyph.image == nil
         if let caption {
-            more.attributedTitle = NSAttributedString(string: caption, attributes: [.font: linkFont, .foregroundColor: linkInk])
+            showMoreTitle(caption, hovered: moreHover.inside)
             more.setAccessibilityLabel(caption)
             more.cell?.setAccessibilityLabel(caption)
         }
         more.isHidden = caption == nil
+        moreHover.enabled = caption != nil
         needsLayout = true
+    }
+
+    private func showMoreTitle(_ caption: String, hovered: Bool) {
+        var attributes: [NSAttributedString.Key: Any] = [.font: linkFont, .foregroundColor: linkInk]
+        if hovered { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        more.attributedTitle = NSAttributedString(string: caption, attributes: attributes)
+    }
+
+    override package func resetCursorRects() {
+        super.resetCursorRects()
+        if !more.isHidden { addCursorRect(more.frame, cursor: .pointingHand) }
     }
 
     /// Supplies what the app's native row accessibility target reads for a heading.
@@ -143,6 +161,7 @@ package final class ThreadCardRowFace: NSView {
         super.layout()
         more.sizeToFit()
         more.frame.origin = CGPoint(x: linkLeading, y: (bounds.height - more.frame.height) / 2)
+        moreHover.frame = more.bounds
         let field = Self.replyField(in: bounds, inset: fieldInset, flipped: isFlipped)
         rest.frame = field
         let box = CGRect(
