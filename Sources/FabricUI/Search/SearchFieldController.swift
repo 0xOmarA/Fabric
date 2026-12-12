@@ -485,7 +485,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
                 window.makeFirstResponder(nil)
             }
         }
-        driver.hide()
+        driver.dismissSuggestions()
     }
 
     /// Whether `event`, a mouse-down in the window holding `view`, landed inside `view`.

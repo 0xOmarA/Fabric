@@ -204,6 +204,10 @@ extension MainWindowController {
         field.driver.unreadableDateDraftChanged = { [weak self] unreadable in
             self?.search?.page.showUnreadableDateDraft(unreadable)
         }
+        field.driver.resultsQuery = { [weak search] in
+            guard let search, search.isOpen else { return nil }
+            return search.page.model.text.text
+        }
         field.onSubmit = { [weak self] text in
             self?.openSearch(text)
         }

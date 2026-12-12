@@ -113,6 +113,8 @@ package final class SearchPanelDriver {
     /// matching conversation holds the selection, so Return opens it; the "Search for" rows stay above it (B-132).
     /// The panel closing ends it.
     package var jumpsToConversations = false
+    /// The submitted query behind a temporary conversation switcher, including its active filters.
+    package var resultsQuery: () -> String? = { nil }
     /// The selection the driver chose by itself for the current text, which an answer arriving later may still move to
     /// a matching conversation; nil once the keyboard moved it.
     private var automaticSelection: SearchPanelSelection?
@@ -183,7 +185,15 @@ package final class SearchPanelDriver {
 
     /// The field lost focus: the panel closes and the text stays.
     package func unfocused() {
+        dismissSuggestions()
+    }
+
+    /// Cancelling a jump hands the field back to the results below it. Selecting a destination or
+    /// submitting a new search hides the suggestions directly and keeps the new destination instead.
+    func dismissSuggestions() {
+        let restore = jumpsToConversations ? resultsQuery() : nil
         hide()
+        if let restore { showQuery(restore) }
     }
 
     /// The text or the caret changed: the reading, the asks and the panel follow; the first row is selected when the
@@ -451,6 +461,7 @@ package final class SearchPanelDriver {
 
     /// Clears the displayed data and reads belonging to the departing account.
     func forgetAccount() {
+        resultsQuery = { nil }
         unreadableDateDraftChanged = { _ in }
         inputs = SearchPanelInputs()
         searchAbilities = []
@@ -629,7 +640,7 @@ package final class SearchPanelDriver {
         guard !panel.isHidden else {
             return false
         }
-        hide()
+        dismissSuggestions()
         closedByEscape = true
         return true
     }

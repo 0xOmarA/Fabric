@@ -195,6 +195,38 @@ struct SearchPanelWindowTests {
         #expect(selection == .row(0))
     }
 
+    /// Starting another jump on the results page must never append to the submitted query. Cancelling
+    /// the jump leaves those results and their query intact, while choosing a room closes them.
+    @Test func switcherWorksOverSearchResultsAndCanGiveTheQueryBack() async throws {
+        let (open, field) = try await Self.launch(rooms: 3, messages: 1)
+        let window = try #require(open.window.window as? ShellWindow)
+        let search = try #require(open.window.search)
+        await Self.focus(open, field)
+        await Self.typeWithoutRefocusing("message", open, field)
+        await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
+        await open.scene.settle { search.isOpen && !search.page.cards.isEmpty }
+        for cancel in [true, false] {
+            let jumped = window.shortcuts.perform("navigation.switcher")
+            await field.driver.settled()
+            #expect(jumped && field.driver.jumpsToConversations)
+            #expect(field.field.stringValue.isEmpty)
+            await Self.typeWithoutRefocusing("Room 1", open, field)
+            #expect(field.field.completion.hasSuffix(" — Open"))
+            if cancel {
+                await Self.key(#selector(NSResponder.cancelOperation(_:)), open, field)
+                #expect(field.driver.panel.isHidden && search.isOpen)
+                #expect(field.field.stringValue == "message")
+                #expect(search.page.model.text.text == "message")
+                window.makeFirstResponder(search.page.document)
+            } else {
+                await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
+                await open.scene.settle { !search.isOpen && open.session.shownRoom == open.rooms[1] }
+                #expect(!search.isOpen && open.session.shownRoom == open.rooms[1])
+            }
+        }
+        await open.close()
+    }
+
     /// ⌘K jumps to a conversation (B-132): with a conversation named from the typed text, it leads the rows above the
     /// search rows, as Slack's flyout lists it, holds the selection with "— Open" completing the field, and Return opens
     /// it; ⌘F's panel for the same text keeps "Search for" first. Fails if ⌘K leaves "Search for" selected, so Return
