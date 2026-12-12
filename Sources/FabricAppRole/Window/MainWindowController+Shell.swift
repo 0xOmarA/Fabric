@@ -1098,6 +1098,9 @@ extension MainWindowController: MenuBarFacts {
         head.isEnabled = false
         // Slack's account header, every line of it shown (A67: one line cut the presence line off).
         head.identifier = MenuCard.person
+        if presence.isKnown {
+            head.representedObject = presence.checked ? AppKitMenuCardSurface.Presence.active : AppKitMenuCardSurface.Presence.away
+        }
         head.show(person: session.surface.account.userId, photo: session.ownPhoto, from: session.avatars, side: MenuCard.personAvatar)
         menu.addItem(head)
         let guest = session.capabilities.current.tokenAccess == .guest
@@ -1168,7 +1171,7 @@ extension MainWindowController: MenuBarFacts {
     /// I'm Online.
     package static func profilePresence(_ visibility: OnlineVisibility) -> ProfileMenuPresence {
         switch visibility {
-        case .shown: ProfileMenuPresence(line: AppKitMenuCardSurface.presenceMark + " " + L10n.profileMenuActive(), checked: true, isKnown: true)
+        case .shown: ProfileMenuPresence(line: L10n.profileMenuActive(), checked: true, isKnown: true)
         case .hidden: ProfileMenuPresence(line: L10n.profileMenuAway(), checked: false, isKnown: true)
         case .notRead: ProfileMenuPresence(line: nil, checked: false, isKnown: false)
         case .unreadable: ProfileMenuPresence(line: AccountFormCopy.presenceUnreadable, checked: false, isKnown: false)

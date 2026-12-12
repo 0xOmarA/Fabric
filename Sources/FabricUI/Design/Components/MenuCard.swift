@@ -835,7 +835,8 @@ package final class MenuCardView: NSView {
                 tile: (item as? MenuCardTileItem)?.tile.resolved(), isPerson: MenuCard.isHeader(item), isWorkspace: item.identifier == MenuCard.workspace,
                 isField: item.identifier == MenuCard.statusField, isLevel: item.identifier == MenuCard.level,
                 indent: item.indentationLevel, emphasis: item.cardEmphasis, isRecent: item.identifier == MenuCard.recent,
-                titleRise: cardMenu.identifier == MenuCard.filters ? AppKitMenuCardSurface.filterTitleRise : 0)
+                titleRise: cardMenu.identifier == MenuCard.filters ? AppKitMenuCardSurface.filterTitleRise : 0,
+                presence: item.representedObject as? AppKitMenuCardSurface.Presence)
         }
     }
 

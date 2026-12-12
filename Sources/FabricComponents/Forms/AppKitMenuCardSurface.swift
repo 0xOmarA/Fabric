@@ -110,8 +110,11 @@ package enum AppKitMenuCardSurface {
     /// The square the status field's glyph is centred in, after its border.
     private static let fieldGlyphSlot: CGFloat = 40
 
-    /// A header line starting with this mark draws it as Slack's presence dot, in `Look.presence`.
-    package static let presenceMark = "\u{25CF}"
+    /// The account header's presence is artwork, separate from the words read by VoiceOver.
+    package enum Presence: Sendable {
+        case active
+        case away
+    }
 
     /// The height of Slack's account header with `lines` lines under the name.
     package static func personHeight(lines: Int) -> CGFloat {
@@ -238,6 +241,8 @@ package enum AppKitMenuCardSurface {
         package let isPerson: Bool
         /// Whether the account header is Slack's workspace header, its address closer under the name.
         package let isWorkspace: Bool
+        /// Presence displayed on the first line under an account name, when known.
+        package let presence: Presence?
         /// Whether the row is Slack's status field: a bordered box with the field glyph before the title.
         package let isField: Bool
         /// Whether the row is one of Slack's notification levels: check, 20 pt glyph, title and wrapped subtitle.
@@ -257,8 +262,9 @@ package enum AppKitMenuCardSurface {
             isEnabled: Bool, isHighlighted: Bool, isDestructive: Bool, hasSubmenu: Bool, isInformation: Bool = false,
             isHeading: Bool = false, isChosen: Bool = false, tile: AppKitMenuCardTiles.Tile? = nil, isPerson: Bool = false,
             isWorkspace: Bool = false, isField: Bool = false, isLevel: Bool = false, indent: Int = 0, emphasis: String? = nil,
-            isRecent: Bool = false, titleRise: CGFloat = 0
+            isRecent: Bool = false, titleRise: CGFloat = 0, presence: Presence? = nil
         ) {
+            self.presence = presence
             self.titleRise = titleRise
             self.isRecent = isRecent
             self.emphasis = emphasis
@@ -455,11 +461,23 @@ package enum AppKitMenuCardSurface {
         let lineText = ceil(look.hintFont.ascender - look.hintFont.descender)
         for (index, line) in (item.subtitle ?? "").split(separator: "\n").enumerated() {
             let middle = top + (item.isWorkspace ? workspaceFirstLine : personFirstLine) + CGFloat(index) * personLine
-            let text = NSMutableAttributedString(string: String(line), attributes: [.font: look.hintFont, .foregroundColor: look.heading, .paragraphStyle: paragraph])
-            if line.hasPrefix(presenceMark), let presence = look.presence {
-                text.addAttribute(.foregroundColor, value: presence, range: NSRange(location: 0, length: (presenceMark as NSString).length))
+            var inset: CGFloat = 0
+            if index == 0, let presence = item.presence {
+                let dot = CGRect(x: personTextInset, y: middle - 4.5, width: 9, height: 9)
+                switch presence {
+                case .active:
+                    (look.presence ?? look.heading).setFill()
+                    NSBezierPath(ovalIn: dot).fill()
+                case .away:
+                    let ring = NSBezierPath(ovalIn: dot.insetBy(dx: 0.75, dy: 0.75))
+                    ring.lineWidth = 1.5
+                    look.heading.setStroke()
+                    ring.stroke()
+                }
+                inset = 14
             }
-            text.draw(with: NSRect(x: personTextInset, y: middle - lineText / 2, width: width, height: lineText + 1),
+            let text = NSAttributedString(string: String(line), attributes: [.font: look.hintFont, .foregroundColor: look.heading, .paragraphStyle: paragraph])
+            text.draw(with: NSRect(x: personTextInset + inset, y: middle - lineText / 2, width: max(1, width - inset), height: lineText + 1),
                       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
         }
     }

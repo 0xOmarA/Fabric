@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricJSON
 import FabricPresentation
@@ -19,8 +20,8 @@ import Testing
 /// The conversation header's people and the menus that name them in the production window (DESIGN.md 3.3.4, 3.7.1,
 /// 3.7.2, 3.29.3): Conversation Details… only opens, as the title does; a one-to-one conversation shows the person's
 /// picture, presence and status message; the facepile names its faces and counts the requests to join; Find in
-/// Conversation's scope ends with its conversation; the profile menu claims no presence it has not read and its Show When
-/// I'm Online sends what the Settings checkbox sends.
+/// Conversation's scope ends with its conversation; the profile menu claims no presence it has not read, and its availability
+/// actions send what the Settings checkbox sends.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct WindowHeaderPeopleTests {
@@ -357,22 +358,21 @@ struct WindowHeaderPeopleTests {
         #expect(searched.text == "message" && !searched.hasFilters)
     }
 
-    /// The profile menu's presence line and Show When I'm Online follow the choice as read: shown is "Online" and
-    /// checked, hidden "Offline" and unchecked, and a choice not read yet or unreadable claims neither, its item unchecked
-    /// and disabled; an unreadable one says so in the presence line, in Settings' words (C-287: the disabled item stood
-    /// with nothing saying why).
+    /// The header announces the actual words without a spoken symbol. Unknown and unsupported
+    /// choices cannot be toggled and make no claim about the account's availability.
     @Test func profileMenuClaimsNoPresenceItHasNotRead() {
         // Arrange
-        let visibilities: [OnlineVisibility] = [.shown, .hidden, .notRead, .unreadable]
+        let visibilities: [OnlineVisibility] = [.shown, .hidden, .notRead, .unreadable, .notKeptByServer]
 
         // Act
         let shown = visibilities.map { MainWindowController.profilePresence($0) }
 
         // Assert
-        #expect(shown[0] == ProfileMenuPresence(line: "Online", checked: true, isKnown: true))
-        #expect(shown[1] == ProfileMenuPresence(line: "Offline", checked: false, isKnown: true))
+        #expect(shown[0] == ProfileMenuPresence(line: "Active", checked: true, isKnown: true))
+        #expect(shown[1] == ProfileMenuPresence(line: "Away", checked: false, isKnown: true))
         #expect(shown[2] == ProfileMenuPresence(line: nil, checked: false, isKnown: false))
         #expect(shown[3] == ProfileMenuPresence(line: AccountFormCopy.presenceUnreadable, checked: false, isKnown: false))
+        #expect(shown[4] == ProfileMenuPresence(line: nil, checked: false, isKnown: false, offered: false))
     }
 
     /// The rail's own avatar shows the account's presence as Slack's does (3.3.4): online while the account shows its
@@ -409,40 +409,34 @@ struct WindowHeaderPeopleTests {
         #expect(rail.profileTile.presence == nil)
     }
 
-    /// Show When I'm Online sends what the Settings checkbox sends: the opposite of the checkmark the menu showed, even
-    /// when the stored choice changed after the menu opened. A menu opened while shown, clicked after the choice became
-    /// hidden, keeps it hidden, as unchecking the checkbox does; a menu opened while hidden turns it on.
-    @Test func showWhenOnlineSendsWhatTheCheckboxSends() async throws {
+    /// Choosing “Set yourself as away” after already going away must not flip the choice back.
+    @Test func theProfileMenuHonorsTheActionItShowedEvenAfterPresenceChanges() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         let presence = open.session.settings.presence
         await open.scene.settle { presence.showOnline == .shown }
-        let openedWhileShown = try Self.showItem(of: open.window.profileMenu())
-        let checkedWhileShown = openedWhileShown.state
+        let active = open.window.profileMenu()
+        let openedWhileShown = try #require(active.items.first { $0.title == "Set yourself as away" })
         _ = await open.scene.settled { await presence.setShowOnline(false) }
 
         // Act
         _ = NSApplication.shared.sendAction(try #require(openedWhileShown.action), to: openedWhileShown.target, from: openedWhileShown)
         await open.commandsSettled()
         let afterStaleClick = presence.showOnline
-        let openedWhileHidden = try Self.showItem(of: open.window.profileMenu())
-        let header = open.window.profileMenu().items.first?.subtitle
+        let away = open.window.profileMenu()
+        let openedWhileHidden = try #require(away.items.first { $0.title == "Set yourself as active" })
         _ = NSApplication.shared.sendAction(try #require(openedWhileHidden.action), to: openedWhileHidden.target, from: openedWhileHidden)
         await open.commandsSettled()
         let afterClick = presence.showOnline
         await open.close()
 
         // Assert
-        #expect(checkedWhileShown == .on)
+        #expect(active.items.first?.subtitle?.split(separator: "\n").first == "Active")
+        #expect(active.items.first?.representedObject as? AppKitMenuCardSurface.Presence == .active)
         #expect(afterStaleClick == .hidden)
-        #expect(openedWhileHidden.state == .off)
-        #expect(header == "Offline")
+        #expect(away.items.first?.subtitle?.split(separator: "\n").first == "Away")
+        #expect(away.items.first?.representedObject as? AppKitMenuCardSurface.Presence == .away)
         #expect(afterClick == .shown)
-    }
-
-    /// The profile menu's Show When I'm Online item.
-    static func showItem(of menu: NSMenu) throws -> NSMenuItem {
-        try #require(menu.items.first { $0.title == "Show When I'm Online" })
     }
 }
