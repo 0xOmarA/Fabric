@@ -56,7 +56,7 @@ struct ConversationSwitchDatesCompositionTests {
         window.window?.contentView?.layoutSubtreeIfNeeded()
         var selected: [String] = []
         open.session.list.table.enumerateAvailableRowViews { view, _ in
-            if let row = view as? RoomListRowView, row.isSelected, let item = row.item {
+            if let row = view as? RoomListRowView, row.showsSelection, let item = row.item {
                 selected.append(open.rooms.firstIndex(of: item.id).map { "Room \($0)" } ?? item.id.rawValue)
             }
         }

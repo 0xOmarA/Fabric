@@ -881,9 +881,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         rows.compactMap { $0.item?.id }
     }
 
-    /// The conversation the rows draw as selected while the window holds the list's selected look, `.some(nil)` for none;
-    /// nil while the rows follow the table's selection.
-    package private(set) var heldSelectionLook: RoomId??
+    /// The particular copy to keep lit (a room can appear under Starred and a custom section),
+    /// `.some(nil)` for none, nil while the rows follow the table's selection.
+    private var heldSelectionLook: SidebarRowID??
     /// A draft covers the conversation without changing the room the list returns to.
     package var selectionCovered = false {
         didSet { if selectionCovered != oldValue, isViewLoaded { applyHeldSelectionLook() } }
@@ -893,7 +893,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// `releaseSelectionLook()`: a switch's pressed row takes its selected look in the turn the conversation pane shows
     /// the new conversation, not before (DECISIONS "Motion" rule 4: what is selected and what is shown change together).
     package func holdSelectionLook(on room: RoomId?) {
-        heldSelectionLook = .some(room)
+        heldSelectionLook = .some(room.flatMap { rowID(of: $0) })
         applyHeldSelectionLook()
     }
 
@@ -910,17 +910,17 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func applyHeldSelectionLook() {
         let rows = self.rows
         table.enumerateAvailableRowViews { view, index in
-            guard let view = view as? RoomListRowView, rows.indices.contains(index), case .room(let item, _) = rows[index] else {
+            guard let view = view as? RoomListRowView, rows.indices.contains(index), case .room = rows[index] else {
                 return
             }
-            view.heldSelected = heldSelection(for: item.id)
+            view.heldSelected = heldSelection(for: rows[index].id)
         }
     }
 
     /// The draft takes precedence over the selection used by a room transition.
-    private func heldSelection(for room: RoomId) -> Bool? {
+    private func heldSelection(for row: SidebarRowID) -> Bool? {
         if selectionCovered { return false }
-        return heldSelectionLook.map { $0 == room }
+        return heldSelectionLook.map { $0 == row }
     }
 
     /// Selects `room`'s row without opening it (the window opened it); a room the list does not show leaves no row
@@ -2474,7 +2474,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
         case .room(let item, _):
             let view = tableView.makeView(withIdentifier: RoomListRowView.reuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
             configure(view, with: item)
-            view.heldSelected = heldSelection(for: item.id)
+            view.heldSelected = heldSelection(for: rows[row].id)
             view.onAccessibilityFocus = { [weak self] focus in
                 self?.rowAccessibilityFocus(focus)
             }

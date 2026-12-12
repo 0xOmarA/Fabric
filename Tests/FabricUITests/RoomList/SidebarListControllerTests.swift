@@ -432,6 +432,13 @@ struct SidebarListControllerTests {
         await window.run { list.displayed.first { $0.id == plain }?.badge != RoomBadge.none && window.scheduler.state == .paused }
         let afterUpdate = Self.selectedRow(list)
         let opened = window.opened.map(\.room)
+        list.holdSelectionLook(on: both)
+        list.select(plain)
+        let lit = list.rows.indices.filter { index in
+            (list.table.rowView(atRow: index, makeIfNecessary: true) as? RoomListRowView)?.showsSelection == true
+        }
+        #expect(lit.map { list.rows[$0].id } == [.room(both, .userTag("work"))])
+        list.releaseSelectionLook()
         window.close()
         await store.release()
 
@@ -517,6 +524,32 @@ struct SidebarListControllerTests {
         #expect(collapsedBefore == [alpha])
         #expect(collapsedAfter == ([beta], 1))
         #expect(filtered == ([alpha], 1))
+    }
+
+    /// Choosing an existing DM in New Message changes the table selection while the draft hides both pills.
+    @Test func revealingAnExistingConversationOnlySelectsItsOwnRow() async throws {
+        let store = try await ListsStore.make()
+        let old = Self.id("old"), next = Self.id("next")
+        try await store.joinAll([ListsRoom(room: old, name: "Old"), ListsRoom(room: next, name: "Next")])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
+        list.select(old)
+        let original = try #require(list.table.rowView(atRow: list.table.selectedRow, makeIfNecessary: true) as? RoomListRowView)
+        list.selectionCovered = true
+        list.select(next)
+        let destination = try #require(list.table.rowView(atRow: list.table.selectedRow, makeIfNecessary: true) as? RoomListRowView)
+        #expect(original.markRow == .unselected && destination.markRow == .unselected)
+        list.selectionCovered = false
+        #expect(original.markRow == .unselected)
+        #expect(destination.markRow == .selected)
+        list.holdSelectionLook(on: next)
+        list.select(old)
+        #expect(original.markRow == .unselected && destination.markRow == .selected)
+        list.releaseSelectionLook()
+        #expect(original.markRow == .selected && destination.markRow == .unselected)
+        window.close()
+        await store.release()
     }
 
     /// The list follows its window's key state: the selected row takes the not-key pill when the window resigns key

@@ -348,7 +348,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// The row's state for its marks: plain, selected in a key window, or selected in a window that is not key.
     package var markRow: MarkRow {
-        guard isSelected else {
+        guard showsSelection else {
             return .unselected
         }
         return windowKey == .key ? .selected : .selectedInactive
@@ -364,7 +364,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// The name's weight as drawn (tests read it back).
     package var nameWeight: RowNameWeight {
-        RowNameWeight(item: item, selected: isSelected)
+        RowNameWeight(item: item, selected: showsSelection)
     }
 
     /// The trailing slot's marks as laid out, in order (tests read them back).
@@ -752,16 +752,13 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         }
     }
 
-    /// Whether the row draws as selected: the held look while the window holds it, else the table's selection. The name's
-    /// weight and every colour follow a change.
+    /// AppKit reads isSelected before deciding whether to deselect a row. Hiding it there while a draft
+    /// covers the conversation leaves the old row selected when the draft reveals a different room.
+    package var showsSelection: Bool { heldSelected ?? isSelected }
+
     package override var isSelected: Bool {
-        get {
-            heldSelected ?? super.isSelected
-        }
-        set {
-            let before = isSelected
-            super.isSelected = newValue
-            if isSelected != before {
+        didSet {
+            if heldSelected == nil, isSelected != oldValue {
                 restyle()
             }
         }
@@ -778,7 +775,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     package override var isEmphasized: Bool {
         didSet {
             if isMention {
-                activityMention?.showSelection(isSelected, emphasized: isEmphasized)
+                activityMention?.showSelection(showsSelection, emphasized: isEmphasized)
             }
             needsDisplay = true
         }
@@ -789,7 +786,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         toolTip = nil
         if isMention {
             activityMention?.style = mentionStyle
-            activityMention?.showSelection(isSelected, emphasized: isEmphasized)
+            activityMention?.showSelection(showsSelection, emphasized: isEmphasized)
             needsLayout = true
             return
         }
@@ -998,6 +995,11 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     package override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard !isMention else { return }
+        // AppKit calls drawSelection only for the actual table selection. Keep the old plate up
+        // until the conversation swap, even if the table has already selected its destination.
+        if !isSelected, showsSelection {
+            drawSelection(in: dirtyRect)
+        }
         let plate = conversationPlate
         let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
         if plate.separatorRect != nil {
@@ -1018,7 +1020,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// Conversation rows use the list theme's selected pill, or its faint hover on Slack's dark list with previews. The
     /// kit's card draws Mentions selection.
     package override func drawSelection(in dirtyRect: NSRect) {
-        guard !isMention else {
+        guard !isMention, showsSelection else {
             return
         }
         let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
@@ -1033,7 +1035,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             return
         }
         let appearance = sidebarPalette.appearance(effectiveAppearance, contrast: contrast)
-        guard hovered, !isSelected, !drawsDarkPreviewList(in: appearance) else {
+        guard hovered, !showsSelection, !drawsDarkPreviewList(in: appearance) else {
             return
         }
         conversationPlate.drawFill(sidebarPalette.color(.listHover, in: appearance))
