@@ -306,7 +306,7 @@ package struct GuestUpgradeSheet: View {
 }
 
 /// The answer row every account departure asks with (B-78): Cancel, then the destructive button as wide as the widest
-/// departure's (`destructiveWidth`), the window's own dialog buttons `AppKitFormLayout.actionGap` apart, so Cancel stands
+/// departure's (`destructiveWidth`), the window's own dialog buttons `AppKitFormLayout.Dialog.actionGap` apart, so Cancel stands
 /// at one place in Sign Out's question and in the Sign Out of All Devices and Deactivate consents beside it (a click at
 /// one sheet's Cancel landed on the next sheet's red button).
 nonisolated package enum DepartureAnswerRow {
@@ -338,7 +338,7 @@ struct DepartureAnswerButtons: View {
     var body: some View {
         let cancelWidth = FormKit.dialogWidth(L10n.departureCancel(), style: .outlined)
         let confirmWidth = max(DepartureAnswerRow.destructiveWidth, FormKit.dialogFilledWidth(destructive, style: .destructive))
-        let size = CGSize(width: cancelWidth + AppKitFormLayout.actionGap + confirmWidth, height: FormKit.dialogButtonHeight)
+        let size = CGSize(width: cancelWidth + AppKitFormLayout.Dialog.actionGap + confirmWidth, height: FormKit.dialogButtonHeight)
         NativeFormControl(size: size, make: {
             let cancelButton = FormKit.dialogButton(L10n.departureCancel(), style: .outlined)
             cancelButton.keyEquivalent = "\r"
@@ -348,7 +348,7 @@ struct DepartureAnswerButtons: View {
             confirmButton.refusesFirstClick = true
             confirmButton.target = presses
             confirmButton.action = #selector(DepartureAnswerPresses.confirmPressed(_:))
-            return FormKit.row([cancelButton, confirmButton], spacing: AppKitFormLayout.actionGap)
+            return FormKit.row([cancelButton, confirmButton], spacing: AppKitFormLayout.Dialog.actionGap)
         }, update: { _ in
             presses.cancel = cancel
             presses.confirm = confirm

@@ -80,6 +80,25 @@ struct SheetPointerTests {
         #expect(covered.0 == .rest && covered.1 == .arrow, "\(covered)")
     }
 
+    /// A new DM's send action stays visually primary even though a second Return must never send it.
+    @Test func safeReturnDoesNotMakeCancelTheAffirmativeButton() throws {
+        // Arrange
+        let question = PromptQuestion(title: "Start this direct message?", detail: "", confirm: "Create and Send", cancel: "Cancel", defaultButton: .cancel)
+
+        // Act
+        let prompt = PromptSheet(question: question)
+        let window = Self.laidOut(prompt.window)
+        let cancel = try #require(prompt.cancelButton)
+        let confirm = try #require(prompt.confirmButton)
+        defer { window.close() }
+
+        // Assert
+        #expect(cancel.style == .outlined && cancel.keyEquivalent == "\r")
+        #expect(confirm.style == .green && confirm.keyEquivalent.isEmpty)
+        #expect(window.initialFirstResponder === cancel)
+        #expect(confirm.refusesFirstClick)
+    }
+
     /// A prompt with a green action opens with it holding Slack's focus ring (`states/053`), which moves off as soon as
     /// another control or text holds the keyboard; a prompt with a field opens in the field, ringless; a red action never
     /// opens ringed. The quit dialog's Quit Anyway (red, its default) opens ringed (`states/046`) and loses the ring the

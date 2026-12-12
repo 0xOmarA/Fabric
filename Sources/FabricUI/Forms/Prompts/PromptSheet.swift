@@ -369,36 +369,16 @@ package final class PromptSheet: FormSheetController {
     private func footer(_ question: PromptQuestion) {
         let title = question.confirm
         let destructive = question.destructive
-        if case .cancel = question.defaultButton {
-            let confirm = destructive
-                ? FormKit.dialogFilledButton(title, style: .destructive, minimumWidth: question.confirmSpan.minimumWidth)
-                : FormKit.dialogButton(title, style: .outlined)
-            confirm.target = self
-            confirm.action = #selector(confirmPressed)
-            // Open Link and the like open something on this Mac only, yet a click that only brings Fabric forward from
-            // another app must not open a page either: it refuses the first click unless the question says otherwise.
-            confirm.refusesFirstClick = question.reach == .others
-            let cancel = destructive
-                ? FormKit.dialogButton(question.cancel, style: .outlined)
-                : FormKit.dialogFilledButton(question.cancel, style: .green)
-            cancel.target = self
-            cancel.action = #selector(cancelPressed)
-            cancel.keyEquivalent = "\r"
-            cancelButton = cancel
-            confirmButton = confirm
-            // Cancel leads, as in every question of the app (Delete message, Block), even where it is the Return key's
-            // safe default (B-78).
-            buttons = [cancel, confirm]
-            return
-        }
+        // The action keeps its meaning and colour even when Return is deliberately bound to Cancel.
+        let cancelOnReturn = question.defaultButton == .cancel
         let cancel = FormKit.dialogButton(question.cancel, style: .outlined)
         cancel.target = self
         cancel.action = #selector(cancelPressed)
-        cancel.keyEquivalent = "\u{1b}"
+        cancel.keyEquivalent = cancelOnReturn ? "\r" : "\u{1b}"
         let confirm = FormKit.dialogFilledButton(title, style: destructive ? .destructive : .green, minimumWidth: question.confirmSpan.minimumWidth)
         confirm.target = self
         confirm.action = #selector(confirmPressed)
-        confirm.keyEquivalent = destructive ? "" : "\r"
+        confirm.keyEquivalent = destructive || cancelOnReturn ? "" : "\r"
         confirm.refusesFirstClick = question.reach == .others
         cancelButton = cancel
         confirmButton = confirm
