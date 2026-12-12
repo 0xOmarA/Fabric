@@ -6,8 +6,8 @@ nonisolated package enum SetupPageMetrics {
     package static let columnWidth: CGFloat = 400
     /// The widest the title runs: Slack's headline overhangs the column.
     package static let titleWidth: CGFloat = 600
-    /// Where the header's centre sits under the page's top: Slack's brand mark (`states/001`: rows 24 to 53 at 1x).
-    package static let headerCentre: CGFloat = 38
+    /// Keep the brand mark below the native title bar, leaving 24 pt before the title.
+    package static let headerCentre: CGFloat = 50
     /// Where the title's line starts under the page's top, so its capitals start 95 pt down as Slack's headline does
     /// (`states/001`, gallery `02-desktop-onboarding/01`).
     package static let titleTop: CGFloat = 90

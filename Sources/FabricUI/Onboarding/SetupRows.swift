@@ -93,6 +93,9 @@ struct SetupRowBuilder {
         }
         var methods: [SetupMethodButton] = []
         let spins = page.footer.trailing?.isRunning != true
+        // Keep notification controls beside the prompt even while the system is deciding permission.
+        let notificationStep = page.footer.trailing?.action == .turnOnNotifications
+        var notificationStatus: SetupRow?
         var statusSlot = page.reservedStatusLine.map {
             SetupNoticeRow.row(.done($0), centred: false, host: host)
         }
@@ -103,13 +106,17 @@ struct SetupRowBuilder {
                 rows.append(recoveryKeyRow(key, leadingAligned: true))
             } else if case .notice(let notice) = part {
                 let row = SetupNoticeRow.row(notice, centred: false, spins: spins, host: host)
-                rows.append(statusSlot?.reservingSpace(for: row) ?? row)
+                if notificationStep, statusSlot != nil {
+                    notificationStatus = row
+                } else {
+                    rows.append(statusSlot?.reservingSpace(for: row) ?? row)
+                }
                 statusSlot = nil
             } else {
                 rows.append(row(part))
             }
         }
-        if let statusSlot {
+        if let statusSlot, !notificationStep {
             rows.append(statusSlot.reservingSpace(for: nil))
         }
         let buttons: [NSButton] = (primary.map { [$0] } ?? []) + methods
@@ -118,6 +125,7 @@ struct SetupRowBuilder {
         } else if !buttons.isEmpty || leading != nil {
             rows.append(buttonRow(buttons, leading: leading))
         }
+        if let notificationStatus { rows.append(notificationStatus) }
         return rows
     }
 
@@ -280,8 +288,16 @@ struct SetupRowBuilder {
             font = SetupText.secureFieldFont
             alignment = .natural
         }
-        if view.placeholderAttributedString?.string != field.placeholder {
-            view.placeholderAttributedString = SetupText.plain(field.placeholder, font: SetupText.fieldFont, colour: .metaText, alignment: alignment)
+        // A persistent caption names the field. Keep examples and suffix prompts inside the box,
+        // without repeating a caption verbatim. VoiceOver retains its label even after typing.
+        let caption: String? = switch field.id {
+        case .newPassword: SetupCopy.newPasswordPlaceholder
+        case .account, .password, .verifyPassword, .registrationToken, .resetContact, .emailAddress, .phoneNumber: field.placeholder
+        default: nil
+        }
+        let hint = caption == field.placeholder ? "" : field.placeholder
+        if view.placeholderAttributedString?.string != hint {
+            view.placeholderAttributedString = SetupText.plain(hint, font: SetupText.fieldFont, colour: .metaText, alignment: alignment)
         }
         view.setAccessibilityLabel(field.placeholder)
         view.cell?.setAccessibilityLabel(field.placeholder)
@@ -305,9 +321,7 @@ struct SetupRowBuilder {
         }
         box.suffix = field.suffix
         box.cornerRadius = page.layout == .step ? SetupFieldBox.stepRadius : SetupFieldBox.radius
-        switch field.id {
-        case .server, .account, .userName, .password, .newPassword, .verifyPassword, .registrationToken, .resetContact, .emailAddress, .phoneNumber:
-            let title = field.id == .newPassword ? SetupCopy.newPasswordPlaceholder : field.placeholder
+        if let title = caption {
             let label = SetupLabel(SetupText.plain(title, font: SetupText.fieldLineFont, colour: .nameText, alignment: .natural), lines: 1)
             let titleHeight = FabricMetric[.space24]
             return SetupRow(kind: .field, height: SetupFieldBox.height + titleHeight, views: [label, box]) { frame in
@@ -315,8 +329,6 @@ struct SetupRowBuilder {
                 box.frame = CGRect(x: frame.minX, y: frame.minY + titleHeight, width: frame.width, height: SetupFieldBox.height)
                     .insetBy(dx: -SetupFieldBox.outset, dy: -SetupFieldBox.outset)
             }
-        default:
-            break
         }
         return SetupRow(kind: .field, height: SetupFieldBox.height, views: [box]) { frame in
             box.frame = frame.insetBy(dx: -SetupFieldBox.outset, dy: -SetupFieldBox.outset)

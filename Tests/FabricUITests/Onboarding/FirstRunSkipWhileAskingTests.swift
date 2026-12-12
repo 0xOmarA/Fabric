@@ -67,10 +67,17 @@ struct FirstRunSkipWhileAskingTests {
         let handler = RecordingFirstRun()
         controller.handler = handler
 
+        let view = controller.pageView
+        view.frame = CGRect(x: 0, y: 0, width: 900, height: 600)
+        view.layoutSubtreeIfNeeded()
+        let idleFrame = view.trailingButton?.frame
+
         // Act
         controller.perform(.turnOnNotifications)
         controller.perform(.turnOnNotifications)
         let pending = controller.page
+        view.layoutSubtreeIfNeeded()
+        let pendingFrame = view.trailingButton?.frame
         controller.notificationPermissionAnswered(.unavailable)
         let retry = controller.page
         controller.perform(.turnOnNotifications)
@@ -78,6 +85,7 @@ struct FirstRunSkipWhileAskingTests {
 
         // Assert
         #expect(pending.title == SetupCopy.notifyTitle && pending.notice == .status(SetupCopy.awaitingNotificationPermission))
+        #expect(idleFrame != nil && pendingFrame == idleFrame)
         #expect(pending.footer.trailing?.isEnabled == false)
         #expect(retry.footer.trailing?.action == .turnOnNotifications && retry.footer.trailing?.isEnabled == true)
         #expect(controller.step == .loginItems && controller.page.title == SetupCopy.loginItemsTitle)
