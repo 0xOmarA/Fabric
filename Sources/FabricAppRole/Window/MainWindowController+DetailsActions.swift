@@ -97,7 +97,8 @@ extension MainWindowController {
             guard let sheet = details.sheet, let settings = sheet.settings as? RoomSettingsTabController,
                 settings.editSheet == nil
             else { return }
-            sheet.select(.settings)
+            // The settings controller owns the editors even when About is the visible tab.
+            // Leave the invoking tab and its scroll position in place under the sheet.
             if command == .editTopic {
                 settings.editTopic()
             } else {

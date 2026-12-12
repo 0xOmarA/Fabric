@@ -33,11 +33,13 @@ struct RoomQuestionsOnTheDetailsSheetCompositionTests {
             sheet.select(.about)
             open.window.handleDetails(action, room: room)
             let edit = try #require(tab.editSheet as? SettingsEditSheet)
+            #expect(sheet.selectedTab == .about)
             #expect(edit.kind == (action == .editName ? .name : .topic))
             open.window.handleDetails(action, room: room)
             #expect(tab.editSheet === edit)
             edit.onCancel?()
             #expect(tab.editSheet == nil)
+            #expect(sheet.selectedTab == .about)
         }
         await open.close()
     }
