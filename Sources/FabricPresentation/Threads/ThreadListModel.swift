@@ -398,7 +398,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             // The events whose mentions the cards name, by their room, in the order the cards first show each room.
             var mentioning: [(room: RoomId, events: [SourceEvent])] = []
             for root in roots {
-                let thread = try timelines.read(parameters.cardTimeline(of: root.id, in: root.room), in: snapshot)
+                let thread = try timelines.read(parameters.cardTimeline(of: root.id, in: root.room), forThreadsTab: true, in: snapshot)
                 page.threads[root.id] = thread
                 var names = rooms[root.room]?.names ?? SenderNames()
                 var people: [ThreadReplier] = []
@@ -475,8 +475,8 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             let output = timelines.build(thread, parameters: parameters.cardTimeline(of: item.id, in: item.room), prior: .nothingShown)
             var replies = output.items.filter(ThreadsTabCard.showsInCard)
             var ordered = true
-            if replies.isEmpty, !output.storedThreadReplies.isEmpty {
-                replies = output.storedThreadReplies
+            if !output.storedThreadReplies.isEmpty {
+                replies.insert(contentsOf: output.storedThreadReplies, at: 0)
                 ordered = false
             }
             let people = page.people[item.id] ?? []

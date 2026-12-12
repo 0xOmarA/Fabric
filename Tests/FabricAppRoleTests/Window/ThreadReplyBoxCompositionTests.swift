@@ -15,9 +15,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadReplyBoxCompositionTests {
-    /// A thread of one reply: the box sits 10 pt under the replies, well above the card's foot, and says "Reply to
-    /// thread…". A thread of forty replies: the replies fill the card from under its top band and the box rests at its
-    /// foot.
+    /// The thread's 12 pt gap is measured from the replies to the editor. Its root inset lives
+    /// inside the scrolling timeline, so that a long thread can use the full height on scroll.
     @Test func threadBoxFollowsTheRepliesThenRestsAtTheFoot() async throws {
         // Arrange
         let short = try await ThreadCardCompositionTests.launch()
@@ -33,15 +32,17 @@ struct ThreadReplyBoxCompositionTests {
         let longCard = long.window.threadCard
         longCard.view.layoutSubtreeIfNeeded()
         let longFrames = (box: longCard.composerSurface.frame, list: longCard.timeline.view.frame, bounds: longCard.view.bounds)
+        let rootInset = longCard.timeline.topInset
         await long.close()
 
         // Assert
         #expect(shortFrames.box.minY > 100)
-        #expect(shortFrames.list.minY == shortFrames.box.maxY + ComposerLayout.listGap)
+        #expect(shortFrames.list.minY == shortFrames.box.maxY + 12)
         #expect(shortFrames.lead == "Reply to thread…")
         #expect(longFrames.box.minY == 0)
-        #expect(longFrames.list.maxY == longFrames.bounds.maxY - ThreadCardTokens.rowsTop)
-        #expect(longFrames.list.minY == longFrames.box.maxY + ComposerLayout.listGap)
+        #expect(longFrames.list.maxY == longFrames.bounds.maxY)
+        #expect(rootInset == 12)
+        #expect(longFrames.list.minY == longFrames.box.maxY + 12)
     }
 
     /// A thread whose replies the store holds opens whole (the owner's report of 2026-11-24: the replies arrived after
@@ -81,7 +82,7 @@ struct ThreadReplyBoxCompositionTests {
         #expect(shown.rows == replies + 1 && finalRows == replies + 1, "first \(shown.rows) rows, at rest \(finalRows)")
         #expect(!shown.hidden && !shown.placeholder)
         #expect(abs(shown.editor.minY - finalEditor.minY) <= 1, "first \(shown.editor), at rest \(finalEditor)")
-        #expect(replyGap == 10)
+        #expect(replyGap == 12)
         #expect(tookFocus)
     }
 

@@ -529,13 +529,13 @@ nonisolated struct TimelineSnapshot {
     }
 
     /// The page `parameters` names.
-    func read(_ parameters: TimelineParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TimelinePage {
+    func read(_ parameters: TimelineParameters, forThreadsTab: Bool = false, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TimelinePage {
         guard case .interned(let roomNid) = try snapshot.lookup(parameters.room) else {
             return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
         }
         switch parameters.thread {
         case .main: return try readMain(parameters, roomNid: roomNid, in: snapshot)
-        case .thread(let root): return try readThread(parameters, root: root, in: snapshot)
+        case .thread(let root): return try readThread(parameters, root: root, forCard: forThreadsTab, in: snapshot)
         }
     }
 
@@ -765,7 +765,7 @@ nonisolated struct TimelineSnapshot {
     static let newestBeyondRows: Int64 = 50
 
     /// A thread page: the newest rows of the thread's order.
-    private func readThread(_ parameters: TimelineParameters, root: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    private func readThread(_ parameters: TimelineParameters, root: EventId, forCard: Bool, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> TimelinePage
     {
         guard case .interned(let reference) = try snapshot.lookup(root) else {
@@ -811,11 +811,19 @@ nonisolated struct TimelineSnapshot {
             page.threadRoot = marked
         }
         page.holdsThreadNewest = window.newest
-        if case .liveEnd = parameters.anchor, !threadRows.contains(where: { if case .event = $0.content { true } else { false } }) {
+        // The first live reply can establish a thread order with just that one event. A summary
+        // card can still preview its predecessor from the room when the two orders agree at
+        // their overlap. The thread timeline keeps its own gaps, cursors and receipts.
+        let ordered = rows.lazy.compactMap { row -> EventId? in
+            if case .event(let event) = row.content { return event.id }
+            return nil
+        }
+        if case .liveEnd = parameters.anchor, ordered.isEmpty || (forCard && ordered.count < parameters.rows.value) {
             let summary = if let rootRead { rootRead.thread } else { try RelationsRead.threadSummary(of: root, in: snapshot) }
-            if case .summary(let summary) = summary {
+            if case .summary(let summary) = summary, ordered.isEmpty || summary.knownReplies > ordered.count {
                 let replies = try RelationsRead.previewReplies(of: root, summary: summary, limit: parameters.rows.value, in: snapshot)
-                for id in replies {
+                let prefix = replies.suffix(ordered.count).elementsEqual(ordered) ? replies.dropLast(ordered.count) : []
+                for id in prefix {
                     if let reply = try storedThreadEvent(id, room: parameters.room, names: names, highlights: highlights, clear: clear, in: snapshot),
                         case .event(let marked) = Self.marking(.event(reply), with: marks)
                     {

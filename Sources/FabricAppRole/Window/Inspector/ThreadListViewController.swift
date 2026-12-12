@@ -10,7 +10,7 @@ package import FabricTextLayout
 package import FabricUI
 
 /// The Threads tab of a conversation (ES 1.8.2, DC 9.6; DESIGN.md C54, Slack's Threads view `threads/028`, `031`): one card
-/// per thread on the grey field, most recently active first, each holding the root and the thread's newest reply as the
+/// per thread on the grey field, most recently active first, each holding the root and the thread's newest replies as the
 /// conversation's own rows (`TimelineRowView`, the same text layout, pictures and row metrics) and, when the thread has
 /// more replies than the card shows, "Show N more replies", which expands the card. The cards come from
 /// `ThreadListModel`'s read with `cardReplies` (`ThreadsTabCard`) and are applied once per frame as one table of rows, each
@@ -31,8 +31,8 @@ package import FabricUI
 ///     history: threads, events: loader, clock: time.continuous, cardReplies: ThreadListViewController.cardReplies))
 /// ```
 package final class ThreadListViewController: NSViewController, FrameClient, TabContentWait {
-    /// How many of a thread's newest replies its card shows.
-    package static let cardReplies = 1
+    /// Keep the previous reply visible when a response arrives, including the one just sent from this card.
+    package static let cardReplies = 2
     /// The height of a card's top row, over its root.
     package static let topHeight = ActivityCardGeometry.threadTopHeight
     /// The height of a card's bottom row, under its reply box.

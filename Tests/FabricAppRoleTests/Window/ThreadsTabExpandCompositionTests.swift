@@ -17,7 +17,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadsTabExpandCompositionTests {
-    /// The thread's replies: one shows in the card, five behind "Show 5 more replies".
+    /// The thread's replies: two show in the card, four behind "Show 4 more replies".
     static let replies = 6
 
     @Test func showMoreRepliesExpandsTheCardInPlaceFrameByFrame() async throws {
@@ -111,7 +111,7 @@ struct ThreadsTabExpandCompositionTests {
         open.scene.transport.paths.filter { $0.contains("/receipt/") || $0.contains("/read_markers") || $0.contains("/typing/") }
     }
 
-    /// A thread never opened has no stored order: its card shows its newest reply read by ID, and "Show N more replies"
+    /// A thread never opened has no stored order: its card previews the newest replies by ID, and "Show N more replies"
     /// opens the thread in the thread card (which seeds the order) instead of expanding nothing.
     @Test func showMoreRepliesOnAThreadNeverOpenedOpensItsThread() async throws {
         // Arrange

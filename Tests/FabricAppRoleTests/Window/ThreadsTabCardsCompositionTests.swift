@@ -13,8 +13,8 @@ import Foundation
 import Testing
 
 /// The Threads tab as Slack's Threads view (the owner's report of 2026-11-17: "quite bad and for sure doesn't match what
-/// Slack has"; DESIGN.md C54, `threads/028`): one card per thread, most recently active first, the root and the newest
-/// reply drawn by the conversation's own row view, "Show N more replies" for the rest; a reply arriving moves its card
+/// Slack has"; DESIGN.md C54, `threads/028`): one card per thread, most recently active first, the root and two newest
+/// replies drawn by the conversation's own row view, "Show N more replies" for the rest; a reply arriving moves its card
 /// to the top while every row on screen keeps its view, its configuration and its place, update by update; the arrow
 /// keys open no thread.
 @MainActor
@@ -31,11 +31,11 @@ struct ThreadsTabCardsCompositionTests {
     /// The room's server thread list.
     static let threadsPath = "/_matrix/client/v1/rooms/!room0:fabric.test/threads"
 
-    /// Each thread is a card: its top, its root and its newest reply as `TimelineRowView`s (the conversation's rows),
-    /// "Show 1 more reply" where one reply is not shown, its bottom; the newer thread first. Nothing was reloaded but the
+    /// Each thread is a card: its top, its root and its two newest replies as `TimelineRowView`s (the conversation's rows),
+    /// a short exchange shown in full, its bottom; the newer thread first. Nothing was reloaded but the
     /// first rows, no row is repeated, and every message row draws its message's words. The New lines of the replies
     /// nobody read yet are `theNewLineStandsAboveTheUnreadReplyUntilTheThreadIsRead`'s, so this leaves them out.
-    @Test func cardsShowTheRootAndTheNewestReplyAsTheConversationsRows() async throws {
+    @Test func cardsShowTheRootAndTwoRecentRepliesAsTheConversationsRows() async throws {
         // Arrange
         let open = try await Self.launch()
 
@@ -63,9 +63,9 @@ struct ThreadsTabCardsCompositionTests {
         #expect(
             parts == [
                 "head newer", "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "reply newer", "bottom newer", "gap newer",
-                "head older", "top older", "row $older:fabric.test", "more 1", "row $older-2:fabric.test", "reply older", "bottom older", "gap older",
+                "head older", "top older", "row $older:fabric.test", "row $older-1:fabric.test", "row $older-2:fabric.test", "reply older", "bottom older", "gap older",
             ], "\(parts)")
-        #expect(views == Array(repeating: "TimelineRowView", count: 4), "\(views)")
+        #expect(views == Array(repeating: "TimelineRowView", count: 5), "\(views)")
         #expect(wordless.isEmpty, "rows drawn without their message's words: \(wordless.map { Self.describe(list.rows[$0]) })")
         #expect(statistics.reloads == 1)
         #expect(statistics.repeatedRows == 0)
@@ -163,7 +163,7 @@ struct ThreadsTabCardsCompositionTests {
         #expect(parts.contains("row $older-2:fabric.test"), "\(parts)")
     }
 
-    /// A reply arrives in the older thread: its card goes to the top with the new reply in place of the old one, and in
+    /// A reply arrives in the older thread: its card goes to the top with the new reply beside the previous one, and in
     /// every update the table applied, every other row the person could see kept its row view, was not configured again
     /// and stayed at its place on the screen (within a hundredth of a point: under any screen's pixel, over the
     /// floating-point remainder of a scroll origin); the table was never reloaded.
@@ -185,6 +185,9 @@ struct ThreadsTabCardsCompositionTests {
 
         // Assert
         #expect(after.first == "head older", "\(after)")
+        #expect(after.contains("row $older-2:fabric.test"))
+        #expect(after.contains("row $older-3:fabric.test"))
+        #expect(!after.contains("row $older-1:fabric.test"))
         #expect(!shots.isEmpty)
         let still = before.visible.filter { $0.key.root != Self.older }
         #expect(!still.isEmpty)
@@ -207,6 +210,8 @@ struct ThreadsTabCardsCompositionTests {
         // Arrange
         let open = try await Self.launch()
         let list = try await Self.showThreadsTab(open)
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.newReplySync)
+        await open.scene.settle { list.rows.contains { $0.id.place == .more } }
         let rootRow = try #require(list.rows.firstIndex { $0.item?.id == .item(.event(Self.newer)) })
         let replyRow = try #require(list.rows.firstIndex { $0.item?.id == .item(.event(try! EventId("$newer-1:fabric.test"))) })
         let moreRow = try #require(list.rows.firstIndex { if case .more = $0.part { true } else { false } })
@@ -227,7 +232,7 @@ struct ThreadsTabCardsCompositionTests {
     }
 
     /// Both threads read, then a reply arrives in the older one: its card shows the red New line, the conversation's own
-    /// read-marker row, right above the unread reply, below "Show 2 more replies"; the other card shows none. Reading the
+    /// read-marker row, right above the unread reply, below the preceding reply; the other card shows none. Reading the
     /// thread (the user's receipt for it) takes the line away; looking at the tab marks nothing read.
     /// Under the New line the unread replies carry Slack's pale blue tint (`threads/031`), which goes with the line.
     @Test func theNewLineStandsAboveTheUnreadReplyUntilTheThreadIsRead() async throws {
@@ -254,7 +259,7 @@ struct ThreadsTabCardsCompositionTests {
         #expect(!readBefore.contains("new"), "\(readBefore)")
         #expect(
             unread == [
-                "head older", "top older", "row $older:fabric.test", "more 2", "new", "row $older-3:fabric.test", "reply older", "bottom older", "gap older",
+                "head older", "top older", "row $older:fabric.test", "more 1", "row $older-2:fabric.test", "new", "row $older-3:fabric.test", "reply older", "bottom older", "gap older",
                 "head newer", "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "reply newer", "bottom newer", "gap newer",
             ], "\(unread)")
         #expect(!readAgain.contains("new"), "\(readAgain)")
@@ -410,7 +415,7 @@ struct ThreadsTabCardsCompositionTests {
         await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         window.perform(.threads)
         let list = try #require(window.threadsTab)
-        await open.scene.settle { list.rows.filter { $0.item != nil && !Self.isNewLine($0) }.count == 4 }
+        await open.scene.settle { list.rows.filter { $0.item != nil && !Self.isNewLine($0) }.count == 5 }
         _ = await open.scene.rest()
         return list
     }
