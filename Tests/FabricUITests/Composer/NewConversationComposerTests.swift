@@ -15,6 +15,29 @@ import Testing
 @MainActor
 @Suite
 struct NewConversationComposerTests {
+    /// Choosing a recipient can swap a first-message editor for an existing room's composer.
+    /// The caret line and Send target must stay in place through that swap.
+    @Test(arguments: [true, false])
+    func firstMessageUsesTheSameWritingLineAndSendTarget(formatting: Bool) {
+        let room = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(room, formatting: formatting)
+        let glass = surface.glassContainer.frame
+        let send = surface.sendButton.frame
+        let format = surface.formattingButton.frame
+        let scene = StarterScene(answer: .started)
+        surface.bind(scene.controller)
+        ComposerSurfaceTests.lay(surface)
+        #expect(surface.glassContainer.frame == glass)
+        #expect(surface.sendButton.frame == send)
+        #expect(surface.formattingButton.frame == format)
+        scene.type("Before a first send")
+        ComposerSurfaceTests.lay(surface)
+        #expect(surface.glassContainer.frame == glass)
+        #expect(surface.sendButton.frame == send)
+        #expect(surface.formattingButton.frame == format)
+        #expect(!surface.draftsButton.isEnabled)
+    }
+
     /// Return hands the typed text, as the first message's `m.room.message` content, and the chips to the starter; the
     /// composer empties and reports the send.
     @Test func firstSendHandsTheMessageAndTheChipsToTheStarter() async {

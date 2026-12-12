@@ -33,11 +33,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package private(set) var subject = ComposerSubject(name: "", glyph: nil, notEncrypted: false)
     /// The app's formatting bar choice this surface follows.
     package let formatting: ComposerFormattingPreference
-    /// A composer for a conversation before its first send.
-    private var isFirstMessage: Bool { composer.map { $0.model.room == nil } ?? false }
     /// Large drafts keep the transcript visible by putting the format choices in a native menu.
     private var usesLargeText: Bool { (composer?.textView.typography.pointSize ?? 0) >= 28 }
-    private var usesLabeledSend: Bool { isFirstMessage || usesLargeText }
     /// Whether the formatting bar shows (Aa on). An edit in place leaves it as it is, greyed while this field lacks the
     /// focus, as Slack's message box stays beside an open edit: the box keeps its height as an edit opens and saves.
     package var formattingShown: Bool {
@@ -135,11 +132,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The event that moved the focus into the field; tests answer it.
     package var focusEvent: @MainActor () -> NSEvent? = { NSApp.currentEvent }
     /// Send.
-    package var sendButton: ComposerSendButton { usesLabeledSend ? draftSendButton : roomSendButton }
-    /// The send action for an established conversation.
-    private let roomSendButton = ComposerSendButton()
-    /// The labeled send action for a first message.
-    private let draftSendButton = ComposerSendButton(labeled: true)
+    package var sendButton: ComposerSendButton { usesLargeText ? labeledSendButton : arrowSendButton }
+    /// Keep the same target as the conversation resolves while writing the first message.
+    private let arrowSendButton = ComposerSendButton()
+    /// The labeled send action at large text sizes.
+    private let labeledSendButton = ComposerSendButton(labeled: true)
     /// The notice row.
     package let noticeRow: ComposerNoticeBand
     /// Retries a failed draft read without leaving this composer.
@@ -328,7 +325,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         emojiButton.target = self
         emojiButton.action = #selector(openEmoji(_:))
-        for button in [roomSendButton, draftSendButton] {
+        for button in [arrowSendButton, labeledSendButton] {
             button.target = self
             button.action = #selector(sendClicked(_:))
             button.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-send")
@@ -357,7 +354,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             in: self,
             accessories: [
                 trustRow, noticeRow, replyRow, formattingClip, toolRule, pollQuestionLabel, textScroll, placeholderField, pollRow, chipScroll, plusDisc, plusButton,
-                formattingButton, emojiButton, draftsButton, roomSendButton, draftSendButton,
+                formattingButton, emojiButton, draftsButton, arrowSendButton, labeledSendButton,
             ],
             acceptsBackgroundHit: { $0 is ComposerFillView || $0 is ComposerNoticeBand },
             clicked: { [weak self] in self?.focusTextAtEnd() })
@@ -393,6 +390,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         self.composer = composer
         otherDrafts = 0
+        shownDraftCount = nil
         draftRead?.cancel()
         composer?.notEncrypted = subject.notEncrypted
         textObservers.forEach { $0.cancel() }
@@ -790,6 +788,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// A resting box shows quiet formatting controls and an untinted Send action.
     private func showResting() {
         refreshFieldFocus()
+        updateDraftCount()
         if formattingShown {
             formattingRow.show(active: [], focused: false)
         }
@@ -880,12 +879,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let textWidth = ComposerLayout.textWidth(glassWidth: glassWidth)
         let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(textWidth, 1))
         let fills = fillRows
-        let minimumLines = isFirstMessage ? 2 : 1
         let lineHeight = composer?.textView.typography.lineHeight(of: nil) ?? ComposerLayout.lineHeight
-        let minimumTextHeight = CGFloat(minimumLines) * lineHeight
         guard let view = composer?.textView, let text = view.storage, text.length > 0 || view.trailingParagraph != nil, textWidth > 0 else {
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
-            return ComposerMeasure(glassHeight: fixed + minimumTextHeight, textHeight: minimumTextHeight, documentHeight: minimumTextHeight, chipRows: chipRows)
+            return ComposerMeasure(glassHeight: fixed + lineHeight, textHeight: lineHeight, documentHeight: lineHeight, chipRows: chipRows)
         }
         statistics.textMeasures &+= 1
         let windowHeight = unsafe window?.contentView?.bounds.height
@@ -896,7 +893,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             lineBottoms: bottoms, fillRows: fills, chipRows: chipRows,
             cardHeight: max(cardHeight - uploadBandHeight, 0), bodyLineHeight: lineHeight, windowHeight: windowHeight)
         let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
-        let textHeight = max(height.glass - fixed, minimumTextHeight)
+        let textHeight = max(height.glass - fixed, lineHeight)
         return ComposerMeasure(
             glassHeight: fixed + textHeight, textHeight: textHeight, documentHeight: max(textHeight, TextScaling.roundedUpToHalf(bottoms.last ?? 0)),
             chipRows: chipRows, tracked: tracked)
@@ -916,7 +913,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         layoutUploadPill(glassFrame: glassFrame)
         let tools: [NSView] = [
             textScroll, plusDisc, plusButton, formattingButton, emojiButton, draftsButton,
-            roomSendButton, draftSendButton,
+            arrowSendButton, labeledSendButton,
         ]
         if let replacement {
             (tools + [trustRow, noticeRow, replyRow, pollRow, formattingClip, toolRule, placeholderField, chipScroll]).forEach { $0.isHidden = true }
@@ -927,8 +924,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         strip.isHidden = false
         tools.forEach { $0.isHidden = false }
-        roomSendButton.isHidden = usesLabeledSend
-        draftSendButton.isHidden = !usesLabeledSend
+        arrowSendButton.isHidden = usesLargeText
+        labeledSendButton.isHidden = !usesLargeText
         layoutTools(glassWidth: glassWidth, glassHeight: glassHeight)
         if composer?.pollDraft != nil {
             // The poll editor hides + and the tools; Send stays (C44).
@@ -942,7 +939,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func layoutTools(glassWidth: CGFloat, glassHeight: CGFloat) {
         let rtl = userInterfaceLayoutDirection == .rightToLeft
         let previous = formattingButton.frame
-        let compact = glassWidth < sendButton.intrinsicContentSize.width + 186 || composer?.model.room == nil
+        let compact = glassWidth < sendButton.intrinsicContentSize.width + 186
         draftsButton.isHidden = compact
         ComposerActionStrip.placeTools(
             in: CGRect(x: 0, y: 0, width: glassWidth, height: glassHeight),
@@ -1110,7 +1107,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             let full = composer?.needsRecipient == nil
                 ? ComposerPlaceholder(subject: subject, purpose: purpose)
                 : ComposerPlaceholder(lead: L10n.newMessagePaneTitle(), glyph: nil, name: nil, suffix: nil)
-            let ink: ColourRole = isFirstMessage ? .composerGlyph : .composerPlaceholder
+            let ink: ColourRole = .composerPlaceholder
             placeholder = full.fitted(to: textFrame.width) { Self.placeholderText($0, ink: ink, typography: typography).size().width }
             fittedPlaceholder = (subject, purpose, textFrame.width, placeholder)
             placeholderField.attributedStringValue = Self.visiblePlaceholder(placeholder, ink: ink, typography: typography, width: textFrame.width)
@@ -1496,13 +1493,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     private func updateDraftCount() {
-        let count = otherDrafts + (sendability.hasText ? 1 : 0)
+        // Keep the slot while addressing a new message, but never offer a channel's drafts
+        // until there is a channel to open.
+        let hasRoom = composer?.model.room != nil
+        let count = hasRoom ? otherDrafts + (sendability.hasText ? 1 : 0) : 0
         guard shownDraftCount != count else { return }
         shownDraftCount = count
         draftsButton.tint = count == 0 ? .composerFormatQuietGlyph : .iconButtonGlyph
         draftsButton.ignoresHover = count == 0
         draftsButton.isEnabled = count > 0
-        let draftCount = count == 1 ? "1 draft in this channel" : "\(count) drafts in this channel"
+        let draftCount = hasRoom ? (count == 1 ? "1 draft in this channel" : "\(count) drafts in this channel") : L10n.draftsPageTabDrafts()
         draftsButton.slackTooltip = SlackTooltip(draftCount, delay: ComposerToolMotion.tooltipDelay)
         draftsButton.setVoiceOverLabel(draftCount)
     }
