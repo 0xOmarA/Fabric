@@ -255,7 +255,7 @@ struct RoomFormsCompositionTests {
             return false
         }
         let menu = open.window.spaceMenu(of: space)
-        let browse = try #require(menu.items.firstIndex { $0.title == L10n.spaceMenuBrowse() })
+        let browse = try #require(menu.items.firstIndex { $0.title == L10n.cardBrowseConversations() })
 
         // Act
         await open.scene.settled { menu.performActionForItem(at: browse) }

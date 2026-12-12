@@ -589,7 +589,10 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         )
         field.delegate = self
         field.target = self
-        (field as? SheetLineTextField)?.onFocus = { [weak self] in self?.isEditing = true }
+        (field as? SheetLineTextField)?.onFocus = { [weak self] in
+            self?.isEditing = true
+            self?.revealEditor()
+        }
         field.action = #selector(confirmed(_:))
     }
 
@@ -626,8 +629,15 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         isEditing = false
     }
 
+    /// Include the field's caption and hint where they fit. The surrounding header and
+    /// footer are outside the viewport and should not move when the field comes into view.
+    fileprivate func revealEditor() {
+        (enclosingScrollView as? AppKitFormViewport)?.reveal(field)
+    }
+
     /// Reports the edit.
     package func controlTextDidChange(_ notification: Notification) {
+        revealEditor()
         updateRemaining()
         onChange?(field.stringValue)
     }
@@ -967,13 +977,21 @@ package class FormSheetController: NSViewController {
     package private(set) var sheet: FormSheetView?
     /// Called when the sheet is cancelled (the close ×, Escape).
     package var onCancel: (() -> Void)?
-    /// The current window's width budget, also applied when the form changes steps.
-    private var availableWidth: CGFloat?
+    /// The window's size budget, also applied when the form changes steps.
+    private var availableSize: CGSize?
+    private var heightLimit: NSLayoutConstraint?
 
-    /// Fits the current form and any subsequent steps inside the presentation window.
-    func fitWidth(to width: CGFloat) {
-        availableWidth = width
-        sheet?.fitWidth(to: width)
+    /// A scrolling sheet keeps the heading and actions on screen while its body can shrink.
+    func fit(in available: CGSize) -> CGFloat? {
+        availableSize = available
+        guard let sheet else { return nil }
+        sheet.fitWidth(to: available.width)
+        if let heightLimit {
+            if heightLimit.constant != available.height { heightLimit.constant = available.height }
+        } else if let viewport = sheet.body.arrangedSubviews.first as? AppKitFormViewport {
+            heightLimit = viewport.limitSheet(sheet, to: available.height)
+        }
+        return heightLimit == nil ? nil : sheet.fittingSize.height.rounded(.up)
     }
 
     /// A controller with no sheet yet.
@@ -995,7 +1013,8 @@ package class FormSheetController: NSViewController {
     package func show(_ sheet: FormSheetView, firstResponder: NSView? = nil) {
         self.sheet?.removeFromSuperview()
         self.sheet = sheet
-        if let availableWidth { sheet.fitWidth(to: availableWidth) }
+        heightLimit = nil
+        if let availableSize { _ = fit(in: availableSize) }
         view.addSubview(sheet)
         NSLayoutConstraint.activate([
             sheet.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -1016,10 +1035,22 @@ package class FormSheetController: NSViewController {
         }
     }
 
+    private var lastSize: CGSize?
+
     /// Follows changes made to the current sheet's body, such as an added validation line or a removed suggestion list.
     override package func viewDidLayout() {
         super.viewDidLayout()
         fitSheet()
+        guard lastSize != view.bounds.size else { return }
+        lastSize = view.bounds.size
+        // The narrower document may rewrap after the window and its clip have already resized.
+        // Reveal the field once those frames settle, without fighting a manual scroll.
+        guard let viewport = sheet?.body.arrangedSubviews.first as? AppKitFormViewport else { return }
+        DispatchQueue.main.async { [weak viewport] in
+            guard let viewport, let editor = FormKit.window(of: viewport)?.firstResponder as? NSTextView,
+                  let field = editor.delegate as? NSTextField, field.enclosingScrollView === viewport else { return }
+            viewport.reveal(field)
+        }
     }
 
     /// Publishes the sheet's natural size. An unchanged proposal needs no further window layout.

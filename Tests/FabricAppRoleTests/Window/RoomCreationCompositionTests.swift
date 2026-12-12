@@ -265,7 +265,8 @@ struct RoomCreationCompositionTests {
     /// A room created from New Group or Room's sheet, driven to the end through the window (DESIGN.md 3.17.2): the
     /// server answers `POST /createRoom` once, the creation intent records the room, and the window, the sheet's owner,
     /// closes the sheet and shows the new room.
-    @Test func createdRoomClosesTheSheetAndShowsTheRoom() async throws {
+    @Test(arguments: [false, true])
+    func createdRoomClosesTheSheetAndShowsTheRoom(fromDirectory: Bool) async throws {
         // Arrange
         let open = try await Self.launch(capabilities: Self.modern)
         await open.waitUntilOwned()
@@ -274,6 +275,10 @@ struct RoomCreationCompositionTests {
            room carries its key, so the request is sent. */
         open.scene.transport.answer(.get, "/_matrix/client/v3/joined_rooms", status: 200, body: #"{"joined_rooms":[]}"#)
         open.scene.transport.answer(.post, "/_matrix/client/v3/createRoom", status: 200, body: #"{"room_id":"!made:fabric.test"}"#)
+        if fromDirectory {
+            open.window.perform(.joinRoom)
+            #expect(open.window.directoryPage != nil)
+        }
         open.window.perform(.newRoom)
         let sheet = try #require(open.window.form?.window.contentViewController as? CreateRoomSheetController)
         var draft = sheet.draft
@@ -293,6 +298,7 @@ struct RoomCreationCompositionTests {
         await open.scene.settle { open.window.form == nil }
         let state = sheet.model.state
         let shown = open.session.shownRoom
+        let uncovered = open.window.directoryPage == nil
         let requests = open.scene.transport.count(.post, "/_matrix/client/v3/createRoom")
         await open.close()
 
@@ -300,7 +306,7 @@ struct RoomCreationCompositionTests {
         #expect(pendingRequests == 0 && editable && first !== next)
         #expect(state == .created(made))
         #expect(open.window.form == nil)
-        #expect(shown == made)
+        #expect(shown == made && uncovered)
         #expect(requests == 1)
     }
 

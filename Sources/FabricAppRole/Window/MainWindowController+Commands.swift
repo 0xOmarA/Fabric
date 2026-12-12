@@ -808,6 +808,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         closeForm()
+        closeRoomBrowser()
         if isSpace {
             session.show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
         } else {

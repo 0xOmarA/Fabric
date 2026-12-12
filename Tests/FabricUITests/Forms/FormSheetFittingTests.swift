@@ -11,6 +11,51 @@ import Testing
 /// Geometry checks for AppKit and SwiftUI forms that change size in place.
 @MainActor
 struct FormSheetFittingTests {
+    /// Showing the address on step two can make the content taller than a compact parent.
+    /// Resizing must fit the scrolling region, never pit a required form height against the window.
+    @Test func createRoomResizesTheScrollingBodyAndRestoresItsHeight() throws {
+        let offer = RoomCreationOffer(spaceMembers: .offered, coCreators: .offered, requests: .offered, spaceMembersOrRequests: .offered)
+        let model = CreateRoomModel(creator: ScriptedRoomGateways(), offer: offer, time: ManualTimeSource().timeSource)
+        let space = ScopeSpace(id: try RoomId("!studio:example.org"), name: "Studio")
+        let form = CreateRoomSheetController(model: model, context: NewRoomContext(joinedSpaces: [space], server: "example.org"))
+        let parent = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1050, height: 810), styleMask: .borderless, backing: .buffered, defer: false)
+        let child = SheetWindow(contentViewController: form)
+        child.styleMask = [.titled, .fullSizeContentView]
+        child.titlebarAppearsTransparent = true
+        child.titleVisibility = .hidden
+        child.isReleasedWhenClosed = false
+        parent.isReleasedWhenClosed = false
+        defer {
+            child.dismissPresented(.cancel)
+            child.close()
+            parent.close()
+        }
+        child.centeredSize = form.preferredContentSize
+        child.usesSlackOverlay = true
+        child.beginCentered(on: parent, orderFront: false)
+        var draft = NewRoomDraft()
+        draft.name = "Studio Events"
+        draft.rule = .public
+        form.prefill(draft, step: 2)
+        child.layoutIfNeeded()
+        let tall = child.frame.height
+        let sheet = try #require(form.sheet)
+        let viewport = try #require(sheet.body.arrangedSubviews.first as? AppKitFormViewport)
+        let next = try #require(sheet.buttons.last)
+
+        for _ in 0..<3 {
+            parent.setContentSize(CGSize(width: 472, height: 480))
+            child.layoutIfNeeded()
+            #expect(parent.frame.contains(child.frame))
+            #expect(child.frame.height <= 480 - AppKitFormLayout.Modal.overlayTop - AppKitFormLayout.Modal.overlaySide)
+            #expect(viewport.documentView?.bounds.height ?? 0 > viewport.contentSize.height)
+            #expect(next.visibleRect.height == next.bounds.height && next.bounds.height > 0)
+            parent.setContentSize(CGSize(width: 1050, height: 810))
+            child.layoutIfNeeded()
+            #expect(abs(child.frame.height - tall) < 1 && tall > 480)
+        }
+    }
+
     /// The guest invite hint increases the window's height and the controller's preferred height. Choosing a
     /// local invitee gives the space back. A stale preferred size or a footer inset that moves fails the test.
     @Test(arguments: DesignAppearance.allCases)
@@ -89,7 +134,7 @@ struct FormSheetFittingTests {
         for state in [short, tall, restored] {
             #expect(abs(state.size.width - 480) < 0.5)
             #expect(abs(state.preferred.height - state.size.height) < 0.5)
-            #expect(abs(state.footerBottom - 24) < 0.5)
+            #expect(abs(state.footerBottom - AppKitFormLayout.Dialog.bottom) < 0.5)
         }
     }
 

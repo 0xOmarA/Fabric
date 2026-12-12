@@ -137,6 +137,26 @@ package final class AppKitFormViewport: NSScrollView {
         heightRule = rule
     }
 
+    /// Reveal the active field with its focus halo, caption and hint where they fit.
+    package func reveal(_ field: NSTextField) {
+        guard let documentView else { return }
+        let box = documentView.convert(field.bounds, from: field)
+        let target = box.insetBy(dx: 0, dy: -44).intersection(documentView.bounds)
+        guard !target.isEmpty, !documentVisibleRect.contains(target) else { return }
+        documentView.scrollToVisible(target)
+    }
+
+    /// Let the scroll view give up height before the pinned header or footer compresses.
+    /// The height rule still records the natural size for a later, taller window.
+    package func limitSheet(_ sheet: NSView, to height: CGFloat) -> NSLayoutConstraint? {
+        guard let heightRule else { return nil }
+        heightRule.isActive = false
+        heightRule.priority = NSLayoutConstraint.Priority(749)
+        let limit = sheet.heightAnchor.constraint(lessThanOrEqualToConstant: height)
+        NSLayoutConstraint.activate([heightRule, limit])
+        return limit
+    }
+
     /// Result bodies are built from the current form's rows.
     package required init?(coder: NSCoder) { nil }
 

@@ -54,6 +54,8 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     private var presentedScrim: ModalScrimView?
     /// Follows the main window's size while the sheet shows at once.
     private var presentedResize: NotificationObservation?
+    /// A frame change made by placement itself is not a new size requested by the content.
+    private var placing = false
     /// Centres a centered dialog again when its content changes its height.
     private var ownResize: NotificationObservation?
     /// The parent's focused control before this dialog took the keyboard.
@@ -279,7 +281,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         if centeredSize != nil {
             ownResize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: self, delivery: .duringPost) {
                 [weak self, weak shell] in
-                guard let self, let shell, let preferred = self.centeredSize, preferred.height != self.frame.height else { return }
+                guard let self, !placing, let shell, let preferred = self.centeredSize, preferred.height != self.frame.height else { return }
                 self.centeredSize = CGSize(width: preferred.width, height: self.frame.height)
                 self.placeOver(shell)
             }
@@ -308,13 +310,17 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Centres the sheet across `shell`, its top at the toolbar's foot (a sheet's own top where it has none).
     private func placeOver(_ shell: NSWindow) {
+        guard !placing else { return }
+        placing = true
+        defer { placing = false }
         if let preferred = centeredSize ?? replacementSize {
             let edges = centeredInsets ?? NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
             let whole = root(of: shell).frame
             let available = usesSlackOverlay ? slackOverlayRoom(in: whole) : NSRect(x: whole.minX + edges.left, y: whole.minY + edges.bottom,
                                    width: whole.width - edges.left - edges.right, height: whole.height - edges.top - edges.bottom)
-            let size = CGSize(width: min(preferred.width, available.width), height: min(preferred.height, available.height))
-            (contentViewController as? FormSheetController)?.fitWidth(to: size.width)
+            let width = min(preferred.width, available.width)
+            let measured = (contentViewController as? FormSheetController)?.fit(in: CGSize(width: width, height: available.height))
+            let size = CGSize(width: width, height: min(measured ?? preferred.height, available.height))
             let fitted = NSRect(x: (available.midX - size.width / 2).rounded(), y: (available.midY - size.height / 2).rounded(),
                                 width: size.width, height: size.height)
             if frame != fitted { setFrame(fitted, display: true) }
