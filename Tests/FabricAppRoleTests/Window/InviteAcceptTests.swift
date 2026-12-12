@@ -237,6 +237,40 @@ struct InviteAcceptTests {
         #expect(!pendingSearch && !acceptedSearch)
     }
 
+    /// The rail shows the space only after acceptance. Closing Browse must never expose a chat with the space.
+    @Test func acceptingASpaceChoosesItsListWithoutOpeningAComposer() async throws {
+        let space = try RoomId("!field-trips:fabric.test")
+        let create = #"{"type":"m.room.create","state_key":"","sender":"@alice:fabric.test","content":{"type":"m.space"}}"#
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: space, name: "Field trips", extra: [create], in: account.key)
+        }
+        let transport = open.scene.transport
+        let paths = ["/_matrix/client/v3/rooms/\(space.rawValue)/join", "/_matrix/client/v3/join/\(space.rawValue)"]
+        paths.forEach { transport.hold(.post, $0) }
+        await open.waitUntilOwned()
+        open.session.open(space, origin: .pointer)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.accept) == true }
+        let pending = open.session.rail.displayed.contains { $0.id == space }
+        open.window.pane.standingBar?.accept(nil)
+        await open.scene.settle { paths.contains { transport.count(.post, $0) == 1 } }
+        let join = paths.first { transport.count(.post, $0) == 1 } ?? paths[0]
+        transport.answerOnce(.post, join, status: 200, body: #"{"room_id":"!field-trips:fabric.test"}"#)
+        let joined = #"{"type":"m.room.member","state_key":"@me:fabric.test","sender":"@me:fabric.test","content":{"membership":"join"},"event_id":"$join:fabric.test","origin_server_ts":1700000300000}"#
+        let created = #"{"type":"m.room.create","state_key":"","sender":"@alice:fabric.test","content":{"type":"m.space"},"event_id":"$create:fabric.test","origin_server_ts":1700000200000}"#
+        transport.answerOnce(
+            .get, "/_matrix/client/v3/sync", status: 200,
+            body: #"{"next_batch":"s-joined","rooms":{"join":{"\#(space.rawValue)":{"state":{"events":[\#(created),\#(joined)]},"timeline":{"events":[]}}}}}"#)
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        await open.scene.settle { open.session.rail.displayed.contains { $0.id == space } }
+        let chosen = open.session.listModel.filter
+        let shown = open.session.shownRoom
+        let offered = open.session.rail.displayed.contains { $0.id == space }
+        await open.close()
+        #expect(!pending && offered)
+        #expect(chosen == .space(space))
+        #expect(shown != space)
+    }
+
     /// The notification's Accept opens its room from a different space and keeps it selected beyond the first page.
     @Test func notificationAcceptOpensAndListsTheJoinedChannel() async throws {
         // Arrange

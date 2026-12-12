@@ -1734,20 +1734,35 @@ package final class AccountSession {
                             self?.services.pane.standingBar?.endAccepting()
                         }
                     }
-                    // The joined conversation's composer takes the keyboard once it shows (A74), however the room's
-                    // standing is read again on the way.
-                    self.focusAfterAcceptance = room
+                    // A known space opens its list. Only conversations take focus in the composer.
+                    let invitedSpace = self.list.displayed.contains { $0.id == room && $0.kind == .space }
+                    self.focusAfterAcceptance = invitedSpace ? nil : room
                     tasks.spawn { [weak self] in
                         let outcome = await InviteAcceptance.run(
                             submit: { () throws(CommandSubmitFailure) in try await actions.accept(room) },
                             follow: { intent in await watch.end(of: intent, in: room, known: .otherOrUnknown) }, inform: inform, ended: finish)
                         guard let self else { return }
+                        // A space can be accepted from Activity without a corresponding sidebar row.
+                        // Read the joined state, then recheck that the user hasn't navigated away.
+                        let isSpace: Bool
+                        if invitedSpace || self.rail.displayed.contains(where: { $0.id == room }) {
+                            isSpace = true
+                        } else {
+                            isSpace = outcome == .joined ? await self.surface.admin.isSpace(room) : false
+                        }
                         guard outcome == .joined, self.drawsInWindow, self.shownRoom == room else {
                             if self.focusAfterAcceptance == room { self.focusAfterAcceptance = nil }
                             return
                         }
-                        self.revealInvitation(room)
-                        self.focusAcceptedComposerIfVisible(room)
+                        if isSpace {
+                            self.focusAfterAcceptance = nil
+                            // Closing the space browser must not expose a composer for the space itself.
+                            self.showNoRoom()
+                            self.chooseScope(.space(room))
+                        } else {
+                            self.revealInvitation(room)
+                            self.focusAcceptedComposerIfVisible(room)
+                        }
                     }
                 },
                 decline: { [weak self] in

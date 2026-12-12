@@ -9,7 +9,7 @@ import Testing
 @MainActor
 struct ComposerBarButtonDisabledTests {
     /// The colour at the middle of `button`'s left padding, where only its fill is drawn, as the window draws it.
-    static func fill(of button: ComposerBarButton, enabled: Bool, appearance: NSAppearance.Name) throws -> NSColor {
+    static func fill(of button: ComposerBarButton, enabled: Bool, appearance: NSAppearance.Name, hovered: Bool = false) throws -> NSColor {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 60), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
@@ -17,12 +17,25 @@ struct ComposerBarButtonDisabledTests {
         window.contentView?.addSubview(button)
         button.frame = NSRect(x: 10, y: 10, width: 120, height: ComposerBarButton.height)
         button.isEnabled = enabled
+        button.pointerHoverChanged(hovered)
         window.contentView?.layoutSubtreeIfNeeded()
         let rep = try #require(button.bitmapImageRepForCachingDisplay(in: button.bounds))
         button.cacheDisplay(in: button.bounds, to: rep)
         let colour = try #require(rep.colorAt(x: Int(ComposerBarButton.height / 2 * rep.size.width / button.bounds.width), y: rep.pixelsHigh / 2))
         button.removeFromSuperview()
         return try #require(colour.usingColorSpace(.sRGB))
+    }
+
+    /// Both buttons respond to the pointer while enabled and stay visibly disabled during submission.
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [true, false])
+    func hoverFollowsAvailability(appearance: NSAppearance.Name, forward: Bool) throws {
+        let button = ComposerBarButton(title: forward ? "Accept" : "Decline", forward: forward)
+        let resting = try Self.fill(of: button, enabled: true, appearance: appearance)
+        let hovered = try Self.fill(of: button, enabled: true, appearance: appearance, hovered: true)
+        let disabled = try Self.fill(of: button, enabled: false, appearance: appearance)
+        let busy = try Self.fill(of: button, enabled: false, appearance: appearance, hovered: true)
+        #expect(Self.distance(resting, hovered) > 0.01 || abs(resting.alphaComponent - hovered.alphaComponent) > 0.01)
+        #expect(disabled == busy)
     }
 
     /// Accept (the primary) and Decline (an ordinary action) each draw differently disabled than enabled.

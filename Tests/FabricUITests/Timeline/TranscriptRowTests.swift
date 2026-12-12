@@ -350,6 +350,27 @@ struct TranscriptRowTests {
         #expect(drawing.lines.first { $0.style == .secondary }?.text == "9:00 AM")
     }
 
+    /// A hyphenated title and an inviter's ID remain legible when the room card narrows.
+    @Test func anInvitationFitsWrappedNamesAndAnInviterAboveEncryption() throws {
+        let name = "weekend-arts-community-projects-and-creators-collective"
+        let room = try RoomId("!arts:fabric.test")
+        let inviter = InviterName(user: try UserId("@truffle:localhost"), name: UserText("Taylor Winters and team for local projects"))
+        var shown = TranscriptIntro(room: room, title: .plain(UserText(name)), direct: false, encryption: .encrypted)
+        shown.invitation = inviter
+        let item = TimelineItem(id: .invitationStart, content: .boundary(.roomStart))
+        let context = TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Self.locale, intro: .known(shown))
+        let width: CGFloat = 402
+        let height = TimelineRowLines.introHeight(
+            of: .known(shown), textWidth: TimelineRowMetrics.textWidth(inTableOf: width), locale: Self.locale, today: .unknown)
+        let lines = TimelineRowLines.lines(for: item, width: width, height: height, context: context)
+        let titles = lines.filter { $0.style == .introTitle }
+        let details = lines.filter { $0.style == .notice }
+        #expect(titles.count == 2 && titles.map(\.text).joined() == name)
+        #expect(details.map(\.text).joined(separator: " ").contains("@truffle:localhost"))
+        #expect(lines.allSatisfy { $0.frame.maxY <= height - TimelineRowMetrics.invitationInsets.bottom })
+        #expect(zip(lines, lines.dropFirst()).allSatisfy { $0.frame.maxY <= $1.frame.minY })
+    }
+
     /// An invitation's intro (DESIGN 3.15.2, A80) says who invited the account where a joined room's says where it
     /// begins: the 72 pt portrait, the title under it, "Sam Taylor (@sam:example.org) invited you", the encryption line,
     /// and a row height that holds all of it.

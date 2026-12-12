@@ -263,6 +263,7 @@ nonisolated enum TopLevelSpacesQuery: StoreQuery {
         SELECT r.room_id, e.room_nid
         FROM room_list_entry AS e
         JOIN room_summary AS s ON s.room_nid = e.room_nid
+        JOIN room_meta AS m ON m.room_nid = e.room_nid AND m.own_membership = 1
         JOIN room_ref AS r ON r.room_nid = e.room_nid
         WHERE s.kind = 2
           AND NOT EXISTS (SELECT 1 FROM space_closure AS c WHERE c.room_nid = e.room_nid AND c.space_nid <> e.room_nid)

@@ -526,8 +526,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         refresh()
     }
 
-    /// The initials' type on a space tile: the account tile's 20 pt Heavy for one letter, two or an emoji, as Slack's
-    /// workspace initials keep 20 px for "OW" even where wide letters reach the tile's edges; 12 pt for three.
+    /// A single letter or emoji uses the account font. Two or three initials share the tile's smaller measures.
     package static func initialsFont(_ face: MonogramFace) -> NSFont {
         switch face.text.count {
         case ...1: FabricFont.font(.accountTileInitial)

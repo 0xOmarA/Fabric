@@ -178,13 +178,15 @@ package enum SpaceJoinAllLayout {
     /// Space between the card's visible parts and between its controls.
     private static let spacing: CGFloat = 12
     /// Clearance between the centred card and its container.
-    private static let verticalClearance: CGFloat = 32
+    private static let clearance: CGFloat = 32
 
     /// Installs a modal scrim and positions the card in the middle of the page.
     package static func present(card: NSView, on cover: NSView, in root: NSView) {
         cover.translatesAutoresizingMaskIntoConstraints = false
         cover.addSubview(card)
         root.addSubview(cover, positioned: .above, relativeTo: nil)
+        let preferredWidth = card.widthAnchor.constraint(equalToConstant: width)
+        preferredWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
             cover.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             cover.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -192,8 +194,10 @@ package enum SpaceJoinAllLayout {
             cover.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             card.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
             card.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
-            card.widthAnchor.constraint(equalToConstant: width),
-            card.heightAnchor.constraint(lessThanOrEqualTo: cover.heightAnchor, constant: -verticalClearance),
+            preferredWidth,
+            card.widthAnchor.constraint(lessThanOrEqualToConstant: width),
+            card.widthAnchor.constraint(lessThanOrEqualTo: cover.widthAnchor, constant: -clearance),
+            card.heightAnchor.constraint(lessThanOrEqualTo: cover.heightAnchor, constant: -clearance),
         ])
     }
 
@@ -246,6 +250,9 @@ package enum SpaceJoinAllLayout {
         let clip = scroll.contentView
         scroll.autohidesScrollers = names.count <= 8
         let content = CGFloat(names.count) * rowHeight + 2 * listInset
+        // On a short page, scroll the list before squeezing the question or its buttons.
+        let preferredHeight = scroll.heightAnchor.constraint(equalToConstant: min(content, listHeight) + 2 * listBorder)
+        preferredHeight.priority = .defaultLow
         NSLayoutConstraint.activate([
             rows.leadingAnchor.constraint(equalTo: document.leadingAnchor),
             rows.trailingAnchor.constraint(equalTo: document.trailingAnchor),
@@ -254,7 +261,8 @@ package enum SpaceJoinAllLayout {
             document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
             document.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
             document.topAnchor.constraint(equalTo: clip.topAnchor),
-            scroll.heightAnchor.constraint(equalToConstant: min(content, listHeight) + 2 * listBorder),
+            preferredHeight,
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: min(content, rowHeight + 2 * listInset) + 2 * listBorder),
         ])
         scroll.setAccessibilityLabel(label)
         return scroll

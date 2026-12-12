@@ -127,7 +127,10 @@ package class ComposerBandView: ComposerFillView {
 }
 
 /// The replacement bar's compact C60 capsule uses the kit's native text action.
-package final class ComposerBarButton: ContentButtonView {
+package final class ComposerBarButton: ContentButtonView, PointerHoverable {
+    /// These actions replace the composer and share its pointer feedback.
+    package let pointerHover = PointerHover()
+
     /// Whether this moves the replacement state forward.
     package let isForward: Bool
     /// The capsule height in the replacement bar.
@@ -145,14 +148,25 @@ package final class ComposerBarButton: ContentButtonView {
             outlineWidth: forward ? 0 : ComposerFieldMetrics.edge)
         // A disabled action looks disabled (an invitation's Join on its way keeps its buttons in place, unusable): the
         // primary takes the disabled primary's fill and title, an ordinary one its label at half strength.
-        let palette = ContentButtonPalette { appearance, _, enabled in
+        let palette = ContentButtonPalette { appearance, state, enabled in
             let design = DesignAppearance(appearance)
-            let fill: ColourRole = forward ? (enabled ? .primaryGreen : .primaryDisabledFill) : .glassFill
+            let face = enabled ? ContentButtonState(state) : .rest
+            let fill: NSColor?
+            if forward {
+                fill = enabled ? ComposerSendButton.fill(in: face, appearance: design) : FabricColor.resolved(.primaryDisabledFill, in: design).color
+            } else {
+                let label = FabricColor.resolved(.glassLabel, in: design).color
+                fill = switch face {
+                case .rest: FabricColor.resolved(.glassFill, in: design).color
+                case .hovered: label.withAlphaComponent(0.12)
+                case .pressed: label.withAlphaComponent(0.2)
+                }
+            }
             let ink = forward
                 ? FabricColor.resolved(enabled ? .onPrimary : .primaryDisabledText, in: design).color
                 : FabricColor.resolved(.glassLabel, in: design).color.withAlphaComponent(enabled ? 1 : 0.4)
             return ContentButtonColours(
-                fill: FabricColor.resolved(fill, in: design).color, ink: ink,
+                fill: fill, ink: ink,
                 edge: forward ? nil : FabricColor.resolved(.hairline, in: design).color, keepsInkWhenDisabled: true)
         }
         super.init(
@@ -168,7 +182,13 @@ package final class ComposerBarButton: ContentButtonView {
             guard let self else { return false }
             return ShellWindow.keyboardNavigation(for: self)
         }
-        pointerHand.install(on: self)
+        pointerHand.install(on: self) { [weak self] in self?.isEnabled == true }
+        pointerHover.install(on: self)
+    }
+
+    /// A disabled replacement keeps its resting face under the pointer.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        setHovered(hovered)
     }
 
     /// The replacement bar builds its actions in code.

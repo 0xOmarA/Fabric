@@ -310,6 +310,8 @@ package final class RoomPaneController: NSViewController {
         switch content {
         case .room:
             composerSurface.frame.size.width = bounds.width
+            // An invitation sits above the transcript. It has no typing indicator or Return hint below it.
+            composerSurface.bottomInset = reviewingInvitation ? 0 : ComposerLayout.bottomInset
             let accessory = composerSurface.accessoryHeight(cardHeight: top)
             let invitationInset = reviewingInvitation ? FabricMetric[.space12] : 0
             let listHeight = max(top - accessory - invitationInset - ComposerLayout.listGap, 0)
@@ -321,6 +323,7 @@ package final class RoomPaneController: NSViewController {
             status.frame = .zero
         case .newConversation:
             timeline.view.frame = .zero
+            composerSurface.bottomInset = ComposerLayout.bottomInset
             composerSurface.frame.size.width = bounds.width
             let accessory = composerSurface.accessoryHeight(cardHeight: bounds.height)
             composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)

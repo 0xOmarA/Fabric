@@ -42,6 +42,9 @@ struct SideListsTests {
             ListsRoom(room: work, name: "Work", kind: .space, children: [team]), ListsRoom(room: team, name: "Team", kind: .space),
             ListsRoom(room: play, name: "Play", kind: .space), ListsRoom(room: lounge, name: "Lounge"),
         ])
+        try await store.invite(
+            try RoomId("!pending:example.org"),
+            stripped: [#"{"type":"m.room.create","state_key":"","sender":"@bob:example.org","content":{"type":"m.space"}}"#])
         let frames = HandFrameSource()
         let scheduler = FrameScheduler(source: frames)
         var chosen: [RoomListFilter] = []
@@ -217,12 +220,11 @@ struct SideListsTests {
         ])
     }
 
-    /// A space tile sets one or two initials in the account tile's type, as Slack keeps its workspace initials' size for
-    /// "OW", and three in the smaller type that fits them.
-    @Test func spaceTileInitialsKeepTheAccountTilesTypeUpToTwo() {
+    /// A space tile keeps the account size for one initial and uses the narrower measures for two and three.
+    @Test func spaceTileInitialsFitTheirTile() {
         let account = FabricFont.font(.accountTileInitial)
         let sizes = ["R", "OW", "S10"].map { RailTileButton.initialsFont(.initials($0)).pointSize }
-        #expect(sizes == [account.pointSize, account.pointSize, ActionButtonView.RailTileDecoration.threeInitialsSize])
+        #expect(sizes == [account.pointSize, ActionButtonView.RailTileDecoration.twoInitialsSize, ActionButtonView.RailTileDecoration.threeInitialsSize])
     }
 
     /// Spaces whose initials would read alike are told apart (A99): numbered names take their first letter and number,

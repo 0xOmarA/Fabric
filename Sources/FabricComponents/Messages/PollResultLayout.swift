@@ -43,7 +43,7 @@ nonisolated package struct PollResultLayout {
         let remaining = max(width - 2 * inset - ornaments - leading - marked, 0)
         if preservesLabel, ideal > remaining {
             let column = max(width - 2 * inset, 1)
-            words = Self.wrapped(text, font: font, width: column)
+            words = TranscriptNoticeLayout.wrappedLines(text, font: font, width: column)
             let labelHeight = CGFloat(max(words.count, 1)) * lineHeight
             label = CGRect(x: inset, y: inset, width: column, height: labelHeight)
             height = label.maxY + PollResultSpacing.pitch
@@ -59,21 +59,5 @@ nonisolated package struct PollResultLayout {
     /// The prepared frame of one line of the answer.
     package func frame(ofLine index: Int) -> CGRect {
         CGRect(x: label.minX, y: label.minY + CGFloat(index) * lineHeight, width: label.width, height: lineHeight)
-    }
-
-    /// Wraps with the same font used to paint the answer. A long single word can wrap at a grapheme.
-    private static func wrapped(_ text: String, font: NSFont, width: CGFloat) -> [String] {
-        let source = text as NSString
-        let typesetter = CTTypesetterCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
-        var lines: [String] = []
-        var start = 0
-        while start < source.length {
-            let proposed = CTTypesetterSuggestLineBreak(typesetter, start, Double(max(width - 2, 1)))
-            let count = proposed > 0 ? proposed : source.rangeOfComposedCharacterSequence(at: start).length
-            let words = source.substring(with: NSRange(location: start, length: count))
-            lines.append(words.trimmingCharacters(in: .whitespacesAndNewlines))
-            start += count
-        }
-        return lines
     }
 }

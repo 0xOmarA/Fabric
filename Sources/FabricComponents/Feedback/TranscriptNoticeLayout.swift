@@ -99,6 +99,27 @@ nonisolated package struct TranscriptNoticeLayout {
         CGRect(x: origin.x, y: origin.y + (bodyLineHeight - markSide) / 2, width: markSide, height: markSide)
     }
 
+    /// Wraps with the same font used to paint the line. A long single word can wrap at a grapheme.
+    package static func wrappedLines(_ text: String, font: NSFont, width: CGFloat, limit: Int = .max) -> [String] {
+        let source = text as NSString
+        let typesetter = CTTypesetterCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+        var lines: [String] = []
+        var start = 0
+        while start < source.length {
+            // Keep the remainder on the last line so the canvas truncates it with a visible ellipsis.
+            if lines.count + 1 == limit {
+                lines.append(source.substring(from: start))
+                break
+            }
+            let proposed = CTTypesetterSuggestLineBreak(typesetter, start, Double(max(width - 2, 1)))
+            let count = proposed > 0 ? proposed : source.rangeOfComposedCharacterSequence(at: start).length
+            let words = source.substring(with: NSRange(location: start, length: count))
+            lines.append(words.trimmingCharacters(in: .whitespacesAndNewlines))
+            start += count
+        }
+        return lines
+    }
+
     /// Wraps at a space. A word wider than the column keeps its own line.
     package static func wrappedWords(_ text: String, font: NSFont, width: CGFloat) -> [String] {
         var lines: [String] = []
