@@ -206,4 +206,42 @@ struct ComposerFormatKeysTests {
         }
         #expect(Set(checked) == ["Bold", "Bulleted List"])
     }
+
+    @Test(arguments: [ComposerFormat.codeBlock, .inlineCode])
+    func togglingCodeTwiceRestoresLinksAndEmphasis(_ code: ComposerFormat) {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.view.paste(.plain("**Bold** and [link](https://example.org) with _emphasis_"), changeCount: 1)
+        let original = keyboard.document
+        keyboard.select(NSRange(location: 0, length: keyboard.view.string.utf16.count))
+
+        // Act
+        keyboard.view.applyFormat(code, sender: nil)
+        let coded = keyboard.document
+        keyboard.view.applyFormat(code, sender: nil)
+
+        // Assert
+        #expect(coded != original)
+        #expect(keyboard.document == original)
+    }
+
+    @Test(arguments: ["# Heading\n\nBody", "Before `sample` after", "Before\n\n```js\ncode\n```\n\nAfter"])
+    func boldAcrossDifferentTypefacesOnlyCountsTextItCanChange(_ draft: String) {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.view.paste(.plain(draft), changeCount: 1)
+        keyboard.select(NSRange(location: 0, length: keyboard.view.string.utf16.count))
+        let original = keyboard.document
+
+        // Act
+        keyboard.view.toggleComposerBold(nil)
+        let active = keyboard.view.formatsCoveringSelection()
+        keyboard.view.toggleComposerBold(nil)
+
+        // Assert
+        #expect(active.contains(.bold))
+        #expect(keyboard.document == original)
+    }
 }

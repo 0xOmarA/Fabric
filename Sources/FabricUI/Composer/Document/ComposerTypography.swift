@@ -46,6 +46,15 @@ package struct ComposerTypography {
     /// take the message list's code inks (DESIGN.md 2.6.9, C41), so the box shows code as the sent message will.
     func attributes(for format: InlineFormat, in paragraph: ComposerParagraph?) -> [NSAttributedString.Key: Any] {
         let block = paragraph?.block
+        // Code blocks are sent as literal text, including when converted from styled prose.
+        let original = format
+        var format = original
+        if case .codeBlock = block {
+            format = .plain
+        } else if format.styles.contains(.code) {
+            // The inline code face has one weight and no italic.
+            format.styles.subtract([.bold, .italic])
+        }
         let font = font(for: format, in: block)
         let ink: ColourRole =
             switch block {
@@ -59,6 +68,9 @@ package struct ComposerTypography {
             // Slack's box joins no letters, though the sent message does.
             .ligature: 0,
         ]
+        if original != format {
+            attributes[.composerBeforeCode] = ComposerBeforeCode(original)
+        }
         if let paragraph {
             attributes[.composerBlock] = ComposerBlockMarker(paragraph)
         }

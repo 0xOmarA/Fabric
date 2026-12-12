@@ -34,6 +34,8 @@ extension NSAttributedString.Key {
     /// The block a paragraph belongs to, a `ComposerBlockMarker`; a plain paragraph has none. It covers the
     /// paragraph's characters and its terminating newline, as paragraph attributes do in the text system.
     nonisolated static let composerBlock = NSAttributedString.Key("app.fabric.composer.block")
+    /// Inline styles temporarily hidden by code, for toggling it back off.
+    nonisolated static let composerBeforeCode = NSAttributedString.Key("app.fabric.composer.beforeCode")
     /// Marks inline code with `true`; the run is also drawn in the monospaced font.
     nonisolated static let composerInlineCode = NSAttributedString.Key("app.fabric.composer.inlineCode")
 }

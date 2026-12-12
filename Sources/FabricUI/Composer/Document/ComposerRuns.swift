@@ -29,7 +29,7 @@ enum ComposerRuns {
             runs.append(
                 ComposerRun(
                     range: NSRange(location: location, length: length), text: runText, format: format(of: run), paragraph: run.composerBlock,
-                    attachment: run.composerAttachment ?? .none))
+                    attachment: run.composerAttachment ?? .none, beforeCode: run.composerBeforeCode))
             location += length
         }
         return runs
@@ -74,6 +74,8 @@ nonisolated struct ComposerRun {
     let paragraph: ComposerParagraph?
     /// The attachment it shows, if any.
     let attachment: RunAttachment
+    /// Only for edits. The serializer and the formatting bar read the visible format.
+    var beforeCode: InlineFormat?
 }
 
 /// What attachment a run shows.
@@ -128,6 +130,8 @@ extension AttributeScopes {
         let composerBlock: ComposerBlockAttribute
         /// The inline-code mark.
         let composerInlineCode: ComposerInlineCodeAttribute
+        /// The format masked by code.
+        let composerBeforeCode: ComposerBeforeCodeAttribute
     }
 
     /// The composer's scope.
@@ -318,5 +322,29 @@ nonisolated enum ComposerInlineCodeAttribute: ObjectiveCConvertibleAttributedStr
     /// The flag of a number.
     static func value(for object: NSNumber) throws -> Bool {
         object.boolValue
+    }
+}
+
+/// The original format attached to a run when it is turned into code.
+nonisolated final class ComposerBeforeCode: NSObject {
+    let format: InlineFormat
+
+    init(_ format: InlineFormat) {
+        self.format = format
+    }
+}
+
+/// Reads the original styles without applying them to the visible code.
+nonisolated enum ComposerBeforeCodeAttribute: ObjectiveCConvertibleAttributedStringKey {
+    typealias Value = InlineFormat
+    typealias ObjectiveCValue = ComposerBeforeCode
+    static let name = NSAttributedString.Key.composerBeforeCode.rawValue
+
+    static func objectiveCValue(for value: InlineFormat) throws -> ComposerBeforeCode {
+        ComposerBeforeCode(value)
+    }
+
+    static func value(for object: ComposerBeforeCode) throws -> InlineFormat {
+        object.format
     }
 }

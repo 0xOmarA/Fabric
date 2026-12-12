@@ -401,6 +401,20 @@ package final class ComposerTextView: ComposerNativeEditorView {
         return resigned
     }
 
+    /// Editing inside a word temporarily shown as code keeps it intact when
+    /// switching back. At either edge, new text must not extend a hidden link.
+    private func keepEnclosingCodeFormat(at range: NSRange) {
+        guard let storage, let saved = typingAttributes[.composerBeforeCode] as? ComposerBeforeCode else { return }
+        let start = range.location
+        let end = NSMaxRange(range)
+        guard start > 0, end < storage.length,
+              ComposerRuns.runs(of: storage, in: NSRange(location: start - 1, length: 1)).first?.beforeCode == saved.format,
+              ComposerRuns.runs(of: storage, in: NSRange(location: end, length: 1)).first?.beforeCode == saved.format else {
+            typingAttributes.removeValue(forKey: .composerBeforeCode)
+            return
+        }
+    }
+
     /// Inserts text, then, once the text system has finished with the insertion and when nothing is marked, reacts
     /// to it: shortcuts for the inserted text, then the controller. Reacting after `super` returns keeps the text
     /// system's own undo bookkeeping for the insertion in the typing's undo group, so a shortcut is exactly one Undo.
@@ -413,6 +427,16 @@ package final class ComposerTextView: ComposerNativeEditorView {
             pendingQuoteSpace = nil
             if typed == " ", !hasMarkedText(), replacementRange.location == NSNotFound,
                selectedRange() == NSRange(location: location, length: 0), paragraph(at: location)?.keepsEmptyQuoteLine == true { return }
+        }
+        let selection = selectedRange()
+        if selection.length > 0, selection.location == 0, selection.length == (self.string as NSString).length,
+           !hasMarkedText(), replacementRange.location == NSNotFound || replacementRange == selection {
+            let format = InlineFormat(styles: selectionFormatting.styles, link: nil)
+            typingAttributes = typography.attributes(for: format, in: replacementParagraph)
+        }
+        if !hasMarkedText(), typingAttributes[.composerBeforeCode] != nil {
+            let range = replacementRange.location == NSNotFound ? selection : replacementRange
+            keepEnclosingCodeFormat(at: range)
         }
         let wasTyping = typingOneCharacter
         typingOneCharacter = typed.count == 1 && !typed.contains(where: \.isNewline)

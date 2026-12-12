@@ -200,4 +200,76 @@ struct ComposerPasteboardTests {
         #expect(redone == after)
         #expect(keyboard.view.string == text.replacingOccurrences(of: " date", with: "! date"))
     }
+
+    @Test(arguments: [ComposerFormat.bold, .italic, .strikethrough, .underline, .inlineCode])
+    func inlineTogglesAreReversibleAcrossParagraphs(_ format: ComposerFormat) {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.view.paste(.plain("First\r\nSecond\r\n\r\nThird"), changeCount: 1)
+        let all = NSRange(location: 0, length: keyboard.view.string.utf16.count)
+        keyboard.select(all)
+        let original = keyboard.document
+
+        // Act
+        keyboard.view.applyFormat(format, sender: nil)
+        let active = keyboard.view.formatsCoveringSelection()
+        keyboard.view.applyFormat(format, sender: nil)
+
+        // Assert
+        #expect(active.contains(format))
+        #expect(!keyboard.view.formatsCoveringSelection().contains(format))
+        #expect(keyboard.view.selectedRange() == all)
+        #expect(keyboard.document == original)
+    }
+
+    @Test(arguments: ["- one\n- two", "> one\n> two", "```swift\nlet x = 5\n```"])
+    func pastedBlocksKeepBothNeighboursOutsideTheBlock(_ input: String) throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("BeforeXafter")
+        let selected = NSRange(location: 6, length: 1)
+        keyboard.select(selected)
+        let block = try #require(MarkdownShortcuts.document(pasting: input, settings: .standard))
+
+        // Act
+        keyboard.view.paste(.plain(input), changeCount: 1)
+        let pasted = keyboard.document
+        keyboard.view.undoManager?.undo()
+        let restored = keyboard.view.selectedRange()
+        keyboard.view.undoManager?.redo()
+        keyboard.type("!")
+
+        // Assert
+        #expect(pasted.blocks == [.paragraph([.text("Before")])] + block.blocks + [.paragraph([.text("after")])])
+        #expect(restored == selected)
+        #expect(keyboard.document.blocks.last == .paragraph([.text("!after")]))
+    }
+
+    @Test(arguments: ["> old", "1. old\n2. item", "```js\nold\n```"])
+    func replacingAnEntireMixedDraftDoesNotInheritTheFirstBlock(_ prefix: String) throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.view.paste(.plain(prefix + "\n\nFooter"), changeCount: 1)
+        let selection = NSRange(location: 0, length: keyboard.view.string.utf16.count)
+        let original = keyboard.document
+        keyboard.select(selection)
+        let list = "- Fresh\n- List"
+
+        // Act
+        keyboard.view.paste(.plain(list), changeCount: 2)
+        let pasted = keyboard.document
+        keyboard.view.undoManager?.undo()
+        let restored = keyboard.document
+        let selected = keyboard.view.selectedRange()
+        keyboard.type("New message")
+
+        // Assert
+        #expect(pasted == MarkdownShortcuts.document(pasting: list, settings: .standard))
+        #expect(restored == original)
+        #expect(selected == selection)
+        #expect(keyboard.document.blocks == [.paragraph([.text("New message")])])
+    }
 }

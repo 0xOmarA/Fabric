@@ -106,7 +106,7 @@ extension ComposerTextView {
     }
 
     var pastingIntoCode: Bool {
-        if case .codeBlock = paragraph(at: selectedRange().location)?.block { return true }
+        if case .codeBlock = replacementParagraph?.block { return true }
         return selectionFormatting.styles.contains(.code)
     }
 
@@ -118,10 +118,12 @@ extension ComposerTextView {
         } else if linkingSelection, selection.length > 0, !pastingIntoCode, let url = try? LinkURL(text) {
             applyLink(url, to: selection)
         } else if linkingSelection, let document = pastedMarkdown(text, at: selection) {
-            insert(document)
+            let end = NSMaxRange(selection)
+            let hasSuffix = end < NSMaxRange(paragraphRange(at: end))
+            insert(document, preservingFinalBreak: hasSuffix && text.last?.isNewline == true)
         } else {
             let format = InlineFormat(styles: selectionFormatting.styles, link: nil)
-            let inserted = typography.text(text, format: format, in: paragraph(at: selection.location))
+            let inserted = typography.text(text, format: format, in: replacementParagraph)
             asUserEdit {
                 replace(selection, with: inserted, restoring: selection)
                 setSelectedRange(NSRange(location: selection.location + inserted.length, length: 0))
@@ -131,10 +133,19 @@ extension ComposerTextView {
 
     /// Plain text read as Markdown, as Slack reads a paste, when it lands in plain prose; quotes, lists and code keep it as typed.
     private func pastedMarkdown(_ text: String, at selection: NSRange) -> RichDocument? {
-        guard paragraph(at: selection.location) == nil, !formatsCoveringSelection().contains(.inlineCode) else {
+        guard replacementParagraph == nil, !formatsCoveringSelection().contains(.inlineCode) else {
             return nil
         }
         let startsParagraph = paragraphRange(at: selection.location).location == selection.location
+        // A complete pasted list, quote or fence needs its opening marker even
+        // when the insertion point follows prose. Keep single-line markers literal.
+        if !startsParagraph, text.dropLast().contains(where: \.isNewline),
+           let fragment = MarkdownShortcuts.document(pasting: text, settings: shortcutSettings) {
+            switch fragment.blocks.first {
+            case .list, .quote, .codeBlock: return withSlackMarkup(fragment)
+            default: break
+            }
+        }
         if let markdown = MarkdownShortcuts.document(pasting: text, settings: shortcutSettings, startsParagraph: startsParagraph) {
             return withSlackMarkup(markdown)
         }

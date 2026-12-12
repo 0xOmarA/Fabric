@@ -181,9 +181,13 @@ extension ComposerTextView {
     /// Inserts `document` at the selection, as one undoable edit the controller hears of (pasted HTML, RTF or
     /// Markdown).
     package func insert(_ document: RichDocument) {
+        insert(document, preservingFinalBreak: false)
+    }
+
+    func insert(_ document: RichDocument, preservingFinalBreak: Bool) {
         let pasted = ComposerSerializer.attributedString(from: document, typography: typography)
         let range = selectedRange()
-        let block = paragraph(at: range.location)
+        let block = replacementParagraph
         let text: NSAttributedString
         if pastingIntoCode {
             // Rich clipboard styles and links have no meaning inside literal code.
@@ -194,12 +198,29 @@ extension ComposerTextView {
             // Continue the surrounding block on every pasted line, including its depth.
             text = reformatted(pasted, block: block) { $0 }
         } else {
-            text = pasted
+            text = separatedPaste(pasted, replacing: range, preservingFinalBreak: preservingFinalBreak)
         }
         asUserEdit {
             replace(range, with: text, restoring: range)
             setSelectedRange(NSRange(location: range.location + text.length, length: 0))
         }
+    }
+
+    /// Block attributes are read from a line's first character. Give pasted blocks
+    /// their own lines so neither adjacent piece of the original sentence changes kind.
+    private func separatedPaste(_ pasted: NSAttributedString, replacing range: NSRange, preservingFinalBreak: Bool) -> NSAttributedString {
+        guard pasted.length > 0 else { return pasted }
+        let end = NSMaxRange(range)
+        let first = ComposerRuns.paragraph(of: pasted, at: 0)
+        let last = ComposerRuns.paragraph(of: pasted, at: pasted.length - 1)
+        let prefix = range.location > paragraphRange(at: range.location).location && first != nil
+        let suffix = end < NSMaxRange(paragraphRange(at: end)) && (last != nil || preservingFinalBreak)
+        guard prefix || suffix else { return pasted }
+        let result = NSMutableAttributedString()
+        if prefix { result.append(typography.text("\n", in: paragraph(at: range.location))) }
+        result.append(pasted)
+        if suffix { result.append(typography.text("\n", in: last)) }
+        return result
     }
 
     /// Inserts a pill for `target` over `range` (an autocomplete query), followed by a space, as one undoable edit
@@ -308,7 +329,7 @@ extension ComposerTextView {
         let copy = NSMutableAttributedString(attributedString: text)
         for run in ComposerRuns.runs(of: text) {
             if case .none = run.attachment {
-                copy.setAttributes(typography.attributes(for: transform(run.format), in: block), range: run.range)
+                copy.setAttributes(typography.attributes(for: transform(run.beforeCode ?? run.format), in: block), range: run.range)
             } else {
                 copy.addAttributes(typography.attributes(for: .plain, in: block), range: run.range)
             }

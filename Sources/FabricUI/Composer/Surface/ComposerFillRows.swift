@@ -252,8 +252,7 @@ package final class ComposerFormattingRow: ComposerBandView {
         paragraphStyle = paragraph
         for (index, cell) in cells.enumerated() {
             let on = active.contains(style.formats[index])
-            // A heading is already heavy, so Slack greys Bold inside one.
-            let unavailable = style.formats[index] == .bold && paragraph != .paragraph
+            let unavailable = !style.formats[index].isAvailable(active: active, paragraph: paragraph)
             cell.isEnabled = !unavailable
             // Slack keeps an applied format's glyph bright, its plate only while the editor has the focus.
             cell.isOn = on && focused && !unavailable
@@ -325,6 +324,7 @@ package final class ComposerFormattingRow: ComposerBandView {
     /// Paragraph cell that doesn't fit comes first, its menu a submenu.
     package func moreMenu() -> NSMenu {
         let menu = NSMenu()
+        menu.autoenablesItems = false
         if paragraph != nil, !paragraphShown {
             let item = NSMenuItem(title: L10n.composerParagraphMenu(), action: nil, keyEquivalent: "")
             item.image = ComposerParagraphSymbols.image(.paragraph)
@@ -336,6 +336,7 @@ package final class ComposerFormattingRow: ComposerBandView {
             let item = NSMenuItem(title: format.label, action: action, keyEquivalent: "")
             item.target = target
             item.tag = index
+            item.isEnabled = cells[index].isEnabled
             item.image = format.templateGlyph ?? FabricSymbol.image(SymbolUse(format.symbol, 15))
             menu.addItem(item)
         }
@@ -375,6 +376,16 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
     case codeBlock
     /// Divider, a horizontal line; no key, as in Slack.
     case divider
+
+    /// Inline styles cannot be sent inside a code block. A heading is already bold.
+    func isAvailable(active: Set<ComposerFormat>, paragraph: ComposerParagraphStyle) -> Bool {
+        if self == .bold && paragraph != .paragraph { return false }
+        if active.contains(.inlineCode), self == .bold || self == .italic { return false }
+        switch self {
+        case .bold, .italic, .underline, .strikethrough, .inlineCode, .link: return !active.contains(.codeBlock)
+        case .numberedList, .bulletedList, .quote, .codeBlock, .divider: return true
+        }
+    }
 
     /// The cell's symbol size: Slack's letters (B, I, U, S) stand 14 pt tall, a size larger than its other glyphs, and its
     /// "</>" is 16 pt wide.

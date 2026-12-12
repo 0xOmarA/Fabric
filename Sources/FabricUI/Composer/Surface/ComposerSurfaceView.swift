@@ -1461,11 +1461,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         menu.autoenablesItems = false
         let paragraph = menu.addItem(withTitle: L10n.composerParagraphMenu(), action: nil, keyEquivalent: "")
         paragraph.submenu = formattingRow.paragraphMenu()
+        let active = composer?.textView.formatsCoveringSelection() ?? []
+        let style = composer?.textView.paragraphStyleCoveringSelection() ?? .paragraph
         for (index, format) in ComposerFormat.allCases.enumerated() {
             let item = menu.addItem(withTitle: format.commandName, action: #selector(applyMenuFormat(_:)), keyEquivalent: "")
             item.target = self
             item.tag = index
-            item.state = composer?.textView.formatsCoveringSelection().contains(format) == true ? .on : .off
+            item.isEnabled = format.isAvailable(active: active, paragraph: style)
+            item.state = active.contains(format) ? .on : .off
         }
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: formattingButton.bounds.height), in: formattingButton)
     }

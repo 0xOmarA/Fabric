@@ -218,14 +218,15 @@ extension ComposerTextView {
             return nil
         }
         let formats: [Selector: ComposerFormat] = [
-            #selector(toggleComposerBold(_:)): .bold, #selector(toggleComposerItalic(_:)): .italic, #selector(toggleComposerUnderline(_:)): .underline,
+            #selector(insertComposerLink(_:)): .link, #selector(toggleComposerBold(_:)): .bold, #selector(toggleComposerItalic(_:)): .italic, #selector(toggleComposerUnderline(_:)): .underline,
             #selector(toggleComposerStrikethrough(_:)): .strikethrough, #selector(toggleComposerInlineCode(_:)): .inlineCode,
             #selector(toggleComposerQuote(_:)): .quote, #selector(toggleComposerBulletedList(_:)): .bulletedList,
             #selector(toggleComposerNumberedList(_:)): .numberedList, #selector(toggleComposerCodeBlock(_:)): .codeBlock,
         ]
         if let format = formats[action] {
-            item.state = formatsCoveringSelection().contains(format) ? .on : .off
-            return isEditable && !hasMarkedText()
+            let active = formatsCoveringSelection()
+            item.state = active.contains(format) ? .on : .off
+            return isEditable && !hasMarkedText() && format.isAvailable(active: active, paragraph: paragraphStyleCoveringSelection())
         }
         let choices = spelling.choices
         switch action {

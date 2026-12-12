@@ -84,6 +84,7 @@ extension ComposerTextView {
 
     /// Asks the controller for a link on the selection.
     @objc package func insertComposerLink(_ sender: Any?) {
+        guard !formatsCoveringSelection().contains(.codeBlock) else { return }
         actions?.composer(self, requestsLinkFor: selectedRange())
     }
 
@@ -124,6 +125,19 @@ extension ComposerTextView {
         toggleInline(.underline)
     }
 
+    /// A whole draft can start in a quote or list without the replacement
+    /// belonging to it. Keep the block only when it covers the entire draft.
+    var replacementParagraph: ComposerParagraph? {
+        let range = selectedRange()
+        guard let first = paragraph(at: range.location) else { return nil }
+        guard range.location == 0, range.length > 0, range.length == (string as NSString).length else { return first }
+        for line in paragraphs(in: range).dropFirst() {
+            guard let next = paragraph(at: line.location), next.quoted == first.quoted,
+                  next.block.isSameKind(as: first.block) else { return nil }
+        }
+        return first
+    }
+
     /// Plain pasted text follows the same active styles the toolbar shows.
     var selectionFormatting: (styles: Set<InlineStyle>, linked: Bool) {
         let range = selectedRange()
@@ -131,11 +145,22 @@ extension ComposerTextView {
         let linked: Bool
         if range.length > 0, let storage {
             let runs = ComposerRuns.runs(of: storage, in: range).filter { run in
-                if case .none = run.attachment { true } else { false }
+                // Separators carry paragraph attributes, never the visible inline styles.
+                guard case .none = run.attachment else { return false }
+                if case .codeBlock = run.paragraph?.block { return false }
+                return !run.text.allSatisfy(\.isNewline)
             }
             styles = runs.first?.format.styles ?? []
             for run in runs.dropFirst() {
                 styles.formIntersection(run.format.styles)
+            }
+            // A heading is already bold and Roboto Mono has no bold or italic.
+            // Only the runs that can change should decide the next toggle.
+            for style in [InlineStyle.bold, .italic] {
+                let eligible = runs.filter { !$0.format.styles.contains(.code) && !(style == .bold && ($0.paragraph?.block).isHeading) }
+                if !eligible.isEmpty && eligible.allSatisfy({ $0.format.styles.contains(style) }) {
+                    styles.insert(style)
+                }
             }
             linked = !runs.isEmpty && runs.allSatisfy { $0.format.link != nil }
         } else {
@@ -204,22 +229,17 @@ extension ComposerTextView {
             return
         }
         let shown = text.isEmpty ? url.rawValue : text
-        let block = paragraph(at: range.location)
-        let keepsWords = range.length > 0 && plainText(in: range) == shown
-        let start = ComposerRuns.runs(of: storage, in: range).first?.format ?? InlineFormat(attributes: typingAttributes)
-        asUserEdit {
-            if keepsWords {
-                reformat(range, block: block) { format in
-                    var linked = format
-                    linked.link = url
-                    return linked
-                }
-            } else {
-                var linked = start
-                linked.link = url
-                replace(range, with: typography.text(shown, format: linked, in: block))
+        if range.length > 0, plainText(in: range) == shown {
+            linkWords(url, in: range, selecting: NSRange(location: NSMaxRange(range), length: 0))
+        } else {
+            var format = ComposerRuns.runs(of: storage, in: range).first?.format ?? InlineFormat(attributes: typingAttributes)
+            format.link = url
+            let block = range == selectedRange() ? replacementParagraph : paragraph(at: range.location)
+            let text = typography.text(shown, format: format, in: block)
+            asUserEdit {
+                replace(range, with: text, restoring: range)
+                setSelectedRange(NSRange(location: range.location + text.length, length: 0))
             }
-            setSelectedRange(NSRange(location: range.location + (shown as NSString).length, length: 0))
         }
         var after = InlineFormat(attributes: typingAttributes)
         after.link = nil
@@ -236,33 +256,48 @@ extension ComposerTextView {
 
     /// Makes `range` a link to `url`, as one undoable edit.
     package func applyLink(_ url: LinkURL, to range: NSRange) {
+        linkWords(url, in: range, selecting: range)
+    }
+
+    /// Preserve each run's paragraph, including list depth and quote markers.
+    /// The dialog leaves a caret after the link, while pasting a URL keeps the selection.
+    private func linkWords(_ url: LinkURL, in range: NSRange, selecting after: NSRange) {
+        guard let storage else { return }
+        let text = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
+        for run in ComposerRuns.runs(of: text) {
+            guard case .none = run.attachment, !run.text.allSatisfy(\.isNewline) else { continue }
+            if case .codeBlock = run.paragraph?.block { continue }
+            var linked = run.beforeCode ?? run.format
+            linked.link = url
+            text.setAttributes(typography.attributes(for: linked, in: run.paragraph), range: run.range)
+        }
         asUserEdit {
-            for paragraph in paragraphs(in: range) {
-                reformat(NSIntersectionRange(range, paragraph), block: self.paragraph(at: paragraph.location)) { format in
-                    var linked = format
-                    linked.link = url
-                    return linked
-                }
-            }
-            setSelectedRange(range)
+            replace(range, with: text, restoring: range, redoing: after)
+            setSelectedRange(after)
         }
     }
 
     /// Adds `style` to the selection, or removes it when every selected run has it.
     private func toggleInline(_ style: InlineStyle) {
         let range = selectedRange()
-        guard range.length > 0, let storage else {
+        guard range.length > 0 else {
+            if case .codeBlock = paragraphBlock(at: range.location) { return }
             var format = InlineFormat(attributes: typingAttributes)
+            if format.styles.contains(.code), style == .bold || style == .italic { return }
             format.styles.formSymmetricDifference([style])
             typingAttributes = typography.attributes(for: format, in: paragraph(at: range.location))
             return
         }
-        let everyRunHasIt = ComposerRuns.runs(of: storage, in: range).allSatisfy { run in
-            if case .none = run.attachment { run.format.styles.contains(style) } else { true }
-        }
+        let styles = selectionFormatting.styles
+        if styles.contains(.code), style == .bold || style == .italic { return }
+        let everyRunHasIt = styles.contains(style)
         asUserEdit {
             for paragraph in paragraphs(in: range) {
+                let block = paragraphBlock(at: paragraph.location)
+                if case .codeBlock = block { continue }
+                if style == .bold, block.isHeading { continue }
                 reformat(NSIntersectionRange(paragraph, range), block: self.paragraph(at: paragraph.location)) { format in
+                    if format.styles.contains(.code), style == .bold || style == .italic { return format }
                     var changed = format
                     if everyRunHasIt { changed.styles.remove(style) } else { changed.styles.insert(style) }
                     return changed
@@ -318,12 +353,15 @@ extension ComposerTextView {
     /// The paragraphs `range` touches, without their separators.
     private func paragraphs(in range: NSRange) -> [NSRange] {
         var result: [NSRange] = []
+        let text = string as NSString
         var location = range.location
         repeat {
             let paragraph = paragraphRange(at: location)
             result.append(paragraph)
-            location = paragraph.location + paragraph.length + 1
-        } while location < range.location + range.length && location <= (string as NSString).length
+            let end = NSMaxRange(paragraph)
+            guard end < text.length else { break }
+            location = end + ComposerLineReader.separatorLength(in: text, at: end)
+        } while location < NSMaxRange(range)
         return result
     }
 }
