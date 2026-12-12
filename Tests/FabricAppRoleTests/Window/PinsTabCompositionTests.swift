@@ -9,6 +9,7 @@ import FabricStrings
 import FabricSync
 import FabricTextLayout
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -225,6 +226,47 @@ struct PinsTabCompositionTests {
         #expect(sentWhileShown == sentBefore)
     }
 
+    /// If the pin is already loaded but offscreen, flashing early must not cancel its scroll.
+    @Test func aPinOutsideTheViewportLandsBeforeItFlashes() async throws {
+        let newer = (0..<32).map { index in
+            SceneMessage.text("$later\(index):fabric.test", in: Self.room, body: "Later \(index)", at: 1_700_000_300_000 + Int64(index))
+        }
+        let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$a:fabric.test"]"#)], extra: newer)
+        let window = open.window
+        let timeline = window.timeline
+        let event = try EventId("$a:fabric.test")
+        let row = try #require(timeline.jumpRow(of: event))
+        let before = timeline.table.rect(ofRow: row).intersects(timeline.scrollView.contentView.documentVisibleRect)
+        try Self.press(L10n.headerTabPins(), in: window)
+        await open.scene.settle { window.pinsTab?.shownCards.count == 1 }
+        let pin = try #require(window.pinsTab?.shownCards.first)
+        #expect(pin.target.accessibilityPerformPress())
+        await open.scene.settle { window.shownTab == .messages && (timeline.isAnimatingMessageLanding || timeline.searchJump?.event == event) }
+        await open.scene.time.advance(by: MotionToken.standard.duration)
+        await open.scene.settle { timeline.searchJump?.event == event && !timeline.isAnimatingMessageLanding }
+        let landed = try #require(timeline.jumpRow(of: event))
+        let visible = timeline.table.rect(ofRow: landed).intersects(timeline.scrollView.contentView.documentVisibleRect)
+        await open.close()
+        #expect(!before)
+        #expect(visible)
+    }
+
+    /// Reaction controls must act on their card without following the pin to Messages.
+    @Test func pinnedReactionStaysInThePinnedList() async throws {
+        let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$a:fabric.test"]"#)])
+        try Self.press(L10n.headerTabPins(), in: open.window)
+        await open.scene.settle { open.window.pinsTab?.shownCards.first?.row.item != nil }
+        let tab = try #require(open.window.pinsTab)
+        let item = try #require(tab.shownCards.first?.row.item)
+        tab.interact(.addReaction, on: item, anchor: nil)
+        await open.scene.settle { open.scene.prompts.reactionChoices.count == 1 }
+        let choices = open.scene.prompts.reactionChoices.count
+        let stayed = open.window.pinsTab === tab
+        await open.close()
+        #expect(choices == 1)
+        #expect(stayed)
+    }
+
     /// Each pinned message's card is one VoiceOver button that reads the message as its transcript row reads it, the
     /// sender's name and the words included, and carries Unpin and Copy Link as actions; the header's Pins tab reads its
     /// count after its name; the window with the tab open passes the accessibility audit, the cards' rows included.
@@ -251,7 +293,11 @@ struct PinsTabCompositionTests {
 
         // Assert
         #expect(transcriptRead?.contains("first pinned") == true)
-        #expect(reads.first == transcriptRead)
+        // Pins include the day in the timestamp. The transcript gets it from the day divider instead.
+        let pinnedRead = try #require(reads.first)
+        let spoken = try #require(transcriptRead?.components(separatedBy: ", "))
+        #expect(spoken.count == 3 && spoken.allSatisfy { pinnedRead.contains($0) })
+        #expect(pinnedRead.contains("2023"))
         #expect(reads.last?.contains("second pinned") == true)
         #expect(roles == [.button, .button])
         #expect(actions == [L10n.messageMenuCopy(), L10n.messageMenuCopyLink(), L10n.messageMenuUnpin(), L10n.messageMenuDelete()])

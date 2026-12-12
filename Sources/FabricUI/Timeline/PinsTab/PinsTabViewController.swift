@@ -50,6 +50,10 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     package var offered: (TimelineItem) -> [TimelineRowAction] = { _ in [] }
     /// The item that turns the account's notifications for a message's replies off or on; nil when it cannot be read.
     package var repliesNotificationItem: (EventId) async -> NSMenuItem? = { _ in nil }
+    /// Keep reactions subject to the same permissions as the transcript.
+    package var rules: RoomCapabilitiesModel?
+    package var accountCapabilities: () -> AccountCapabilities = { .member }
+    package var react: (RowInteraction, TimelineItem, NSView?) -> Void = { _, _, _ in }
     /// The hovered card's bar.
     let hoverBar = TimelineHoverBar()
     /// The pinned event whose card shows the bar.
@@ -142,7 +146,9 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     package func frame(_ tick: FrameTick) {
         frameRequested = false
         let content = withObservationTracking {
-            model.content
+            _ = rules?.current
+            _ = accountCapabilities()
+            return model.content
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
@@ -276,7 +282,8 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     /// The context the rows are drawn in: no history request, the transcript's names and locale, each time with its day.
     private var rowContext: TimelineRowContext {
         TimelineRowContext(
-            backward: .idle, freshness: .neverLoaded, names: rows.textLayout.mentionNames, locale: rows.locale, today: rows.today.today(), datesTimes: true)
+            backward: .idle, freshness: .neverLoaded, names: rows.textLayout.mentionNames, locale: rows.locale, capabilities: accountCapabilities(),
+            room: rules.map { .read($0.current) } ?? .notRead, today: rows.today.today(), datesTimes: true)
     }
 
     /// What Unpin's confirmation shows of `event`: as the transcript's `messagePreview(of:)`; nil while it resolves.
@@ -598,8 +605,7 @@ package struct PinsTabRows {
     }
 }
 
-/// The rows hand nothing on: a pinned message's card takes every click and menu itself, and its hover bar is the tab's
-/// own (`PinsTabHoverBar`), so no row action, hover or focus change of the transcript happens from here.
+/// The tab owns the hover bar and menu. Its reaction pills behave as they do in the conversation.
 extension PinsTabViewController: TimelineRowHandling {
     /// Load or Try Again on a pinned picture's tile.
     package func retryMedia(of item: TimelineItem) {
@@ -616,8 +622,13 @@ extension PinsTabViewController: TimelineRowHandling {
     package func hidePreview(_ url: PreviewURL, on item: TimelineItem) {}
     /// The card, not the row, is the element VoiceOver focuses.
     package func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}
-    /// Reactions and replies are not offered in the tab.
-    package func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?) {}
+    /// A reaction stays on the pinned card instead of following its jump to the message.
+    package func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?) {
+        switch interaction {
+        case .toggleReaction, .addReaction: react(interaction, item, anchor)
+        default: break
+        }
+    }
     /// The card, not its row, shows the bar.
     package func hoverChanged(_ row: TimelineRowView, hovering: Bool) {}
     /// The tab's menu has no receipts.
@@ -737,8 +748,9 @@ package final class PinCardView: KeyViewLeaf {
         pointerTracking = area
     }
 
-    /// The pointer came over the card: the bar shows inside its corner.
+    /// A delayed tracking event or a point covered by another card's bar must not move the actions.
     override package func mouseEntered(with event: NSEvent) {
+        guard receivesClick(at: event.locationInWindow) else { return }
         owner?.hoverCard(self)
     }
 
@@ -747,11 +759,13 @@ package final class PinCardView: KeyViewLeaf {
         owner?.pointerLeftCard(self, at: event.locationInWindow)
     }
 
-    /// Every point of the card is the card's: the row inside takes no click, so a click goes to the message and a
-    /// secondary click opens the card's menu.
+    /// Only the reaction controls handle their own clicks. Everywhere else opens the message.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         guard !isHidden, frame.contains(point) else {
             return nil
+        }
+        if let hit = super.hitTest(point), hit is ReactionPill || hit is AddReactionPill {
+            return hit
         }
         return self
     }

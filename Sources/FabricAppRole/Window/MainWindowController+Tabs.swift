@@ -201,7 +201,7 @@ extension MainWindowController {
         ) { [weak self] root in
             self?.openThread(root, in: conversation)
         }
-        configureMessageReceipts(in: threads, session: session)
+        configureThreadRows(in: threads, session: session)
         threads.openLink = { [weak self] target, timeline in self?.pane.open(target, in: timeline) }
         threads.copyLink = { [weak self] root in
             self?.pane.copyLink(to: root, in: room)
@@ -230,8 +230,6 @@ extension MainWindowController {
         threads.performRowAction = { [weak self] action, item, root in
             self?.actOnCardMessage(action, item, anchor: nil, root: root, in: conversation)
         }
-        threads.accountCapabilities = { [weak session] in session?.capabilities.current ?? .member }
-        threads.makeRoomRules = { [weak session] room in session?.roomCapabilities(of: room) }
         let model: ThreadListModel
         if let preparedTabs, preparedTabs.key == conversation, let prepared = preparedTabs.threads {
             model = prepared
@@ -244,8 +242,15 @@ extension MainWindowController {
         pane.showTabContent(threads)
     }
 
-    func configureMessageReceipts(in threads: ThreadListViewController, session: AccountSession) {
+    /// The room tab and the cross-room Threads list both use each card's own room for actions and receipts.
+    func configureThreadRows(in threads: ThreadListViewController, session: AccountSession) {
         let surface = session.surface
+        let account = surface.key
+        threads.accountCapabilities = { [weak session] in session?.capabilities.current ?? .member }
+        threads.makeRoomRules = { [weak session] room in session?.roomCapabilities(of: room) }
+        threads.react = { [weak self] interaction, item, room, anchor in
+            self?.interact(interaction, on: item, in: TimelineKey(account: account, room: room, thread: .main), anchor: anchor)
+        }
         let today = ClockTranscriptDay(clock: parts.echoClock)
         threads.receiptToday = { today.today() }
         threads.receiptScope = { [weak session] in session?.ui }
@@ -383,6 +388,11 @@ extension MainWindowController {
             copyLink: { [weak self] event in self?.pane.copyLink(to: event, in: room) },
             copyText: { [weak self] item in self?.pane.copyText(of: item) },
             act: { [weak self] action, item, anchor in self?.actOnCardMessage(action, item, anchor: anchor, in: conversation) })
+        tab.rules = session.roomCapabilities(of: room)
+        tab.accountCapabilities = { [weak session] in session?.capabilities.current ?? .member }
+        tab.react = { [weak self] interaction, item, anchor in
+            self?.interact(interaction, on: item, in: conversation, anchor: anchor)
+        }
         tab.offered = { [weak self] item in self?.timeline.offeredActions(for: item) ?? [] }
         tab.repliesNotificationItem = { [weak self] event in await self?.repliesNotificationItem(root: event, in: conversation) }
         pane.showTabContent(tab)
@@ -437,8 +447,8 @@ extension MainWindowController {
     /// thread beside it), and the event's flash (3.13.7).
     func showPinnedMessage(_ event: EventId, in room: RoomId, of account: AccountKey) {
         tasks.spawn { [weak self] in
+            // The navigation owns the flash. Starting another one would cancel the scroll before it lands.
             await self?.showStoredEvent(event, in: room, of: account)
-            self?.timeline.flashSearchResult(event, marks: [])
         }
     }
 }

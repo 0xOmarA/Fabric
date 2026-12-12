@@ -147,6 +147,8 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// Does a bar cell's action the window takes on a card message: the message, its card's root and the cell to anchor a
     /// picker to.
     package var act: (TimelineRowAction, TimelineItem, EventId, NSView?) -> Void = { _, _, _, _ in }
+    /// A reaction from the card's own pills, with the room of that particular thread.
+    package var react: (RowInteraction, TimelineItem, RoomId, NSView?) -> Void = { _, _, _, _ in }
     /// The scroll's notifications, which take the card's ⋯ away.
     var cardBarScroll: NotificationObservation?
     /// The root of the card the bar shows over, nil while it shows over none.
@@ -1290,8 +1292,14 @@ extension ThreadListViewController: TimelineRowHandling {
         guard let row = rows.first(where: { $0.item?.id == item.id }) else {
             return
         }
-        if case .openThread = interaction {
+        switch interaction {
+        case .openThread:
             open(row.id.root)
+        case .toggleReaction, .addReaction:
+            guard let room = room(of: row.id.root) else { return }
+            react(interaction, item, room, anchor)
+        default:
+            break
         }
     }
 }

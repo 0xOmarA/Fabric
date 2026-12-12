@@ -4,14 +4,14 @@ internal import FabricCore
 internal import FabricPresentation
 
 /// A pinned message's hover bar (Slack's Pins tab, `message-actions` on a pinned row): while the pointer is over a card,
-/// the transcript's bar [C51] floats inside the card's top trailing corner, as Slack's does, with Add Reaction, Reply in
+/// the transcript's bar [C51] floats over the card's top trailing corner, as Slack's does, with Add Reaction, Reply in
 /// Thread, Forward…, Matrix's Reply in the place of Slack's Add to-do, and More, which opens the card's own menu. Each
 /// cell acts as the transcript's does, through the window (`act`); the bar is a shortcut, never the only way.
 extension PinsTabViewController {
     /// The space between the bar's trailing edge and the card's.
     static let barInset: CGFloat = 11
-    /// The space between the card's top and the bar's.
-    static let barDrop: CGFloat = 12
+    /// Align to the top gutter so the bar clears the first line of text even in a narrow pane.
+    static let barDrop: CGFloat = -8
     /// The bar's cells, in Slack's order.
     static let barCells: [TimelineHoverBar.Cell] = [.addReaction, .replyInThread, .forward, .reply, .more]
 

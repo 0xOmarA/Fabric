@@ -82,6 +82,24 @@ struct ThreadsPageCompositionTests {
         #expect(shown == expected)
     }
 
+    /// A reaction belongs to the room on the card, even when a different room is selected under Threads.
+    @Test func reactionUsesTheCardsOwnConversation() async throws {
+        let open = try await Self.launch()
+        try await open.showRoomWithRows(open.rooms[0])
+        try Self.pressThreadsLink(in: open)
+        let threads = try #require(open.window.threadsPage?.threads)
+        await open.scene.settle { threads.rows.contains { $0.item?.shownEvent == Self.mine } }
+        let item = try #require(threads.rows.first { $0.item?.shownEvent == Self.mine }?.item)
+        var received: [RoomId] = []
+        threads.react = { interaction, target, room, _ in
+            if interaction == .toggleReaction("💙"), target.shownEvent == Self.mine { received.append(room) }
+        }
+        threads.interact(.toggleReaction("💙"), on: item, anchor: nil)
+        let expected = open.rooms[1]
+        await open.close()
+        #expect(received == [expected])
+    }
+
     /// A click on the root of the account's thread in Room 1, pressed while Room 0 shows under the page, opens that thread
     /// in Room 1's thread panel, and the page gives way to Room 1.
     @Test func aCardsMessageOpensItsThreadInItsConversation() async throws {

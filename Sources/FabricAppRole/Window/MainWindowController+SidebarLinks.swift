@@ -42,7 +42,7 @@ extension MainWindowController {
         ) { [weak self] root in
             self?.openThreadFromPage(root, at: nil)
         }
-        configureMessageReceipts(in: threads, session: session)
+        configureThreadRows(in: threads, session: session)
         threads.openLink = { [weak self] target, timeline in self?.pane.open(target, in: timeline) }
         threads.skeletonAtOnce = true
         threads.copyLink = { [weak self, weak threads] root in
@@ -72,8 +72,6 @@ extension MainWindowController {
             guard let self, let room = threads?.room(of: root) else { return }
             actOnCardMessage(action, item, anchor: nil, root: root, in: TimelineKey(account: account, room: room, thread: .main))
         }
-        threads.accountCapabilities = { [weak session] in session?.capabilities.current ?? .member }
-        threads.makeRoomRules = { [weak session] room in session?.roomCapabilities(of: room) }
         threads.repliesNotificationItem = { [weak self, weak threads] root in
             guard let room = threads?.room(of: root) else { return nil }
             return await self?.repliesNotificationItem(root: root, in: TimelineKey(account: account, room: room, thread: .main))
