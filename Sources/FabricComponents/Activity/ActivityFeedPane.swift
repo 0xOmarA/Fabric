@@ -95,7 +95,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         density = ActivityDensityToggle(
             detailed: IconButtonView(image: ActivityFeedGlyphs.detailed(), label: labels.detailed, tooltip: labels.multiLine, shape: IconButtonShape(side: 30, radius: 8), colours: style.icon),
             dense: IconButtonView(image: ActivityFeedGlyphs.dense(), label: labels.dense, tooltip: labels.singleLine, shape: IconButtonShape(side: 30, radius: 8), colours: style.icon))
-        tabs = TabStripView(style: Self.tabStyle(style)) { _ in TabStripColours(rest: style.rowText, selected: style.unreadText, underline: style.tabUnderline ?? style.accent) }
+        tabs = TabStripView(style: Self.tabStyle(style)) { _ in TabStripColours(rest: style.rowText, selected: style.unreadText, underline: style.tabUnderline ?? style.accent, hover: style.hover) }
         super.init(frame: .zero)
         wantsLayer = true
         configureHeading()
@@ -354,7 +354,6 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private func updateSelectionTitle() {
         let title = labels.selectPage(selectionPage(groupCount: state.rows.count).count)
         select.show(style: style, checkLabel: title, menuLabel: labels.selectOptions)
-        bulk.setPageLabel(title)
     }
 
     private func updateToolbar() {
@@ -404,7 +403,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
             label.font = style.controlFont(13)
             label.textColor = style.rowMeta
         }
-        tabs.setColours { _ in TabStripColours(rest: style.rowText, selected: style.unreadText, underline: style.tabUnderline ?? style.accent) }
+        tabs.setColours { _ in TabStripColours(rest: style.rowText, selected: style.unreadText, underline: style.tabUnderline ?? style.accent, hover: style.hover) }
         tabs.setStyle(Self.tabStyle(style))
         guard !state.tabs.isEmpty else { return }
         show(state)

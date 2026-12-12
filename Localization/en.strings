@@ -8529,6 +8529,9 @@
 /* Keyboard shortcut settings and help. */
 "shortcutsSearch" = "Search commands or keys";
 
+/* Preferences keyboard shortcuts search returned no commands. */
+"shortcutsNoMatches" = "No matching keyboard shortcuts";
+
 /* Placeholder of the search field over the keyboard shortcuts panel in the right card. */
 "shortcutsPanelSearch" = "Search keyboard shortcuts";
 
@@ -9885,8 +9888,8 @@
 "activityFeedSelectedOnPage" = "%1$d items selected on page.";
 
 /* Activity feed controls, including the compact menu. */
-/* @args selected:int, total:int */
-"activityFeedSelectAll" = "%1$d selected. Select all %2$d";
+/* @args total:int */
+"activityFeedSelectAll" = "Select all %1$d";
 
 /* Activity feed controls, including the compact menu. */
 /* @args order:text */

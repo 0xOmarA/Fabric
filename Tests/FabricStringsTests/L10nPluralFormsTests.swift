@@ -50,7 +50,8 @@ struct L10nPluralFormsTests {
         .activityFeedFilterCount,  // "Filters (2)": the count in brackets reads the same for every count
         .activityFeedSelectPage,  // "Select 3"
         .activityFeedSelected,  // "2 selected"
-        .activityFeedSelectAll,  // "2 selected. Select all 40"
+        .activityFeedSelectAll,  // "Select all 40"
+        .messageReceiptMoreReaders,  // "and 2 more"
         .healthAccountNotices,  // "Account notices (2)": the count in brackets
         .healthMoreNotices,  // "2 more…": "more" reads the same for every count
         .menuGoToPinned,  // "Favourite 2"

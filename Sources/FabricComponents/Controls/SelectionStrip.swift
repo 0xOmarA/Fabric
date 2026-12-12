@@ -178,8 +178,12 @@ package struct TabStripColours {
     /// The line beneath the selected title.
     package let underline: NSColor
 
-    /// Resolves the three roles in the effective appearance.
-    package init(rest: NSColor, selected: NSColor, underline: NSColor) {
+    /// Optional hover surface for padded tabs.
+    package let hover: NSColor?
+
+    /// Resolves the strip's roles in the effective appearance.
+    package init(rest: NSColor, selected: NSColor, underline: NSColor, hover: NSColor? = nil) {
+        self.hover = hover
         self.rest = rest
         self.selected = selected
         self.underline = underline
@@ -385,7 +389,7 @@ private final class StripTabButton: ActionButtonView {
     /// The room a text count takes after the title.
     private var countWidth: CGFloat { textCount.map { textCountGap + $0.size().width } ?? 0 }
     /// Whether the shared cursor is installed over this native button.
-    private var observesPointer = false
+    private var hostPointerChanged: ((Bool, AnyObject) -> Void)?
 
     /// Installs a tab as a native button.
     init(style: TabStripStyle, colours: @escaping (NSAppearance) -> TabStripColours) {
@@ -397,6 +401,14 @@ private final class StripTabButton: ActionButtonView {
         focusRingType = .exterior
         target = self
         action = #selector(pressed(_:))
+        hoverRegion.frame = bounds
+        hoverRegion.autoresizingMask = [.width, .height]
+        hoverRegion.clipsToBounds = true
+        hoverRegion.changed = { [weak self] inside, region in
+            self?.needsDisplay = true
+            self?.hostPointerChanged?(inside, region)
+        }
+        addSubview(hoverRegion)
     }
 
     /// Tabs are built in code only.
@@ -412,22 +424,9 @@ private final class StripTabButton: ActionButtonView {
 
     /// Uses the host's cursor tracker when supplied, preserving the native cursor rectangle otherwise.
     func observePointer(_ change: ((Bool, AnyObject) -> Void)?) {
-        if let change {
-            hoverRegion.changed = change
-            hoverRegion.enabled = isEnabled
-            if !observesPointer {
-                observesPointer = true
-                discardCursorRects()
-                hoverRegion.frame = bounds
-                hoverRegion.autoresizingMask = [.width, .height]
-                addSubview(hoverRegion)
-            }
-        } else if observesPointer {
-            observesPointer = false
-            hoverRegion.enabled = false
-            hoverRegion.removeFromSuperview()
-            resetCursorRects()
-        }
+        hostPointerChanged = change
+        discardCursorRects()
+        if change == nil { resetCursorRects() }
     }
 
     /// Refreshes the native label and selection over the same AppKit identity.
@@ -524,7 +523,15 @@ private final class StripTabButton: ActionButtonView {
     /// Paints the heading and one underline at the current selection.
     override func draw(_ dirtyRect: NSRect) {
         let colours = colours(effectiveAppearance)
-        let ink = selected ? colours.selected : colours.rest
+        let hovered = isEnabled && (hoverRegion.inside || cell?.isHighlighted == true)
+        if hovered, let fill = colours.hover {
+            fill.setFill()
+            // The bottom edge is shared with the underline. Round just the two top corners.
+            let plate = NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8)
+            plate.append(NSBezierPath(rect: bounds.divided(atDistance: 8, from: .minYEdge).slice))
+            plate.fill()
+        }
+        let ink = selected || hovered ? colours.selected : colours.rest
         var attributes = titleAttributes
         attributes[.foregroundColor] = ink
         let title = NSAttributedString(string: title, attributes: attributes)
@@ -571,7 +578,7 @@ private final class StripTabButton: ActionButtonView {
     /// Keeps the pointed action in the same reach as the native click.
     override func resetCursorRects() {
         super.resetCursorRects()
-        if isEnabled && !observesPointer {
+        if isEnabled && hostPointerChanged == nil {
             addCursorRect(bounds, cursor: .pointingHand)
         }
     }

@@ -89,7 +89,12 @@ struct StorageAndCallsRenders {
             let words = try #require(drawn[state])
             #expect(words.contains(LocalPaneCopy.permission(.camera, permission)), "\(state): \(words)")
             #expect(words.contains(LocalPaneCopy.permission(.microphone, permission)), "\(state): \(words)")
-            #expect(!words.contains(LocalPaneCopy.microphoneBanner), "\(state): \(words)")
+            let warnings = [
+                LocalPaneCopy.callWarning(camera: .notAllowed, microphone: permission),
+                LocalPaneCopy.callWarning(camera: permission, microphone: .notAllowed),
+                LocalPaneCopy.callWarning(camera: .notAllowed, microphone: .notAllowed),
+            ].compactMap { $0 }
+            #expect(warnings.allSatisfy { !words.contains($0) }, "\(state): \(words)")
         }
     }
 

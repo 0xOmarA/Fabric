@@ -18,8 +18,9 @@ package struct ShortcutSettingsView: View {
 
     /// The search field, reset controls and the matching commands.
     package var body: some View {
+        let exit: (() -> Void)? = query.isEmpty ? nil : { clearSearch() }
         LazyVStack(alignment: .leading, spacing: FormSectionMetrics.breakGap) {
-            PrefsTextInput(L10n.shortcutsSearch(), text: $query)
+            PrefsTextInput(L10n.shortcutsSearch(), text: $query, exit: exit)
             Button(L10n.shortcutsRestoreDefaults(), action: askToRestore)
                 .buttonStyle(PrefsButtonStyle())
                 .accessibilityLabel(L10n.shortcutsRestoreDefaults())
@@ -27,23 +28,32 @@ package struct ShortcutSettingsView: View {
             if case .restore? = prompt, let prompt {
                 confirmation(for: prompt)
             }
-            ForEach(ShortcutScope.allCases.filter { Self.group($0) == $0 }, id: \.self) { scope in
-                let commands = visibleCommands(in: scope)
-                FormSection(hasRows: !commands.isEmpty, description: nil as PrefsText?) {
-                    PrefsText(scope.title, role: .prefsLabel, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
-                } content: {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(commands, id: \.id) { command in
-                            row(command)
-                        }
-                    }
-                }
-            }
+            matchingCommands
         }
         .background(FormSheetShortcutHost(actions: [
             SheetShortcutAction(SearchCallFileShortcuts.restoreShortcutDefaults,
                                 enabled: bindings.changedCount != 0, perform: askToRestore),
         ], bindings: bindings).frame(width: 0, height: 0))
+    }
+
+    /// Empty search results offer a way back to the full command list.
+    @ViewBuilder private var matchingCommands: some View {
+        let groups = commandsByScope()
+        if groups.isEmpty {
+            PrefsStatusLine(L10n.shortcutsNoMatches(), button: PrefsButton(L10n.shortcutClearSearch(), action: clearSearch))
+        }
+        ForEach(ShortcutScope.allCases.filter { groups[$0] != nil }, id: \.self) { scope in
+            let commands = groups[scope] ?? []
+            FormSection(hasRows: true, description: nil as PrefsText?) {
+                PrefsText(scope.title, role: .prefsLabel, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
+            } content: {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(commands, id: \.id) { command in
+                        row(command)
+                    }
+                }
+            }
+        }
     }
 
     /// Places the confirmation or explanation next to the affected controls.
@@ -105,10 +115,13 @@ package struct ShortcutSettingsView: View {
         }
     }
 
-    /// The commands shown in the requested group after filtering by name or keys.
-    private func visibleCommands(in scope: ShortcutScope) -> [ShortcutCommand] {
-        ShortcutRegistry.commands.filter { command in
-            guard Self.group(command.scope) == scope else { return false }
+    /// Escape clears a filter first. The next Escape can close Preferences.
+    private func clearSearch() { query = "" }
+
+    /// Filter the registry once per query and skip empty groups entirely.
+    private func commandsByScope() -> [ShortcutScope: [ShortcutCommand]] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = ShortcutRegistry.commands.filter { command in
             if command.id == WindowShortcuts.mentionsFilter.id && bindings.keys(for: command).isEmpty { return false }
             return query.isEmpty || ShortcutCatalog.title(command).localizedCaseInsensitiveContains(query)
                 || bindings.keys(for: command).contains { $0.matchesSearch(query) }
@@ -117,6 +130,7 @@ package struct ShortcutSettingsView: View {
                     MenuKeyEquivalent(L10n.shortcutPointerClick().lowercased(), $0.modifiers).matchesSearch(query)
                 }
         }
+        return Dictionary(grouping: matches) { Self.group($0.scope) }
     }
 
     /// Shows overlapping window subsets with the other window commands.

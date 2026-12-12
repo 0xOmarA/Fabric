@@ -50,8 +50,15 @@ nonisolated package enum LocalPaneCopy {
     package static let permissions = "Permissions"
     /// The screen share line.
     package static let screenShare = "macOS asks before your first screen share."
-    /// The microphone warning above the controls that restore capture access.
-    package static let microphoneBanner = "Fabric can't use your microphone, so calls can't send your voice. See Permissions below."
+    /// Explain an unavailable preview alongside any microphone warning, before the device controls.
+    package static func callWarning(camera: CapturePermissionState, microphone: CapturePermissionState) -> String? {
+        switch (camera, microphone) {
+        case (.notAllowed, .notAllowed): "Fabric can't use your camera or microphone. Check Permissions below to enable video and audio."
+        case (.notAllowed, _): "Fabric can't use your camera. Check Permissions below to enable video."
+        case (_, .notAllowed): "Fabric can't use your microphone, so calls can't send your voice. See Permissions below."
+        default: nil
+        }
+    }
     /// Logs.
     package static let logs = "Logs"
 
@@ -328,9 +335,8 @@ struct CallsPane: View {
     var body: some View {
         let facts = model.facts
         VStack(alignment: .leading, spacing: 0) {
-            if facts.microphone == .notAllowed {
-                PrefsBannerRow(
-                    kind: .warning, text: BannerText(title: LocalPaneCopy.microphoneBanner, body: ""))
+            if let warning = LocalPaneCopy.callWarning(camera: facts.camera, microphone: facts.microphone) {
+                PrefsBannerRow(kind: .warning, text: BannerText(title: warning, body: ""))
             }
             PrefsSectionStack {
                 PrefsSection(LocalPaneCopy.camera) {

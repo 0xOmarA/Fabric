@@ -31,7 +31,7 @@ nonisolated package enum ThemePaneCopy {
     /// The section.
     package static let section = "Theme"
     /// Its description.
-    package static let description = "The colours of the window frame and conversation list."
+    package static let description = "The colors of the window frame and conversation list."
     /// The built-in theme's card.
     package static let builtIn = "Aubergine"
     /// Import Theme….

@@ -110,7 +110,7 @@ extension ActivityFeedLabels {
         labels.filterCount = { L10n.activityFeedFilterCount(count: $0) }
         labels.selected = { L10n.activityFeedSelected(count: $0) }
         labels.selectedOnPage = { L10n.activityFeedSelectedOnPage(count: $0) }
-        labels.selectAll = { L10n.activityFeedSelectAll(selected: $0, total: $1) }
+        labels.selectAll = { L10n.activityFeedSelectAll(total: $0) }
         labels.sortOrder = { L10n.activityFeedSortOrder(order: $0) }
         labels.selectedView = { L10n.activityFeedSelectedView(view: $0) }
         return labels

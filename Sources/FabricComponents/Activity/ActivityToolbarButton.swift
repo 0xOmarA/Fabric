@@ -38,14 +38,16 @@ final class ActivityToolbarButton: ActionButtonView {
     /// Feed colours and type.
     private var style = ActivityFeedStyle.system
     /// Whether the pointer is over the button.
-    private var hovered = false
+    private(set) var hovered = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isBordered = false
         title = ""
         reach = .local
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .inVisibleRect, .activeInKeyWindow], owner: self))
+        // On a non-clipping container AppKit's visible rect can span adjacent controls.
+        clipsToBounds = true
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .inVisibleRect, .activeInKeyWindow], owner: self))
     }
 
     required init?(coder: NSCoder) { nil }
@@ -80,8 +82,37 @@ final class ActivityToolbarButton: ActionButtonView {
         return CGSize(width: width, height: 32)
     }
 
-    override func mouseEntered(with event: NSEvent) { setHover(true) }
+    override var isEnabled: Bool {
+        didSet {
+            guard isEnabled != oldValue else { return }
+            if !isEnabled { setHover(false) }
+            alphaValue = isEnabled ? 1 : 0.48
+            if let window = unsafe window { window.invalidateCursorRects(for: self) }
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) { follow(event) }
+    override func mouseMoved(with event: NSEvent) { follow(event) }
     override func mouseExited(with event: NSEvent) { setHover(false) }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if isEnabled { addCursorRect(bounds, cursor: .pointingHand) }
+    }
+
+    override func viewWillMove(toWindow window: NSWindow?) {
+        if window == nil { setHover(false) }
+        super.viewWillMove(toWindow: window)
+    }
+
+    private func follow(_ event: NSEvent) {
+        let point = event.locationInWindow
+        guard isEnabled, bounds.contains(convert(point, from: nil)), let content = unsafe window?.contentView else {
+            setHover(false)
+            return
+        }
+        setHover(content.hitTest(point)?.isDescendant(of: self) == true)
+    }
 
     private func setHover(_ on: Bool) {
         guard on != hovered else { return }

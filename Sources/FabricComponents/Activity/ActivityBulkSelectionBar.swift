@@ -36,8 +36,6 @@ package final class ActivityBulkSelectionBar: NSView {
 
     package override var isFlipped: Bool { true }
 
-    func setPageLabel(_ title: String) {}
-
     package func show(_ state: ActivityFeedState, style: ActivityFeedStyle, labels: ActivityFeedLabels = .init(), onAction: @escaping (ActivityFeedAction) -> Void) {
         self.onAction = onAction
         self.style = style
@@ -57,7 +55,7 @@ package final class ActivityBulkSelectionBar: NSView {
         let offers = state.selectAllOffered && state.filteredRowCount != nil
         expand.isHidden = !offers
         if let total = state.filteredRowCount, offers {
-            expand.attributedTitle = NSAttributedString(string: labels.selectAll(state.checkedCount, total), attributes: [.font: style.controlFont(13), .foregroundColor: style.link])
+            expand.attributedTitle = NSAttributedString(string: labels.selectAll(total), attributes: [.font: style.controlFont(13), .foregroundColor: style.link])
         }
         needsLayout = true
         needsDisplay = true

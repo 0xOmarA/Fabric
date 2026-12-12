@@ -39,7 +39,7 @@ package struct ActivityFeedLabels {
     package var filterCount: (Int) -> String = { count in "Filters (\(count))" }
     package var selected: (Int) -> String = { count in "\(count) selected" }
     package var selectedOnPage: (Int) -> String = { count in count == 1 ? "1 item selected on page." : "\(count) items selected on page." }
-    package var selectAll: (Int, Int) -> String = { selected, total in "\(selected) selected. Select all \(total)" }
+    package var selectAll: (Int) -> String = { "Select all \($0)" }
     package var sortOrder: (String) -> String = { order in "Sort activity (\(order))" }
     package var selectedView: (String) -> String = { view in "All Activity views (\(view) selected)" }
 }

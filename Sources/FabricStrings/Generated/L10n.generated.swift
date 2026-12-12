@@ -7992,6 +7992,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Keyboard shortcut settings and help.
     case shortcutsSearch
 
+    /// Preferences keyboard shortcuts search returned no commands.
+    case shortcutsNoMatches
+
     /// Placeholder of the search field over the keyboard shortcuts panel in the right card.
     case shortcutsPanelSearch
 
@@ -21247,6 +21250,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Search commands or keys"),
             ])
+        case .shortcutsNoMatches:
+            return L10nTemplate(segments: [
+                .literal("No matching keyboard shortcuts"),
+            ])
         case .shortcutsPanelSearch:
             return L10nTemplate(segments: [
                 .literal("Search keyboard shortcuts"),
@@ -23127,9 +23134,8 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .activityFeedSelectAll:
             return L10nTemplate(segments: [
+                .literal("Select all "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" selected. Select all "),
-                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
             ])
         case .activityFeedSortOrder:
             return L10nTemplate(segments: [
@@ -46072,6 +46078,14 @@ package enum L10n {
         resolver.render(.shortcutsSearch, arguments: [])
     }
 
+    /// Preferences keyboard shortcuts search returned no commands.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func shortcutsNoMatches(resolver: L10nResolver = .main) -> String {
+        resolver.render(.shortcutsNoMatches, arguments: [])
+    }
+
     /// Placeholder of the search field over the keyboard shortcuts panel in the right card.
     ///
     /// - Parameters:
@@ -49783,11 +49797,10 @@ package enum L10n {
     /// Activity feed controls, including the compact menu.
     ///
     /// - Parameters:
-    ///   - selected: The integer for `%1$d`.
-    ///   - total: The integer for `%2$d`.
+    ///   - total: The integer for `%1$d`.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func activityFeedSelectAll(selected: Int, total: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.activityFeedSelectAll, arguments: [.integer(selected), .integer(total)])
+    package static func activityFeedSelectAll(total: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityFeedSelectAll, arguments: [.integer(total)])
     }
 
     /// Activity feed controls, including the compact menu.

@@ -20,7 +20,7 @@ struct SettingsDeviceFactsGalleryTests {
         defer { calls.close() }
 
         // Act
-        let showsWarning = calls.shows(LocalPaneCopy.microphoneBanner)
+        let showsWarning = LocalPaneCopy.callWarning(camera: .notAllowed, microphone: .notAllowed).map { calls.shows($0) } == true
         let showsOldAction = calls.shows("Open Privacy Settings…")
         let cameraOpened = calls.press("Camera Privacy…")
         let microphoneOpened = calls.press("Microphone Privacy…")
@@ -30,6 +30,23 @@ struct SettingsDeviceFactsGalleryTests {
         #expect(!showsOldAction)
         #expect(cameraOpened && microphoneOpened)
         #expect(opened == [.camera, .microphone])
+    }
+
+    /// A blocked camera needs its own explanation even when the microphone is available.
+    @Test func callWarningNamesTheBlockedDevices() {
+        // Arrange
+        let allowed = CapturePermissionState.allowed
+
+        // Act
+        let camera = LocalPaneCopy.callWarning(camera: .notAllowed, microphone: allowed)
+        let microphone = LocalPaneCopy.callWarning(camera: allowed, microphone: .notAllowed)
+        let both = LocalPaneCopy.callWarning(camera: .notAllowed, microphone: .notAllowed)
+
+        // Assert
+        #expect(camera?.contains("camera") == true && camera?.contains("microphone") == false)
+        #expect(microphone?.contains("microphone") == true && microphone?.contains("camera") == false)
+        #expect(both?.contains("camera") == true && both?.contains("microphone") == true)
+        #expect(LocalPaneCopy.callWarning(camera: .notAsked, microphone: allowed) == nil)
     }
 
     /// Mistake: Clear Media Cache… offered at 0 bytes (C-275): an empty cache says it uses 0 bytes and offers nothing to

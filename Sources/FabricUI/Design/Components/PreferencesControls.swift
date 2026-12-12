@@ -210,17 +210,21 @@ package struct PrefsTextInput: View {
     /// The text.
     @Binding var text: String
 
+    /// An optional action for Escape while the field is being edited.
+    let exit: (() -> Void)?
+
     /// A field for `text`, labelled `label`.
-    package init(_ label: String, text: Binding<String>) {
+    package init(_ label: String, text: Binding<String>, exit: (() -> Void)? = nil) {
         self.label = label
         _text = text
+        self.exit = exit
     }
 
     /// The field: AppKit's text field inside Slack's chrome (`PrefsTextField`), since SwiftUI's `TextField` never hands
     /// a value an assistive application sets (a password manager's fill, VoiceOver, Voice Control) to its binding.
     package var body: some View {
         FocusedTextInput { focus in
-            PrefsTextField(label: label, placeholder: label, text: $text, focused: focus)
+            PrefsTextField(label: label, placeholder: label, text: $text, focused: focus, exit: exit)
                 .prefsField(focused: focus.wrappedValue)
         }
     }

@@ -204,6 +204,34 @@ struct ActivityFeedTests {
         #expect(stack.arrangedSubviews.last === first)
     }
 
+    /// An AppKit tracking area can extend past the button. Only the topmost button under the pointer lights up.
+    @Test func toolbarHoverFollowsTheClickTarget() throws {
+        // Arrange
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 80), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let host = try #require(window.contentView)
+        let first = ActivityToolbarButton(frame: CGRect(x: 16, y: 20, width: 60, height: 32))
+        let second = ActivityToolbarButton(frame: first.frame.offsetBy(dx: 70, dy: 0))
+        host.addSubview(first)
+        host.addSubview(second)
+        let point = CGPoint(x: first.frame.midX, y: first.frame.midY)
+        let move = try #require(NSEvent.mouseEvent(
+            with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+
+        // Act
+        first.mouseMoved(with: move)
+        second.mouseMoved(with: move)
+        let initial = (first.hovered, second.hovered)
+        host.addSubview(NSView(frame: first.frame))
+        first.mouseMoved(with: move)
+
+        // Assert
+        #expect(initial.0 && !initial.1)
+        #expect(!first.hovered)
+    }
+
     @Test func anUnreadTabKeepsItsButtonAndSpokenCountWithoutABadge() throws {
         // Arrange
         let feed = ActivityFeedPane()
