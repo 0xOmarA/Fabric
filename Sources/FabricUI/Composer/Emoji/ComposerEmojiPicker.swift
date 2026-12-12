@@ -47,6 +47,8 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
     private var choosing = false
     /// The click monitor that closes the card on a click outside it, while it shows on screen.
     private var outsideClicks: Any?
+    /// Keeps a live search, selection and skin tone chooser inside a resized window.
+    private var resizeObservation: NotificationObservation?
     /// What had the keyboard before the card took it, which gets it back when the card closes.
     private weak var previousResponder: NSResponder?
     /// Whether the picker shows.
@@ -104,16 +106,16 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
             if let other = Self.showing(in: window), other !== self {
                 other.close()
             }
-            switch placement {
-            case .composer:
-                let area = content.convert(content.bounds, to: nil)
-                let frame = ComposerEmojiFrames.placement(anchor: anchor.convert(anchor.bounds, to: nil), in: area)
-                pickerView.frame = content.convert(frame, from: nil)
-            case .reaction(let rect):
-                let toolbarHeight = window is ShellWindow ? FabricMetric[.toolbarBand] : 0
-                pickerView.frame = ReactionPickerPlacement.frame(
-                    of: Self.size, from: content.convert(rect ?? anchor.bounds, from: anchor), in: content.bounds, toolbarHeight: toolbarHeight,
-                    flipped: content.isFlipped)
+            let rect: CGRect? = if case .reaction(let source) = placement { source } else { nil }
+            let original = anchor.convert(rect ?? anchor.bounds, to: nil)
+            place(placement, from: original, in: content, window: window)
+            resizeObservation = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: window, delivery: .duringPost) {
+                [weak self, weak window, weak anchor] in
+                guard let self, isShown, let window, let content = window.contentView else { return }
+                window.layoutIfNeeded()
+                // A transient message action bar can disappear as its row moves.
+                let source = anchor.flatMap { FormKit.window(of: $0) === window ? $0.convert(rect ?? $0.bounds, to: nil) : nil }
+                place(placement, from: source ?? original, in: content, window: window)
             }
             content.addSubview(pickerView, positioned: .above, relativeTo: nil)
             Self.shown[ObjectIdentifier(window)] = self
@@ -135,6 +137,23 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
         case .offscreen(let recorder):
             recorder.recordShown(.emojiPicker)
         }
+    }
+
+    /// The content view includes the title bar in Fabric. Use window coordinates for both anchors
+    /// and reserve the toolbar before fitting the scrollable grid.
+    private func place(_ placement: Placement, from source: CGRect, in content: NSView, window: NSWindow) {
+        let bounds = content.convert(content.bounds, to: nil)
+        let toolbar = window is ShellWindow ? FabricMetric[.toolbarBand] : 0
+        let frame: CGRect
+        switch placement {
+        case .composer:
+            var area = bounds
+            area.size.height = max(area.height - toolbar, 0)
+            frame = ComposerEmojiFrames.placement(size: MenuCardViewport.fittedSize(Self.size, in: area), anchor: source, in: area)
+        case .reaction:
+            frame = ReactionPickerPlacement.frame(of: Self.size, from: source, in: bounds, toolbarHeight: toolbar, flipped: false)
+        }
+        pickerView.frame = content.convert(frame, from: nil)
     }
 
     /// A command available while the emoji picker owns focus.
@@ -183,6 +202,7 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
             return
         }
         isShown = false
+        resizeObservation = nil
         switch presentation {
         case .onScreen:
             let window = FormKit.window(of: pickerView)

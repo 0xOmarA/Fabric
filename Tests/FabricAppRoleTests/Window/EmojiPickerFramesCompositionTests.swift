@@ -12,8 +12,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct EmojiPickerFramesCompositionTests {
-    /// A reaction picker opened from the bottom of the shortest main window keeps every category clear of search.
-    @Test func reactionPickerDoesNotIntersectTheGlobalSearchField() async throws {
+    /// Composer and reaction pickers stay clear of the toolbar while the window changes size.
+    @Test(arguments: [false, true]) func emojiPickerStaysInsideTheContentArea(reaction: Bool) async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(try #require(open.rooms.first))
@@ -29,8 +29,20 @@ struct EmojiPickerFramesCompositionTests {
 
         // Act
         let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .onScreen, frequentlyUsed: [])
-        picker.show(from: anchor, placement: .reaction(rect: nil))
+        picker.show(from: anchor, placement: reaction ? .reaction(rect: nil) : .composer)
         let pickerFrame = picker.pickerView.frame
+        let shrunkSearch = picker.pickerView.search
+        shrunkSearch.stringValue = "otter"
+        window.setContentSize(NSSize(width: 1220, height: 870))
+        window.layoutIfNeeded()
+        _ = await open.scene.rest()
+        let expanded = picker.pickerView.frame
+        window.setContentSize(NSSize(width: 480, height: 480))
+        window.layoutIfNeeded()
+        _ = await open.scene.rest()
+        let compact = picker.pickerView.frame
+        let visible = content.bounds.contains(compact) && !search.convert(search.bounds, to: content).intersects(compact)
+        let query = picker.pickerView.search.stringValue
         picker.close()
         await open.close()
 
@@ -39,6 +51,8 @@ struct EmojiPickerFramesCompositionTests {
         #expect(searchFrame.minX < pickerFrame.maxX && pickerFrame.minX < searchFrame.maxX)
         #expect(!searchFrame.intersects(pickerFrame))
         #expect(pickerFrame.width == EmojiPickerController.size.width && pickerFrame.height <= EmojiPickerController.size.height)
+        #expect(expanded.size == EmojiPickerController.size)
+        #expect(visible && query == "otter")
     }
 
     /// After the grid scrolls to Travel & Places, every emoji's frame is where the grid draws it on the screen, and a
