@@ -259,7 +259,9 @@ open class ContentStateView: NSView {
     override public func layout() {
         super.layout()
         let placement = statePlacement
-        let width = min(placement.maximumWidth, max(bounds.width - 2 * placement.inset, 0))
+        // Give the search message a readable measure before spending 40 pt per side on padding.
+        let inset = placement == .sidebarFind ? min(placement.inset, max(12, (bounds.width - 176) / 2)) : placement.inset
+        let width = min(placement.maximumWidth, max(bounds.width - 2 * inset, 0))
         var parts: [Part] = []
         if let illustration {
             parts.append(part(illustration, width: width, gap: 0))
@@ -273,7 +275,9 @@ open class ContentStateView: NSView {
         let verticalActions = placement == .sidebar || placement == .sidebarFind
         if verticalActions {
             for (index, control) in controls.enumerated() {
-                parts.append(Part(view: control, size: control.fittingSize, gap: index == 0 ? placement.actionGap : Self.controlSpacing))
+                var size = control.fittingSize
+                if placement == .sidebarFind { size.width = min(size.width, width) }
+                parts.append(Part(view: control, size: size, gap: index == 0 ? placement.actionGap : Self.controlSpacing))
             }
         }
         let rowHeight = verticalActions || controls.isEmpty ? 0 : placement.actionGap + (controls.map(\.frame.height).max() ?? 0)

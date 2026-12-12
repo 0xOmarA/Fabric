@@ -555,6 +555,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func frameList() {
         let clip = scrollView.contentView
         let wasAtEnd = listIsAtEnd
+        let previous = listVisibleRect
         let inset = FabricMetric[.listRowInset]
         let content = Self.innerBounds(of: view.bounds)
         let width = max(content.width - inset * 2, 0)
@@ -593,6 +594,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
                 clip.scroll(to: listEnd)
                 scrollView.reflectScrolledClipView(clip)
             }
+        }
+        // Keep the open row visible when a resize or a new footer takes away space. A wheel scroll
+        // can move the unread capsule between edges and must never snap back to the selection.
+        if !updatingCapsule, !wasAtEnd, viewport.height < previous.height, table.selectedRow >= 0 {
+            let row = table.rect(ofRow: table.selectedRow)
+            if row.minY >= previous.minY, row.maxY <= previous.maxY { revealSelectedRow() }
         }
         footerEdge.frame = layout.footerRule
         footerEdge.isHidden = !layout.showsFooterRule
@@ -783,6 +790,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let clip = scrollView.contentView
         clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: .zero, size: clip.bounds.size)).origin)
         scrollView.reflectScrolledClipView(clip)
+        if query.isEmpty { revealSelectedRow() }
         updateEmptyList()
     }
 
@@ -987,6 +995,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             restoreSelection()
             showKeyboardFocus()
         }
+        revealSelectedRow()
     }
 
     /// Left or Right in the list: collapses or expands the focused section, which is the focused header's or else the
@@ -1350,13 +1359,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let heading = NSMutableAttributedString(attributedString: text)
         let whole = NSRange(location: 0, length: heading.length)
         heading.addAttribute(.foregroundColor, value: sidebarPalette.color(.listText, in: appearance), range: whole)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .center
-        paragraph.lineBreakMode = .byTruncatingTail
-        heading.addAttribute(.paragraphStyle, value: paragraph, range: whole)
-        let label = NSTextField(labelWithAttributedString: heading)
-        label.maximumNumberOfLines = 1
-        label.isSelectable = false
+        let label = ContentStateView.makeLabel(heading)
         let search = title.map { title in
             let button = SidebarOutlinedButton(title: title)
             button.target = self
@@ -1730,21 +1733,20 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return nil
     }
 
-    /// The open conversation's row moved to `section` (starred, moved to Low Priority, tagged): its section's header and
-    /// the row come into view together, so the row the person was looking at stays on screen (B-106). The scroll is
-    /// immediate, which is also what Reduce Motion asks for.
-    private func revealSelectedRow(in section: SidebarSectionID) {
+    /// Reveal the open row after navigation. When the room moves to another section (B-106), include its
+    /// header too if both fit. Live updates keep their scroll anchor unless the selection changes sections.
+    private func revealSelectedRow(in section: SidebarSectionID? = nil) {
         guard let selectedRoom, let index = row(of: selectedRoom) else {
             return
         }
         let row = table.rect(ofRow: index)
         var target = row
-        if let header = rows.firstIndex(where: { $0.id == .header(section) }) {
+        if let section, let header = rows.firstIndex(where: { $0.id == .header(section) }) {
             let sectionStart = table.rect(ofRow: header).union(row)
             if sectionStart.height <= listVisibleRect.height { target = sectionStart }
         }
         let viewport = listVisibleRect
-        guard !viewport.contains(target) else { return }
+        guard viewport.height > 0, target.minY < viewport.minY || target.maxY > viewport.maxY else { return }
         let clip = scrollView.contentView
         let delta = target.minY < viewport.minY ? target.minY - viewport.minY : target.maxY - viewport.maxY
         let destination = clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: delta))

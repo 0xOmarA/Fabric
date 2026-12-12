@@ -1278,9 +1278,9 @@ struct SidebarListControllerTests {
         #expect(heights == (28, 68, 28))
     }
 
-    /// A standard row is as tall as its preview through the table itself (C34): one line 73 pt; a new message that
-    /// wraps makes the row 94 pt at once, though only its preview changed; a wider list that fits it on one line
-    /// brings the row back to 73 pt, and its neighbour, which never wrapped, stays 73 pt throughout. The resize typesets
+    /// A standard row is as tall as its preview through the table itself (C34): one line 74 pt; a new message that
+    /// wraps makes the row 96.5 pt at once, though only its preview changed; a wider list that fits it on one line
+    /// brings the row back to 74 pt, and its neighbour, which never wrapped, stays 74 pt throughout. The resize typesets
     /// no preview: the lines come from the one-line widths measured before.
     @Test func rowHeightsFollowTheirPreviewsLinesThroughTheTable() async throws {
         // Arrange
@@ -1310,9 +1310,9 @@ struct SidebarListControllerTests {
         await store.release()
 
         // Assert
-        #expect(short.0 == 73 && short.1 == 73)
-        #expect(wrapped.0 == 94 && wrapped.1 == 73)
-        #expect(widened.0 == 73 && widened.1 == 73)
+        #expect(short.0 == 74 && short.1 == 74)
+        #expect(wrapped.0 == 96.5 && wrapped.1 == 74)
+        #expect(widened.0 == 74 && widened.1 == 74)
         #expect(typesetByTheResize == 0)
     }
 
@@ -1593,8 +1593,8 @@ struct SidebarListControllerTests {
     }
 
     /// The list's header ends in Slack's find field (C32), as the reference Slack lays it out with no plan banner: the
-    /// 28 pt box 8 pt in from both sides of the pane, right under the header's foot; Home's list starts 10 pt under the
-    /// box (Slack's 4 pt gap and its list's 6 pt lead), the DMs view's 4 pt under it; light and dark alike. The field
+    /// 28 pt box 8 pt in from both sides of the pane, 8 pt below the header in Home; Home's list starts 10 pt under the
+    /// box (Slack's 4 pt gap and its list's 6 pt lead), the DMs view's 5 pt under it; light and dark alike. The field
     /// reads "Find a conversation…" in Home and "Find a DM…" in the DMs view, and the header draws no rule.
     @Test func listHeaderEndsInSlacksFindField() async throws {
         // Arrange
@@ -1623,11 +1623,11 @@ struct SidebarListControllerTests {
 
         // Assert
         for drawn in home {
-            #expect(drawn.box == NSRect(x: drawn.header.minX + 8, y: drawn.header.minY - 28, width: drawn.header.width - 16, height: 28), "\(drawn.0)")
+            #expect(drawn.box == NSRect(x: drawn.header.minX + 8, y: drawn.header.minY - 36, width: drawn.header.width - 16, height: 28), "\(drawn.0)")
             #expect(drawn.list.maxY == drawn.box.minY - 10, "\(drawn.0)")
             #expect(drawn.words == "Find a conversation…" && drawn.variant == .conversations, "\(drawn.0)")
         }
-        #expect(dms.box.maxY == dms.header.minY && dms.list.maxY == dms.box.minY - 4)
+        #expect(dms.box.maxY == dms.header.minY && dms.list.maxY == dms.box.minY - 5)
         #expect(dms.words == "Find a DM…" && dms.variant == .directMessages)
     }
 

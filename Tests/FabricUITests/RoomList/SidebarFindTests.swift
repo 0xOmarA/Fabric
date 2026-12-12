@@ -109,6 +109,44 @@ struct SidebarFindTests {
         #expect(openedSince == opened)
     }
 
+    /// Opening a distant room and clearing a search both reveal it. A refresh of the same selection
+    /// must still leave the person free to scroll back to the top.
+    @Test func navigationRevealsTheSelectionWithoutPinningIt() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.joinAll((0..<24).map { ListsRoom(room: Self.id("room-\($0)"), name: "Room \($0)") })
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        window.window.setContentSize(CGSize(width: 260, height: 480))
+        await window.run { Self.drawn(list).count == 24 && window.scheduler.state == .paused }
+        let scroll = try #require(list.table.enclosingScrollView)
+        let clip = scroll.contentView
+        let room = try #require(Self.drawn(list).last)
+        let row = try #require(list.row(of: room))
+        let bottom = list.table.rect(ofRow: row).maxY
+
+        // Act
+        list.select(room)
+        let afterJump = clip.documentVisibleRect.maxY
+        list.footerHeight = 80
+        let afterFooter = clip.documentVisibleRect.maxY
+        Self.find("zzqx", in: list)
+        Self.find("", in: list)
+        let afterClear = clip.documentVisibleRect.maxY
+        clip.scroll(to: .zero)
+        scroll.reflectScrolledClipView(clip)
+        list.select(room)
+        let afterRefresh = clip.documentVisibleRect.minY
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(afterJump >= bottom)
+        #expect(afterFooter >= bottom)
+        #expect(afterClear >= bottom)
+        #expect(afterRefresh == 0)
+    }
+
     /// No match shows Slack's empty find, whose button searches the account's messages for the words; a window that
     /// cannot search offers no button.
     @Test func noMatchOffersToSearchTheAccount() async throws {
@@ -125,6 +163,7 @@ struct SidebarFindTests {
         Self.find("zzqx", in: list)
         await window.run { Self.nothingFound(list) != nil }
         let button = Self.nothingFound(list)?.subviews.compactMap { $0 as? SidebarOutlinedButton }.first
+        let heading = Self.nothingFound(list)?.subviews.compactMap { $0 as? NSTextField }.first
         button?.performClick(nil)
         list.searchAccount = nil
         Self.find("zzqy", in: list)
@@ -134,6 +173,7 @@ struct SidebarFindTests {
         await store.release()
 
         // Assert
+        #expect(heading?.maximumNumberOfLines == 0)
         #expect(button?.title == L10n.listFindSearch(scope: list.workspaceName ?? L10n.railHome()))
         #expect(searched == ["zzqx"])
         #expect(unsearchable != nil)
