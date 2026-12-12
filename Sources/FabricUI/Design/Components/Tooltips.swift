@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricComponents
+internal import FabricCore
 
 /// A control's Slack tooltip: its name, an optional quieter line and its shortcut's keys, and where the card stands.
 nonisolated package struct SlackTooltip: Sendable, Equatable {
@@ -112,6 +113,10 @@ package final class Tooltips: NSResponder {
     }
     /// The control the card is for, waiting or shown.
     package private(set) weak var target: NSView?
+    /// A stationary pointer can lose its control to layout or a live update without an exit event.
+    private weak var sourceWindow: NSWindow?
+    private var lastPoint = CGPoint.zero
+    private var windowUpdates: NotificationObservation?
     /// The windows that carry the tracking areas.
     private let windows = NSHashTable<NSWindow>.weakObjects()
     /// The views that carry one.
@@ -124,6 +129,10 @@ package final class Tooltips: NSResponder {
     /// Tooltips that track nothing yet.
     override init() {
         super.init()
+        windowUpdates = NotificationObservation(center: .default, duringPostOf: [NSWindow.didUpdateNotification]) { [weak self] object in
+            guard let self, let window = object as? NSWindow, window === sourceWindow else { return }
+            validateTarget(in: window)
+        }
     }
 
     /// Built in code only.
@@ -182,11 +191,13 @@ package final class Tooltips: NSResponder {
             dismiss()
             return
         }
+        lastPoint = point
         guard view !== target else { return }
         let card = HoverCard.shared
         let wasShown = card.isShown && card.owner === target
         dismiss()
         target = view
+        sourceWindow = window
         let placement = tooltip.placement ?? Self.placement(around: view)
         guard let number = card.request(tooltip.content, for: view, placement: placement) else { return }
         // Slack moves a shown tip straight to the next control.
@@ -210,10 +221,28 @@ package final class Tooltips: NSResponder {
         dismiss()
     }
 
+    /// A button can finish its own mouse tracking and disappear before the monitor sees a mouse-up.
+    /// Check only the current anchor, without a new window hit test during layout.
+    private func validateTarget(in window: NSWindow) {
+        guard let target, !target.isHiddenOrHasHiddenAncestor, (unsafe target.window) === window,
+            target.bounds.intersection(target.visibleRect).contains(target.convert(lastPoint, from: nil))
+        else {
+            dismiss()
+            return
+        }
+    }
+
     /// Hides the card of the tracked control, waiting or shown.
     package func dismiss() {
-        if let target { HoverCard.shared.withdraw(for: target) }
+        let previous = target
+        let wasTracking = sourceWindow != nil
+        sourceWindow = nil
         target = nil
+        if let previous {
+            HoverCard.shared.withdraw(for: previous)
+        } else if wasTracking, HoverCard.shared.owner == nil {
+            HoverCard.shared.withdrawAll()
+        }
     }
 
     /// The control with a tooltip under `point` in `window`, unless none or a view that shows its own card is there.

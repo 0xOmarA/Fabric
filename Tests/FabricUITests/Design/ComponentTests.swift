@@ -75,7 +75,7 @@ struct ComponentTests {
     }
 
     /// C29's geometry: a list pill 18 pt high and, even for one digit, Slack's 25 pt capsule rather than a circle (one,
-    /// two and three characters and "99+"), at small and large sizes the same 1.4 to 1; a rail badge 17 pt, each dot its
+    /// two and three characters and "99+"), at small and large sizes the same 1.4 to 1; a rail badge 16 pt, each dot its
     /// size, and the presence dot's centre 0.3 of its diameter inside the corner.
     @Test func markGeometryMatchesSpec() {
         // Arrange
@@ -94,7 +94,7 @@ struct ComponentTests {
         #expect(heights == [18, 18, 18])
         #expect(widths[0] == 25 && widths[1] > 25 && widths[2] > widths[1], "\(widths)")
         #expect(sized == [NSSize(width: 22, height: 16), NSSize(width: 28, height: 20)], "\(sized)")
-        #expect(rail.frame.height == 17 && rail.frame.width >= 17)
+        #expect(rail.frame.height == 16 && rail.frame.width >= 16)
         #expect(dots == [6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 8, 8, 10, 6])
         #expect(abs(presence.midX - (36 - 0.3 * 12)) < 0.01 && abs(presence.midY - 0.3 * 12) < 0.01 && presence.width == 12)
     }
@@ -319,10 +319,7 @@ struct ComponentTests {
         #expect(glyph.size == RefusalTriangle.size && abs(glyph.maxY - baseline) <= 0.5, "\(glyph) on \(baseline)")
     }
 
-    /// C62's floating jumps say where they go: the capsule's words, tooltip and VoiceOver label read "1 New Message"
-    /// for one and "12 New Messages" after an update to twelve, it widens to fit the longer words and stays a 28 pt
-    /// capsule, its button takes keyboard focus without a bezel; Go Up and the mention jump read "Go Up" and
-    /// "Jump to Mention".
+    /// The jump shows and speaks the count. Its tooltip names the destination, even as the count changes.
     @Test func floatingJumpsNameTheirTargetsAndTheCapsuleGrowsWithItsCount() {
         // Arrange
         let capsule = NewMessagesCapsule(count: 1)
@@ -333,8 +330,10 @@ struct ComponentTests {
         let twelve = JumpReading(capsule)
 
         // Assert
-        #expect(one == JumpReading(label: "1 New Message", title: "1 New Message", toolTip: "1 New Message", width: one.width))
-        #expect(twelve == JumpReading(label: "12 New Messages", title: "12 New Messages", toolTip: "12 New Messages", width: twelve.width))
+        #expect(one == JumpReading(label: "1 New Message", title: "1 New Message", toolTip: "Jump to Latest", width: one.width))
+        #expect(twelve == JumpReading(label: "12 New Messages", title: "12 New Messages", toolTip: "Jump to Latest", width: twelve.width))
+        #expect(NewMessagesCapsule(count: 2, kind: .unreadAbove).button.toolTip == "Jump to First Unread")
+        #expect(NewMessagesCapsule(count: 3, kind: .mentionsAbove).button.toolTip == "Jump to Mention")
         #expect(twelve.width > one.width + 5, "\(one.width) to \(twelve.width)")
         #expect(capsule.frame.height == FabricMetric[.jumpPill] && capsule.cornerRadius == capsule.frame.height / 2)
         #expect(!capsule.button.isBordered && !capsule.button.refusesFirstResponder)

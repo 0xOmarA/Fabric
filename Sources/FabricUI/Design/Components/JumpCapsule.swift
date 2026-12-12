@@ -39,6 +39,15 @@ nonisolated package enum JumpPillKind: Sendable, Equatable {
         }
     }
 
+    /// The count is already visible. The tip explains where a press will take you.
+    var destination: String {
+        switch self {
+        case .newBelow: L10n.menuJumpToLatest()
+        case .unreadAbove: L10n.menuJumpToFirstUnread()
+        case .mentionsAbove: L10n.designJumpToMention()
+        }
+    }
+
     /// The words the capsule shows for `count`.
     func words(_ count: Int) -> String {
         switch self {
@@ -90,7 +99,7 @@ package final class NewMessagesCapsule: GlassJumpCapsule {
         let label = kind.label(count)
         show(
             text: kind.words(count), symbol: FabricSymbol.image(kind.symbol), spoken: label,
-            toolTip: kind == .mentionsAbove ? L10n.designJumpToMention() : label,
+            toolTip: kind.destination,
             ink: FabricColor.color(.glassLabel))
     }
 }

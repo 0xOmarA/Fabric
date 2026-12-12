@@ -150,6 +150,40 @@ struct TooltipsTests {
         #expect(!HoverCard.shared.isShown, "the card stayed after the control was let go")
     }
 
+    @Test func aHiddenOrDetachedControlDropsItsTipWithoutAMouseMove() {
+        let scene = Scene()
+        defer { scene.close() }
+        scene.rest(on: scene.named)
+        scene.passDelays()
+        #expect(HoverCard.shared.isShown)
+
+        scene.named.isHidden = true
+        NotificationCenter.default.post(name: NSWindow.didUpdateNotification, object: scene.window)
+        #expect(!HoverCard.shared.isShown)
+        #expect(scene.tooltips.target == nil)
+
+        scene.rest(on: scene.texted)
+        scene.texted.removeFromSuperview()
+        NotificationCenter.default.post(name: NSWindow.didUpdateNotification, object: scene.window)
+        scene.passDelays()
+        #expect(!HoverCard.shared.isShown)
+        #expect(scene.tooltips.target == nil)
+    }
+
+    @Test func aWindowUpdateKeepsAStationaryTipUntilItsTargetMovesAway() {
+        let scene = Scene()
+        defer { scene.close() }
+        scene.rest(on: scene.named)
+        scene.passDelays()
+        NotificationCenter.default.post(name: NSWindow.didUpdateNotification, object: scene.window)
+        #expect(HoverCard.shared.isShown)
+
+        scene.named.setFrameOrigin(CGPoint(x: 70, y: 100))
+        NotificationCenter.default.post(name: NSWindow.didUpdateNotification, object: scene.window)
+        #expect(!HoverCard.shared.isShown)
+        #expect(scene.tooltips.target == nil)
+    }
+
     /// A press anywhere else hides the card at once.
     @Test func aPressElsewhereHidesTheCard() {
         // Arrange

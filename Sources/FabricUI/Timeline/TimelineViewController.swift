@@ -1823,6 +1823,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Shows the new count or lets the visual leave its reserved position before the strip recentres.
     private func show(_ pill: NewMessagesCapsule, count: Int?, animated: Bool = true) {
+        if count == nil, pill.isOffered, Tooltips.shared.target === pill.button {
+            Tooltips.shared.dismiss()
+        }
         if let count {
             if pill.count != count { pill.update(count: count) }
             pill.offer(in: view, fade: animated ? MotionToken.quick.seconds : 0)
