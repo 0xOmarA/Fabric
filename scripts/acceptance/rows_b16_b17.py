@@ -439,7 +439,7 @@ def b17(t: Row) -> None:
     bob.call("PUT", path, {"pack": {"display_name": "Party", "usage": ["sticker"]},
                            "images": {"wave": {"url": url, "body": pack_body,
                                                "info": {"w": 64, "h": 64, "mimetype": "image/png"}}}})
-    plus = "role=AXButton;exact=Add"
+    plus = "role=AXButton;exact=Attach"
     items = t.wait("Stickers in the composer's Add menu", lambda: (lambda found: found if "Stickers" in found else None)(
         [i["title"] for i in app.in_app_menu_items(plus, "the composer's Add menu")
          if i.get("title") and not i.get("hidden") and i.get("enabled", True)]), 20)

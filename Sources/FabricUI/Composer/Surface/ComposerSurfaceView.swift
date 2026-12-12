@@ -106,7 +106,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The + circle's disc.
     private let plusDisc = ComposerFillView(fill: .composerAddFill, radius: ComposerLayout.cell / 2)
     /// The + button.
-    package let plusButton = IconButton(image: SlackComposerGlyph.attach.image(), tint: .iconButtonGlyph, label: L10n.composerAdd(), shape: .circle)
+    package let plusButton = IconButton(image: SlackComposerGlyph.attach.image(), tint: .iconButtonGlyph, label: L10n.tooltipAttach(), shape: .circle)
     /// Aa.
     package let formattingButton = IconButton(
         image: SlackComposerGlyph.formatting.image(), tint: .iconButtonGlyph, label: L10n.composerFormatting(), tooltip: L10n.composerHideFormatting(), shape: .composer)
@@ -733,9 +733,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         refreshFormatting()
         formattingButton.imagePosition = usesLargeText ? .noImage : .imageOnly
         formattingButton.attributedTitle = usesLargeText ? Self.formattingTitle : NSAttributedString()
-        let formattingName = usesLargeText ? L10n.composerFormatting() : (formattingShown ? L10n.composerHideFormatting() : L10n.composerShowFormatting())
-        formattingButton.slackTooltip = SlackTooltip(
-            usesLargeText ? formattingName : (formattingShown ? L10n.tooltipHideFormatting() : L10n.tooltipShowFormatting()), delay: ComposerToolMotion.tooltipDelay)
+        let formattingName = usesLargeText ? L10n.composerFormatting() : (formattingShown ? L10n.tooltipHideFormatting() : L10n.tooltipShowFormatting())
+        formattingButton.slackTooltip = SlackTooltip(formattingName, delay: ComposerToolMotion.tooltipDelay)
         formattingButton.setVoiceOverLabel(formattingName)
         let setting = composer.textView.returnSetting
         let reason = !subject.notEncrypted && composer.pollDraft == nil && SlashCommandParser.carriesModerationReason(composer.textView.string)
@@ -1501,7 +1500,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         draftsButton.tint = count == 0 ? .composerFormatQuietGlyph : .iconButtonGlyph
         draftsButton.ignoresHover = count == 0
         draftsButton.isEnabled = count > 0
-        draftsButton.slackTooltip = SlackTooltip(count == 1 ? "1 draft in this channel" : "\(count) drafts in this channel", delay: ComposerToolMotion.tooltipDelay)
+        let draftCount = count == 1 ? "1 draft in this channel" : "\(count) drafts in this channel"
+        draftsButton.slackTooltip = SlackTooltip(draftCount, delay: ComposerToolMotion.tooltipDelay)
+        draftsButton.setVoiceOverLabel(draftCount)
     }
 
     @objc private func showDrafts() {

@@ -572,7 +572,7 @@ package final class ConversationHeaderView: NSView {
     private func updateShortcutHints() {
         titleButton.toolTip = ShortcutCatalog.hint(for: NavigationShortcuts.details, title: L10n.headerDetailsTooltip())
         let keys = ShortcutBindings.shared.shownKeys(for: SearchCallFileShortcuts.findInConversation).first?.display
-        find.slackTooltip = SlackTooltip(keys.map { L10n.tooltipSearchInRoom(keys: $0) } ?? L10n.headerFind())
+        find.slackTooltip = SlackTooltip(keys.map { L10n.tooltipSearchInRoom(keys: $0) } ?? L10n.sidebarMenuSearchInRoom())
     }
 
     /// An empty header.
@@ -610,7 +610,7 @@ package final class ConversationHeaderView: NSView {
         memberCount.hideFromVoiceOver()
         chevron.hideFromVoiceOver()
         // The bell opens the notification level menu (3.7.2); Hide Alerts is one of its levels, never a press of its own.
-        bell.setVoiceOverLabel(L10n.headerAlerts())
+        bell.setVoiceOverLabel(L10n.tooltipEditNotifications())
         // Slack's bell only brightens under the pointer, with no plate.
         bell.drawsPlate = false
         bell.target = self
@@ -621,7 +621,7 @@ package final class ConversationHeaderView: NSView {
         facepileButton.target = self
         facepileButton.action = #selector(facepileClicked(_:))
         find.image = SlackComposerGlyph.search.image(side: Self.headerGlyph)
-        find.setVoiceOverLabel(L10n.menuFindInConversation())
+        find.setVoiceOverLabel(L10n.sidebarMenuSearchInRoom())
         find.action = FabricMenuAction.findInConversation.selector
         more.image = Self.verticalEllipsis()
         more.slackTooltip = SlackTooltip(L10n.tooltipMoreActions())

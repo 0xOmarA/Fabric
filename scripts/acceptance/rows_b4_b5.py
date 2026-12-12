@@ -151,8 +151,8 @@ def setup(t: Row, name: str):
 def format_button(app: App, title: str) -> str:
     """Presses the composer's formatting button `title` (showing the formatting row first if it is hidden); returns
     how it was reached."""
-    if not app.find(role="AXButton", exact=title) and app.find(role="AXButton", exact="Show Formatting"):
-        app.press("role=AXButton;exact=Show Formatting")
+    if not app.find(role="AXButton", exact=title) and app.find(role="AXButton", exact="Show formatting"):
+        app.press("role=AXButton;exact=Show formatting")
     app.row.wait(f"the composer's {title} button", lambda: app.find(role="AXButton", exact=title), 10)
     app.press(f"role=AXButton;exact={title}")
     return f"the composer's {title} button"

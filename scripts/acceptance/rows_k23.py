@@ -455,7 +455,7 @@ def sheets_at(t: Row, app: kit.App, size: str) -> List[str]:
     escape_all(app)
     escape_all(app)
     try:
-        app.in_app_menu("role=AXButton;exact=Add", "Stickers", "the composer's Add menu")
+        app.in_app_menu("role=AXButton;exact=Attach", "Stickers", "the composer's Add menu")
         time.sleep(1.5)
         sticker = next((n for n in app.tree() if n.get("identifier") == "fabric.sticker-picker" and n.get("frame")), None)
         judge(sticker, "sticker picker")

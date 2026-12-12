@@ -357,6 +357,10 @@ private struct AuditWalk {
     /// it that is hidden from VoiceOver is part of its picture (a monogram's initials), not a title. A button that shows
     /// only its image and no words shows no title, whatever its title holds (AppKit's default "Button").
     static func shownTitle(of button: NSButton) -> String {
+        // A visible caption can be a sibling, as on the rail. Check its words against the spoken name too.
+        if let caption = button.accessibilityTitleUIElement() as? NSTextField, !caption.isHiddenOrHasHiddenAncestor {
+            return AccessibilityAudit.normalised(caption.stringValue)
+        }
         let title = button.imagePosition == .imageOnly ? "" : AccessibilityAudit.normalised(button.title)
         guard title.isEmpty else {
             return title

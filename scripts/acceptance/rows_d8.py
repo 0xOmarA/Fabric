@@ -555,7 +555,7 @@ def open_add_menu(t: Row, app: kit.App, item: str) -> None:
     """Presses the composer's Add button and, while its menu shows, the item `item` (copied from rows_c1.py: AppKit
     runs the menu inside the press, so the press runs in the background; a test copy is never the active app and its
     menu closes by itself within about two seconds, so the item is pressed as soon as it shows)."""
-    press = subprocess.Popen([str(kit.AXDRIVE), "press", str(app.pid), "role=AXButton;exact=Add"],
+    press = subprocess.Popen([str(kit.AXDRIVE), "press", str(app.pid), "role=AXButton;exact=Attach"],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
     try:
         titles = t.wait("the Add menu", lambda: [n["title"] for n in app.tree(4) if n["role"] == "AXMenuItem"

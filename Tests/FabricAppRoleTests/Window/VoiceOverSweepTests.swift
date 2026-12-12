@@ -40,7 +40,7 @@ struct VoiceOverSweepTests {
         // Assert
         #expect(findings.isEmpty, "\(findings.joined(separator: "\n"))")
         for label in [
-            L10n.toolbarBack(), L10n.toolbarForward(), L10n.headerCallOptions(), L10n.menuFindInConversation(), L10n.headerMore(), L10n.headerAlerts(),
+            L10n.toolbarBack(), L10n.toolbarForward(), L10n.headerCallOptions(), L10n.sidebarMenuSearchInRoom(), L10n.headerMore(), L10n.tooltipEditNotifications(),
             "Room 0, \(L10n.headerPrivateRoom()), \(L10n.detailsNotEncrypted())", L10n.composerSend(), L10n.threadCardMore(),
         ] {
             #expect(labels.contains(label), "no control reads \"\(label)\": \(labels)")

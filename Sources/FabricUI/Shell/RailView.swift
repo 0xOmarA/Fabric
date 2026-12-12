@@ -942,6 +942,7 @@ package final class RailView: NSView {
             tile.target = self
             tile.action = #selector(tabClicked(_:))
             // Slack's rail tabs show no tooltip: their names are under them.
+            tile.setAccessibilityTitleUIElement(label)
             tile.setVoiceOverLabel(label.stringValue)
             tile.setVoiceOverRole(.radioButton)
             addSubview(tile)

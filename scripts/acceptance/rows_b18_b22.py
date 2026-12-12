@@ -179,7 +179,7 @@ def b18(t: Row) -> None:
                    f"the location whose geo URI is past the pole reads its description alone, with no position and no "
                    f"Open in Maps: “{absurd_label}”, actions {sorted(set(absurd_names))}")
     # Sending: the + carries the Add menu, which the in-app driver reads without showing it.
-    plus = "role=AXButton;exact=Add"
+    plus = "role=AXButton;exact=Attach"
     items = [i["title"] for i in app.in_app_menu_items(plus, "the composer's Add menu")
              if i.get("title") and not i.get("hidden") and i.get("enabled", True)]
     verdicts.check("Location" in items, f"the composer's Add menu offers Location (its items: {items})")

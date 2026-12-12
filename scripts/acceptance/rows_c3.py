@@ -808,13 +808,13 @@ def attach(t: Row, app: kit.App, item: str, name: str) -> None:
     """Opens the composer's Add menu and picks `item` (Photos… or Files…); the suite's chooser answers with the file
     the row put there, which must then show as an attachment chip. Add's press returns AXError -25204 while its menu
     tracks, so that answer is not a failure; the menu's item is pressed by its own path."""
-    app.ax("press", "role=AXButton;exact=Add", check=False)
+    app.ax("press", "role=AXButton;exact=Attach", check=False)
     try:
         menu_item = t.wait(f"the Add menu's {item} item", lambda: app.find(role="AXMenuItem", exact=item), 20)
     except Fail:
         # The menu of the previous attachment can still be closing; the second press opens it again.
         t.note(f"Add's menu showed no {item} within 20 s; pressed Add once more")
-        app.ax("press", "role=AXButton;exact=Add", check=False)
+        app.ax("press", "role=AXButton;exact=Attach", check=False)
         menu_item = t.wait(f"the Add menu's {item} item (second press)", lambda: app.find(role="AXMenuItem", exact=item), 30)
     pressed = app.ax("press", f"path={menu_item['path']}", check=False)
     try:

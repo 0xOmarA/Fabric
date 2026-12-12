@@ -107,14 +107,14 @@ def cancelling_panels(t):
             capture(app, subject+"-restored")
             if trial == 1: launch(False)
 
-    add = "role=AXButton;exact=Add"
+    add = "role=AXButton;exact=Attach"
     def add_file(first):
         if first:
             app.in_app_menu(add, "Files…", "the composer Add menu")
             return
         app.ax("watch-menu", "Files…", "attachment-menu", backend=backends.IN_APP)
         keys(app, "role=AXWindow", "space")
-    panel_cycle("role=AXWindow", "attachment", add_file, add, after=("Add",))
+    panel_cycle("role=AXWindow", "attachment", add_file, add, after=("Attach",))
     files(app, t, image_name)
     app.press("role=AXButton;label="+image_name)
     parts = t.wait("the picture viewer", lambda: media.viewer_parts(app,image_name), 15)
