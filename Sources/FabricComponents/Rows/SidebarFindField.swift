@@ -129,6 +129,8 @@ package final class SidebarFindField: NSSearchField, NSSearchFieldDelegate {
     package var changed: @MainActor (String) -> Void = { _ in }
     /// Down in the field: true when the host took the keyboard into its list.
     package var leaveDown: @MainActor () -> Bool = { false }
+    /// Return accepts a matching conversation without leaving the editor on a missed search.
+    package var openMatch: @MainActor () -> Bool = { false }
     /// The host's conversion of a rect in a view to the screen, nil while the view is in no window: it places the box
     /// assistive applications see.
     package var screenFrame: (@MainActor (NSView, CGRect) -> CGRect?)?
@@ -362,6 +364,8 @@ package final class SidebarFindField: NSSearchField, NSSearchFieldDelegate {
             return true
         case #selector(NSResponder.moveDown(_:)):
             return leaveDown()
+        case #selector(NSResponder.insertNewline(_:)):
+            return openMatch()
         default:
             return false
         }

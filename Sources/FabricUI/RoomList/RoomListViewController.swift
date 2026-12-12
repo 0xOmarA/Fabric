@@ -459,6 +459,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         findField.changed = { [weak self] typed in self?.findChanged(typed) }
         findField.leaveDown = { [weak self] in self?.enterListFromFind() ?? false }
+        findField.openMatch = { [weak self] in
+            guard let self, !self.findText.isEmpty, let first = self.rows.lazy.compactMap(\.item).first else { return false }
+            self.environment.open(first.id, .keyboard)
+            return true
+        }
         showFindScope()
         header.scopeButton.scopeMenu = { [weak self] in
             guard let self else {
@@ -806,18 +811,22 @@ package final class RoomListViewController: NSViewController, FrameClient {
         findText = ""
     }
 
-    /// Down in the find field: the list takes the keyboard, its cursor on the first link or section header as Slack's
-    /// sidebar puts it on its first item; in the DMs view, on the conversation shown.
+    /// Down enters the results on the first match. Keep an unfiltered list's usual
+    /// entry point, the first link or header in Home and the current DM in DMs.
     private func enterListFromFind() -> Bool {
         guard !rows.isEmpty, let window = FormKit.window(of: table), table.takeKeyboardFocus(in: window) else {
             return false
         }
+        if !findText.isEmpty, let match = rows.firstIndex(where: { $0.item != nil }) {
+            table.movingKeyboardCursor { moveCursor(to: match) }
+            return true
+        }
         switch rows[0] {
         case .header, .link:
-            focus(rows[0].id)
-            table.scrollRowToVisible(0)
-            announceFocus(at: 0)
-        case .room, .add, .divider, .hint:
+            moveCursor(to: 0)
+        case .room:
+            if table.selectedRow < 0 { table.movingKeyboardCursor { moveCursor(to: 0) } }
+        case .add, .divider, .hint:
             break
         }
         return true
@@ -1033,12 +1042,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Up or Down in the list: moves the keyboard cursor to the row, section header, Add row or link above or below it
     /// (C33), so a collapsed section's header stays reachable whatever rows it lists; the rule under the links and an
     /// empty section's hint are passed over. A header, the Add row or a link takes the cursor and leaves the selection;
-    /// a row is selected, which opens it as a keyboard selection does. With no cursor, Down starts at the top and Up at
-    /// the bottom. False in a list with no headers (the DMs view), where the table steps itself.
+    /// a room gets the keyboard highlight until Return opens it. With no cursor, Down starts at the top and Up at
+    /// the bottom, including in the headerless DMs view.
     package func step(_ step: RowStep) -> Bool {
-        guard rows.contains(where: { $0.item == nil }) else {
-            return false
-        }
+        guard !rows.isEmpty else { return false }
         let index = cursorIndex
         var target: Int =
             switch (rows.indices.contains(index), step) {
@@ -1053,6 +1060,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard rows.indices.contains(target) else {
             return true
         }
+        moveCursor(to: target)
+        return true
+    }
+
+    private func moveCursor(to target: Int) {
         switch rows[target] {
         case .header, .add, .link:
             focus(rows[target].id)
@@ -1070,7 +1082,6 @@ package final class RoomListViewController: NSViewController, FrameClient {
             // listed only while selected): scroll to where the reached row is now.
             table.scrollRowToVisible(rows.firstIndex { $0.id == reached } ?? target)
         }
-        return true
     }
 
     /// Whether the keyboard cursor stops on `row`: every row but the rule under the links and an empty section's hint.
@@ -1464,11 +1475,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// Moves the sidebar cursor through the same rows as its arrow keys.
     package func stepShortcutCursor(_ direction: RowStep) {
         table.movingKeyboardCursor {
-            guard !step(direction) else { return }
-            switch direction {
-            case .up: table.moveUp(nil)
-            case .down: table.moveDown(nil)
-            }
+            _ = step(direction)
         }
     }
 

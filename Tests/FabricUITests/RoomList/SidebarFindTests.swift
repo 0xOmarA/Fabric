@@ -210,6 +210,45 @@ struct SidebarFindTests {
         #expect(entered.list && entered.header.map { SidebarRowID.header($0) } == entered.first)
     }
 
+    /// A filter can take the open room out of the list. Down must put the cursor on the
+    /// visible result without opening it, even in DMs where there are no section headers.
+    @Test(arguments: [false, true])
+    func downAndReturnUseTheVisibleMatch(direct: Bool) async throws {
+        let store = try await ListsStore.make()
+        let ava = Self.id("ava"), ben = Self.id("ben")
+        try await store.joinAll([
+            ListsRoom(room: ava, name: "Ava", members: [ListsStore.alice]),
+            ListsRoom(room: ben, name: "Ben", members: [ListsStore.bob]),
+        ])
+        if direct {
+            try await store.syncGlobalAccountData(
+                type: "m.direct", content: #"{"@alice:example.org":["!ava:example.org"],"@bob:example.org":["!ben:example.org"]}"#)
+        }
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        if direct { window.model.setFilter(.people) }
+        await window.run { Self.drawn(list).count == 2 && window.scheduler.state == .paused }
+        list.select(ben)
+        let field = list.findField
+        _ = window.window.makeFirstResponder(field)
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        editor.insertText("av", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await window.run { Self.drawn(list) == [ava] && window.scheduler.state == .paused }
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        #expect(list.table.hasKeyboardFocus)
+        #expect(list.rowUnderShortcutCursor?.item?.id == ava)
+        list.stepShortcutCursor(.down)
+        #expect(window.opened.isEmpty)
+        #expect(list.openUnderCursor())
+        #expect(window.opened == [OpenedRoom(room: ava, origin: .keyboard)])
+        _ = window.window.makeFirstResponder(field)
+        let again = try #require(field.currentEditor() as? NSTextView)
+        again.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(window.opened.map(\.room) == [ava, ava])
+        window.close()
+        await store.release()
+    }
+
     /// Another view's rows forget the words: the DMs view opens with an empty "Find a DM…".
     @Test func anotherViewForgetsTheWords() async throws {
         // Arrange
