@@ -130,9 +130,12 @@ package enum FormHosting {
         // The main window opens input sheets only; Verify This Mac, a choice with no input, opens from Settings alone, and
         // its own way on to the recovery key is this sheet.
         let input = sheet.input ?? .enterRecovery
+        // Measure the file picker at the sheet width once. When it publishes its ideal size back to
+        // the full-size sheet, AppKit and SwiftUI can repeatedly invalidate one another’s layout.
         return FormSheetHostingController(
             rootView: SecurityInputSheetView(sheet: input, actions: actions, chooser: chooser, close: close),
-            title: SecurityInputSheet.title(of: input)
+            title: SecurityInputSheet.title(of: input),
+            fittingWidth: input == .importKeys || input == .exportKeys ? SheetShellSize.standard.width : nil
         )
     }
 }
