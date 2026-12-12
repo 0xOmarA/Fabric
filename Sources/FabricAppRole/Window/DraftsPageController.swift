@@ -14,10 +14,10 @@ internal import Observation
 /// The Drafts & sent page (DESIGN.md 3.4.3), which the Home list's Drafts & sent link opens in the conversation card's
 /// place, as Slack's Drafts & sent view: the page header over the Drafts and Sent tabs. Drafts lists every unsent draft of
 /// the account, the most recently saved first, each its own card; a click opens its conversation or thread with the
-/// draft in the message box, and the hovered card's Delete deletes it. Sent lists the messages the account sent, the
+/// draft in the message box, and the hovered card's Delete asks to delete it. Sent lists the messages the account sent, the
 /// newest first, one card per day under the day's name; a click opens the message, in its thread for a reply. The
 /// header's Edit, over drafts, chooses drafts as Slack's does: Select all in the tabs' place, a checkbox before each card,
-/// a click choosing the card, Delete deleting the chosen and Done or Escape ending it.
+/// a click choosing the card, Delete asking to delete the chosen and Done or Escape ending it.
 ///
 /// ```swift
 /// let page = DraftsPageController(sources: sources, actions: actions)
@@ -84,11 +84,16 @@ package final class DraftsPageController: NSViewController {
         /// Sends a draft's words as they stand.
         let sendDraft: (DraftKey, RichDocument) -> Void
 
+        /// Asks the user before discarding unsent work.
+        let confirmDelete: (Confirmation, @escaping @MainActor () -> Void) -> Void
+
         /// Actions from their parts.
         package init(
             openDraft: @escaping (DraftKey) -> Void, openSent: @escaping (SentMessage) -> Void, newMessage: @escaping () -> Void,
-            sendDraft: @escaping (DraftKey, RichDocument) -> Void = { _, _ in }
+            sendDraft: @escaping (DraftKey, RichDocument) -> Void = { _, _ in },
+            confirmDelete: @escaping (Confirmation, @escaping @MainActor () -> Void) -> Void
         ) {
+            self.confirmDelete = confirmDelete
             self.sendDraft = sendDraft
             self.openDraft = openDraft
             self.openSent = openSent
@@ -223,7 +228,7 @@ package final class DraftsPageController: NSViewController {
             }
         }
         drafts.delete = { [weak self] row in
-            if case .draft(let key) = row.target { self?.deleteDraft(key) }
+            if case .draft(let key) = row.target { self?.confirmDeletion(of: [key]) }
         }
         drafts.edit = { [weak self] row in
             if case .draft(let key) = row.target { self?.actions.openDraft(key) }
@@ -413,11 +418,22 @@ package final class DraftsPageController: NSViewController {
         return true
     }
 
-    /// Deletes the draft of `key` at once.
-    private func deleteDraft(_ key: DraftKey) {
-        let drafts = sources.drafts
-        sources.tasks.spawn {
-            try? await drafts.delete(key)
+    /// Keep the selection intact until confirmation. A draft edited while the question is up must survive.
+    private func confirmDeletion(of keys: [DraftKey]) {
+        guard !keys.isEmpty else { return }
+        let originals = keys.compactMap { key in documents[key].map { (key, $0) } }
+        guard originals.count == keys.count else { return }
+        let question = Confirmation(
+            message: L10n.draftsPageDeleteQuestion(count: keys.count), detail: L10n.draftsPageDeleteWarning(),
+            confirmTitle: L10n.draftsPageDeleteChosen(), destructive: true, defaultButton: .cancel, reach: .onlyHere)
+        actions.confirmDelete(question) { [weak self] in
+            guard let self else { return }
+            let drafts = sources.drafts
+            for (key, document) in originals where documents[key] == document {
+                sources.tasks.spawn {
+                    try? await drafts.delete(key)
+                }
+            }
         }
     }
 
@@ -469,10 +485,7 @@ package final class DraftsPageController: NSViewController {
 
     /// Delete: deletes the chosen drafts as a card's Delete does; choosing ends once none is left.
     @objc private func deleteChosen(_ sender: Any?) {
-        for key in selection.takeChosen() {
-            deleteDraft(key)
-        }
-        updateShown()
+        confirmDeletion(of: selection.chosenInOrder)
     }
 
     /// The bar's box: chooses every draft while none is chosen, else lets them go.
@@ -620,13 +633,9 @@ nonisolated package struct DraftsPageSelection<Key: Hashable>: Equatable {
         chosen = chosen.isEmpty ? Set(listed) : []
     }
 
-    /// The chosen drafts in list order, which leave the list; choosing ends once none is left.
-    package mutating func takeChosen() -> [Key] {
-        let taken = listed.filter(chosen.contains)
-        let left = listed.filter { !chosen.contains($0) }
-        chosen = []
-        list(left)
-        return taken
+    /// Asking for confirmation leaves the drafts selected until the refreshed list says they are gone.
+    package var chosenInOrder: [Key] {
+        listed.filter(chosen.contains)
     }
 }
 

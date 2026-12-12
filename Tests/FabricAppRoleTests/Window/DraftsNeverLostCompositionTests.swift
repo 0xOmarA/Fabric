@@ -220,6 +220,45 @@ struct DraftsNeverLostCompositionTests {
         #expect(returned)
     }
 
+    /// Cancel keeps the selection, and only unchanged drafts are removed if the user confirms.
+    @Test func discardingDraftsAsksAndKeepsNewerEdits() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let keeper = try #require(open.window.draftKeeper)
+        let keys = open.rooms.map { DraftKey(account: open.account.key, room: $0, thread: .main) }
+        for key in keys { try await keeper.save(Self.document("Ready for review"), for: key) }
+        open.window.presentDraftsPage()
+        let page = try #require(open.window.draftsPage)
+        await open.scene.settle { page.drafts.rows.count == 2 }
+        page.editButton.performClick(nil)
+        for case .card(let card) in page.drafts.rows { page.drafts.open(card) }
+        let prompts = open.scene.prompts
+        prompts.confirmation = .cancelled
+        page.deleteChosenButton.performClick(nil)
+        let question = try #require(prompts.confirmations.last)
+        #expect(question.destructive)
+        #expect(question.defaultButton == .cancel)
+        #expect(question.message == "Delete 2 drafts?")
+        #expect(page.selection.chosen == Set(keys))
+        #expect(try await keeper.drafts(of: open.account.key).count == 2)
+
+        prompts.holds = true
+        page.deleteChosenButton.performClick(nil)
+        let pending = try #require(prompts.open(question.message).first)
+        let revision = Self.document("Edited while the question was open")
+        try await keeper.save(revision, for: keys[0])
+        await open.scene.settle { page.drafts.rows.contains { row in
+            if case .card(let card) = row { return card.text == "Edited while the question was open" }
+            return false
+        } }
+        pending.answer(.confirmed)
+        await open.scene.settle { page.drafts.rows.count == 1 }
+        let kept = try await keeper.draft(for: keys[0])
+        let removed = try await keeper.draft(for: keys[1])
+        await open.close()
+        #expect(kept == .saved(revision))
+        #expect(removed == .none)
+    }
+
     /// One paragraph of `text`.
     static func document(_ text: String) -> RichDocument {
         RichDocument(blocks: [.paragraph([.text(text)])])

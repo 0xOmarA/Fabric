@@ -2834,7 +2834,7 @@
 /* The title of the Sent tab when the person has sent no message Fabric holds, as Slack's. */
 "draftsPageSentEmptyTitle" = "Messages you send will appear here";
 
-/* The button on a hovered draft's row that deletes the draft at once, and its VoiceOver name. */
+/* The button on a hovered draft's row that asks to delete the draft, and its VoiceOver name. */
 "draftsPageDelete" = "Delete draft";
 
 /* The VoiceOver name and tooltip of a hovered draft card's button that opens its conversation with the draft in the message box, as Slack's Edit draft. */
@@ -2854,6 +2854,13 @@
 
 /* The Drafts & sent page's header button that deletes the chosen drafts, as Slack's Delete. */
 "draftsPageDeleteChosen" = "Delete";
+
+/* Confirmation before permanently deleting one or several unsent drafts. */
+/* @args count:int */
+"draftsPageDeleteQuestion" = "Delete %1$d drafts?";
+
+/* Warning in the confirmation for deleting unsent drafts. */
+"draftsPageDeleteWarning" = "You can’t undo this action.";
 
 /* The Drafts & sent page's checkbox over the drafts that chooses them all, as Slack's Select all. */
 "draftsPageSelectAll" = "Select all";

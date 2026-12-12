@@ -45,7 +45,9 @@ struct DraftsPageSelectionTests {
         selection.begin()
         selection.toggle("c")
         selection.toggle("a")
-        #expect(selection.takeChosen() == ["a", "c"])
+        #expect(selection.chosenInOrder == ["a", "c"])
+        #expect(selection.chosen == ["a", "c"])
+        selection.list(["b"])
         #expect(selection.editing)
         #expect(selection.listed == ["b"])
         #expect(selection.chosen.isEmpty)
@@ -57,7 +59,9 @@ struct DraftsPageSelectionTests {
         selection.list(["a", "b"])
         selection.begin()
         selection.toggleAll()
-        #expect(selection.takeChosen() == ["a", "b"])
+        #expect(selection.chosenInOrder == ["a", "b"])
+        #expect(selection.editing)
+        selection.list([])
         #expect(!selection.editing)
     }
 

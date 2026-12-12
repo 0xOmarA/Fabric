@@ -125,7 +125,13 @@ extension MainWindowController {
                 guard let self, let session = self.session else { return }
                 showNewMessage(in: session)
             },
-            sendDraft: { [weak self] key, document in self?.sendDraftFromPage(key, document: document) })
+            sendDraft: { [weak self] key, document in self?.sendDraftFromPage(key, document: document) },
+            confirmDelete: { [weak self, weak session] question, confirmed in
+                guard let self, let session, self.session === session else { return }
+                session.ui.confirm(question, on: window) { answer in
+                    if case .confirmed = answer { confirmed() }
+                }
+            })
         mountRoomBrowser(.drafts(DraftsPageController(sources: sources, actions: actions)), in: session)
     }
 

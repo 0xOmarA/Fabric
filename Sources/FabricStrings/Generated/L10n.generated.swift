@@ -2701,7 +2701,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The title of the Sent tab when the person has sent no message Fabric holds, as Slack's.
     case draftsPageSentEmptyTitle
 
-    /// The button on a hovered draft's row that deletes the draft at once, and its VoiceOver name.
+    /// The button on a hovered draft's row that asks to delete the draft, and its VoiceOver name.
     case draftsPageDelete
 
     /// The VoiceOver name and tooltip of a hovered draft card's button that opens its conversation with the draft in the message box, as Slack's Edit draft.
@@ -2721,6 +2721,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The Drafts & sent page's header button that deletes the chosen drafts, as Slack's Delete.
     case draftsPageDeleteChosen
+
+    /// Confirmation before permanently deleting one or several unsent drafts.
+    case draftsPageDeleteQuestion
+
+    /// Warning in the confirmation for deleting unsent drafts.
+    case draftsPageDeleteWarning
 
     /// The Drafts & sent page's checkbox over the drafts that chooses them all, as Slack's Select all.
     case draftsPageSelectAll
@@ -13489,6 +13495,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("Delete"),
             ])
+        case .draftsPageDeleteQuestion:
+            return L10nTemplate(segments: [
+                .literal("Delete "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" drafts?"),
+            ])
+        case .draftsPageDeleteWarning:
+            return L10nTemplate(segments: [
+                .literal("You can’t undo this action."),
+            ])
         case .draftsPageSelectAll:
             return L10nTemplate(segments: [
                 .literal("Select all"),
@@ -23597,6 +23613,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" Document"),
                     ]))
+        case .draftsPageDeleteQuestion:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Delete draft?"),
+                    ]))
         case .threadsTabPeopleOthers:
             L10nPluralForms(
                 selector: .p1,
@@ -31434,7 +31458,7 @@ package enum L10n {
         resolver.render(.draftsPageSentEmptyTitle, arguments: [])
     }
 
-    /// The button on a hovered draft's row that deletes the draft at once, and its VoiceOver name.
+    /// The button on a hovered draft's row that asks to delete the draft, and its VoiceOver name.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -31488,6 +31512,23 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func draftsPageDeleteChosen(resolver: L10nResolver = .main) -> String {
         resolver.render(.draftsPageDeleteChosen, arguments: [])
+    }
+
+    /// Confirmation before permanently deleting one or several unsent drafts.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageDeleteQuestion(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageDeleteQuestion, arguments: [.integer(count)])
+    }
+
+    /// Warning in the confirmation for deleting unsent drafts.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func draftsPageDeleteWarning(resolver: L10nResolver = .main) -> String {
+        resolver.render(.draftsPageDeleteWarning, arguments: [])
     }
 
     /// The Drafts & sent page's checkbox over the drafts that chooses them all, as Slack's Select all.
