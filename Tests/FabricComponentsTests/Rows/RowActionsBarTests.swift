@@ -22,6 +22,25 @@ struct RowActionsBarTests {
         #expect(RowActionsBarMetrics.frame(around: one) == NSRect(x: 261, y: 4, width: 48, height: 48))
     }
 
+    /// A row can lay out its hidden actions before it has a size. Insetting that frame used to give the
+    /// buttons infinite origins, which Auto Layout clamped and logged even on the first room open.
+    @Test func anUnmeasuredBarKeepsFiniteButtonsAndRecoversOnHover() {
+        let button = NSView()
+        let bar = RowActionsBar(buttons: [button], fill: .black, ring: .white)
+        bar.layout()
+        let unmeasured = button.frame
+        bar.setFrameSize(NSSize(width: 6, height: 6))
+        let collapsed = button.frame
+        bar.setFrameSize(NSSize(width: 48, height: 48))
+        let visible = button.frame
+        bar.setFrameSize(.zero)
+        bar.setFrameSize(NSSize(width: 48, height: 48))
+
+        #expect(unmeasured == .zero && collapsed == .zero)
+        #expect(visible == NSRect(x: 8, y: 8, width: 32, height: 32))
+        #expect(button.frame == visible)
+    }
+
     /// The buttons stand side by side inside the box's padding. A point on a button reaches it; one on the box between
     /// them reaches the bar, which keeps the click; one in the reach round the box passes through.
     @Test func buttonsFillTheBoxAndOnlyTheBoxTakesClicks() {

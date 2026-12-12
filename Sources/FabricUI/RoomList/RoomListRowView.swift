@@ -1263,24 +1263,36 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         place(suffix, NSRect(origin: NSPoint(x: lastName.maxX + suffixGap, y: suffixY), size: suffix.frame.size))
         let shift = CGFloat(nameLineCount - 1) * StandardRowGeometry.nameLineHeight
         if dateOnPreview { time.frame.origin.y += shift }
-        let width = fullWidth
+        // Reserve the bar only after measuring the resting row. Hover must never change a row height,
+        // a name break or a baseline, including when the menu holds the bar after the pointer leaves.
+        let previewY = StandardRowGeometry.previewTop + shift + ((pitch - lineHeight) / 2)
+        var first = NSRect(x: labelX, y: previewY, width: firstWidth, height: lineHeight)
+        if let actionsBar, !actionsBar.isHidden {
+            let box = RowActionsBarMetrics.box(buttons: actionsBar.buttons.count, inRow: bounds)
+            let clear = box.insetBy(dx: -FabricMetric[.space6], dy: 0)
+            if time.frame.intersects(clear) { time.isHidden = true }
+            if first.intersects(clear) { first.size.width = max(0, clear.minX - labelX) }
+            for label in [name] + nameTails where label.frame.intersects(clear) {
+                label.frame.size.width = max(0, clear.minX - label.frame.minX)
+            }
+            // The trailing slots are measured afresh on each pass. Avoid leaving half a pill or glyph
+            // beside the button without affecting the name's available width on the next pass.
+            let marks: [NSView?] = [suffix, pill, dot, muteMark]
+            for mark in marks.compactMap({ $0 }) + trailingViews where mark.frame.intersects(clear) {
+                mark.frame = .zero
+            }
+            place(actionsBar, RowActionsBarMetrics.frame(around: box))
+        }
         let previewLineCount = min(2, max(slots - nameLineCount, 1))
-        let lines: (first: String, second: String?) = previewLineCount > 1 ? PreviewLines.split(flat, font: previewFont, firstWidth: firstWidth - insets) : (flat, nil)
+        let lines: (first: String, second: String?) = previewLineCount > 1 ? PreviewLines.split(flat, font: previewFont, firstWidth: first.width - insets) : (flat, nil)
         // Slack's second line runs on to an ellipsis; a lone first line ends in one.
         preview.lineBreakMode = lines.second == nil ? .byTruncatingTail : .byClipping
         preview.stringValue = lines.first
         previewTail.stringValue = lines.second ?? ""
         preview.isHidden = lines.first.isEmpty
         previewTail.isHidden = lines.second == nil
-        // The field draws its text from its top, so it sits centred on the preview's line as Slack's text does.
-        let previewY = StandardRowGeometry.previewTop + shift + ((pitch - lineHeight) / 2)
-        place(preview, NSRect(x: labelX, y: previewY, width: firstWidth, height: lineHeight))
-        place(previewTail, NSRect(x: labelX, y: previewY + pitch, width: width, height: lineHeight))
-        // Slack's actions bar lies over the trailing end of the hovered row, over its time, so nothing moves under the pointer.
-        if let actionsBar, !actionsBar.isHidden {
-            let box = RowActionsBarMetrics.box(buttons: actionsBar.buttons.count, inRow: bounds)
-            place(actionsBar, RowActionsBarMetrics.frame(around: box))
-        }
+        place(preview, first)
+        place(previewTail, NSRect(x: labelX, y: previewY + pitch, width: fullWidth, height: lineHeight))
     }
 
     /// Lays a wrapped name's further `lines` out under its first, `width` wide at most; returns the last line's frame.

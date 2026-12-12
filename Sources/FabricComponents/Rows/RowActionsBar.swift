@@ -91,7 +91,9 @@ package final class RowActionsBar: NSView {
 
     /// The box in the view's bounds.
     package var box: CGRect {
-        bounds.insetBy(dx: RowActionsBarMetrics.reach, dy: RowActionsBarMetrics.reach)
+        // Before the first measurement, insetting a zero frame produces CGRect.null with infinite origins.
+        let inset = bounds.insetBy(dx: RowActionsBarMetrics.reach, dy: RowActionsBarMetrics.reach)
+        return inset.isNull ? .zero : inset
     }
 
     /// A new size places the buttons at once, so they stand right in the pass that framed the bar.
@@ -108,6 +110,8 @@ package final class RowActionsBar: NSView {
 
     /// The buttons side by side inside the box's padding.
     private func placeButtons() {
+        let box = self.box
+        guard !box.isEmpty else { return }
         let side = RowActionsBarMetrics.button
         var x = box.minX + RowActionsBarMetrics.padding
         for (index, button) in buttons.enumerated() where !button.isHidden {
@@ -119,6 +123,8 @@ package final class RowActionsBar: NSView {
 
     /// The box with its shadow, then the ring round it, over the shadow as Slack's first shadow lies over its second.
     override package func draw(_ dirtyRect: NSRect) {
+        let box = self.box
+        guard !box.isEmpty else { return }
         let metrics = RowActionsBarMetrics.self
         let shape = NSBezierPath(roundedRect: box, xRadius: metrics.radius, yRadius: metrics.radius)
         NSGraphicsContext.saveGraphicsState()
