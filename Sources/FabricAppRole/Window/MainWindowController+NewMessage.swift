@@ -68,6 +68,14 @@ package struct NewMessagePresence {
         }
         return nil
     }
+
+    /// A room composer can save its own draft. A first message has no room key yet,
+    /// so replacing this pane would lose the only copy.
+    var hasUnsavedFirstMessage: Bool {
+        if heldText != nil { return true }
+        guard let editor = composerUnder ?? unaddressed?.composer else { return false }
+        return !editor.textView.string.isEmpty || !editor.attachments.isEmpty || editor.pollDraft != nil || editor.model.phase != .editing
+    }
 }
 
 extension MainWindowController {
@@ -79,6 +87,14 @@ extension MainWindowController {
     /// account is locked, and once a message was sent, when it becomes that conversation.
     func showNewMessage(in session: AccountSession, choosingPeople: Bool = true) {
         closeRoomBrowser()
+        if choosingPeople, let shown = newMessage, shown.account == session.surface.key, shown.list === session.list, shown.hasUnsavedFirstMessage {
+            if let editor = shown.composerUnder {
+                window?.makeFirstResponder(editor.textView)
+            } else {
+                shown.pane.focus()
+            }
+            return
+        }
         closeNewMessage(restoring: false)
         let previousPlace = timeline.readingPlace()
         let previousFocus = (window?.firstResponder as? NSView).map(WeakView.init)

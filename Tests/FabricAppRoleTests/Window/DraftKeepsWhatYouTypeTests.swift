@@ -25,6 +25,40 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct DraftKeepsWhatYouTypeTests {
+    @Test func repeatingNewMessageBeforeAddressingKeepsTheLocalDraftAndItsSelection() async throws {
+        let open = try await Self.launch()
+        open.window.perform(.newMessage)
+        let draft = try #require(open.window.newMessage?.unaddressed?.composer)
+        Self.type("The final proof.", into: draft, send: false)
+        let selection = NSRange(location: 4, length: 5)
+        draft.textView.setSelectedRange(selection)
+
+        open.window.perform(.newMessage)
+        let resumed = open.window.newMessage?.unaddressed?.composer
+        #expect(resumed === draft)
+        #expect(resumed?.textView.string == "The final proof.")
+        #expect(resumed?.textView.selectedRange() == selection)
+        #expect(open.scene.transport.count(.post, Self.createRoom) == 0)
+        await open.close()
+    }
+
+    @Test func repeatingNewMessageKeepsAnAddressedFirstMessageUntilExplicitlyCancelled() async throws {
+        let open = try await Self.launch()
+        let draft = try await Self.draft(for: AppScene.alice, in: open)
+        Self.type("The final proof.", into: draft, send: false)
+
+        open.window.perform(.newMessage)
+        #expect(open.window.newMessage?.pane.people == [AppScene.alice])
+        #expect(open.window.newMessage?.composerUnder === draft)
+        #expect(draft.textView.string == "The final proof.")
+        open.window.closeNewMessage(restoring: true)
+        open.window.perform(.newMessage)
+        #expect(open.window.newMessage?.pane.people.isEmpty == true)
+        #expect(open.window.newMessage?.unaddressed?.composer.textView.string.isEmpty == true)
+        #expect(open.scene.transport.count(.post, Self.createRoom) == 0)
+        await open.close()
+    }
+
     /// Two sends pressed while the chat is created go into it in order after the first message, and the line typed but
     /// not sent is in the chat's box afterwards with the cursor where it was.
     @Test func sendsDuringTheCreationArriveInOrderAndUnsentTextCarriesOver() async throws {
