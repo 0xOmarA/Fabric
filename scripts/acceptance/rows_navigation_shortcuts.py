@@ -56,14 +56,15 @@ def navigation_shortcuts(t: kit.Row) -> None:
     press_keys(app, message_box(first), "cmd+shift+k")
     app.wait_for("the DMs view", role="AXStaticText", label="Direct messages")
     t.note("Command-Shift-K opened DMs")
-    press_keys(app, message_box(first), "cmd+shift+m")
+    # The empty DM view has no conversation editor. Use the toolbar field as a real keyboard target.
+    press_keys(app, "role=AXTextField;label=fabric.toolbar.search", "cmd+shift+m")
     app.wait_for("the Activity tab strip", role="AXTabGroup", exact="Activity views")
     t.note("Command-Shift-M opened Activity")
     press_keys(app, "role=AXTextField;label=fabric.toolbar.search", "ctrl+1")
     t.wait("Control-1 returns Home", lambda: str((app.find(role="AXRadioButton", exact="Home") or {}).get("value")) == "1", 10)
     press_keys(app, "role=AXWindow", "ctrl+2")
     app.wait_for("Control-2 opened DMs", role="AXStaticText", label="Direct messages")
-    press_keys(app, "role=AXWindow", "ctrl+3")
+    press_keys(app, "role=AXTextField;label=fabric.toolbar.search", "ctrl+3")
     app.wait_for("Control-3 opened Activity", role="AXTabGroup", exact="Activity views")
 
 

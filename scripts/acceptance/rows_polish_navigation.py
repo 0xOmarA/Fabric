@@ -203,8 +203,9 @@ def remove_while_reading_details(t):
     for name in names: steps.wait_listed(t, app, name)
     row = "role=AXCell;label=Blueberries"
     app.select(row)
+    title = t.wait("Blueberries is in the conversation header", lambda: steps.header_title(app.tree(), "Blueberries"), 15)
     app.ax("keys", "role=AXTable;label=Rooms", "focus-only", backend=backends.IN_APP)
-    app.in_app_menu(row, "View Details", "the selected room’s details")
+    app.press("path=" + title["path"])
     app.wait_for("room details", 15, exact="About")
     capture(app, "room-before-removal")
     delete_tag(alice, rooms[1], "m.favourite")
