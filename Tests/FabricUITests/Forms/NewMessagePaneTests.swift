@@ -196,6 +196,56 @@ struct NewMessagePaneTests {
         #expect(scene.requests == [.people([Self.ava], unknown: false)])
     }
 
+    @Test func returningFromWritingKeepsTheHighlightedPersonAndAcceptsReturnImmediately() async throws {
+        let scene = try await Self.typed("av")
+        let picker = scene.pane.picker
+        scene.press(#selector(NSResponder.moveDown(_:)))
+        #expect(picker.panel.current?.user == Self.ben)
+        picker.field.onEditing?(false)
+        scene.draw()
+        #expect(picker.panel.isHidden && picker.field.text == "av")
+        scene.pane.focus()
+        #expect(!picker.panel.isHidden && picker.panel.current?.user == Self.ben)
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        #expect(scene.requests == [.people([Self.ben], unknown: false)])
+    }
+
+    @Test func lookupFinishingWhileWritingWaitsForFocusAndDropsTheQueuedReturn() async throws {
+        var script = ScriptedRoomGateways.Script()
+        script.people = { _ in
+            PeopleSearchResult(people: [PersonResult(user: Self.ava, displayName: UserText("Ava Chen"), source: .directory)], serverFailure: nil)
+        }
+        let scene = PaneScene(gateways: ScriptedRoomGateways(script), photos: nil)
+        let picker = scene.pane.picker
+        picker.field.text = "av"
+        picker.field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: picker.field.input))
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        picker.field.onEditing?(false)
+        await scene.people.settled()
+        scene.draw()
+        #expect(picker.panel.isHidden && scene.requests.isEmpty)
+        picker.field.input.onFocus?()
+        scene.draw()
+        #expect(!picker.panel.isHidden && picker.panel.current?.user == Self.ava)
+        #expect(scene.requests.isEmpty && picker.field.tokens.isEmpty)
+    }
+
+    @Test func aRoomQuerySurvivesWritingWithoutBecomingAnInvalidPerson() async throws {
+        let scene = try await Self.typed("")
+        let picker = scene.pane.picker
+        let rooms = try ["studio", "studio-notes"].map { title in
+            ForwardRecipient(room: try RoomId("!\(title):example.org"), name: title, face: .room(.closed))
+        }
+        picker.recent = rooms
+        try await scene.type("#stu")
+        scene.press(#selector(NSResponder.moveDown(_:)))
+        picker.field.onEditing?(false)
+        scene.pane.focus()
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        #expect(scene.people.state == .none)
+        #expect(scene.requests == [.room(rooms[1].room)] && picker.field.tokens.isEmpty)
+    }
+
     @Test func shortRecipientListScrollsToBothEndsAndNeverTurnsAMissingRoomIntoAPerson() async throws {
         let scene = try await Self.typed("")
         scene.window.setContentSize(NSSize(width: 450, height: 310))

@@ -116,9 +116,9 @@ package final class NewMessagePaneController: NSViewController {
             self?.onRequest?(.room(room))
         }
         field.input.setVoiceOverLabel(L10n.newMessageToLabel())
-        field.input.onFocus = { [weak self] in self?.picker.suggestRecent() }
+        field.input.onFocus = { [weak self] in self?.picker.resumeSuggestions() }
         field.onEditing = { [weak self] editing in
-            if !editing { self?.picker.hideSuggestions() }
+            if !editing { self?.picker.pauseSuggestions() }
         }
         field.onReturn = { [weak self] in self?.returnInEmptyField() }
         field.onEscape = { [weak self] in self?.escape() ?? false }
@@ -152,7 +152,7 @@ package final class NewMessagePaneController: NSViewController {
     package func focus(suggesting: Bool = true) {
         FormKit.window(of: view)?.makeFirstResponder(field.input)
         if suggesting {
-            picker.suggestRecent()
+            picker.resumeSuggestions()
         } else {
             picker.hideSuggestions()
         }

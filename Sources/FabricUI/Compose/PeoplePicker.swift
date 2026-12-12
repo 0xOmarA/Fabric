@@ -40,6 +40,7 @@ package final class PeoplePicker {
     /// A snapshot of the current account's joined conversations. Empty in invitation forms.
     var recent: [ForwardRecipient] = []
     private var returningToQuery: String?
+    private var pausedQuery: String?
 
     /// A picker over `field`, searching `people` (none: only typed Matrix IDs), naming `server` while its directory is
     /// read, in `style`, its rows pictured from `photos`; the search's state is applied in the field's constraint passes.
@@ -58,7 +59,7 @@ package final class PeoplePicker {
         field.onTextChange = { [weak self] text in self?.typed(text) }
         field.onMoveHighlight = { [weak self] step in
             guard let self else { return false }
-            if panel.isHidden { suggestRecent() }
+            if panel.isHidden, style == .newMessage { resumeSuggestions() }
             return !panel.isHidden && panel.moveHighlight(step)
         }
         field.onChoose = { [weak self] in
@@ -83,6 +84,7 @@ package final class PeoplePicker {
             return commitTyped()
         }
         field.onTokensChange = { [weak self] tokens in
+            if self?.pausedQuery != nil { self?.hideSuggestions() }
             self?.onTokensChange?(tokens)
             if tokens.isEmpty { self?.suggestRecent() }
         }
@@ -119,9 +121,32 @@ package final class PeoplePicker {
 
     /// Closes the suggestions and drops the search that runs (Escape with the panel open).
     package func hideSuggestions() {
+        pausedQuery = nil
         returningToQuery = nil
         people?.clear()
         panel.isHidden = true
+    }
+
+    /// While writing, let the lookup finish without opening the list over the draft or
+    /// acting on a Return from before the user left To.
+    func pauseSuggestions() {
+        returningToQuery = nil
+        if !panel.isHidden, !field.text.isEmpty { pausedQuery = field.text }
+        panel.isHidden = true
+    }
+
+    /// Keep the exact highlighted person or room, even if Return immediately follows focus.
+    func resumeSuggestions() {
+        guard panel.isHidden else { return }
+        if pausedQuery == field.text {
+            pausedQuery = nil
+            panel.isHidden = false
+            if let people, people.state != .none { show(people.state) }
+        } else if field.text.isEmpty {
+            suggestRecent()
+        } else {
+            typed(field.text)
+        }
     }
 
     /// Recents are ready at first paint. A # query stays local and never contacts the people directory.
@@ -154,6 +179,7 @@ package final class PeoplePicker {
 
     /// Draws the people search's state.
     private func show(_ state: PeopleSuggestions) {
+        guard pausedQuery == nil else { return }
         let typed = field.text.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty, !(style == .newMessage && typed.hasPrefix("#") && field.tokens.isEmpty) else { return }
         let chosen = Set(field.tokens.compactMap(\.user))
@@ -235,6 +261,7 @@ package final class PeoplePicker {
 
     /// The typed text changed: search for it.
     private func typed(_ text: String) {
+        pausedQuery = nil
         returningToQuery = nil
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty {
