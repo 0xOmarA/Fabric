@@ -1269,7 +1269,7 @@ package final class AccountSession {
     /// and the rows change in one frame), through `markChosenSpace()`.
     package func chooseFilter(_ filter: RoomListFilter) {
         if filter != listModel.filter || scopeChanged {
-            targetOpening?.cancel()
+            targetOpening?.task.cancel()
             targetOpening = nil
         }
         personNavigated(nil)
@@ -1329,7 +1329,7 @@ package final class AccountSession {
     private var preparedHeaders: [(facts: ShownConversationFacts, dirty: CommitLatch)] = []
     private var openingPreparation: ModelTask?
     private var preparingRooms: [RoomId] = []
-    private var targetOpening: ModelTask?
+    private var targetOpening: (room: RoomId, task: ModelTask)?
     private var preparingRailRoom: RoomId?
 
     /// Prepares the alternate rail list as it is approached or after the first screen has drawn.
@@ -1481,14 +1481,14 @@ package final class AccountSession {
             afterReading?()
             return
         }
-        targetOpening?.cancel()
+        targetOpening?.task.cancel()
         openingPreparation?.cancel()
         openingPreparation = nil
         preparingRooms = []
         if let window = services.pane.hostWindow {
             window.makeFirstResponder(list.table)
         }
-        targetOpening = tasks.spawnCancellable { [weak self] in
+        let task = tasks.spawnCancellable { [weak self] in
             let opening = await self?.prepareOpening(of: room, at: anchor)
             if afterReading != nil { opening?.keepUnreadBoundaryForSelection() }
             afterReading?()
@@ -1499,6 +1499,15 @@ package final class AccountSession {
             self.targetOpening = nil
             self.open(room, origin: origin, prepared: opening)
         }
+        targetOpening = (room, task)
+    }
+
+    /// The previous transcript stays visible during a cold local read. If the user
+    /// starts typing, switch to the requested composer synchronously before routing
+    /// that first key. The normal opening path cancels the superseded read.
+    func finishOpeningForTyping() {
+        guard let targetOpening, drawsInWindow else { return }
+        open(targetOpening.room, origin: .keyboard)
     }
 
     /// A cold room lands from its first timeline snapshot. A recent live-end window can reopen immediately when the
@@ -1522,7 +1531,7 @@ package final class AccountSession {
         guard drawsInWindow else {
             return
         }
-        targetOpening?.cancel()
+        targetOpening?.task.cancel()
         targetOpening = nil
         personNavigated(room)
         if case .room(let current, _, _) = shown, current == room, services.pane.composer != nil {
@@ -1569,7 +1578,7 @@ package final class AccountSession {
         // Where the person reads the window now, before anything of the next conversation replaces it: Back returns there.
         let leaving = services.readingPlaces()
         let firstRoom = shownRoom == nil
-        targetOpening?.cancel()
+        targetOpening?.task.cancel()
         targetOpening = nil
         openingPreparation?.cancel()
         openingPreparation = nil

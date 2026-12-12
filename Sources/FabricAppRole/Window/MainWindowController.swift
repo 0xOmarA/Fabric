@@ -640,6 +640,7 @@ package final class MainWindowController: NSWindowController {
         let typingFocus = focus
         window.typing = { [weak self] event in
             guard self?.roomBrowser == nil else { return .notHandled }
+            self?.session?.finishOpeningForTyping()
             return typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
         registerComposerShortcuts(in: window)

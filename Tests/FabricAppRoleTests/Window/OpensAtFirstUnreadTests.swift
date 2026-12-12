@@ -21,6 +21,34 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct OpensAtFirstUnreadTests {
+    /// A cold navigation can still be reading its local snapshot when the next
+    /// character arrives. It belongs only in the room the person just opened.
+    @Test(arguments: [OpenOrigin.keyboard, .pointer])
+    func typingDuringNavigationOnlyChangesTheDestinationDraft(origin: OpenOrigin) async throws {
+        let open = try await OpenWindow.launch(rooms: 9, messages: 3)
+        await open.waitUntilOwned()
+        open.session.open(Self.other, origin: .keyboard)
+        await open.scene.settle { open.session.shownRoom == Self.other && open.session.list.displayed.count == 9 }
+        _ = await open.scene.rest()
+        // A nearby room may already have a prepared page. Choose a cold sibling.
+        let list = open.session.list
+        let destination = try #require(open.rooms.first {
+            $0 != Self.other && $0 != Self.room && !list.nearbyConversations.contains($0) && Self.counted(open, $0)
+        })
+        let shell = try #require(open.window.window as? ShellWindow)
+        let prior = try #require(open.window.pane.composer)
+        let previous = prior.textView.string
+        open.session.openFromConversationList(destination, origin: origin)
+        #expect(open.session.shownRoom == Self.other)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("h", shell))
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("i", shell))
+        await open.scene.settle { open.session.shownRoom == destination }
+        _ = await open.scene.rest()
+        #expect(prior.textView.string == previous)
+        #expect(open.window.pane.composer?.textView.string == "hi")
+        await open.close()
+    }
+
     @Test func selectingAnUnreadConversationClearsItEvenWhenImmediatelyLeaving() async throws {
         // Arrange
         let open = try await Self.launchWithThreePagesUnread()
