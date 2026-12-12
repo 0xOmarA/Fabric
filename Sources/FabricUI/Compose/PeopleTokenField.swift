@@ -395,6 +395,9 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
             }
         }
         for (index, chip) in chips.enumerated() {
+            // The field positions chips by hand. Give the autoresizing mask a real
+            // height before an accessibility read can force the first layout.
+            chip.setFrameSize(chip.fittingSize)
             chip.translatesAutoresizingMaskIntoConstraints = true
             chip.onClick = { [weak self, weak chip] in
                 guard let self, let chip else {
@@ -599,6 +602,8 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     private let cursor = PointerCursor()
     /// The highlighted row.
     package private(set) var highlighted = 0
+    /// The default follows the first match. A deliberate choice follows the person.
+    var userNavigated = false
     /// The server whose directory is being read, nil when none is.
     package private(set) var searching: String?
     /// The searching row's spinner, while that row shows.
@@ -636,7 +641,10 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
         }
         // Stationary pointers must not undo an arrow key or choose a result as the directory fills.
         hover.pointerMoved = { [weak self] row in
-            if let row { self?.highlight(row) }
+            if let row {
+                self?.userNavigated = true
+                self?.highlight(row)
+            }
         }
     }
 
@@ -706,6 +714,7 @@ package final class PeopleSuggestionsView: RecipientSuggestionsSurface {
     /// Moves the highlight by `step`; answers whether there was a row to move to.
     package func moveHighlight(_ step: Int) -> Bool {
         guard !rows.isEmpty else { return false }
+        userNavigated = true
         highlight((highlighted + step % rows.count + rows.count) % rows.count)
         revealChoice()
         return true

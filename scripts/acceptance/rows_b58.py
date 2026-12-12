@@ -22,8 +22,8 @@ def recipients(t):
     steps.sign_in(t, app, server, alice)
     steps.wait_listed(t, app, "Garden club")
     app.menu("File/New Message")
-    to = app.wait_for("the native To field", 15, role="AXTextField", label="Name or Matrix ID")
-    field = f"path={to['path']}"
+    app.wait_for("the native To field", 15, role="AXTextField", exact="To")
+    field = "role=AXTextField;exact=To"
     hint = "Showing the first 8 matches"
     for query, count in [("Garden Team Gold", 7), ("Garden Team", 8), ("Garden", 12)]:
         app.set(field, query)
@@ -37,6 +37,12 @@ def recipients(t):
     t.check([n["path"] for n in visible()] == initial, "all eight recipient rows stayed in place")
     capture(app, "recipient-eighth-highlighted")
     chosen = kit.name_of(visible()[-1]).split(",")[0]
+    app.ax("keys", "id=composer", "text:Are you free on Friday?", "return", backend=backends.IN_APP)
+    t.wait("the same candidates return after writing", lambda: len(visible()) == 8, 12)
+    capture(app, "recipient-after-writing")
     app.ax("keys", field, "return", backend=backends.IN_APP)
     app.wait_for("the highlighted recipient became a chip", 12, role="AXPopUpButton", label=chosen)
+    t.wait("the new conversation keeps the sentence", lambda: any(
+        n["role"] == "AXTextArea" and n.get("value") == "Are you free on Friday?" and chosen in kit.name_of(n)
+        for n in app.tree(25)), 12)
     capture(app, "recipient-chosen-by-keyboard")

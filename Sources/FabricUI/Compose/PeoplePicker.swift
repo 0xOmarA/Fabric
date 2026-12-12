@@ -217,7 +217,8 @@ package final class PeoplePicker {
                 } else {
                     nil
                 }
-            let selected = panel.isHidden ? nil : panel.current?.user
+            let keepChoice = style != .newMessage || panel.userNavigated
+            let selected = !panel.isHidden && keepChoice ? panel.current?.user : nil
             let index = selected.flatMap { user in list.firstIndex { $0.user == user } } ?? 0
             show(list, highlighted: index, notice: notice, allowsRetry: failed)
             if returningToQuery == field.text, list.count == 1, let current = panel.current {
@@ -261,6 +262,7 @@ package final class PeoplePicker {
 
     /// The typed text changed: search for it.
     private func typed(_ text: String) {
+        panel.userNavigated = false
         pausedQuery = nil
         returningToQuery = nil
         let trimmed = text.trimmingCharacters(in: .whitespaces)
