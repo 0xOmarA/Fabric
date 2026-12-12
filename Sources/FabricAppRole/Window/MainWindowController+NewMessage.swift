@@ -56,6 +56,9 @@ package struct NewMessagePresence {
     /// The text of a held new conversation reopened from the list's top (DESIGN 3.12.3), which the first composer the
     /// pane shows takes: the new conversation's, or the existing conversation's when one with the people exists by now.
     var heldText: String?
+    /// An unsent first message belongs to the open New Message pane. Keep it when editing
+    /// the recipient chips, without importing a draft from or into an existing conversation.
+    var firstDraft: ComposerController?
 
     /// The composer under the pane's header: the shown conversation's, or the new conversation's.
     package var composerUnder: ComposerController? {
@@ -184,6 +187,7 @@ extension MainWindowController {
         }
         if case .newConversation(_, let starter, _, _) = shown.body {
             starter.dismissConfirmation()
+            shown.firstDraft = shown.composerUnder
         }
         shown.ticket += 1
         shown.recipients = people
@@ -274,6 +278,10 @@ extension MainWindowController {
         let starter = NewConversationStarter(window: self, session: session, people: people, draft: composer)
         let host = NewConversationHost(window: self)
         composer.starter = starter
+        if let previous = shown.firstDraft {
+            composer.recoverFirstDraft(from: previous)
+            newMessage?.firstDraft = nil
+        }
         let names = shown.pane.field.tokens.filter { $0.user != nil }.map(\.name)
         let joined = ListFormatter.localizedString(byJoining: names)
         let line = names.count > 1 ? L10n.newMessageDraftLineGroup() : L10n.newMessageDraftLineOne()

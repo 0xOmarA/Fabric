@@ -137,6 +137,9 @@ struct DraftConversationRouteTests {
         let carol = try UserId("@carol:fabric.test")
 
         // Act
+        first.textView.insertText("Print proofs", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let selected = NSRange(location: 6, length: 6)
+        first.textView.setSelectedRange(selected)
         window.refreshShell()
         let namesAfterRefresh = window.pane.composerSurface.subject.name
         editor.field.add(PersonToken(user: carol, name: "Carol"))
@@ -148,6 +151,13 @@ struct DraftConversationRouteTests {
         await open.scene.settle { window.pane.newConversationComposer !== first && window.pane.newConversationComposer != nil }
         let namesAfterLookup = window.pane.composerSurface.subject.name
         let newEditorVisible = window.pane.newConversationComposer?.textView.isHiddenOrHasHiddenAncestor == false
+        let group = try #require(window.pane.newConversationComposer)
+        #expect(group.textView.string == "Print proofs")
+        #expect(group.textView.selectedRange() == selected)
+        editor.field.remove(at: 1)
+        await open.scene.settle { window.pane.newConversationComposer !== group && window.pane.newConversationComposer != nil }
+        #expect(window.pane.newConversationComposer?.textView.string == "Print proofs")
+        #expect(open.scene.transport.count(.post, "/_matrix/client/v3/createRoom") == 0)
         await open.close()
 
         // Assert

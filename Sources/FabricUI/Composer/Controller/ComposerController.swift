@@ -352,6 +352,21 @@ package final class ComposerController: NSObject {
         stateChanged()
     }
 
+    /// Preserve work when a first message changes addressees. A send in progress and its queued
+    /// follow-ups stay with their original recipient list, as do drafts in established rooms.
+    package func recoverFirstDraft(from previous: ComposerController) {
+        guard model.room == nil, previous.model.room == nil, !previous.startingConversation else { return }
+        let document = previous.textView.document
+        if !document.blocks.isEmpty {
+            let selection = previous.textView.selectedRange()
+            textView.setDocument(document)
+            if NSMaxRange(selection) <= textView.string.utf16.count {
+                textView.setSelectedRange(selection)
+            }
+        }
+        attach(previous.attachments)
+    }
+
     /// The suggestions the autocomplete popup shows.
     package var suggestions: [AutocompleteSuggestion] {
         autocomplete.suggestions
