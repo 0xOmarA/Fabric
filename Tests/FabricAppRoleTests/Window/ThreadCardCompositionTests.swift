@@ -7,6 +7,7 @@ import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -333,8 +334,12 @@ struct ThreadCardCompositionTests {
         let replyLinked = replyRow.timeLink.onActivate != nil
 
         // Act
-        await open.scene.settled { time.onActivate?() }
-        await open.scene.settle { conversation.showsTop(of: .item(.event(Self.root))) }
+        time.onActivate?()
+        await open.scene.settle { conversation.isAnimatingMessageLanding || conversation.searchJump?.event == Self.root }
+        if conversation.isAnimatingMessageLanding {
+            await open.scene.time.advance(by: MotionToken.standard.duration)
+        }
+        await open.scene.settle { !conversation.isAnimatingMessageLanding && conversation.showsTop(of: .item(.event(Self.root))) }
         conversation.view.layoutSubtreeIfNeeded()
         let shownAfter = conversation.showsTop(of: .item(.event(Self.root)))
         let cardOpen = Self.cardIsOpen(open)
