@@ -170,9 +170,9 @@ package final class DraftsPageController: NSViewController {
     /// Whether a draft changed while the drafts were read.
     private var draftsStale = false
     /// The empty Drafts tab.
-    private lazy var draftsEmpty = Self.emptyState(title: L10n.draftsPageEmptyTitle(), detail: L10n.draftsPageEmptyDetail(), button: newMessageButton)
+    private lazy var draftsEmpty = Self.emptyState(.pencil, title: L10n.draftsPageEmptyTitle(), detail: L10n.draftsPageEmptyDetail(), button: newMessageButton)
     /// The empty Sent tab.
-    private lazy var sentEmpty = Self.emptyState(title: L10n.draftsPageSentEmptyTitle(), detail: nil, button: nil)
+    private lazy var sentEmpty = Self.emptyState(.plane, title: L10n.draftsPageSentEmptyTitle(), detail: nil, button: nil)
     /// The empty Drafts tab's New Message.
     private lazy var newMessageButton: SidebarOutlinedButton = {
         let button = SidebarOutlinedButton(title: L10n.draftsPageNewMessage(), size: .medium)
@@ -509,10 +509,12 @@ package final class DraftsPageController: NSViewController {
     }
 
     /// An empty tab's state: Slack's title, its words and its button.
-    private static func emptyState(title: String, detail: String?, button: NSButton?) -> ContentStateView {
+    private static func emptyState(_ artwork: OutgoingIllustration, title: String, detail: String?, button: NSButton?) -> ContentStateView {
         let heading = ContentStateView.makeLabel(styled(title, font: FabricFont.font(size: 18, weight: .black, design: .standard)))
         let details = detail.map { [ContentStateView.makeLabel(styled(ContentStateView.keepingLastWordsTogether($0), font: FabricFont.font(size: 15, weight: .regular, design: .standard)))] } ?? []
-        let state = ContentStateView(placement: .emptyPage, spokenText: ([title] + (detail.map { [$0] } ?? [])).joined(separator: " "), heading: heading, details: details, actions: button.map { [$0] } ?? [])
+        let state = ContentStateView(
+            placement: .emptyPage, spokenText: ([title] + (detail.map { [$0] } ?? [])).joined(separator: " "),
+            illustration: artwork.view(), heading: heading, details: details, actions: button.map { [$0] } ?? [])
         state.isHidden = true
         return state
     }

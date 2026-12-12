@@ -76,7 +76,8 @@ open class ContentStateView: NSView {
             case .emojiCard: ContentStateView.emojiGap
             case .sidebar, .sidebarFind: 10
             case .blockingPage: 16
-            case .card, .upperCard, .emptyPage: 0
+            case .emptyPage: 8
+            case .card, .upperCard: 0
             }
         }
 
@@ -285,7 +286,19 @@ open class ContentStateView: NSView {
             }
         }
         let rowHeight = verticalActions || controls.isEmpty ? 0 : placement.actionGap + (controls.map(\.frame.height).max() ?? 0)
-        let totalHeight = parts.reduce(rowHeight) { $0 + $1.gap + $1.size.height }
+        var totalHeight = parts.reduce(rowHeight) { $0 + $1.gap + $1.size.height }
+        // Keep the call to action reachable when a short window or wrapped translation crowds out the art.
+        if placement == .emptyPage, let illustration, let art = parts.first {
+            illustration.isHidden = totalHeight + 2 * placement.inset > bounds.height || art.size.width > width
+            if illustration.isHidden {
+                parts.removeFirst()
+                totalHeight -= art.size.height
+                if let first = parts.first {
+                    totalHeight -= first.gap
+                    parts[0] = Part(view: first.view, size: first.size, gap: 0)
+                }
+            }
+        }
         var y = placement.top(height: bounds.height, contentHeight: totalHeight, anchor: upperShare)
         if placement == .upperCard { y = max(y, reservedTop) }
         for part in parts {

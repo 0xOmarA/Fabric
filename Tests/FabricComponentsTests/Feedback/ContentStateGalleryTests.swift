@@ -91,6 +91,28 @@ struct ContentStateGalleryTests {
     }
 
     /// The stack keeps each placement's anchor and measure, and never reserves a control for an unavailable remedy.
+    @Test func emptyPageGivesTheTextAndActionPriorityOverArtAndRestoresItWhenSpaceReturns() {
+        let art = NSImageView(image: NSImage(size: CGSize(width: 156, height: 116)))
+        let title = Self.label("Drafts", bold: true, lines: 1)
+        let action = NSButton(title: "New Message", target: nil, action: nil)
+        action.sizeToFit()
+        let state = ContentStateView(placement: .emptyPage, spokenText: "Drafts", illustration: art, heading: title, actions: [action])
+        for (width, height, compact) in [(440, 320, false), (440, 135, true), (170, 320, true), (440, 320, false)] {
+            state.setFrameSize(CGSize(width: width, height: height))
+            state.layoutSubtreeIfNeeded()
+            #expect(art.isHidden == compact)
+            #expect(!art.isAccessibilityElement())
+            #expect(state.bounds.contains(title.frame) && state.bounds.contains(action.frame))
+            #expect(action.frame.minY > title.frame.maxY)
+            if !compact {
+                #expect(state.bounds.contains(art.frame))
+                #expect(art.frame.maxY + 8 == title.frame.minY)
+            }
+            let top = compact ? title.frame.minY : art.frame.minY
+            #expect(abs(top + action.frame.maxY - state.bounds.height) <= 2)
+        }
+    }
+
     @Test(arguments: Example.allCases, ComponentGalleryAppearance.allCases)
     func stateKeepsItsMeasuredAnchorAndOnlyOfferedControls(_ example: Example, _ appearance: ComponentGalleryAppearance) throws {
         // Arrange
