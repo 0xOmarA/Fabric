@@ -848,7 +848,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         if let directMatches {
             panel = directMatches
         } else {
-            panel = ForwardRecipientList(avatars: environment.avatars, inSidebar: true)
+            panel = ForwardRecipientList(avatars: environment.avatars)
             panel.onChoose = { [weak self] in self?.chooseDirectMatch($0) }
             if searchAccount != nil {
                 let button = SidebarOutlinedButton(title: L10n.listFindSearch(scope: workspaceName ?? L10n.railHome()))
@@ -894,7 +894,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard let panel = directMatches else { return }
         let box = SidebarFindFieldMetrics.box(in: findField.frame)
         let top = box.minY + 4
-        let height = panel.sidebarHeight(available: top)
+        let height = panel.panelHeight(available: top)
         panel.frame = CGRect(x: 0, y: top - height, width: view.bounds.width, height: height)
     }
 

@@ -374,9 +374,7 @@ package final class ForwardMessageCardView: NSView, NSTextFieldDelegate {
         let previewTop = commentTop + commentSpace
         preview.frame = NSRect(x: inset, y: previewTop, width: width, height: preview.height(for: width))
         content.frame = NSRect(x: 0, y: 0, width: bounds.width, height: contentHeight(for: width))
-        var results = list.frame(under: face)
-        results.size.height = min(results.height, max(footerTop - results.minY - 4, 0))
-        list.frame = results
+        list.frame = list.frame(under: face, endingBy: footerTop - 4)
     }
 
     /// Draws the card and its heading.
@@ -675,8 +673,6 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
     private let scroll = NSScrollView()
     /// The rows' column.
     private let rowColumn = ForwardFlippedView()
-    /// The inbox picker always shows full rows, with a gutter at each end of the scroll view.
-    private let inSidebar: Bool
     /// Where the people's pictures come from.
     private let avatars: (any RoomAvatarImages)?
 
@@ -684,16 +680,13 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
     static let rowHeight: CGFloat = 32
     /// The space above the first row.
     private static let top: CGFloat = 12.5
-    /// The space under the last row when every row shows.
+    /// The space under the last visible row.
     private static let bottom: CGFloat = 12
-    /// The most rows' height shown before scrolling.
-    private static let tallest: CGFloat = 212
     /// How far the panel overlaps the field's lower edge.
     private static let overlap: CGFloat = 4.5
 
     /// An empty panel, with people's pictures read from `avatars`.
-    init(avatars: (any RoomAvatarImages)?, inSidebar: Bool = false) {
-        self.inSidebar = inSidebar
+    init(avatars: (any RoomAvatarImages)?) {
         self.avatars = avatars
         super.init(palette: { (FabricColor.color(.cardBackground), FabricColor.color(.hairline)) }) { appearance in
             CardShadow.shadows(in: DesignAppearance(appearance)).last.map { ($0.colour.color, $0.blur, $0.offsetY) }
@@ -789,16 +782,14 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
     }
 
     /// The panel's frame for a field whose face is `face`, in the same coordinates.
-    func frame(under face: NSRect) -> NSRect {
-        let rowsHeight = CGFloat(shown.count) * Self.rowHeight
-        let visible = min(rowsHeight, Self.tallest)
-        let height = Self.top + visible + (rowsHeight > Self.tallest ? 0 : Self.bottom)
+    func frame(under face: NSRect, endingBy limit: CGFloat) -> NSRect {
         let overhang = RecipientSuggestionsSurface.overhang
-        return NSRect(x: face.minX - overhang, y: face.maxY - Self.overlap, width: face.width + 2 * overhang, height: shown.isEmpty ? Self.top + Self.rowHeight + Self.bottom : height)
+        let top = face.maxY - Self.overlap
+        return NSRect(x: face.minX - overhang, y: top, width: face.width + 2 * overhang, height: panelHeight(available: limit - top))
     }
 
-    /// The inbox has room for up to seven complete names beneath the field.
-    func sidebarHeight(available: CGFloat) -> CGFloat {
+    /// Fit up to seven whole rows, including after a resize. Neither edge should bisect a name.
+    func panelHeight(available: CGFloat) -> CGFloat {
         let space = Self.top + Self.bottom
         let visible = min(7, max(1, CGFloat(shown.count)), max(1, floor((available - space) / Self.rowHeight)))
         return max(0, min(available, visible * Self.rowHeight + space))
@@ -816,8 +807,7 @@ package final class ForwardRecipientList: RecipientSuggestionsSurface {
             emptyWidth -= width + 8
         }
         empty.frame = NSRect(x: 16, y: ((bounds.height - textHeight) / 2).rounded(), width: max(0, emptyWidth), height: textHeight)
-        let gutter = inSidebar ? Self.bottom : 0
-        scroll.frame = NSRect(x: 0, y: Self.top, width: bounds.width, height: max(bounds.height - Self.top - gutter, 0))
+        scroll.frame = NSRect(x: 0, y: Self.top, width: bounds.width, height: max(bounds.height - Self.top - Self.bottom, 0))
         rowColumn.frame = NSRect(x: 0, y: 0, width: bounds.width, height: CGFloat(shown.count) * Self.rowHeight)
         displayRows()
     }
