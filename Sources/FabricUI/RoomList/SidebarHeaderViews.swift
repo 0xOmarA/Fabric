@@ -607,7 +607,7 @@ package final class ListHeaderView: NSView {
         name.setVoiceOverRole(.staticText)
         topic.setVoiceOverElement(true)
         newMessage.slackTooltip = SlackTooltip(L10n.tooltipNewMessage())
-        newMessage.setVoiceOverLabel(L10n.menuNewMessage())
+        newMessage.setVoiceOverLabel(L10n.tooltipNewMessage())
         restyle()
     }
 
@@ -704,9 +704,10 @@ package final class ListHeaderView: NSView {
         switchLabel.isHidden = unreadSwitch.isHidden
         unreadSwitch.state = content.unread ? .on : .off
         filterOn = content.filter != nil
-        let label = content.filter.map { L10n.listFilterOn(filter: $0) } ?? L10n.listFilter()
-        filter.slackTooltip = SlackTooltip(L10n.tooltipManageSidebar(), subtitle: content.filter.map { L10n.listFilterOn(filter: $0) })
-        filter.setVoiceOverLabel(label)
+        let action = L10n.tooltipManageSidebar()
+        let currentFilter = content.filter.map { L10n.listFilterOn(filter: $0) }
+        filter.slackTooltip = SlackTooltip(action, subtitle: currentFilter)
+        filter.setVoiceOverLabel([action, currentFilter].compactMap { $0 }.joined(separator: ", "))
         restyle()
     }
 
@@ -935,11 +936,22 @@ package final class ListScopeButton: NSView, PointerHoverable {
     }
 }
 
-/// The DMs view's Unread switch, Slack's own (sidebar/011, 031, 032): a 27 x 17 pt capsule. Off, its 1 pt outline and
-/// its 11 pt knob at the leading end are `listText` on the pane; on, the capsule fills with `listSelected`, the selected
+/// The DMs view's Unread switch, Slack's own (sidebar/011, 031, 032): a 28 x 18 pt capsule. Off, its 1 pt outline and
+/// its 12 pt knob at the leading end are `listText` on the pane; on, the capsule fills with `listSelected`, the selected
 /// row's pill, and the knob in `listSelectedText` sits at the trailing end, as Slack's switch takes its theme's
 /// selection colour. Never the system's glass switch. A click or VoiceOver's press flips it and sends its action.
-package final class ListSwitch: NSControl {
+package final class ListSwitch: NSControl, PointerHoverable {
+    /// Only highlight when the switch itself would receive the click.
+    private let pointerHover = PointerHover(animates: false)
+    /// The knob's travel between the two endpoints. A rapid second press starts where the first left off.
+    private var travel: (source: DisplayLinkFrameSource, start: TimeInterval, from: CGFloat)?
+    private var displayedX: CGFloat?
+
+    package func pointerHoverChanged(_ hovered: Bool) {
+        needsDisplay = true
+    }
+
+
     /// The switch and its knob take their colors from the sidebar's destination.
     var sidebarPalette = SidebarPalette.workspace {
         didSet { if sidebarPalette != oldValue { needsDisplay = true } }
@@ -956,6 +968,10 @@ package final class ListSwitch: NSControl {
     /// Whether the switch is on.
     package var state = NSControl.StateValue.off {
         didSet {
+            if state != oldValue {
+                travel = nil
+                displayedX = nil
+            }
             needsDisplay = true
             setAccessibilityValue(state == .on ? 1 : 0)
         }
@@ -971,6 +987,7 @@ package final class ListSwitch: NSControl {
         setAccessibilityRole(.checkBox)
         setAccessibilitySubrole(.switch)
         setAccessibilityValue(0)
+        pointerHover.install(on: self)
     }
 
     /// Views are built in code only.
@@ -993,9 +1010,13 @@ package final class ListSwitch: NSControl {
         let appearance = sidebarPalette.appearance(effectiveAppearance)
         // Slack's dark switch turns lilac with a dark knob and ring when on.
         let slackDark = appearance.isDark && !appearance.isHighContrast
+        let highlighted = isEnabled && pointerHover.isHovered
+        let track = slackDark ? Self.darkTrack : sidebarPalette.color(.listSelected, in: appearance)
+        var knob = knobFrame
+        if let displayedX { knob.origin.x = displayedX }
         SidebarHeaderLayout.drawSwitch(
-            in: bounds, knob: knobFrame, isOn: state == .on, off: sidebarPalette.color(.listText, in: appearance),
-            track: slackDark ? Self.darkTrack : sidebarPalette.color(.listSelected, in: appearance),
+            in: bounds, knob: knob, isOn: state == .on, off: sidebarPalette.color(highlighted ? .listTextUnread : .listText, in: appearance),
+            track: highlighted && slackDark ? track.blended(withFraction: 0.12, of: .white) ?? track : track,
             onKnob: slackDark ? Self.darkKnob : sidebarPalette.color(.listSelectedText, in: appearance), pressed: press.isPressed)
     }
 
@@ -1066,10 +1087,37 @@ package final class ListSwitch: NSControl {
         return true
     }
 
-    /// Turns the switch over and sends its action.
+    /// Toggle the filter immediately. Only the knob travels, over Slack's 80 ms ease-in.
     private func flip() {
+        guard isEnabled else { return }
+        let from = displayedX ?? knobFrame.minX
         state = state == .on ? .off : .on
+        if let window = FormKit.window(of: self), !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let source = DisplayLinkFrameSource(window: window)
+            displayedX = from
+            travel = (source, CACurrentMediaTime(), from)
+            source.connect { [weak self] in self?.moveKnob() }
+            source.resume()
+        }
         sendAction(action, to: target)
+    }
+
+    private func moveKnob() {
+        guard let travel else { return }
+        let fraction = (CACurrentMediaTime() - travel.start) / 0.08
+        if fraction >= 1 {
+            self.travel = nil
+            displayedX = nil
+        } else {
+            displayedX = travel.from + (knobFrame.minX - travel.from) * fraction * fraction
+        }
+        needsDisplay = true
+    }
+
+    package override func viewWillMove(toWindow newWindow: NSWindow?) {
+        travel = nil
+        displayedX = nil
+        super.viewWillMove(toWindow: newWindow)
     }
 
     /// Re-resolves colours in the new appearance.

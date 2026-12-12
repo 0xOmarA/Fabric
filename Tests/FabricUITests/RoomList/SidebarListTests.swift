@@ -79,7 +79,7 @@ struct SidebarListTests {
         // Assert
         #expect(
             Self.outline(rows) == [
-                "[Invitations]", "Invite", "[Favourites]", "Both", "Fav Low", "[work]", "Both", "Ava", "[Rooms]", "Held", "Plain", "[Direct messages]", "Bob",
+                "[Invitations]", "Invite", "[Starred]", "Both", "Fav Low", "[work]", "Both", "Ava", "[Rooms]", "Held", "Plain", "[Direct messages]", "Bob",
                 "[Low priority]", "Quiet",
             ])
     }
@@ -142,9 +142,9 @@ struct SidebarListTests {
         // Assert
         #expect(
             Self.outline(rows) == [
-                "[Favourites]", "Fav", "[Rooms]", "Design", "Plain", "Unread", "+Rooms", "[Direct messages]", "Bob", "[Low priority]", "Quiet",
+                "[Starred]", "Fav", "[Rooms]", "Design", "Plain", "Unread", "+Rooms", "[Direct messages]", "Bob", "[Low priority]", "Quiet",
             ])
-        #expect(Self.outline(collapsed) == ["[Favourites]", "Fav", "[Rooms]", "Unread", "[Direct messages]", "Bob", "[Low priority]", "Quiet"])
+        #expect(Self.outline(collapsed) == ["[Starred]", "Fav", "[Rooms]", "Unread", "[Direct messages]", "Bob", "[Low priority]", "Quiet"])
         #expect(Self.outline(unread) == ["[Rooms]", "Unread"])
         #expect(Self.outline(direct) == ["[Direct messages]", "Bob"])
         #expect(!finding.contains(.add(.rooms)))
@@ -207,8 +207,8 @@ struct SidebarListTests {
     }
 
     /// A row with alerts hidden never turns Bold, whatever its counts; an unread row with alerts on does, on the selected
-    /// pill as well, as Slack's selected row reads while it holds unread messages; a held row never does; the selected
-    /// row shows no count, as Slack's open conversation.
+    /// pill as well, as Slack's selected row reads while it holds unread messages; a held row never does; selection
+    /// keeps the mention count for an unread thread visible.
     /// A room shows a count pill only for mentions (C-420); a direct message would show its unread count.
     @Test func mutedRowsNeverTurnBold() throws {
         // Arrange
@@ -237,7 +237,7 @@ struct SidebarListTests {
         // Assert
         #expect(weights == cases.map(\.2))
         #expect(fonts[2] == fonts[0] && fonts[4] == fonts[3] && fonts[5] == fonts[3] && fonts[3] != fonts[0], "\(fonts)")
-        #expect(counts == ["2", nil, nil, nil, nil, nil, nil], "\(counts)")
+        #expect(counts == ["2", nil, nil, nil, nil, "2", nil], "\(counts)")
     }
 
     /// A room the account asked to join (own membership `knock`) sits in Invitations after the invitations, whatever
@@ -326,7 +326,7 @@ struct SidebarListTests {
 
     /// C34: a muted or held row draws everything but its count pill at `listMuted`, and at full opacity while selected;
     /// the row view itself never fades, so the selection pill keeps its colour. A muted mention's "@ 2" pill stays
-    /// opaque, and goes while the row is selected, as every selected row's count does; a row with alerts on draws at
+    /// opaque even while the row is selected. A row with alerts on draws at
     /// full opacity.
     /// A mention: rooms show no count pill for plain unread messages (C-420).
     @Test func mutedRowsDimEverythingButThePillUnlessSelected() throws {
@@ -335,7 +335,7 @@ struct SidebarListTests {
         let cases: [(RoomListItem, Bool, CGFloat, CGFloat?)] = [
             (try Self.item("Muted mention", badge: .highlight(.exact(2)), alerts: .hidden), false, muted, 1),
             (try Self.item("Muted read", alerts: .hidden), false, muted, nil),
-            (try Self.item("Muted selected", badge: .highlight(.exact(2)), alerts: .hidden), true, 1, nil),
+            (try Self.item("Muted selected", badge: .highlight(.exact(2)), alerts: .hidden), true, 1, 1),
             (try Self.item("Held", standing: .held(.removed)), false, muted, nil),
             (try Self.item("Held selected", standing: .held(.removed)), true, 1, nil),
             (try Self.item("Plain", badge: .highlight(.exact(3))), false, 1, 1),
@@ -738,9 +738,9 @@ struct SidebarListTests {
     }
 
     /// Slack's section headings under the pointer (the reference Slack at 1302 pt, `p-channel_sidebar__section_heading`):
-    /// the rooms heading shows + and More actions, 20 pt boxes 4 pt apart, the last ending 8 pt inside the 4 pt plate,
+    /// the rooms heading shows +, Browse and More actions, 20 pt boxes 4 pt apart, the last ending 8 pt inside the 4 pt plate,
     /// itself 8 pt inside the row, centred on the 28 pt face below the gap; the name narrows to end at the first button.
-    /// Direct messages show the same two, + named New Message; favourites show More actions only while the section has a
+    /// Direct messages show New Message and More actions; favourites show More actions only while the section has a
     /// menu; none show at rest. A point on a button reaches the button, and the list lets it take the press, so a click
     /// there never folds the section; elsewhere the header takes it. Each section with an icon has Slack's: Channels,
     /// Direct messages, Starred.
@@ -779,9 +779,10 @@ struct SidebarListTests {
 
         // Assert
         #expect(atRest == 0)
-        #expect(buttons.count == 2)
+        try #require(buttons.count == 3)
+        #expect(buttons[1].frame == NSRect(x: 200, y: 14, width: 20, height: 20))
         #expect(more.frame == NSRect(x: 224, y: 14, width: 20, height: 20), "\(more.frame)")
-        #expect(add.frame == NSRect(x: 200, y: 14, width: 20, height: 20), "\(add.frame)")
+        #expect(add.frame == NSRect(x: 176, y: 14, width: 20, height: 20), "\(add.frame)")
         #expect(plate.fillRect == NSRect(x: 8, y: 10, width: 244, height: 28) && plate.radius == 4)
         #expect(rooms.titleFrame.maxX <= add.frame.minX, "\(rooms.titleFrame)")
         #expect(direct.shownButtons.count == 2 && direct.shownButtons.first?.toolTip == L10n.menuNewMessage())
@@ -1378,8 +1379,8 @@ struct SidebarListTests {
     /// by its server at 50 pt with the chevron, the name and chevron opening the account menu; a space with a topic by
     /// its name, Slack's thin `chevron.down` 7.5 pt after its text (5.5 after the label) that opens the space menu and the
     /// topic's first line, at 66 pt; a space without one at 50 pt, chevron included; the DMs view "Direct messages" at
-    /// 50 pt with no chevron and no Filter, its Unread switch (Slack's 27 x 17 pt) 12 pt before New Message with its
-    /// label 7 pt before it in Slack's 12 pt Bold (sidebar/011). At 200 pt the title uses the rail's short label,
+    /// 50 pt with no chevron and no Filter, its Unread switch (Slack's 28 x 18 pt) 10 pt before New Message with its
+    /// label 8 pt before it in Slack's 12 pt Bold (sidebar/011). At 200 pt the title uses the rail's short label,
     /// which leaves enough space for both controls, and the full name remains available to VoiceOver.
     @Test func listHeaderShowsScopeNameAndTopic() {
         // Arrange
@@ -1429,27 +1430,26 @@ struct SidebarListTests {
         #expect(bare.title == "Book Club" && bare.topic == nil && bare.height == 50 && bare.chevron)
         #expect(dms.title == "DMs" && dms.height == 50 && !dms.chevron && header.unreadSwitchShown && header.filter.isHidden)
         #expect(spoken == "Direct messages" && expanded.title == "Direct messages")
-        #expect(switchFrame.size == ListSwitch.size && newMessage.minX - switchFrame.maxX == 12 && abs(switchFrame.midY - newMessage.midY) <= 1)
+        #expect(switchFrame.size == ListSwitch.size && newMessage.minX - switchFrame.maxX == 10 && abs(switchFrame.midY - newMessage.midY) <= 1)
         #expect(narrow == (false, true) && wide == (false, true))
         #expect(narrowTitle.maxX <= switchFrame.minX - 7)
         #expect(labelFont?.fontName == "Lato-Bold" && labelFont?.pointSize == 12, "\(String(describing: labelFont))")
     }
 
-    /// Filter is Slack's 18 pt gear whether or not a filter is on: with none it is labelled "Filter"; with Unreads on it
-    /// is emphasised and labelled "Filter: Unreads".
+    /// The gear always offers Manage my sidebar. An active filter adds emphasis and a spoken subtitle.
     @Test func filterButtonIsSlacksGearEmphasisedWhileAFilterIsOn() {
         // Arrange
         let header = ListHeaderView(frame: NSRect(x: 0, y: 0, width: 260, height: 50))
 
         // Act
         header.show(ListHeaderContent(title: "Home", topic: nil, filter: nil))
-        let off = (header.filter.image?.size, header.filterOn, header.filter.toolTip)
+        let off = (header.filter.image?.size, header.filterOn, header.filter.accessibilityLabel())
         header.show(ListHeaderContent(title: "Home", topic: nil, filter: L10n.listFilterUnreads()))
-        let on = (header.filter.image?.size, header.filterOn, header.filter.toolTip)
+        let on = (header.filter.image?.size, header.filterOn, header.filter.accessibilityLabel())
 
         // Assert
-        #expect(off.0 == CGSize(width: 18, height: 18) && !off.1 && off.2 == L10n.listFilter())
-        #expect(on.0 == CGSize(width: 18, height: 18) && on.1 && on.2 == L10n.listFilterOn(filter: L10n.listFilterUnreads()))
+        #expect(off.0 == CGSize(width: 18, height: 18) && !off.1 && off.2 == L10n.tooltipManageSidebar())
+        #expect(on.0 == CGSize(width: 18, height: 18) && on.1 && on.2 == L10n.tooltipManageSidebar() + ", " + L10n.listFilterOn(filter: L10n.listFilterUnreads()))
     }
 
     /// The DMs view lists every direct conversation and nothing else, with no section headers: invitations to direct
@@ -1493,7 +1493,7 @@ struct SidebarListTests {
 
     /// The DMs view's Unread switch and Filter and sort's Unreads and All are one state: the switch turns the list's
     /// filter on and Unreads then reads chosen; choosing All turns it off and the switch follows. The switch is Slack's,
-    /// not the system's: its 11 pt knob 3 pt in from the leading end while off and from the trailing end while on.
+    /// not the system's: its 12 pt knob 3 pt in from the leading end while off and from the trailing end while on.
     @Test func unreadSwitchIsTheUnreadFilter() {
         // Arrange
         let list = RoomListViewController(
@@ -1517,7 +1517,7 @@ struct SidebarListTests {
         #expect(shown)
         #expect(afterSwitch.0 && afterSwitch.1 == [.off, .on, .off])
         #expect(!afterAll.0 && afterAll.1 == .off)
-        #expect(offKnob == NSRect(x: 3, y: 3, width: 11, height: 11) && onKnob == NSRect(x: 13, y: 3, width: 11, height: 11))
+        #expect(offKnob == NSRect(x: 3, y: 3, width: 12, height: 12) && onKnob == NSRect(x: 13, y: 3, width: 12, height: 12))
     }
 
     /// The gear's card holds one row, Filter and sort, naming the filter in force (and reading it after a comma) and
@@ -1543,7 +1543,7 @@ struct SidebarListTests {
         #expect(without.items.first?.submenu?.items.map(\.title) == ["Filter conversations by:", "Unreads", "All"])
         #expect(without.items.first?.submenu?.items.map(\.state) == [.off, .off, .on])
         #expect(with.items.map(\.title) == ["Filter and sort\t" + ListFormatter.localizedString(byJoining: ["Unreads", "work"])])
-        #expect(list.header.filter.toolTip == L10n.listFilterOn(filter: ListFormatter.localizedString(byJoining: ["Unreads", "work"])))
+        #expect(list.header.filter.slackTooltip?.subtitle == L10n.listFilterOn(filter: ListFormatter.localizedString(byJoining: ["Unreads", "work"])))
         #expect(choices?.items.map(\.title) == ["Filter conversations by:", "Unreads", "All", "", "Filter by tag:", "Climbing", "work"])
         #expect(choices?.items.map(\.state) == [.off, .on, .off, .off, .off, .off, .on])
         #expect(choices?.items.map(\.identifier) == [MenuCard.heading, MenuCard.option, MenuCard.option, nil, MenuCard.heading, MenuCard.option, MenuCard.option])

@@ -2029,7 +2029,7 @@ def unread_destinations(t):
         if destination == "Home":
             shown = t.wait("the list header's gear", lambda: gear("Filter", "Filter: Unreads"), 12)
             if not kit.named(shown, "Filter: Unreads"):
-                app.in_app_built_menu("role=AXButton;exact=Filter", "Filter and sort\tAll/Unreads", "the list header's gear")
+                app.in_app_built_menu("role=AXButton;exact=Manage my sidebar", "Filter and sort\tAll/Unreads", "the list header's gear")
             t.wait("the gear naming the filter", lambda: gear("Filter: Unreads"), 12)
         else:
             name = "Unreads" if destination == "DMs" else "Unread only"

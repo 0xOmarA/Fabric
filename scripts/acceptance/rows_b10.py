@@ -190,7 +190,7 @@ def new_message(t: Row, app: kit.App, person: matrix.User) -> str:
     ID typed into its To field with a comma after it, which makes it a chip as typing the comma does. The window then
     shows the conversation with that person under the pane: the existing one, or a draft whose first message creates
     it. Returns what the composer says of itself once it names the person."""
-    app.press("role=AXButton;exact=New Message")
+    app.press("role=AXButton;exact=New message")
     app.wait_for("the New Message pane's To field", 20, role="AXTextField", exact="To")
     app.set("role=AXTextField;exact=To", person.user_id + ",")
     return t.wait(f"a composer naming {person.localpart} under New Message",
@@ -481,7 +481,7 @@ def confirmed_group_from_dms(t: Row) -> None:
     app.wait_for("the DMs sidebar", 15, role="AXTextField", label="Find a DM")
     before = joined_rooms(alice)
 
-    app.press("role=AXButton;exact=New Message")
+    app.press("role=AXButton;exact=New message")
     app.wait_for("the recipient field", 15, role="AXTextField", exact="To")
     for recipient in (bob, carol):
         app.set("role=AXTextField;exact=To", recipient.user_id + ",")
