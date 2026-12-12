@@ -206,8 +206,8 @@ package final class MenuCard {
     private var onClose: ((CloseReason) -> Void)?
     /// The menu change observation.
     private var observation: NotificationObservation?
-    /// The window's closing, which closes the card: nothing it was opened on is shown any more.
-    private var windowClosing: NotificationObservation?
+    /// The card and any submenu are placed once. Dismiss them when the anchor's window changes size or closes.
+    private var windowChanges: NotificationObservation?
 
     /// A card of `menu` in `window`, at least `least` wide.
     private init(menu: NSMenu, window: NSWindow, least: CGFloat, onClose: @escaping (CloseReason) -> Void) {
@@ -246,7 +246,9 @@ package final class MenuCard {
         card.place(from: anchor, placement: placement)
         card.takeKeyboard()
         card.observe(menu)
-        card.windowClosing = NotificationObservation(center: .default, names: [NSWindow.willCloseNotification], object: window, delivery: .duringPost) { [weak card] in
+        card.windowChanges = NotificationObservation(
+            center: .default, names: [NSWindow.willCloseNotification, NSWindow.didResizeNotification], object: window, delivery: .duringPost
+        ) { [weak card] in
             card?.close(.cancelled)
         }
         card.monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]) {
@@ -312,8 +314,8 @@ package final class MenuCard {
         monitor = nil
         observation?.cancel()
         observation = nil
-        windowClosing?.cancel()
-        windowClosing = nil
+        windowChanges?.cancel()
+        windowChanges = nil
         if let window, Self.shown[ObjectIdentifier(window)] === self {
             Self.shown[ObjectIdentifier(window)] = nil
         }

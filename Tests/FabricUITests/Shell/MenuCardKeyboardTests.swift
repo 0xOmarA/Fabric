@@ -59,6 +59,21 @@ struct MenuCardKeyboardTests {
         #expect(!shown && back)
     }
 
+    /// An open card cannot keep receiving input outside the resized window or reappear on expanding it.
+    @Test func resizingDismissesTheCardAndReturnsFocus() throws {
+        let (window, field, anchor) = Self.scene()
+        defer { window.close() }
+        let card = try #require(MenuCard.show(Self.menu(), from: anchor))
+        #expect(window.firstResponder === card.view)
+        window.setContentSize(NSSize(width: 480, height: 480))
+        #expect(!card.isShown)
+        #expect(window.firstResponder === field.currentEditor() || window.firstResponder === field)
+        window.setContentSize(NSSize(width: 900, height: 600))
+        #expect(MenuCard.showing(in: window) == nil)
+        let detached = unsafe card.view.superview == nil
+        #expect(detached)
+    }
+
     /// With the keyboard moved elsewhere in the window while the card shows, Escape handed to the window still closes it,
     /// and the keyboard stays where it went.
     @Test func escapeClosesTheCardWhereverTheWindowsKeyboardIs() throws {
