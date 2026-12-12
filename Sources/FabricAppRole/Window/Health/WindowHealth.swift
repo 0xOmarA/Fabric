@@ -179,13 +179,14 @@ package final class WindowHealth {
         }
     }
 
-    /// The Mentions and Unreads panes (every view in the room list's place, whose surface runs on under the footer,
-    /// `ListContentHost`) and the Direct Messages pane have a neutral backing surface, not the room list's wash: their
-    /// lines take the window's ink, so they stay readable on the light Direct Messages pane.
+    /// Match the surface under the footer, including DMs when they share Home’s dark sidebar.
     private var sidebarPalette: HealthLinePalette {
         guard let window, let session = window.session else { return .listPane }
         if case .restricted(.locked, _) = session.health.restriction { return .listPane }
-        return session.sidebar.replacement == nil && session.listView.tab != .directMessages ? .listPane : .mentions
+        guard session.sidebar.replacement == nil else { return .mentions }
+        let palette = session.list.sidebarPalette
+        let native = window.window?.effectiveAppearance ?? footer.effectiveAppearance
+        return palette.painting(in: palette.appearance(native)) == .workspace ? .listPane : .mentions
     }
 
     /// Updates the footer when the sidebar switches surfaces without changing any health facts.

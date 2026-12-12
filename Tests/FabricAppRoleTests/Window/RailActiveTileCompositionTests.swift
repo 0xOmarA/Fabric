@@ -145,6 +145,25 @@ struct RailActiveTileCompositionTests {
         #expect(hasRows)
     }
 
+    @Test func footerFollowsTheActualSidebarSurfaceWhenSwitchingTabsAndAppearance() async throws {
+        let open = try await Self.launch()
+        let window = try #require(open.window.window)
+        let footer = open.window.windowHealth.footer
+        window.appearance = NSAppearance(named: .darkAqua)
+        #expect(footer.palette == .listPane)
+        try await Self.choose(.dms, by: .menu, in: open)
+        #expect(footer.palette == .listPane)
+        window.appearance = NSAppearance(named: .aqua)
+        #expect(footer.palette == .mentions)
+        window.appearance = NSAppearance(named: .darkAqua)
+        #expect(footer.palette == .listPane)
+        window.appearance = NSAppearance(named: .aqua)
+        #expect(footer.palette == .mentions)
+        try await Self.choose(.home, by: .menu, in: open)
+        #expect(footer.palette == .listPane)
+        await open.close()
+    }
+
     // MARK: Support
 
     /// Two rooms, a space Work holding the first and a space Play holding the second.

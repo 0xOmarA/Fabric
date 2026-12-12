@@ -665,6 +665,7 @@ package final class MainWindowController: NSWindowController {
             MainActor.assumeIsolated {
                 let dark = window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
                 self?.followAppearance(dark ? .dark : .light)
+                self?.windowHealth.refreshSidebarPalette()
             }
         }
         refreshShell()
