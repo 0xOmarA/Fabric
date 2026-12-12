@@ -163,6 +163,23 @@ struct TranscriptPlacementTests {
         let day = try DayStamp(year: 2023, month: 11, day: 14)
         #expect(hersIntro?.creation == IntroCreation(creator: PresentationStore.alice, isOwn: false, name: UserText("Alice"), day: day))
         #expect(mineIntro?.creation == IntroCreation(creator: PresentationStore.me, isOwn: true, name: UserText("Me"), day: day))
+        #expect(hersIntro?.setup == [])
+        #expect(mineIntro?.setup == [.invite, .topic])
+        await store.release()
+    }
+
+    @Test func aRoomWithATopicOffersOnlyInvitationsAndKeepsTheSameStepsOnReturn() async throws {
+        let store = try await PresentationStore.make()
+        let room = try RoomId("!workshop:example.org")
+        let topic = #"{"event_id":"$topic","type":"m.room.topic","state_key":"","sender":"@me:example.org","origin_server_ts":1700000000001,"content":{"topic":"Plan the workshop"}}"#
+        try await store.join(room, name: "Workshop", creator: PresentationStore.me, state: [topic])
+        let context = store.timelineContext(frames: TestFrames(), warm: WarmTimelines())
+        let shown = TimelineModel(context: context, room: room, thread: .main)
+        shown.rowsShown()
+        let first = await Self.known(shown)
+        #expect(first?.setup == [.invite])
+        let next = TimelineModel(context: context, room: room, thread: .main)
+        #expect(next.intro?.state == shown.intro?.state)
         await store.release()
     }
 

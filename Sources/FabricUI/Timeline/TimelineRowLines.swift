@@ -43,6 +43,8 @@ nonisolated package struct RowDrawing: Equatable {
     package var historyAction: NSRect?
     /// The direct conversation intro's View Profile button.
     package var profileButton: IntroProfileButton?
+    /// Live actions of an ordinary room on its creation day.
+    var setupCards: [IntroSetupCard] = []
     /// The line that draws the name row's time or a continuation's gutter time (laid out
     /// whether or not the gutter time shows), which carries the full date and time as its tooltip (C40).
     package var time: RowLine?
@@ -1203,6 +1205,8 @@ nonisolated package enum TimelineRowLines {
         let lines = roomIntroSentence(naming: title, glyph: glyph, after: opening, x: leading, top: sentenceTop, width: width, into: &drawing)
         let encryptionTop = sentenceTop + CGFloat(lines) * RoomIntroTokens.sentenceLine + RoomIntroTokens.sentenceToEncryption
         encryptionLine(intro.encryption, x: leading, top: encryptionTop, width: width, into: &drawing)
+        let textBottom = intro.encryption == .unknown ? encryptionTop - RoomIntroTokens.sentenceToEncryption : encryptionTop + RoomIntroTokens.encryptionLine
+        drawing.setupCards = IntroSetupCard.layout(intro.setup, x: leading, after: textBottom, width: width, compact: intro.compactSetup)
     }
 
     /// A room intro's sentence after `opening` (who created the room, `creationPieces`): the words before the room, its
@@ -1530,7 +1534,9 @@ nonisolated package enum TimelineRowLines {
             let sentenceBottom = RoomIntroTokens.top(at: textWidth) + RoomIntroTokens.titleLine + RoomIntroTokens.titleToSentence
                 + CGFloat(lines) * RoomIntroTokens.sentenceLine
             let encryption = intro.encryption == .unknown ? 0 : RoomIntroTokens.sentenceToEncryption + RoomIntroTokens.encryptionLine
-            return (sentenceBottom + encryption + RoomIntroTokens.bottom).rounded(.up)
+            let bottom = sentenceBottom + encryption
+            let cards = IntroSetupCard.layout(intro.setup, x: 0, after: bottom, width: width, compact: intro.compactSetup)
+            return ((cards.last?.frame.maxY ?? bottom) + RoomIntroTokens.bottom).rounded(.up)
         }
         let lines = introSentence(naming: introTitle(intro.title, locale: locale), x: TimelineRowMetrics.introInset, top: 0, width: width, into: &drawing)
         var height = TimelineRowMetrics.introAvatarTop + TimelineRowMetrics.introAvatarSide + TimelineRowMetrics.introSentenceGap + CGFloat(lines) * 22

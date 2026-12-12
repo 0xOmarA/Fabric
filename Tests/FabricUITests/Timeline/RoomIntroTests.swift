@@ -16,6 +16,40 @@ import Testing
 /// piece that never breaks; then the encryption line, and the foreword's 25 pt over the day divider.
 @MainActor
 struct RoomIntroTests {
+    @Test func firstStepsRespectAccountAndRoomPermissions() throws {
+        let admin = try WhoReactedTests.capabilities(levels: #"{"users":{"@me:example.org":100}}"#)
+        let member = try WhoReactedTests.capabilities(levels: #"{"invite":0,"state_default":50}"#)
+        let gated = try WhoReactedTests.capabilities(levels: #"{"invite":50,"events":{"m.room.topic":0}}"#)
+        let guest = AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))
+        for step in [IntroSetup.invite, .topic] {
+            #expect(step.isOffered(to: .member, in: admin))
+            #expect(!step.isOffered(to: guest, in: admin))
+            #expect(step.isOffered(to: .member, in: member) == (step == .invite))
+            #expect(step.isOffered(to: .member, in: gated) == (step == .topic))
+        }
+    }
+
+    @Test(arguments: [CGFloat(236), 332, 390, 520, 1010])
+    func setupControlsFitAfterTheLastLineAndBeforeTheDayDivider(width: CGFloat) throws {
+        var intro = try Self.intro("design-reference", access: .closed)
+        intro.creation = try Self.creation(on: Self.today, own: true)
+        intro.setup = [.invite, .topic]
+        let (drawing, height) = Self.drawn(intro, today: .known(Self.today), width: width)
+        #expect(drawing.setupCards.map(\.step) == [.invite, .topic])
+        let people = try #require(drawing.setupCards.first?.frame)
+        let topic = try #require(drawing.setupCards.last?.frame)
+        #expect(!people.intersects(topic))
+        #expect(people.minY >= (drawing.lines.map { $0.frame.maxY }.max() ?? 0) + 12)
+        #expect(people.minX >= 0 && topic.maxX <= width)
+        #expect(height == topic.maxY + RoomIntroTokens.bottom)
+        if width == 1010 {
+            #expect(people.size == CGSize(width: 180, height: 231))
+            #expect(people.maxX + 16 == topic.minX)
+        } else if width == 236 {
+            #expect(people.height == 44 && people.maxY + 8 == topic.minY)
+        }
+    }
+
     /// The table's width.
     static let width: CGFloat = 900
 
@@ -125,7 +159,10 @@ struct RoomIntroTests {
         #expect(abs(inline.frame.maxX + 2 - bold.frame.minX) < 0.01 && inline.frame.minY > bold.frame.minY && inline.frame.maxY < bold.frame.maxY)
         let lines = Set(narrow.drawing.lines.compactMap { [.roomIntroSentence, .roomIntroName].contains($0.style) ? $0.baseline : nil }).count
         #expect(lines >= 2)
-        #expect(narrow.height == (wide.height - 207 + 206.4 + CGFloat(lines - 1) * 26.4).rounded(.up))
+        // At this width the title gives back 60 pt of whitespace for wrapping.
+        #expect(wide.drawing.lines.first { $0.style == .roomIntroTitle }?.frame.minY == 88)
+        #expect(narrow.drawing.lines.first { $0.style == .roomIntroTitle }?.frame.minY == 28)
+        #expect(narrow.height == (28 + 35 + 8 + CGFloat(lines) * 26.4 + 6 + 18 + 25).rounded(.up))
     }
 
     /// A room whose name is also one of the sentence's words ("is" in "This is") is named where the sentence names it,

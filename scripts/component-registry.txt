@@ -970,6 +970,7 @@ ThreadCardHeader legacy
 
 # Sources/FabricUI/Timeline
 IntroProfileButtonView legacy
+IntroSetupButton part:TimelineRowView
 MediaBoxView legacy
 MessageTextView legacy
 PicturePlayButton legacy

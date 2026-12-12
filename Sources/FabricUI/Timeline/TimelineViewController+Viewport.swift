@@ -1,7 +1,7 @@
 internal import AppKit
 internal import FabricComponents
 package import FabricAPI
-internal import FabricCore
+package import FabricCore
 internal import FabricMedia
 internal import FabricRichText
 package import FabricPresentation
@@ -371,6 +371,14 @@ extension TimelineViewController: TimelineRowHandling {
     /// Hides one preview of `item`'s message for good.
     package func hidePreview(_ url: PreviewURL, on item: TimelineItem) {
         environment.previews?.hide(url, in: item.id)
+    }
+
+    /// A row still in the shown timeline can act only under its current rules.
+    package func startSetup(_ action: IntroSetup, in room: RoomId) {
+        guard let model, model.key.room == room, case .known(let intro) = rowContext.intro, intro.room == room,
+            intro.setup.contains(action), action.isOffered(to: model.capabilities.current, in: model.roomCapabilities.current)
+        else { return }
+        onIntroSetup(action, model)
     }
 
     /// Opens a link or pill through the app.

@@ -122,6 +122,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package let stickyDate: DatePillView = TimelineDatePill.makeView()
     /// Applies an existing date jump in the window that owns this transcript.
     package var onDatePillJump: (DatePillJump, TimelineModel) -> Void = { _, _ in }
+    /// The new room’s first-day actions, for the live timeline only.
+    package var onIntroSetup: (IntroSetup, TimelineModel) -> Void = { _, _ in }
     /// The day dividers whose pills are replaced by the sticky pill or covered by the unread bar.
     private var hiddenDividerPills = Set<TimelineRowID>()
     /// The root of the thread open beside this conversation, whose row takes Slack's highlight while it is open; the
@@ -735,6 +737,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         placeStickyDate()
         if displayed.isEmpty, model != nil {
             requestFrame()
+        } else if resized, case .known(let intro) = rowContext.intro, !intro.setup.isEmpty, intro.compactSetup != compactSetup {
+            requestFrame()
         }
         widthMayHaveChanged()
         // The inline field caps its height against this viewport, even when only the height changed.
@@ -1121,7 +1125,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             forwarding: model.forwardReach, thread: model.key.thread, today: today,
-            intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
+            intro: introForDisplay(model, among: target, today: today),
+            liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
             introPresence: introPresence, remedies: undecryptableRemedies, historyKeys: HistoryKeysLine.of(target, remedies: undecryptableRemedies),
             linkedRoom: model.key.room, serverSupportAvailable: serverSupportAvailable, minute: Self.threadMinute(of: model.key.thread, reader: environment.today))
         deferOpeningGapIfNeeded(in: target)
@@ -1676,12 +1681,22 @@ package final class TimelineViewController: NSViewController, FrameClient {
         seenBySheetShowing?.showPhotos(environment.people?.images ?? [:])
     }
 
-    /// The intro's facts with a one-to-one conversation's other person: its member as read, else the first other sender
-    /// among `rows`.
-    static func intro(_ state: TranscriptIntroState, among rows: [TimelineItem]) -> TranscriptIntroState {
-        guard case .known(var intro) = state, intro.isOneToOne, intro.person == nil else {
-            return state
+    /// Keep the heading, setup controls and editor usable together in a short window.
+    private var compactSetup: Bool { scrollView.frame.height < 380 }
+
+    /// A room's first-day actions or the direct conversation's other person, using the rows as a fallback.
+    private func introForDisplay(_ model: TimelineModel, among rows: [TimelineItem], today: TranscriptToday) -> TranscriptIntroState {
+        guard case .known(var intro) = model.intro?.state else { return .unknown }
+        if !intro.setup.isEmpty {
+            if model.key.thread == .main, let created = intro.creation, today == .known(created.day) {
+                intro.setup.removeAll { !$0.available(to: model.capabilities.current) }
+                intro.compactSetup = compactSetup
+            } else {
+                intro.setup = []
+            }
+            return .known(intro)
         }
+        guard intro.isOneToOne, intro.person == nil else { return .known(intro) }
         let sender = rows.lazy.compactMap { TimelineRowHeader.header(of: $0.content) }.first { $0.authorship == .others }
         intro.person = sender?.sender
         intro.personAvatar = sender?.senderAvatar

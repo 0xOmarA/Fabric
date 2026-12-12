@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricJSON
 package import FabricStore
 package import FabricSync
 package import Foundation
@@ -39,6 +40,10 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
     /// foreword does ("You created this channel yesterday."); nil while the store holds no create event, and for a
     /// direct conversation, whose intro says no such thing.
     package var creation: IntroCreation?
+    /// Applicable setup steps for a new room. The timeline filters these by day and live permissions before layout.
+    package var setup: [IntroSetup] = []
+    /// On short screens the introduction keeps the actions without their artwork.
+    package var compactSetup = false
 
     /// Whether the intro is Slack's one-to-one DM intro: a direct conversation with at most one other person.
     package var isOneToOne: Bool {
@@ -57,6 +62,30 @@ nonisolated package struct TranscriptIntro: Sendable, Equatable {
         self.person = person
         self.personAvatar = personAvatar
         self.personName = personName
+    }
+}
+
+/// Actions supported by a new room’s foreword. Both need positive permission in the active account and room.
+nonisolated package enum IntroSetup: Sendable, Equatable {
+    /// Invite people through the room’s Add People form.
+    case invite
+    /// Set a topic where the room has none.
+    case topic
+
+    /// The account's gate is independent of the room's power levels.
+    package func available(to account: AccountCapabilities) -> Bool {
+        account.availability(of: self == .invite ? .invite : .changeRoomSettings) == .offered
+    }
+
+    /// Rechecked at activation, in case power changed after the last frame.
+    package func isOffered(to account: AccountCapabilities, in room: RoomCapabilities) -> Bool {
+        guard available(to: account) else { return false }
+        switch self {
+        case .invite: return room.invite(.notAMember) == .allowed
+        case .topic:
+            guard let type = try? EventType("m.room.topic") else { return false }
+            return room.sendState(type, stateKey: "") == .allowed
+        }
     }
 }
 
@@ -198,6 +227,8 @@ package enum ReadStart: Sendable, Equatable {
 
 /// Reads the intro's facts in one snapshot, off the main actor.
 nonisolated private struct IntroRead: Sendable {
+    /// Keep setup eligibility cheap across message and summary updates.
+    private let power = RoomPowerMemo()
     /// The room.
     let room: RoomId
     /// The account, whose members are not the conversation's person.
@@ -266,6 +297,17 @@ nonisolated private struct IntroRead: Sendable {
                         case .notNamed: nil
                         }
                     intro.creation = IntroCreation(creator: creation.creator, isOwn: creation.creator == own, name: name, day: day)
+                    if creation.creator == own, summary.kind == .room, summary.successor == nil {
+                        // Read the rules in this same snapshot. A warm introduction must know its full height
+                        // before the separate live capability query delivers its first value.
+                        let rules = try facts.capabilities(of: room, in: snapshot, memo: power)
+                        intro.setup = [IntroSetup.invite, .topic].filter { $0.isOffered(to: .member, in: rules) }
+                        if intro.setup.contains(.topic), case .content(let view) = try facts.state("m.room.topic", of: room, in: snapshot),
+                            (try? view.decode(String.self, at: JSONKey("topic")))?.isEmpty != true
+                        {
+                            intro.setup.removeAll { $0 == .topic }
+                        }
+                    }
                 }
                 return .known(intro)
             }.value

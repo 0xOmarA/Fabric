@@ -5,7 +5,7 @@ package import FabricPresentation
 internal import FabricMedia
 internal import FabricProtocol
 internal import FabricRichText
-internal import FabricCore
+package import FabricCore
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
@@ -103,6 +103,8 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// The direct conversation intro's View Profile button over the outline and title the row draws: it draws Slack's
     /// hover, pressed and focus states itself (`IntroProfileButtonView`).
     private let profileButton = IntroProfileButtonView()
+    /// Created only for the single introduction row that needs them.
+    private var setupButtons: [IntroSetupButton] = []
     /// The click target over the run's sender picture: opens their profile (3.13.3).
     package let senderPictureTarget = SenderTargetView()
     /// The click target over the run's sender name: opens their profile, underlined while hovered (3.13.3).
@@ -314,7 +316,7 @@ package final class TimelineRowView: TranscriptRowChrome {
             avatar, introAvatar, invitationAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
             repliesBar, inlineActionButton, activityDisclosureButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip, timeUnderline, mediaButtons,
             editedTip,
-        ] as [NSView?]).compactMap { $0 } + previewCards + pollButtons + pollFaceViews + pollFaceTargets
+        ] as [NSView?]).compactMap { $0 } + previewCards + pollButtons + pollFaceViews + pollFaceTargets + setupButtons
     }
 
     /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
@@ -995,6 +997,9 @@ package final class TimelineRowView: TranscriptRowChrome {
             introAvatar.isHidden = true
             invitationAvatar.isHidden = true
         }
+        if !drawing.setupCards.isEmpty || !setupButtons.isEmpty {
+            layoutSetup(drawing.setupCards, motion: configuration.motion)
+        }
         if let shown = drawing.profileButton {
             profileButton.isHidden = false
             profileButton.frame = shown.frame
@@ -1354,6 +1359,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         notEncryptedTip.toolTip = nil
         profileButton.isHidden = true
         profileButton.setHovering(false)
+        clearSetup()
         profilePerson = nil
         for button in pollButtons {
             button.isHidden = true
@@ -1759,6 +1765,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         if let dateButton = datePill?.menuButton {
             views.append(dateButton)
         }
+        views.append(contentsOf: setupButtons)
         // A poll's answers are controls of the message, in reading order before End Poll… (C44).
         let controls = ([gapButton, profileButton] as [NSView?]) + pollButtons + [pollEndButton, inlineActionButton, activityDisclosureButton]
         for button in controls.compactMap({ $0 }) where !button.isHidden {
@@ -2069,6 +2076,33 @@ package final class TimelineRowView: TranscriptRowChrome {
         configuration?.handler?.open(.mention(.user(user)), from: self)
     }
 
+    /// Reuse the actual controls on relayout so a resize or unrelated sync preserves focus and pointer tracking.
+    private func layoutSetup(_ cards: [IntroSetupCard], motion: MotionSetting) {
+        if setupButtons.map(\.step) != cards.map(\.step) {
+            clearSetup()
+            setupButtons = cards.map { card in
+                let button = IntroSetupButton(step: card.step)
+                button.target = self
+                button.action = #selector(beginSetup(_:))
+                return button
+            }
+        }
+        for (button, card) in zip(setupButtons, cards) {
+            button.motion = motion
+            button.frame = card.frame
+        }
+    }
+
+    private func clearSetup() {
+        for button in setupButtons { button.removeFromSuperview() }
+        setupButtons.removeAll()
+    }
+
+    @objc private func beginSetup(_ sender: IntroSetupButton) {
+        guard let configuration, case .known(let intro) = configuration.context.intro, setupButtons.contains(sender) else { return }
+        configuration.handler?.startSetup(sender.step, in: intro.room)
+    }
+
     /// The intro's View Profile was pressed: the person's profile opens as a pill of them opens it (DESIGN C41).
     @objc private func viewProfile(_ sender: Any?) {
         guard let profilePerson else {
@@ -2236,6 +2270,8 @@ package protocol TimelineRowHandling: AnyObject {
     func perform(_ action: TimelineRowAction, on item: TimelineItem)
     /// Opens or closes a summary's individual activity events in the timeline.
     func toggleActivityRun(_ id: TimelineRowID)
+    /// Starts a step from a new room's introduction.
+    func startSetup(_ action: IntroSetup, in room: RoomId)
     /// Opens a link, pill or disclosure of a message.
     func open(_ target: RegionTarget)
     /// Opens the target in the account and conversation of the given row.
@@ -2302,6 +2338,9 @@ package protocol TimelineRowHandling: AnyObject {
 
 /// What a handler that does not take them does with a plain click and a time: nothing, as the conversation does.
 extension TimelineRowHandling {
+    /// Aggregate and preview timelines have no room setup.
+    package func startSetup(_ action: IntroSetup, in room: RoomId) {}
+
     package func previewTimeline(for row: TimelineRowView) -> TimelineKey? { shownTimeline }
     package func open(_ target: RegionTarget, from row: TimelineRowView) { open(target) }
 

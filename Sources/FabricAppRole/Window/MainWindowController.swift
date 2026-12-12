@@ -535,6 +535,15 @@ package final class MainWindowController: NSWindowController {
         timeline.onDatePillJump = { [weak self] jump, model in
             self?.handleDatePillJump(jump, in: model)
         }
+        timeline.onIntroSetup = { [weak self] action, model in
+            guard let self, let session = self.session, self.timeline.model === model,
+                session.shownRoom == model.key.room, case .joined = self.conversation
+            else { return }
+            switch action {
+            case .invite: self.presentInvite(to: model.key.room)
+            case .topic: self.openDetails(of: model.key.room, in: session, tab: .settings, then: .editTopic)
+            }
+        }
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell
