@@ -56,6 +56,8 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
     private var presentedResize: NotificationObservation?
     /// A frame change made by placement itself is not a new size requested by the content.
     private var placing = false
+    /// A queued resize notification can arrive after placement finished. That fitted height is temporary.
+    private var fittedHeight: CGFloat?
     /// Centres a centered dialog again when its content changes its height.
     private var ownResize: NotificationObservation?
     /// The parent's focused control before this dialog took the keyboard.
@@ -281,7 +283,8 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
         if centeredSize != nil {
             ownResize = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: self, delivery: .duringPost) {
                 [weak self, weak shell] in
-                guard let self, !placing, let shell, let preferred = self.centeredSize, preferred.height != self.frame.height else { return }
+                guard let self, !placing, let shell, let preferred = self.centeredSize,
+                      self.frame.height != fittedHeight, preferred.height != self.frame.height else { return }
                 self.centeredSize = CGSize(width: preferred.width, height: self.frame.height)
                 self.placeOver(shell)
             }
@@ -323,6 +326,7 @@ package final class SheetWindow: NSWindow, ShortcutWindowDispatching {
             let size = CGSize(width: width, height: min(measured ?? preferred.height, available.height))
             let fitted = NSRect(x: (available.midX - size.width / 2).rounded(), y: (available.midY - size.height / 2).rounded(),
                                 width: size.width, height: size.height)
+            fittedHeight = fitted.height
             if frame != fitted { setFrame(fitted, display: true) }
             if usesSlackOverlay, let scrim = presentedScrim {
                 scrim.ringAround = scrim.convert(shell.convertFromScreen(fitted), from: nil)

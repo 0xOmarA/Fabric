@@ -28,10 +28,8 @@ nonisolated package enum ProfileDocumentMetrics {
     package static let lineGap: CGFloat = 8
     /// The identity glyphs' side.
     package static let glyphSide: CGFloat = 20
-    /// The presence words start this far after the glyph.
-    package static let presenceTextGap: CGFloat = 4
-    /// The local time's words start this far after the clock.
-    package static let clockTextGap: CGFloat = 8
+    /// Presence and local time share the same text edge beside their 20 pt glyphs.
+    package static let identityTextGap: CGFloat = 8
     /// Space from the last identity line to the buttons.
     package static let actionGap: CGFloat = 20
     /// The buttons row's own inset inside the section.
@@ -288,7 +286,7 @@ open class ProfileDocument: NSView {
         presenceMark.isHidden = presence.isHidden || presenceLook == .none
         var lastBottom = y - M.identityGap
         if !presence.isHidden {
-            let textX = inset + (presenceMark.isHidden ? 0 : M.glyphSide + M.presenceTextGap)
+            let textX = inset + (presenceMark.isHidden ? 0 : M.glyphSide + M.identityTextGap)
             if apply {
                 presence.frame = lineFrame(presence, x: textX, y: y, line: M.line, width: inset + textWidth - textX)
                 if !presenceMark.isHidden {
@@ -324,7 +322,7 @@ open class ProfileDocument: NSView {
         if !localTime.isHidden {
             if apply {
                 clock.frame = CGRect(x: inset, y: y + (M.line - M.glyphSide) / 2, width: M.glyphSide, height: M.glyphSide)
-                let x = inset + M.glyphSide + M.clockTextGap
+                let x = inset + M.glyphSide + M.identityTextGap
                 localTime.frame = lineFrame(localTime, x: x, y: y, line: M.line, width: inset + textWidth - x)
             }
             lastBottom = y + M.line

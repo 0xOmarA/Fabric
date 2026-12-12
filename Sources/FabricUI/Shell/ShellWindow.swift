@@ -343,6 +343,11 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         if let card = MenuCard.showing(in: self), card.takeKey(event) {
             return
         }
+        // Handle in-window dialogs before the room's shortcuts, even when a key is delivered directly to the window.
+        if event.type == .keyDown {
+            if let modal = DeleteMessageModal.showing(in: self), modal.card.key(event) { return }
+            if let modal = ForwardMessageModal.showing(in: self), modal.card.key(event) { return }
+        }
         if Self.isEscape(event), !isComposing, !isUnderSheet, paneEscape() {
             return
         }

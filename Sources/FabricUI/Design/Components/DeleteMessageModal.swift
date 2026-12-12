@@ -213,11 +213,14 @@ package final class DeleteMessageModal {
         modal.place()
         modal.card.onAnswer = { [weak modal] confirmed in modal?.close(confirmed: confirmed) }
         modal.scrim.onClick = { [weak modal] in modal?.close(confirmed: false) }
-        modal.monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak modal] event in
-            guard let modal, event.windowNumber == window.windowNumber else {
-                return event
+        // ShellWindow routes these keys itself. Only other hosts need an application monitor.
+        if !(window is ShellWindow) {
+            modal.monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak modal] event in
+                guard let modal, event.windowNumber == window.windowNumber else {
+                    return event
+                }
+                return modal.card.key(event) ? nil : event
             }
-            return modal.card.key(event) ? nil : event
         }
         shown[ObjectIdentifier(window)] = modal
         modal.previousResponder = Self.owner(of: window.firstResponder)

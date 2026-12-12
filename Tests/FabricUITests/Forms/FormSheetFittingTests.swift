@@ -11,6 +11,30 @@ import Testing
 /// Geometry checks for AppKit and SwiftUI forms that change size in place.
 @MainActor
 struct FormSheetFittingTests {
+    /// Details and reference dialogs should regain their preferred height when the parent grows again.
+    @Test func aLateResizeNotificationDoesNotReplaceTheDialogHeight() {
+        let size = CGSize(width: 580, height: 736)
+        let parent = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 825), styleMask: .borderless, backing: .buffered, defer: false)
+        let sheet = SheetWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        sheet.isReleasedWhenClosed = false
+        parent.isReleasedWhenClosed = false
+        defer {
+            sheet.dismissPresented(.cancel)
+            sheet.close()
+            parent.close()
+        }
+        sheet.centeredSize = size
+        sheet.beginCentered(on: parent, orderFront: false)
+        parent.setContentSize(CGSize(width: 472, height: 480))
+        NotificationCenter.default.post(name: NSWindow.didResizeNotification, object: sheet)
+        #expect(sheet.frame.height < 480)
+        parent.setContentSize(CGSize(width: 960, height: 825))
+        #expect(sheet.frame.size == size)
+        sheet.setContentSize(CGSize(width: size.width, height: 560))
+        NotificationCenter.default.post(name: NSWindow.didResizeNotification, object: sheet)
+        #expect(sheet.centeredSize?.height == 560)
+    }
+
     /// Showing the address on step two can make the content taller than a compact parent.
     /// Resizing must fit the scrolling region, never pit a required form height against the window.
     @Test func createRoomResizesTheScrollingBodyAndRestoresItsHeight() throws {

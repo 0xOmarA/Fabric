@@ -81,8 +81,7 @@ struct DetailsSheetTests {
         #expect(shown == true, "no menu card in the sheet after the press")
     }
 
-    /// The sheet's window is Slack's channel details modal's 580 pt wide and min(640 pt, the window's height minus
-    /// 80 pt) tall, at least 400 pt; it has no visible title or window buttons, since it is attached as a sheet.
+    /// The centered details sheet reserves 41 points above and 28 below, up to 820 points tall.
     @Test func detailsSheetIsWindowModalAndFiveHundredEightyWide() {
         // Arrange
         let sheet = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }
@@ -93,18 +92,16 @@ struct DetailsSheetTests {
         let short = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }.makeWindow(windowHeight: 300)
 
         // Assert
-        #expect(tall.frame.size == CGSize(width: 580, height: 640))
-        #expect(tall.contentView?.frame.size == CGSize(width: 580, height: 640))
-        #expect(middle.frame.size == CGSize(width: 580, height: 520))
+        #expect(tall.frame.size == CGSize(width: 580, height: 820))
+        #expect(tall.contentView?.frame.size == CGSize(width: 580, height: 820))
+        #expect(middle.frame.size == CGSize(width: 580, height: 531))
         #expect(short.frame.size == CGSize(width: 580, height: 400))
         #expect(tall.titleVisibility == .hidden)
         #expect(tall.standardWindowButton(.closeButton).map(\.isHidden) ?? true)
         #expect(tall.contentViewController === sheet)
     }
 
-    /// The sheet follows its window: shrunk from 760 to 480 pt the window gets the 400 pt sheet, whose list scrolls
-    /// inside it, instead of keeping 640 pt and hanging 200 pt below the window; grown back, the 640 pt sheet returns
-    /// (C-393).
+    /// Present the details sheet in its real centered host and resize it in both directions.
     @Test func theSheetFollowsItsWindowsHeight() {
         // Arrange
         let parent = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: 760), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
@@ -112,6 +109,8 @@ struct DetailsSheetTests {
         let sheet = DetailsSheetController(content: Self.roomContent(), settings: nil) { _ in }
         let window = sheet.makeWindow(windowHeight: parent.frame.height)
         sheet.follow(parent: parent)
+        window.beginCentered(on: parent, orderFront: false)
+        let openingHeight = parent.frame.height
         let opened = window.contentView?.frame.height
 
         // Act
@@ -119,15 +118,17 @@ struct DetailsSheetTests {
         let shrunk = window.contentView?.frame.height
         parent.setFrame(CGRect(x: 0, y: 0, width: 760, height: 900), display: false)
         let grown = window.contentView?.frame.height
+        window.dismissPresented(.cancel)
+        window.close()
         parent.close()
 
         // Assert
-        #expect(opened == 640)
-        #expect(shrunk == 400, "\(String(describing: shrunk))")
-        #expect(grown == 640, "\(String(describing: grown))")
+        #expect(opened == openingHeight - 69)
+        #expect(shrunk == 411, "\(String(describing: shrunk))")
+        #expect(grown == 820, "\(String(describing: grown))")
     }
 
-    /// The header holds Slack's 61 pt title row, its 28 pt buttons and its 44 pt tab row; the About body starts under it,
+    /// The header holds Slack's 59.5 pt title row, its 28 pt buttons and its 40.25 pt tab row; the About body starts under it,
     /// its first card 16 pt down and 28 pt in, and scrolls under the header, which does not move.
     @Test func detailsHeaderStaysWhileTheBodyScrolls() {
         // Arrange
@@ -143,22 +144,16 @@ struct DetailsSheetTests {
         sheet.view.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(before == CGRect(x: 0, y: 0, width: 580, height: 133))
+        #expect(before == CGRect(x: 0, y: 0, width: 580, height: 127.75))
         #expect(sheet.header.frame == before)
-        #expect(sheet.aboutScroll.frame.minY == 133)
+        #expect(sheet.aboutScroll.frame.minY == 127.75)
         #expect(sheet.aboutScroll.documentVisibleRect.minY == 200)
         #expect(sheet.aboutCards.first?.frame.minY == 16)
         #expect(sheet.aboutCards.first?.frame.minX == 28)
     }
 
-    /// Each row form takes Slack's channel details geometry (`channel-header/039`, `043`): a label row with the 48 pt
-    /// avatar is 80 pt and one without is 76 pt (its label's 22 pt line over its value's, 16 pt above and below), each
-    /// with the card's 1 pt line under it, and the card's edge is 1 pt over its first row, so a card of one label row is
-    /// Slack's 78 pt;
-    /// disclosure, static and action rows are 54 pt, a subtitle row 72 pt; a checkbox row is its Bold title's line over
-    /// the checkbox and its sentence, 20 pt below; a select row is its label's line, 16 pt, the 36 pt box and 16 pt; text
-    /// starts 20 pt in (after the avatar 80 pt in and after an action's glyph 53 pt in) and
-    /// the link ends 20 pt from the trailing edge, centred on the label's line.
+    /// The card has a one-point edge and rule. Allow for the label's two-point text inset and
+    /// measure the 22.5-point lines as well as the actual controls inside each row.
     @Test func detailsCardRowFormsFollowTheGeometry() throws {
         // Arrange
         let card = DetailsCard(rows: [
@@ -184,21 +179,21 @@ struct DetailsSheetTests {
 
         // Assert
         let sentence = try #require(rows[2].detail)
-        #expect(rows.map(\.frame.height) == [81, 77, rows[2].frame.height, 54, 72, 54, 54, 106])
+        #expect(rows.map(\.frame.height) == [81, 78, rows[2].frame.height, 54, 72, 55, 54, 106.5])
         #expect(abs(rows[2].frame.height - (sentence.frame.maxY + 20)) <= 3)
-        #expect(rows[0].title.frame.minX == 80)
-        #expect(rows[1].title.frame.minX == 20)
-        #expect(rows[3].title.frame.minX == 53)
+        #expect(rows[0].title.frame.minX == 79)
+        #expect(rows[1].title.frame.minX == 19)
+        #expect(rows[3].title.frame.minX == 52)
         let link = try #require(rows[0].link)
-        #expect(abs(link.frame.maxX - (512 - 20)) < 0.5)
+        #expect(abs(link.frame.maxX - (512 - 21)) < 0.5)
         #expect(abs(link.frame.midY - rows[0].title.frame.midY - 2) <= 1, "Slack's Edit sits 2 pt under a link centred on the label")
         #expect(abs(rows[0].title.frame.midY - (16 + 11)) <= 1)
         let select = try #require(rows[7].select)
-        #expect(select.frame == CGRect(x: 20, y: 16 + 22 + 16, width: 224, height: 36))
+        #expect(select.frame == CGRect(x: 21, y: 16 + 22.5 + 16, width: 224, height: 36))
         #expect(select.choice == "All new posts")
         #expect(view.frame.height == 1 + rows.reduce(0) { $0 + $1.frame.height })
         let single = DetailsCardView(card: DetailsCard(rows: [.label(DetailsLabelRow(label: "Name", value: "sglab-launch-1007"))])) { _ in }
-        #expect(single.height(forWidth: 512) == 78)
+        #expect(single.height(forWidth: 512) == 79)
     }
 
     /// The row widths that fit the read receipts sentence on two lines and on one line.
@@ -314,7 +309,7 @@ struct DetailsSheetTests {
 
         // Assert
         #expect(pills.map(\.symbol) == [.star, .bell])
-        #expect(pills.allSatisfy { $0.frame.minY == 61 && $0.frame.height == 28 })
+        #expect(pills.allSatisfy { $0.frame.minY == 59.5 && $0.frame.height == 28 })
         #expect(pills.first?.frame.width == 40)
         #expect(!pills.contains { $0.symbol == .phone })
     }
@@ -355,7 +350,7 @@ struct DetailsSheetTests {
         #expect(!buttons.isEmpty && buttons.allSatisfy { visible.contains($0.frame) }, "visible \(visible), buttons \(buttons.map(\.frame))")
     }
 
-    /// With context the profile uses a 78 pt header; the photo fits up to 240 pt and shares the body inset with the name.
+    /// The portrait is centered under the profile heading. The name follows the pane inset.
     @Test func detailsGeometryMatchesSpec() throws {
         // Arrange
         let bitmap = try #require(ComponentGallery.blankBitmap(pixelsWide: 8, pixelsHigh: 8))
@@ -376,15 +371,15 @@ struct DetailsSheetTests {
         let narrowPhoto = narrow.subviews.first { $0.frame.width == $0.frame.height && $0.frame.width >= 150 }
 
         // Assert
-        #expect(wide.scrollView.frame.minY == 78)
-        #expect(abs(wide.titleLabel.frame.midY - 22) <= 1)
-        #expect(photo?.frame.size == CGSize(width: 240, height: 240))
-        #expect(photo?.layer?.sublayers?.first?.cornerRadius == 12)
-        #expect(photo?.frame.origin == CGPoint(x: 20, y: 16))
-        #expect(abs(wide.body.name.frame.minY - (16 + 240 + 16)) < 0.5)
-        #expect(wide.body.name.frame.minX == 20)
-        #expect(narrowPhoto?.frame.width == 220)
-        #expect(narrowPhoto?.layer?.sublayers?.first?.cornerRadius == 12)
+        #expect(wide.scrollView.frame.minY == 49)
+        #expect(abs(wide.titleLabel.frame.midY - 24.5) <= 1)
+        #expect(photo?.frame.size == CGSize(width: 256, height: 256))
+        #expect(photo?.layer?.sublayers?.first?.cornerRadius == 8)
+        #expect(photo?.frame.origin == CGPoint(x: 72, y: 16))
+        #expect(abs(wide.body.name.frame.minY - (16 + 256 + 12)) < 0.5)
+        #expect(wide.body.name.frame.minX == 14)
+        #expect(narrowPhoto?.frame.width == 228)
+        #expect(narrowPhoto?.layer?.sublayers?.first?.cornerRadius == 8)
     }
 
     /// The panel and member page use the same clock and align it with the presence text (A6).
@@ -405,12 +400,12 @@ struct DetailsSheetTests {
         // Assert
         #expect(bitmap.pixelsWide == 740)
         #expect(!profile.presence.isHidden && !profile.localTime.isHidden)
-        let expectedX = CGFloat(inset) + 20
+        let expectedX = CGFloat(inset) + 26
         #expect(profile.presence.frame.minX == expectedX)
         #expect(profile.presence.frame.minX == profile.localTime.frame.minX)
-        #expect(abs(profile.localTime.frame.midY - profile.presence.frame.midY - 26) <= 0.5)
-        #expect(clock.frame.size == CGSize(width: 12, height: 12))
-        #expect(profile.localTime.font?.pointSize == 13)
+        #expect(abs(profile.localTime.frame.midY - profile.presence.frame.midY - 40.4) <= 0.5)
+        #expect(clock.frame.size == CGSize(width: 20, height: 20))
+        #expect(profile.localTime.font?.pointSize == 15)
     }
 
     /// The narrow body fits long names, IDs and status text across a presence and time update.
@@ -471,7 +466,7 @@ struct DetailsSheetTests {
 
     /// The profile's call split button acts by segment, as the header's does: the call segment sends Call and the
     /// chevron only opens the call menu; disabled, both segments are; ringing, the call segment reads Join and the
-    /// chevron is gone; the split takes half the buttons row as Slack's profile buttons do, the square overflow after it.
+    /// chevron is gone; the single split takes the row up to the square overflow button.
     /// Ready and ringing alike, the call segment draws Slack's outlined headphones, 16 pt wide, as every call surface
     /// does, never SF's phone.
     @Test func profileCallSplitButtonActsBySegment() throws {
@@ -506,7 +501,7 @@ struct DetailsSheetTests {
         #expect(afterChevron.commands.isEmpty)
         #expect(afterChevron.menus == 1)
         #expect(afterCall == [.call])
-        #expect(width.frame == ((width.row - DetailsMetrics.overflowSide - 2 * DetailsMetrics.pillGap) / 2).rounded(.down))
+        #expect(width.frame == width.row - 2 * 2 - 8 - 36)
         #expect(width.chevron == DetailsCallSplitButton.chevronWidth)
         #expect(disabled?.call == false)
         #expect(disabled?.chevron == false)
