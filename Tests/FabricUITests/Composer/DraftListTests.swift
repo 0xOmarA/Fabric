@@ -3,7 +3,7 @@ import FabricRichText
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
-import FabricUI
+@testable import FabricUI
 import Foundation
 import Synchronization
 import Testing
@@ -42,6 +42,31 @@ struct DraftListTests {
         #expect(listed.map(\.key) == [held, threaded, first])
         #expect(listed.map(\.document) == [Self.text("not saved yet"), Self.text("in a thread"), Self.text("first")])
         #expect(listed.map(\.savedAt) == [100, 2, 1])
+    }
+
+    @Test func aListedReplyCanResumeWithItsSelectionButNeverAfterSendingOrDeletion() async throws {
+        let url = try TestScratch.newFolder(named: "draft-resume").appending(path: "ui.sqlite")
+        let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey())
+        let account = ComposerFixture.account
+        let key = DraftKey(account: account, room: ComposerFixture.room, thread: .thread(root: try EventId("$thread")))
+        let position = DraftEditingPosition(selection: NSRange(location: 2, length: 3), firstCharacter: 0, lineOffset: 0)
+        let original = Self.text("Hand off")
+        try await store.save(original, position: position, for: key)
+        let keeper = DraftKeeper(store: store)
+        #expect(keeper.listedReply(for: key) == nil)
+        _ = try await keeper.drafts(of: account)
+        #expect(keeper.listedReply(for: key)?.position == position)
+        #expect(keeper.listedReply(for: key)?.read == .saved(original))
+        let next = Self.text("Hand off to Jules")
+        try await keeper.save(next, for: key)
+        #expect(keeper.listedReply(for: key)?.read == .saved(next))
+        try await keeper.markSending(next, as: TransactionId.generate(), for: key)
+        #expect(keeper.listedReply(for: key) == nil)
+        _ = try await keeper.drafts(of: account)
+        #expect(keeper.listedReply(for: key) == nil)
+        try await keeper.save(original, for: key)
+        try await keeper.delete(key)
+        #expect(keeper.listedReply(for: key) == nil)
     }
 
     /// A document of one paragraph of `words`.

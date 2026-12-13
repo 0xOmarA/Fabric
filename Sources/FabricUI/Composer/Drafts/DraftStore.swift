@@ -189,8 +189,8 @@ package actor DraftStore: DraftStoring {
             return found
         }
         return rows.map { key, html, savedAt in
-            let (body, _) = DraftEditingPosition.unpack(String(decoding: html, as: UTF8.self))
-            return DraftListing(key: key, document: RichContent.document(html: body), savedAt: savedAt)
+            let (body, position) = DraftEditingPosition.unpack(String(decoding: html, as: UTF8.self))
+            return DraftListing(key: key, document: RichContent.document(html: body), savedAt: savedAt, position: position)
         }
     }
 
@@ -328,12 +328,15 @@ nonisolated package struct DraftListing: Sendable, Equatable {
     package let document: RichDocument
     /// When it was last saved, in Unix milliseconds.
     package let savedAt: Int64
+    /// Where editing will resume, read from the same document as the preview.
+    let position: DraftEditingPosition?
 
     /// A listing from its parts.
-    package init(key: DraftKey, document: RichDocument, savedAt: Int64) {
+    package init(key: DraftKey, document: RichDocument, savedAt: Int64, position: DraftEditingPosition? = nil) {
         self.key = key
         self.document = document
         self.savedAt = savedAt
+        self.position = position
     }
 }
 

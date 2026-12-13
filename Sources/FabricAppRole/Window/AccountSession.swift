@@ -259,6 +259,11 @@ package final class AccountSession {
     private var stopped = false
     /// The number `DraftKeeper.observeChanges` gave the session.
     private var draftsObserver: Int?
+    private var draftRead = 0
+    var replyDrafts: [DraftKey: DraftListing] {
+        (services.drafts as? DraftKeeper)?.replies(of: surface.key) ?? [:]
+    }
+    var replyDraftsChanged: () -> Void = {}
     /// Every composer the session made that is still alive (the shown room's and the thread card's): each one's
     /// suggestions name the account's people and rooms, so the account's departure dismisses them all.
     private let composers = NSHashTable<ComposerController>.weakObjects()
@@ -608,13 +613,18 @@ package final class AccountSession {
         let own = surface.account.userId
         let locale = services.locale
         let reader = surface.readers
+        draftRead += 1
+        let revision = draftRead
         tasks.spawn { [weak self] in
             guard let rooms = try? await drafts.roomsWithDrafts(of: account) else {
                 return
             }
             let listed = await DraftsPageController.listedDrafts(of: account, own: own, locale: locale, drafts: drafts, reader: reader)
-            self?.list.draftRooms = rooms
-            if let listed { self?.list.draftCount = listed.drafts.count }
+            guard let self, !stopped, revision == draftRead else { return }
+            list.draftRooms = rooms
+            guard let listed else { return }
+            list.draftCount = listed.drafts.count
+            replyDraftsChanged()
         }
     }
 
@@ -633,7 +643,10 @@ package final class AccountSession {
     /// Reads the draft marks again whenever a draft of the window is held, saved, sent or deleted.
     private func followDrafts() {
         guard let keeper = services.drafts as? DraftKeeper else { return }
-        draftsObserver = keeper.observeChanges { [weak self] in self?.refreshDraftMarks() }
+        draftsObserver = keeper.observeChanges { [weak self] in
+            self?.replyDraftsChanged()
+            self?.refreshDraftMarks()
+        }
     }
 
     /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing
@@ -904,6 +917,7 @@ package final class AccountSession {
     /// timeline made later gets one. Nothing starts them again.
     package func stopFollowing() {
         stopped = true
+        (services.drafts as? DraftKeeper)?.forgetListedReplies(of: surface.key)
         threadHighlightBadge = nil
         tasks.cancelAll()
         shownTyping?.end()
@@ -1793,8 +1807,10 @@ package final class AccountSession {
         composer.textView.emoteImages = inlineImages
         composer.configureAvatars(avatars)
         composers.add(composer)
-        tasks.spawn {
-            await composer.restoreDraft()
+        if !composer.restoreListedReply() {
+            tasks.spawn {
+                await composer.restoreDraft()
+            }
         }
         return (model, composer)
     }

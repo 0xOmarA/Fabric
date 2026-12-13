@@ -81,6 +81,82 @@ struct ThreadsTabReplyFieldCompositionTests {
         #expect(abs(cardBottom - field.maxY - 25) <= 0.5, "box \(field), card bottom \(cardBottom)")
     }
 
+    @Test func aSecondReplyKeepsTheFirstDraftVisibleAndItsPencilWorks() async throws {
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let root = ThreadsTabCardsCompositionTests.newer
+        let other = ThreadsTabCardsCompositionTests.older
+        list.reply(in: root)
+        _ = await open.scene.rest()
+        let editor = try #require(list.replyComposer?.textView)
+        editor.insertText("Wednesday\nor Friday?", replacementRange: editor.selectedRange())
+        _ = await open.scene.rest()
+        let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
+        let height = list.table.rect(ofRow: index).height
+        list.reply(in: other)
+        _ = await open.scene.rest()
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
+        row.layoutSubtreeIfNeeded()
+        let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        let target = try #require(Self.views(in: row).compactMap { $0 as? ThreadReplyRestButton }.first { !$0.isHidden })
+        let preview = try #require(box.surface.restingDraft?.view)
+        #expect(preview.string == "Wednesday\nor Friday?")
+        #expect(!preview.isEditable && !preview.isSelectable)
+        #expect(box.surface.placeholderField.isHidden)
+        #expect(!preview.drawsBackground)
+        #expect(list.table.rect(ofRow: index).height == height)
+        #expect(target.toolTip == nil)
+        #expect(list.replyComposer?.textView.string == "")
+        let active = try #require(list.replyComposer?.textView)
+        active.insertText("A second answer", replacementRange: active.selectedRange())
+        let word = NSRange(location: 2, length: 6)
+        active.setSelectedRange(word)
+        let original = active.typography.pointSize
+        open.window.perform(.bigger)
+        _ = await open.scene.rest()
+        #expect(active.typography.pointSize > original)
+        #expect(preview.typography.pointSize == active.typography.pointSize)
+        #expect(active.selectedRange() == word)
+        #expect(active.string == "A second answer")
+        open.window.perform(.actualSize)
+        _ = await open.scene.rest()
+        let pencil = box.surface.draftsButton
+        let point = pencil.convert(CGPoint(x: pencil.bounds.midX, y: pencil.bounds.midY), to: list.table)
+        #expect(row.hitTest(point) === pencil)
+        #expect(pencil.isEnabled)
+        pencil.performClick(nil)
+        _ = await open.scene.rest()
+        #expect(open.window.draftsPage != nil)
+        await open.close()
+    }
+
+    /// Resume before the next key, even if there's been no run loop turn since leaving the draft.
+    @Test func switchingRepliesInOneTurnKeepsEditingPositionAndBlankLines() async throws {
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let root = ThreadsTabCardsCompositionTests.newer
+        let other = ThreadsTabCardsCompositionTests.older
+        list.reply(in: root)
+        _ = await open.scene.rest()
+        let editor = try #require(list.replyComposer?.textView)
+        editor.insertText("Meet at four\n\n", replacementRange: editor.selectedRange())
+        let hour = NSRange(location: 8, length: 4)
+        editor.setSelectedRange(hour)
+        list.reply(in: other)
+        let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
+        let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        #expect(box.surface.restingDraft?.view.string == "Meet at four\n\n")
+        list.reply(in: root)
+        let resumed = try #require(list.replyComposer?.textView)
+        #expect(resumed.string == "Meet at four\n\n")
+        #expect(resumed.selectedRange() == hour)
+        resumed.insertText("five", replacementRange: resumed.selectedRange())
+        _ = await open.scene.rest()
+        #expect(resumed.string == "Meet at five\n\n")
+        await open.close()
+    }
+
     /// A tool on an inactive box uses the same click to enter the thread and perform the action.
     @Test func clickingFormattingOnARestingBoxTogglesItOnce() async throws {
         let open = try await ThreadsTabCardsCompositionTests.launch()
@@ -91,6 +167,8 @@ struct ThreadsTabReplyFieldCompositionTests {
         row.layoutSubtreeIfNeeded()
         let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
         let tool = box.surface.formattingButton
+        let tip = list.replySurface.formatting.shown ? L10n.tooltipHideFormatting() : L10n.tooltipShowFormatting()
+        #expect(tool.slackTooltip?.title == tip)
         let point = tool.convert(CGPoint(x: tool.bounds.midX, y: tool.bounds.midY), to: list.table)
         let original = list.replySurface.formatting.shown
         let hit = try #require(row.hitTest(point) as? NSButton)

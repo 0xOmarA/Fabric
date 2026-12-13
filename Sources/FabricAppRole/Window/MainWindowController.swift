@@ -1031,6 +1031,11 @@ package final class MainWindowController: NSWindowController {
         session.showUnreads = { [weak self] in
             self?.openAllUnreads()
         }
+        session.replyDraftsChanged = { [weak self, weak session] in
+            guard let self, let session, self.session === session else { return }
+            threadsTab?.showReplyDrafts(session.replyDrafts)
+            threadsPage?.threads.showReplyDrafts(session.replyDrafts)
+        }
         session.personNavigated = { [weak self] room in
             if let room, let draft = self?.newMessage, draft.expected == room, draft.list.selectionCovered {
                 self?.closeNewMessage(restoring: false)

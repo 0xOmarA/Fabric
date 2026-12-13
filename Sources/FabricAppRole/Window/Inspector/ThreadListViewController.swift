@@ -141,6 +141,31 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// The card whose reply box holds the live composer, nil while every box is at rest.
     package internal(set) var replyingIn: EventId?
     var returningTo: ThreadsPagePlace?
+    var replyDrafts: [DraftKey: DraftListing] = [:]
+    private var draftLayouts: [DraftKey: ComposerDraftPreview] = [:]
+
+    func showReplyDrafts(_ drafts: [DraftKey: DraftListing]) {
+        guard drafts != replyDrafts else { return }
+        let previous = replyDrafts
+        replyDrafts = drafts
+        draftLayouts = draftLayouts.filter { drafts[$0.key] == $0.value.draft }
+        for row in rows where row.id.place == .reply && row.id.root != replyingIn {
+            guard let key = draftKey(row.id.root), drafts[key] != previous[key] else { continue }
+            replyHeightChanged(row.id.root)
+        }
+    }
+
+    private func draftKey(_ root: EventId) -> DraftKey? {
+        room(of: root).map { DraftKey(account: services.account, room: $0, thread: .thread(root: root)) }
+    }
+
+    func draftLayout(_ root: EventId) -> ComposerDraftPreview? {
+        guard !replyDrafts.isEmpty, let key = draftKey(root), let draft = replyDrafts[key] else { return nil }
+        if let kept = draftLayouts[key], kept.draft == draft { return kept }
+        let layout = ComposerDraftPreview(draft, typography: ComposerTypography(pointSize: services.textLayout.style.textSize.points))
+        draftLayouts[key] = layout
+        return layout
+    }
 
     /// Remember the box if still in view, even when a sidebar click has already taken focus.
     var pagePlace: ThreadsPagePlace {
@@ -350,8 +375,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             // Rows that came before the tab had a width were drawn without their words: lay them out at this width.
             reconfigure(IndexSet(rows.indices.filter { rows[$0].item != nil }))
             prepareText()
-        } else if heightChanged, let root = replyingIn {
-            replyHeightChanged(root)
+        } else if heightChanged {
+            if !replyDrafts.isEmpty { restingBoxesChanged() }
+            else if let root = replyingIn { replyHeightChanged(root) }
         }
         if let editing { revealReply(in: editing) }
         restorePage()
@@ -500,7 +526,12 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         if style != shownStyle {
             let restyled = shownStyle != nil
             shownStyle = style
+            let points = services.textLayout.style.textSize.points
+            replySurface.setTextSize(points)
             if restyled {
+                for layout in draftLayouts.values { layout.view.setTextSize(points) }
+                restingBoxesChanged()
+                reconfigure(IndexSet(rows.indices.filter { rows[$0].id.place == .reply && rows[$0].id.root != replyingIn }))
                 // The words of the new style are typeset first, so no row shows an empty body; then the rows take them.
                 prepareText()
             }
@@ -907,7 +938,11 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 head: head(of: row.part))
             if case .reply = row.part {
                 // The card being typed in hosts the live composer; every other card its box at rest.
-                chrome.showReply(replyingIn == root ? replyDrop : nil, resting: replySurface.formatting) { [weak self] in
+                let draft = replyingIn == root ? nil : draftLayout(root)
+                chrome.showReply(
+                    replyingIn == root ? replyDrop : nil, resting: replySurface.formatting, draft: draft,
+                    openDrafts: replySurface.openDrafts, pointSize: services.textLayout.style.textSize.points
+                ) { [weak self] in
                     guard let self else { return nil }
                     reply(in: root)
                     return replyingIn == root ? replySurface : nil
@@ -1689,11 +1724,20 @@ final class ThreadsTabChromeRow: NSTableRowView {
 
     /// Updates the component's reply slot without rebuilding its native targets: the live editor, or, with `press`, the
     /// box at rest, made following `formatting` the first time the row rests a box.
-    func showReply(_ live: NSView?, resting formatting: ComposerFormattingPreference? = nil, press: (() -> ComposerSurfaceView?)? = nil) {
+    func showReply(
+        _ live: NSView?, resting formatting: ComposerFormattingPreference? = nil, draft: ComposerDraftPreview? = nil,
+        openDrafts: (() -> Void)? = nil, pointSize: Double? = nil, press: (() -> ComposerSurfaceView?)? = nil
+    ) {
         if live == nil, press != nil, face.restingLook == nil, let formatting {
             face.restingLook = ThreadsTabRestingBox(formatting: formatting)
         }
-        (face.restingLook as? ThreadsTabRestingBox)?.activate = press
+        if let box = face.restingLook as? ThreadsTabRestingBox {
+            box.activate = press
+            box.surface.openDrafts = openDrafts
+            box.surface.restingDraft = live == nil ? draft : nil
+            if let pointSize { box.surface.setTextSize(pointSize) }
+        }
+        face.replyValue = draft.map { L10n.a11yRoomDraft() + ", " + $0.view.string }
         face.showReply(live, press: press.map { open in { _ = open() } })
     }
 

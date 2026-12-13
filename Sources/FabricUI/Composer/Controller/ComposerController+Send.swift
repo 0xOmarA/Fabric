@@ -208,13 +208,31 @@ extension ComposerController {
                 return
             }
         }
+        restore(document, position: saved.position, unsaved: unsaved)
+    }
+
+    /// Resume the displayed thread in the click's frame, before the next key arrives.
+    /// A previous send must still go through restoreDraft's transaction check.
+    package func restoreListedReply() -> Bool {
+        guard !draftRestored, let draftKey, let keeper = drafts as? DraftKeeper,
+            let listed = keeper.listedReply(for: draftKey) else { return false }
+        switch listed.read {
+        case .saved(let document): restore(document, position: listed.position, unsaved: false)
+        case .unsaved(let document): restore(document, position: listed.position, unsaved: true)
+        case .sending, .none: return false
+        }
+        noteDraftRestored()
+        return true
+    }
+
+    private func restore(_ document: RichDocument, position: DraftEditingPosition?, unsaved: Bool) {
         showDraftRecovery(nil, protectsDraft: false)
         guard !changedByPerson, textView.string.isEmpty, !textView.hasMarkedText() else {
             return
         }
         textView.setDocument(document)
-        if let position = saved.position { textView.restoreEditingPosition(position) }
-        savedEditingPosition = saved.position
+        if let position { textView.restoreEditingPosition(position) }
+        savedEditingPosition = position
         if unsaved {
             draftNotSaved()
         }

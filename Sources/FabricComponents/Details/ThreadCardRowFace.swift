@@ -30,6 +30,10 @@ package final class ThreadCardRowFace: NSView {
     private let linkInk: NSColor
     /// The native reply target used until a live editor arrives.
     private let rest: ThreadReplyRestButton
+    /// VoiceOver can tell a saved reply from an empty editor before entering it.
+    package var replyValue: String? {
+        didSet { rest.setAccessibilityValue(replyValue) }
+    }
     /// The box's look at rest, which the host gives (the message box as it rests), under the resting target and in the
     /// live editor's frame, shown while the row rests.
     package var restingLook: NSView? {
@@ -199,7 +203,7 @@ package final class ThreadReplyRestButton: NSButton {
     /// The command that mounts and focuses the live editor.
     package var onPress: () -> Void = {}
 
-    /// A target VoiceOver reads and its tooltip names as `label`.
+    /// The target keeps its accessible name. The tools inside the box supply their own hints.
     package init(label: String) {
         super.init(frame: .zero)
         isBordered = false
@@ -208,7 +212,6 @@ package final class ThreadReplyRestButton: NSButton {
         action = #selector(pressed)
         setAccessibilityLabel(label)
         cell?.setAccessibilityLabel(label)
-        toolTip = label
     }
 
     /// The card builds the resting target from its localized copy.

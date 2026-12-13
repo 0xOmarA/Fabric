@@ -28,6 +28,11 @@ extension ThreadListViewController {
     func replyHeight(of root: EventId) -> CGFloat {
         let gaps = ThreadCardReplyMetrics.topGap + ThreadCardReplyMetrics.bottomGap
         guard replyingIn == root else {
+            if let preview = draftLayout(root) {
+                let width = max(table.bounds.width - 2 * Self.replyFieldInset, 1)
+                let height = max(scrollView.contentSize.height, 1)
+                return preview.glassHeight(width: width, cardHeight: height, windowHeight: FormKit.window(of: view)?.contentView?.bounds.height) + gaps
+            }
             return replySurface.restingGlassHeight + gaps
         }
         let insets = Self.replyEditorInsets
@@ -237,7 +242,8 @@ package final class ThreadsTabRestingBox: NSView {
     /// Only the entry actions are live. All other clicks, including Send, just focus the editor.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point),
-            hit === surface.emojiButton || hit === surface.plusButton || hit === surface.formattingButton else { return nil }
+            hit === surface.emojiButton || hit === surface.plusButton || hit === surface.formattingButton ||
+            (hit === surface.draftsButton && surface.draftsButton.isEnabled) else { return nil }
         return hit
     }
 

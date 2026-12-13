@@ -35,6 +35,9 @@ package final class DraftKeeper: DraftStoring {
     private var waiters: [DraftKey: [@MainActor () -> Void]] = [:]
     /// The number of the latest hand-over.
     private var generation: UInt64 = 0
+    /// Replies already read for the sidebar. Only unsent rows in the current read can become editors.
+    private var listedReplies: [DraftKey: DraftListing] = [:]
+    private var removalsInFlight = 0
     /// The retry loops, made with the first hand-over's activity.
     private var tasks: ModelTasks?
     /// Who hears that a draft changed, by the number `observeChanges` gave.
@@ -77,18 +80,67 @@ package final class DraftKeeper: DraftStoring {
     /// The file's drafts of `account` with the drafts held here in place of what it has for their keys, the most recently
     /// saved first; a held empty draft is one being deleted.
     nonisolated package func drafts(of account: AccountKey) async throws(StoreFailure) -> [DraftListing] {
+        let revision = await generation
         let stored = try await store.drafts(of: account)
-        return await merged(stored, of: account)
+        return await merged(stored, of: account, revision: revision)
     }
 
     /// `stored` with the held drafts of `account` over it.
-    private func merged(_ stored: [DraftListing], of account: AccountKey) -> [DraftListing] {
+    private func merged(_ stored: [DraftListing], of account: AccountKey, revision: UInt64) -> [DraftListing] {
         let mine = held.filter { $0.key.account == account }
         var listed = stored.filter { mine[$0.key] == nil }
+        // A database snapshot predating a save, send or deletion cannot put that reply back.
+        if generation == revision, removalsInFlight == 0 {
+            listedReplies = listedReplies.filter { $0.key.account != account }
+            for draft in listed {
+                if case .thread = draft.key.thread { listedReplies[draft.key] = draft }
+            }
+        }
         for (key, kept) in mine where !kept.document.blocks.isEmpty {
-            listed.append(DraftListing(key: key, document: kept.document, savedAt: kept.savedAt))
+            listed.append(DraftListing(key: key, document: kept.document, savedAt: kept.savedAt, position: kept.position))
         }
         return listed.sorted { $0.savedAt > $1.savedAt }
+    }
+
+    /// The same unsent reply the card shows, if known without a disk read. A missing
+    /// entry follows the usual asynchronous recovery path, including any pending send.
+    func listedReply(for key: DraftKey) -> PositionedDraftRead? {
+        guard case .thread = key.thread else { return nil }
+        if let kept = held[key] {
+            guard !kept.document.blocks.isEmpty else { return nil }
+            return (failing.contains(key) ? .unsaved(kept.document) : .saved(kept.document), kept.position)
+        }
+        guard let draft = listedReplies[key] else { return nil }
+        return (.saved(draft.document), draft.position)
+    }
+
+    /// The in-memory part of the sidebar's last read, including a hand-off made in this turn.
+    package func replies(of account: AccountKey) -> [DraftKey: DraftListing] {
+        var result = listedReplies.filter { $0.key.account == account }
+        for (key, draft) in held where key.account == account && !draft.document.blocks.isEmpty {
+            guard case .thread = key.thread else { continue }
+            result[key] = DraftListing(key: key, document: draft.document, savedAt: draft.savedAt, position: draft.position)
+        }
+        return result
+    }
+
+    package func forgetListedReplies(of account: AccountKey) {
+        generation &+= 1
+        listedReplies = listedReplies.filter { $0.key.account != account }
+    }
+
+    private func beginRemoval(_ key: DraftKey) {
+        generation &+= 1
+        removalsInFlight += 1
+        listedReplies[key] = nil
+        held[key] = nil
+        failing.remove(key)
+    }
+
+    private func finishRemoval() {
+        generation &+= 1
+        removalsInFlight -= 1
+        changed()
     }
 
     /// The rooms of `account` with a draft: the file's, with the drafts held here, which the file may not have yet, in
@@ -164,9 +216,8 @@ package final class DraftKeeper: DraftStoring {
 
     /// `markSending` on the main actor.
     private func markHeld(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {
-        held[key] = nil
-        failing.remove(key)
-        defer { changed() }
+        beginRemoval(key)
+        defer { finishRemoval() }
         try await store.markSending(document, as: transaction, for: key)
         fireWaiters(of: key)
     }
@@ -178,9 +229,8 @@ package final class DraftKeeper: DraftStoring {
 
     /// `delete(_:)` on the main actor.
     private func deleteHeld(_ key: DraftKey) async throws(StoreFailure) {
-        held[key] = nil
-        failing.remove(key)
-        defer { changed() }
+        beginRemoval(key)
+        defer { finishRemoval() }
         try await store.delete(key)
         fireWaiters(of: key)
     }
@@ -230,6 +280,7 @@ package final class DraftKeeper: DraftStoring {
     /// Holds `document` for `key` as the newest hand-over, returning its number.
     private func record(_ document: RichDocument, position: DraftEditingPosition?, for key: DraftKey) -> UInt64 {
         generation &+= 1
+        listedReplies[key] = nil
         held[key] = HeldDraft(document: document, position: position, generation: generation, savedAt: now())
         changed()
         return generation
@@ -237,8 +288,12 @@ package final class DraftKeeper: DraftStoring {
 
     /// The file has hand-over `number` of `key`: it is no longer held unless newer text arrived meanwhile.
     private func saved(_ key: DraftKey, _ number: UInt64) {
-        guard held[key]?.generation == number else {
+        guard let current = held[key], current.generation == number else {
             return
+        }
+        generation &+= 1
+        if case .thread = key.thread, !current.document.blocks.isEmpty {
+            listedReplies[key] = DraftListing(key: key, document: current.document, savedAt: current.savedAt, position: current.position)
         }
         held[key] = nil
         failing.remove(key)

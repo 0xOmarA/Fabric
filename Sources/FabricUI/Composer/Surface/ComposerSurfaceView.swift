@@ -34,7 +34,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The app's formatting bar choice this surface follows.
     package let formatting: ComposerFormattingPreference
     /// Large drafts keep the transcript visible by putting the format choices in a native menu.
-    private var usesLargeText: Bool { (composer?.textView.typography.pointSize ?? 0) >= 28 }
+    private var restingTypography = ComposerTypography.standard
+    private var fieldTypography: ComposerTypography { composer?.textView.typography ?? restingTypography }
+    private var usesLargeText: Bool { fieldTypography.pointSize >= 28 }
     /// Whether the formatting bar shows (Aa on). An edit in place leaves it as it is, greyed while this field lacks the
     /// focus, as Slack's message box stays beside an open edit: the box keeps its height as an edit opens and saves.
     package var formattingShown: Bool {
@@ -184,6 +186,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var formattingHovered = false
     private var animateFormatting = false
     private var compactFormatting = false
+    private var formattingHint: String?
     /// The chip band.
     private let chipScroll = ComposerAttachmentBand()
     /// The chips' document view.
@@ -219,7 +222,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var textFocused = false
     /// The last measure, for the card's width and height it was taken at; any change of the composer's state or text
     /// drops it, so a keystroke measures the draft once.
-    private var measured: (width: CGFloat, cardHeight: CGFloat, value: ComposerMeasure)?
+    private var measured: (width: CGFloat, cardHeight: CGFloat, windowHeight: CGFloat?, value: ComposerMeasure)?
     /// The box's bottom edge above the surface's bottom edge: Slack's gap over the pane's edge, or a card's own.
     package var bottomInset: CGFloat = ComposerLayout.bottomInset {
         didSet {
@@ -443,8 +446,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Applies the window’s message size to the draft, placeholder and editor measurement in the same turn.
     package func setTextSize(_ pointSize: Double) {
-        guard let editor = composer?.textView, editor.typography.pointSize != pointSize else { return }
-        editor.setTextSize(pointSize)
+        guard restingTypography.pointSize != pointSize || fieldTypography.pointSize != pointSize else { return }
+        restingTypography = ComposerTypography(pointSize: pointSize)
+        composer?.textView.setTextSize(pointSize)
+        restingDraft?.view.setTextSize(pointSize)
         fittedPlaceholder = nil
         refresh()
     }
@@ -558,9 +563,21 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
     }
 
+    /// Only cards with drafts have a text layout. They never become an extra send target.
+    package var restingDraft: ComposerDraftPreview? {
+        didSet {
+            guard restingDraft !== oldValue else { return }
+            if let view = restingDraft?.view, let previous = view.enclosingScrollView, previous !== textScroll {
+                previous.documentView = nil
+            }
+            textScroll.documentView = restingDraft?.view
+            refresh()
+        }
+    }
+
     /// A resting box reserves one text line and the shared action strip.
     package var restingGlassHeight: CGFloat {
-        ComposerLayout.glassHeightWithoutText(fillRows: [], chipRows: 0) + ComposerLayout.lineHeight
+        ComposerLayout.glassHeightWithoutText(fillRows: [], chipRows: 0) + fieldTypography.lineHeight(of: nil)
     }
 
     /// Context and poll rows above the action strip.
@@ -691,6 +708,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// again only when the glass's height changed.
     private func refresh() {
         measured = nil
+        refreshFormattingButton()
         guard let composer else {
             if resting != nil {
                 showResting()
@@ -729,11 +747,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             textFocused = composer.window?.firstResponder === composer.textView
         }
         refreshFormatting()
-        formattingButton.imagePosition = usesLargeText ? .noImage : .imageOnly
-        formattingButton.attributedTitle = usesLargeText ? Self.formattingTitle : NSAttributedString()
-        let formattingName = usesLargeText ? L10n.composerFormatting() : (formattingShown ? L10n.tooltipHideFormatting() : L10n.tooltipShowFormatting())
-        formattingButton.slackTooltip = SlackTooltip(formattingName, delay: ComposerToolMotion.tooltipDelay)
-        formattingButton.setVoiceOverLabel(formattingName)
         let setting = composer.textView.returnSetting
         let reason = !subject.notEncrypted && composer.pollDraft == nil && SlashCommandParser.carriesModerationReason(composer.textView.string)
         if shownHint?.setting != setting || shownHint?.reason != reason {
@@ -785,6 +798,19 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         formattingRow.show(active: view.formatsCoveringSelection(), focused: textFocused, paragraph: view.paragraphStyleCoveringSelection())
     }
 
+    /// The same action and hint apply before and after a thread takes the keyboard.
+    private func refreshFormattingButton() {
+        let toggle = formattingShown ? L10n.tooltipHideFormatting() : L10n.tooltipShowFormatting()
+        let title = usesLargeText || compactFormatting ? L10n.composerFormatting() : toggle
+        let position: NSControl.ImagePosition = usesLargeText ? .noImage : .imageOnly
+        guard formattingHint != title || formattingButton.imagePosition != position else { return }
+        formattingHint = title
+        formattingButton.imagePosition = position
+        formattingButton.attributedTitle = usesLargeText ? Self.formattingTitle : NSAttributedString()
+        formattingButton.slackTooltip = SlackTooltip(title, delay: ComposerToolMotion.tooltipDelay)
+        formattingButton.setVoiceOverLabel(title)
+    }
+
     /// A resting box shows quiet formatting controls and an untinted Send action.
     private func showResting() {
         refreshFieldFocus()
@@ -800,7 +826,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// The placeholder hides under text, including marked text, or a block on the empty first paragraph.
     private func refreshPlaceholderVisibility() {
-        let view = composer?.textView
+        let view = composer?.textView ?? restingDraft?.view
         placeholderField.show(isEmpty: view?.string.isEmpty != false, startsWithBlock: view?.paragraphBlock(at: 0) != nil, isReplaced: replacement != nil)
     }
 
@@ -862,36 +888,49 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The box's height and layout at `width` for the composer's state, measured once per change of the state or the
     /// text and kept for the layout that follows. The draft is read in place, never copied, and laid out at most once.
     private func measure(width: CGFloat) -> ComposerMeasure {
-        if let measured, measured.width == width, measured.cardHeight == cardHeight {
+        let windowHeight = unsafe window?.contentView?.bounds.height
+        if let measured, measured.width == width, measured.cardHeight == cardHeight, measured.windowHeight == windowHeight {
             return measured.value
         }
-        let value = freshMeasure(width: width)
-        measured = (width, cardHeight, value)
+        let value = freshMeasure(width: width, windowHeight: windowHeight)
+        measured = (width, cardHeight, windowHeight, value)
         return value
     }
 
     /// `measure(width:)` without the kept value.
-    private func freshMeasure(width: CGFloat) -> ComposerMeasure {
+    private func freshMeasure(width: CGFloat, windowHeight: CGFloat?) -> ComposerMeasure {
         let glassWidth = max(width - 2 * sideInset, 0)
         if let replacement {
             return ComposerMeasure(glassHeight: replacement.barHeight(forWidth: glassWidth), textHeight: ComposerLayout.lineHeight, documentHeight: ComposerLayout.lineHeight, chipRows: 0)
         }
         let textWidth = ComposerLayout.textWidth(glassWidth: glassWidth)
+        if let restingDraft {
+            return restingDraft.measure(glassWidth: glassWidth, cardHeight: cardHeight, windowHeight: windowHeight)
+        }
         let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(textWidth, 1))
         let fills = fillRows
-        let lineHeight = composer?.textView.typography.lineHeight(of: nil) ?? ComposerLayout.lineHeight
+        let lineHeight = fieldTypography.lineHeight(of: nil)
         guard let view = composer?.textView, let text = view.storage, text.length > 0 || view.trailingParagraph != nil, textWidth > 0 else {
             let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
             return ComposerMeasure(glassHeight: fixed + lineHeight, textHeight: lineHeight, documentHeight: lineHeight, chipRows: chipRows)
         }
         statistics.textMeasures &+= 1
-        let windowHeight = unsafe window?.contentView?.bounds.height
+        return Self.measureText(
+            view, textWidth: textWidth, fills: fills, chipRows: chipRows, cardHeight: max(cardHeight - uploadBandHeight, 0),
+            windowHeight: windowHeight, trackShown: &trackShown)
+    }
+
+    fileprivate static func measureText(
+        _ view: ComposerTextView, textWidth: CGFloat, fills: [ComposerFillRow], chipRows: Int,
+        cardHeight: CGFloat, windowHeight: CGFloat?, trackShown: inout Bool
+    ) -> ComposerMeasure {
+        let lineHeight = view.typography.lineHeight(of: nil)
         let (bottoms, tracked) = ComposerTextTrack.fit(width: textWidth + 2 * ComposerNativeEditor.caretInset, windowHeight: windowHeight, shown: &trackShown) {
             view.lineBottoms(width: $0)
         }
         let height = ComposerLayout.glassHeight(
             lineBottoms: bottoms, fillRows: fills, chipRows: chipRows,
-            cardHeight: max(cardHeight - uploadBandHeight, 0), bodyLineHeight: lineHeight, windowHeight: windowHeight)
+            cardHeight: cardHeight, bodyLineHeight: lineHeight, windowHeight: windowHeight)
         let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fills, chipRows: chipRows)
         let textHeight = max(height.glass - fixed, lineHeight)
         return ComposerMeasure(
@@ -950,7 +989,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let start = (rtl ? glassWidth - mark.maxX : mark.minX) + (compact ? 9 : 7)
         let end = rtl ? glassWidth - sendButton.frame.maxX : sendButton.frame.minX
         let available = end - start - mark.width - 4
-        compactFormatting = available < ComposerLayout.cell
+        if compactFormatting != (available < ComposerLayout.cell) {
+            compactFormatting = available < ComposerLayout.cell
+            refreshFormattingButton()
+        }
         let inline = formattingShown && !compactFormatting
         let style = formattingRow.style
         let count = style.formats.count
@@ -1045,8 +1087,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         textTrack.place(measured.tracked ? CGRect(
             x: glassWidth - ComposerLayout.edgeWidth - ComposerTextTrack.width, y: textFrame.minY - ComposerTextTrack.padding,
             width: ComposerTextTrack.width, height: textFrame.height + 2 * ComposerTextTrack.padding) : nil)
-        if let composer {
-            composer.textView.placeViewport(in: textScroll, textFrame: textFrame, documentHeight: measured.documentHeight)
+        if let editor = composer?.textView ?? restingDraft?.view {
+            editor.placeViewport(in: textScroll, textFrame: textFrame, documentHeight: measured.documentHeight)
         } else {
             textScroll.frame = ComposerNativeEditor.viewport(for: textFrame)
         }
@@ -1100,7 +1142,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func layoutPlaceholder(in textFrame: CGRect) {
         refreshPlaceholderVisibility()
         let purpose = purpose
-        let typography = composer?.textView.typography ?? .standard
+        let typography = fieldTypography
         if let fitted = fittedPlaceholder, fitted.subject == subject, fitted.purpose == purpose, fitted.width == textFrame.width {
             placeholder = fitted.value
         } else {
@@ -1496,7 +1538,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // Keep the slot while addressing a new message, but never offer a channel's drafts
         // until there is a channel to open.
         let hasRoom = composer?.model.room != nil
-        let count = hasRoom ? otherDrafts + (sendability.hasText ? 1 : 0) : 0
+        let count = hasRoom ? otherDrafts + (sendability.hasText ? 1 : 0) : (restingDraft == nil ? 0 : 1)
         guard shownDraftCount != count else { return }
         shownDraftCount = count
         draftsButton.tint = count == 0 ? .composerFormatQuietGlyph : .iconButtonGlyph
@@ -1508,7 +1550,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     @objc private func showDrafts() {
-        if otherDrafts > 0 || sendability.hasText { openDrafts?() }
+        if otherDrafts > 0 || sendability.hasText || restingDraft != nil { openDrafts?() }
     }
 
     /// Mention inserts "@" at the caret, with a space before it after a word character, which opens the `@` panel.
@@ -1823,6 +1865,37 @@ struct ComposerReplyTarget: Equatable {
     let event: EventId
     /// Whether the message goes into `event`'s thread (Reply in Thread from the conversation) rather than replying to it.
     let inThread: Bool
+}
+
+/// A read-only projection with the editor's line wrapping, block spacing and height cap.
+/// A resumed reply can take over the field without moving any card below it.
+@MainActor
+package final class ComposerDraftPreview {
+    package let draft: DraftListing
+    package let view: ComposerTextView
+    private var trackShown = false
+
+    package init(_ draft: DraftListing, typography: ComposerTypography) {
+        self.draft = draft
+        view = ComposerTextView(typography: typography)
+        view.drawsBackground = false
+        view.setAccessibilityIdentifier("thread-draft-preview")
+        view.storage?.setAttributedString(ComposerSerializer.attributedString(from: draft.document, typography: view.typography))
+        if let position = draft.position { view.restoreEditingPosition(position) }
+        view.isEditable = false
+        view.isSelectable = false
+        view.setAccessibilityElement(false)
+    }
+
+    package func glassHeight(width: CGFloat, cardHeight: CGFloat, windowHeight: CGFloat?) -> CGFloat {
+        measure(glassWidth: width, cardHeight: cardHeight, windowHeight: windowHeight).glassHeight
+    }
+
+    fileprivate func measure(glassWidth: CGFloat, cardHeight: CGFloat, windowHeight: CGFloat?) -> ComposerMeasure {
+        ComposerSurfaceView.measureText(
+            view, textWidth: max(1, ComposerLayout.textWidth(glassWidth: glassWidth)), fills: [], chipRows: 0,
+            cardHeight: cardHeight, windowHeight: windowHeight, trackShown: &trackShown)
+    }
 }
 
 /// The glass's measured layout.
