@@ -20,6 +20,7 @@ struct ComposerFieldGalleryTests {
         // Act
         chrome.place(in: field, focus: focus)
         let ring = try #require(ComponentGallery.bitmap(size: backdrop.frame.size, appearance: appearance) { _ in backdrop })
+        chrome.body.updateLayer()
         chrome.edge.updateLayer()
 
         // Assert
@@ -27,7 +28,9 @@ struct ComposerFieldGalleryTests {
         #expect(chrome.glass.frame.size == field.size)
         #expect(chrome.body.frame.size == field.size)
         #expect(chrome.edge.frame.size == field.size)
-        #expect(chrome.edge.layer?.cornerRadius == 8)
+        #expect(chrome.glass.cornerRadius == 12)
+        #expect(chrome.body.layer?.cornerRadius == chrome.glass.cornerRadius)
+        #expect(chrome.edge.layer?.cornerRadius == chrome.glass.cornerRadius)
         #expect(chrome.edge.layer?.borderWidth == 1)
         #expect(chrome.edge.layer?.borderColor == (focus == .keyboard ? NSColor.blue : focus == .editing ? .green : .red).cgColor)
         #expect(chrome.halo.isHidden == (focus != .keyboard))
