@@ -2,7 +2,7 @@ package import Foundation
 
 /// Attachment remove target geometry from DESIGN C56.
 nonisolated package enum ComposerAttachmentMetrics {
-    /// Remove's dark disc, and the side the file title keeps clear of it.
+    /// Remove's dark disc.
     package static let removeSide: CGFloat = 20
     /// Remove's hit target, which overhangs the chip's top trailing corner as Slack's does.
     package static let removeTarget: CGFloat = 22
@@ -12,8 +12,6 @@ nonisolated package enum ComposerAttachmentMetrics {
     package static let removeOverhangTrailing: CGFloat = 12
     /// How far a file chip's Remove target reaches past its trailing edge, a little less than a picture's.
     package static let fileRemoveOverhangTrailing: CGFloat = 10
-    /// The target's inset from the edges of the chip.
-    package static let removeInset: CGFloat = 4
     /// The file or visual chip height.
     package static let height: CGFloat = 62
     /// The file chip width.

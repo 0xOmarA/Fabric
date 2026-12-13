@@ -3,14 +3,10 @@ package import AppKit
 /// Reveals the chip's Remove action while the chip or the action has the pointer, or the action has keyboard focus.
 /// The action and its disc live in `overlay`, which the chip band mounts above the chip so it can overhang the corner.
 package final class AttachmentRemoveControl {
-    /// The native button used for focus, tracking and activation.
-    private let button: NSButton
     /// The tracking rectangle is replaced when the host changes bounds.
     private var tracking: NSTrackingArea?
-    /// Whether the pointer has reached the chip.
-    private var chipHovered = false
-    /// Whether the pointer is on the shown action.
-    private var overlayHovered = false
+    /// The chip and its visible action share a single hover state.
+    private var hovered = false
     /// Whether the button owns keyboard focus.
     private var isFocused = false
     /// The action and its dark disc, placed by the band over the chip's top trailing corner.
@@ -20,7 +16,6 @@ package final class AttachmentRemoveControl {
 
     /// The button remains mounted for key traversal even when it is transparent.
     package init(button: NSButton, disc: NSView) {
-        self.button = button
         overlay.alphaValue = 0
         overlay.addSubview(disc)
         overlay.addSubview(button)
@@ -28,11 +23,6 @@ package final class AttachmentRemoveControl {
         let side = ComposerAttachmentMetrics.removeSide
         button.frame = CGRect(x: 0, y: 0, width: target, height: target)
         disc.frame = CGRect(x: (target - side) / 2, y: (target - side) / 2, width: side, height: side)
-        overlay.pointerInside = { [weak self] inside in
-            guard let self else { return }
-            overlayHovered = inside && overlay.alphaValue > 0
-            refresh()
-        }
     }
 
     /// The target overhangs the chip's top trailing corner, its disc centred just inside it, as Slack's.
@@ -54,15 +44,10 @@ package final class AttachmentRemoveControl {
         tracking = area
     }
 
-    /// The chip converts the event once. An invisible action exposes no hover or hit area of its own.
-    package func followPointer(at point: CGPoint, inside bounds: CGRect, isReachable: Bool) {
-        chipHovered = isReachable && bounds.contains(point)
-        refresh()
-    }
-
-    /// The pointer left the chip.
-    package func pointerLeft() {
-        chipHovered = false
+    /// A crossing can deliver exit before enter, or the other way round.
+    package func setHovered(_ inside: Bool) {
+        guard hovered != inside else { return }
+        hovered = inside
         refresh()
     }
 
@@ -74,7 +59,7 @@ package final class AttachmentRemoveControl {
 
     /// Visibility never changes keyboard admission.
     private func refresh() {
-        let shown = chipHovered || overlayHovered || isFocused
+        let shown = hovered || isFocused
         overlay.alphaValue = shown ? 1 : 0
         revealed?(shown)
     }
@@ -82,8 +67,8 @@ package final class AttachmentRemoveControl {
 
 /// Remove's target and disc, mounted beside the chip in the band's document; it tells its control when the pointer is on it.
 package final class RemoveOverlay: NSView {
-    /// Hears the pointer enter and leave.
-    var pointerInside: ((Bool) -> Void)?
+    /// The chip resolves the position against both surfaces.
+    var follow: ((NSEvent) -> Void)?
     /// The tracking rectangle, replaced when the bounds change.
     private var tracking: NSTrackingArea?
 
@@ -108,8 +93,8 @@ package final class RemoveOverlay: NSView {
     }
 
     /// The pointer reached the target.
-    override package func mouseEntered(with event: NSEvent) { pointerInside?(true) }
+    override package func mouseEntered(with event: NSEvent) { follow?(event) }
 
     /// The pointer left the target.
-    override package func mouseExited(with event: NSEvent) { pointerInside?(false) }
+    override package func mouseExited(with event: NSEvent) { follow?(event) }
 }

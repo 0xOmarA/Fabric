@@ -166,7 +166,11 @@ package final class ComposerChipView: ComposerAttachmentChip {
             name: content.name, detail: content.detail, spoken: content.spoken, visual: content.isVisual, video: content.isVideo,
             image: image, remove: remove, style: style)
         setFailureInk(FabricColor.color(.warningGlyph))
-        receivesPointer = { [weak self] in self?.receivesClick(at: $0) ?? false }
+        receivesPointer = { [weak self] point in
+            guard let self else { return false }
+            let hit = windowHit(at: point)
+            return receivesClick(at: point, given: hit) || (removeOverlay.alphaValue > 0 && removeOverlay.receivesClick(at: point, given: hit))
+        }
     }
 
     /// The mark on a file's tile: Slack's PDF mark, its slab T for plain text, else a document.
@@ -192,5 +196,14 @@ package final class ComposerChipView: ComposerAttachmentChip {
     /// Video duration uses the same minute and hour formatting as media playback.
     nonisolated package static func lengthText(_ seconds: Double) -> String {
         ClockText.text(wholeSeconds: Int64(max(seconds, 0).rounded()))
+    }
+}
+
+extension ComposerChipView: DrawnTooltips {
+    /// A thumbnail has no label and long filenames can differ only in the middle.
+    /// Preserve the size warning's priority when the attachment is refused.
+    package func drawnTooltip(at point: CGPoint) -> (NSView, SlackTooltip)? {
+        guard toolTip == nil, !content.name.isEmpty else { return nil }
+        return (self, SlackTooltip(content.name, subtitle: content.byteCount.isEmpty ? nil : content.byteCount, placement: .above))
     }
 }

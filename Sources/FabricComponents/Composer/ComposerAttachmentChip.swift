@@ -161,6 +161,7 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         remove.focusChanged = { [weak self] focused in
             self?.removeControl.focusChanged(focused)
         }
+        removeControl.overlay.follow = { [weak self] event in self?.followPointer(event) }
         if visual {
             addSubview(ring)
             dim.isHidden = true
@@ -309,9 +310,9 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
         let leading = tile.frame.maxX + ComposerAttachmentMetrics.labelGap
         let labelX = leading - ComposerFieldMetrics.placeholderInset
         let width = max(bounds.width - leading - ComposerAttachmentMetrics.labelTrailing, 0)
-        let titleTrailing = ComposerAttachmentMetrics.removeSide + 2 * ComposerAttachmentMetrics.removeInset
-        let titleWidth = max(bounds.width - leading - titleTrailing, 0)
-        name.frame = CGRect(x: labelX, y: ComposerAttachmentMetrics.titleTop, width: titleWidth, height: ComposerAttachmentMetrics.titleHeight)
+        // The overhanging button ends above the title's ink. Give both lines
+        // the full text column even when the pointer is over the file.
+        name.frame = CGRect(x: labelX, y: ComposerAttachmentMetrics.titleTop, width: width, height: ComposerAttachmentMetrics.titleHeight)
         detail.frame = CGRect(x: labelX, y: ComposerAttachmentMetrics.typeTop, width: width, height: ComposerAttachmentMetrics.typeHeight)
     }
 
@@ -331,11 +332,13 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     override public func mouseMoved(with event: NSEvent) { followPointer(event) }
 
     /// Drops hover after the pointer leaves both rectangles.
-    override public func mouseExited(with event: NSEvent) { removeControl.pointerLeft() }
+    override public func mouseExited(with event: NSEvent) { followPointer(event) }
 
     /// Converts the pointer event to the attachment chip's coordinates once.
     private func followPointer(_ event: NSEvent) {
         let location = event.locationInWindow
-        removeControl.followPointer(at: convert(location, from: nil), inside: bounds, isReachable: receivesPointer(location))
+        let point = convert(location, from: nil)
+        let inside = bounds.contains(point) || (removeOverlay.alphaValue > 0 && removeFrame.contains(point))
+        removeControl.setHovered(inside && receivesPointer(location))
     }
 }

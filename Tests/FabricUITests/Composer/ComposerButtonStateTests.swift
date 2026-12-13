@@ -177,6 +177,38 @@ struct ComposerButtonStateTests {
         #expect(left)
     }
 
+    /// The overhang is a sibling and can get its entry before or after the chip's
+    /// exit. Neither order may hide the button on the way to its outer half.
+    @Test(arguments: ["proof.png", "Gallery one review copy.pdf"])
+    func crossingIntoRemoveKeepsItClickable(name: String) throws {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: .titled, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = try #require(window.contentView)
+        let chip = ComposerChipsAndPillTests.chip("/desk/" + name)
+        Self.mount(chip, in: content)
+        let inside = chip.convert(CGPoint(x: 20, y: 30), to: nil)
+        let outside = chip.remove.convert(CGPoint(x: 14, y: 6), to: nil)
+        let toChip = try Self.hoverEvent(at: inside)
+        let toButton = try Self.hoverEvent(at: outside)
+        #expect(!chip.bounds.contains(chip.convert(outside, from: nil)))
+        #expect(content.hitTest(outside) !== chip.remove)
+        #expect(chip.drawnTooltip(at: inside)?.1.title == name)
+        #expect(chip.drawnTooltip(at: inside)?.1.subtitle == chip.content.byteCount)
+        for exitFirst in [true, false] {
+            chip.mouseEntered(with: toChip)
+            if exitFirst { chip.mouseExited(with: toButton) }
+            chip.removeOverlay.mouseEntered(with: toButton)
+            if !exitFirst { chip.mouseExited(with: toButton) }
+            chip.mouseMoved(with: toButton)
+            #expect(content.hitTest(outside) === chip.remove)
+            chip.removeOverlay.mouseExited(with: toChip)
+            #expect(chip.removeOverlay.alphaValue == 1)
+            chip.mouseExited(with: try Self.hoverEvent(at: .zero))
+            #expect(chip.removeOverlay.alphaValue == 0 && content.hitTest(outside) !== chip.remove)
+        }
+    }
+
     /// VoiceOver reads Remove inside its chip, though the view overhangs the chip from the band, and only there.
     @Test func chipRemoveIsReadAsPartOfTheChip() throws {
         // Arrange
