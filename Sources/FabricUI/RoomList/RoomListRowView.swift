@@ -134,6 +134,16 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// Slack's actions bar over the hovered row of the list with previews (C34), made the first time the row shows it.
     private var actionsBar: RowActionsBar?
+    /// The same read/unread command as the leading swipe, available without opening the DM.
+    package var readAction: RowSwipe? {
+        didSet {
+            guard oldValue?.kind != readAction?.kind else { return }
+            actionsBar?.removeFromSuperview()
+            actionsBar = nil
+            showActions()
+            needsLayout = true
+        }
+    }
     /// What the bar's More actions does, given the button to open the row's menu from; nil for a row without the bar.
     package var onMore: ((NSView) -> Void)? {
         didSet { showActions() }
@@ -187,17 +197,31 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The bar with Slack's More actions: its upright dots on a 32 pt message action, #ABABAD in dark, and Slack's
     /// primary content on its 4% wash under the pointer and while pressed.
     private func makeActionsBar() -> RowActionsBar {
-        let more = IconButton(image: RowActionsBar.moreGlyph(), tint: .messageActionGlyph, label: L10n.sidebarRowMoreActions(), shape: .messageAction)
-        more.colours = IconButtonColours(
-            ink: FabricColor.color(.messageActionGlyph), hoverInk: FabricColor.color(.messageActionGlyphHover),
-            hover: FabricColor.color(.messageActionHover), pressed: FabricColor.color(.messageActionHover))
-        more.identifier = Self.actionsIdentifier
-        more.target = self
-        more.action = #selector(moreClicked(_:))
-        let bar = RowActionsBar(buttons: [more], fill: FabricColor.color(.cardBackground), ring: FabricColor.color(.actionsBarRing))
+        func button(_ image: NSImage, _ label: String, _ selector: Selector) -> IconButton {
+            let button = IconButton(image: image, tint: .messageActionGlyph, label: label, shape: .messageAction)
+            button.colours = IconButtonColours(
+                ink: FabricColor.color(.messageActionGlyph), hoverInk: FabricColor.color(.messageActionGlyphHover),
+                hover: FabricColor.color(.messageActionHover), pressed: FabricColor.color(.messageActionHover))
+            button.identifier = Self.actionsIdentifier
+            button.target = self
+            button.action = selector
+            return button
+        }
+        var buttons: [IconButton] = []
+        if let kind = readAction?.kind {
+            let glyph: SlackComposerGlyph = kind == .markRead ? .markSelectedRead : .markAsUnread
+            buttons.append(button(glyph.image(), kind.title, #selector(readClicked(_:))))
+        }
+        buttons.append(button(RowActionsBar.moreGlyph(), L10n.sidebarRowMoreActions(), #selector(moreClicked(_:))))
+        let bar = RowActionsBar(buttons: buttons, fill: FabricColor.color(.cardBackground), ring: FabricColor.color(.actionsBarRing))
         bar.identifier = Self.actionsIdentifier
         actionsBar = bar
         return bar
+    }
+
+    @objc private func readClicked(_ sender: NSButton) {
+        guard sender === actionsBar?.buttons.first, showsActions else { return }
+        readAction?.perform()
     }
 
     /// More actions: the list opens the row's menu from the button.
@@ -1269,9 +1293,15 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         // a name break or a baseline, including when the menu holds the bar after the pointer leaves.
         let previewY = StandardRowGeometry.previewTop + shift + ((pitch - lineHeight) / 2)
         var first = NSRect(x: labelX, y: previewY, width: firstWidth, height: lineHeight)
+        let previewLineCount = min(2, max(slots - nameLineCount, 1))
+        let box = RowActionsBarMetrics.box(buttons: readAction == nil ? 1 : 2, inRow: bounds)
+        let clear = box.insetBy(dx: -FabricMetric[.space6], dy: 0)
+        // Keep the word break fixed as the pointer crosses the inbox. A single-line preview
+        // can still use the full resting width, since the button can only clip its trailing end.
+        if onMore != nil, previewLineCount > 1, first.intersects(clear) {
+            first.size.width = max(0, clear.minX - labelX)
+        }
         if let actionsBar, !actionsBar.isHidden {
-            let box = RowActionsBarMetrics.box(buttons: actionsBar.buttons.count, inRow: bounds)
-            let clear = box.insetBy(dx: -FabricMetric[.space6], dy: 0)
             if time.frame.intersects(clear) { time.isHidden = true }
             if first.intersects(clear) { first.size.width = max(0, clear.minX - labelX) }
             for label in [name] + nameTails where label.frame.intersects(clear) {
@@ -1285,7 +1315,6 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             }
             place(actionsBar, RowActionsBarMetrics.frame(around: box))
         }
-        let previewLineCount = min(2, max(slots - nameLineCount, 1))
         let lines: (first: String, second: String?) = previewLineCount > 1 ? PreviewLines.split(flat, font: previewFont, firstWidth: first.width - insets) : (flat, nil)
         // Slack's second line runs on to an ellipsis; a lone first line ends in one.
         preview.lineBreakMode = lines.second == nil ? .byTruncatingTail : .byClipping
@@ -1426,7 +1455,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         pressTarget.actions = { nil }
         holdsActions = false
         onMore = nil
-        (actionsBar?.buttons.first as? IconButton)?.resetHover()
+        for case let button as IconButton in actionsBar?.buttons ?? [] { button.resetHover() }
+        readAction = nil
     }
 
     /// The stable list entry offered by the table.

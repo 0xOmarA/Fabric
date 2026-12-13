@@ -1790,7 +1790,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         for index in plan.updates {
             switch (rows[index], table.rowView(atRow: index, makeIfNecessary: false)) {
             case (.room(let item, _), let view as RoomListRowView):
-                configure(view, with: item)
+                configure(view, with: item, at: index)
             case (.header(let header), let view as SidebarSectionHeaderView):
                 let turn = header.section == foldingSection ? SectionCaretView.turnSeconds : 0
                 view.configure(header, listSize: environment.listSize, caretTurn: turn)
@@ -2288,7 +2288,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     }
 
     /// Configures a room row view.
-    private func configure(_ view: RoomListRowView, with item: RoomListItem) {
+    private func configure(_ view: RoomListRowView, with item: RoomListItem, at index: Int) {
         let density = rowDensity
         let time: String
         switch density {
@@ -2299,6 +2299,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         view.sidebarPalette = sidebarPalette
         let room = item.id
         view.onNameLines = density == .standard ? { [weak self] lines, width in self?.noteNameLines(lines, of: room, at: width) } : nil
+        view.readAction = density == .standard ? readAction(for: rows[index]) : nil
         view.configure(
             item, density: density, listSize: environment.listSize, locale: environment.locale, time: time, avatars: environment.avatars,
             presence: item.directPeer.flatMap(presence),
@@ -2346,13 +2347,23 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
     }
 
+    /// Re-resolve by identity on release. A new arrival can reorder DMs or reverse the offered command mid-click.
+    private func readAction(for row: SidebarRow) -> RowSwipe? {
+        guard let kind = rowSwipes(row).first(where: { $0.kind == .markRead || $0.kind == .markUnread })?.kind else { return nil }
+        let id = row.id
+        return RowSwipe(kind) { [weak self] in
+            guard let self, let current = rows.first(where: { $0.id == id }) else { return }
+            rowSwipes(current).first { $0.kind == kind }?.perform()
+        }
+    }
+
     /// Draws the pencil again on the shown rows of `changed`, the rooms whose draft came or went.
     private func redrawDraftMarks(of changed: Set<RoomId>) {
         table.enumerateAvailableRowViews { view, index in
             guard let row = view as? RoomListRowView, rows.indices.contains(index), case .room(let item, _) = rows[index], changed.contains(item.id) else {
                 return
             }
-            configure(row, with: item)
+            configure(row, with: item, at: index)
         }
     }
 
@@ -2636,7 +2647,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             return view
         case .room(let item, _):
             let view = tableView.makeView(withIdentifier: RoomListRowView.reuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
-            configure(view, with: item)
+            configure(view, with: item, at: row)
             view.heldSelected = heldSelection(for: rows[row].id)
             view.onAccessibilityFocus = { [weak self] focus in
                 self?.rowAccessibilityFocus(focus)

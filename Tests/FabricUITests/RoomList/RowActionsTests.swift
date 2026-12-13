@@ -76,7 +76,7 @@ struct RowActionsTests {
     }
 
     /// At a narrow width the bar crosses the first preview line. Keep the row height, the sender and both
-    /// baselines fixed, then restore the exact line breaks when the pointer leaves.
+    /// baselines and line breaks fixed while the pointer crosses the row.
     @Test(arguments: [NSUserInterfaceLayoutDirection.leftToRight, .rightToLeft])
     func hoveringANarrowDMKeepsTextClearOfTheMenuButton(_ direction: NSUserInterfaceLayoutDirection) throws {
         let item = try SidebarListTests.item("Rory Lin", direct: true, preview: .text(UserText("I can review the budget this afternoon.")))
@@ -96,13 +96,45 @@ struct RowActionsTests {
         #expect(overlap.isEmpty)
         #expect(row.partFrames.name == name)
         #expect(clips.count == 2 && hovered.map { $0.frame.minY } == clips.map { $0.frame.minY })
-        #expect(hovered.map(\.text).joined(separator: " ") == clips.map(\.text).joined(separator: " "))
+        #expect(hovered.map(\.text) == clips.map(\.text))
 
         row.showHover(false)
         row.layoutSubtreeIfNeeded()
         #expect(row.previewLineFrames.map(\.text) == clips.map(\.text))
         #expect(row.previewLineFrames.map(\.frame) == clips.map(\.frame))
         #expect(row.shownParts.contains { $0.part == "time" })
+    }
+
+    @Test func quickReadKeepsTheBreakAndIgnoresAnObsoleteButton() throws {
+        let text = "The first chapter is out. Could you take a look at the closing paragraph and see if it lands?"
+        let item = try SidebarListTests.item("June Lane", direct: true, preview: .text(UserText(text)))
+        let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 486, height: StandardRowGeometry.height(previewLines: 2)))
+        row.configure(item, density: .standard, locale: Locale(identifier: "en_US_POSIX"), time: "6:14 AM", avatars: RecordingRoomAvatars())
+        row.onMore = { _ in }
+        var heard: [RowSwipeKind] = []
+        row.readAction = RowSwipe(.markRead) { heard.append(.markRead) }
+        row.layoutSubtreeIfNeeded()
+        let resting = row.previewLineFrames.map(\.text)
+        row.showHover(true)
+        row.layoutSubtreeIfNeeded()
+        #expect(row.previewLineFrames.map(\.text) == resting && resting.count == 2)
+        let bar = try #require(row.shownActions)
+        #expect(bar.buttons.count == 2 && bar.box.width == 72)
+        #expect(row.shownParts.allSatisfy { !$0.frame.intersects(bar.box) })
+        #expect(bar.buttons.last?.toolTip == L10n.sidebarRowMoreActions())
+        let read = try #require(bar.buttons.first)
+        #expect(read.toolTip == L10n.cardMarkAsRead())
+        read.performClick(nil)
+        row.readAction = RowSwipe(.markUnread) { heard.append(.markUnread) }
+        row.layoutSubtreeIfNeeded()
+        read.performClick(nil)
+        #expect(heard == [.markRead])
+        let unread = try #require(row.shownActions?.buttons.first)
+        #expect(unread.accessibilityLabel() == L10n.cardMarkAsUnread())
+        unread.performClick(nil)
+        #expect(heard == [.markRead, .markUnread])
+        row.prepareForReuse()
+        #expect(row.readAction == nil && row.shownActions == nil)
     }
 
     /// More actions opens the row's own menu as Slack's card under the bar, its trailing edge at the button's. The bar
