@@ -1115,6 +1115,7 @@ extension RoomPaneController: ComposerHost {
         send(Self.filesToSend(attachments), from: composer, placement: placement)
     }
 
+    /// Maps attachment chips to uploads in display order, naming pasted images consistently.
     static func filesToSend(_ attachments: [ComposerAttachment]) -> [FileToSend] {
         attachments.map { attachment in
             switch attachment {

@@ -35,7 +35,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let formatting: ComposerFormattingPreference
     /// Large drafts keep the transcript visible by putting the format choices in a native menu.
     private var restingTypography = ComposerTypography.standard
+    /// Uses the mounted editor’s typography or the matching size for a resting reply.
     private var fieldTypography: ComposerTypography { composer?.textView.typography ?? restingTypography }
+    /// Selects the layout for enlarged type even before this reply takes focus.
     private var usesLargeText: Bool { fieldTypography.pointSize >= 28 }
     /// Whether the formatting bar shows (Aa on). An edit in place leaves it as it is, greyed while this field lacks the
     /// focus, as Slack's message box stays beside an open edit: the box keeps its height as an edit opens and saves.
@@ -186,6 +188,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var formattingHovered = false
     private var animateFormatting = false
     private var compactFormatting = false
+    /// Current formatting action to describe when the pointer rests on the toggle.
     private var formattingHint: String?
     /// The chip band.
     private let chipScroll = ComposerAttachmentBand()
@@ -572,6 +575,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Activate the thread's one real editor before acting on a preview.
     package var resumeRestingDraft: (() -> ComposerSurfaceView?)?
 
+    /// Accepts a preview action only after the live editor confirms it loaded the same reply.
     private func resumePreview() -> ComposerSurfaceView? {
         guard let preview = restingDraft?.draft, let loaded = resumeRestingDraft?(),
             loaded.composer?.isShowingReply(preview) == true else { return nil }
@@ -580,17 +584,20 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Only cards with drafts have a text layout.
     package var restingDraft: ComposerDraftPreview? {
-        didSet {
-            guard restingDraft !== oldValue else { return }
-            if let view = restingDraft?.view, let previous = view.enclosingScrollView, previous !== textScroll {
-                previous.documentView = nil
-            }
-            textScroll.documentView = restingDraft?.view
-            if restingDraft?.draft.files !== oldValue?.draft.files {
-                rebuildChips(restingDraft?.draft.files?.items ?? [])
-            }
-            refresh()
+        didSet { updatePreview(from: oldValue) }
+    }
+
+    /// Detach a reused preview from its previous card before mounting it with the current selection of files.
+    private func updatePreview(from oldValue: ComposerDraftPreview?) {
+        guard restingDraft !== oldValue else { return }
+        if let view = restingDraft?.view, let previous = view.enclosingScrollView, previous !== textScroll {
+            previous.documentView = nil
         }
+        textScroll.documentView = restingDraft?.view
+        if restingDraft?.draft.files !== oldValue?.draft.files {
+            rebuildChips(restingDraft?.draft.files?.items ?? [])
+        }
+        refresh()
     }
 
     /// A resting box reserves one text line and the shared action strip.
@@ -945,6 +952,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             windowHeight: windowHeight, trackShown: &trackShown)
     }
 
+    /// Measures both resting and active editors with the same wrapping, chip space and scroll threshold.
     fileprivate static func measureText(
         _ view: ComposerTextView, textWidth: CGFloat, fills: [ComposerFillRow], chipRows: Int,
         cardHeight: CGFloat, windowHeight: CGFloat?, trackShown: inout Bool
@@ -1896,11 +1904,16 @@ struct ComposerReplyTarget: Equatable {
 /// A resumed reply can take over the field without moving any card below it.
 @MainActor
 package final class ComposerDraftPreview {
+    /// The snapshot represented by this preview, checked again when an action activates the editor.
     package let draft: DraftListing
+    /// Read-only formatted text laid out by the same view used for editing.
     package let view: ComposerTextView
+    /// Attachment descriptions used to reserve the same chip rows as the live editor.
     private let files: [ComposerChipContent]
+    /// Last scrollbar decision to keep wrapping stable around the height limit.
     private var trackShown = false
 
+    /// Builds a non-interactive preview of the reply using its formatting and saved position.
     package init(_ draft: DraftListing, typography: ComposerTypography) {
         self.draft = draft
         files = draft.files?.items.map { ComposerChipContent(attachment: $0, size: { _ in nil }) } ?? []
@@ -1914,10 +1927,12 @@ package final class ComposerDraftPreview {
         view.setAccessibilityElement(false)
     }
 
+    /// Reports the full surface height needed to keep the card still on activation.
     package func glassHeight(width: CGFloat, cardHeight: CGFloat, windowHeight: CGFloat?) -> CGFloat {
         measure(glassWidth: width, cardHeight: cardHeight, windowHeight: windowHeight).glassHeight
     }
 
+    /// Computes the available text width and attachment rows before fitting the reply.
     fileprivate func measure(glassWidth: CGFloat, cardHeight: CGFloat, windowHeight: CGFloat?) -> ComposerMeasure {
         let width = max(1, ComposerLayout.textWidth(glassWidth: glassWidth))
         return ComposerSurfaceView.measureText(

@@ -259,10 +259,13 @@ package final class AccountSession {
     private var stopped = false
     /// The number `DraftKeeper.observeChanges` gave the session.
     private var draftsObserver: Int?
+    /// Identifies the most recent list read so a slower result cannot replace newer reply drafts.
     private var draftRead = 0
+    /// The replies this account can preview without opening an editor for every thread.
     var replyDrafts: [DraftKey: DraftListing] {
         (services.drafts as? DraftKeeper)?.replies(of: surface.key) ?? [:]
     }
+    /// Refreshes the Threads tab when its saved replies change.
     var replyDraftsChanged: () -> Void = {}
     /// Every composer the session made that is still alive (the shown room's and the thread card's): each one's
     /// suggestions name the account's people and rooms, so the account's departure dismisses them all.
@@ -1349,6 +1352,7 @@ package final class AccountSession {
     /// Just the visible row IDs and offsets, never message content or a live model. Scoped to this account session.
     private var readingStops: [ReadingPlace] = []
 
+    /// Remembers the last deliberate scroll in up to 32 main timelines. Following the bottom clears a stop.
     private func rememberReadingStop(_ place: ReadingPlace?) {
         guard let place, place.timeline.account == surface.key, place.timeline.thread == .main,
             place.timeline.room == shownRoom, services.timeline.scrolledByReader
@@ -1367,6 +1371,7 @@ package final class AccountSession {
         return readingStops.first { $0.timeline.room == room }
     }
 
+    /// Opens around the saved event when there is no unread boundary to show first.
     private func listAnchor(for room: RoomId) -> TimelineAnchor {
         if let event = readingStop(in: room)?.event { return .around(event) }
         return openingAnchor(for: room)

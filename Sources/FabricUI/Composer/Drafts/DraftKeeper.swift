@@ -37,7 +37,9 @@ package final class DraftKeeper: DraftStoring {
     private var generation: UInt64 = 0
     /// Replies already read for the sidebar. Only unsent rows in the current read can become editors.
     private var listedReplies: [DraftKey: DraftListing] = [:]
+    /// File selections held in memory under the same keys as their draft text.
     private var selections: [DraftKey: DraftFiles] = [:]
+    /// Pending removals that a concurrent draft listing must take into account.
     private var removalsInFlight = 0
     /// The retry loops, made with the first hand-over's activity.
     private var tasks: ModelTasks?
@@ -103,6 +105,7 @@ package final class DraftKeeper: DraftStoring {
         return includingFiles(listed, of: account).sorted { $0.savedAt > $1.savedAt }
     }
 
+    /// Returns the current selection object so callers can verify it has not been replaced.
     package func files(for key: DraftKey) -> DraftFiles? { selections[key] }
 
     /// Hand off the selection on a change, never on deinit. An old editor can
@@ -113,6 +116,7 @@ package final class DraftKeeper: DraftStoring {
         changed()
     }
 
+    /// Joins files to text and includes file-only drafts using their selection time.
     private func includingFiles(_ text: [DraftListing], of account: AccountKey, threadsOnly: Bool = false) -> [DraftListing] {
         guard !selections.isEmpty else { return text }
         var pending = selections.filter { $0.key.account == account && (!threadsOnly || $0.key.thread != .main) }
@@ -154,12 +158,14 @@ package final class DraftKeeper: DraftStoring {
         return Dictionary(uniqueKeysWithValues: listed.map { ($0.key, $0) })
     }
 
+    /// Releases this account’s in-memory drafts when its session ends.
     package func forgetSessionDrafts(of account: AccountKey) {
         generation &+= 1
         selections = selections.filter { $0.key.account != account }
         listedReplies = listedReplies.filter { $0.key.account != account }
     }
 
+    /// Invalidates outstanding reads and clears the held copy before removing the stored draft.
     private func beginRemoval(_ key: DraftKey) {
         generation &+= 1
         removalsInFlight += 1
@@ -168,6 +174,7 @@ package final class DraftKeeper: DraftStoring {
         failing.remove(key)
     }
 
+    /// Invalidates reads made during deletion and notifies the lists to refresh.
     private func finishRemoval() {
         generation &+= 1
         removalsInFlight -= 1

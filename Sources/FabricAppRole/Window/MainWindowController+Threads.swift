@@ -875,8 +875,11 @@ final class ThreadCardOpening {
 
 /// What to do once the destination message is present in its own transcript.
 enum MessageLanding {
+    /// Select the destination message for keyboard actions.
     case select
+    /// Draw temporary attention to the destination after a jump.
     case flash
+    /// Open the editor on the destination once its message is present.
     case edit
 }
 
@@ -884,6 +887,7 @@ enum MessageLanding {
 struct ThreadCardJump {
     /// The message in the new thread.
     let event: EventId
+    /// What to do with the target after opening its thread.
     let landing: MessageLanding
     /// Whether to centre the adjoining transcript at the root after the root is available.
     let focusConversation: Bool

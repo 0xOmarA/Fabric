@@ -174,18 +174,22 @@ nonisolated package final class SearchTokenLayoutManager: NSLayoutManager {
 package final class SearchTokenFieldEditor: NSTextView {
     /// A field can keep its editing groups separate from the rest of the window.
     package var editingHistory: UndoManager?
+    /// Uses the query’s undo history while the shared field editor belongs to it.
     override package var undoManager: UndoManager? { editingHistory ?? super.undoManager }
 
     // A field editor normally forwards these menu actions to the window. The switcher has its
     // own history so neither previous searches nor the draft behind the field are edited here.
+    /// Reverses the last query edit, including a completed suggestion.
     @objc(undo:) private func undoQuery(_ sender: Any?) {
         if !hasMarkedText() { undoManager?.undo() }
     }
 
+    /// Restores an undone change to the current query.
     @objc(redo:) private func redoQuery(_ sender: Any?) {
         if !hasMarkedText() { undoManager?.redo() }
     }
 
+    /// Enables editing menu items according to the active query’s history.
     override package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
         case #selector(undoQuery(_:)): !hasMarkedText() && undoManager?.canUndo == true

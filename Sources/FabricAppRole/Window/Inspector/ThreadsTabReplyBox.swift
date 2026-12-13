@@ -212,6 +212,7 @@ extension ThreadListViewController: ComposerHost {
             room: .read(model.roomCapabilities.current), thread: model.key.thread)
     }
 
+    /// Routes edits through the matching reply of the currently mounted composer.
     package func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {
         guard let root = replyingIn, let liveReply, liveReply.composer === composer,
               let item = replies(to: root, in: liveReply.model).last(where: { $0.shownEvent == message.event }) else { return }
@@ -274,6 +275,7 @@ package final class ThreadsTabRestingBox: NSView {
         return nil
     }
 
+    /// Activates the live reply editor when the user clicks the resting surface.
     override package func mouseDown(with event: NSEvent) {
         _ = activate?()
     }

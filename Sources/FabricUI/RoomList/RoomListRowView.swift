@@ -219,6 +219,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         return bar
     }
 
+    /// Marks the conversation from its preview without opening the room.
     @objc private func readClicked(_ sender: NSButton) {
         guard sender === actionsBar?.buttons.first, showsActions else { return }
         readAction?.perform()

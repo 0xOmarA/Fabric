@@ -79,10 +79,12 @@ package final class ComposerController: NSObject {
     package var emptiedEdit: @MainActor () -> Void = {}
     /// The attachment chips waiting to be sent.
     package private(set) var attachments: [ComposerAttachment] = [] {
-        didSet {
-            attachmentsRevision &+= 1
-            if let draftKey { (drafts as? DraftKeeper)?.keepFiles(attachments, for: draftKey) }
-        }
+        didSet { attachmentSelectionChanged() }
+    }
+    /// Invalidate the chips even in New Message, where there may be no room to associate with the files yet.
+    private func attachmentSelectionChanged() {
+        attachmentsRevision &+= 1
+        if let draftKey { (drafts as? DraftKeeper)?.keepFiles(attachments, for: draftKey) }
     }
     /// Counts every change of `attachments`, so a view rebuilds its chips only when they changed, without comparing
     /// pasted images' bytes on each keystroke.

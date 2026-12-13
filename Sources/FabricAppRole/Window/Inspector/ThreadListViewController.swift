@@ -9,9 +9,13 @@ package import FabricSync
 package import FabricTextLayout
 package import FabricUI
 
+/// A Threads visit that can restore the visible rows and the unfinished reply together.
 nonisolated package struct ThreadsPagePlace: Hashable, Sendable {
+    /// The leading row and its offset, including rows partway through a conversation.
     var anchor: PageAnchor<ThreadsTabRowKey>?
+    /// Root of the active reply box if it was visible when the reader left.
     var reply: EventId?
+    /// Reply counts already revealed by the reader, keyed by thread root.
     var expanded: [EventId: Int] = [:]
 }
 
@@ -140,10 +144,14 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     weak var replyHost: (any ComposerHost & ComposerPrompting)?
     /// The card whose reply box holds the live composer, nil while every box is at rest.
     package internal(set) var replyingIn: EventId?
+    /// The history position awaiting both rows and a measured viewport.
     var returningTo: ThreadsPagePlace?
+    /// The drafts to display while the shared reply editor is in another card.
     var replyDrafts: [DraftKey: DraftListing] = [:]
+    /// Prepared previews kept only while their corresponding drafts remain current.
     private var draftLayouts: [DraftKey: ComposerDraftPreview] = [:]
 
+    /// Remeasures inactive boxes whose drafts changed without disturbing the live editor.
     func showReplyDrafts(_ drafts: [DraftKey: DraftListing]) {
         guard drafts != replyDrafts else { return }
         let previous = replyDrafts
@@ -155,10 +163,12 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         }
     }
 
+    /// Resolves the account and room as well as the root before looking up a reply.
     private func draftKey(_ root: EventId) -> DraftKey? {
         room(of: root).map { DraftKey(account: services.account, room: $0, thread: .thread(root: root)) }
     }
 
+    /// Reuses the formatted preview until its draft or typography changes.
     func draftLayout(_ root: EventId) -> ComposerDraftPreview? {
         guard !replyDrafts.isEmpty, let key = draftKey(root), let draft = replyDrafts[key] else { return nil }
         if let kept = draftLayouts[key], kept.draft == draft { return kept }
@@ -179,6 +189,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         return ThreadsPagePlace(anchor: anchor, reply: reply, expanded: model?.expandedReplies ?? [:])
     }
 
+    /// Restores the visible row before reopening a reply, provided focus is still on the list.
     private func restorePage() {
         guard let place = returningTo, !rows.isEmpty, scrollView.contentSize.height > 0, layoutWidth != nil else { return }
         returningTo = nil
@@ -795,6 +806,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         }
     }
 
+    /// Updates measured rows in place so a text size change preserves the reading position.
     private func displayPreparedText() {
         guard let width = layoutWidth else { return }
         let messages = IndexSet(rows.indices.filter { rows[$0].item != nil })

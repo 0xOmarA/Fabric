@@ -27,6 +27,7 @@ package final class MediaBoxView: NSView {
     package var onOpen: (() -> Void)?
     /// The hand where a click opens the box, and the click on release.
     package let click = RowClickTarget()
+    /// Shared preparation of the viewer backdrop while the first image click is held.
     private static var viewerPreparation: ModelTasks?
     /// What the tile shows.
     package private(set) var shown = MediaTileShown.placeholder

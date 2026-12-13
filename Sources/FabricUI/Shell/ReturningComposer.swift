@@ -6,7 +6,9 @@ internal import AppKit
 package final class ReturningComposer {
     /// The local history step and its precise destination, including the thread root.
     package let navigation: Int
+    /// The exact account, room and thread allowed to accept these keystrokes.
     private let draft: DraftKey
+    /// Events held in input order until the destination has restored its text and selection.
     private var keys: [NSEvent] = []
 
     /// Begins before reading the saved position of the conversation.

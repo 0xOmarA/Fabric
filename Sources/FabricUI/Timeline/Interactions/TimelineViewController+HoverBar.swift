@@ -123,6 +123,7 @@ extension TimelineViewController {
         return true
     }
 
+    /// Drops the pending pointer path once the toolbar is reached or the target changes.
     private func cancelApproach() {
         hoverApproach?.cancel()
         hoverApproach = nil

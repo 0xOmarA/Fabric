@@ -108,6 +108,7 @@ private final class PlacementBox: NSObject {
 /// One main-queue delay for transient pointer feedback. Each host owns
 /// cancellation and can supply a controlled clock in interaction tests.
 nonisolated enum HoverDelay {
+    /// Delivers delayed hover work on the main actor.
     static func schedule(_ delay: TimeInterval, _ action: @escaping @MainActor () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { action() } }
     }
@@ -126,6 +127,7 @@ package final class Tooltips: NSResponder {
     /// A stationary pointer can lose its control to layout or a live update without an exit event.
     private weak var sourceWindow: NSWindow?
     private var lastPoint = CGPoint.zero
+    /// Pending move between controls while a hint is already visible.
     private var crossing: Crossing?
     private var windowUpdates: NotificationObservation?
     /// The windows that carry the tracking areas.
@@ -232,10 +234,14 @@ package final class Tooltips: NSResponder {
         }
     }
 
+    /// Carries the current hover target through a short delay without retaining its view.
     private final class Crossing {
+        /// Destination to recheck if it still exists when the delay ends.
         weak var control: NSView?
+        /// Pointer location used to resolve a hint within the destination.
         var point: CGPoint
 
+        /// Captures the proposed destination and the initial point of the crossing.
         init(_ control: NSView?, _ point: CGPoint) {
             self.control = control
             self.point = point

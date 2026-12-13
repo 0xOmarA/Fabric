@@ -22,10 +22,14 @@ package enum SuitePointer {
     /// Controls often replace their tracking area during layout. Replacing the object under
     /// the same pointer is not a new visit to the control.
     private struct AreaKey: Hashable {
+        /// Identity of the view hosting the simulated tracking region.
         let view: ObjectIdentifier
+        /// Distinguishes tracking owners that share the same host view.
         let owner: ObjectIdentifier
+        /// Disambiguates multiple tracking areas in the same view.
         let index: Int
     }
+    /// Regions entered by the last pointer move, retained to deliver matching exits.
     private static var entered: [AreaKey: (area: NSTrackingArea, view: NSView)] = [:]
     /// The number given to each stand-in event.
     private static var eventNumber = 0

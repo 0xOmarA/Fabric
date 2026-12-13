@@ -135,6 +135,7 @@ nonisolated package struct HistoryEntry: Sendable, Hashable {
     package let room: RoomId
     /// What the window landed on.
     package fileprivate(set) var target: HistoryTarget
+    /// The saved sidebar page for a visit outside the room timeline.
     var page: HistoryPage? {
         if case .page(let page) = target { return page }
         return nil
@@ -174,9 +175,12 @@ nonisolated package struct LeftPlaces: Sendable, Hashable {
 
 /// Unlike a transient preview, a sidebar destination is a stop on the path between rooms.
 nonisolated package enum HistoryPage: Sendable, Hashable {
+    /// The Threads list and the reply being written there.
     case threads(ThreadsPagePlace)
+    /// The Drafts or Sent list and the card being read.
     case drafts(DraftsPagePlace)
 
+    /// The sidebar destination shared by all visits to this page.
     var link: SidebarLink {
         switch self {
         case .threads: .threads
@@ -187,9 +191,12 @@ nonisolated package enum HistoryPage: Sendable, Hashable {
 
 /// A fresh list can contain new items above the one the reader left, or omit that item.
 nonisolated struct PageAnchor<ID: Hashable & Sendable>: Hashable, Sendable {
+    /// Stable identity of the first visible row, even if partially clipped.
     let first: ID
+    /// Distance from the start of that row to the visible top edge.
     let offset: CGFloat
 
+    /// Captures the first visible row only when the table can supply its identity.
     @MainActor init?(table: NSTableView, scroll: NSScrollView, id: (Int) -> ID?) {
         let visible = scroll.contentView.bounds
         let row = table.rows(in: visible).location
@@ -198,6 +205,7 @@ nonisolated struct PageAnchor<ID: Hashable & Sendable>: Hashable, Sendable {
         offset = visible.minY - table.rect(ofRow: row).minY
     }
 
+    /// Resolves the row in the current list before reapplying the saved offset.
     @MainActor func restore(table: NSTableView, scroll: NSScrollView, index: (ID) -> Int?) {
         guard let row = index(first), row < table.numberOfRows else { return }
         let wanted = table.rect(ofRow: row).minY + offset
@@ -208,6 +216,7 @@ nonisolated struct PageAnchor<ID: Hashable & Sendable>: Hashable, Sendable {
 
 /// What a history entry landed on.
 nonisolated package enum HistoryTarget: Sendable, Hashable {
+    /// A sidebar page reached while a room was open.
     case page(HistoryPage)
     /// The conversation, at its newest messages or where the person was reading.
     case conversation

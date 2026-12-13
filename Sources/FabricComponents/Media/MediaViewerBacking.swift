@@ -6,9 +6,13 @@ internal import CoreImage
 /// leaves distinct bands on contrasting edges.
 @MainActor
 package final class MediaViewerBacking {
+    /// Unscaled source for the backdrop, separate from the interactive foreground.
     private let source: CIImage
+    /// Last rendered backdrop at its reduced pixel dimensions.
     private var cached: NSImage?
+    /// Display points per backdrop sample, also used to scale the blur radius.
     private static let pitch: CGFloat = 6
+    /// Shared rendering context that can be prepared before the first image opens.
     private nonisolated static let renderer = CIContext(options: [.cacheIntermediates: false, .workingColorSpace: NSNull()])
 
     /// Pay Core Image's one-time setup cost off the drawing thread, between
@@ -17,10 +21,12 @@ package final class MediaViewerBacking {
         _ = renderer
     }
 
+    /// Retains the pixels as a Core Image source without rendering until the viewport is known.
     init(_ pixels: CGImage) {
         source = CIImage(cgImage: pixels)
     }
 
+    /// Centre-crops a blurred cover image and reuses it for equivalent viewport sizes.
     func image(covering area: CGSize) -> NSImage? {
         guard area.width > 0, area.height > 0 else { return nil }
         let width = Int(ceil(area.width / Self.pitch))

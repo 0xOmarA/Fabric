@@ -225,6 +225,7 @@ extension ComposerController {
         return true
     }
 
+    /// Restores text and selection only if typing or input composition has not already begun.
     private func restore(_ document: RichDocument, position: DraftEditingPosition?, unsaved: Bool) {
         showDraftRecovery(nil, protectsDraft: false)
         guard !changedByPerson, textView.string.isEmpty, !textView.hasMarkedText() else {

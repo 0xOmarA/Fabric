@@ -70,7 +70,9 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private var hoverBarTracking: NSTrackingArea?
     /// The row whose buttons show. A stationary pointer shouldn't compete with arrow navigation.
     private var hoveredRow: String?
+    /// Keeps actions with the keyboard selection until the pointer actually moves.
     private var keyboardActions = false
+    /// Whether the current button offers Mark read, used to update the glyph when its meaning changes.
     private var markShowsRead = false
     private var state = ActivityFeedState(tabs: [], selectedTab: "", rows: [])
     private var searching = false
@@ -554,14 +556,17 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         return cell
     }
 
+    /// Follows selection changes made by the native table as well as by shortcuts.
     package func tableViewSelectionDidChange(_ notification: Notification) { refreshFocus() }
 
+    /// Shows one focused row and releases its actions when focus leaves the list.
     private func refreshFocus() {
         if keyboardActions && !table.hasFocus { clearActionHover() }
         let focused = table.hasFocus ? table.selectedRow : -1
         forVisibleRows { cell, index in cell.showKeyboardFocus(index == focused) }
     }
 
+    /// Visits only mounted notification cells without asking the table to create more.
     private func forVisibleRows(_ body: (ActivityNotificationRowView, Int) -> Void) {
         let visible = table.rows(in: scroll.contentView.bounds)
         guard visible.location != NSNotFound else { return }
@@ -572,6 +577,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         }
     }
 
+    /// Refreshes the visible notifications before positioning their shared toolbar.
     private func updateVisibleRows() {
         forVisibleRows(configure)
         updateHoverBar()
@@ -590,6 +596,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     // MARK: Hover
 
+    /// Moves the toolbar to the selected notification even with a stationary pointer over another row.
     private func showKeyboardActions() {
         guard table.hasFocus, let id = row(at: table.selectedRow)?.id else { return }
         scrollRest?.cancel()
@@ -599,6 +606,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         refreshHover()
     }
 
+    /// Returns control of the toolbar to the pointer at its current location.
     package override func mouseMoved(with event: NSEvent) {
         guard keyboardActions else { return }
         keyboardActions = false
@@ -737,6 +745,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     @objc private func openClickedRow() { send(ActivityFeedAction.open, at: table.clickedRow) }
 
+    /// Handles focused actions, range checking and the return to the search field.
     private func applyListKey(_ key: String, shift: Bool) -> Bool {
         if key == "escape", state.checkedCount > 0 {
             onAction(.cancelSelection)
@@ -1148,7 +1157,9 @@ private final class ActivityFeedTable: NSTableView {
         return true
     }
 
+    /// Tells the feed when keyboard navigation takes precedence over hover.
     var navigated: () -> Void = {}
+    /// Offers the key and its Shift state to the feed before falling back to native handling.
     var command: (String, Bool) -> Bool = { _, _ in false }
     var contextAction: (Int) -> Void = { _ in }
 

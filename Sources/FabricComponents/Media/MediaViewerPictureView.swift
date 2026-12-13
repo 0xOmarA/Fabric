@@ -12,10 +12,13 @@ package final class MediaViewerPictureView: NSScrollView {
     package let imageView = MediaViewerImageView()
     /// Keep the scroll view's document axis-aligned even for a sideways image.
     private let canvas = NSView()
+    /// Temporary presentation of the decoded picture during a rotation.
     private let turnLayer = CALayer()
     /// Share the decoded frame with the viewer. No redraw or new decode on R.
     private var pixels: CGImage?
+    /// Shared animation key so a new turn can replace an unfinished one.
     private static let turnKey = "viewer.turn"
+    /// Current orientation in right-angle steps relative to the decoded picture.
     package private(set) var quarterTurns = 0
     /// The zoom; nil until a picture's size is known.
     package private(set) var zoom: MediaViewerZoom?
@@ -178,6 +181,7 @@ package final class MediaViewerPictureView: NSScrollView {
         CATransaction.commit()
     }
 
+    /// Removes both animations and the temporary layer once the canvas can stand alone.
     private func endTurn() {
         guard turnLayer.superlayer != nil else { return }
         turnLayer.removeAnimation(forKey: Self.turnKey)

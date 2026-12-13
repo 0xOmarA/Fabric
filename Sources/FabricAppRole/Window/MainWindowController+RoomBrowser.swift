@@ -317,6 +317,7 @@ extension MainWindowController {
         if before?.page.isDestination == true || page.isDestination { refreshShell() }
     }
 
+    /// Records a new page visit once and preserves the place the reader is leaving.
     private func recordPage(_ page: HistoryPage) {
         guard let current = history.current, current.page?.link != page.link else { return }
         history.keepPlace(readingPlaces())

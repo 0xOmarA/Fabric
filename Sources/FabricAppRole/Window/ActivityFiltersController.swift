@@ -217,6 +217,7 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
         searchChanged()
     }
 
+    /// Moves and checks scope results from the field, leaving marked text to the input method.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
         guard control === search, !textView.hasMarkedText() else { return false }
         switch command {
@@ -228,6 +229,7 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
         return true
     }
 
+    /// Leaves the scope picker on Escape and reports whether that consumed the key.
     func returnToFilters() -> Bool {
         guard seeksScopes else { return false }
         onChangePicker()

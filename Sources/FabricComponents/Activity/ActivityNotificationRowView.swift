@@ -143,6 +143,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         needsDisplay = true
     }
 
+    /// Updates the keyboard indicator without rebuilding the notification preview.
     func showKeyboardFocus(_ on: Bool) {
         guard on != keyboardFocused else { return }
         keyboardFocused = on
@@ -366,8 +367,10 @@ package final class ActivityNotificationRowView: NSTableCellView {
     /// In a narrow split the controls take the time and count's place together. At wider
     /// sizes the count stays beside the buttons.
     private var sharesCountSpace: Bool { bounds.width < 560 }
+    /// Trailing space for compact actions and any unread badge that stays visible.
     var denseActionInset: CGFloat { 20 + (sharesCountSpace ? 0 : badgeSpace) }
 
+    /// Swaps the timestamp for actions while preserving the width of the preview.
     private func showDenseActions() {
         let showing = hovered && !isSelecting && row?.checked != true
         timestamp.isHidden = showing

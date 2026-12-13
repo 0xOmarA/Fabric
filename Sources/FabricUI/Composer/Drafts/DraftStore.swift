@@ -346,16 +346,21 @@ nonisolated package struct DraftListing: Sendable, Equatable {
 /// One selection shared by the composer, Drafts and the Threads preview. A changed
 /// selection gets a new identity so comparing previews never scans image bytes.
 nonisolated package final class DraftFiles: Sendable, Equatable {
+    /// The exact attachment chips selected for this draft in the current session.
     package let items: [ComposerAttachment]
+    /// Display names for Drafts without exposing the underlying file paths.
     package let names: [String]
+    /// Time of the selection used to order drafts even when there is no caption.
     let selectedAt: Int64
 
+    /// Keeps the names and selection time together with this particular set of files.
     init(_ items: [ComposerAttachment], selectedAt: Int64) {
         self.items = items
         self.selectedAt = selectedAt
         names = items.map { ComposerChipContent(attachment: $0, size: { _ in nil }).name }
     }
 
+    /// A replacement selection is a new draft state even if the filenames match.
     package static func == (lhs: DraftFiles, rhs: DraftFiles) -> Bool { lhs === rhs }
 }
 

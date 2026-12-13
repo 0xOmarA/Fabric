@@ -33,6 +33,7 @@ package final class ActivityFacetChecklist: NSView {
     private let stack = NSStackView()
     private var choices: [String: Choice] = [:]
     private var ordered: [Choice] = []
+    /// The result targeted by the arrows, independent of which options are checked.
     private var keyboardChoice: Choice? {
         didSet {
             oldValue?.isKeyboardChoice = false
@@ -122,6 +123,7 @@ package final class ActivityFacetChecklist: NSView {
         if next < 0 { keyboardChoice = nil }
     }
 
+    /// Starts a new result list at the top without carrying over a keyboard choice.
     package func resetChoice() {
         keyboardChoice = nil
         scroll(.zero)
@@ -161,12 +163,15 @@ package final class ActivityFacetChecklist: NSView {
         var checkAction: () -> Void = {}
         var disclosureAction: () -> Void = {}
         private let check = FacetButton(frame: .zero)
+        /// Separate target for opening this option’s nested choices.
         private let disclosure = ActivityFacetControl(frame: .zero)
+        /// Whether the keyboard can act on the same option as the pointer.
         var isAvailable: Bool { check.isEnabled }
         /// AppKit exposes the button cells to VoiceOver. Keep a hidden disclosure out of the list.
         var visibleCells: [NSCell] {
             [check, disclosure].filter { !$0.isHidden }.compactMap(\.cell)
         }
+        /// Shows which option Return would toggle while the search field retains focus.
         var isKeyboardChoice: Bool {
             get { check.isKeyboardChoice }
             set { check.isKeyboardChoice = newValue }
@@ -234,32 +239,43 @@ package final class ActivityFacetChecklist: NSView {
 
 /// The checkbox and its disclosure use separate click targets, including when a picker covers them.
 class ActivityFacetControl: ActionButtonView {
+    /// Window whose content view resolves the pointer position in native coordinates.
     private weak var hostWindow: NSWindow?
+    /// Fill for the active hit region, including an independently hovered disclosure.
     var hoverInk = NSColor.clear
+    /// Highlights the arrow-key destination even when the pointer is elsewhere.
     var isKeyboardChoice = false {
         didSet { if oldValue != isKeyboardChoice { needsDisplay = true } }
     }
+    /// Whether this control currently owns the pointer within the row.
     private(set) var hovered = false {
         didSet { if oldValue != hovered { needsDisplay = true } }
     }
 
+    /// Tracks only the visible portion as the checklist scrolls.
     override init(frame: NSRect) {
         super.init(frame: frame)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited, .mouseMoved], owner: self))
     }
 
+    /// Filter controls are built from the current choices in code.
     required init?(coder: NSCoder) { nil }
 
+    /// Checks the actual hit on entry because the disclosure shares the row.
     override func mouseEntered(with event: NSEvent) { follow(event) }
+    /// Rechecks the destination when crossing a child control inside the row.
     override func mouseMoved(with event: NSEvent) { follow(event) }
+    /// Clears only pointer feedback, leaving a keyboard choice visible.
     override func mouseExited(with event: NSEvent) { hovered = false }
 
+    /// Drops stale hover when the picker detaches and follows its next host window.
     override func viewWillMove(toWindow window: NSWindow?) {
         hostWindow = window
         if window == nil { hovered = false }
         super.viewWillMove(toWindow: window)
     }
 
+    /// Tests in window coordinates so the flipped checklist cannot highlight the opposite row.
     private func follow(_ event: NSEvent) {
         // hitTest takes the coordinates of the content view's parent. Converting to the
         // flipped popover first would test the row mirrored across the middle of the card.
@@ -267,11 +283,13 @@ class ActivityFacetControl: ActionButtonView {
         hovered = isEnabled && hit?.isDescendant(of: self) == true
     }
 
+    /// Offers a pointing hand only over an enabled choice.
     override func resetCursorRects() {
         super.resetCursorRects()
         if isEnabled { addCursorRect(bounds, cursor: .pointingHand) }
     }
 
+    /// Distinguishes the disclosure’s rounded target and outlines the keyboard choice.
     override func draw(_ dirtyRect: NSRect) {
         if hovered || isKeyboardChoice || cell?.isHighlighted == true {
             hoverInk.setFill()
@@ -297,6 +315,7 @@ private final class FacetButton: ActivityFacetControl {
     private let glyph = NSImageView()
     /// Displays the title inside the shared click target.
     private let label = ActivityFilterLabel(labelWithString: "")
+    /// Explicit guidance to show in place of the fallback for a truncated title.
     private var help: String?
 
     /// Makes all three decorations part of one accessible button.

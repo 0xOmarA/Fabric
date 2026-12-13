@@ -88,6 +88,7 @@ open class MediaViewerPane: NSView {
     package let toolbar = NSView()
     /// The continuous zoom between the fitted size and the largest.
     package let zoomSlider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil)
+    /// Backdrop for the displayed image, independent of foreground zoom or rotation.
     private var backing: MediaViewerBacking?
     /// Zoom Out.
     package let zoomOutButton: ActionButtonView

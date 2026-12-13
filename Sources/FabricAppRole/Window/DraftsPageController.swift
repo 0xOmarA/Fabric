@@ -11,10 +11,15 @@ internal import FabricSync
 package import FabricUI
 internal import Observation
 
+/// The active tab, visible cards and selection to recover when history returns to Drafts & Sent.
 nonisolated package struct DraftsPagePlace: Hashable, Sendable {
+    /// Chooses which of the two lists owns this reading position.
     var showingSent = false
+    /// The leading visible card and the portion hidden above the viewport.
     var anchor: PageAnchor<String>?
+    /// The selected card’s stable identifier, which can differ from the first visible card.
     var selected: String?
+    /// The extent to request again when returning to a paged Sent list.
     var sentRows: PageRows?
 }
 
@@ -90,6 +95,7 @@ package final class DraftsPageController: NSViewController {
         let newMessage: () -> Void
         /// Sends exactly the draft shown, including its selection of files.
         let sendDraft: (DraftListing) -> Void
+        /// Informs the owner which unchanged draft was discarded so it can release matching contents.
         let discarded: (DraftListing) -> Void
 
         /// Asks the user before discarding unsent work.
@@ -135,6 +141,7 @@ package final class DraftsPageController: NSViewController {
     /// The tab shown.
     package private(set) var tab = Tab.drafts
 
+    /// Captures the displayed list, including how far Sent has loaded.
     var pagePlace: DraftsPagePlace {
         let list = tab == .sent ? sent : drafts
         return DraftsPagePlace(
@@ -142,6 +149,7 @@ package final class DraftsPageController: NSViewController {
             sentRows: tab == .sent ? sources.sent.requestedRows : nil)
     }
 
+    /// Stages the previous tab and card identities for the next list update.
     func restore(_ place: DraftsPagePlace) {
         tab = place.showingSent ? .sent : .drafts
         let list = place.showingSent ? sent : drafts
@@ -151,6 +159,7 @@ package final class DraftsPageController: NSViewController {
 
     /// The drafts listed, which the Drafts tab counts.
     private var draftCount = 0
+    /// The exact drafts shown, used to check for intervening edits before acting on a card.
     private var entries: [DraftKey: DraftListing] = [:]
     /// The drafts Edit has chosen.
     package private(set) var selection = DraftsPageSelection<DraftKey>()
@@ -612,6 +621,7 @@ package struct DraftsPageCard: Equatable {
     package let target: Target
     /// The words with their inline styles, where the row draws them so (a sent message's, `SentPreviewLine`).
     package var styled: NSAttributedString? = nil
+    /// Attachment names in sending order for the count and its hover text.
     package var fileNames: [String] = []
 }
 
@@ -705,12 +715,16 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     package let scroll = ListScrollView()
     /// The rows shown.
     package private(set) var rows: [Row] = []
+    /// Where to resume once the requested cards are available.
     var returningTo: PageAnchor<String>?
+    /// Card to select after resolving the saved position against the new rows.
     var returningSelection: String?
+    /// The selected card by identity so insertions do not move the selection to another message.
     var selectedID: String? {
         rows.indices.contains(table.selectedRow) ? rows[table.selectedRow].id : returningSelection
     }
 
+    /// Captures the visible offset separately from the selected card.
     var readingPlace: PageAnchor<String>? {
         returningTo ?? PageAnchor(table: table, scroll: scroll) { rows.indices.contains($0) ? rows[$0].id : nil }
     }
@@ -1182,6 +1196,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
     private let nameGlyph = NSImageView()
     /// The conversation's name.
     private let name = NSTextField(labelWithString: "")
+    /// The attachment count on a draft, also the target for inspecting the names.
     private var fileCount: SearchResultPillsView?
     /// The words.
     private let words = NSTextField(labelWithString: "")
@@ -1281,6 +1296,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         return [destination, files, card.text, card.time].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
+    /// Lists the files without opening the draft or taking the keyboard.
     func drawnTooltip(at point: CGPoint) -> (NSView, SlackTooltip)? {
         guard let fileCount, fileCount.frame.contains(convert(point, from: nil)), let card else { return nil }
         return (fileCount, SlackTooltip(L10n.searchTabFiles(), subtitle: card.fileNames.joined(separator: "\n"), placement: .above))

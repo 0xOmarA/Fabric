@@ -265,6 +265,7 @@ package final class MenuCard {
     package private(set) var isShown = false
     /// What had the keyboard when the card took it, given it back when the card closes.
     private weak var returnResponder: NSResponder?
+    /// Selection and original text length for safely returning focus to a field after menu tracking.
     private var editorSelection: (range: NSRange, length: Int)?
 
     /// A field reclaiming the keyboard from a transient menu isn't a fresh click in the field.
@@ -704,13 +705,17 @@ package final class MenuCardView: NSView {
     private var tracking: NSTrackingArea?
     /// A short diagonal across neighbouring rows can be the direct path into an open submenu.
     private var lastPointer: CGPoint?
+    /// Identity of one pending move across rows toward an open submenu.
     private final class Passage {}
+    /// The only delayed row change still eligible to replace the submenu.
     private var pendingHover: Passage?
+    /// Schedules the short grace period for reaching a submenu, replaceable for deterministic tests.
     var scheduleHover: (TimeInterval, @escaping @MainActor () -> Void) -> Void = HoverDelay.schedule
     /// A secondary click can open a menu without making its window key.
     fileprivate var isContextMenu = false
     /// A prefix moves the highlight and never fires a menu action.
     private var typedPrefix = ""
+    /// Time of the last character to distinguish a continuing prefix from a new search.
     private var lastTyped: TimeInterval = 0
     /// The rows' accessibility elements.
     private var elements: [MenuCardElement] = []
@@ -865,8 +870,10 @@ package final class MenuCardView: NSView {
 
     // MARK: Pointer
 
+    /// Keeps a drag along a menu inside the menu even if the window is movable by its background.
     package override var mouseDownCanMoveWindow: Bool { false }
 
+    /// Allows an enabled, non-destructive context action on the click that activates the window.
     package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         guard rootCard.isContextMenu, let event, let index = item(at: convert(event.locationInWindow, from: nil)) else { return false }
         let item = cardMenu.items[index]
@@ -928,6 +935,7 @@ package final class MenuCardView: NSView {
         return crossing >= submenu.minY - 8 && crossing <= submenu.maxY + 8
     }
 
+    /// Invalidates the previous diagonal approach before acting on a new destination.
     private func cancelPassage() {
         lastPointer = nil
         pendingHover = nil
@@ -1300,6 +1308,7 @@ package final class MenuCardView: NSView {
         return true
     }
 
+    /// Highlights a matching command by name without executing it.
     private func selectPrefix(_ typed: String, at time: TimeInterval) {
         let search = typedPrefix + typed
         let items = enabledItems

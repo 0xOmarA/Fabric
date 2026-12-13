@@ -1785,6 +1785,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     private enum OriginalLanding {
         case selection
+        /// Start editing the original message once its row becomes available.
         case edit
         case flash(animate: Bool)
     }

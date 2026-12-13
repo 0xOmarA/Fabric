@@ -15,6 +15,7 @@ package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
     /// The two sender targets in a row share one profile preview.
     private(set) weak var senderHost: NSView?
 
+    /// Keeps the host available for tracking movement between the sender’s picture and name.
     override package func viewWillMove(toSuperview newSuperview: NSView?) {
         super.viewWillMove(toSuperview: newSuperview)
         senderHost = newSuperview

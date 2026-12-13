@@ -10,12 +10,18 @@ extension DocumentWriter {
     /// What remains of one level of formatting. Keep the stack here instead of recursing for every
     /// style in a message. Text measurement also runs on workers with small stacks.
     private struct InlineLevel {
+        /// Siblings still to emit when processing returns from a child.
         var remaining: ArraySlice<RichInline>
+        /// Style inherited by this level’s children.
         let attributes: TextAttributes
+        /// Optional span to close after the last child has been written.
         let span: SpanKind?
+        /// Output position at which the enclosing span began.
         let start: Int
+        /// Whether the original mention words need the resolved mention pill after them.
         let followsWithPill: Bool
 
+        /// Starts a level with a slice so nested formatting can be traversed without recursive calls.
         init(_ content: [RichInline], _ attributes: TextAttributes, span: SpanKind? = nil, from start: Int = 0, followsWithPill: Bool = false) {
             remaining = content[...]
             self.attributes = attributes
@@ -93,6 +99,7 @@ extension DocumentWriter {
         return nil
     }
 
+    /// Emits the visible mention and its action together, using separate styling for room notifications.
     private mutating func pill(_ target: MentionTarget, _ action: MatrixURIAction?, _ attributes: TextAttributes) {
         // Slack's pills (`rich-content/002`, `messages/024`): a person, a room or a message in the mention ink; `@room`,
         // as Slack's @here and @channel, bold in the text's own ink on its yellow pill.

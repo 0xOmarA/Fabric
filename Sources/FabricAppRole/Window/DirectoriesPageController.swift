@@ -673,6 +673,7 @@ package final class DirectoriesPageController: NSViewController {
 
     // MARK: People
 
+    /// Enters only results for the current query. Return can open an unambiguous match directly.
     private func enterPeople(openSingleMatch: Bool) -> Bool {
         let text = peopleField.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text == displayedPeopleQuery, !people.showsLoading else { return false }
@@ -690,6 +691,7 @@ package final class DirectoriesPageController: NSViewController {
         return true
     }
 
+    /// Tries the card that opened the profile before falling back to the search field.
     func resumeAfterProfile() {
         defer { profileOrigin = nil }
         if tab == .people, let profileOrigin, people.focus(profileOrigin) { return }
@@ -1262,6 +1264,7 @@ package final class DirectoriesPeopleGrid {
     package private(set) var people: [SearchPerson] = []
     /// Opens a person.
     var open: (SearchPerson) -> Void = { _ in }
+    /// Hands the keyboard back to the field above the grid.
     var returnToSearch: () -> Void = {}
     /// The people's pictures.
     var photos: (any RoomAvatarImages)?
@@ -1299,13 +1302,16 @@ package final class DirectoriesPeopleGrid {
         }
     }
 
+    /// The person to return to after a profile closes, independent of the current sort order.
     var focusedPerson: UserId? { document.focusedPerson }
 
+    /// Finds the same person even if the grid has rearranged since the last search.
     func focus(_ user: UserId) -> Bool {
         guard let index = people.firstIndex(where: { $0.user == user }) else { return false }
         return document.focusCard(at: index)
     }
 
+    /// Enters the results without opening a profile.
     func focusFirst() -> Bool { document.focusCard(at: 0) }
 
     /// Whether skeleton cards stand in the grid's place (tests and diagnostics).
@@ -1962,13 +1968,16 @@ private final class DirectoriesPeopleGridView: NSView {
 
     /// The cards, one a person shown.
     private var cards: [DirectoriesPersonCardView] = []
+    /// Receives Up from the first row of cards.
     var returnToSearch: () -> Void = {}
 
+    /// Identifies the card holding the keyboard, if focus is still in this grid.
     var focusedPerson: UserId? {
         guard let card = FormKit.window(of: self)?.firstResponder as? DirectoriesPersonCardView, card.isDescendant(of: self) else { return nil }
         return card.person?.user
     }
 
+    /// Brings an existing result into view and gives its card the keyboard.
     func focusCard(at index: Int) -> Bool {
         guard !showsLoading, !isHiddenOrHasHiddenAncestor, cards.indices.contains(index), let window = FormKit.window(of: self) else { return false }
         layoutSubtreeIfNeeded()
@@ -1978,6 +1987,7 @@ private final class DirectoriesPeopleGridView: NSView {
         return true
     }
 
+    /// Moves by the current column count and clamps Down to the end of a short last row.
     func move(from card: DirectoriesPersonCardView, key: NSEvent.SpecialKey?) -> Bool {
         guard let index = cards.firstIndex(where: { $0 === card }) else { return false }
         let columns = Self.grid(in: bounds.width).columns
@@ -2139,6 +2149,7 @@ private final class DirectoriesPeopleGridView: NSView {
 
 /// A person's card: the photo square on top, under it the name, "(you)" for the account's own and the presence dot.
 private final class DirectoriesPersonCardView: NSView, PointerHoverable {
+    /// The layout that resolves arrow keys while this card has focus.
     weak var grid: DirectoriesPeopleGridView?
     /// The corners of the card and of the photo's top.
     static let radius: CGFloat = 8
@@ -2321,13 +2332,16 @@ private final class DirectoriesPersonCardView: NSView, PointerHoverable {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { onPress() }
     }
 
+    /// A person is a keyboard destination as well as a pointer target.
     override var acceptsFirstResponder: Bool { true }
 
+    /// Shows the focus indicator when the keyboard enters this card.
     override func becomeFirstResponder() -> Bool {
         ring.focused = true
         return true
     }
 
+    /// Removes the indicator when a different card or the field takes focus.
     override func resignFirstResponder() -> Bool {
         ring.focused = false
         return true
@@ -2342,10 +2356,12 @@ private final class DirectoriesPersonCardView: NSView, PointerHoverable {
         return editor
     }
 
+    /// Selects the search text so the next keystroke can replace the query.
     override func selectAll(_ sender: Any?) {
         searchEditor()?.selectAll(sender)
     }
 
+    /// Opens a person once, moves among cards or resumes typing at the end of the search.
     override func keyDown(with event: NSEvent) {
         if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
             if let key = event.charactersIgnoringModifiers, ["\r", "\u{3}", " "].contains(key) {
@@ -2384,6 +2400,7 @@ private final class DirectoriesPersonCardView: NSView, PointerHoverable {
 
 /// A person card's ring and hover wash over its photo, with the page's ground outside the corners rounding its top.
 private final class DirectoriesPersonRingView: NSView {
+    /// Whether to distinguish keyboard focus from a pointer resting on another card.
     var focused = false {
         didSet { needsDisplay = true }
     }

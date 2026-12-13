@@ -217,11 +217,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// A rail detour can change the sidebar's height, width and row order. Remember visible
     /// identities and their offsets, never a copy of the previous room list.
     private struct SidebarPosition {
+        /// Sidebar scope that owned this scroll position.
         let scope: String
+        /// The selected conversation when the reader left this list.
         let selection: RoomId?
+        /// Visible row identities and their distances from the top edge, with conversations first.
         let anchors: [(id: SidebarRowID, offset: CGFloat)]
     }
+    /// Recent positions kept separately for each sidebar scope.
     private var positions: [SidebarPosition] = []
+    /// A restored selection that should leave the reader’s scroll position alone.
     private var returningSelection: RoomId?
     /// Lets the shell present a change of view (Home, DMs, a space: `sameView(_:_:)`) with the destination's rows ready,
     /// so the window's other parts change in the same turn.
@@ -1846,6 +1851,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         loadMoreIfNeeded()
     }
 
+    /// Scrolls the current document and keeps its overlay scroller in sync.
     private func scrollList(to y: CGFloat) {
         let clip = scrollView.contentView
         var proposed = clip.bounds
@@ -1856,6 +1862,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         scrollView.reflectScrolledClipView(clip)
     }
 
+    /// Remembers visible rows in the unfiltered list, keeping at most twelve recent scopes.
     private func rememberSidebarPosition() {
         let key = disclosureScope
         positions.removeAll { $0.scope == key }
@@ -1875,6 +1882,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return (rooms + other).map { (rows[$0].id, table.rect(ofRow: $0).minY - top) }
     }
 
+    /// Places the first surviving anchor at its previous offset after rows have been updated.
     private func restoreSidebarPosition() {
         returningSelection = nil
         let key = disclosureScope
