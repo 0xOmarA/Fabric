@@ -624,7 +624,7 @@ struct PrefsPlainButtonStyle: ButtonStyle {
 }
 
 /// The close × of a modal's header, as Slack's Preferences draws it: the icon grey on no plate at rest, near white on
-/// `modalCloseHover` under the pointer and while pressed.
+/// `modalCloseHover` under the pointer, with the same press feedback as a native sheet.
 struct PrefsCloseButtonStyle: ButtonStyle {
     /// The button: its glyph and plate in the state the pointer and the mouse put it in.
     func makeBody(configuration: Configuration) -> some View {
@@ -632,7 +632,7 @@ struct PrefsCloseButtonStyle: ButtonStyle {
             let geometry = SettingsButtonGeometry.icon
             configuration.label
                 .foregroundStyle(Self.colour(state == .rest ? .bodyIconGlyph : .listButtonText, contrast: contrast))
-                .background(ButtonBackground(geometry: geometry, fill: state == .rest ? nil : FabricColor.color(.fixed(.modalCloseHover), contrast: contrast)))
+                .background(ButtonBackground(geometry: geometry, fill: PrefsButtonLook.colour(of: .modalClose, in: state, contrast: contrast)))
                 .contentShape(geometry.hitShape)
         }
     }

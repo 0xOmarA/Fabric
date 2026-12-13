@@ -170,9 +170,8 @@ struct SharedControlStatesTests {
         #expect(recorder.count == 1)
     }
 
-    /// The app's tooltips show after `tooltipDelay`, 0.5 s: the start-up registers AppKit's initial tooltip delay at
-    /// 500 ms, in the registration domain only.
-    @Test(.scratchDirectory) func tooltipsShowAfterHalfASecond() throws {
+    /// The shared card replaces AppKit’s tooltip. The composer waits longer for its first hint.
+    @Test(.scratchDirectory) func tooltipDelaysMatchTheirSurfaces() throws {
         // Arrange
         let domain = try TestScratch.newDefaultsDomain(named: "tooltip")
         let defaults = try #require(UserDefaults(suiteName: domain))
@@ -183,8 +182,11 @@ struct SharedControlStatesTests {
         let persisted = defaults.persistentDomain(forName: domain) ?? [:]
 
         // Assert
-        #expect(delay == 500)
-        #expect(MotionToken.tooltipDelay.seconds == 0.5)
+        #expect(delay == TooltipDelay.nativeMilliseconds)
+        #expect(delay > TooltipDelay.milliseconds)
+        #expect(TooltipDelay.milliseconds == 150)
+        #expect(MotionToken.tooltipDelay.seconds == 0.15)
+        #expect(ComposerToolMotion.tooltipDelay == 0.5)
         #expect(persisted.isEmpty)
     }
 

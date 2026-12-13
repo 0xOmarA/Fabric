@@ -3,11 +3,8 @@ import FabricComponents
 import FabricUI
 import Testing
 
-/// The band's controls as Slack's title bar places them (DESIGN.md 3.3.2, owner/02): no Show Sidebar, the search field
-/// from the conversation's leading edge with half the room to the window's trailing edge, Forward's centre 25 pt
-/// before the field and Back's 32 pt before Forward's, a floor that keeps Back clear of the traffic lights when the
-/// list pane is collapsed, and Help centred 21 pt before the window's trailing edge; mirrored in a right-to-left
-/// language. Read in window coordinates from a band laid out in a borderless window.
+/// The window's search field starts at the conversation edge. The history group sits to its leading side, clear
+/// of the traffic lights, and Help stays 21 pt from the trailing edge. Read in a borderless window in both directions.
 @MainActor
 struct ToolbarBandTests {
     /// A band filling a borderless window `width` wide from x 0, its conversation starting at `contentLeading`, laid out
@@ -26,18 +23,15 @@ struct ToolbarBandTests {
         return (band, window)
     }
 
-    /// At 1440 pt with the list pane at its 260 pt default the field starts at x 332, where the conversation does, and
-    /// is 554 pt wide, half of the 1108 pt to the trailing edge (owner/02: 406 of 803); History's 26 pt clock is centred
-    /// 22 pt before it and the arrows 32 and 64 pt before that, as Slack's title bar (audit/dms-history), Help is
-    /// centred at x 1419 and there is no Show Sidebar. With the list pane collapsed the field moves to the floor that
-    /// starts Back at x 84, clear of the traffic lights; in a 760 pt window it keeps half of what is left, and at 1800
-    /// it stops at 680 pt.
+    /// Search uses two thirds of the space after reserving the trailing controls and stops growing at 1,000 pt.
+    /// The filter button is the field's sibling so it can track the live editor when it expands.
     @Test func bandPlacesItsControlsAsSlacksTitleBar() {
         // Arrange
         let (wide, wideWindow) = Self.band(windowWidth: 1_440, contentLeading: 332)
         let (collapsed, collapsedWindow) = Self.band(windowWidth: 1_440, contentLeading: 72)
         let (narrow, narrowWindow) = Self.band(windowWidth: 760, contentLeading: 332)
         let (widest, widestWindow) = Self.band(windowWidth: 1_800, contentLeading: 332)
+        let (capped, cappedWindow) = Self.band(windowWidth: 2_400, contentLeading: 332)
 
         // Act
         let field = wide.searchField.frame
@@ -47,19 +41,21 @@ struct ToolbarBandTests {
         let collapsedBack = collapsed.back.frame
 
         // Assert
-        #expect(field == CGRect(x: 332, y: 0, width: 554, height: 28))
+        #expect(field == CGRect(x: 332, y: 0, width: 687, height: 28))
         #expect(wide.historyMenu.frame == CGRect(x: 297, y: 1, width: 26, height: 26))
         #expect(forwardCentre == 278)
         #expect(backCentre == 246)
         #expect(wide.help.frame == CGRect(x: 1_405, y: 0, width: 28, height: 28))
-        #expect(wide.subviews.count == 5)
+        #expect(wide.subviews.count == 6)
+        #expect(wide.subviews.contains { $0 === wide.searchField.filters })
         #expect(wide.titleControls == [wide.back, wide.forward, wide.historyMenu, wide.help])
         #expect(collapsedField.minX == 184)
         #expect(collapsedBack.minX == 84)
-        #expect(narrow.searchField.frame.width == 214)
+        #expect(narrow.searchField.frame.width == 234)
         #expect(narrow.help.frame.midX == 739)
-        #expect(widest.searchField.frame.width == 680)
-        withExtendedLifetime([wideWindow, collapsedWindow, narrowWindow, widestWindow]) {}
+        #expect(widest.searchField.frame.width == 927)
+        #expect(capped.searchField.frame.width == 1_000)
+        withExtendedLifetime([wideWindow, collapsedWindow, narrowWindow, widestWindow, cappedWindow]) {}
     }
 
     /// The field follows the conversation's leading edge as the list pane is dragged, and Back and Forward follow it.
@@ -139,13 +135,16 @@ struct ToolbarBandTests {
     /// dark, so it stays light on the aubergine field and the field shows through it as through Slack's (`railLabel`, 88
     /// percent in light): the system's cross followed the window's light appearance and drew dark on the band, and a cross
     /// tinted without the alpha drew an opaque grey that nothing showed through. The ink's fullest pixel is the lightest
-    /// over black; the same pixel over white shows how much of what is under the cross shows through it.
+    /// over black, and the same pixel over white shows how much is transparent. In dark mode the translucent
+    /// field must also be measured over the window colour at the button.
     @Test func clearCrossIsLightOnTheBandField() throws {
         for appearance in [DesignAppearance.light, .dark] {
             // Arrange
             let (band, window) = Self.band(windowWidth: 1_440, contentLeading: 332)
             band.appearance = NSAppearance(named: appearance.name)
-            let field = FabricColor.resolved(.bandSearchFill, in: appearance)
+            let painter = FieldPainter(theme: .current, size: FieldPainter.referenceSize, conditions: FieldConditions(appearance: appearance))
+            let point = CGPoint(x: band.searchField.frame.maxX - 14, y: band.searchField.frame.midY)
+            let field = FabricColor.resolved(.bandSearchFill, in: appearance).over(painter.colour(at: point))
 
             // Act
             band.searchField.stringValue = "glass"
@@ -235,7 +234,7 @@ struct ToolbarBandTests {
         let plainHead = try Self.arrowheadSide(of: plain.back)
 
         // Assert
-        #expect(field == CGRect(x: 554, y: 0, width: 554, height: 28))
+        #expect(field == CGRect(x: 421, y: 0, width: 687, height: 28))
         #expect(mirrored.historyMenu.frame.midX == 1_130)
         #expect(mirrored.forward.frame.midX == 1_162)
         #expect(mirrored.back.frame.midX == 1_194)
@@ -270,7 +269,7 @@ struct ToolbarBandTests {
         let paragraph = placeholder.runs.first?.appKit.paragraphStyle
 
         // Assert
-        #expect(width == 554)
+        #expect(width == plain.searchField.bounds.width && width == 687)
         #expect(magnifier.maxX == width - BandSearchField.glyphInset && magnifier.width == glyph.width, "\(magnifier)")
         #expect(text.maxX == width - BandSearchField.textInset && text.minX == 26, "\(text)")
         #expect(cancel.minX == 6 && cancel.width == 16, "\(cancel)")

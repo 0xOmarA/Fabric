@@ -206,8 +206,10 @@ nonisolated package enum ContentButtonLook {
             return style.fill.map { FabricColor.resolved($0, in: appearance).color }
         case (.outlined, .hovered), (.smallOutlined, .hovered), (.plain, .hovered):
             return FabricColor.resolved(.rowHover, in: appearance).color
-        case (.modalClose, .hovered), (.modalClose, .pressed):
+        case (.modalClose, .hovered):
             return FabricColor.resolved(.modalCloseHover, in: appearance).color
+        case (.modalClose, .pressed):
+            return FabricColor.resolved(.headerButtonPressed, in: appearance).color
         case (.outlined, .pressed), (.smallOutlined, .pressed), (.plain, .pressed):
             let hover = FabricColor.resolved(.rowHover, in: appearance).color
             return hover.withAlphaComponent(min(1, hover.alphaComponent * 2))
