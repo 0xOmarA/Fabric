@@ -46,6 +46,36 @@ struct SlackScrollerTests {
         #expect(!tallThumb.isHidden)
     }
 
+    /// An exit can overlap a fresh hover or a document change. Neither should inherit a dim thumb.
+    @Test func anOverlayExitFadesAtRestAndStopsOnReentryOrRepositioning() throws {
+        // Arrange
+        let (_, scroller, window) = Self.scroll(documentHeight: 1_000)
+        defer { window.close() }
+        scroller.tracked = false
+        let thumb = ScrollerThumb()
+        thumb.place(on: scroller, overflows: true, ink: .labelColor)
+        let host = try #require(scroller.layer)
+
+        // Act
+        thumb.visibilityChanged(on: scroller, fadeOut: true, reduced: false)
+        let exit = try #require(host.animation(forKey: ScrollerThumb.exitKey) as? CABasicAnimation)
+        thumb.visibilityChanged(on: scroller, fadeOut: false, reduced: false)
+        let reentered = host.animation(forKey: ScrollerThumb.exitKey)
+        thumb.visibilityChanged(on: scroller, fadeOut: true, reduced: false)
+        scroller.doubleValue = 0.5
+        thumb.place(on: scroller, overflows: true, ink: .labelColor)
+        let moved = host.animation(forKey: ScrollerThumb.exitKey)
+        thumb.visibilityChanged(on: scroller, fadeOut: true, reduced: true)
+
+        // Assert
+        #expect(exit.keyPath == "opacity")
+        #expect(exit.duration == 0.1)
+        #expect(exit.fillMode == .backwards)
+        #expect(reentered == nil)
+        #expect(moved == nil)
+        #expect(host.animation(forKey: ScrollerThumb.exitKey) == nil)
+    }
+
     /// The pointer counts as in the pane only over the scroll view itself, not over a header above it that the scroll
     /// view's visible rect reaches, so the thumb stays away while the pointer is on the header; a new size follows.
     @Test func thePaneIsTheScrollViewsOwnBounds() throws {

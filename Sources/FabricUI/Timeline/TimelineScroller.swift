@@ -15,6 +15,7 @@ package final class TimelineScroller: NSScroller {
                 return
             }
             super.alphaValue = showsForPerson ? 1 : 0
+            thumb.visibilityChanged(on: self, fadeOut: !showsForPerson)
             placeThumb()
         }
     }
@@ -55,7 +56,7 @@ package final class TimelineScroller: NSScroller {
 
     /// Slack's thumb over the knob, only for the person.
     private func placeThumb() {
-        thumb.place(on: self, shown: showsForPerson, ink: FabricColor.color(.scrollerThumb))
+        thumb.place(on: self, overflows: isEnabled && knobProportion > 0 && knobProportion < 1, ink: FabricColor.color(.scrollerThumb))
     }
 
     /// AppKit's knob is not drawn: the thumb layer is Slack's.

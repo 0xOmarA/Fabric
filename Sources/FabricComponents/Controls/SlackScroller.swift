@@ -31,7 +31,9 @@ package final class SlackScroller: NSScroller {
     /// Whether the bar is Slack's always-shown track with its thumb, as Preferences' pane has, in place of the overlay.
     package var tracked = false {
         didSet {
+            guard oldValue != tracked else { return }
             super.alphaValue = shows ? 1 : 0
+            thumb.visibilityChanged(on: self, fadeOut: false)
             needsDisplay = true
             placeThumb()
         }
@@ -76,7 +78,9 @@ package final class SlackScroller: NSScroller {
     /// Whether the pointer is in the pane, which shows the thumb.
     package private(set) var pointerInPane = false {
         didSet {
+            guard oldValue != pointerInPane, !tracked else { return }
             super.alphaValue = shows ? 1 : 0
+            thumb.visibilityChanged(on: self, fadeOut: !shows)
             placeThumb()
         }
     }
@@ -202,7 +206,7 @@ package final class SlackScroller: NSScroller {
     /// overlay animation gives the bar.
     private func placeThumb() {
         placeTrack()
-        thumb.place(on: self, shown: shows && overflows, ink: tracked ? Self.trackInks.thumb : knobInk)
+        thumb.place(on: self, overflows: overflows, ink: tracked ? Self.trackInks.thumb : knobInk)
     }
 
     /// Lays the tracked style's track and its leading line under the thumb; hidden otherwise.
@@ -284,12 +288,29 @@ package final class SlackScroller: NSScroller {
 package final class ScrollerThumb {
     /// The thumb.
     private let layer = CALayer()
+    /// Only an exit animates. A returning pointer must see the current position on the first frame.
+    static let exitKey = "fabric.scroller.exit"
 
     /// A thumb on no scroller yet.
     package init() {}
 
-    /// Puts the thumb over `scroller`'s knob in `ink`, hidden unless `shown` and the knob has a length.
-    package func place(on scroller: NSScroller, shown: Bool, ink: NSColor) {
+    /// The view's alpha is already at its final value. Fade just its presentation after the pane's
+    /// hold interval, so an exit needs no completion handler and cannot hide a subsequent entrance.
+    package func visibilityChanged(on scroller: NSScroller, fadeOut: Bool, reduced: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) {
+        guard let host = scroller.layer else { return }
+        host.removeAnimation(forKey: Self.exitKey)
+        guard fadeOut, !reduced, !layer.isHidden, layer.superlayer === host, !scroller.isHiddenOrHasHiddenAncestor else { return }
+        let fade = CABasicAnimation(keyPath: #keyPath(CALayer.opacity))
+        fade.fromValue = 1
+        fade.toValue = 0
+        fade.duration = 0.1
+        fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.1, 0.25, 1)
+        ReachableHover.holdFirstFrame(fade)
+        host.add(fade, forKey: Self.exitKey)
+    }
+
+    /// The scroller controls opacity. A document that fits has no thumb even in a tracked pane.
+    package func place(on scroller: NSScroller, overflows: Bool, ink: NSColor) {
         scroller.wantsLayer = true
         guard let host = scroller.layer else { return }
         CATransaction.begin()
@@ -298,7 +319,11 @@ package final class ScrollerThumb {
         if layer.superlayer !== host { host.addSublayer(layer) }
         layer.zPosition = 1
         let rect = SlackScroller.lane(of: scroller, in: scroller.rect(for: .knob))
-        layer.isHidden = !shown || rect.width <= 0 || rect.height <= 0
+        if layer.frame != rect, scroller.alphaValue == 0 {
+            // Never show a new conversation's position through the previous one's fading thumb.
+            host.removeAnimation(forKey: Self.exitKey)
+        }
+        layer.isHidden = !overflows || rect.width <= 0 || rect.height <= 0
         layer.frame = rect
         layer.cornerRadius = SlackScroller.thumbWidth / 2
         scroller.effectiveAppearance.performAsCurrentDrawingAppearance { self.layer.backgroundColor = ink.cgColor }
