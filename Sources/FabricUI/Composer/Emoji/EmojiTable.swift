@@ -13,6 +13,25 @@ nonisolated package enum EmojiTable {
     /// Every emoji, in Slack's picker order: section by section, each in the data's order.
     package static let entries: [EmojiEntry] = rows.split(separator: "\n").compactMap(EmojiEntry.init(row:))
 
+    /// The picker accepts the names it prints, the words used in reaction tooltips, or the emoji itself.
+    /// Keep this work out of the inline completion path, where the colon already opened the list.
+    package static func pickerResults(for query: String) -> [EmojiEntry] {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ":：")))
+        if text.count == 1, text.first?.isASCII == false, let entry = entry(for: text) {
+            // A literal skin tone is part of what was requested. It does not change the account default.
+            if let tone = entry.tones.first(where: { $0 == text }) {
+                return [EmojiEntry(emoji: tone, shortNames: entry.shortNames, section: entry.section,
+                                   name: EmojiNames.shortName(of: tone) ?? entry.name, tones: [])]
+            }
+            return [entry]
+        }
+        let words = text.split(whereSeparator: \.isWhitespace).joined(separator: "_")
+        return search(words, limit: entries.count)
+    }
+
+    /// The same short names used on reaction pills, once per table rather than on every keystroke.
+    private static let reactionNames = entries.map { EmojiNames.shortName(of: $0.emoji)?.lowercased() ?? $0.name }
+
     /// The emoji whose short names hold `text`, at most `limit`: a short name equal to it first, then those starting with
     /// it, then those holding it elsewhere, the shortest matching name first within each, as Slack's `:` list orders them
     /// (`:wa` gives `:wave:`, `:watch:`, `:waffle:`); then, `byName`, those whose Unicode name holds it, in the table's
@@ -35,18 +54,21 @@ nonisolated package enum EmojiTable {
         guard !wanted.isEmpty, limit > 0 else {
             return []
         }
+        let words = byName ? wanted.replacingOccurrences(of: "_", with: " ") : wanted
         func best(_ entry: EmojiEntry, _ rank: (String) -> Int?) -> (name: String, rank: Int)? {
             entry.shortNames.compactMap { name in rank(name).map { (name, $0) } }.min { $0.rank < $1.rank }
         }
         var groups: [[(match: EmojiMatch, rank: Int)]] = [[], [], [], [], []]
-        for entry in entries {
+        for (index, entry) in entries.enumerated() {
             if entry.shortNames.contains(wanted) {
                 groups[0].append((EmojiMatch(entry: entry, name: wanted), 0))
+            } else if byName, reactionNames[index] == words {
+                groups[0].append((EmojiMatch(entry: entry, name: entry.shortNames.first ?? entry.name), 1))
             } else if let found = best(entry, { $0.hasPrefix(wanted) ? $0.count : nil }) {
                 groups[1].append((EmojiMatch(entry: entry, name: found.name), found.rank))
             } else if let found = best(entry, { $0.contains(wanted) ? $0.count : nil }) {
                 groups[2].append((EmojiMatch(entry: entry, name: found.name), found.rank))
-            } else if byName, entry.name.contains(wanted) {
+            } else if byName, entry.name.contains(words) || reactionNames[index].contains(words) {
                 groups[3].append((EmojiMatch(entry: entry, name: entry.shortNames.first ?? entry.name), 0))
             } else if scattered, let found = best(entry, { name in spread(of: wanted, in: name).map { $0 * 1000 + name.count } }) {
                 groups[4].append((EmojiMatch(entry: entry, name: found.name), found.rank))

@@ -204,7 +204,7 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
         case ComposerPickerCommand.emojiLeft.shortcut.id: return { grid.moveChoice(by: -1) }
         case ComposerPickerCommand.emojiRight.shortcut.id: return { grid.moveChoice(by: 1) }
         case ComposerPickerCommand.chooseEmoji.shortcut.id:
-            guard let entry = grid.chosenEntry else { return nil }
+            guard let entry = grid.highlightedEntry else { return nil }
             return { [weak self] in self?.choose(entry) }
         case ComposerPickerCommand.emojiTones.shortcut.id: return { [weak self] in self?.pickerView.toggleToneChooser(nil) }
         case ComposerPickerCommand.closeEmoji.shortcut.id: return { [weak self] in self?.close() }
@@ -261,7 +261,7 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
 
     /// An Accessibility confirm in the search field does what Return does: chooses the emoji chosen.
     @objc private func searchConfirmed(_ sender: Any?) {
-        if let entry = pickerView.grid.chosenEntry {
+        if let entry = pickerView.grid.highlightedEntry {
             choose(entry)
         }
     }
@@ -293,10 +293,10 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
         switch command {
         case #selector(NSResponder.moveDown(_:)): grid.moveChoice(by: EmojiGridLayout.columns)
         case #selector(NSResponder.moveUp(_:)): grid.moveChoice(by: -EmojiGridLayout.columns)
-        case #selector(NSResponder.moveRight(_:)) where grid.chosen != nil: grid.moveChoice(by: 1)
-        case #selector(NSResponder.moveLeft(_:)) where grid.chosen != nil: grid.moveChoice(by: -1)
+        case #selector(NSResponder.moveRight(_:)) where grid.highlightedEntry != nil: grid.moveChoice(by: 1)
+        case #selector(NSResponder.moveLeft(_:)) where grid.highlightedEntry != nil: grid.moveChoice(by: -1)
         case #selector(NSResponder.insertNewline(_:)):
-            if let entry = grid.chosenEntry {
+            if let entry = grid.highlightedEntry {
                 choose(entry)
             }
         case #selector(NSResponder.cancelOperation(_:)): close()
@@ -574,7 +574,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         if wanted.isEmpty {
             grid.show(EmojiGridLayout.sections(frequentlyUsed: frequentlyUsed))
         } else {
-            let found = EmojiTable.search(wanted, limit: EmojiTable.entries.count)
+            let found = EmojiTable.pickerResults(for: wanted)
             grid.show(found.isEmpty ? [] : [EmojiGridSection(title: L10n.emojiPickerResults(), section: nil, entries: found)])
             grid.choose(index: grid.layout.items.isEmpty ? nil : 0)
         }
@@ -601,7 +601,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
     func refreshTone(_ tone: EmojiSkinTone) {
         grid.tone = tone
         toneHand.stringValue = tone.hand
-        preview(grid.chosenEntry ?? grid.hoveredEntry)
+        preview(grid.highlightedEntry)
         needsLayout = true
     }
 
@@ -644,7 +644,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
 
     /// A scroll under a resting pointer hovers the emoji now under it, unless the keyboard holds the choice.
     private func hoverUnderPointer() {
-        guard grid.chosen == nil, let window = FormKit.window(of: self) else {
+        guard grid.chosen == nil || grid.hovered != nil, let window = FormKit.window(of: self) else {
             return
         }
         let point: CGPoint
@@ -885,19 +885,26 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
         chosen.flatMap { layout.items.indices.contains($0) ? layout.items[$0].entry : nil }
     }
 
-    /// The cell lit: the keyboard's choice while there is one, else the hovered cell.
+    /// Moving across cells temporarily previews them. Return must choose the same emoji as
+    /// the footer and the highlight, including when the pointer moves back to the search box.
+    var highlightedEntry: EmojiEntry? {
+        hoveredEntry ?? chosenEntry
+    }
+
+    /// The cell whose emoji is previewed.
     private var lit: Int? {
-        chosen ?? hovered
+        hovered ?? chosen
     }
 
     /// Chooses the cell at `index` with the keyboard, scrolled into view, and previews it.
     package func choose(index: Int?) {
+        hovered = nil
         chosen = index.flatMap { layout.items.indices.contains($0) ? $0 : nil }
         if let chosen {
             scrollToVisible(layout.items[chosen].frame.insetBy(dx: 0, dy: -EmojiGridLayout.heading))
         }
         needsDisplay = true
-        onPreview(chosenEntry ?? hoveredEntry)
+        onPreview(highlightedEntry)
     }
 
     /// Moves the keyboard choice by `step` cells, from the hovered or first cell when none is chosen.
@@ -905,8 +912,8 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
         guard !layout.items.isEmpty else {
             return
         }
-        guard let chosen else {
-            choose(index: hovered ?? 0)
+        guard let chosen = lit else {
+            choose(index: 0)
             return
         }
         choose(index: min(max(chosen + step, 0), layout.items.count - 1))
@@ -962,11 +969,8 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
             return
         }
         hovered = index
-        if index != nil {
-            chosen = nil
-        }
         needsDisplay = true
-        onPreview(chosenEntry ?? hoveredEntry)
+        onPreview(highlightedEntry)
     }
 
     /// A press displays its candidate while AppKit follows the pointer.

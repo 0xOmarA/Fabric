@@ -164,6 +164,47 @@ struct EmojiPickerTests {
         #expect(took && fixture.controller.textView.string == "🎉")
     }
 
+    @Test func thePickerFindsItsOwnLabelsAndLiteralEmoji() {
+        let examples = [
+            (" :waVE:  ", "👋"), ("：+1：", "👍"), ("red heart", "❤️"), ("raised  hands", "🙌"),
+            ("white check mark", "✅"), ("👍🏻", "👍🏻"), ("❤", "❤️"), ("😌", "😌")
+        ]
+        for (query, glyph) in examples {
+            #expect(EmojiTable.pickerResults(for: query).first?.emoji == glyph, "Looking for \(query)")
+        }
+        #expect(EmojiTable.pickerResults(for: "::").isEmpty)
+    }
+
+    @Test func leavingAHoverPreviewRestoresTheKeyboardChoiceAndReturnInsertsIt() throws {
+        let fixture = ComposerControllerFixture()
+        fixture.controller.openEmojiPicker(from: NSView(), preferences: ComposerFormattingPreference())
+        let picker = try #require(fixture.controller.emojiPicker)
+        let view = picker.pickerView
+        view.filter("wave")
+        #expect(picker.handle(#selector(NSResponder.moveRight(_:))))
+        let first = try #require(view.grid.layout.items.first)
+        view.grid.hover(at: CGPoint(x: first.frame.midX, y: first.frame.midY))
+        #expect(view.previewGlyph.stringValue == "👋")
+        view.grid.hover(at: nil)
+        #expect(view.previewGlyph.stringValue == "🌊")
+        #expect(picker.handle(#selector(NSResponder.insertNewline(_:))))
+        #expect(fixture.controller.textView.string == "🌊")
+    }
+
+    @Test func arrowsContinueFromThePreviewedEmojiAndTypingStartsFresh() throws {
+        let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()))
+        let view = picker.pickerView
+        view.filter("wave")
+        try #require(view.grid.layout.items.count >= 3)
+        let tile = view.grid.layout.items[1].frame
+        view.grid.hover(at: CGPoint(x: tile.midX, y: tile.midY))
+        #expect(picker.handle(#selector(NSResponder.moveRight(_:))))
+        #expect(view.grid.chosenEntry == view.grid.layout.items[2].entry)
+        view.filter("grin")
+        #expect(view.grid.hovered == nil)
+        #expect(view.grid.chosen == 0)
+    }
+
     /// Skin Tone's medium hand draws and inserts every emoji that takes a tone in it, keeps the choice for the boxes, and
     /// the next picker opens in it; an emoji without tones is inserted as it is.
     @Test func skinToneIsDrawnInsertedAndKept() throws {
