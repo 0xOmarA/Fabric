@@ -1,6 +1,6 @@
 import AppKit
 import CoreImage
-import FabricComponents
+@testable import FabricComponents
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
@@ -8,6 +8,27 @@ import UniformTypeIdentifiers
 /// Renders C71's controls and display states without a window, a download or a player.
 @MainActor
 struct MediaViewerGalleryTests {
+    @Test func backingSoftensSharpEdgesAndReusesTheRenderWhileZooming() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let white = CIImage(color: .white).cropped(to: CGRect(x: 200, y: 0, width: 200, height: 300))
+        let chart = white.composited(over: CIImage(color: .black))
+        let pixels = try #require(CIContext().createCGImage(chart, from: bounds))
+        let backing = MediaViewerBacking(pixels)
+        let area = CGSize(width: 1200, height: 900)
+        let result = try #require(backing.image(covering: area))
+        #expect(backing.image(covering: area) === result)
+        let data = try #require(result.tiffRepresentation)
+        let sample = try #require(NSBitmapImageRep(data: data))
+        let edge = (0..<sample.pixelsWide).compactMap { x in
+            sample.colorAt(x: x, y: sample.pixelsHigh / 2)?.usingColorSpace(.sRGB)?.redComponent
+        }
+        // A 40 pt Gaussian crosses 10% to 90% intensity in about 103 points.
+        let transition = edge.count { (0.1...0.9).contains($0) }
+        let points = CGFloat(transition) * area.width / CGFloat(sample.pixelsWide)
+        #expect((90...116).contains(points))
+        #expect(backing.image(covering: CGSize(width: 700, height: 900)) !== result)
+    }
+
     /// What the gallery asks the viewer to display.
     enum Example: CaseIterable, Sendable {
         /// An original is pending with no preview.

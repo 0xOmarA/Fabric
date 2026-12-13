@@ -628,7 +628,7 @@ package final class MediaViewer {
         case .success(let picture):
             animationDuration = animated == nil ? nil : duration
             view.showDecodedOriginal(
-                animated ?? NSImage(cgImage: picture, size: .zero), reducesMotion: source?.reducesMotion ?? false,
+                picture, animated: animated, reducesMotion: source?.reducesMotion ?? false,
                 autoplay: source?.animationOptions.options.autoplay == .on)
         case .failure(.tooManyPixels):
             view.update(.failed(reason: MediaStrings.viewerTooLarge, canRetry: false), saveWithoutPreview: true)

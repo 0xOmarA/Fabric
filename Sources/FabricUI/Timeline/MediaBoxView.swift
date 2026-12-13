@@ -27,6 +27,7 @@ package final class MediaBoxView: NSView {
     package var onOpen: (() -> Void)?
     /// The hand where a click opens the box, and the click on release.
     package let click = RowClickTarget()
+    private static var viewerPreparation: ModelTasks?
     /// What the tile shows.
     package private(set) var shown = MediaTileShown.placeholder
     /// The picture, at its own size at the box's leading top, with the radius and edge the box has otherwise.
@@ -117,12 +118,22 @@ package final class MediaBoxView: NSView {
         return hit
     }
 
+    /// Raising the window can open a visible image, but never starts a video or retries a load.
+    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        showsImage && play.isHidden && click.acts()
+    }
+
     /// A press on a box that opens takes the click; on any other box it goes to the row, as before. A press on Load or
     /// Try Again reaches that button, which is the box's subview, and never this.
     package override func mouseDown(with event: NSEvent) {
         guard click.acts() else {
             super.mouseDown(with: event)
             return
+        }
+        if Self.viewerPreparation == nil {
+            let tasks = ModelTasks()
+            Self.viewerPreparation = tasks
+            tasks.spawn { await MediaViewerBacking.prepare() }
         }
         click.press(event, in: self)
     }

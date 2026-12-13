@@ -84,8 +84,7 @@ open class MediaViewerPane: NSView {
     package let toolbar = NSView()
     /// The continuous zoom between the fitted size and the largest.
     package let zoomSlider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil)
-    /// A small copy of the picture, drawn stretched behind the panel as Slack's blurred backing.
-    private var backing: NSImage?
+    private var backing: MediaViewerBacking?
     /// Zoom Out.
     package let zoomOutButton: ActionButtonView
     /// Actual Size or Zoom to Fit.
@@ -281,7 +280,7 @@ open class MediaViewerPane: NSView {
         return CGRect(x: inset, y: top, width: max(0, bounds.width - 2 * inset), height: max(0, bounds.height - top - inset))
     }
 
-    /// Draws the panel: its fill, the picture stretched and dimmed behind it, the header and footer shades and its ring.
+    /// Draws the panel with its softly shaded picture, header and footer bands and ring.
     override public func draw(_ dirtyRect: NSRect) {
         let colours = palette(viewerAppearance, increasesContrast)
         let panel = panelFrame
@@ -295,10 +294,11 @@ open class MediaViewerPane: NSView {
         shape.addClip()
         colours.panel.setFill()
         panel.fill()
-        if let backing {
-            let bleed = MediaViewerMetrics.backingBleed
+        let bleed = MediaViewerMetrics.backingBleed
+        let cover = panel.insetBy(dx: -bleed, dy: -bleed)
+        if let image = backing?.image(covering: cover.size) {
             NSGraphicsContext.current?.imageInterpolation = .high
-            backing.draw(in: panel.insetBy(dx: -bleed, dy: -bleed), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            image.draw(in: cover, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             colours.backingDim.setFill()
             panel.fill(using: .sourceOver)
         }
@@ -311,23 +311,9 @@ open class MediaViewerPane: NSView {
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    /// A tiny copy of `image` whose stretched drawing blurs it as Slack's backing.
-    private static func backing(of image: NSImage?) -> NSImage? {
-        guard let image, image.size.width > 0, image.size.height > 0 else {
-            return nil
-        }
-        let size = MediaViewerMetrics.backingPixels
-        let small = NSImage(size: size)
-        small.lockFocus()
-        NSGraphicsContext.current?.imageInterpolation = .high
-        image.draw(in: CGRect(origin: .zero, size: size), from: .zero, operation: .copy, fraction: 1)
-        small.unlockFocus()
-        return small
-    }
-
     /// Takes the shown picture's backing.
-    private func showBacking(of image: NSImage?) {
-        backing = Self.backing(of: image)
+    private func showBacking(of image: CGImage?) {
+        backing = image.map(MediaViewerBacking.init)
         needsDisplay = true
     }
 
@@ -396,7 +382,7 @@ open class MediaViewerPane: NSView {
         if let preview, let size {
             let image = NSImage(cgImage: preview, size: size)
             picture.show(image, size: size, keepingScale: false)
-            showBacking(of: image)
+            showBacking(of: preview)
             showsPicture = true
         } else {
             picture.show(nil, size: size ?? .zero, keepingScale: false)
@@ -436,7 +422,7 @@ open class MediaViewerPane: NSView {
         }
         let image = NSImage(cgImage: preview, size: size)
         picture.show(image, size: size, keepingScale: false)
-        showBacking(of: image)
+        showBacking(of: preview)
         showsPicture = true
         display(displayState, saveWithoutPreview: saveWithoutPreview)
         needsLayout = true
@@ -444,7 +430,7 @@ open class MediaViewerPane: NSView {
 
     /// Shows the original `image` of the shown picture in place of its preview, in one crossfade (none under Reduce
     /// Motion), keeping the zoom.
-    package func showOriginal(_ image: NSImage, reducesMotion: Bool = false, autoplay: Bool = true) {
+    package func showOriginal(_ image: NSImage, pixels: CGImage? = nil, reducesMotion: Bool = false, autoplay: Bool = true) {
         guard let content else {
             return
         }
@@ -454,7 +440,9 @@ open class MediaViewerPane: NSView {
         originalLoops = animation?.value(forProperty: .loopCount) as? Int ?? 0
         autoplays = nil
         picture.show(image, size: size, keepingScale: wasShowing)
-        showBacking(of: image)
+        // Keep the existing blur while the original sharpens. This avoids a
+        // second full-size decode on the draw path, including animated images.
+        if backing == nil { showBacking(of: pixels) }
         applyAnimationAutoplay(autoplay)
         if wasShowing, !reducesMotion {
             fadeOriginal(picture.imageView)

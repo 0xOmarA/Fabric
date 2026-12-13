@@ -9,7 +9,7 @@ import FabricStrings
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
-import FabricUI
+@testable import FabricUI
 import FabricAPI
 import Foundation
 import ImageIO
@@ -25,6 +25,21 @@ import UniformTypeIdentifiers
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct InWindowMediaViewerTests {
+    @Test func onlyReadyImageTargetsAcceptTheClickRaisingTheWindow() throws {
+        let tile = MediaBoxView(frame: CGRect(x: 0, y: 0, width: 128, height: 128))
+        let size = DisplayBox(width: 128, height: 128, pictureWidth: 128, pictureHeight: 128)
+        let image = try #require(Self.image(side: 128))
+        tile.show(box: size, shown: .picture(image), name: "Proof")
+        #expect(!tile.acceptsFirstMouse(for: nil))
+        tile.onOpen = {}
+        #expect(tile.acceptsFirstMouse(for: nil))
+        tile.setVideo(true, info: nil)
+        #expect(!tile.acceptsFirstMouse(for: nil))
+        tile.setVideo(false, info: nil)
+        tile.show(box: size, shown: .placeholder, name: "Loading")
+        #expect(!tile.acceptsFirstMouse(for: nil))
+    }
+
     // MARK: Opening and the original
 
     /// The viewer opens at once with the picture the row draws, loading, before any original arrives; when the original
@@ -238,6 +253,32 @@ struct InWindowMediaViewerTests {
         #expect(top.0 == 8 && !top.1 && abs(top.2 - 8) < 0.001)
         #expect(actual == 1)
         #expect(bottom.0 == fitted && !bottom.1)
+    }
+
+    @Test(arguments: [0.5, 2.0, 4.0])
+    func draggingKeepsTheSamePixelUnderThePointer(at scale: Double) throws {
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        source.reducesMotion = true
+        let size = CGSize(width: 6000, height: 4000)
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image], size: size), in: stage.window, source: source))
+        defer { viewer.close() }
+        stage.window.contentView?.layoutSubtreeIfNeeded()
+        let picture = viewer.view.picture
+        picture.setScale(scale)
+        let image = picture.imageView
+        let grabbed = CGPoint(x: image.visibleRect.midX, y: image.visibleRect.midY)
+        let start = image.convert(grabbed, to: nil)
+        let finish = CGPoint(x: start.x - 100, y: start.y + 40)
+        let press = try #require(InactiveWindowClick.mouseDown(at: start, in: stage.window))
+        let drag = try #require(NSEvent.mouseEvent(
+            with: .leftMouseDragged, location: finish, modifierFlags: [], timestamp: 0,
+            windowNumber: stage.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        image.mouseDown(with: press)
+        image.mouseDragged(with: drag)
+        let end = image.convert(grabbed, to: nil)
+        #expect(abs(end.x - finish.x) < 1)
+        #expect(abs(end.y - finish.y) < 1)
     }
 
     // MARK: Video

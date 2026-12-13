@@ -34,8 +34,8 @@ nonisolated package enum MediaViewerMetrics {
     static let panelRadius: CGFloat = 8
     /// How far the blurred backing reaches past the panel.
     static let backingBleed: CGFloat = 100
-    /// The pixel size the backing is shrunk to, which blurs it when drawn large.
-    static let backingPixels = CGSize(width: 8, height: 6)
+    /// The standard deviation of the viewer's background blur, in points.
+    static let backingBlur: CGFloat = 40
     /// Height of the header and footer bands the picture stays clear of.
     package static let band: CGFloat = 85
     /// The portrait's inset from the panel's top-leading corner.

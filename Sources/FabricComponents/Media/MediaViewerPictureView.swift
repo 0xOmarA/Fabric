@@ -233,7 +233,9 @@ package final class MediaViewerImageView: NSImageView {
         }
         let now = event.locationInWindow
         dragLast = now
-        scroll.pan(by: CGVector(dx: (last.x - now.x) * scroll.magnification, dy: (now.y - last.y) * scroll.magnification))
+        // Window points already measure the distance the picture should move.
+        // pan(by:) converts that distance to document coordinates exactly once.
+        scroll.pan(by: CGVector(dx: last.x - now.x, dy: now.y - last.y))
     }
 
     /// The pan ends.
