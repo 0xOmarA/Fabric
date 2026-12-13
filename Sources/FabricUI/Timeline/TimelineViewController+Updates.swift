@@ -587,6 +587,7 @@ extension TimelineViewController {
         replyJumpScroll = nil
         model.keepOpeningPosition()
         let offset = direction == .up ? -viewport.height : viewport.height
+        scrolledByReader = true
         scroll(toY: viewport.minY + offset)
         return true
     }
@@ -1088,6 +1089,7 @@ extension TimelineViewController {
         guard place.timeline == model.key else {
             return
         }
+        scrolledByReader = !place.pinned
         keptReading = KeptReading(
             model: ObjectIdentifier(model), pinned: place.pinned,
             anchors: place.anchors.map { KeptReading.Anchor(row: $0.row, offset: $0.offset, isGap: $0.isGap) })

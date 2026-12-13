@@ -291,8 +291,11 @@ package final class TimelineModel: Observable {
         context: TimelineContext, key: TimelineKey, at anchor: TimelineAnchor, visibility: ActivityLineVisibility, speculative: Bool
     ) async -> PreparedTimelineOpening? {
         let definition = TimelineDefinition(own: context.own)
+        // A centred window spends half its rows above the saved top row. A compact live-end
+        // page would leave too little below it to restore the offset on the first frame.
+        let rows: TimelineRows = if case .around = anchor { .page } else { TimelineRows(reading: 28) }
         let parameters = openingParameters(
-            room: key.room, thread: key.thread, anchor: anchor, rows: TimelineRows(reading: 28), formatter: context.formatter, visibility: visibility)
+            room: key.room, thread: key.thread, anchor: anchor, rows: rows, formatter: context.formatter, visibility: visibility)
         let dirty = speculative ? context.feed.latch {
             definition.touches($0.changes, parameters: parameters)
                 || (key.thread == .main && ChangeMatch.touches($0.changes, kinds: [.roomState], room: key.room))

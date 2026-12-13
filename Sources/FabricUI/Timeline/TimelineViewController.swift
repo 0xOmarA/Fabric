@@ -254,6 +254,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var keptReading: KeptReading?
     /// A reading place Go › Back asked to put back at the next first display of its conversation.
     var pendingPlace: ReadingPlace?
+
+    /// A room switch can remember a deliberate scroll. Jump targets and automatic unread landings
+    /// alone are not a choice to stay there on the next visit.
+    package internal(set) var scrolledByReader = false
     /// The model and number of the last jump to date the transcript centred.
     var centredDateLanding: (model: ObjectIdentifier, number: UInt64)?
     /// The root a thread card was opened from, shown first until the thread window's first read gives the live root
@@ -587,6 +591,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         scrollView.scrollerInsets.top = TimelineScrollView.trackTop
         if let personal = scrollView as? TimelineScrollView {
             personal.personScrolled = { [weak self] in
+                self?.scrolledByReader = true
                 self?.showScrollerForPerson()
                 self?.pausePointerHoverWhileScrolling()
                 self?.beginDateScroll()
@@ -703,6 +708,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         isLiveScrolling = scrolling
         pausePointerHoverWhileScrolling()
         if scrolling {
+            scrolledByReader = true
             replyJumpScroll = nil
             beginDateScroll()
             placedAt = nil
@@ -867,6 +873,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             placeUnreadBar()
             showAbovePills(.none, animated: false)
             searchJump = nil
+            scrolledByReader = false
             adoptExpectedPlace(for: model)
             if previousRows > 0 {
                 // Retire rows through the table's reuse queue when changing conversations.

@@ -380,6 +380,77 @@ struct OpensAtFirstUnreadTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func aDetourThroughDMsKeepsTheHomeReadingPosition(hasDM: Bool) async throws {
+        let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "all caught up", at: 1_700_000_190_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 50, extra: [read]) { scene, account in
+            if hasDM {
+                try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
+            }
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(Self.room)
+        let timeline = open.window.timeline
+        let latest = TimelineRowID.item(.event(try EventId("$read:fabric.test")))
+        await open.scene.settle { timeline.showsTop(of: latest) }
+        #expect(timeline.scrollPage(.up))
+        _ = await open.scene.rest()
+        let anchor = try #require(timeline.readingPlace()?.anchors.first)
+
+        open.window.perform(.directMessages)
+        await open.scene.settle { open.session.shownRoom == (hasDM ? Self.other : nil) }
+        _ = await open.scene.rest()
+        #expect(open.session.shownRoom == (hasDM ? Self.other : nil))
+        open.window.perform(.home)
+        await open.scene.settle { open.session.shownRoom == Self.room && !timeline.displayed.isEmpty }
+        _ = await open.scene.rest()
+        let offset = timeline.topOffset(of: anchor.row)
+        await open.close()
+
+        #expect(abs((offset ?? .infinity) - anchor.offset) <= 1)
+    }
+
+    @Test(arguments: [false, true])
+    func aRoomDetourResumesTheScrolledRowUnlessThereIsNewUnread(incoming: Bool) async throws {
+        let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "all caught up", at: 1_700_000_190_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 66, extra: [read])
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(Self.room)
+        let timeline = open.window.timeline
+        let latest = TimelineRowID.item(.event(try EventId("$read:fabric.test")))
+        await open.scene.settle { timeline.showsTop(of: latest) }
+        #expect(timeline.scrollPage(.up))
+        _ = await open.scene.rest()
+        let place = try #require(timeline.readingPlace())
+        let anchor = try #require(place.anchors.first)
+        #expect(!place.pinned)
+        try await open.showRoomWithRows(Self.other)
+        if incoming {
+            try await Self.commitUnread(in: open)
+            await open.scene.settle { Self.counted(open, Self.room) }
+        }
+        var offsets: [Double?] = []
+        timeline.onApplied = {
+            guard timeline.model?.room == Self.room, !timeline.displayed.isEmpty else { return }
+            offsets.append(timeline.topOffset(of: incoming ? Self.first : anchor.row))
+        }
+        open.session.openFromConversationList(Self.room, origin: .pointer)
+        await open.scene.settle { open.session.shownRoom == Self.room && !offsets.isEmpty }
+        _ = await open.scene.rest()
+        timeline.onApplied = {}
+        let flash = timeline.searchJump
+        let firstVisible = timeline.showsTop(of: Self.first)
+        await open.close()
+
+        #expect(!offsets.isEmpty)
+        if incoming {
+            #expect(firstVisible)
+        } else {
+            #expect(offsets.allSatisfy { abs(($0 ?? .infinity) - anchor.offset) <= 1 }, "\(offsets), expected \(anchor.offset)")
+        }
+        #expect(flash == nil)
+    }
+
     /// A conversation with nothing unread opens at its newest message, as before (no New line).
     @Test func aConversationWithNothingUnreadOpensAtItsNewestMessage() async throws {
         // Arrange
