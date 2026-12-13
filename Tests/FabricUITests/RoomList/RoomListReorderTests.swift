@@ -116,6 +116,35 @@ struct RoomListReorderTests {
         return window
     }
 
+    enum ReplySituation: Sendable, CaseIterable { case visible, incoming, browsing }
+
+    /// A visible DM stays in view when our reply takes it to the top. An incoming message,
+    /// or deliberately browsing away before a send completes, must leave our place alone.
+    @Test(arguments: ReplySituation.allCases)
+    func replyingFromLowerInTheInbox(_ situation: ReplySituation) async throws {
+        let store = try await ListsStore.make()
+        let window = try await Self.datedConversations(in: store)
+        window.window.setContentSize(NSSize(width: 390, height: 425))
+        window.window.contentView?.layoutSubtreeIfNeeded()
+        let list = window.list
+        let active = Self.rooms[0]
+        list.select(active)
+        let table = list.table
+        let before = try #require(list.row(of: active))
+        if situation == .browsing { table.scrollRowToVisible(2) }
+        let visible = table.visibleRect
+        #expect(visible.minY > 0)
+        #expect(visible.contains(table.rect(ofRow: before)) == (situation != .browsing))
+        let sender = situation == .incoming ? ListsStore.alice : ListsStore.me
+        try await store.sync([ListsMessage("$reply", in: active, from: sender, body: "See you there", at: 1_700_001_100_000)])
+        await window.run { window.shownRooms.first == active && window.scheduler.state == .paused }
+        let selected = try #require(list.row(of: active))
+        #expect(table.visibleRect.contains(table.rect(ofRow: selected)) == (situation == .visible))
+        #expect(table.selectedRow == selected)
+        window.close()
+        await store.release()
+    }
+
     /// A new message may reorder the inbox underneath an open picker, but must not move its click targets.
     @Test func findingADirectMessageKeepsTargetsStableWhileTheInboxReorders() async throws {
         let store = try await ListsStore.make()

@@ -1895,6 +1895,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private func scrollAnchor(in next: [SidebarRow]) -> (row: Int, offset: CGFloat)? {
         let clip = scrollView.contentView
         guard clip.bounds.minY > 0 else { return nil }
+        // Following the old first visible row would push the DM we just answered above the
+        // viewport. Leave the anchor alone for incoming traffic or if we browsed away.
+        if scope == .directMessages, let first = next.first?.item, first.id == selectedRoom,
+           let index = row(of: first.id), index > 0, listVisibleRect.contains(table.rect(ofRow: index)) {
+            switch first.preview {
+            case .yours, .outgoing: return (0, 0)
+            default: break
+            }
+        }
         if let joinedRoomInView, let index = row(of: joinedRoomInView),
            listVisibleRect.contains(table.rect(ofRow: index)), let row = next.firstIndex(where: { $0.id == rows[index].id }) {
             return (row, table.rect(ofRow: index).minY - clip.bounds.minY)

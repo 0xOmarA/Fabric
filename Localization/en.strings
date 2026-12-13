@@ -5675,6 +5675,10 @@
 /* @args preview:user */
 "roomPreviewYours" = "You: %1$@";
 
+/* The author and a message or attachment preview in a group direct conversation. */
+/* @args sender:user, preview:user */
+"roomPreviewGroupMessage" = "%1$@: %2$@";
+
 /* Room preview of a latest message from a device its owner has not verified; the message itself is never shown. */
 /* @args sender:user */
 "roomPreviewFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";

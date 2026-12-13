@@ -17,6 +17,8 @@ nonisolated package enum LatestMessageSource: Sendable, Hashable {
     case notEncrypted
     /// The account's own message, which Slack's DMs list prefixes "You:".
     case yours
+    /// The author of a regular message in a group DM, where the row title alone cannot identify them.
+    case groupMember(UserText)
 }
 
 /// Checks the stored preview against the current decryption and reads event types the summary leaves to presentation.
@@ -33,7 +35,7 @@ nonisolated struct LatestMessageReader {
 
     /// The source of `summary`'s latest event in `room`: read only when the list would preview it as text or media, or
     /// when the summary leaves the event to presentation to describe.
-    func source(of summary: RoomSummaryRecord, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    func source(of summary: RoomSummaryRecord, in room: RoomId, group: Bool = false, snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> LatestMessageSource
     {
         switch summary.preview {
@@ -41,6 +43,8 @@ nonisolated struct LatestMessageReader {
         case .none: return try described(summary, in: room, snapshot: snapshot)
         case .undecryptable, .redacted: return .ordinary
         }
+        // Keep the same author and line breaks from the local echo through server confirmation.
+        if case .outgoing = summary.latest { return .yours }
         guard case .event(let event) = summary.latest, case .interned(let reference) = try snapshot.lookup(event),
             let row = try snapshot.query(LatestSenderQuery.ofEvent, reference.nid).first
         else {
@@ -83,7 +87,9 @@ nonisolated struct LatestMessageReader {
                 return .notEncrypted
             }
         }
-        return sender == own.user ? .yours : .ordinary
+        if sender == own.user { return .yours }
+        if group { return .groupMember(try Self.name(of: sender, in: room, snapshot: snapshot)) }
+        return .ordinary
     }
 
     /// What a latest event the summary previews as nothing says (DC 10.3: "one that presentation describes from its

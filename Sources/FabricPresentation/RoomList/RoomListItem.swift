@@ -231,6 +231,8 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     case notEncrypted(ClearPreview)
     /// The account's own latest message, its text or an attachment, said after "You:" as Slack's DMs list does.
     case yours(ClearPreview)
+    /// In a group DM, identify the other person who sent the most recent message.
+    case groupMessage(sender: UserText, ClearPreview)
     /// The latest message was redacted.
     case redacted
     /// The latest message is media without text.

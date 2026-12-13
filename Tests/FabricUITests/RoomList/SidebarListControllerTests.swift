@@ -20,6 +20,35 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SidebarListControllerTests {
+    @Test func groupPreviewsNameTheSpeakerWithoutRepeatingOneToOneNames() async throws {
+        let store = try await ListsStore.make()
+        let group = Self.id("group"), pair = Self.id("pair")
+        try await store.joinAll([
+            ListsRoom(room: group, name: "Planning committee", members: [ListsStore.alice, ListsStore.bob]),
+            ListsRoom(room: pair, name: "Alice", members: [ListsStore.alice]),
+        ])
+        try await store.syncGlobalAccountData(
+            type: "m.direct", content: #"{"@alice:example.org":["!group:example.org","!pair:example.org"]}"#)
+        let body = "I can take notes"
+        try await store.sync([ListsMessage("$g1", in: group, body: body), ListsMessage("$p1", in: pair, body: body)])
+        let window = RoomListWindow(store: store)
+        window.model.setFilter(.people)
+        await window.run { window.shownRooms.count == 2 && window.scheduler.state == .paused }
+        func preview(_ room: RoomId) -> RoomPreview? { window.list.displayed.first { $0.id == room }?.preview }
+        #expect(preview(pair) == .text(UserText(body)))
+        let first = try #require(preview(group))
+        #expect(first == .groupMessage(sender: UserText("Alice"), .text(UserText(body))))
+        #expect(RoomListText.preview(first) == L10n.roomPreviewGroupMessage(sender: UserText("Alice"), preview: UserText(body)))
+        try await store.sync([ListsMessage("$g2", in: group, from: ListsStore.bob, body: "Thanks!", at: 1_700_000_101_000)])
+        await window.run { preview(group) != first && window.scheduler.state == .paused }
+        #expect(preview(group) == .groupMessage(sender: UserText("Bob"), .text(UserText("Thanks!"))))
+        try await store.sync([ListsMessage("$g3", in: group, from: ListsStore.me, body: "See you there", at: 1_700_000_102_000)])
+        await window.run { preview(group) != .groupMessage(sender: UserText("Bob"), .text(UserText("Thanks!"))) && window.scheduler.state == .paused }
+        #expect(preview(group) == .yours(.text(UserText("See you there"))))
+        window.close()
+        await store.release()
+    }
+
     /// The room `!name:example.org`.
     static func id(_ name: String) -> RoomId {
         try! RoomId("!\(name):example.org")

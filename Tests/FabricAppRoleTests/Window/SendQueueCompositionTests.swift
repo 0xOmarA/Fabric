@@ -39,6 +39,34 @@ struct SendQueueCompositionTests {
 
     // MARK: Unsent messages (A86)
 
+    /// Waiting on the server cannot turn a dated conversation into a brand new, undated DM.
+    @Test func aPendingReplyKeepsItsDMDateAndSender() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 2) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
+        }
+        try await open.showRoomWithRows(Self.room)
+        let surface = open.session.surface
+        let own = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
+        let definition = RoomListDefinition(own: own)
+        let parameters = RoomListParameters(filter: .people, rows: PageRows(clamping: 5), locale: Locale(identifier: "en_US_POSIX"))
+        func readDM() async throws -> RoomListItem {
+            let page = try await surface.readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
+            return try #require(definition.build(page, parameters: parameters, prior: .nothingShown).items.first)
+        }
+        let original = try await readDM()
+        let date = try #require(original.directMessageDate?.preview)
+        let transport = open.scene.transport
+        transport.hold(.put, under: Self.sendPrefix)
+        let composer = try #require(open.window.pane.composer)
+        composer.textView.setDocument(RichContent.document(plainBody: "On my way"))
+        composer.send()
+        await open.scene.settle { transport.heldKeys.contains { $0.hasPrefix("\(HTTPMethod.put) \(Self.sendPrefix)") } }
+        let pending = try await readDM()
+        await open.close()
+        #expect(pending.directMessageDate?.preview == date)
+        #expect(pending.preview == .yours(.text(UserText("On my way"))))
+    }
+
     /// The first visible echo uses the composer formatting while the server is still holding the send.
     @Test func formattedMessageDrawsItsFirstEchoBeforeTheServerAnswers() async throws {
         // Arrange

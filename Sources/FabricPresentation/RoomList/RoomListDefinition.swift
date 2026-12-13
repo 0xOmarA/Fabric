@@ -152,11 +152,6 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         let hidden = try NotificationRulesReading.roomsWithAlertsHidden(listed.map(\.room), account: own.user, in: snapshot)
         for row in listed {
             let summary = try RoomSummaryRead.summary(of: row.room, in: snapshot)
-            let source: LatestMessageSource
-            switch summary {
-            case .summarised(let record): source = try latest.source(of: record, in: row.room, snapshot: snapshot)
-            case .notSummarised: source = .ordinary
-            }
             let rule = row.section == .invites ? try facts.strippedJoinRule(of: row.room, in: snapshot) : try facts.joinRule(of: row.room, in: snapshot)
             let access = RoomAccessGlyph(joinRule: rule)
             let inviter = row.section == .invites ? try facts.invitingPerson(of: row.room, in: snapshot).map(InviterName.init) : nil
@@ -168,6 +163,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             var peerAside: ServerName?
             var face = ConversationFace.room
             var inferredDirect = false
+            var source = LatestMessageSource.ordinary
             if case .summarised(let record) = summary {
                 // Who the row is drawn as, by the one rule the header and the intro follow (`ConversationFaces`).
                 if let peer = try inferredDirectPeer(of: row, summary: record, rule: rule, in: snapshot) {
@@ -177,6 +173,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                     face = try ConversationFaces.face(of: row.room, own: own.user, summary: record, in: snapshot)
                 }
                 people = try Self.people(of: face, in: row.room, own: own.user, facts: facts, snapshot: snapshot)
+                source = try latest.source(of: record, in: row.room, group: people.lead != nil, snapshot: snapshot)
                 // A person from another server named like someone the account shares a conversation with: their server,
                 // dimmed after the name (`PersonAsides.lookAlike`).
                 if let peer = people.peer, peer != own.user {
@@ -478,6 +475,12 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             switch summary.preview {
             case .text(let text): return .yours(.text(text))
             case .media: return .yours(.media)
+            case .undecryptable, .redacted, .none: break
+            }
+        case .groupMember(let name):
+            switch summary.preview {
+            case .text(let text): return .groupMessage(sender: name, .text(text))
+            case .media: return .groupMessage(sender: name, .media)
             case .undecryptable, .redacted, .none: break
             }
         case .ordinary: break

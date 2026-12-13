@@ -143,12 +143,14 @@ nonisolated enum DirectMessagePageQuery: StoreQuery {
     /// One row with its date.
     typealias Row = DatedDirectMessageRow
 
-    /// Uses the summary's preview pointer. Creation or own membership supplies the date before there is a preview.
+    /// A local echo temporarily replaces the preview event. Keep the previous activity timestamp
+    /// until the server assigns the new one, or the room drops below every dated DM for a frame.
     var sql: StaticString {
         """
         SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
                u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind, e.sidebar_order,
-               preview.origin_ts, coalesce(created.origin_ts, membership.origin_ts) AS room_ts, s.directness
+               coalesce(preview.origin_ts, CASE WHEN s.latest_txn IS NOT NULL THEN nullif(s.bump_ts, 0) END) AS preview_ts,
+               coalesce(created.origin_ts, membership.origin_ts) AS room_ts, s.directness
         FROM room_list_entry AS e
         JOIN room_ref AS r ON r.room_nid = e.room_nid
         JOIN room_summary AS s ON s.room_nid = e.room_nid
@@ -166,7 +168,7 @@ nonisolated enum DirectMessagePageQuery: StoreQuery {
                     AND json_extract(CAST(s.display_name AS TEXT), '$.others') = 0)
                 OR (s.name_source = 4 AND json_array_length(CAST(s.display_name AS TEXT), '$.empty') = 1))))
           AND (?3 = 0 OR e.section = 1 OR u.unread > 0 OR u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
-        ORDER BY preview.origin_ts DESC, room_ts DESC, r.room_id
+        ORDER BY preview_ts DESC, room_ts DESC, r.room_id
         LIMIT ?1 OFFSET ?4
         """
     }

@@ -5304,6 +5304,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The DMs list's preview of the account's own latest message, as Slack's "You: …".
     case roomPreviewYours
 
+    /// The author and a message or attachment preview in a group direct conversation.
+    case roomPreviewGroupMessage
+
     /// Room preview of a latest message from a device its owner has not verified; the message itself is never shown.
     case roomPreviewFromUnverifiedDevice
 
@@ -17352,6 +17355,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
             return L10nTemplate(segments: [
                 .literal("You: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .roomPreviewGroupMessage:
+            return L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(": "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .roomPreviewFromUnverifiedDevice:
             return L10nTemplate(segments: [
@@ -38745,6 +38754,16 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomPreviewYours(preview: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.roomPreviewYours, arguments: [.user(preview)])
+    }
+
+    /// The author and a message or attachment preview in a group direct conversation.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - preview: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewGroupMessage(sender: UserText, preview: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewGroupMessage, arguments: [.user(sender), .user(preview)])
     }
 
     /// Room preview of a latest message from a device its owner has not verified; the message itself is never shown.
