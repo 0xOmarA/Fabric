@@ -162,7 +162,7 @@ struct ConversationHeaderViewTests {
     }
 
     /// More is Slack's kebab: a plain button whose dots stand one above another (the ink drawn is taller than wide),
-    /// centred 25 pt from the trailing edge; a one-to-one conversation shows no star, as Slack's DM header.
+    /// centred 26 pt from the trailing edge. Both rooms and DMs can show a star.
     @Test func moreIsAPlainVerticalEllipsis() throws {
         // Arrange
         let header = Self.header(showing: Self.room("!room"))
@@ -176,9 +176,11 @@ struct ConversationHeaderViewTests {
         // Assert
         #expect(ink.height > ink.width * 2, "\(ink)")
         #expect(header.more.isBordered == false)
-        #expect(header.bounds.width - header.more.frame.midX == 25)
+        #expect(header.bounds.width - header.more.frame.midX == 26)
         #expect(header.star.isHidden == false)
-        #expect(person.star.isHidden)
+        #expect(!person.star.isHidden)
+        let avatar = try #require(person.subviews.first { $0 is AvatarView })
+        #expect(avatar.frame.minX - person.star.frame.maxX == 7)
     }
 
     /// The bounds of the pixels `view` draws, in the pixels of its cached display.
@@ -293,7 +295,7 @@ struct ConversationHeaderViewTests {
 
         // Assert
         #expect(shown == expected, "\(shown) against \(expected)")
-        #expect(header.more.frame.midX == 25)
+        #expect(header.more.frame.midX == 26)
         #expect(header.star.frame.maxX > header.nameFrame.frame.maxX)
         #expect(header.tabs[0].frame.minX > header.tabs[1].frame.maxX)
         #expect(label.maxX <= symbol.minX && label.minX > -2 && symbol.maxX <= messages.bounds.maxX + 3, "\(symbol) \(label) in \(messages.bounds)")
@@ -654,6 +656,7 @@ struct HeaderInkTests {
     /// The tab row's ink: the first symbol 25 pt from the leading edge, each label 6 pt after its symbol, 22 pt from a
     /// label to the next symbol, and the underline 8.5 pt past the selected tab's ink. Pins' count takes room only while
     /// it shows: with no count, 1, 9 and 10 pins Files starts 22 pt after Pins' ink (the lead's decision of 2026-11-24).
+    /// The last label, “Files & links”, has three separate runs of ink.
     @Test func tabsAreSpacedAsSlacks() throws {
         // Arrange
         let content = ConversationHeaderViewTests.room("!a")
@@ -671,11 +674,12 @@ struct HeaderInkTests {
         }
 
         // Assert
-        #expect(runs.count == 8, "\(runs)")
+        try #require(runs.count == 10, "\(runs)")
+        let ends = [1, 3, 5, 9]
         #expect(abs(runs[0].lowerBound - 25) <= 0.5, "\(runs)")
         for tab in 0..<4 {
             #expect(abs((runs[2 * tab + 1].lowerBound - runs[2 * tab].upperBound) - 6) <= 1, "\(runs)")
-            #expect(abs(runs[2 * tab].lowerBound - tabs[tab].minX) <= 1 && abs(runs[2 * tab + 1].upperBound - tabs[tab].maxX) <= 1, "\(runs) \(tabs)")
+            #expect(abs(runs[2 * tab].lowerBound - tabs[tab].minX) <= 1 && abs(runs[ends[tab]].upperBound - tabs[tab].maxX) <= 1, "\(runs) \(tabs)")
         }
         for tab in 0..<3 {
             #expect(abs((runs[2 * tab + 2].lowerBound - runs[2 * tab + 1].upperBound) - 22) <= 1, "\(runs)")
@@ -782,30 +786,27 @@ struct HeaderInkTests {
         #expect(abs(underline.minY - CGFloat(threadsFoot) / 2 - 12) <= 0.5, "\(underline) \(threadsFoot)")
     }
 
-    /// A topic holding line breaks (`m.room.topic` may) draws on one line, as Slack's header does: the breaks become
-    /// spaces, the field is one line high on the name's baseline and cut at its end, and the tooltip keeps the topic as
-    /// written.
-    @Test func multiLineTopicDrawsOnOneLine() throws {
+    /// Editing a room topic to span several lines must leave the header and its hit targets still.
+    @Test func multilineTopicChangesLeaveTheTitleAndControlsInPlace() {
         // Arrange
-        let topic = "Weekly critique\nof the shell\r\n\n  and its cards"
-        let content = ConversationHeaderContent(
-            name: "design-review", kind: .privateRoom, star: .off, notEncrypted: false, topic: topic, members: nil, alerts: .alerting, tabs: .all,
-            conversation: "!a")
-        let single = ConversationHeaderViewTests.header(showing: HeaderSlackTitleTests.room(name: "design-review", topic: "Weekly critique"))
+        let header = ConversationHeaderViewTests.header(showing: HeaderSlackTitleTests.room(topic: "Weekly critique"))
+        let name = header.nameFrame.frame
+        let actions = header.trailingButtons.map(\.frame)
 
         // Act
-        let header = ConversationHeaderViewTests.header(showing: content)
+        header.show(HeaderSlackTitleTests.room(topic: "Weekly critique\nof the shell\r\n\n  and its cards"))
+        header.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(header.topic.stringValue == "Weekly critique of the shell and its cards")
-        #expect(header.topic.toolTip == topic)
-        #expect(!header.topic.isHidden)
-        #expect(header.topic.frame.height == single.topic.frame.height)
-        #expect(header.topic.frame.maxY <= ConversationHeaderView.titleRow)
+        #expect(header.topic.stringValue.isEmpty)
+        #expect(header.topic.toolTip == nil)
+        #expect(header.topic.isHidden)
+        #expect(header.nameFrame.frame == name)
+        #expect(header.trailingButtons.map(\.frame) == actions)
     }
 
     /// The bell, Find, More, the member count and the unselected tabs take Slack's grey `headerGlyph`, not the label
-    /// colour or the body text's, and the bell and Find are Slack's 17 pt.
+    /// colour or the body text's, and the bell and Find use the same 20 pt square.
     @Test func headerButtonsTakeSlacksGrey() throws {
         // Arrange
         let header = ConversationHeaderViewTests.header(showing: ConversationHeaderViewTests.room("!a", call: .menu(.enabled)))
@@ -830,14 +831,13 @@ struct HeaderInkTests {
         let grey = [0x45, 0x45, 0x45]
         #expect(tints == [grey, grey, grey, grey])
         #expect(label == grey)
-        #expect((header.bell.image?.size.height ?? 0) >= 20)
-        #expect((header.find.image?.size.width ?? 0) >= 21)
+        #expect(header.bell.image?.size == CGSize(width: 20, height: 20))
+        #expect(header.find.image?.size == CGSize(width: 20, height: 20))
         #expect(header.callButton.image?.size == SlackGlyph.headphones.size)
     }
 
-    /// The bell is the one Slack's header gives the level, in one place: its ringing bell while every message alerts, ink
-    /// 17 pt wide and tall and wider than the plain bell's; the plain bell for mentions and keywords; and the slashed
-    /// bell while alerts are hidden.
+    /// Changing notification level swaps the artwork in a fixed box. Check each template directly, since the
+    /// ringing and slashed bells have nearly identical ink bounds at this size.
     @Test func theBellIsSlacksForTheLevel() throws {
         // Arrange
         let levels: [HeaderAlerts] = [.ringing, .alerting, .hidden]
@@ -850,16 +850,20 @@ struct HeaderInkTests {
         let inks = try bells.map { try ConversationHeaderViewTests.inkBounds(of: $0) }.map { CGSize(width: $0.width / scale, height: $0.height / scale) }
 
         // Assert
-        #expect(bells[0].image?.size == CGSize(width: 17, height: 18))
-        #expect(bells[0].image?.isTemplate == true)
+        let templates: [SlackComposerGlyph] = [.allNewPosts, .prefsNotifications, .levelOff]
+        for (bell, glyph) in zip(bells, templates) {
+            let image = try #require(bell.image)
+            let expected = try #require(glyph.image(side: 20).tiffRepresentation)
+            #expect(image.isTemplate && image.size == CGSize(width: 20, height: 20))
+            #expect(image.tiffRepresentation == expected)
+        }
         #expect(abs(inks[0].width - 17) <= 1 && abs(inks[0].height - 17) <= 1, "\(inks)")
-        #expect(inks[0].width > inks[1].width, "\(inks)")
+        #expect(inks.allSatisfy { $0.width >= 16 && $0.height >= 16 }, "\(inks)")
         #expect(bells.allSatisfy { !$0.isHidden && $0.image != nil && $0.frame == bells[1].frame })
     }
 }
 
-/// The header's title row and tabs drawn as Slack's current captures draw them: the topic after the title, a person's
-/// avatar, name and chevron at owner/01's spacing, Slack's own tab glyphs and Bold labels, and Slack's presence marks.
+/// The title row, avatar spacing, tab glyphs and presence marks in channel and direct conversation headers.
 @MainActor
 struct HeaderSlackTitleTests {
     /// A header for a room named `name` with `topic`, without the badge (a room with encryption).
@@ -882,58 +886,34 @@ struct HeaderSlackTitleTests {
             conversation: "!dm", kindPresence: presence)
     }
 
-    /// The lowest row with ink in `columns` (points), within the title row.
-    static func inkBottom(_ grid: PixelGrid, columns: ClosedRange<CGFloat>) -> CGFloat {
-        var bottom = 0
-        for column in Int(columns.lowerBound * 2)...Int(columns.upperBound * 2) {
-            for row in 0..<Int(ConversationHeaderView.titleRow * 2) where grid[x: column, y: row].green < 0.6 {
-                bottom = max(bottom, row)
-            }
-        }
-        return CGFloat(bottom + 1) / 2
-    }
-
-    /// The topic follows the title as channel-header/005 draws it: its ink 12 pt after the chevron's, on the name's
-    /// baseline, in 13 pt regular `headerSecondary`; a long topic is cut 12 pt before the buttons; a card under 600 pt
-    /// or a room without a topic shows none. The title row's ink runs are the padlock, the name, the chevron and the
-    /// topic's words; the grey topic is read at its own half coverage.
-    @Test func topicFollowsTheTitleAsSlacks() throws {
+    /// Room topics belong in the introduction. A shorter title leaves the rest of the row free of ink and
+    /// even a long topic must leave the facepile and full name exactly where they would be in a room without one.
+    @Test func topicDoesNotCrowdTheTitleOrLeaveAChevron() throws {
         // Arrange
         let content = Self.room(topic: "Reviews of the window shell")
         let long = Self.room(topic: String(repeating: "Reviews of the window shell and its cards, ", count: 8))
+        let bare = ConversationHeaderViewTests.header(showing: Self.room(topic: nil))
 
         // Act
         let (header, grid) = try HeaderInkTests.drawn(content)
-        let runs = HeaderInkTests.inkRuns(grid, rows: 12...38, from: header.star.convert(header.star.bounds, to: header).maxX + 2, to: 600, gap: 2.5)
-        let font = header.topic.font
-        var colour: UInt32?
-        header.effectiveAppearance.performAsCurrentDrawingAppearance {
-            colour = header.topic.textColor?.usingColorSpace(.sRGB).map { SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent).hex }
-        }
+        let from = header.star.convert(header.star.bounds, to: header).maxX + 2
+        let runs = HeaderInkTests.inkRuns(grid, rows: 12...38, from: from, to: 600, gap: 2.5, threshold: 0.7)
         let longHeader = ConversationHeaderViewTests.header(showing: long)
-        let buttons = longHeader.facepileBox.convert(longHeader.facepileBox.bounds, to: longHeader).minX
         let narrow = ConversationHeaderView()
         narrow.frame = CGRect(x: 0, y: 0, width: 560, height: ConversationHeaderView.height)
         narrow.show(content)
         narrow.layoutSubtreeIfNeeded()
-        let bare = ConversationHeaderViewTests.header(showing: Self.room(topic: nil))
 
         // Assert
-        try #require(runs.count >= 4, "\(runs)")
-        let chevron = runs[2]
-        let topicStart = try #require(HeaderInkTests.inkRuns(grid, rows: 12...38, from: chevron.upperBound + 1, to: 600, gap: 2.5, threshold: 0.7).first)
-        #expect(abs((topicStart.lowerBound - chevron.upperBound) - 12) <= 0.75, "\(runs) \(topicStart)")
-        #expect(abs(Self.inkBottom(grid, columns: topicStart) - Self.inkBottom(grid, columns: runs[1])) <= 0.5, "\(runs)")
-        #expect(font?.pointSize == 13 && font?.fontName == "Lato-Regular", "\(String(describing: font))")
-        #expect(colour == 0x616061)
-        #expect(!longHeader.topic.isHidden && longHeader.topic.frame.maxX <= buttons - 12 + 0.5, "\(longHeader.topic.frame) \(buttons)")
-        #expect(longHeader.topic.frame.width < longHeader.topic.fittingSize.width && longHeader.topic.lineBreakMode == .byTruncatingTail)
-        #expect(narrow.topic.isHidden && bare.topic.isHidden)
+        try #require(runs.count == 2, "\(runs)")
+        #expect(header.nameFrame.frame.contains(CGPoint(x: runs[1].upperBound, y: header.nameFrame.frame.midY)))
+        #expect([header, longHeader, narrow, bare].allSatisfy { $0.topic.isHidden })
+        #expect(longHeader.nameFrame.frame == bare.nameFrame.frame)
+        #expect(longHeader.facepileBox.frame == bare.facepileBox.frame)
     }
 
-    /// A one-to-one conversation's title is spaced as owner/01's: the name's ink 6 pt after the avatar, and Slack's
-    /// 6.5 pt chevron 6 pt after the name's ink.
-    @Test func directHeaderSpacesAvatarNameAndChevronAsSlacks() throws {
+    /// Only the name follows the avatar in a DM, with an 8.5 pt gap before its ink.
+    @Test func directHeaderSpacesTheAvatarAndName() throws {
         // Arrange
         let content = Self.person("Alice", presence: .online)
 
@@ -943,11 +923,10 @@ struct HeaderSlackTitleTests {
         let runs = HeaderInkTests.inkRuns(grid, rows: 12...38, from: avatar.frame.maxX + 0.5, to: 400, gap: 2.5)
 
         // Assert
-        #expect(runs.count == 2, "\(runs)")
-        let name = try #require(runs.first), chevron = try #require(runs.last)
-        #expect(abs((name.lowerBound - avatar.frame.maxX) - 6) <= 0.5, "\(runs) \(avatar.frame)")
-        #expect(abs((chevron.lowerBound - name.upperBound) - 6) <= 0.75, "\(runs)")
-        #expect(abs((chevron.upperBound - chevron.lowerBound) - 6.5) <= 0.75, "\(runs)")
+        try #require(runs.count == 1, "\(runs)")
+        #expect(abs((runs[0].lowerBound - avatar.frame.maxX) - 8.5) <= 0.5, "\(runs) \(avatar.frame)")
+        #expect(header.star.isHidden)
+        #expect(runs[0].upperBound <= header.nameFrame.frame.maxX)
     }
 
     /// The header's person carries Slack's marks: a filled green dot in `presenceOnline` (owner/01) while online and a
@@ -999,8 +978,11 @@ struct HeaderSlackTitleTests {
         let glyphs = header.tabs.compactMap { ($0 as? HeaderTabButton)?.glyph }
         let bubble = try ink(.messagesFilled)
         let pin = try ink(.pin)
-        let fonts = header.tabs.map { button in
-            (try? AttributedString(button.attributedTitle, including: \.appKit))?.runs.first?.appKit.font?.fontName
+        let fonts = try header.tabs.map { button in
+            let title = button.attributedTitle
+            try #require(title.length > 0)
+            let font = try #require(title.fontAttributes(in: NSRange(location: 0, length: 1))[.font] as? NSFont)
+            return font.fontName
         }
 
         // Assert
