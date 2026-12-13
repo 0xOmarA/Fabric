@@ -1251,6 +1251,7 @@ extension ActivityInboxController {
             popup.cornerRadius = ActivityFilterLook.cornerRadius
             filters.onResize = { [weak popup] size in popup?.resizeContent(to: size) }
             filters.onClose = { [weak popup] in popup?.close() }
+            popup.onEscape = { [weak filters] in filters?.returnToFilters() ?? false }
         }
         if existing != nil {
             popup.replaceContent(with: content)

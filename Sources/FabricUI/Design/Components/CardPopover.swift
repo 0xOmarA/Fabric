@@ -39,6 +39,8 @@ package final class CardPopover {
     package let frame: CardPopoverFrame
     /// Called once, when the card closes.
     package var onClose: (@MainActor () -> Void)?
+    /// A nested page can handle Escape by returning to its parent in the same card.
+    package var onEscape: (@MainActor () -> Bool)?
     /// Whether it closed.
     package private(set) var isClosed = false
     /// The panel, while shown.
@@ -120,7 +122,7 @@ package final class CardPopover {
         panel.appearance = view.effectiveAppearance
         panel.contentView = frame
         panel.cancelled = { [weak self] in
-            self?.close()
+            if let self, onEscape?() != true { close() }
         }
         self.panel = panel
         Self.shown[ObjectIdentifier(self)] = self

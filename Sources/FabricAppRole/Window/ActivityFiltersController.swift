@@ -83,7 +83,6 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
             explanation.font = style.font(ActivityFilterLook.captionSize)
             explanation.isHidden = true
             document.append(search, inset: ActivityFilterLook.edge, gap: 6)
-            document.append(explanation, inset: ActivityFilterLook.edge, gap: 8)
             checklist.setAccessibilityLabel(L10n.activityInboxScopePicker())
             scopeList.drawsBackground = false
             scopeList.hasVerticalScroller = true
@@ -92,6 +91,15 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
             scopeListHeight = scopeList.heightAnchor.constraint(equalToConstant: 0)
             scopeListHeight?.isActive = true
             document.append(scopeList, gap: 8)
+            // Use the same viewport for results and the empty state. Reserving a separate
+            // label line pushed even the first result away from the search field.
+            explanation.translatesAutoresizingMaskIntoConstraints = false
+            document.addSubview(explanation)
+            NSLayoutConstraint.activate([
+                explanation.leadingAnchor.constraint(equalTo: search.leadingAnchor),
+                explanation.trailingAnchor.constraint(equalTo: search.trailingAnchor),
+                explanation.topAnchor.constraint(equalTo: scopeList.topAnchor, constant: 6),
+            ])
             document.append(scopeButton(), inset: ActivityFilterLook.edge, gap: 4, height: ActivityFilterLook.rowHeight)
         } else {
             let caption = label(L10n.activityInboxFrom(), size: ActivityFilterLook.captionSize)
@@ -189,7 +197,8 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
         guard width > 0 else { return }
         if seeksScopes {
             let natural = checklist.intrinsicContentSize.height
-            scopeCapacity = min(max(0, maximumHeight - 175), 205, max(scopeCapacity, natural))
+            let emptyHeight = explanation.isHidden ? 0 : ceil(explanation.fittingSize.height) + 12
+            scopeCapacity = min(max(0, maximumHeight - 150), 205, max(scopeCapacity, natural, emptyHeight))
             if scopeListHeight?.constant != scopeCapacity { scopeListHeight?.constant = scopeCapacity }
             let size = CGSize(width: scopeList.contentSize.width, height: natural)
             if checklist.frame.size != size { checklist.setFrameSize(size) }
@@ -203,7 +212,27 @@ final class ActivityFiltersController: NSViewController, NSSearchFieldDelegate {
     }
 
     /// Refreshes matching scopes while the search field keeps its editor.
-    func controlTextDidChange(_ notification: Notification) { searchChanged() }
+    func controlTextDidChange(_ notification: Notification) {
+        checklist.resetChoice()
+        searchChanged()
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+        guard control === search, !textView.hasMarkedText() else { return false }
+        switch command {
+        case #selector(NSResponder.moveDown(_:)): checklist.stepChoice(by: 1)
+        case #selector(NSResponder.moveUp(_:)): checklist.stepChoice(by: -1)
+        case #selector(NSResponder.insertNewline(_:)): checklist.checkChoice()
+        default: return false
+        }
+        return true
+    }
+
+    func returnToFilters() -> Bool {
+        guard seeksScopes else { return false }
+        onChangePicker()
+        return true
+    }
 
     /// Commits the selected sender group after menu tracking ends.
     @objc private func senderChanged() { onSender(source.indexOfSelectedItem) }

@@ -33,6 +33,12 @@ package final class ActivityFacetChecklist: NSView {
     private let stack = NSStackView()
     private var choices: [String: Choice] = [:]
     private var ordered: [Choice] = []
+    private var keyboardChoice: Choice? {
+        didSet {
+            oldValue?.isKeyboardChoice = false
+            keyboardChoice?.isKeyboardChoice = true
+        }
+    }
     private var rowHeight: CGFloat = 26
     private weak var hostWindow: NSWindow?
 
@@ -74,6 +80,7 @@ package final class ActivityFacetChecklist: NSView {
     package func show(_ options: [ActivityFacetOption], style: ActivityFeedStyle = .system) {
         rowHeight = max(28, ceil(style.font(15).ascender - style.font(15).descender) + 6)
         let ids = Set(options.map(\.id))
+        if let keyboardChoice, !ids.contains(keyboardChoice.id) { self.keyboardChoice = nil }
         for id in Array(choices.keys) where !ids.contains(id) {
             choices.removeValue(forKey: id)
         }
@@ -98,6 +105,34 @@ package final class ActivityFacetChecklist: NSView {
         invalidateIntrinsicContentSize()
     }
 
+    /// The scope field keeps its insertion point as arrows move through the matching checkboxes.
+    package func stepChoice(by step: Int) {
+        guard step == 1 || step == -1 else { return }
+        let index = keyboardChoice.flatMap { ordered.firstIndex(of: $0) }
+        var next = (index ?? -1) + step
+        while ordered.indices.contains(next) {
+            let choice = ordered[next]
+            if choice.isAvailable {
+                keyboardChoice = choice
+                choice.scrollToVisible(choice.bounds)
+                return
+            }
+            next += step
+        }
+        if next < 0 { keyboardChoice = nil }
+    }
+
+    package func resetChoice() {
+        keyboardChoice = nil
+        scroll(.zero)
+    }
+
+    /// With just one result, Return has an unambiguous target even without an arrow press.
+    package func checkChoice() {
+        let target = keyboardChoice ?? (ordered.count == 1 ? ordered.first : nil)
+        if let target, target.isAvailable { onCheck(target.id) }
+    }
+
     package override var intrinsicContentSize: CGSize {
         let height = CGFloat(ordered.count) * rowHeight + CGFloat(max(0, ordered.count - 1)) * stack.spacing
         return CGSize(width: NSView.noIntrinsicMetric, height: height)
@@ -111,7 +146,10 @@ package final class ActivityFacetChecklist: NSView {
 
     private func makeChoice(id: String) -> Choice {
         let choice = Choice(id: id)
-        choice.checkAction = { [weak self] in self?.onCheck(id) }
+        choice.checkAction = { [weak self] in
+            self?.keyboardChoice = nil
+            self?.onCheck(id)
+        }
         choice.disclosureAction = { [weak self] in self?.onDisclosure(id) }
         choices[id] = choice
         return choice
@@ -124,6 +162,11 @@ package final class ActivityFacetChecklist: NSView {
         var disclosureAction: () -> Void = {}
         private let check = FacetButton(frame: .zero)
         private let disclosure = ActivityFacetControl(frame: .zero)
+        var isAvailable: Bool { check.isEnabled }
+        var isKeyboardChoice: Bool {
+            get { check.isKeyboardChoice }
+            set { check.isKeyboardChoice = newValue }
+        }
         private var indentation: CGFloat = 0
         private var rowHeight: CGFloat = 26
 
@@ -186,6 +229,9 @@ package final class ActivityFacetChecklist: NSView {
 /// The checkbox and its disclosure use separate click targets, including when a picker covers them.
 class ActivityFacetControl: ActionButtonView {
     var hoverInk = NSColor.clear
+    var isKeyboardChoice = false {
+        didSet { if oldValue != isKeyboardChoice { needsDisplay = true } }
+    }
     private(set) var hovered = false {
         didSet { if oldValue != hovered { needsDisplay = true } }
     }
@@ -219,13 +265,17 @@ class ActivityFacetControl: ActionButtonView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        if hovered || cell?.isHighlighted == true {
+        if hovered || isKeyboardChoice || cell?.isHighlighted == true {
             hoverInk.setFill()
             if bezelStyle == .disclosure {
                 NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
             } else {
                 bounds.fill()
             }
+        }
+        if isKeyboardChoice {
+            NSColor.keyboardFocusIndicatorColor.setStroke()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 1), xRadius: 4, yRadius: 4).stroke()
         }
         if bezelStyle == .disclosure { super.draw(dirtyRect) }
     }

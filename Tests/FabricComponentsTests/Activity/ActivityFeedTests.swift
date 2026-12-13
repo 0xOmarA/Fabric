@@ -228,6 +228,30 @@ struct ActivityFeedTests {
         #expect(stack.arrangedSubviews.last === first)
     }
 
+    @Test func aScopeSearchChecksTheKeyboardChoiceOrAnUnambiguousResult() {
+        let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
+        let first = ActivityFacetOption(id: "print", title: "Print")
+        let last = ActivityFacetOption(id: "product", title: "Product")
+        var checks: [String] = []
+        checklist.onCheck = { checks.append($0) }
+        checklist.show([first, .init(id: "private", title: "Private", isEnabled: false), last])
+        checklist.checkChoice()
+        #expect(checks.isEmpty)
+        checklist.stepChoice(by: 1)
+        checklist.stepChoice(by: 1)
+        checklist.checkChoice()
+        checklist.stepChoice(by: -1)
+        checklist.checkChoice()
+        #expect(checks == ["product", "print"])
+        checklist.resetChoice()
+        checklist.checkChoice()
+        checklist.show([last])
+        checklist.checkChoice()
+        checklist.show([])
+        checklist.checkChoice()
+        #expect(checks == ["product", "print", "product"])
+    }
+
     @Test func expandedFiltersFollowTheirParentInTheReadingOrder() throws {
         let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
         let threads = ActivityFacetOption(id: "threads", title: "Threads")
