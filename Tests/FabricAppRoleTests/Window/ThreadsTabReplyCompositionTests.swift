@@ -125,14 +125,18 @@ struct ThreadsTabReplyCompositionTests {
         panelComposer.textView.insertText("from the panel", replacementRange: NSRange(location: 0, length: panelComposer.textView.string.utf16.count))
         window.closeThread()
         list.reply(in: older)
-        await open.scene.settle { list.replyComposer?.textView.string == "from the panel" }
-        let inCard = list.replyComposer?.textView.string
+        let editor = try #require(list.replyComposer?.textView)
+        let inCard = editor.string
+        editor.insertText("!", replacementRange: NSRange(location: editor.string.utf16.count, length: 0))
+        _ = await open.scene.rest()
+        let continued = editor.string
         await open.close()
 
         // Assert
         #expect(inPanel == "from the card")
         #expect(cardLetGo)
         #expect(inCard == "from the panel")
+        #expect(continued == "from the panel!")
     }
 
     /// Whether a row's item is the sent reply: its echo saying `words`, or the message the send was answered with.

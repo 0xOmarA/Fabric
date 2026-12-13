@@ -704,9 +704,9 @@ extension MainWindowController {
         guard let composer = threadCard.composer, let key = composer.draftKey, scopes.admits(key.account) else {
             return
         }
-        tasks.spawn {
-            await composer.saveDraftNow()
-        }
+        // A card can resume this exact draft in the same turn. Hand it over
+        // before closing the panel. The keeper writes it to disk asynchronously.
+        composer.keepDraftNow()
     }
 
     /// Empties the right card's body. A thread shown there closes as its close button closes it: the card hides, its
