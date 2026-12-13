@@ -28,6 +28,8 @@ nonisolated package struct ComposerEmojiFrames {
     package static let searchHalo: CGFloat = 4
     /// The footer preview's emoji size.
     package static let previewGlyphSize: CGFloat = 32
+    /// Align the preview and the first column over the button that opened the picker.
+    private static let previewCenter: CGFloat = 29
     /// The toggle's hand size.
     package static let toneGlyphSize: CGFloat = 22
     /// A choice's larger hand.
@@ -93,7 +95,7 @@ nonisolated package struct ComposerEmojiFrames {
         empty = CGRect(x: Self.cellsLeading, y: grid.minY + 40, width: width - 2 * Self.cellsLeading, height: 18)
         footer = CGRect(x: 0, y: footerTop, width: width, height: Self.footerHeight)
 
-        glyph = CGRect(x: 11, y: 13.2, width: 36, height: 40)
+        glyph = CGRect(x: Self.previewCenter - 18, y: 13.2, width: 36, height: 40)
         tone = CGRect(x: width - 116.33, y: 17.5, width: 97.33, height: 28)
         toneHand = CGRect(x: tone.minX + 1, y: 18.2, width: 24, height: 30)
         toneTitle = CGRect(x: tone.minX + 27, y: 23, width: 70, height: 17)
@@ -108,11 +110,10 @@ nonisolated package struct ComposerEmojiFrames {
         toneChoices = (0..<tones).map { CGRect(x: 12 + CGFloat($0) * choiceWidth, y: 34, width: choiceWidth, height: 36) }
     }
 
-    /// Where the card goes in its window (window points, y up), from the frame of the button that opened it: Slack's
-    /// offset from the button, kept inside `area` with `margin` to spare, on whole points so its edges stay sharp.
+    /// Keep the card directly above its control, clamped to the window (window points, y up).
     package static func placement(size: CGSize = Self.size, anchor: CGRect, in area: CGRect, margin: CGFloat = 8) -> CGRect {
-        var x = anchor.minX + 127.33
-        var y = anchor.maxY + 40.5
+        var x = anchor.midX - previewCenter
+        var y = anchor.maxY + margin
         x = min(max(x, area.minX + margin), area.maxX - margin - size.width)
         y = max(min(y, area.maxY - margin - size.height), area.minY + margin)
         return CGRect(origin: CGPoint(x: x.rounded(), y: y.rounded()), size: size)

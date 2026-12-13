@@ -197,7 +197,9 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
         switch command.id {
         case ComposerPickerCommand.searchEmoji.shortcut.id:
             return { [weak self] in
-                if let view = self?.pickerView { FormKit.window(of: view)?.makeFirstResponder(view.search) }
+                guard let view = self?.pickerView else { return }
+                view.toneChooser.isHidden = true
+                FormKit.window(of: view)?.makeFirstResponder(view.search)
             }
         case ComposerPickerCommand.emojiUp.shortcut.id: return { grid.moveChoice(by: -EmojiGridLayout.columns) }
         case ComposerPickerCommand.emojiDown.shortcut.id: return { grid.moveChoice(by: EmojiGridLayout.columns) }
@@ -207,7 +209,7 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
             guard let entry = grid.highlightedEntry else { return nil }
             return { [weak self] in self?.choose(entry) }
         case ComposerPickerCommand.emojiTones.shortcut.id: return { [weak self] in self?.pickerView.toggleToneChooser(nil) }
-        case ComposerPickerCommand.closeEmoji.shortcut.id: return { [weak self] in self?.close() }
+        case ComposerPickerCommand.closeEmoji.shortcut.id: return { [weak self] in self?.cancel() }
         default: return nil
         }
     }
@@ -224,12 +226,23 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
         onChoose(emoji)
     }
 
+    /// Escape backs out one level. A person changing their mind about the tone still has
+    /// the same results, selection and insertion point.
+    private func cancel() {
+        if pickerView.toneChooser.isHidden {
+            close()
+        } else {
+            pickerView.toneChooser.isHidden = true
+        }
+    }
+
     /// Closes the picker; nothing is chosen.
     package func close() {
         guard isShown else {
             return
         }
         isShown = false
+        pickerView.toneChooser.isHidden = true
         resizeObservation = nil
         switch presentation {
         case .onScreen:
@@ -299,7 +312,7 @@ package final class EmojiPickerController: NSViewController, NSTextFieldDelegate
             if let entry = grid.highlightedEntry {
                 choose(entry)
             }
-        case #selector(NSResponder.cancelOperation(_:)): close()
+        case #selector(NSResponder.cancelOperation(_:)): cancel()
         default: return false
         }
         return true
@@ -344,7 +357,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
     /// The previewed emoji's `:name:`.
     package let previewShortcode = ComposerPickerText.label(font: FabricFont.font(.pickerFooterShortcode), ink: FabricColor.color(.metaText))
     /// Skin Tone: the toggle over its hand and title.
-    package let skinToneButton = ActionButtonView(frame: .zero)
+    package let skinToneButton = ContentButton(title: "", style: .plain)
     /// The toggle's hand in the tone kept.
     private let toneHand = ComposerPickerText.label(
         font: FabricFont.font(size: ComposerEmojiFrames.toneGlyphSize, weight: .regular, design: .standard), ink: FabricColor.color(.bodyText))
@@ -465,9 +478,13 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         footer.addSubview(skinToneButton)
         toneChooser.addSubview(toneTitle)
         for tone in EmojiSkinTone.allCases {
-            let button = ComposerPickerText.toneChoice(
-                tone.hand, font: FabricFont.font(size: ComposerEmojiFrames.toneChoiceSize, weight: .regular, design: .standard),
-                name: tone.label, target: self, action: #selector(toneChosen(_:)))
+            let button = ContentButton(
+                title: tone.hand, style: .plain,
+                font: FabricFont.font(size: ComposerEmojiFrames.toneChoiceSize, weight: .regular, design: .standard))
+            button.target = self
+            button.action = #selector(toneChosen(_:))
+            button.setAccessibilityLabel(tone.label)
+            button.cell?.setAccessibilityLabel(tone.label)
             button.tag = tone.rawValue
             toneButtons.append(button)
             toneChooser.addSubview(button)
@@ -570,6 +587,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
 
     /// Filters the grid to the emoji `text` finds, the first one chosen; an empty text shows every section again.
     package func filter(_ text: String) {
+        toneChooser.isHidden = true
         let wanted = text.trimmingCharacters(in: .whitespaces)
         if wanted.isEmpty {
             grid.show(EmojiGridLayout.sections(frequentlyUsed: frequentlyUsed))
@@ -607,6 +625,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
 
     /// A tab scrolls the grid to its section; the search tab to the top, with the focus in the field.
     @objc private func tabChosen(_ sender: NSButton) {
+        toneChooser.isHidden = true
         guard sender.tag > 0, let section = EmojiSection(rawValue: sender.tag - 1) else {
             if !search.stringValue.isEmpty {
                 search.stringValue = ""
@@ -622,6 +641,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
 
     /// Shows an emoji category and clears the picker filter, as the category tab does.
     func showCategory(_ section: EmojiSection) {
+        toneChooser.isHidden = true
         if !search.stringValue.isEmpty {
             search.stringValue = ""
             filter("")

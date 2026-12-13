@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricStrings
 import FabricUI
 import Testing
@@ -162,6 +163,40 @@ struct EmojiPickerTests {
         #expect(nothing.items == 0 && nothing.said)
         #expect(found.headings == [nil] && found.first == "tada")
         #expect(took && fixture.controller.textView.string == "🎉")
+    }
+
+    @Test func composerPickerOpensOverItsButtonAndStaysInTheWindowAtTheEdges() {
+        let area = CGRect(x: 0, y: 0, width: 1372, height: 866)
+        let anchor = CGRect(x: 443, y: 37, width: 30, height: 30)
+        let card = ComposerEmojiFrames.placement(anchor: anchor, in: area)
+        let layout = ComposerEmojiFrames(categories: 9, selected: 0, tones: 6)
+        #expect(card.minX + layout.glyph.midX == anchor.midX)
+        #expect(card.minY - anchor.maxY == 8)
+        for point in [CGPoint(x: 0, y: 0), CGPoint(x: area.maxX, y: area.maxY)] {
+            let frame = ComposerEmojiFrames.placement(anchor: CGRect(origin: point, size: anchor.size), in: area)
+            #expect(area.insetBy(dx: 8, dy: 8).contains(frame))
+        }
+    }
+
+    @Test func cancellingToneChoiceKeepsSearchAndSelectionUntilTheNextEscape() throws {
+        let fixture = ComposerControllerFixture()
+        fixture.controller.openEmojiPicker(from: NSView(), preferences: ComposerFormattingPreference())
+        let picker = try #require(fixture.controller.emojiPicker)
+        let view = picker.pickerView
+        view.search.stringValue = "wave"
+        view.filter("wave")
+        view.grid.choose(index: 1)
+        view.skinToneButton.performClick(nil)
+        #expect(!view.toneChooser.isHidden)
+        #expect(picker.handle(#selector(NSResponder.cancelOperation(_:))))
+        #expect(picker.isShown && view.toneChooser.isHidden)
+        #expect(view.search.stringValue == "wave")
+        #expect(view.grid.chosenEntry?.emoji == "🌊")
+        view.skinToneButton.performClick(nil)
+        view.filter("smile")
+        #expect(view.toneChooser.isHidden)
+        #expect(picker.handle(#selector(NSResponder.cancelOperation(_:))))
+        #expect(!picker.isShown)
     }
 
     @Test func thePickerFindsItsOwnLabelsAndLiteralEmoji() {
