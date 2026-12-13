@@ -91,6 +91,35 @@ struct ThreadsTabReplyCompositionTests {
         }
     }
 
+    @Test func anExpandedCardKeepsItsOlderRepliesWhileSending() async throws {
+        // Arrange
+        let open = try await ThreadsTabActsTests.launch(laterReplies: [EventId("$later:fabric.test")])
+        open.scene.transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: #"{"event_id":"$sent:fabric.test"}"#)
+        let list = try await ThreadsTabActsTests.showThreadsTab(open)
+        let root = ThreadsTabActsTests.root
+        let first = ThreadsTabActsTests.reply
+        #expect(list.model?.showMoreReplies(of: root) == true)
+        await open.scene.settle { list.rows.contains { $0.item?.shownEvent == first } }
+        list.reply(in: root)
+        _ = await open.scene.rest()
+        let composer = try #require(list.replyComposer)
+        var droppedReply = false
+        list.didApply = { [weak list] in
+            guard let list else { return }
+            if !list.rows.contains(where: { $0.item?.shownEvent == first }) { droppedReply = true }
+        }
+
+        // Act
+        await ThreadCardCompositionTests.send("on my way", in: composer, open: open)
+        _ = await open.scene.rest()
+
+        // Assert
+        #expect(list.rows.contains { $0.item.map(Self.says("on my way")) == true })
+        #expect(!droppedReply)
+        #expect(list.rows.contains { $0.item?.shownEvent == first })
+        await open.close()
+    }
+
     /// What is typed in a card's box stays there, in the same live composer, while a reply in the other thread moves
     /// that thread's card to the top.
     @Test func aDraftInACardsBoxStaysWhileTheCardsMove() async throws {

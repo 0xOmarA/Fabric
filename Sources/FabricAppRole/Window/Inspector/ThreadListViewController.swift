@@ -481,7 +481,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             let content = model.content
             var cards = content.cards
             if let root = replyingIn, let timeline = liveReply?.model, let index = cards.firstIndex(where: { $0.id == root }) {
-                cards[index] = cards[index].includingReplies(from: timeline, preview: Self.cardReplies, submitted: &submittedReplies)
+                // Keep the same expansion while the send is local and once sync confirms it.
+                let limit = model.expandedReplies[root] ?? Self.cardReplies
+                cards[index] = cards[index].includingReplies(from: timeline, preview: limit, submitted: &submittedReplies)
                 // Promote the whole exchange once, in the same frame as its first
                 // local reply. The stored order takes over once that reply arrives.
                 if !submittedReplies.isEmpty, index != 0 {
