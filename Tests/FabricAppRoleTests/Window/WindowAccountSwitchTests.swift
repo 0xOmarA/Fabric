@@ -260,6 +260,35 @@ struct WindowAccountSwitchTests {
         #expect(shown.1 == Self.others[1])
     }
 
+    /// A failed notification open should only explain itself if it is still the requested destination.
+    @Test(arguments: [false, true]) func onlyTheCurrentDestinationCanShowAnOpeningError(movedOn: Bool) async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        try await open.showHeader(of: open.rooms[0])
+        let gate = HeldGate()
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        window.openAccount = { _ in
+            await gate.pass()
+            return .accountsUnreadable
+        }
+        window.navigate(to: .room(AppScene.secondAccount, .room(Self.others[1]), via: []))
+        await open.scene.settle { gate.waiting == 1 }
+
+        // Act
+        if movedOn { try await open.showHeader(of: open.rooms[1]) }
+        gate.release()
+        await open.commandsSettled()
+        let shown = window.session?.shownRoom
+        let prompts = open.scene.prompts.informations
+        await open.close()
+
+        // Assert
+        #expect(shown == open.rooms[movedOn ? 1 : 0])
+        #expect(prompts == (movedOn ? [] : [AppCopy.accountsUnreadable]))
+        #expect(window.statistics.unreadableAccountRefusals == (movedOn ? 0 : 1))
+    }
+
     /// Holds the first opening of another account's session the window asks for, as a busy Mac would.
     static func holdFirstOpening(of window: MainWindowController) -> HeldFirstPass {
         let held = HeldFirstPass()

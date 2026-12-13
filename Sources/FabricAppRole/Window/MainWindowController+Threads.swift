@@ -167,9 +167,10 @@ extension MainWindowController {
             return
         }
         let ticket = startNavigation()
+        let opener = openAccount
         tasks.spawn { [weak self] in
-            guard let self, let session = await self.session(of: account), self.isLatestNavigation(ticket),
-                  self.show(session: session, restoring: false) else { return }
+            let opening = await opener(account)
+            guard let self, let session = self.showDestination(opening, of: account, navigation: ticket) else { return }
             self.openNotifiedConversation(room, in: session, target: target)
         }
     }
@@ -220,7 +221,7 @@ extension MainWindowController {
     ) async {
         let record = NavigationRecord.event(account, room, event)
         let ticket = navigation ?? startNavigation()
-        guard let session = await session(of: account) else {
+        guard let session = await session(of: account, navigation: ticket) else {
             Log.ui.notice("an event's destination named an account whose store cannot be read")
             return
         }

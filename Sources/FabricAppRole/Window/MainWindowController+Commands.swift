@@ -313,7 +313,7 @@ extension MainWindowController: MenuCommandHandling {
     private func returnTo(_ place: ReadingPlace, thread: ReadingPlace?, of entry: HistoryEntry) {
         let ticket = startNavigation()
         tasks.spawn { [weak self] in
-            guard let self, let session = await self.session(of: entry.account) else {
+            guard let self, let session = await self.session(of: entry.account, navigation: ticket) else {
                 return
             }
             let anchor = await Self.returnAnchor(of: place, in: session)

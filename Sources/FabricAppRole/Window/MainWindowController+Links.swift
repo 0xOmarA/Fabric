@@ -306,7 +306,7 @@ extension MainWindowController {
         let ticket = startNavigation(keepingRoomBrowser: keepingRoomBrowser)
         dropLinkSheets()
         tasks.spawn { [weak self] in
-            guard let self, let shown = await self.session(of: shownAccount) else {
+            guard let self, let shown = await self.session(of: shownAccount, navigation: ticket) else {
                 Log.ui.notice("a room link named an account whose store cannot be read")
                 return
             }
@@ -509,7 +509,7 @@ extension MainWindowController {
         let ticket = startNavigation()
         dropLinkSheets()
         tasks.spawn { [weak self] in
-            guard let self, let shown = await self.session(of: shownAccount) else {
+            guard let self, let shown = await self.session(of: shownAccount, navigation: ticket) else {
                 Log.ui.notice("a person link named an account whose store cannot be read")
                 return
             }
@@ -600,7 +600,7 @@ extension MainWindowController {
     /// "Start a conversation with …?" (Cancel the default), picking the account in it when several are signed in, comes
     /// before New Message, where nothing is sent before the first message.
     private func openChatFromOutside(with user: UserId, shownAccount: AccountKey, ticket: Int) async {
-        guard let shown = await session(of: shownAccount) else {
+        guard let shown = await session(of: shownAccount, navigation: ticket) else {
             Log.ui.notice("a chat link named an account whose store cannot be read")
             return
         }
@@ -705,7 +705,7 @@ extension MainWindowController {
             return
         }
         tasks.spawn { [weak self] in
-            guard let self, let session = await self.session(of: account) else {
+            guard let self, let session = await self.session(of: account, navigation: ticket) else {
                 Log.ui.notice("a chat link named an account whose store cannot be read")
                 return
             }
@@ -746,8 +746,9 @@ extension MainWindowController {
     /// them by the member event of `room`, the conversation they were clicked in (the shown one when none is given); the
     /// person page in the profile panel when none did.
     package func showProfile(_ user: UserId, of account: AccountKey, click: CGPoint?, in room: RoomId? = nil) {
+        let ticket = navigationTicket
         tasks.spawn { [weak self] in
-            guard let self, let session = await self.session(of: account), session.ui.isLive else {
+            guard let self, let session = await self.session(of: account, navigation: ticket), session.ui.isLive else {
                 Log.ui.notice("a user link named an account whose store cannot be read")
                 return
             }
@@ -829,7 +830,9 @@ extension MainWindowController {
 
     /// The session of `account`: the shown one, or the one opened for it; nil for an account whose store cannot be read,
     /// and for one not signed in on this Mac, which is refused and said so.
-    func session(of account: AccountKey) async -> AccountSession? {
+    /// Only the latest navigation can put an error over the conversation that is now on screen.
+    func session(of account: AccountKey, navigation ticket: Int) async -> AccountSession? {
+        guard isLatestNavigation(ticket) else { return nil }
         if let session, session.surface.key == account {
             guard isSignedIn(account) else {
                 refuseSignedOut(account)
@@ -837,7 +840,9 @@ extension MainWindowController {
             }
             return session
         }
-        switch await openAccount(account) {
+        let result = await openAccount(account)
+        guard isLatestNavigation(ticket) else { return nil }
+        switch result {
         case .opened(let opened):
             return opened
         case .notSignedIn:

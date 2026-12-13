@@ -1870,6 +1870,40 @@ extension MainWindowController: DestinationNavigating {
         return true
     }
 
+    /// Opening a room from another account, whether from a notification or the window, has the same recovery UI.
+    /// A late result must never replace a newer choice with an error or another conversation.
+    func showDestination(_ opening: AccountOpening, of account: AccountKey, navigation ticket: Int) -> AccountSession? {
+        let opened: AccountSession
+        guard isLatestNavigation(ticket) else {
+            return nil
+        }
+        switch opening {
+        case .opened(let session):
+            opened = session
+        case .notSignedIn:
+            refuseSignedOut(account)
+            return nil
+        case .accountsUnreadable:
+            refuseUnreadableAccounts()
+            return nil
+        case .busy:
+            Log.ui.notice("a destination named an account whose store another process holds")
+            showStoreBusy(of: account)
+            showLastState()
+            return nil
+        case .unreadable:
+            Log.ui.notice("a destination named an account whose store cannot be read")
+            showStorePage(of: account)
+            showLastState()
+            return nil
+        }
+        guard show(session: opened, restoring: false) else {
+            refuseSignedOut(account)
+            return nil
+        }
+        return opened
+    }
+
     /// Shows `room` of `account`, switching the window's account first when needed, then hands the session to `then`. An
     /// account that is not signed in on this Mac is refused and said so (`refuseSignedOut(_:)`). The navigation is
     /// numbered `navigation`, the one a caller started before waiting itself, else a new one; when it has to wait for the
@@ -1897,35 +1931,8 @@ extension MainWindowController: DestinationNavigating {
         }
         let opener = openAccount
         tasks.spawn { [weak self] in
-            let opened: AccountSession
             let opening = await opener(account)
-            guard self?.isLatestNavigation(ticket) != false else {
-                return
-            }
-            switch opening {
-            case .opened(let session):
-                opened = session
-            case .notSignedIn:
-                self?.refuseSignedOut(account)
-                return
-            case .accountsUnreadable:
-                self?.refuseUnreadableAccounts()
-                return
-            case .busy:
-                Log.ui.notice("a destination named an account whose store another process holds")
-                self?.showStoreBusy(of: account)
-                self?.showLastState()
-                return
-            case .unreadable:
-                Log.ui.notice("a destination named an account whose store cannot be read")
-                self?.showStorePage(of: account)
-                self?.showLastState()
-                return
-            }
-            guard let self, self.show(session: opened, restoring: false) else {
-                self?.refuseSignedOut(account)
-                return
-            }
+            guard let self, let opened = self.showDestination(opening, of: account, navigation: ticket) else { return }
             opened.show(
                 room, anchor: anchor == .readPosition ? opened.openingAnchor(for: room) : anchor,
                 thread: thread, focusConversation: focusConversation, interactive: interactive)
