@@ -222,6 +222,7 @@ package final class ThreadsTabRestingBox: NSView {
         surface.sideInset = ThreadListViewController.replyFieldInset
         surface.bottomInset = ComposerFieldMetrics.cardBottomInset
         surface.resting = .threadReply
+        surface.resumeRestingDraft = { [weak self] in self?.activate?() }
         addSubview(surface)
         for button in [surface.emojiButton, surface.plusButton, surface.formattingButton] {
             button.target = self
@@ -240,12 +241,19 @@ package final class ThreadsTabRestingBox: NSView {
         surface.frame = bounds
     }
 
-    /// Only the entry actions are live. All other clicks, including Send, just focus the editor.
+    /// Give explicit actions their normal targets. The rest of the field
+    /// (including an empty draft's arrow) just focuses this thread.
     override package func hitTest(_ point: NSPoint) -> NSView? {
-        guard let hit = super.hitTest(point),
-            hit === surface.emojiButton || hit === surface.plusButton || hit === surface.formattingButton ||
-            (hit === surface.draftsButton && surface.draftsButton.isEnabled) else { return nil }
-        return hit
+        guard let hit = super.hitTest(point) else { return nil }
+        if hit === surface.emojiButton || hit === surface.plusButton || hit === surface.formattingButton ||
+            (hit === surface.sendButton && surface.sendButton.isTinted) ||
+            (hit === surface.draftsButton && surface.draftsButton.isEnabled) { return hit }
+        if surface.chips.contains(where: { hit === $0.remove || hit.isDescendant(of: $0) }) { return hit }
+        return nil
+    }
+
+    override package func mouseDown(with event: NSEvent) {
+        _ = activate?()
     }
 
     @objc private func openTool(_ sender: NSButton) {

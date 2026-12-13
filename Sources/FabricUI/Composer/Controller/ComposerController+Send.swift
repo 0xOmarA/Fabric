@@ -372,6 +372,14 @@ extension ComposerController {
         textView.typeHeldKeys()
     }
 
+    /// After an inactive card hands over the editor, a pending read or newer
+    /// selection must never allow an action on a different draft.
+    func isShowingReply(_ draft: DraftListing) -> Bool {
+        draftKey == draft.key && model.mode == model.restingMode && !draftSendCheckPending &&
+            (draftRestored || draft.document.blocks.isEmpty) && !textView.hasMarkedText() &&
+            textView.document == draft.document && attachments == (draft.files?.items ?? [])
+    }
+
     /// A confirmed discard on Drafts & sent also empties the covered editor.
     /// Never touch input made since the card was read or a send in progress.
     package func discardIfShowing(_ draft: DraftListing) {

@@ -569,7 +569,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
     }
 
-    /// Only cards with drafts have a text layout. They never become an extra send target.
+    /// Activate the thread's one real editor before acting on a preview.
+    package var resumeRestingDraft: (() -> ComposerSurfaceView?)?
+
+    private func resumePreview() -> ComposerSurfaceView? {
+        guard let preview = restingDraft?.draft, let loaded = resumeRestingDraft?(),
+            loaded.composer?.isShowingReply(preview) == true else { return nil }
+        return loaded
+    }
+
+    /// Only cards with drafts have a text layout.
     package var restingDraft: ComposerDraftPreview? {
         didSet {
             guard restingDraft !== oldValue else { return }
@@ -820,14 +829,21 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         formattingButton.setVoiceOverLabel(title)
     }
 
-    /// A resting box shows quiet formatting controls and an untinted Send action.
+    /// A draft still has a Send action in its resting box. Use the preview only to
+    /// paint the button. Return always belongs to the actual first responder.
     private func showResting() {
         refreshFieldFocus()
         updateDraftCount()
         if formattingShown {
             formattingRow.show(active: [], focused: false)
         }
-        sendButton.isTinted = false
+        let canSend = restingDraft.map {
+            ComposerSendability(
+                text: $0.view.string, chips: chips.count, tooLargeChips: oversizedCount,
+                editing: false, windowIsKey: keyState == .key).sends
+        } ?? false
+        sendButton.isTinted = canSend && resumeRestingDraft != nil
+        sendButton.slackTooltip = sendButton.isTinted ? SlackTooltip(L10n.tooltipSendNow(), placement: .above) : nil
     }
 
     /// Commands start a message, so the action is available while the editor is empty.
@@ -1601,13 +1617,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Send sends what Return would; while an input method is composing, it commits the composition first and sends the
     /// committed text (Return there only commits).
     @objc private func sendClicked(_ sender: Any?) {
-        guard let composer else {
-            return
-        }
+        let surface = composer == nil ? resumePreview() : self
+        guard let surface, let composer = surface.composer else { return }
         if composer.textView.hasMarkedText() {
             composer.textView.commitComposition()
         }
-        guard sendability.sends else {
+        guard surface.sendability.sends else {
             return
         }
         composer.send()
@@ -1642,7 +1657,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// A chip's remove button.
     @objc private func removeChip(_ sender: NSButton) {
-        composer?.removeAttachment(at: sender.tag)
+        let index = sender.tag
+        (composer ?? resumePreview()?.composer)?.removeAttachment(at: index)
     }
 
     /// A formatting cell does what its Format menu item does.

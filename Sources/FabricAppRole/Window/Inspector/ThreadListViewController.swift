@@ -972,7 +972,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 let draft = replyingIn == root ? nil : draftLayout(root)
                 chrome.showReply(
                     replyingIn == root ? replyDrop : nil, resting: replySurface.formatting, draft: draft,
-                    openDrafts: replySurface.openDrafts, pointSize: services.textLayout.style.textSize.points
+                    openDrafts: replySurface.openDrafts, attachmentLimit: replySurface.attachmentLimit, pointSize: services.textLayout.style.textSize.points
                 ) { [weak self] in
                     guard let self else { return nil }
                     reply(in: root)
@@ -1757,7 +1757,8 @@ final class ThreadsTabChromeRow: NSTableRowView {
     /// box at rest, made following `formatting` the first time the row rests a box.
     func showReply(
         _ live: NSView?, resting formatting: ComposerFormattingPreference? = nil, draft: ComposerDraftPreview? = nil,
-        openDrafts: (() -> Void)? = nil, pointSize: Double? = nil, press: (() -> ComposerSurfaceView?)? = nil
+        openDrafts: (() -> Void)? = nil, attachmentLimit: @escaping () -> Int64? = { nil },
+        pointSize: Double? = nil, press: (() -> ComposerSurfaceView?)? = nil
     ) {
         if live == nil, press != nil, face.restingLook == nil, let formatting {
             face.restingLook = ThreadsTabRestingBox(formatting: formatting)
@@ -1765,6 +1766,7 @@ final class ThreadsTabChromeRow: NSTableRowView {
         if let box = face.restingLook as? ThreadsTabRestingBox {
             box.activate = press
             box.surface.openDrafts = openDrafts
+            box.surface.attachmentLimit = attachmentLimit
             box.surface.restingDraft = live == nil ? draft : nil
             if let pointSize { box.surface.setTextSize(pointSize) }
         }

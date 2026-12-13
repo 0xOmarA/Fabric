@@ -328,6 +328,47 @@ struct ThreadsTabReplyFieldCompositionTests {
         await open.close()
     }
 
+    @Test func aRestingDraftSendsOnlyItsOwnFilesInOneClick() async throws {
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let root = ThreadsTabCardsCompositionTests.newer
+        let other = ThreadsTabCardsCompositionTests.older
+        var sent: [FileToSend] = []
+        var places: [MessagePlacement] = []
+        open.window.pane.sendFiles = { files, _, placement, unrecorded in
+            sent += files.map(\.file)
+            places.append(placement)
+            files.forEach { unrecorded($0.transaction) }
+        }
+        let first = URL(fileURLWithPath: "/proof.pdf")
+        let second = URL(fileURLWithPath: "/notes.txt")
+        list.reply(in: root)
+        list.replyComposer?.attach([.file(first)])
+        list.reply(in: other)
+        list.replyComposer?.attach([.file(second)])
+        _ = await open.scene.rest()
+        let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
+        row.layoutSubtreeIfNeeded()
+        let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        let button = box.surface.sendButton
+        let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: list.table)
+        #expect(button.isTinted && row.hitTest(point) === button)
+        // A stale preview pointing to a different editor cannot send it.
+        let activate = box.surface.resumeRestingDraft
+        box.surface.resumeRestingDraft = { list.replySurface }
+        button.performClick(nil)
+        #expect(sent.isEmpty)
+        box.surface.resumeRestingDraft = activate
+        button.performClick(nil)
+        #expect(sent == [.file(first)])
+        #expect(places == [.thread(root: root)])
+        #expect(list.replyComposer?.attachments.isEmpty == true)
+        list.reply(in: other)
+        #expect(list.replyComposer?.attachments == [.file(second)])
+        await open.close()
+    }
+
     /// A file-only send from a card must reach the window with the card's own room and thread.
     @Test func aFileInAReplyUsesTheThreadDestination() async throws {
         let open = try await ThreadsTabCardsCompositionTests.launch()
