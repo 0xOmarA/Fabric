@@ -264,10 +264,13 @@ struct ReactionsListTests {
             reactors: .named([WhoReactedTests.named("Ava Chen"), WhoReactedTests.named("Ben Ortiz"), WhoReactedTests.named("Cy Doe")]))
 
         // Act
-        let card = HoverCardContent.of(reaction, gating: ReactionGating(adding: .allowed, takingBack: .allowed), locale: Locale(identifier: "en_US"))
+        let gating = ReactionGating(adding: .allowed, takingBack: .allowed)
+        let card = HoverCardContent.of(reaction, gating: gating, locale: Locale(identifier: "en_US"))
+        let spoken = HoverCardContent.of(reaction, gating: gating, locale: Locale(identifier: "en_US"), spoken: true)
 
         // Assert
-        #expect(WhoReactedTests.withoutIsolates(card.words) == "Ava Chen, Ben Ortiz, Cy Doe, and 2 others reacted with Party Popper")
+        #expect(WhoReactedTests.withoutIsolates(card.words) == "Ava Chen, Ben Ortiz, Cy Doe, and 2 others reacted with :tada:")
+        #expect(WhoReactedTests.withoutIsolates(spoken.words) == "Ava Chen, Ben Ortiz, Cy Doe, and 2 others reacted with Party Popper")
     }
 
     /// The headers of `rows`, "key count".
