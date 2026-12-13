@@ -105,6 +105,7 @@ extension ThreadListViewController {
         replySurface.bind(nil)
         replyDrop.removeFromSuperview()
         liveReply = nil
+        submittedReplies.removeAll()
         replyingIn = nil
         requestFrame()
         replyHeightChanged(replying)

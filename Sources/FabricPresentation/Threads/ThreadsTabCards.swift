@@ -76,16 +76,31 @@ nonisolated package struct ThreadsTabCard: Sendable, Equatable, Identifiable {
     /// The active editor owns a timeline even though the tab displays summary rows. Draw its
     /// pending replies in this card, pairing them with sync just as the full timeline does.
     @MainActor
-    package func includingReplies(from model: TimelineModel, preview: Int) -> Self {
-        guard model.room == thread.room, model.thread == .thread(root: id), !model.echoes.isEmpty else { return self }
+    package func includingReplies(from model: TimelineModel, preview: Int, submitted: inout Set<TimelineRowID>) -> Self {
+        guard model.room == thread.room, model.thread == .thread(root: id) else { return self }
+        submitted.formUnion(model.echoesAwaitingDraw.map { .item(.outgoing($0)) })
+        guard !model.echoes.isEmpty || !submitted.isEmpty else { return self }
         let placed = Set(replies.map(\.id))
-        let pending = model.rows.compactMap { row -> TimelineItem? in
-            guard case .outgoing = row.content, !placed.contains(row.id) else { return nil }
+        let timeline = model.rows
+        let lastShown = timeline.lastIndex { $0.shownEvent == thread.latest } ?? -1
+        let pending = timeline.indices.compactMap { index -> TimelineItem? in
+            let row = timeline[index]
+            guard !placed.contains(row.id) else { return nil }
+            // A confirmed event can replace its echo in this timeline a few frames
+            // before the thread summary catches up. Follow just this box's sends
+            // across the gap, never pulling an older, collapsed reply forward.
+            switch row.content {
+            case .outgoing: break
+            default:
+                guard submitted.contains(row.id), index > lastShown, let event = row.shownEvent,
+                    !placed.contains(.item(.event(event))) else { return nil }
+            }
             var item = row
             // A card displays separate name rows even for consecutive messages from the same person.
             item.placement.run = .first
             return item
         }
+        submitted.formIntersection(pending.map(\.id))
         guard !pending.isEmpty else { return self }
         let paired = TimelineModel.sendsShownAsTheirEvents(pending, in: replies)
         let previous = replies.filter { !paired.contains($0.id) }

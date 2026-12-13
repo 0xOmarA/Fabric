@@ -49,11 +49,24 @@ struct ThreadsTabReplyCompositionTests {
         let beforeSync = list.rows.filter { $0.id.root == older && $0.item.map(Self.says("on my way")) == true }
         #expect(beforeSync.count == 1)
         #expect(composer.textView.string.isEmpty)
+        #expect(list.rows.first?.id.root == older)
+        let row = try #require(beforeSync.first?.item?.id)
+        var appearances: [Int] = []
+        list.didApply = { [weak list] in
+            guard let list else { return }
+            let matches = list.rows.filter { $0.id.root == older && $0.item.map(Self.says("on my way")) == true }
+            appearances.append(matches.count)
+            #expect(list.rows.first?.id.root == older)
+        }
         let sender = open.account.userId.rawValue
         let echo = #"{"next_batch":"s-sent","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[{"event_id":"$sent:fabric.test","type":"m.room.message","sender":"\#(sender)","origin_server_ts":1700000500000,"content":{"msgtype":"m.text","body":"on my way","m.relates_to":{"rel_type":"m.thread","event_id":"\#(older.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(older.rawValue)"}}}}],"limited":false}}}}}"#
         open.scene.transport.answer(.get, ThreadsTabCardsCompositionTests.syncPath, status: 200, body: echo)
         let sent = try EventId("$sent:fabric.test")
         await open.scene.settle { list.rows.contains { $0.id.root == older && $0.item?.shownEvent == sent } }
+        _ = await open.scene.rest()
+        list.didApply = {}
+        #expect(!appearances.isEmpty && appearances.allSatisfy { $0 == 1 })
+        #expect(list.rows.first { $0.item?.shownEvent == sent }?.item?.id == row)
         #expect(list.rows.count { $0.id.root == older && $0.item.map(Self.says("on my way")) == true } == 1)
         let sends = open.scene.transport.requests(.put, under: Self.sendPrefix).count - sendsBefore
         let receipts = open.scene.transport.requests(.post, under: Self.receiptPrefix)

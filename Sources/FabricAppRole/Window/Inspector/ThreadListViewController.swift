@@ -191,6 +191,8 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     }
     /// The live composer and the thread model it came with.
     var liveReply: (model: TimelineModel, composer: ComposerController)?
+    /// Sends made here which the separate Threads list read has yet to include.
+    var submittedReplies: Set<TimelineRowID> = []
     /// The live reply box's composer, nil while every box is at rest.
     package var replyComposer: ComposerController? {
         liveReply?.composer
@@ -479,7 +481,13 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             let content = model.content
             var cards = content.cards
             if let root = replyingIn, let timeline = liveReply?.model, let index = cards.firstIndex(where: { $0.id == root }) {
-                cards[index] = cards[index].includingReplies(from: timeline, preview: Self.cardReplies)
+                cards[index] = cards[index].includingReplies(from: timeline, preview: Self.cardReplies, submitted: &submittedReplies)
+                // Promote the whole exchange once, in the same frame as its first
+                // local reply. The stored order takes over once that reply arrives.
+                if !submittedReplies.isEmpty, index != 0 {
+                    let sent = cards.remove(at: index)
+                    cards.insert(sent, at: 0)
+                }
             }
             return (content, cards)
         } onChange: { [weak self] in
@@ -591,10 +599,16 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 table.reloadData()
                 statistics.reloads += 1
             } else {
-                table.beginUpdates()
-                plan.apply(to: table)
-                table.endUpdates()
-                table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates))
+                // A card is several rows. Moving them independently makes replies
+                // cross paths with another conversation during the list update.
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0
+                    context.allowsImplicitAnimation = false
+                    table.beginUpdates()
+                    plan.apply(to: table)
+                    table.endUpdates()
+                    table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates))
+                }
                 reconfigure(IndexSet(plan.updates))
             }
         }
@@ -630,14 +644,19 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         row.showTile(tile)
     }
 
-    /// Runs `change` with the first row in view held at its place: its distance from the visible top is the same after.
+    /// Hold the first visible row still, except when a reply promotes the card being
+    /// edited above it. In that case keep the exchange together with the editor.
     func keepingReadingPlace(_ target: [ThreadsTabRow], _ change: () -> Void) {
         let editing = visibleReplyBeingEdited
         defer { if let editing { revealReply(in: editing) } }
         let visible = scrollView.contentView.bounds
         let first = table.rows(in: visible).location
-        let anchor: (key: ThreadsTabRowKey, offset: CGFloat)? =
-            rows.indices.contains(first) ? (rows[first].id, table.rect(ofRow: first).minY - visible.minY) : nil
+        let anchor: (key: ThreadsTabRowKey, offset: CGFloat)?
+        if let editing, rows.first?.id.root != editing, let head = target.first, head.id.root == editing {
+            anchor = (head.id, 0)
+        } else {
+            anchor = rows.indices.contains(first) ? (rows[first].id, table.rect(ofRow: first).minY - visible.minY) : nil
+        }
         change()
         guard let anchor, let index = rows.firstIndex(where: { $0.id == anchor.key }) else {
             return

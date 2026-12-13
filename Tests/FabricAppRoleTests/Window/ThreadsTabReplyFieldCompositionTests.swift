@@ -1,7 +1,9 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricComponents
 import FabricCore
+import FabricPresentation
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
@@ -212,6 +214,32 @@ struct ThreadsTabReplyFieldCompositionTests {
         await open.close()
         #expect(focused && draft == "Review at 2")
         #expect(row.minY >= visible.minY - 1 && row.maxY <= visible.maxY + 1, "reply \(row) in \(visible)")
+    }
+
+    /// Following only the editor when its card moves to the top left the latest message
+    /// above the window. Keep it visible, even when the whole card cannot fit.
+    @Test(arguments: [480.0, 760.0])
+    func aPromotedReplyIncludesTheNewMessage(height: Double) async throws {
+        typealias Cards = ThreadsTabCardsCompositionTests
+        let open = try await Cards.launch()
+        let list = try await Cards.showThreadsTab(open)
+        let window = try #require(open.window.window)
+        window.setContentSize(NSSize(width: 950, height: height))
+        window.layoutIfNeeded()
+        list.reply(in: Cards.older)
+        _ = await open.scene.rest()
+        let latest = try EventId("$older-3:fabric.test")
+        #expect(window.firstResponder === list.replyComposer?.textView)
+        open.scene.transport.answer(.get, Cards.syncPath, status: 200, body: Cards.newReplySync)
+        await open.scene.settle { list.rows.contains { $0.item?.id == .item(.event(latest)) } }
+        let index = try #require(list.rows.firstIndex { $0.item?.id == .item(.event(latest)) })
+        let reply = try #require(list.rows.firstIndex { $0.id.root == Cards.older && $0.id.place == .reply })
+        let visible = list.table.visibleRect
+        #expect(list.rows.first?.id.root == Cards.older)
+        #expect(visible.contains(list.table.rect(ofRow: index)))
+        #expect(visible.contains(list.table.rect(ofRow: reply)))
+        #expect(window.firstResponder === list.replyComposer?.textView)
+        await open.close()
     }
 
     /// Scrolling to a previous thread is intentional. The next keystroke must bring the draft back.
