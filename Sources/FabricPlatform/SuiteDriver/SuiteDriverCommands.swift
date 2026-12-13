@@ -981,7 +981,7 @@ package enum SuiteDriverCommands {
         let point = NSPoint(x: frame.minX + offset.x, y: frame.maxY - offset.y)
         // A child window, such as a hover card, sits above its parent and is no ordered window.
         let windows = windowList(of: application).flatMap { ($0.childWindows ?? []).reversed() + [$0] }
-        guard let window = windows.first(where: { $0.isVisible && $0.frame.contains(point) }) else {
+        guard let window = windows.first(where: { $0.isVisible && !$0.ignoresMouseEvents && $0.frame.contains(point) }) else {
             return .failed(2, "no window of the app holds the point \(Int(point.x)),\(Int(point.y))")
         }
         return .done(json(SuitePointer.hover(at: window.convertPoint(fromScreen: point), in: window)) + "\n")

@@ -19,8 +19,14 @@ package enum SuitePointer {
     private(set) static var pointerPoint = CGPoint.zero
     /// The window that reads as key while `keyLook` is on.
     private(set) static weak var keyWindow: NSWindow?
-    /// The tracking areas the stand-in pointer is inside.
-    private static var entered: [ObjectIdentifier: (area: NSTrackingArea, view: NSView)] = [:]
+    /// Controls often replace their tracking area during layout. Replacing the object under
+    /// the same pointer is not a new visit to the control.
+    private struct AreaKey: Hashable {
+        let view: ObjectIdentifier
+        let owner: ObjectIdentifier
+        let index: Int
+    }
+    private static var entered: [AreaKey: (area: NSTrackingArea, view: NSView)] = [:]
     /// The number given to each stand-in event.
     private static var eventNumber = 0
 
@@ -36,16 +42,21 @@ package enum SuitePointer {
         if pointerWindow !== window { _ = leave() }
         pointerWindow = window
         pointerPoint = point
-        var now: [ObjectIdentifier: (area: NSTrackingArea, view: NSView)] = [:]
+        var now: [AreaKey: (area: NSTrackingArea, view: NSView)] = [:]
         var moved: [NSTrackingArea] = []
         let shown = views(of: window)
         // A background window gets no mouse events, which is when AppKit asks views for their areas.
         for view in shown { view.updateTrackingAreas() }
         for view in shown {
-            for area in view.trackingAreas {
-                let rect = area.options.contains(.inVisibleRect) ? view.visibleRect : area.rect
+            for (index, area) in view.trackingAreas.enumerated() {
+                // An unclipped view can report its entire parent as visible. Only track its own
+                // visible bounds. Explicit tracking areas may intentionally reach further.
+                let rect = area.options.contains(.inVisibleRect) ? view.bounds.intersection(view.visibleRect) : area.rect
                 guard view.convert(rect, to: nil).contains(point) else { continue }
-                if area.options.contains(.mouseEnteredAndExited) { now[ObjectIdentifier(area)] = (area, view) }
+                if area.options.contains(.mouseEnteredAndExited), let owner = area.owner as? NSResponder {
+                    let key = AreaKey(view: ObjectIdentifier(view), owner: ObjectIdentifier(owner), index: index)
+                    now[key] = (area, view)
+                }
                 if area.options.contains(.mouseMoved) { moved.append(area) }
             }
         }
