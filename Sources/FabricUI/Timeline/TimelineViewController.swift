@@ -1730,6 +1730,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
         seekOriginal(event, asked: .byTheUser)
     }
 
+    /// A card outside this transcript requested Edit. Use the live row once it arrives, including
+    /// its current revision and room permissions. A new navigation cancels the request with the jump.
+    package func editOriginal(_ event: EventId) {
+        replyJumpScroll = nil
+        originalLanding = .edit
+        seekOriginal(event, asked: .byTheUser)
+    }
+
     func stopSeekingOriginal() {
         pendingOriginal = nil
     }
@@ -1761,6 +1769,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         pendingOriginal = nil
         switch originalLanding {
+        case .edit:
+            let item = displayed[index]
+            guard item.shownEvent == event, offeredActions(for: item).contains(.edit), !view.isHiddenOrHasHiddenAncestor else { return }
+            perform(.edit, on: item)
         case .flash(animate: true):
             jumpToReplyOriginal(event, row: index, select: true)
         case .flash(animate: false), .selection:
@@ -1773,6 +1785,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     private enum OriginalLanding {
         case selection
+        case edit
         case flash(animate: Bool)
     }
 

@@ -423,7 +423,12 @@ extension MainWindowController {
             case .newThread(let root), .withinThread(let root, _): openThread(root, in: conversation)
             case .withheld: break
             }
-        case .reply, .edit:
+        case .edit:
+            let ticket = startNavigation()
+            tasks.spawn { [weak self] in
+                await self?.showStoredEvent(event, in: conversation.room, of: conversation.account, navigation: ticket, landing: .edit)
+            }
+        case .reply:
             tasks.spawn { [weak self] in
                 await self?.showStoredEvent(event, in: conversation.room, of: conversation.account)
                 self?.pane.perform(action, on: item, in: timeline)

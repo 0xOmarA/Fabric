@@ -289,14 +289,14 @@ extension MainWindowController: MenuCommandHandling {
         // returns to that place alone, never to the message as well; a newer step replaces one still landing.
         if direction == .forward, case .message(let event) = entry.target {
             tasks.spawn { [weak self] in
-                await self?.showStoredEvent(event, in: entry.room, of: entry.account, flash: true)
+                await self?.showStoredEvent(event, in: entry.room, of: entry.account)
             }
             return
         }
         guard let place = entry.place else {
             if case .message(let event) = entry.target {
                 tasks.spawn { [weak self] in
-                    await self?.showStoredEvent(event, in: entry.room, of: entry.account, flash: true)
+                    await self?.showStoredEvent(event, in: entry.room, of: entry.account)
                 }
                 return
             }

@@ -30,7 +30,7 @@ struct ThreadsTabActsTests {
 
     /// Launches over two rooms, the first holding an own message, then Alice's root, her reply and an own reply, placed in the thread's order
     /// as the sync engine places live thread replies; the account may pin there, and the pins path is scripted.
-    static func launch() async throws -> OpenWindow {
+    static func launch(laterReplies: [EventId] = []) async throws -> OpenWindow {
         var ownReply = SceneMessage(room: room, id: own.rawValue, type: "m.room.message", content: threadReply("see you there"), timestamp: 1_700_000_300_000)
         ownReply.sender = AppScene.me
         let thread = [
@@ -38,12 +38,15 @@ struct ThreadsTabActsTests {
             SceneMessage.text(root.rawValue, in: room, body: "where should we meet?", at: 1_700_000_100_000),
             SceneMessage(room: room, id: reply.rawValue, type: "m.room.message", content: threadReply("the cafe"), timestamp: 1_700_000_200_000),
             ownReply,
-        ]
+        ] + laterReplies.enumerated().map { index, id in
+            SceneMessage(room: room, id: id.rawValue, type: "m.room.message", content: threadReply("at noon?"), timestamp: 1_700_000_301_000 + Int64(index))
+        }
         return try await OpenWindow.launch(rooms: 2, extra: thread, state: [0: [PinsCompositionTests.moderator, PinsCompositionTests.pins("[]")]]) {
             scene, account in
             let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
             try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
-                try ThreadOrder.appendLive([ThreadLiveReply(event: reply, root: root), ThreadLiveReply(event: own, root: root)], batch: batch, in: &txn)
+                let first = [ThreadLiveReply(event: reply, root: root), ThreadLiveReply(event: own, root: root)]
+                try ThreadOrder.appendLive(first + laterReplies.map { ThreadLiveReply(event: $0, root: root) }, batch: batch, in: &txn)
             }
             PinsCompositionTests.script(scene.transport, before: "[]", after: #"["$reply:fabric.test"]"#)
         }
@@ -255,6 +258,30 @@ struct ThreadsTabActsTests {
         #expect(enabled == [])
         #expect(editor == nil)
         #expect(focusInList)
+    }
+
+    @Test(arguments: [false, true])
+    func upInsideAnEmptyReplyBoxEditsThatThreadsOwnReply(collapsed: Bool) async throws {
+        // Arrange
+        let later = try [EventId("$later-1:fabric.test"), EventId("$later-2:fabric.test")]
+        let open = try await Self.launch(laterReplies: collapsed ? later : [])
+        let list = try await Self.showThreadsTab(open)
+        #expect(list.rows.contains { $0.item?.shownEvent == Self.own } == !collapsed)
+        list.reply(in: Self.root)
+        _ = await open.scene.rest()
+        let field = try #require(list.replyComposer?.textView)
+
+        // Act
+        field.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        let card = open.window.threadCard
+        await open.scene.settle { card.inlineEditor != nil }
+
+        // Assert
+        #expect(open.window.pane.inlineEditor == nil)
+        #expect(card.inlineEditor?.message.event == Self.own)
+        #expect(card.inlineEditor?.composer.textView.string == "see you there")
+        #expect(open.window.window?.firstResponder === card.inlineEditor?.composer.textView)
+        await open.close()
     }
 
     /// The Threads tab with the thread open beside it and focus in the list: the message commands act on the open

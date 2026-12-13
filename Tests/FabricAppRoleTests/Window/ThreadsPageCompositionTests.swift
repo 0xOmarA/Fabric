@@ -132,6 +132,134 @@ struct ThreadsPageCompositionTests {
         #expect(panel)
     }
 
+    @Test func editFromThreadsWaitsForTheRightTranscript() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        try Self.pressThreadsLink(in: open)
+        let list = try #require(controller.threadsPage?.threads)
+        await open.scene.settle { list.displayed.count == 2 }
+        let root = try #require(list.rows.first { $0.item?.shownEvent == Self.mine }?.item)
+
+        // Act
+        list.perform(.edit, on: root)
+        await open.scene.settle { controller.pane.inlineEditor != nil }
+
+        // Assert
+        #expect(open.session.shownRoom == open.rooms[1])
+        #expect(controller.pane.inlineEditor?.message.event == Self.mine)
+        #expect(controller.pane.inlineEditor?.composer.textView.string == "who has the notes?")
+        #expect(controller.threadCard.inlineEditor == nil)
+        await open.close()
+    }
+
+    @Test func editAReplyFromAnotherRoomUsesThatThreadAndKeepsTheDraft() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[1])
+        try Self.pressThreadsLink(in: open)
+        let list = try #require(controller.threadsPage?.threads)
+        let mine = try EventId("$theirs-1:fabric.test")
+        await open.scene.settle { list.rows.contains { $0.item?.shownEvent == mine } }
+        let reply = try #require(list.rows.first { $0.item?.shownEvent == mine }?.item)
+        list.reply(in: Self.theirs)
+        _ = await open.scene.rest()
+        let box = try #require(list.replyComposer?.textView)
+        box.insertText("Next reply", replacementRange: box.selectedRange())
+
+        // Act
+        list.perform(.edit, on: reply)
+        let card = controller.threadCard
+        await open.scene.settle { card.inlineEditor != nil && card.composer?.textView.string == "Next reply" }
+
+        // Assert
+        #expect(open.session.shownRoom == open.rooms[0])
+        #expect(controller.pane.inlineEditor == nil)
+        #expect(card.inlineEditor?.message.event == mine)
+        #expect(card.inlineEditor?.composer.textView.string == "on it")
+        #expect(card.composer?.textView.string == "Next reply")
+        #expect(controller.window?.firstResponder === card.inlineEditor?.composer.textView)
+        await open.close()
+    }
+
+    @Test func backFromEditingInTheMountedRoomReturnsToTheReplyBox() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        try Self.pressThreadsLink(in: open)
+        let list = try #require(controller.threadsPage?.threads)
+        await open.scene.settle { list.displayed.count == 2 }
+        list.reply(in: Self.theirs)
+        _ = await open.scene.rest()
+        let field = try #require(list.replyComposer?.textView)
+
+        // Act
+        field.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        await open.scene.settle { controller.threadCard.inlineEditor != nil }
+        let editor = try #require(controller.threadCard.inlineEditor)
+        #expect(editor.composer.textView.string == "on it")
+        editor.cancel()
+        #expect(controller.history.current?.target == .conversation)
+        controller.perform(.back)
+        _ = await open.scene.rest()
+
+        // Assert
+        let restored = try #require(controller.threadsPage?.threads)
+        await open.scene.settle { restored.replyingIn == Self.theirs }
+        #expect(restored.replyingIn == Self.theirs)
+        #expect(controller.window?.firstResponder === restored.replyComposer?.textView)
+        await open.close()
+    }
+
+    @Test func aNewerNavigationCancelsAPendingEdit() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        try Self.pressThreadsLink(in: open)
+        let list = try #require(controller.threadsPage?.threads)
+        await open.scene.settle { list.displayed.count == 2 }
+        let root = try #require(list.rows.first { $0.item?.shownEvent == Self.mine }?.item)
+
+        // Act
+        list.perform(.edit, on: root)
+        _ = controller.startNavigation()
+        _ = await open.scene.rest()
+
+        // Assert
+        #expect(open.session.shownRoom == open.rooms[0])
+        #expect(controller.pane.inlineEditor == nil)
+        #expect(controller.threadCard.inlineEditor == nil)
+        await open.close()
+    }
+
+    @Test func upNeverEditsTheParentOrAnUnrelatedReply() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        try Self.pressThreadsLink(in: open)
+        let list = try #require(controller.threadsPage?.threads)
+        await open.scene.settle { list.displayed.count == 2 }
+        list.reply(in: Self.mine)
+        _ = await open.scene.rest()
+        let field = try #require(list.replyComposer?.textView)
+
+        // Act
+        field.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        _ = await open.scene.rest()
+
+        // Assert
+        #expect(controller.threadsPage?.threads === list)
+        #expect(controller.window?.firstResponder === field)
+        #expect(controller.pane.inlineEditor == nil)
+        #expect(controller.threadCard.inlineEditor == nil)
+        await open.close()
+    }
+
     @Test func returningFromAnotherRoomResumesTheReplyInItsOwnThread() async throws {
         // Arrange
         let open = try await Self.launch()

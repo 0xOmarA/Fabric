@@ -202,9 +202,31 @@ extension ThreadListViewController: ComposerHost {
         FormKit.window(of: view)?.makeFirstResponder(table)
     }
 
-    // A summary card has no inline editor. Never edit the underlying conversation's last message.
-    package func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup { .none }
-    package func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {}
+    /// Up belongs to this box's thread. Its parent and the conversation behind the list are
+    /// separate destinations, even when the same person wrote all three messages.
+    package func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
+        guard let root = replyingIn, let liveReply, liveReply.composer === composer else { return .none }
+        let model = liveReply.model
+        return NewestOwnMessage.lookup(
+            in: replies(to: root, in: model), capabilities: model.capabilities.current,
+            room: .read(model.roomCapabilities.current), thread: model.key.thread)
+    }
+
+    package func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {
+        guard let root = replyingIn, let liveReply, liveReply.composer === composer,
+              let item = replies(to: root, in: liveReply.model).last(where: { $0.shownEvent == message.event }) else { return }
+        performRowAction(.edit, item, root)
+    }
+
+    /// The summary is ready before the thread finishes loading, but may show only the two newest replies.
+    private func replies(to root: EventId, in model: TimelineModel) -> [TimelineItem] {
+        guard model.thread == .thread(root: root) else { return [] }
+        let loaded = model.rows.filter { $0.shownEvent != root }
+        if loaded.contains(where: { $0.shownEvent != nil }) { return loaded }
+        return rows.compactMap { row in
+            row.id.root == root && row.item?.shownEvent != root ? row.item : nil
+        }
+    }
 }
 
 /// A card's reply box at rest: the thread's message box as it rests (an unbound surface resting for a thread reply),

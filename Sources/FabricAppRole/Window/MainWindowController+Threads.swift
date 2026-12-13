@@ -203,7 +203,7 @@ extension MainWindowController {
         let record = NavigationRecord.event(account, room, event)
         let ticket = navigation ?? startNavigation()
         if case .thread(let root) = thread {
-            showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket, flash: true,
+            showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket, landing: .flash,
                             focusConversation: focusConversation)
             return
         }
@@ -215,7 +215,9 @@ extension MainWindowController {
     /// `showEvent` for an event whose thread the caller does not know: returns once the window shows the event's room. The
     /// navigation is numbered `navigation`, the one the caller started before waiting itself, else a new one; it lands
     /// only while it is still the person's latest (`isLatestNavigation(_:)`).
-    func showStoredEvent(_ event: EventId, in room: RoomId, of account: AccountKey, navigation: Int? = nil, flash: Bool = true) async {
+    func showStoredEvent(
+        _ event: EventId, in room: RoomId, of account: AccountKey, navigation: Int? = nil, landing: MessageLanding = .flash
+    ) async {
         let record = NavigationRecord.event(account, room, event)
         let ticket = navigation ?? startNavigation()
         guard let session = await session(of: account) else {
@@ -229,18 +231,22 @@ extension MainWindowController {
         }
         switch placement {
         case .thread(let root, let target):
-            showThreadEvent(target, root: root, in: room, of: account, record: record, navigation: ticket, flash: flash)
+            showThreadEvent(target, root: root, in: room, of: account, record: record, navigation: ticket, landing: landing)
         case .main(let target):
             let key = TimelineKey(account: account, room: room, thread: .main)
-            if flash, timeline.model?.key == key, self.session === session, lockedSlots.state == .active, isSignedIn(account),
+            if landing != .select, timeline.model?.key == key, self.session === session, lockedSlots.state == .active, isSignedIn(account),
                timeline.jumpRow(of: target) != nil {
                 let leaving = readingPlaces()
                 showMessagesTab()
                 if timeline.jumpRow(of: target) != nil {
                     visit(HistoryEntry(account: account, room: room, target: .message(target)), leaving: leaving)
                     parts.recording.record(.navigated(record))
-                    timeline.jumpToLoadedMessage(target) { [recording = parts.recording] in
-                        recording.record(.eventShown(room: room, event: target))
+                    if landing == .edit {
+                        timeline.editOriginal(target)
+                    } else {
+                        timeline.jumpToLoadedMessage(target) { [recording = parts.recording] in
+                            recording.record(.eventShown(room: room, event: target))
+                        }
                     }
                     refreshNavigation()
                     return
@@ -248,19 +254,20 @@ extension MainWindowController {
             }
             show(room, of: account, anchor: .around(target), thread: .main, record: record, navigation: ticket) { [weak self] _ in
                 // The message landed on flashes for its second, then shows nothing of it (DESIGN C40).
-                if flash, let self, self.timeline.model?.room == room {
-                    self.timeline.flashSearchResult(target, marks: [])
-                }
+                guard let self, self.timeline.model?.key == key else { return }
+                if landing == .edit { self.timeline.editOriginal(target) }
+                else if landing == .flash { self.timeline.flashSearchResult(target, marks: []) }
             }
         case .notStored:
+            guard landing != .edit else { refuse(.messageNotFound); return }
             show(room, of: account, anchor: .around(event), thread: .main, record: record, navigation: ticket) { [weak self] _ in
                 guard let self, let model = self.timeline.model, model.room == room else {
                     return
                 }
-                if flash {
+                if landing == .flash {
                     self.timeline.flashSearchResult(event, marks: [])
                 }
-                self.finishMessageLanding(event, model: model, readers: readers, navigation: ticket, flash: flash)
+                self.finishMessageLanding(event, model: model, readers: readers, navigation: ticket, flash: landing == .flash)
             }
         case .wrongRoom:
             refuse(.messageNotFound)
@@ -269,11 +276,11 @@ extension MainWindowController {
 
     /// Shows the conversation of `room` around `root` and opens its thread in the card at `event`.
     private func showThreadEvent(
-        _ event: EventId, root: EventId, in room: RoomId, of account: AccountKey, record: NavigationRecord, navigation: Int, flash: Bool,
+        _ event: EventId, root: EventId, in room: RoomId, of account: AccountKey, record: NavigationRecord, navigation: Int, landing: MessageLanding,
         focusConversation: Bool = true
     ) {
         let key = TimelineKey(account: account, room: room, thread: .main)
-        let jump = ThreadCardJump(event: event, flash: flash, focusConversation: focusConversation, focusComposer: focusConversation)
+        let jump = ThreadCardJump(event: event, landing: landing, focusConversation: focusConversation, focusComposer: focusConversation)
         if let session, session.surface.key == account, session.shownRoom == room, session.shownThread == .main,
             timeline.model?.key == key, isSignedIn(account) {
             showMessagesTab()
@@ -289,7 +296,7 @@ extension MainWindowController {
 
     /// Opens the thread of `root` and brings `event` into view once the card shows.
     func openThreadEvent(_ event: EventId, root: EventId, in conversation: TimelineKey, flash: Bool = false) {
-        openThread(root, in: conversation, jump: ThreadCardJump(event: event, flash: flash))
+        openThread(root, in: conversation, jump: ThreadCardJump(event: event, landing: flash ? .flash : .select))
     }
 
     /// Once focus placed a fetched message, follows a thread reply into its card or transfers the flash from an edit
@@ -316,7 +323,7 @@ extension MainWindowController {
                 let placement = await Self.placement(of: event, in: model.room, readers: readers)
                 guard let self, self.timeline.model === model, self.isLatestNavigation(navigation) else { return }
                 if case .thread(let root, let target) = placement {
-                    self.openThread(root, in: model.key, jump: ThreadCardJump(event: target, flash: flash, focusConversation: true),
+                    self.openThread(root, in: model.key, jump: ThreadCardJump(event: target, landing: flash ? .flash : .select, focusConversation: true),
                                     navigation: navigation)
                 } else if flash, event != requested, self.timeline.searchJump?.event == requested {
                     self.timeline.flashSearchResult(event, marks: [])
@@ -373,6 +380,11 @@ extension MainWindowController {
         if session.shownRoom != timeline.room {
             session.show(timeline.room, anchor: .liveEnd, thread: .main)
             parts.recording.record(.navigated(.room(timeline.account, timeline.room)))
+        } else if roomBrowser == nil, history.current?.page != nil {
+            // Leaving Threads for a panel in the room underneath skips session.show.
+            // Record the visit here so one Back returns to the card in Threads.
+            visit(HistoryEntry(account: timeline.account, room: timeline.room))
+            refreshNavigation()
         }
         threadCardOpening = nil
         if place == nil, let current = threadCard.content, current.room == timeline.room, current.root == root, split.isRightCardShown {
@@ -381,7 +393,7 @@ extension MainWindowController {
             return
         }
         let key = TimelineKey(account: timeline.account, room: timeline.room, thread: .thread(root: root))
-        let openingAnchor = if let jump, jump.flash, jump.event != root, place == nil { TimelineAnchor.around(jump.event) } else { anchor }
+        let openingAnchor = if let jump, jump.landing != .select, jump.event != root, place == nil { TimelineAnchor.around(jump.event) } else { anchor }
         let prepared = preparedThreadOpenings.first { $0.key == key && $0.anchor == openingAnchor && $0.isCurrent }
         preparedThreadOpenings.removeAll { $0.key == key || !$0.isCurrent }
         let thread = session.makeThread(
@@ -601,7 +613,7 @@ extension MainWindowController {
         applyThreadJump(opening.jump, root: root, animate: false)
     }
 
-    /// Selects or flashes a destination after its own thread is showing.
+    /// Acts on a destination after its own thread is showing.
     private func applyThreadJump(_ jump: ThreadCardJump?, root: EventId, animate: Bool = true) {
         guard let jump else {
             return
@@ -609,9 +621,11 @@ extension MainWindowController {
         if jump.focusConversation {
             timeline.model?.focus(on: root)
         }
-        if jump.event != root {
-            threadCard.timeline.showOriginal(jump.event, flash: jump.flash, animate: animate)
-        } else if jump.flash {
+        if jump.landing == .edit {
+            threadCard.timeline.editOriginal(jump.event)
+        } else if jump.event != root {
+            threadCard.timeline.showOriginal(jump.event, flash: jump.landing == .flash, animate: animate)
+        } else if jump.landing == .flash {
             threadCard.timeline.flashSearchResult(jump.event, marks: [])
         }
     }
@@ -855,21 +869,27 @@ final class ThreadCardOpening {
     }
 }
 
+/// What to do once the destination message is present in its own transcript.
+enum MessageLanding {
+    case select
+    case flash
+    case edit
+}
+
 /// The message a thread-opening action wants to show.
 struct ThreadCardJump {
     /// The message in the new thread.
     let event: EventId
-    /// Whether navigation also flashes the message.
-    let flash: Bool
+    let landing: MessageLanding
     /// Whether to centre the adjoining transcript at the root after the root is available.
     let focusConversation: Bool
     let focusComposer: Bool
 
     /// A destination in a thread, optionally linked from the adjoining transcript.
-    init(event: EventId, flash: Bool, focusConversation: Bool = false, focusComposer: Bool = true) {
+    init(event: EventId, landing: MessageLanding, focusConversation: Bool = false, focusComposer: Bool = true) {
         self.event = event
-        self.flash = flash
+        self.landing = landing
         self.focusConversation = focusConversation
-        self.focusComposer = focusComposer
+        self.focusComposer = focusComposer && landing != .edit
     }
 }
