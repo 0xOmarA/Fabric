@@ -25,7 +25,7 @@ package final class TimelineHoverPreview {
     package var schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, action in
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { action() } }
     }
-    /// The picture the pointer rests on, waiting or shown.
+    /// The target the pointer rests on, waiting or shown.
     package private(set) weak var owner: NSView?
     /// The card, while shown.
     package private(set) var popover: CardPopover?
@@ -53,8 +53,14 @@ package final class TimelineHoverPreview {
 
     /// Resting over the same target keeps its original delay. A different pill in the same text starts a new request.
     package func rest(on view: NSView, target: MentionTarget, in timeline: TimelineKey, anchor: CGRect, alignLeading: Bool) {
-        if owner === view, let request, request.target == target, request.timeline == timeline, request.anchor == anchor {
-            if !overAnchor {
+        // The photo and name in one message lead to the same card. Keep its
+        // original position while crossing the gap so the buttons don't move.
+        let sameSender = unsafe popover != nil && view is SenderTargetView && owner is SenderTargetView
+            && view.superview != nil && view.superview === owner?.superview
+        if let request, request.target == target, request.timeline == timeline,
+            sameSender || (owner === view && request.anchor == anchor) {
+            if !overAnchor || owner !== view {
+                owner = view
                 overAnchor = true
                 turn &+= 1
             }

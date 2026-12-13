@@ -9,7 +9,7 @@ import Testing
 /// Slack's member hover card over a message's picture (`TimelineHoverPreview`): resting on the picture for the tooltip
 /// delay asks the app for the card, leaving first asks for nothing, and the card's buttons follow whose it is.
 ///
-/// The delays are the injected `schedule`, so no test waits on a clock; no card reaches the screen.
+/// The delays are the injected `schedule`, so no test waits on a clock.
 @MainActor
 @Suite(.serialized)
 struct TimelineHoverPreviewTests {
@@ -88,6 +88,46 @@ struct TimelineHoverPreviewTests {
         // Assert
         #expect(scene.revealed.isEmpty)
         #expect(scene.cards.owner == nil)
+    }
+
+    /// Crossing a sender's picture and name in either direction doesn't dismiss
+    /// the card or replace it under the pointer. Another row gets its own delay.
+    @Test func crossingTheSenderKeepsOneCardInPlace() throws {
+        let scene = Scene()
+        defer { scene.close() }
+        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 500, height: 320), styleMask: .borderless, backing: .buffered, defer: true)
+        let row = NSView(frame: CGRect(x: 0, y: 0, width: 500, height: 64))
+        window.contentView?.addSubview(row)
+        let photo = SenderTargetView(frame: CGRect(x: 12, y: 12, width: 36, height: 36))
+        let name = SenderTargetView(frame: CGRect(x: 56, y: 12, width: 80, height: 20))
+        let otherRow = SenderTargetView(frame: photo.frame)
+        row.addSubview(photo)
+        row.addSubview(name)
+        window.contentView?.addSubview(otherRow)
+        func enter(_ target: SenderTargetView) {
+            scene.cards.rest(on: target, target: .user(Self.zoe), in: Self.timeline, anchor: target.bounds, alignLeading: true)
+        }
+        scene.cards.reveal = { [unowned scene] request, view in
+            let card = NSViewController()
+            card.view = NSView(frame: CGRect(x: 0, y: 0, width: 250, height: 120))
+            scene.cards.show(card, for: request, over: view)
+        }
+        enter(photo)
+        scene.passDelays()
+        let card = try #require(scene.cards.popover)
+        let frame = try #require(card.panel?.frame)
+        scene.cards.leave(photo)
+        enter(name)
+        enter(name)
+        scene.passDelays()
+        #expect(scene.cards.popover === card && card.panel?.frame == frame)
+        #expect(scene.cards.owner === name)
+        enter(photo)
+        scene.cards.leave(name)
+        scene.passDelays()
+        #expect(scene.cards.popover === card && scene.cards.owner === photo)
+        enter(otherRow)
+        #expect(!scene.cards.isShown && scene.cards.owner === otherRow)
     }
 
     /// Moving between two pills of the same message invalidates the earlier request.
