@@ -12,6 +12,27 @@ import Testing
 /// Weaker oracle: no third-party counterpart lays out text (ES 4.2); the expectations are the geometry the design
 /// states (indents, flush-right right-to-left paragraphs, image limits) checked on Core Text's actual output.
 struct LayoutBehaviourTests {
+    @Test func nestedInlineDecorationsEndBeforeTheirSiblings() throws {
+        let request = try LayoutFixtures.request(
+            html: #"<b>A<del>B<code>C</code>D</del>E</b>F<a href="https://example.org"><i>G</i>H</a>I"#)
+
+        let content = AttributedBuilder.content(for: request)
+        let characters = content.runs.flatMap { Array(repeating: $0.attributes, count: $0.range.count) }
+
+        #expect(content.text == "ABCDEFGHI")
+        #expect(content.spans.map(\.range) == [2..<3, 1..<4, 6..<8])
+        try #require(characters.count == 9)
+        #expect(characters[2].font.family == .monospace)
+        #expect(characters[2].font.weight == .bold)
+        #expect(characters[3] == characters[0])
+        #expect(characters[4] == characters[0])
+        #expect(characters[5].font.weight != .bold)
+        #expect(characters[6].font.slant == .italic)
+        #expect(characters[7].font.slant == .upright)
+        #expect(characters[7].color == .link)
+        #expect(characters[8] == characters[5])
+    }
+
     /// The HTML reader already consumed the closing newline of a pre. An additional authored one is a code line.
     @Test func codeKeepsAuthoredFinalLineBreak() throws {
         // Arrange

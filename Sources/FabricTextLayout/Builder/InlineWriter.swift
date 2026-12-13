@@ -7,73 +7,101 @@ extension DocumentWriter {
     /// The object replacement character an inline image occupies in the text.
     static let objectReplacement = "\u{FFFC}"
 
-    /// Writes inlines with `attributes` as the inherited style.
-    mutating func inlines(_ content: [RichInline], _ attributes: TextAttributes) {
-        for inline in content {
-            self.inline(inline, attributes)
+    /// What remains of one level of formatting. Keep the stack here instead of recursing for every
+    /// style in a message. Text measurement also runs on workers with small stacks.
+    private struct InlineLevel {
+        var remaining: ArraySlice<RichInline>
+        let attributes: TextAttributes
+        let span: SpanKind?
+        let start: Int
+        let followsWithPill: Bool
+
+        init(_ content: [RichInline], _ attributes: TextAttributes, span: SpanKind? = nil, from start: Int = 0, followsWithPill: Bool = false) {
+            remaining = content[...]
+            self.attributes = attributes
+            self.span = span
+            self.start = start
+            self.followsWithPill = followsWithPill
         }
     }
 
-    /// Writes one inline.
-    private mutating func inline(_ inline: RichInline, _ attributes: TextAttributes) {
+    /// Writes inlines with `attributes` as the inherited style, closing spans from the inside out.
+    mutating func inlines(_ content: [RichInline], _ attributes: TextAttributes) {
+        var level = InlineLevel(content, attributes)
+        var parents = [InlineLevel]()
+        while true {
+            if let next = level.remaining.popFirst() {
+                if let children = inline(next, level.attributes) {
+                    parents.append(level)
+                    level = children
+                }
+                continue
+            }
+            if let span = level.span {
+                output.addSpan(span, from: level.start)
+            }
+            guard let parent = parents.popLast() else { return }
+            if level.followsWithPill, case .mentionWords(let target, let action) = level.span {
+                output.append(" ", parent.attributes)
+                pill(target, action, parent.attributes)
+            }
+            level = parent
+        }
+    }
+
+    /// Writes a leaf or returns the children to visit before the next sibling.
+    private mutating func inline(_ inline: RichInline, _ attributes: TextAttributes) -> InlineLevel? {
         switch inline {
         case .text(let text):
             words(text.revealForDisplay(), attributes)
         case .styled(let style, let children):
-            styled(style, children, attributes)
+            return styled(style, children, attributes)
         case .link(let target, let children):
-            // Slack underlines a message's links.
-            let start = output.markStart()
-            inlines(children, attributes.colored(.link).underlined())
-            output.addSpan(.link(target), from: start)
+            return InlineLevel(children, attributes.colored(.link).underlined(), span: .link(target), from: output.markStart())
         case .mention(let target, let children, let action):
             if case .room(.id, _) = target, case .unknown = names.name(for: target), MentionShape.words(of: children).contains(where: { !$0.isWhitespace }) {
                 // A room by ID whose name this Mac does not know yet reads as the link's own words, never its ID and
                 // never as a pill; the pill shows once the name is known. An alias pill shows the alias.
-                let words = output.markStart()
-                inlines(children, attributes.colored(.link))
-                output.addSpan(.mentionWords(target, action: action), from: words)
-                return
+                return InlineLevel(children, attributes.colored(.link), span: .mentionWords(target, action: action), from: output.markStart())
             }
             if MentionShape.of(target, words: MentionShape.words(of: children)) == .wordsAndPill {
                 // Words the sender wrote over a link to a message stay theirs, as ordinary link text that opens the
                 // message, and the message's pill follows them (owner's decision, 2026-11-18): the pill, which never
                 // shows the sender's text, says where the link really goes.
-                let words = output.markStart()
-                inlines(children, attributes.colored(.link))
-                output.addSpan(.mentionWords(target, action: action), from: words)
-                output.append(" ", attributes)
+                return InlineLevel(
+                    children, attributes.colored(.link), span: .mentionWords(target, action: action),
+                    from: output.markStart(), followsWithPill: true)
             }
-            // Slack's pills (`rich-content/002`, `messages/024`): a person, a room or a message in the mention ink; `@room`,
-            // as Slack's @here and @channel, bold in the text's own ink on its yellow pill.
-            let start = output.markStart()
-            let pill = target == .roomNotification
-                ? attributes.weight(.bold).colored(attributes.color == .context ? .roomMention : attributes.color)
-                : attributes.colored(.mention)
-            output.append(pillText(target, children), pill)
-            output.addSpan(.mention(target, action: action), from: start)
+            pill(target, action, attributes)
         case .colored(let colors, let children):
-            let start = output.markStart()
-            inlines(children, colors.foregroundColor.map { attributes.colored(.declared($0)) } ?? attributes)
-            if let background = colors.backgroundColor {
-                output.addSpan(.highlight(background), from: start)
-            }
+            let foreground = colors.foregroundColor.map { attributes.colored(.declared($0)) } ?? attributes
+            return InlineLevel(children, foreground, span: colors.backgroundColor.map(SpanKind.highlight), from: output.markStart())
         case .spoiler(_, let children):
             let id = SpoilerID(ordinal: spoilerCount)
             spoilerCount += 1
-            let start = output.markStart()
-            inlines(children, attributes)
-            output.addSpan(.spoiler(id), from: start)
+            return InlineLevel(children, attributes, span: .spoiler(id), from: output.markStart())
         case .inlineImage(let source, let alt, let kind):
             let start = output.markStart()
             let reserved = imageSize(kind, font: attributes.font)
             output.append(Self.objectReplacement, attributes.reserving(reserved))
             output.addSpan(.inlineImage(InlineImage(source: source, alt: alt, kind: kind), size: reserved), from: start)
         case .maths(let source, let fallback):
-            maths(source: source, fallback: fallback, attributes)
+            return maths(source: source, fallback: fallback, attributes)
         case .lineBreak:
             output.append("\u{2028}", attributes)
         }
+        return nil
+    }
+
+    private mutating func pill(_ target: MentionTarget, _ action: MatrixURIAction?, _ attributes: TextAttributes) {
+        // Slack's pills (`rich-content/002`, `messages/024`): a person, a room or a message in the mention ink; `@room`,
+        // as Slack's @here and @channel, bold in the text's own ink on its yellow pill.
+        let start = output.markStart()
+        let pill = target == .roomNotification
+            ? attributes.weight(.bold).colored(attributes.color == .context ? .roomMention : attributes.color)
+            : attributes.colored(.mention)
+        output.append(pillText(target), pill)
+        output.addSpan(.mention(target, action: action), from: start)
     }
 
     /// Writes words, each emoji among them in the emoji face at Slack's inline emoji size, lowered to the line's middle and
@@ -107,7 +135,7 @@ extension DocumentWriter {
     /// around it, as one object character the formula's box is drawn over; or, when the typesetter cannot set its source,
     /// the sender's fallback in the surrounding style, or the source in monospace when the fallback shows nothing
     /// (`MathsDisplay`). Either way a span keeps the source.
-    private mutating func maths(source: UserText, fallback: [RichInline], _ attributes: TextAttributes) {
+    private mutating func maths(source: UserText, fallback: [RichInline], _ attributes: TextAttributes) -> InlineLevel? {
         let start = output.markStart()
         output.hasWidthDependentFormula = true
         let presentation: MathsSpanPresentation
@@ -120,39 +148,35 @@ extension DocumentWriter {
         } catch {
             switch MathsDisplay.of(source: source, fallback: fallback) {
             case .fallback(let shown):
-                presentation = .fallback
-                inlines(shown, attributes)
+                return InlineLevel(shown, attributes, span: .maths(MathsSpan(source: source, presentation: .fallback)), from: start)
             case .source(let shown):
                 presentation = .source
                 output.append(shown.revealForDisplay(), attributes.family(.monospace))
             }
         }
         output.addSpan(.maths(MathsSpan(source: source, presentation: presentation)), from: start)
+        return nil
     }
 
     /// Writes styled children: bold and italic change the font, underline is drawn by Core Text, superscript and
     /// subscript shrink and shift, strikethrough and inline code are decorations the view draws.
-    private mutating func styled(_ style: InlineStyle, _ children: [RichInline], _ attributes: TextAttributes) {
+    private mutating func styled(_ style: InlineStyle, _ children: [RichInline], _ attributes: TextAttributes) -> InlineLevel {
         switch style {
         case .bold:
             // Bold inside a black heading keeps the heading's weight.
-            inlines(children, attributes.font.weight == .black ? attributes : attributes.weight(.bold))
+            InlineLevel(children, attributes.font.weight == .black ? attributes : attributes.weight(.bold))
         case .italic:
-            inlines(children, attributes.slant(.italic))
+            InlineLevel(children, attributes.slant(.italic))
         case .underline:
-            inlines(children, attributes.underlined())
+            InlineLevel(children, attributes.underlined())
         case .superscript:
-            inlines(children, attributes.shifted(scale: metrics.scriptScale, by: metrics.superscriptOffset, within: metrics))
+            InlineLevel(children, attributes.shifted(scale: metrics.scriptScale, by: metrics.superscriptOffset, within: metrics))
         case .subscript:
-            inlines(children, attributes.shifted(scale: metrics.scriptScale, by: metrics.subscriptOffset, within: metrics))
+            InlineLevel(children, attributes.shifted(scale: metrics.scriptScale, by: metrics.subscriptOffset, within: metrics))
         case .strikethrough:
-            let start = output.markStart()
-            inlines(children, attributes)
-            output.addSpan(.strikethrough, from: start)
+            InlineLevel(children, attributes, span: .strikethrough, from: output.markStart())
         case .code:
-            let start = output.markStart()
-            inlines(children, attributes.inlineCode(using: metrics))
-            output.addSpan(.inlineCode, from: start)
+            InlineLevel(children, attributes.inlineCode(using: metrics), span: .inlineCode, from: output.markStart())
         }
     }
 
@@ -160,7 +184,7 @@ extension DocumentWriter {
     /// conversation, which the window's names say), else the identifier itself (a room ID not known yet is written as the
     /// link's words instead, not as a pill, `inline`), never the text the sender wrapped the link in, which anyone can make read "#announcements" or "@Alice (IT)"
     /// (ES 1.7.4; the hostile-input audit's A7). A person's pill reads "@" before the name and a room's "#".
-    private func pillText(_ target: MentionTarget, _ children: [RichInline]) -> String {
+    private func pillText(_ target: MentionTarget) -> String {
         if case .known(let name) = names.name(for: target), !name.revealForDisplay().isEmpty {
             return Self.mark(name.revealForDisplay(), for: target)
         }
