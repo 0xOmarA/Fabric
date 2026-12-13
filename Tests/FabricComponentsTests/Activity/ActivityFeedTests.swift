@@ -357,6 +357,32 @@ struct ActivityFeedTests {
         #expect(table.selectedRow == -1 && bar.isHidden)
     }
 
+    @Test(arguments: [400, 680, 940])
+    func denseActionsReplaceMetadataWithoutMovingTheChannel(_ width: Int) throws {
+        let row = ActivityNotificationRowView()
+        let entry = ActivityFeedRow(id: "mention", sender: "Kai", context: "Mention in design", preview: "An update on tomorrow's review",
+                                    time: "09:21", unread: 2, reason: image("at"))
+        row.frame = CGRect(x: 0, y: 0, width: width, height: 50)
+        row.show(entry, density: .dense, style: .system, cleared: false, selecting: false, focused: false) { _ in }
+        row.layoutSubtreeIfNeeded()
+        let labels = row.subviews.compactMap { $0 as? NSTextField }
+        let context = try #require(labels.first { $0.stringValue == entry.context })
+        let timestamp = try #require(labels.first { $0.stringValue == entry.time })
+        let count = try #require(labels.first { $0.stringValue == "2" })
+        let frame = context.frame
+        #expect(context.isHidden == (width == 400))
+        #expect(!timestamp.isHidden && !count.isHidden)
+        row.showHover(true)
+        row.layoutSubtreeIfNeeded()
+        #expect(context.frame == frame && context.isHidden == (width == 400))
+        #expect(timestamp.isHidden && count.isHidden == (width == 400))
+        if !context.isHidden {
+            #expect(frame.maxX < row.bounds.width - row.denseActionInset - row.actionWidth)
+        }
+        row.showHover(false)
+        #expect(!timestamp.isHidden && !count.isHidden)
+    }
+
     @Test(arguments: [340, 530, 1000])
     func filteringKeepsTheFirstRowInPlaceAndLetsDownEnterTheList(width: Int) throws {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: 520), styleMask: .borderless, backing: .buffered, defer: true)

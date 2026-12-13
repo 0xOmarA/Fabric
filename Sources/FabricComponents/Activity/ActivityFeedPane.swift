@@ -641,7 +641,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         let top = state.density == .detailed
             ? content.minY + (index == 0 ? 16 : -26)
             : content.minY + (content.height - 1 - height) / 2
-        let inset = state.density == .dense ? 20 + cell.badgeSpace : 16
+        let inset = state.density == .dense ? cell.denseActionInset : 16
         let leading = userInterfaceLayoutDirection == .rightToLeft ? inset : bounds.width - inset - width
         let box = CGRect(x: leading, y: top, width: width, height: height)
         guard box.maxY > scroll.frame.minY, box.minY < scroll.frame.maxY else {

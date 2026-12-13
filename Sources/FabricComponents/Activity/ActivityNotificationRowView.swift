@@ -154,7 +154,7 @@ package final class ActivityNotificationRowView: NSTableCellView {
         guard on != hovered else { return }
         hovered = on
         if reservesActions { unreadCount.isHidden = on || (row?.unread ?? 0) == 0 }
-        if density == .dense { needsLayout = true }
+        if density == .dense { showDenseActions() }
         needsDisplay = true
     }
 
@@ -363,6 +363,17 @@ package final class ActivityNotificationRowView: NSTableCellView {
         RowActionsBarMetrics.box(buttons: showsMark ? 3 : 2, inRow: bounds).width
     }
 
+    /// In a narrow split the controls take the time and count's place together. At wider
+    /// sizes the count stays beside the buttons.
+    private var sharesCountSpace: Bool { bounds.width < 560 }
+    var denseActionInset: CGFloat { 20 + (sharesCountSpace ? 0 : badgeSpace) }
+
+    private func showDenseActions() {
+        let showing = hovered && !isSelecting && row?.checked != true
+        timestamp.isHidden = showing
+        unreadCount.isHidden = (row?.unread ?? 0) == 0 || (showing && sharesCountSpace)
+    }
+
     private func layoutDense(_ content: CGRect, shift: CGFloat) {
         let middle = content.midY - 0.5
         let side: CGFloat = 20
@@ -373,9 +384,10 @@ package final class ActivityNotificationRowView: NSTableCellView {
         let small = 16.25 * style.scale
         let width = bounds.width - shift
         let timeWidth = min(width * 0.22, ceil(timestamp.attributedStringValue.size().width))
+        unreadCount.isHidden = (row?.unread ?? 0) == 0
         layoutCount(centerY: middle)
-        timestamp.isHidden = hovered && !isSelecting && row?.checked != true
-        let timeX = bounds.width - 20 - badgeSpace - (timestamp.isHidden ? actionWidth : timeWidth)
+        let timeX = bounds.width - 20 - badgeSpace - timeWidth
+        showDenseActions()
         place(timestamp, x: timeX, lineTop: middle - small / 2, line: small, width: timeWidth)
         let senderX = 44 + shift
         let senderWidth = min(144, floor(width * 0.22))
@@ -384,8 +396,11 @@ package final class ActivityNotificationRowView: NSTableCellView {
         place(reason, CGRect(x: reasonX, y: middle - 10, width: 20, height: 20))
         reason.isHidden = reason.image == nil
         let x = reasonX + (reason.isHidden ? 0 : 28)
-        let trailing = timeX - 12
-        let showsContext = !context.stringValue.isEmpty && trailing - x >= 350
+        // Hover only exchanges controls for metadata. Never reflow the preview or hide a
+        // channel name as the person moves down the list.
+        let actionX = shift == 0 ? bounds.width - denseActionInset - actionWidth : timeX
+        let trailing = min(timeX, actionX) - 12
+        let showsContext = !context.stringValue.isEmpty && timeX - 12 - x >= 350
         context.isHidden = !showsContext
         let showsStatus = !stateLabel.stringValue.isEmpty && context.stringValue.isEmpty
         stateLabel.isHidden = !showsStatus
