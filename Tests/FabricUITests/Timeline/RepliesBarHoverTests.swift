@@ -137,6 +137,16 @@ struct RepliesBarHoverTests {
         #expect(Self.changed(from: unhovered, to: after, in: barInRoot.insetBy(dx: -12, dy: -12)) == nil, "unhovered, the bar draws as before")
     }
 
+    @Test func onlyTheActionableBarTakesTheFirstClick() {
+        let bar = RepliesBarView()
+        bar.show(replies: .exact(2), summary: nil)
+        #expect(bar.acceptsFirstMouse(for: nil))
+        #expect(!bar.mouseDownCanMoveWindow)
+        bar.show(replies: .exact(2), summary: nil, style: .divider)
+        #expect(!bar.acceptsFirstMouse(for: nil))
+        #expect(!bar.accessibilityPerformPress())
+    }
+
     /// As Slack's bar: at rest the count stands alone, no last reply after it; hovered, the last reply follows the count
     /// and the bar's trailing end holds the › alone, no words before it, with only the hover fill between them.
     @Test func theLastReplyShowsOnlyWhileTheBarIsHovered() throws {

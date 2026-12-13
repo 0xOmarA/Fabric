@@ -397,6 +397,14 @@ package final class RepliesBarView: NSView, PointerFollowing {
     }
 
     /// A press on the bar: it takes the click rather than the row under it.
+    override package var mouseDownCanMoveWindow: Bool { false }
+
+    /// Opening a thread is safe on the click that brings the window forward. The thread's
+    /// own reply count is a divider, with no action.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        style == .bar
+    }
+
     override package func mouseDown(with event: NSEvent) {
         click.press(event, in: self)
     }
