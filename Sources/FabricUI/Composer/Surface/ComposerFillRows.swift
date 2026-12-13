@@ -79,7 +79,7 @@ package final class ComposerReplyRow: ComposerBandView {
 /// Slack dims its bar, an applied format stays bright, and the rules stay as they are. Cells that don't fit the box's
 /// width go into a "More Formatting" menu at the bar's end, Paragraph as a submenu. The edit box (C61, `message-actions/033`) shows the same bar along its top.
 /// The pointer never lights a cell, focused or not, as Slack's bar draws no hover.
-package final class ComposerFormattingRow: ComposerBandView {
+package final class ComposerFormattingRow: ComposerBandView, TooltipStrip {
     /// How a row draws and orders its cells.
     package struct Style: Sendable {
         /// The cells' formats, in order.
@@ -178,8 +178,7 @@ package final class ComposerFormattingRow: ComposerBandView {
         super.init(ruled: false)
         fill = style.band
         if let paragraph {
-            // Slack's Paragraph button has no tooltip.
-            paragraph.toolTip = nil
+            paragraph.slackTooltip = SlackTooltip(L10n.composerParagraphMenu(), delay: style.band == nil ? ComposerToolMotion.tooltipDelay : nil)
             if style.band == nil { paragraph.hoverFill = .listButtonHover }
             paragraph.pressedFill = style.pressed
             paragraph.target = self
@@ -220,7 +219,7 @@ package final class ComposerFormattingRow: ComposerBandView {
         more.action = #selector(openMore(_:))
         // Slack's formatting row holds its tooltips further above the row than the composer's other tooltips.
         tooltipPlacement = TooltipPlacement(.above, distance: Self.tooltipDistance)
-        more.slackTooltip = SlackTooltip(L10n.tooltipMoreFormatting())
+        more.slackTooltip = SlackTooltip(L10n.tooltipMoreFormatting(), delay: style.band == nil ? ComposerToolMotion.tooltipDelay : nil)
         more.isHidden = true
         moreRule.isHidden = true
         addSubview(moreRule)

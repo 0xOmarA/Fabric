@@ -14,6 +14,8 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct TooltipsTests {
+    final class Strip: NSView, TooltipStrip {}
+
     /// A window with two controls that have tooltips, a plain view and a view that shows its own card.
     @MainActor
     final class Scene {
@@ -107,6 +109,55 @@ struct TooltipsTests {
         #expect(HoverCard.shared.isShown)
         #expect(HoverCard.shared.owner === scene.texted)
         #expect(HoverCard.shared.content == .control(title: "Members", subtitle: "Includes you", keys: [], dot: nil))
+    }
+
+    @Test func aFormattingStripKeepsTheFirstPauseThenBridgesTheGaps() throws {
+        let scene = Scene()
+        defer { scene.close() }
+        let row = Strip(frame: CGRect(x: 0, y: 0, width: 120, height: 60))
+        scene.window.contentView?.addSubview(row)
+        row.addSubview(scene.named)
+        row.addSubview(scene.texted)
+        scene.named.slackTooltip = SlackTooltip("Bold", delay: 0.5)
+        scene.texted.slackTooltip = SlackTooltip("Italic", delay: 0.5)
+
+        scene.rest(on: scene.named)
+        #expect(scene.waits.first?.0 == 0.5)
+        scene.passDelays()
+        scene.tooltips.pointer(at: CGPoint(x: 70, y: 30), in: scene.window)
+        #expect(HoverCard.shared.isShown)
+        scene.rest(on: scene.texted)
+        scene.rest(on: scene.texted)
+        #expect(scene.waits.count == 2)
+        #expect(try #require(scene.waits.last?.0) < 0.1)
+        #expect(HoverCard.shared.owner === scene.named)
+        scene.passDelays()
+        #expect(HoverCard.shared.isShown)
+        #expect(HoverCard.shared.owner === scene.texted)
+        #expect(HoverCard.shared.content == .tip("Italic"))
+        scene.tooltips.pointer(at: CGPoint(x: 65, y: 30), in: scene.window)
+        scene.passDelays()
+        #expect(!HoverCard.shared.isShown)
+    }
+
+    @Test func sweepingBackOrLeavingTheStripCancelsThePendingLabel() {
+        let scene = Scene()
+        defer { scene.close() }
+        let row = Strip(frame: CGRect(x: 0, y: 0, width: 120, height: 60))
+        scene.window.contentView?.addSubview(row)
+        row.addSubview(scene.named)
+        row.addSubview(scene.texted)
+        scene.rest(on: scene.named)
+        scene.passDelays()
+        scene.rest(on: scene.texted)
+        scene.rest(on: scene.named)
+        scene.passDelays()
+        #expect(HoverCard.shared.owner === scene.named)
+        scene.rest(on: scene.texted)
+        scene.rest(on: scene.plain)
+        #expect(!HoverCard.shared.isShown)
+        scene.passDelays()
+        #expect(HoverCard.shared.owner == nil)
     }
 
     /// Leaving the controls for a view with no tooltip hides the card, and a delay that ends later shows nothing.

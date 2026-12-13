@@ -122,10 +122,12 @@ package final class HoverCard {
 
     /// `owner` wants `content` shown beside it as `placement` says; returns the request's number, which
     /// `showPending(_:)` takes once the delay has passed. A card already shown for `owner` changes to `content` at once
-    /// (nil then), and one shown for another part gives way at once.
+    /// (nil then). Moving between adjacent tools can also reuse the visible panel without
+    /// ordering it out and restarting its fade. Other parts get a fresh delayed request.
     @discardableResult
-    package func request(_ content: HoverCardContent, for owner: NSView, placement: TooltipPlacement = .above) -> UInt64? {
-        if isShown, self.owner === owner {
+    package func request(_ content: HoverCardContent, for owner: NSView, placement: TooltipPlacement = .above, replacing previous: NSView? = nil) -> UInt64? {
+        if isShown, self.owner === owner || (previous != nil && self.owner === previous) {
+            self.owner = owner
             self.content = content
             self.placement = placement
             show(fading: false)

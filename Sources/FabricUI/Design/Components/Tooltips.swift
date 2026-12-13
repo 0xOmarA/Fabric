@@ -46,6 +46,10 @@ nonisolated package struct SlackTooltip: Sendable, Equatable {
 @MainActor
 package protocol OwnsHoverCard: NSView {}
 
+/// Adjacent tools the user can inspect as one row after pausing over the first button.
+@MainActor
+protocol TooltipStrip: NSView {}
+
 /// A view with a tooltip over a part it draws that hit testing passes over (a message's time): it names the part and
 /// its tooltip at a point in window coordinates.
 @MainActor
@@ -116,6 +120,7 @@ package final class Tooltips: NSResponder {
     /// A stationary pointer can lose its control to layout or a live update without an exit event.
     private weak var sourceWindow: NSWindow?
     private var lastPoint = CGPoint.zero
+    private var crossing: Crossing?
     private var windowUpdates: NotificationObservation?
     /// The windows that carry the tracking areas.
     private let windows = NSHashTable<NSWindow>.weakObjects()
@@ -187,13 +192,23 @@ package final class Tooltips: NSResponder {
 
     /// The pointer is at `point` (window coordinates) in `window`: the card follows the control under it.
     package func pointer(at point: CGPoint, in window: NSWindow) {
-        guard let (view, tooltip) = Self.tooltip(at: point, in: window) else {
+        let hit = Self.tooltip(at: point, in: window)
+        let card = HoverCard.shared
+        if let target, target !== hit?.0, window === sourceWindow, card.isShown, card.owner === target,
+            let strip = (unsafe target.superview) as? any TooltipStrip,
+            strip.bounds.intersection(strip.visibleRect).contains(strip.convert(point, from: nil)),
+            hit == nil || (unsafe hit?.0.superview) === strip
+        {
+            followStrip(to: hit?.0, at: point, in: window)
+            return
+        }
+        crossing = nil
+        guard let (view, tooltip) = hit else {
             dismiss()
             return
         }
         lastPoint = point
         guard view !== target else { return }
-        let card = HoverCard.shared
         let wasShown = card.isShown && card.owner === target
         dismiss()
         target = view
@@ -208,6 +223,42 @@ package final class Tooltips: NSResponder {
         schedule(tooltip.delay ?? MotionToken.tooltipDelay.seconds) { [weak self] in
             guard self?.target === view else { return }
             card.showPending(number)
+        }
+    }
+
+    private final class Crossing {
+        weak var control: NSView?
+        var point: CGPoint
+
+        init(_ control: NSView?, _ point: CGPoint) {
+            self.control = control
+            self.point = point
+        }
+    }
+
+    /// Keep the current card while crossing a separator. A brief pause skips the intermediate
+    /// tools on a sweep. Recheck the hit after the pause in case layout or shortcuts changed.
+    private func followStrip(to control: NSView?, at point: CGPoint, in window: NSWindow) {
+        if let crossing, crossing.control === control {
+            crossing.point = point
+            return
+        }
+        let move = Crossing(control, point)
+        crossing = move
+        schedule(0.06) { [weak self, weak window] in
+            guard let self, crossing === move else { return }
+            crossing = nil
+            let card = HoverCard.shared
+            guard let window, let previous = target, card.isShown, card.owner === previous,
+                let (next, tooltip) = Self.tooltip(at: move.point, in: window), next === move.control,
+                (unsafe next.superview) === (unsafe previous.superview)
+            else {
+                dismiss()
+                return
+            }
+            target = next
+            lastPoint = move.point
+            card.request(tooltip.content, for: next, placement: tooltip.placement ?? Self.placement(around: next), replacing: previous)
         }
     }
 
@@ -234,6 +285,7 @@ package final class Tooltips: NSResponder {
 
     /// Hides the card of the tracked control, waiting or shown.
     package func dismiss() {
+        crossing = nil
         let previous = target
         let wasTracking = sourceWindow != nil
         sourceWindow = nil
