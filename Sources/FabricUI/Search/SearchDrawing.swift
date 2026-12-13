@@ -1,5 +1,5 @@
 internal import AppKit
-internal import FabricComponents
+package import FabricComponents
 internal import FabricPresentation
 internal import FabricSearch
 
@@ -88,7 +88,7 @@ func searchResultPlate(attachment: Bool = false, onDraw: @escaping () -> Void = 
 
 /// The count pills under a result's text, in the page's palette.
 @MainActor
-func searchResultPills() -> SearchResultPillsView {
+package func searchResultPills() -> SearchResultPillsView {
     let pill = SearchPageMetrics.pill
     return SearchResultPillsView(
         padding: pill.padding, glyphSide: SearchPageMetrics.card.pillGlyph, glyphGap: pill.glyphGap, pillGap: pill.gap, emojiWidth: pill.emoji

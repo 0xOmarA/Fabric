@@ -12,6 +12,40 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DraftListTests {
+    @Test func filesStayWithTheirRoomAndThreadUntilRemovedOrTheSessionEnds() async throws {
+        let url = try TestScratch.newFolder(named: "draft-attachments").appending(path: "ui.sqlite")
+        let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey()) { 1 }
+        let account = ComposerFixture.account
+        let main = DraftKey(account: account, room: ComposerFixture.room, thread: .main)
+        let reply = DraftKey(account: account, room: ComposerFixture.room, thread: .thread(root: try EventId("$root")))
+        let keeper = DraftKeeper(store: store) { 10 }
+        let photo = ComposerAttachment.image(Data([1, 2, 3]), typeIdentifier: "public.png")
+        let file = ComposerAttachment.file(url.deletingLastPathComponent().appending(path: "proof.pdf"))
+
+        keeper.keepFiles([photo], for: reply)
+        #expect(try await keeper.roomsWithDrafts(of: account) == [main.room])
+        #expect(try await store.drafts(of: account).isEmpty)
+        #expect(keeper.replies(of: account)[reply]?.files?.items == [photo])
+        #expect(keeper.files(for: main) == nil)
+
+        try await keeper.save(Self.text("Look"), for: main)
+        keeper.keepFiles([file, photo], for: main)
+        let selection = try #require(keeper.files(for: main))
+        let listed = try await keeper.drafts(of: account)
+        #expect(listed.count == 2)
+        #expect(listed.first { $0.key == main }?.files === selection)
+        #expect(listed.first { $0.key == reply }?.document == .empty)
+        #expect(keeper.replies(of: account).count == 1)
+        #expect(try await store.drafts(of: account).first?.files == nil)
+        keeper.keepFiles([], for: reply)
+        #expect(keeper.replies(of: account).isEmpty)
+        #expect(try await keeper.drafts(of: account).count == 1)
+        #expect(keeper.files(for: main)?.items == [file, photo])
+        keeper.forgetSessionDrafts(of: account)
+        #expect(keeper.files(for: main) == nil)
+        #expect(try await keeper.draft(for: main) == .saved(Self.text("Look")))
+    }
+
     /// Three saved drafts, one of them taken by a send, and one the keeper holds because its save failed: the list has the
     /// held draft, then the two unsent ones, newest save first, with their threads.
     @Test func listsHeldAndSavedDraftsNewestFirstWithoutSends() async throws {

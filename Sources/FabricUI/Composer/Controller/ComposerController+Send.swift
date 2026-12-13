@@ -372,6 +372,15 @@ extension ComposerController {
         textView.typeHeldKeys()
     }
 
+    /// A confirmed discard on Drafts & sent also empties the covered editor.
+    /// Never touch input made since the card was read or a send in progress.
+    package func discardIfShowing(_ draft: DraftListing) {
+        guard draft.key == draftKey, !draftChanged, !textView.hasMarkedText(), !draftSendCheckPending,
+            !holdsSave, heldSend == nil, !isEditing, textView.document == draft.document else { return }
+        _ = takeAttachments()
+        clearForSend()
+    }
+
     /// Empties the composer for a send: no pending draft save, no notice, typing stopped.
     private func clearForSend() {
         draftSaver.cancel()

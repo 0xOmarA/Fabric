@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricCore
 internal import FabricE2EE
+internal import FabricMedia
 internal import FabricPresentation
 internal import FabricRichText
 internal import FabricUI
@@ -109,6 +110,7 @@ extension MainWindowController {
             draftsPage.focus()
             return
         }
+        pane.composer?.keepDraftNow()
         let surface = session.surface
         let account = surface.key
         let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)
@@ -126,7 +128,8 @@ extension MainWindowController {
                 guard let self, let session = self.session else { return }
                 showNewMessage(in: session)
             },
-            sendDraft: { [weak self] key, document in self?.sendDraftFromPage(key, document: document) },
+            sendDraft: { [weak self] draft in self?.sendDraftFromPage(draft) },
+            discarded: { [weak self] draft in self?.pane.composer?.discardIfShowing(draft) },
             confirmDelete: { [weak self, weak session] question, confirmed in
                 guard let self, let session, self.session === session else { return }
                 session.ui.confirm(question, on: window) { answer in
@@ -156,12 +159,48 @@ extension MainWindowController {
     /// while the page stays, and the draft is deleted once the send is recorded. A draft the box would not send as it
     /// stands (a room command, an unknown command, a refused or failed send) opens in its conversation instead, where
     /// the box says why.
-    private func sendDraftFromPage(_ key: DraftKey, document: RichDocument) {
+    private func sendDraftFromPage(_ draft: DraftListing) {
+        let key = draft.key
+        let document = draft.document
         guard let session, session.surface.key == key.account, let keeper = draftKeeper else { return }
         let surface = session.surface
+        if let files = draft.files {
+            guard session.capabilities.offers(.sendAttachment) else {
+                openDraftFromPage(key)
+                return
+            }
+            let limit = surface.media.uploadLimit
+            for item in files.items {
+                let chip = ComposerChipContent(attachment: item, size: pane.composerSurface.fileSize)
+                guard let bytes = chip.bytes else {
+                    session.ui.inform(chip.name + ": " + AppCopy.fileNotSent(.unreadable), on: window)
+                    return
+                }
+                if let limit, bytes > limit {
+                    openDraftFromPage(key)
+                    return
+                }
+            }
+        }
+        // This room's actual box is still mounted behind the page. Sending it through
+        // a second model leaves the sent words and chips waiting for another Return.
+        if let live = pane.composer, live.draftKey == key, live.textView.document == document {
+            guard live.attachments == (draft.files?.items ?? []), live.model.mode == live.model.restingMode else {
+                openDraftFromPage(key)
+                return
+            }
+            live.send()
+            return
+        }
         let model = ComposerModel(
             room: key.room, own: surface.account.userId, timeline: key.thread, sender: surface.sends,
             fallback: StoredThreadFallback(readers: surface.readers), names: mentionNames, capabilities: session.capabilities)
+        if let files = draft.files {
+            let planned = RoomPaneController.filesToSend(files.items).map { PlannedFileSend(file: $0, transaction: .generate()) }
+            keeper.keepFiles([], for: key)
+            sendFiles(planned, in: key.room, placement: model.placement) { _ in }
+            if document.blocks.isEmpty { return }
+        }
         model.beforeSubmitting = { transaction in
             try? await keeper.markSending(document, as: transaction, for: key)
         }

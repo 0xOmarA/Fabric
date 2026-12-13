@@ -22,6 +22,71 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DraftsNeverLostCompositionTests {
+    @Test func eachRoomRecoversItsOwnFilesWithOrWithoutText() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let window = open.window
+        let proof = ComposerAttachment.file(URL(fileURLWithPath: "/proof.pdf"))
+        let credits = ComposerAttachment.file(URL(fileURLWithPath: "/credits.txt"))
+        try await open.showRoomWithRows(open.rooms[0])
+        let first = try #require(window.pane.composer)
+        first.attach([proof])
+        first.textView.insertText("Proofs", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await open.showRoomWithRows(open.rooms[1])
+        let second = try #require(window.pane.composer)
+        #expect(second.attachments.isEmpty)
+        second.attach([credits])
+        try await open.showRoomWithRows(open.rooms[0])
+        _ = await open.scene.rest()
+        #expect(window.pane.composer?.attachments == [proof])
+        #expect(window.pane.composer?.textView.string == "Proofs")
+        #expect(window.pane.composerSurface.chips.map(\.content.name) == ["proof.pdf"])
+        window.pane.composer?.removeAttachment(at: 0)
+        try await open.showRoomWithRows(open.rooms[1])
+        _ = await open.scene.rest()
+        #expect(window.pane.composer?.attachments == [credits])
+        #expect(window.pane.composerSurface.chips.map(\.content.name) == ["credits.txt"])
+        try await open.showRoomWithRows(open.rooms[0])
+        #expect(window.pane.composer?.attachments.isEmpty == true)
+        await open.close()
+    }
+
+    @Test func discardingTheCurrentDraftClearsTheCoveredEditorButProtectsAChangedSelection() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let composer = try #require(window.pane.composer)
+        let key = try #require(composer.draftKey)
+        let keeper = try #require(window.draftKeeper)
+        composer.attach([.file(URL(fileURLWithPath: "/one.pdf"))])
+        composer.textView.insertText("Caption", replacementRange: NSRange(location: NSNotFound, length: 0))
+        window.presentDraftsPage()
+        let page = try #require(window.draftsPage)
+        await open.scene.settle { page.drafts.rows.count == 1 }
+        guard case .card(let original) = try #require(page.drafts.rows.first) else { return }
+        #expect(original.text.contains("Caption"))
+        #expect(original.text.contains("one.pdf"))
+        let prompts = open.scene.prompts
+        prompts.holds = true
+        page.drafts.delete(original)
+        let question = try #require(prompts.confirmations.last)
+        let pending = try #require(prompts.open(question.message).first)
+        composer.attach([.file(URL(fileURLWithPath: "/two.pdf"))])
+        #expect(!page.sendDraftNow(key))
+        pending.answer(.confirmed)
+        _ = await open.scene.rest()
+        #expect(keeper.files(for: key)?.names == ["one.pdf", "two.pdf"])
+        guard case .card(let updated) = try #require(page.drafts.rows.first) else { return }
+        #expect(updated.text.contains("two.pdf"))
+        prompts.holds = false
+        prompts.confirmation = .confirmed
+        page.drafts.delete(updated)
+        _ = await open.scene.rest()
+        #expect(page.drafts.rows.isEmpty)
+        #expect(keeper.files(for: key) == nil)
+        #expect(composer.attachments.isEmpty && composer.textView.string.isEmpty)
+        await open.close()
+    }
+
     /// Typed into Room 0 and Room 1 shown at once, with no time for the 2 s save: the leaving message box is let go (no
     /// one keeps it alive), the text is already in the drafts at the moment of the switch, the file has it once the
     /// save ran, and back in Room 0 the box shows it.

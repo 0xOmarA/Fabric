@@ -297,6 +297,37 @@ struct ThreadsTabReplyFieldCompositionTests {
         #expect(visible.contains(row), "typing left the editor at \(row) outside \(visible)")
     }
 
+    @Test func aReplyWithOnlyFilesKeepsItsChipsAndHeightWhileWritingInAnotherThread() async throws {
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let root = ThreadsTabCardsCompositionTests.newer
+        let other = ThreadsTabCardsCompositionTests.older
+        let file = ComposerAttachment.file(URL(fileURLWithPath: "/review-notes.txt"))
+        list.reply(in: root)
+        let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
+        list.replyComposer?.attach([file])
+        _ = await open.scene.rest()
+        let height = list.table.rect(ofRow: index).height
+        list.reply(in: other)
+        _ = await open.scene.rest()
+        #expect(list.replyComposer?.attachments.isEmpty == true)
+        let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
+        let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        #expect(box.surface.chips.map(\.content.name) == ["review-notes.txt"])
+        #expect(list.table.rect(ofRow: index).height == height)
+        list.reply(in: root)
+        #expect(list.replyComposer?.attachments == [file])
+        #expect(list.replySurface.chips.map(\.content.name) == ["review-notes.txt"])
+        list.replyComposer?.removeAttachment(at: 0)
+        list.reply(in: other)
+        _ = await open.scene.rest()
+        let updated = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
+        let preview = try #require(Self.views(in: updated).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+        #expect(preview.surface.chips.isEmpty)
+        #expect(list.table.rect(ofRow: index).height < height)
+        await open.close()
+    }
+
     /// A file-only send from a card must reach the window with the card's own room and thread.
     @Test func aFileInAReplyUsesTheThreadDestination() async throws {
         let open = try await ThreadsTabCardsCompositionTests.launch()

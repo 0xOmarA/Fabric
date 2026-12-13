@@ -88,8 +88,9 @@ package final class DraftsPageController: NSViewController {
         let openSent: (SentMessage) -> Void
         /// Starts a new message.
         let newMessage: () -> Void
-        /// Sends a draft's words as they stand.
-        let sendDraft: (DraftKey, RichDocument) -> Void
+        /// Sends exactly the draft shown, including its selection of files.
+        let sendDraft: (DraftListing) -> Void
+        let discarded: (DraftListing) -> Void
 
         /// Asks the user before discarding unsent work.
         let confirmDelete: (Confirmation, @escaping @MainActor () -> Void) -> Void
@@ -97,11 +98,13 @@ package final class DraftsPageController: NSViewController {
         /// Actions from their parts.
         package init(
             openDraft: @escaping (DraftKey) -> Void, openSent: @escaping (SentMessage) -> Void, newMessage: @escaping () -> Void,
-            sendDraft: @escaping (DraftKey, RichDocument) -> Void = { _, _ in },
+            sendDraft: @escaping (DraftListing) -> Void = { _ in },
+            discarded: @escaping (DraftListing) -> Void = { _ in },
             confirmDelete: @escaping (Confirmation, @escaping @MainActor () -> Void) -> Void
         ) {
             self.confirmDelete = confirmDelete
             self.sendDraft = sendDraft
+            self.discarded = discarded
             self.openDraft = openDraft
             self.openSent = openSent
             self.newMessage = newMessage
@@ -148,8 +151,7 @@ package final class DraftsPageController: NSViewController {
 
     /// The drafts listed, which the Drafts tab counts.
     private var draftCount = 0
-    /// The words of each listed draft, which Send sends.
-    private var documents: [DraftKey: RichDocument] = [:]
+    private var entries: [DraftKey: DraftListing] = [:]
     /// The drafts Edit has chosen.
     package private(set) var selection = DraftsPageSelection<DraftKey>()
     /// Edit, over a Drafts tab that lists drafts.
@@ -256,7 +258,7 @@ package final class DraftsPageController: NSViewController {
             if case .draft(let key) = row.target { self?.actions.openDraft(key) }
         }
         drafts.send = { [weak self] row in
-            if case .draft(let key) = row.target { self?.sendDraft(key) }
+            if case .draft(let key) = row.target { self?.sendDraftNow(key) }
         }
         sent.open = { [weak self] row in
             if case .sent(let message) = row.target { self?.actions.openSent(message) }
@@ -338,10 +340,11 @@ package final class DraftsPageController: NSViewController {
             if case .thread = draft.key.thread { thread = true }
             return .card(DraftsPageCard(
                 id: "\(draft.key.room.rawValue) \(draft.key.thread)", destination: destination, name: name(of: destination), inThread: thread,
-                text: Self.oneLine(VisibleText.shown(of: draft.document)),
-                time: sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)), place: .alone, target: .draft(draft.key)))
+                text: Self.preview(of: draft),
+                time: sources.formatter.time(of: ServerInstant(milliseconds: draft.savedAt)), place: .alone, target: .draft(draft.key),
+                fileNames: draft.files?.names ?? []))
         }
-        documents = Dictionary((listed ?? []).map { ($0.key, $0.document) }, uniquingKeysWith: { first, _ in first })
+        entries = Dictionary((listed ?? []).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         drafts.show(rows, failed: listed == nil)
         selection.list(rows.compactMap { row in
             if case .card(let card) = row, case .draft(let key) = card.target { key } else { nil }
@@ -426,24 +429,25 @@ package final class DraftsPageController: NSViewController {
         text.split(whereSeparator: \.isNewline).joined(separator: " ")
     }
 
-    /// Send on a card: the draft of `key` goes as it stands.
-    private func sendDraft(_ key: DraftKey) {
-        guard let document = documents[key] else { return }
-        actions.sendDraft(key, document)
+    /// Include file names in the preview, including when there is no caption.
+    private static func preview(of draft: DraftListing) -> String {
+        let caption = oneLine(VisibleText.shown(of: draft.document))
+        guard let files = draft.files else { return caption }
+        return [caption, oneLine(files.names.joined(separator: ", "))].filter { !$0.isEmpty }.joined(separator: "  ·  ")
     }
 
     /// Sends the listed draft of `key` as a card's Send does; false when none is listed.
     @discardableResult
     package func sendDraftNow(_ key: DraftKey) -> Bool {
-        guard documents[key] != nil else { return false }
-        sendDraft(key)
+        guard let draft = entries[key], draft.files === sources.drafts.files(for: key) else { return false }
+        actions.sendDraft(draft)
         return true
     }
 
     /// Keep the selection intact until confirmation. A draft edited while the question is up must survive.
     private func confirmDeletion(of keys: [DraftKey]) {
         guard !keys.isEmpty else { return }
-        let originals = keys.compactMap { key in documents[key].map { (key, $0) } }
+        let originals = keys.compactMap { entries[$0] }
         guard originals.count == keys.count else { return }
         let question = Confirmation(
             message: L10n.draftsPageDeleteQuestion(count: keys.count), detail: L10n.draftsPageDeleteWarning(),
@@ -451,7 +455,11 @@ package final class DraftsPageController: NSViewController {
         actions.confirmDelete(question) { [weak self] in
             guard let self else { return }
             let drafts = sources.drafts
-            for (key, document) in originals where documents[key] == document {
+            for draft in originals {
+                let key = draft.key
+                guard entries[key]?.document == draft.document, drafts.files(for: key) === draft.files else { continue }
+                actions.discarded(draft)
+                drafts.keepFiles([], for: key)
                 sources.tasks.spawn {
                     try? await drafts.delete(key)
                 }
@@ -604,6 +612,7 @@ package struct DraftsPageCard: Equatable {
     package let target: Target
     /// The words with their inline styles, where the row draws them so (a sent message's, `SentPreviewLine`).
     package var styled: NSAttributedString? = nil
+    package var fileNames: [String] = []
 }
 
 /// Which drafts the Drafts tab's Edit has chosen, as Slack's Edit: Edit starts choosing, a card or its checkbox chooses
@@ -1147,7 +1156,7 @@ private final class DraftsPageDayRowView: NSTableRowView {
 
 /// A draft's or a sent message's row: its card's fill and edges, the conversation's picture or tile, the conversation's
 /// name over the words, the time at the top right, and for a draft the Delete under the pointer.
-private final class DraftsPageRowView: NSTableRowView, HoverLook {
+private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips {
     /// The reuse identifier.
     static let reuse = NSUserInterfaceItemIdentifier("draftsPage.card")
     /// A card row's height.
@@ -1173,6 +1182,7 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
     private let nameGlyph = NSImageView()
     /// The conversation's name.
     private let name = NSTextField(labelWithString: "")
+    private var fileCount: SearchResultPillsView?
     /// The words.
     private let words = NSTextField(labelWithString: "")
     /// The time.
@@ -1267,7 +1277,13 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
     private var spoken: String? {
         guard let card else { return nil }
         let destination = (card.inThread ? threadIn.stringValue + " " : "") + name.stringValue
-        return [destination, card.text, card.time].filter { !$0.isEmpty }.joined(separator: ", ")
+        let files = card.fileNames.isEmpty ? "" : "\(L10n.searchTabFiles()) (\(card.fileNames.count))"
+        return [destination, files, card.text, card.time].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    func drawnTooltip(at point: CGPoint) -> (NSView, SlackTooltip)? {
+        guard let fileCount, fileCount.frame.contains(convert(point, from: nil)), let card else { return nil }
+        return (fileCount, SlackTooltip(L10n.searchTabFiles(), subtitle: card.fileNames.joined(separator: "\n"), placement: .above))
     }
 
     /// Shows `card` with `gap` above it; `deletes` offers Delete under the pointer.
@@ -1285,6 +1301,15 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         let destination = card.destination
         threadIn.isHidden = !card.inThread
         name.stringValue = card.name
+        if card.fileNames.isEmpty {
+            fileCount?.removeFromSuperview()
+            fileCount = nil
+        } else {
+            let count = fileCount ?? searchResultPills()
+            if fileCount == nil { addSubview(count) }
+            count.pills = SearchPageCardView.pills(replies: 0, reactions: [], files: card.fileNames.count)
+            fileCount = count
+        }
         if let styled = card.styled {
             words.attributedStringValue = styled
         } else {
@@ -1387,8 +1412,13 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook {
         }
         name.sizeToFit()
         name.frame = centred(name, x: x, width: min(name.frame.width, max(end - x, 0)), line: lineOne)
+        var previewX = content - 2
+        if let fileCount {
+            fileCount.frame = NSRect(x: content, y: lineOne + 24, width: fileCount.intrinsicContentSize.width, height: 20)
+            previewX = fileCount.frame.maxX + 5
+        }
         words.sizeToFit()
-        words.frame = centred(words, x: content - 2, width: max(card.maxX - pad - content + 4, 0), line: lineOne + 22.5, half: .down)
+        words.frame = centred(words, x: previewX, width: max(card.maxX - pad - previewX + 2, 0), line: lineOne + 22.5, half: .down)
     }
 
     /// `label`'s frame on Slack's 22.5 pt line at `line`, `width` wide from `x`.

@@ -37,6 +37,7 @@ package final class DraftKeeper: DraftStoring {
     private var generation: UInt64 = 0
     /// Replies already read for the sidebar. Only unsent rows in the current read can become editors.
     private var listedReplies: [DraftKey: DraftListing] = [:]
+    private var selections: [DraftKey: DraftFiles] = [:]
     private var removalsInFlight = 0
     /// The retry loops, made with the first hand-over's activity.
     private var tasks: ModelTasks?
@@ -99,7 +100,34 @@ package final class DraftKeeper: DraftStoring {
         for (key, kept) in mine where !kept.document.blocks.isEmpty {
             listed.append(DraftListing(key: key, document: kept.document, savedAt: kept.savedAt, position: kept.position))
         }
-        return listed.sorted { $0.savedAt > $1.savedAt }
+        return includingFiles(listed, of: account).sorted { $0.savedAt > $1.savedAt }
+    }
+
+    package func files(for key: DraftKey) -> DraftFiles? { selections[key] }
+
+    /// Hand off the selection on a change, never on deinit. An old editor can
+    /// outlive the one that resumed, removed or sent its attachments.
+    package func keepFiles(_ items: [ComposerAttachment], for key: DraftKey) {
+        guard !items.isEmpty || selections[key] != nil else { return }
+        selections[key] = items.isEmpty ? nil : DraftFiles(items, selectedAt: now())
+        changed()
+    }
+
+    private func includingFiles(_ text: [DraftListing], of account: AccountKey, threadsOnly: Bool = false) -> [DraftListing] {
+        guard !selections.isEmpty else { return text }
+        var pending = selections.filter { $0.key.account == account && (!threadsOnly || $0.key.thread != .main) }
+        var result = text.map { draft in
+            guard let files = pending.removeValue(forKey: draft.key) else { return draft }
+            var entry = DraftListing(key: draft.key, document: draft.document, savedAt: max(draft.savedAt, files.selectedAt), position: draft.position)
+            entry.files = files
+            return entry
+        }
+        for (key, files) in pending {
+            var entry = DraftListing(key: key, document: .empty, savedAt: files.selectedAt)
+            entry.files = files
+            result.append(entry)
+        }
+        return result
     }
 
     /// The same unsent reply the card shows, if known without a disk read. A missing
@@ -121,11 +149,14 @@ package final class DraftKeeper: DraftStoring {
             guard case .thread = key.thread else { continue }
             result[key] = DraftListing(key: key, document: draft.document, savedAt: draft.savedAt, position: draft.position)
         }
-        return result
+        guard !selections.isEmpty else { return result }
+        let listed = includingFiles(Array(result.values), of: account, threadsOnly: true)
+        return Dictionary(uniqueKeysWithValues: listed.map { ($0.key, $0) })
     }
 
-    package func forgetListedReplies(of account: AccountKey) {
+    package func forgetSessionDrafts(of account: AccountKey) {
         generation &+= 1
+        selections = selections.filter { $0.key.account != account }
         listedReplies = listedReplies.filter { $0.key.account != account }
     }
 
@@ -156,7 +187,9 @@ package final class DraftKeeper: DraftStoring {
     /// The rooms of `account`'s held drafts: those with words, and those whose held draft is empty.
     private func heldRooms(of account: AccountKey) -> (kept: Set<RoomId>, emptied: Set<RoomId>) {
         let mine = held.filter { $0.key.account == account }
-        return (Set(mine.filter { !$0.value.document.blocks.isEmpty }.map(\.key.room)), Set(mine.filter { $0.value.document.blocks.isEmpty }.map(\.key.room)))
+        var rooms = Set(mine.filter { !$0.value.document.blocks.isEmpty }.map(\.key.room))
+        rooms.formUnion(selections.keys.filter { $0.account == account }.map(\.room))
+        return (rooms, Set(mine.filter { $0.value.document.blocks.isEmpty }.map(\.key.room)))
     }
 
     /// How many drafts are held that the file does not have (those still saving and those whose save failed).

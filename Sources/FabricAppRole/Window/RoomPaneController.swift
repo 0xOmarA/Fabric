@@ -1112,13 +1112,16 @@ extension RoomPaneController: ComposerHost {
     /// The composer was sent with attachment chips: each is sent as a media message placed as the composer's text would
     /// be (its thread, or the reply being written).
     package func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {
-        let files: [FileToSend] = attachments.map { attachment in
+        send(Self.filesToSend(attachments), from: composer, placement: placement)
+    }
+
+    static func filesToSend(_ attachments: [ComposerAttachment]) -> [FileToSend] {
+        attachments.map { attachment in
             switch attachment {
             case .file(let url): .file(url)
             case .image(let data, _): .bytes(data, name: MediaSends.pastedImageName)
             }
         }
-        send(files, from: composer, placement: placement)
     }
 
     /// The attachment chips changed: the composer grows or shrinks around them.

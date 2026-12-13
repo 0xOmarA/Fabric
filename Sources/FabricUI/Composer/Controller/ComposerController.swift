@@ -79,7 +79,10 @@ package final class ComposerController: NSObject {
     package var emptiedEdit: @MainActor () -> Void = {}
     /// The attachment chips waiting to be sent.
     package private(set) var attachments: [ComposerAttachment] = [] {
-        didSet { attachmentsRevision &+= 1 }
+        didSet {
+            attachmentsRevision &+= 1
+            if let draftKey { (drafts as? DraftKeeper)?.keepFiles(attachments, for: draftKey) }
+        }
     }
     /// Counts every change of `attachments`, so a view rebuilds its chips only when they changed, without comparing
     /// pasted images' bytes on each keystroke.
@@ -174,6 +177,10 @@ package final class ComposerController: NSObject {
         model = configuration.model
         draftKey = configuration.draftKey
         drafts = configuration.drafts
+        if let key = configuration.draftKey, let keeper = configuration.drafts as? DraftKeeper,
+            let files = keeper.files(for: key) {
+            attachments = files.items
+        }
         sent = configuration.sent
         time = configuration.time
         tasks = ModelTasks(census: ResourceCensus(activity: configuration.time.activity))

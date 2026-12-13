@@ -917,7 +917,7 @@ package final class AccountSession {
     /// timeline made later gets one. Nothing starts them again.
     package func stopFollowing() {
         stopped = true
-        (services.drafts as? DraftKeeper)?.forgetListedReplies(of: surface.key)
+        (services.drafts as? DraftKeeper)?.forgetSessionDrafts(of: surface.key)
         threadHighlightBadge = nil
         tasks.cancelAll()
         shownTyping?.end()

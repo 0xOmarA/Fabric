@@ -330,6 +330,9 @@ nonisolated package struct DraftListing: Sendable, Equatable {
     package let savedAt: Int64
     /// Where editing will resume, read from the same document as the preview.
     let position: DraftEditingPosition?
+    /// Only the live session knows about local files. Never serialize their names,
+    /// paths or pasted bytes into the draft text.
+    package var files: DraftFiles?
 
     /// A listing from its parts.
     package init(key: DraftKey, document: RichDocument, savedAt: Int64, position: DraftEditingPosition? = nil) {
@@ -338,6 +341,22 @@ nonisolated package struct DraftListing: Sendable, Equatable {
         self.savedAt = savedAt
         self.position = position
     }
+}
+
+/// One selection shared by the composer, Drafts and the Threads preview. A changed
+/// selection gets a new identity so comparing previews never scans image bytes.
+nonisolated package final class DraftFiles: Sendable, Equatable {
+    package let items: [ComposerAttachment]
+    package let names: [String]
+    let selectedAt: Int64
+
+    init(_ items: [ComposerAttachment], selectedAt: Int64) {
+        self.items = items
+        self.selectedAt = selectedAt
+        names = items.map { ComposerChipContent(attachment: $0, size: { _ in nil }).name }
+    }
+
+    package static func == (lhs: DraftFiles, rhs: DraftFiles) -> Bool { lhs === rhs }
 }
 
 /// A draft read.

@@ -376,6 +376,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Shows `composer`: its text view goes into the glass and its changes redraw the surface.
     package func bind(_ composer: ComposerController?) {
         ShortcutBindings.shared.observe(self) { [weak self] in self?.refresh() }
+        // Revisions belong to one editor. Two fresh drafts can both be at zero
+        // while carrying different selections.
+        if self.composer !== composer || composer == nil {
+            shownAttachments = nil
+            if composer == nil, !chips.isEmpty { rebuildChips([]) }
+        }
         if let previous = self.composer, previous !== composer {
             if previous.observer === self {
                 previous.observer = nil
@@ -571,6 +577,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 previous.documentView = nil
             }
             textScroll.documentView = restingDraft?.view
+            if restingDraft?.draft.files !== oldValue?.draft.files {
+                rebuildChips(restingDraft?.draft.files?.items ?? [])
+            }
             refresh()
         }
     }
@@ -1538,7 +1547,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // Keep the slot while addressing a new message, but never offer a channel's drafts
         // until there is a channel to open.
         let hasRoom = composer?.model.room != nil
-        let count = hasRoom ? otherDrafts + (sendability.hasText ? 1 : 0) : (restingDraft == nil ? 0 : 1)
+        let count = hasRoom ? otherDrafts + (sendability.hasText || !chips.isEmpty ? 1 : 0) : (restingDraft == nil ? 0 : 1)
         guard shownDraftCount != count else { return }
         shownDraftCount = count
         draftsButton.tint = count == 0 ? .composerFormatQuietGlyph : .iconButtonGlyph
@@ -1550,7 +1559,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
 
     @objc private func showDrafts() {
-        if otherDrafts > 0 || sendability.hasText || restingDraft != nil { openDrafts?() }
+        if otherDrafts > 0 || sendability.hasText || !chips.isEmpty || restingDraft != nil { openDrafts?() }
     }
 
     /// Mention inserts "@" at the caret, with a space before it after a word character, which opens the `@` panel.
@@ -1873,10 +1882,12 @@ struct ComposerReplyTarget: Equatable {
 package final class ComposerDraftPreview {
     package let draft: DraftListing
     package let view: ComposerTextView
+    private let files: [ComposerChipContent]
     private var trackShown = false
 
     package init(_ draft: DraftListing, typography: ComposerTypography) {
         self.draft = draft
+        files = draft.files?.items.map { ComposerChipContent(attachment: $0, size: { _ in nil }) } ?? []
         view = ComposerTextView(typography: typography)
         view.drawsBackground = false
         view.setAccessibilityIdentifier("thread-draft-preview")
@@ -1892,8 +1903,9 @@ package final class ComposerDraftPreview {
     }
 
     fileprivate func measure(glassWidth: CGFloat, cardHeight: CGFloat, windowHeight: CGFloat?) -> ComposerMeasure {
-        ComposerSurfaceView.measureText(
-            view, textWidth: max(1, ComposerLayout.textWidth(glassWidth: glassWidth)), fills: [], chipRows: 0,
+        let width = max(1, ComposerLayout.textWidth(glassWidth: glassWidth))
+        return ComposerSurfaceView.measureText(
+            view, textWidth: width, fills: [], chipRows: ComposerChipContent.rows(of: files, width: width),
             cardHeight: cardHeight, windowHeight: windowHeight, trackShown: &trackShown)
     }
 }
