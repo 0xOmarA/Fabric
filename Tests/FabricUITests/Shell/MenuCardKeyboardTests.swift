@@ -69,6 +69,77 @@ struct MenuCardKeyboardTests {
         return menu
     }
 
+    @Test func menuEdgesPageKeysAndTypedNamesSkipDisabledItems() throws {
+        let (window, _, anchor) = Self.scene()
+        defer { window.close() }
+        let menu = Self.menu()
+        menu.items.first?.isEnabled = false
+        for number in 1...45 {
+            menu.addItem(NSMenuItem(title: "Member \(number)", action: nil, keyEquivalent: ""))
+        }
+        menu.addItem(NSMenuItem(title: "Hide alerts", action: nil, keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "History", action: nil, keyEquivalent: ""))
+        menu.addItem(.separator())
+        let card = try #require(MenuCard.show(menu, from: anchor))
+        defer { card.close(.cancelled) }
+        func press(_ code: UInt16, _ text: String) throws {
+            let event = try Self.key(code, text, in: window)
+            #expect(card.view.key(event))
+        }
+        try press(119, "\u{F72B}")
+        #expect(card.view.highlighted == menu.numberOfItems - 2)
+        try press(115, "\u{F729}")
+        #expect(card.view.highlighted == 1)
+        try press(121, "\u{F72D}")
+        let next = try #require(card.view.highlighted)
+        #expect(next > 2 && !card.view.drawnFrame(ofItem: next).isEmpty)
+        try press(116, "\u{F72C}")
+        #expect((card.view.highlighted ?? next) < next)
+        try press(4, "h")
+        try press(34, "i")
+        try press(1, "s")
+        #expect(card.view.highlighted == menu.numberOfItems - 2)
+        #expect(card.isShown)
+    }
+
+    @Test func aSecondEscapeDismissesTheMenuAfterLeavingAChild() throws {
+        let (window, _, anchor) = Self.scene()
+        defer { window.close() }
+        let menu = Self.menu()
+        menu.items[0].submenu = Self.menu()
+        let card = try #require(MenuCard.show(menu, from: anchor))
+        defer { card.close(.cancelled) }
+        _ = card.view.key(try Self.key(125, "\u{F701}", in: window))
+        _ = card.view.key(try Self.key(124, "\u{F703}", in: window))
+        #expect(card.view.submenuCard != nil)
+        _ = card.view.key(try Self.key(53, "\u{1B}", in: window))
+        #expect(card.isShown && card.view.submenuCard == nil)
+        #expect(card.view.highlighted == 0)
+        _ = card.view.key(try Self.key(53, "\u{1B}", in: window))
+        #expect(!card.isShown)
+    }
+
+    @Test func inactiveContextMenuTakesFirstClickOnlyOnEnabledOrdinaryRows() throws {
+        let (window, _, anchor) = Self.scene()
+        defer { window.close() }
+        let menu = Self.menu()
+        menu.items[1].identifier = MenuCard.destructive
+        let card = try #require(MenuCard.show(menu, from: anchor, placement: .at(.zero)))
+        defer { card.close(.cancelled) }
+        func accepts(_ index: Int) throws -> Bool {
+            let row = card.view.drawnFrame(ofItem: index)
+            let point = card.view.convert(CGPoint(x: row.midX, y: row.midY), to: nil)
+            let event = try #require(NSEvent.mouseEvent(
+                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            return card.view.acceptsFirstMouse(for: event)
+        }
+        #expect(try accepts(0))
+        #expect(try !accepts(1))
+        menu.items[0].isEnabled = false
+        #expect(try !accepts(0))
+    }
+
     /// A key-down of `code` with `characters` for `window`.
     static func key(_ code: UInt16, _ characters: String, in window: NSWindow) throws -> NSEvent {
         try #require(NSEvent.keyEvent(

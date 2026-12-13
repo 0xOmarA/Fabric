@@ -239,6 +239,7 @@ package final class MenuCard {
         showing(in: window)?.close(.cancelled)
         let card = MenuCard(menu: menu, window: window, least: least, onClose: onClose)
         card.view.owner = card
+        if case .at = placement { card.view.isContextMenu = true }
         content.addSubview(card.view, positioned: .above, relativeTo: nil)
         card.content = content
         card.view.host = content
@@ -692,6 +693,11 @@ package final class MenuCardView: NSView {
     /// A short diagonal across neighbouring rows can be the direct path into an open submenu.
     private var lastPointer: CGPoint?
     private var pendingHover: DispatchWorkItem?
+    /// A secondary click can open a menu without making its window key.
+    fileprivate var isContextMenu = false
+    /// A prefix moves the highlight and never fires a menu action.
+    private var typedPrefix = ""
+    private var lastTyped: TimeInterval = 0
     /// The rows' accessibility elements.
     private var elements: [MenuCardElement] = []
 
@@ -845,6 +851,14 @@ package final class MenuCardView: NSView {
 
     // MARK: Pointer
 
+    package override var mouseDownCanMoveWindow: Bool { false }
+
+    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        guard rootCard.isContextMenu, let event, let index = item(at: convert(event.locationInWindow, from: nil)) else { return false }
+        let item = cardMenu.items[index]
+        return item.isEnabled && item.identifier != MenuCard.destructive
+    }
+
     /// Tracks the pointer for the highlight.
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -858,6 +872,7 @@ package final class MenuCardView: NSView {
 
     /// The pointer moved: the row under it is highlighted, and a row with a submenu opens it.
     package override func mouseMoved(with event: NSEvent) {
+        typedPrefix = ""
         parentCard?.cancelPassage()
         // The cards overlap by two points. Both tracking areas may receive a move there,
         // but only the frontmost menu owns the highlight.
@@ -1178,24 +1193,48 @@ package final class MenuCardView: NSView {
     /// Handles a key while the card shows; true when it was the card's.
     package func key(_ event: NSEvent) -> Bool {
         cancelPassage()
-        if inPlace != nil, event.keyCode == 123 {
+        let back = event.keyCode == 123 || event.keyCode == 53
+        if inPlace != nil, back {
+            typedPrefix = ""
             goBack()
             return true
         }
         if let submenuCard, submenuCard.highlighted != nil || event.keyCode == 123 {
-            if event.keyCode == 123 {
+            if back {
                 closeSubmenu()
                 return true
             }
             return submenuCard.key(event)
         }
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let typed = (event.charactersIgnoringModifiers ?? "").lowercased()
+        let now = event.timestamp > 0 ? event.timestamp : ProcessInfo.processInfo.systemUptime
+        let plain = modifiers.isEmpty || modifiers == .shift
+        let letter = typed.first.map { $0.isLetter || $0.isNumber } == true
+        if !plain || now - lastTyped > 0.75 { typedPrefix = "" }
+        if !typedPrefix.isEmpty, event.keyCode == 51 {
+            typedPrefix.removeLast()
+            lastTyped = now
+            return true
+        }
+        if !letter && typed != " " { typedPrefix = "" }
         switch event.keyCode {
         case 53:  // Escape
             rootCard.owner?.close(.cancelled)
             return true
+        case 115, 119: // Home, End
+            highlight(event.keyCode == 115 ? enabledItems.first : enabledItems.last, opening: false)
+            return true
+        case 116, 121: // Page Up, Page Down
+            movePage(down: event.keyCode == 121)
+            return true
         case 125, 126:  // ↓, ↑
             let items = enabledItems
             guard !items.isEmpty else {
+                return true
+            }
+            if modifiers == .command {
+                highlight(event.keyCode == 125 ? items.last : items.first, opening: false)
                 return true
             }
             let position = highlighted.flatMap(items.firstIndex(of:))
@@ -1221,9 +1260,13 @@ package final class MenuCardView: NSView {
         default:
             break
         }
-        let typed = (event.charactersIgnoringModifiers ?? "").lowercased()
-        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let deleteKey = event.keyCode == 51 || event.keyCode == 117
+        // A letter can itself be a command. Once a title match has begun, the remaining
+        // letters only refine the selection, even if one is another item's shortcut.
+        if !typedPrefix.isEmpty {
+            selectPrefix(typed, at: now)
+            return true
+        }
         guard
             let match = enabledItems.first(where: { index in
                 let item = cardMenu.items[index]
@@ -1234,10 +1277,51 @@ package final class MenuCardView: NSView {
                 return key == typed || (deleteKey && (key == "\u{8}" || key == "\u{7f}"))
             })
         else {
+            if plain && letter {
+                selectPrefix(typed, at: now)
+                return true
+            }
             return modifiers.isEmpty
         }
         choose(match)
         return true
+    }
+
+    private func selectPrefix(_ typed: String, at time: TimeInterval) {
+        let search = typedPrefix + typed
+        let items = enabledItems
+        func matches(_ index: Int, _ prefix: String) -> Bool {
+            cardMenu.items[index].title.range(of: prefix, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil
+        }
+        if let index = items.first(where: { matches($0, search) }) {
+            typedPrefix = search
+            highlight(index, opening: false)
+        } else if typedPrefix == typed, let highlighted, let current = items.firstIndex(of: highlighted) {
+            let following = items.dropFirst(current + 1) + items.prefix(current + 1)
+            if let index = following.first(where: { matches($0, typed) }) {
+                highlight(index, opening: false)
+            }
+        }
+        lastTyped = time
+    }
+
+    /// One page of actionable rows, keeping one row in common between successive pages.
+    private func movePage(down: Bool) {
+        let items = enabledItems
+        guard !items.isEmpty else { return }
+        let viewport = viewport
+        let visible: [Int] = rows.compactMap { row in
+            guard case .item(let index) = row.kind, cardMenu.items[index].isEnabled,
+                  !viewport.visible(row.frame, offset: scrollOffset).isEmpty else { return nil }
+            return index
+        }
+        guard let highlighted, let current = items.firstIndex(of: highlighted) else {
+            highlight(down ? visible.last : visible.first, opening: false)
+            return
+        }
+        let step = max(1, visible.count - 1)
+        let next = min(items.count - 1, max(0, current + (down ? step : -step)))
+        highlight(items[next], opening: false)
     }
 
     // MARK: Accessibility
