@@ -42,6 +42,32 @@ struct SharedControlStatesTests {
         #expect(after == rest.fill)
     }
 
+    /// Native button tracking can cross the edge both ways without ordinary enter or exit events.
+    @Test func heldButtonFollowsTheDragWithoutHoverEvents() throws {
+        // Arrange
+        let button = ContentButton(title: "Try Again", style: .outlined)
+        let window = Self.window(holding: button)
+        defer { window.close() }
+        let follow = try #require(button.onPressDrag)
+        let inside = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        let outside = CGPoint(x: inside.x, y: inside.y + button.bounds.height)
+        let entered = try Self.event(.leftMouseDragged, at: inside, in: window)
+        let left = try Self.event(.leftMouseDragged, at: outside, in: window)
+
+        // Act
+        follow(entered)
+        let reached = button.isHovered
+        follow(left)
+        let cancelled = button.lookState
+        follow(entered)
+        let back = button.lookState
+
+        // Assert
+        #expect(reached)
+        #expect(cancelled == .rest)
+        #expect(back == .hovered)
+    }
+
     /// Each shared button type shows the pointing hand over it through its cursor update, the arrow while it is disabled
     /// or something lying over it takes the click, and the hand goes on exit; its tracking area asks AppKit for the cursor
     /// updates.

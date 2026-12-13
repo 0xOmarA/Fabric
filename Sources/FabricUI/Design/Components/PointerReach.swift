@@ -132,6 +132,13 @@ package final class PointerHover: NSResponder {
         Self.registered.add(self)
         _ = Self.windowUpdates
         _ = Self.sheetBegins
+        // AppKit tracks a pressed button on its cell, where the ordinary tracking area misses drag exits.
+        if let button = view as? ContentButtonView {
+            button.onPressDrag = { [weak self] event in
+                guard let self, let view = self.view, event.windowNumber == FormKit.window(of: view)?.windowNumber else { return }
+                self.follow(event)
+            }
+        }
         let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .inVisibleRect, activity], owner: self)
         view.addTrackingArea(area)
         self.area = area

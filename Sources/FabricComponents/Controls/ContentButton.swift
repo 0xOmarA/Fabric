@@ -297,6 +297,9 @@ open class ContentButtonView: ActionButtonView {
     /// focus ring while disabled).
     package var onEnabledChange: (() -> Void)?
 
+    /// The hover owner follows a held pointer when AppKit switches the highlighted part of a drag.
+    package var onPressDrag: ((NSEvent) -> Void)?
+
     /// A disabled button drops hover and press at the same time it drops its accessible action.
     override public var isEnabled: Bool {
         didSet {
@@ -334,6 +337,9 @@ open class ContentButtonView: ActionButtonView {
             return
         }
         isTrackingPress = pressed
+        if let event = NSApp?.currentEvent, event.type == .leftMouseDragged {
+            onPressDrag?(event)
+        }
         applyLook()
     }
 
