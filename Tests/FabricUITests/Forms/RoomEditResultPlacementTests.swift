@@ -1,4 +1,5 @@
 import AppKit
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricTestTime
@@ -10,6 +11,51 @@ import Testing
 /// Room settings leave the editor and its section-specific draft in place until a submitted save succeeds.
 @MainActor
 struct RoomEditResultPlacementTests {
+    @Test(arguments: [SettingsEditSheet.Kind.name, .topic])
+    func returnSavesOnlyAChangedTextField(kind: SettingsEditSheet.Kind) async throws {
+        // Arrange
+        let room = try RoomId("!edit:example.org")
+        let current = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let requests = Mutex<[RoomSettingChange]>([])
+        var script = ScriptedRoomGateways.Script()
+        script.setting = { value in
+            requests.withLock { $0.append(value) }
+            return .applied
+        }
+        let model = RoomSettingsModel(room: room, settings: current, editor: ScriptedRoomGateways(script), time: ManualTimeSource().timeSource)
+        let editor = SettingsEditSheet(model: model, kind: kind)
+        let window = DirectoryPointerTests.window(for: editor)
+        defer { window.close() }
+        DirectoryPointerTests.apply(editor, in: window)
+        let box = try #require(DirectoryPointerTests.views(of: FormTextBox.self, in: editor.view).first)
+        let text = kind == .name ? "Studio" : "A place for this week’s work, pending questions for the review and the gallery opening dates."
+        let originalHeight = box.bounds.height
+        let line = try #require(box.field.font).pointSize
+        let key = #selector(NSResponder.insertNewline(_:))
+
+        // Act
+        let field = NSTextView()
+        _ = box.control(box.field, textView: field, doCommandBy: key)
+        let unchanged = requests.withLock { $0 }
+        box.text = text
+        box.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: box.field))
+        DirectoryPointerTests.apply(editor, in: window)
+        let typedHeight = box.bounds.height
+        let handled = box.control(box.field, textView: field, doCommandBy: key)
+        await model.settled()
+
+        // Assert
+        #expect(unchanged.isEmpty)
+        #expect(handled)
+        #expect(typedHeight == originalHeight)
+        if kind == .topic {
+            #expect(box.field.cell?.wraps == true)
+            #expect(typedHeight >= 4 * line)
+        }
+        let result: RoomSettingChange = kind == .name ? .name(text) : .topic(text)
+        #expect(requests.withLock { $0 } == [result])
+    }
+
     /// Each edit has one result above Save Changes and retries the same change without warning the parent card.
     @Test(arguments: [SettingsEditSheet.Kind.name, .topic, .joinRule, .history])
     func aRefusedWriteKeepsItsEditorAndOneRetry(kind: SettingsEditSheet.Kind) async throws {
@@ -61,6 +107,11 @@ struct RoomEditResultPlacementTests {
             parentWindow.close()
         }
         editor.prefill(edit)
+        let initialWidth = try #require(editor.sheet).fittingSize.width
+        let expectedSize: SheetShellSize = switch kind {
+        case .name, .history: .compact
+        case .topic, .joinRule: .standard
+        }
         let save = try #require(editor.sheet?.buttons.last)
 
         // Act
@@ -73,6 +124,7 @@ struct RoomEditResultPlacementTests {
         DirectoryPointerTests.apply(parent, in: parentWindow)
         DirectoryPointerTests.apply(editor, in: window)
         let failedForm = try #require(editor.sheet)
+        let failedWidth = failedForm.fittingSize.width
         let notice = try #require(failedForm.notice as? FormWeatherLine)
         let retry = try #require(notice.button)
         let lowerAction = try #require(failedForm.buttons.last)
@@ -89,7 +141,8 @@ struct RoomEditResultPlacementTests {
         #expect(retained && parentNotices.isEmpty)
         #expect(retry.title == FormsCopy.tryAgain)
         #expect(failedForm.isFlipped ? noticeInSheet.maxY < actionInSheet.minY : actionInSheet.maxY < noticeInSheet.minY)
-        #expect(failedForm.fittingSize.width == (kind == .joinRule ? 520 : 420))
+        #expect(initialWidth == expectedSize.width)
+        #expect(failedWidth == initialWidth)
         #expect(requests.withLock { $0 } == [expected, expected])
         #expect(parent.editSheet == nil)
     }

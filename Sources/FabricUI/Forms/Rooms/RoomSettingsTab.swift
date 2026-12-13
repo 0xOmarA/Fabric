@@ -1026,11 +1026,11 @@ package final class SettingsEditSheet: FormSheetController {
             let column = FormKit.labelled(FormsCopy.nameLabel, field)
             body = [photo] + [photoProblem.map { FormWeatherLine($0) }].compactMap(\.self) + [column]
         case .topic:
-            // Slack's topic dialog: one large field with its help under it, and Save.
+            // Keep a paragraph visible for review without moving the dialog as each line wraps.
             title = FormsCopy.editTopic
             width = SheetShellSize.standard.width
             save.title = FormsCopy.save
-            let field = FormTextBox(dialogText: draft.topic, placeholder: FormsCopy.addATopic)
+            let field = FormTextBox(dialogText: draft.topic, placeholder: FormsCopy.addATopic, lines: 4)
             field.onChange = { [weak self] text in self?.changed(self?.draft.with(topic: text)) }
             field.field.isEditable = !saving
             box = field
@@ -1091,7 +1091,14 @@ package final class SettingsEditSheet: FormSheetController {
             notice = nil
         }
         save.isEnabled = !saving && hasChanges
-        let sheet = FormSheetView(width: width, title: title, body: body, buttons: [cancel, save], notice: notice)
+        // The field editor handles Return before the window's default button gets it.
+        box?.onReturn = { [weak save] in
+            guard let save, save.isEnabled else { return }
+            save.performClick(nil)
+        }
+        let sheet = FormSheetView(width: width, title: title, body: body, buttons: [cancel, save], notice: notice, dialog: true)
+        sheet.edge = .detailsEdge
+        sheet.radius = AppKitConfirmationLayout.radius
         sheet.close.isEnabled = !saving
         show(sheet, firstResponder: saving ? nil : first)
     }

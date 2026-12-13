@@ -44,12 +44,19 @@ package enum AppKitFormLayout {
     /// The space above and below the full multiline editor.
     private static let multilineInset: CGFloat = 10
 
+    /// AppKit's borderless wrapping field editor paints beyond the alignment rectangle.
+    private static let editorOverhang: CGFloat = 2
+
     /// Gives the native field that opens the field editor its full height before it takes focus.
-    package static func installMultilineHeight(in box: NSView, field: NSView, lines: Int) {
+    private static func installMultilineHeight(in box: NSView, field: NSTextField, font: NSFont, lines: Int) {
+        // A field editor scrolls by its font's line height. Fit whole lines at both ends
+        // while keeping the outside of the box on the form's 24 pt spacing.
+        let pitch = min(multilinePitch, NSLayoutManager().defaultLineHeight(for: font))
+        let inset = multilineInset + editorOverhang + CGFloat(lines) * (multilinePitch - pitch) / 2
         NSLayoutConstraint.activate([
             box.heightAnchor.constraint(equalToConstant: CGFloat(lines) * multilinePitch + 2 * multilineInset),
-            field.topAnchor.constraint(equalTo: box.topAnchor, constant: multilineInset),
-            field.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -multilineInset),
+            field.topAnchor.constraint(equalTo: box.topAnchor, constant: inset),
+            field.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -inset),
         ])
     }
 
@@ -102,7 +109,7 @@ package enum AppKitFormLayout {
             field.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -inset),
         ])
         if lines > 1 {
-            installMultilineHeight(in: surface, field: field, lines: lines)
+            installMultilineHeight(in: surface, field: field, font: font, lines: lines)
         } else if field.cell is SetupLineTextCell {
             // A field that draws its text and placeholder on the field editor's line (a sheet's one-line field) has that
             // line, and its insertion point, in the middle of the box (C-436): AppKit's own cell, centred by its frame,

@@ -535,7 +535,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     }
 
     /// Slack's large dialog field (`c-input_text--large`), its edge giving way to the focus ring, with an optional `prefix`.
-    package convenience init(dialogText text: String, placeholder: String, prefix: NSImage? = nil) {
+    package convenience init(dialogText text: String, placeholder: String, prefix: NSImage? = nil, lines: Int = 1) {
         let icon = prefix.map { image -> NSImageView in
             let view = NSImageView(image: image)
             view.hideFromVoiceOver()
@@ -548,10 +548,13 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         }
         self.init(
             text: text, placeholder: placeholder, icon: icon, iconGap: Self.dialogPrefixGap, restEdge: .dialogFieldEdge, placeholderInk: .placeholder,
-            lines: 1, height: Self.dialogHeight, radius: Self.dialogRadius, textInk: .nameText, font: FormKit.inputFont)
+            lines: lines, height: Self.dialogHeight, radius: Self.dialogRadius, textInk: .nameText, font: FormKit.inputFont)
         clearsEdgeOnFocus = true
         focusBand = ComponentSlackFocus.edge
         (field as? SheetLineTextField)?.caretInk = .nameText
+        if lines > 1 {
+            (field as? AccessibleTextField)?.keyboardChanged = { [weak self] focused in self?.isEditing = focused }
+        }
     }
 
     /// Slack's dialog field (`c-input_text`): one line of body text, its edge giving way to the focus ring.
