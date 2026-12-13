@@ -136,7 +136,8 @@ final class RulesGate: SnapshotReading {
     func read<Value: Sendable>(
         _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
     ) async throws(StoreFailure) -> Versioned<Value> {
-        if Value.self == RoomCapabilities.self {
+        // LiveQuery reads an optional page so cancellation can return before touching the store.
+        if Value.self == RoomCapabilities?.self {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 let (holding, waiters) = state.withLock { state -> (Bool, [CheckedContinuation<Void, Never>]) in
                     guard !state.released else {
