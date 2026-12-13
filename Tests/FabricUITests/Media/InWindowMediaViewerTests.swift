@@ -26,10 +26,13 @@ import UniformTypeIdentifiers
 @Suite(.serialized, .scratchDirectory)
 struct InWindowMediaViewerTests {
     @Test func onlyReadyImageTargetsAcceptTheClickRaisingTheWindow() throws {
+        // Arrange
         let tile = MediaBoxView(frame: CGRect(x: 0, y: 0, width: 128, height: 128))
         let size = DisplayBox(width: 128, height: 128, pictureWidth: 128, pictureHeight: 128)
         let image = try #require(Self.image(side: 128))
+        // Act
         tile.show(box: size, shown: .picture(image), name: "Proof")
+        // Assert
         #expect(!tile.acceptsFirstMouse(for: nil))
         tile.onOpen = {}
         #expect(tile.acceptsFirstMouse(for: nil))
@@ -255,8 +258,79 @@ struct InWindowMediaViewerTests {
         #expect(bottom.0 == fitted && !bottom.1)
     }
 
+    @Test func aQuarterTurnKeepsZoomAndFocusAndBelongsOnlyToThePictureOnScreen() throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        source.reducesMotion = true
+        let size = CGSize(width: 2400, height: 1600)
+        let sequence = try Self.sequence([.image, .image], size: size)
+        let viewer = try #require(MediaViewer.show(sequence, in: stage.window, source: source))
+        defer { viewer.close() }
+        stage.window.contentView?.layoutSubtreeIfNeeded()
+        let picture = viewer.view.picture
+        let image = picture.imageView
+        let original = image.image
+        let before = picture.zoom
+        // Act
+        viewer.view.rotateButton.performClick(nil)
+
+        // Assert
+        #expect(!viewer.view.rotateButton.isHidden)
+        #expect(viewer.view.rotateButton.slackTooltip?.keys == ["R"])
+        #expect(viewer.view.zoomInButton.slackTooltip?.keys == ["⌘", "+"])
+        #expect(viewer.view.fitButton.slackTooltip?.keys == ["⌘", "0"])
+        #expect(viewer.view.rotateButton.frame.maxX <= viewer.view.zoomGroup.frame.minX)
+        #expect(picture.quarterTurns == 1 && picture.zoom?.isFitted == true)
+        #expect(picture.documentView?.layer?.animation(forKey: "viewer.turn") == nil)
+        #expect(picture.zoom?.picture == CGSize(width: size.height, height: size.width))
+        #expect(image.image === original)
+        for _ in 0..<3 { _ = viewer.key(try Self.key("r")) }
+        #expect(picture.quarterTurns == 0 && picture.zoom == before)
+        picture.setScale(2)
+        #expect(viewer.view.fitButton.slackTooltip?.title == MediaStrings.viewerZoomToFit)
+        #expect(viewer.view.fitButton.slackTooltip?.keys == [])
+        picture.pan(by: CGVector(dx: 180, dy: 96))
+        let focus = CGPoint(x: image.visibleRect.midX, y: image.visibleRect.midY)
+        viewer.perform(.rotate)
+        #expect(picture.zoom?.scale == 2)
+        #expect(abs(image.visibleRect.midX - focus.x) < 1 && abs(image.visibleRect.midY - focus.y) < 1)
+        picture.show(original, size: size, keepingScale: true)
+        #expect(picture.quarterTurns == 1 && picture.zoom?.scale == 2)
+        viewer.perform(.next)
+        #expect(picture.quarterTurns == 0 && picture.zoom?.picture == size)
+    }
+
+    @Test func aSecondTurnContinuesTheFirstAndPagingEndsBothImmediately() throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        source.reducesMotion = false
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image]), in: stage.window, source: source))
+        defer { viewer.close() }
+        stage.window.contentView?.layoutSubtreeIfNeeded()
+        let picture = viewer.view.picture
+        let document = try #require(picture.documentView?.layer)
+
+        // Act
+        viewer.perform(.rotate)
+        let first = try #require(document.animation(forKey: "viewer.turn"))
+        viewer.perform(.rotate)
+        let second = try #require(document.animation(forKey: "viewer.turn"))
+        let angle = picture.quarterTurns
+        viewer.perform(.next)
+
+        // Assert
+        #expect(first.duration == MotionToken.quick.seconds)
+        #expect(second.duration > first.duration && second.duration < first.duration * 2)
+        #expect(angle == 2)
+        #expect(document.animation(forKey: "viewer.turn") == nil)
+        #expect(picture.quarterTurns == 0)
+    }
+
     @Test(arguments: [0.5, 2.0, 4.0])
     func draggingKeepsTheSamePixelUnderThePointer(at scale: Double) throws {
+        // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         source.reducesMotion = true
@@ -274,9 +348,11 @@ struct InWindowMediaViewerTests {
         let drag = try #require(NSEvent.mouseEvent(
             with: .leftMouseDragged, location: finish, modifierFlags: [], timestamp: 0,
             windowNumber: stage.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        // Act
         image.mouseDown(with: press)
         image.mouseDragged(with: drag)
         let end = image.convert(grabbed, to: nil)
+        // Assert
         #expect(abs(end.x - finish.x) < 1)
         #expect(abs(end.y - finish.y) < 1)
     }
@@ -620,10 +696,12 @@ struct InWindowMediaViewerTests {
         unheard.close()
 
         // Assert
-        #expect(fitted == [L10n.mediaViewerZoomIn(), L10n.mediaViewerActualSize(), L10n.mediaViewerPrevious(), L10n.mediaViewerNext()])
-        #expect(zoomed == [L10n.mediaViewerZoomIn(), L10n.mediaViewerZoomOut(), L10n.mediaViewerActualSize(), L10n.mediaViewerZoomToFit(),
+        #expect(fitted == [L10n.mediaViewerZoomIn(), L10n.mediaViewerActualSize(), L10n.mediaViewerRotate(),
                            L10n.mediaViewerPrevious(), L10n.mediaViewerNext()])
-        #expect(last == [L10n.mediaViewerZoomIn(), L10n.mediaViewerActualSize(), L10n.mediaViewerPrevious()], "the newest picture has no Next")
+        #expect(zoomed == [L10n.mediaViewerZoomIn(), L10n.mediaViewerZoomOut(), L10n.mediaViewerActualSize(), L10n.mediaViewerZoomToFit(),
+                           L10n.mediaViewerRotate(), L10n.mediaViewerPrevious(), L10n.mediaViewerNext()])
+        #expect(last == [L10n.mediaViewerZoomIn(), L10n.mediaViewerActualSize(), L10n.mediaViewerRotate(), L10n.mediaViewerPrevious()],
+            "the newest picture has no Next")
         #expect(announced == [L10n.mediaViewerPosition(position: 2, count: 3), "picture-2.png, " + L10n.mediaViewerPosition(position: 3, count: 3)])
         #expect(quiet.announcements.isEmpty, "nothing is announced while VoiceOver does not run")
         #expect(movedTo.count == 1 && movedTo.first.flatMap { $0 } === viewer.view.picture.imageView, "opening moves VoiceOver to the picture")

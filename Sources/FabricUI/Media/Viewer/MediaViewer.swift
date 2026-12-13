@@ -300,6 +300,7 @@ package final class MediaViewer {
         case .zoomIn: view.picture.zoomIn()
         case .zoomOut: view.picture.zoomOut()
         case .actualSize: view.picture.actualSize()
+        case .rotate: view.picture.rotateClockwise()
         case .zoomToFit:
             if view.picture.zoom?.isFitted ?? true {
                 view.picture.actualSize()
@@ -403,6 +404,7 @@ package final class MediaViewer {
         case .zoomOut: canZoomOut
         case .actualSize: canShowActualSize
         case .zoomToFit: zoomsAnImage
+        case .rotate: zoomsAnImage && view.showsPicture
         case .tryAgain: !view.retryButton.isHidden
         case .save: view.phase == .shown && source?.offers(.save) == true
         case .copy: view.phase == .shown && sequence.current.kind == .image && source?.offers(.copy) == true

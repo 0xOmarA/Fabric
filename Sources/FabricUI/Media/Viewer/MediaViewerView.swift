@@ -19,7 +19,7 @@ package final class MediaViewerView: MediaViewerPane {
         super.init(
             avatar: senderPicture, controlTitle: Self.controlTitle, playTitle: MediaStrings.viewerPlay, stopTitle: L10n.mediaTileStopAnimation(),
             loadingTitle: MediaStrings.viewerLoading,
-            waitingForDownload: MediaStrings.viewerAvailableAfterDownload, makeButton: { KeyStopButton() },
+            waitingForDownload: MediaStrings.viewerAvailableAfterDownload, makeButton: { ViewerToolButton() },
             symbol: { name, size, weight in
                 guard let name = SymbolName(rawValue: name) else { return nil }
                 return FabricSymbol.image(SymbolUse(name, size, weight == .semibold ? .semibold : .regular))
@@ -30,6 +30,35 @@ package final class MediaViewerView: MediaViewerPane {
                 failure: FabricFont.font(size: MediaViewerMetrics.primaryType, weight: .semibold, design: .standard)),
             palette: Self.palette, placeEdge: Self.placeEdge, afterAnswering: TimelineMessageElement.afterAnswering)
         KeyStopButton.installShellInput(on: playButton, pointerHand: playHand)
+        fitCommandChanged = { [weak self] action in self?.updateFitHint(action) }
+        ShortcutBindings.shared.observe(self) { [weak self] in self?.refreshShortcuts() }
+        refreshShortcuts()
+    }
+
+    /// Prefer a viewer-specific binding, with the same window fallbacks as keyDown.
+    private func hint(_ action: MediaViewerCommand, on button: NSButton, fallback: ShortcutCommand? = nil, above: Bool = true) {
+        guard let command = SearchCallFileShortcuts.viewerControls.first(where: { $0.1 == action })?.0 else { return }
+        let keys = ShortcutBindings.shared.shownKeys(for: command)
+        button.slackTooltip = ShortcutCatalog.tooltip(
+            for: keys.isEmpty ? (fallback ?? command) : command, title: Self.controlTitle(action), placement: above ? .above : nil)
+    }
+
+    private func updateFitHint(_ action: MediaViewerCommand) {
+        hint(action, on: fitButton, fallback: action == .actualSize ? WindowShortcuts.actualSize : nil)
+    }
+
+    private func refreshShortcuts() {
+        hint(.close, on: closeButton, fallback: WindowShortcuts.closeWindow, above: false)
+        hint(.previous, on: previousButton, above: false)
+        hint(.next, on: nextButton, above: false)
+        hint(.rotate, on: rotateButton)
+        hint(.zoomIn, on: zoomInButton, fallback: WindowShortcuts.bigger)
+        hint(.zoomOut, on: zoomOutButton, fallback: WindowShortcuts.smaller)
+        updateFitHint(picture.zoom?.isFitted == false ? .zoomToFit : .actualSize)
+        hint(.save, on: saveButton)
+        hint(.copy, on: copyButton)
+        hint(.share, on: shareButton)
+        hint(.more, on: moreButton)
     }
 
     private(set) var transport: VideoPlaybackBar?
@@ -96,6 +125,7 @@ package final class MediaViewerView: MediaViewerPane {
         case .zoomOut: MediaStrings.viewerZoomOut
         case .actualSize: MediaStrings.viewerActualSize
         case .zoomToFit: MediaStrings.viewerZoomToFit
+        case .rotate: L10n.mediaViewerRotate()
         case .tryAgain: MediaStrings.viewerTryAgain
         case .save: MediaStrings.viewerSave
         case .copy: MediaStrings.viewerCopy
@@ -124,6 +154,32 @@ package final class MediaViewerView: MediaViewerPane {
         guard let edge = installed ?? colour.map({ _ in InsideEdgeLayer() }) else { return }
         if installed == nil { layer.addSublayer(edge) }
         edge.place(in: view.bounds, radius: radius, width: MediaViewerMetrics.opaqueGlassEdge, colour: colour?.cgColor)
+    }
+}
+
+/// Give the flat viewer tools the shell's reachable hover. Glass arrows keep their native feedback.
+@MainActor
+private final class ViewerToolButton: KeyStopButton, PointerHoverable {
+    private let pointer = PointerHover()
+    private var hovered = false
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if !isBordered { pointer.install(on: self) }
+    }
+
+    func pointerHoverChanged(_ hovered: Bool) {
+        self.hovered = hovered
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if isEnabled && !isBordered && (hovered || isHighlighted) {
+            let radius = MediaViewerMetrics.zoomRadius
+            (contentTintColor ?? .white).withAlphaComponent(isHighlighted ? 0.22 : 0.13).setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+        }
+        super.draw(dirtyRect)
     }
 }
 

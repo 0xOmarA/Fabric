@@ -57,7 +57,7 @@ nonisolated package enum MediaViewerMetrics {
     /// Width of the zoom slider.
     static let sliderWidth: CGFloat = 54
     /// The zoom group's corner radius.
-    static let zoomRadius: CGFloat = 6
+    package static let zoomRadius: CGFloat = 6
     /// Between the zoom group and Fit.
     static let fitGap: CGFloat = 9
     /// Subtitle offset below the center of the header.

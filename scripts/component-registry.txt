@@ -859,6 +859,7 @@ FilesTileItem legacy
 
 # Sources/FabricUI/Media/Viewer
 MediaViewerView legacy
+ViewerToolButton part:MediaViewerView
 PlaybackSlider legacy
 VideoPlaybackBar legacy
 

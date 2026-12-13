@@ -127,6 +127,7 @@ nonisolated package enum SearchCallFileShortcuts {
         (ShortcutCommand("viewer.zoomOut", title: .mediaViewerZoomOut, keys: [], scope: .viewer, menu: .view), .zoomOut),
         (ShortcutCommand("viewer.actualSize", title: .mediaViewerActualSize, keys: [], scope: .viewer, menu: .view), .actualSize),
         (ShortcutCommand("viewer.fit", title: .mediaViewerZoomToFit, keys: [], scope: .viewer, menu: .view), .zoomToFit),
+        (ShortcutCommand("viewer.rotate", title: .mediaViewerRotate, keys: [MenuKeyEquivalent("r", [])], scope: .viewer, menu: .view), .rotate),
         (ShortcutCommand("viewer.retry", title: .mediaViewerTryAgain, keys: [], scope: .viewer, menu: .file), .tryAgain),
         (ShortcutCommand("viewer.save", title: .mediaViewerSave, keys: [], scope: .viewer, menu: .file), .save),
         (ShortcutCommand("viewer.copy", title: .mediaViewerCopy, keys: [], scope: .viewer, menu: .edit), .copy),

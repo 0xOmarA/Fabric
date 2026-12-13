@@ -1136,6 +1136,9 @@
 /* The media viewer's Zoom to Fit button and View menu item. */
 "mediaViewerZoomToFit" = "Zoom to Fit";
 
+/* The viewer's clockwise quarter-turn of the displayed picture only. */
+"mediaViewerRotate" = "Rotate clockwise";
+
 /* File > Close Window's title while the media viewer shows: it closes the viewer. */
 "mediaViewerCloseViewer" = "Close Viewer";
 

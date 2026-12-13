@@ -1057,6 +1057,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The media viewer's Zoom to Fit button and View menu item.
     case mediaViewerZoomToFit
 
+    /// The viewer's clockwise quarter-turn of the displayed picture only.
+    case mediaViewerRotate
+
     /// File > Close Window's title while the media viewer shows: it closes the viewer.
     case mediaViewerCloseViewer
 
@@ -11173,6 +11176,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaViewerZoomToFit:
             return L10nTemplate(segments: [
                 .literal("Zoom to Fit"),
+            ])
+        case .mediaViewerRotate:
+            return L10nTemplate(segments: [
+                .literal("Rotate clockwise"),
             ])
         case .mediaViewerCloseViewer:
             return L10nTemplate(segments: [
@@ -27050,6 +27057,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaViewerZoomToFit(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaViewerZoomToFit, arguments: [])
+    }
+
+    /// The viewer's clockwise quarter-turn of the displayed picture only.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerRotate(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerRotate, arguments: [])
     }
 
     /// File > Close Window's title while the media viewer shows: it closes the viewer.

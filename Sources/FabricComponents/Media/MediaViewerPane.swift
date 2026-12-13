@@ -16,6 +16,8 @@ nonisolated package enum MediaViewerCommand: Sendable, Hashable, CaseIterable {
     case actualSize
     /// Zoom to Fit.
     case zoomToFit
+    /// Rotate the displayed image only.
+    case rotate
     /// Ask for the original again.
     case tryAgain
     /// Save….
@@ -80,6 +82,8 @@ open class MediaViewerPane: NSView {
     package let nextButton: ActionButtonView
     /// The outlined group of Zoom Out, the zoom slider and Zoom In: region `media-viewer-zoom`.
     package let zoomGroup = NSView()
+    /// Turn the picture clockwise in this viewer.
+    package let rotateButton: ActionButtonView
     /// The actions at the lower right: Save, Copy, Share and More.
     package let toolbar = NSView()
     /// The continuous zoom between the fitted size and the largest.
@@ -89,6 +93,8 @@ open class MediaViewerPane: NSView {
     package let zoomOutButton: ActionButtonView
     /// Actual Size or Zoom to Fit.
     package let fitButton: ActionButtonView
+    /// The host can attach the active command's current shortcut to the tooltip.
+    package var fitCommandChanged: ((MediaViewerCommand) -> Void)?
     /// Zoom In.
     package let zoomInButton: ActionButtonView
     /// The manual Play or Stop control over an animated picture.
@@ -206,6 +212,7 @@ open class MediaViewerPane: NSView {
         closeButton = Self.button(makeButton(), SlackComposerGlyph.close.image(side: side), controlTitle(.close))
         previousButton = Self.button(makeButton(), symbol("chevron.left", MediaViewerMetrics.arrowGlyph, .semibold), controlTitle(.previous), glass: .extraLarge)
         nextButton = Self.button(makeButton(), symbol("chevron.right", MediaViewerMetrics.arrowGlyph, .semibold), controlTitle(.next), glass: .extraLarge)
+        rotateButton = Self.button(makeButton(), symbol("arrow.clockwise", MediaViewerMetrics.controlGlyph, .regular), controlTitle(.rotate))
         zoomOutButton = Self.button(makeButton(), SlackComposerGlyph.viewerMinus.image(side: side), controlTitle(.zoomOut))
         actualSizeImage = symbol("arrow.up.left.and.arrow.down.right", MediaViewerMetrics.controlGlyph, .regular)
         fitButton = Self.button(makeButton(), actualSizeImage, controlTitle(.actualSize))
@@ -381,7 +388,7 @@ open class MediaViewerPane: NSView {
         let size = pictureSize(preview: preview)
         if let preview, let size {
             let image = NSImage(cgImage: preview, size: size)
-            picture.show(image, size: size, keepingScale: false)
+            picture.show(image, size: size, keepingScale: false, pixels: preview)
             showBacking(of: preview)
             showsPicture = true
         } else {
@@ -421,7 +428,7 @@ open class MediaViewerPane: NSView {
             return
         }
         let image = NSImage(cgImage: preview, size: size)
-        picture.show(image, size: size, keepingScale: false)
+        picture.show(image, size: size, keepingScale: false, pixels: preview)
         showBacking(of: preview)
         showsPicture = true
         display(displayState, saveWithoutPreview: saveWithoutPreview)
@@ -439,7 +446,7 @@ open class MediaViewerPane: NSView {
         animation = Self.animatedBitmap(in: image)
         originalLoops = animation?.value(forProperty: .loopCount) as? Int ?? 0
         autoplays = nil
-        picture.show(image, size: size, keepingScale: wasShowing)
+        picture.show(image, size: size, keepingScale: wasShowing, pixels: pixels)
         // Keep the existing blur while the original sharpens. This avoids a
         // second full-size decode on the draw path, including animated images.
         if backing == nil { showBacking(of: pixels) }
@@ -576,11 +583,11 @@ open class MediaViewerPane: NSView {
         let playFill = colours.playFill
         playButton.plateColour = { MediaViewerPlayButton.fill(playFill, for: $0) }
         playButton.contentTintColor = ink
-        for button in [saveButton, copyButton, shareButton, moreButton, closeButton, previousButton, nextButton, zoomOutButton, fitButton, zoomInButton] {
+        for button in [saveButton, copyButton, shareButton, moreButton, closeButton, previousButton, nextButton, fitButton] + zoomButtons {
             button.contentTintColor = ink
         }
         inkRetry(ink)
-        for button in [saveButton, copyButton, shareButton, moreButton, closeButton, zoomOutButton, fitButton, zoomInButton] {
+        for button in [saveButton, copyButton, shareButton, moreButton, closeButton, fitButton] + zoomButtons {
             button.contentTintColor = colours.tool
         }
         let metrics = MediaViewerMetrics.self
@@ -607,12 +614,13 @@ open class MediaViewerPane: NSView {
         let groupHeight = metrics.zoomHeight
         let groupY = panel.maxY - metrics.zoomBottom - groupHeight
         let step = metrics.zoomStepWidth
-        zoomGroup.frame = CGRect(x: panel.minX + metrics.headerInset, y: groupY, width: 2 * step + metrics.sliderWidth, height: groupHeight)
+        rotateButton.frame = CGRect(x: panel.minX + metrics.headerInset, y: groupY, width: step, height: groupHeight)
+        zoomGroup.frame = CGRect(x: rotateButton.frame.maxX + metrics.fitGap, y: groupY, width: 2 * step + metrics.sliderWidth, height: groupHeight)
         zoomOutButton.frame = CGRect(x: 0, y: 0, width: step, height: groupHeight)
         zoomSlider.frame = CGRect(x: step, y: 0, width: metrics.sliderWidth, height: groupHeight)
         zoomInButton.frame = CGRect(x: step + metrics.sliderWidth, y: 0, width: step, height: groupHeight)
         fitButton.frame = CGRect(x: zoomGroup.frame.maxX + metrics.fitGap, y: groupY, width: step, height: groupHeight)
-        for view in [zoomGroup, fitButton] {
+        for view in [rotateButton, zoomGroup, fitButton] {
             view.wantsLayer = true
             view.layer?.cornerRadius = metrics.zoomRadius
             view.layer?.borderWidth = 1
@@ -767,10 +775,14 @@ open class MediaViewerPane: NSView {
         zoomSlider.isEnabled = zoom.map { $0.minimum < MediaViewerZoom.maximum } ?? false
         zoomSlider.doubleValue = zoom.map { Double(MediaViewerZoom.sliderPosition(of: $0)) } ?? 0
         let fitted = zoom?.isFitted ?? true
-        let fitTitle = controlTitle(fitted ? .actualSize : .zoomToFit)
+        let command: MediaViewerCommand = fitted ? .actualSize : .zoomToFit
+        let fitTitle = controlTitle(command)
         fitButton.image = fitted ? actualSizeImage : zoomToFitImage
-        Self.label(fitButton, fitTitle)
-        fitButton.toolTip = fitTitle
+        if fitButton.toolTip != fitTitle {
+            Self.label(fitButton, fitTitle)
+            fitButton.toolTip = fitTitle
+            fitCommandChanged?(command)
+        }
         fitButton.isEnabled = zoom.map { abs($0.fitted - 1) > 0.001 || !$0.isFitted } ?? false
         updatePictureAccessibility()
     }
@@ -812,6 +824,7 @@ open class MediaViewerPane: NSView {
             if !zoom.isFitted {
                 offered.append((controlTitle(.zoomToFit), .zoomToFit))
             }
+            offered.append((controlTitle(.rotate), .rotate))
         }
         if !previousButton.isHidden {
             offered.append((controlTitle(.previous), .previous))
@@ -892,7 +905,7 @@ open class MediaViewerPane: NSView {
         for button in [saveButton, copyButton, shareButton, moreButton] {
             toolbar.addSubview(button)
         }
-        for view in [closeButton, toolbar, fitButton] {
+        for view in [closeButton, toolbar, rotateButton, fitButton] {
             addSubview(view)
         }
 
@@ -919,7 +932,7 @@ open class MediaViewerPane: NSView {
         let commands: [(NSButton, MediaViewerCommand)] = [
             (saveButton, .save), (copyButton, .copy), (shareButton, .share), (moreButton, .more), (closeButton, .close),
             (previousButton, .previous), (nextButton, .next), (zoomOutButton, .zoomOut), (zoomInButton, .zoomIn), (fitButton, .zoomToFit),
-            (retryButton, .tryAgain),
+            (rotateButton, .rotate), (retryButton, .tryAgain),
         ]
         for (button, command) in commands {
             button.target = self
@@ -1017,13 +1030,13 @@ open class MediaViewerPane: NSView {
 
     /// The viewer's available keyboard commands in reading order while it covers the main window.
     package var keyButtons: [NSView] {
-        let buttons: [NSView] = [closeButton, previousButton, nextButton, playButton, retryButton, zoomOutButton, zoomSlider, zoomInButton,
+        let buttons: [NSView] = [closeButton, previousButton, nextButton, playButton, retryButton, rotateButton, zoomOutButton, zoomSlider, zoomInButton,
                                  fitButton, saveButton, copyButton, shareButton, moreButton]
         return buttons.filter { ($0 as? NSControl)?.isEnabled != false && !$0.isHiddenOrHasHiddenAncestor }
     }
 
     /// The picture's zoom controls, in visual and keyboard order.
-    private var zoomButtons: [ActionButtonView] { [zoomOutButton, zoomInButton] }
+    private var zoomButtons: [ActionButtonView] { [rotateButton, zoomOutButton, zoomInButton] }
 
     /// Names both the control and the cell AppKit exposes to VoiceOver.
     private static func label(_ control: NSControl, _ title: String) {

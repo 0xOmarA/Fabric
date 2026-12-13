@@ -10,6 +10,13 @@ package import AppKit
 package final class MediaViewerPictureView: NSScrollView {
     /// The picture, at actual size.
     package let imageView = MediaViewerImageView()
+    /// Keep the scroll view's document axis-aligned even for a sideways image.
+    private let canvas = NSView()
+    private let turnLayer = CALayer()
+    /// Share the decoded frame with the viewer. No redraw or new decode on R.
+    private var pixels: CGImage?
+    private static let turnKey = "viewer.turn"
+    package private(set) var quarterTurns = 0
     /// The zoom; nil until a picture's size is known.
     package private(set) var zoom: MediaViewerZoom?
     /// Hears every change of scale (the controls' enabled states and VoiceOver's value follow it).
@@ -34,7 +41,11 @@ package final class MediaViewerPictureView: NSScrollView {
         scrollerStyle = .overlay
         allowsMagnification = true
         borderType = .noBorder
-        documentView = imageView
+        wantsLayer = true
+        layer?.masksToBounds = true
+        canvas.wantsLayer = true
+        canvas.addSubview(imageView)
+        documentView = canvas
         imageView.onDoubleClick = { [weak self] point in self?.toggle(about: point) }
         setAccessibilityElement(false)
     }
@@ -47,16 +58,131 @@ package final class MediaViewerPictureView: NSScrollView {
     /// Shows `image` as a picture of `size` points at actual size; `size` is the original's declared size while a smaller
     /// preview stands in for it, so the picture keeps its place when the original arrives. A new picture opens fitted;
     /// the same picture keeps its scale.
-    package func show(_ image: NSImage?, size: CGSize, keepingScale: Bool) {
+    package func show(_ image: NSImage?, size: CGSize, keepingScale: Bool, pixels: CGImage? = nil) {
         imageView.image = image
-        imageView.frame = CGRect(origin: .zero, size: size)
+        self.pixels = pixels
+        if !keepingScale {
+            endTurn()
+            quarterTurns = 0
+        }
+        placePicture(size)
         let area = bounds.size
-        let picture = size
+        let picture = canvas.frame.size
         if keepingScale, let zoom, zoom.picture == picture {
             apply(zoom.resized(to: area))
         } else {
             apply(MediaViewerZoom(picture: picture, area: area))
         }
+    }
+
+    /// Preserve the real image and its animation. Only the image view turns.
+    private func placePicture(_ size: CGSize) {
+        let turned = quarterTurns.isMultiple(of: 2) ? size : CGSize(width: size.height, height: size.width)
+        imageView.frameCenterRotation = 0
+        canvas.setFrameSize(turned)
+        imageView.frame = CGRect(x: (turned.width - size.width) / 2, y: (turned.height - size.height) / 2, width: size.width, height: size.height)
+        imageView.frameCenterRotation = CGFloat(-90 * quarterTurns)
+    }
+
+    /// A fitted picture stays fitted. When zoomed in, keep the same part of the
+    /// image under the centre of the viewport unless an edge prevents it.
+    package func rotateClockwise() {
+        guard let zoom, imageView.image != nil else { return }
+        let focus = imageView.convert(CGPoint(x: contentView.bounds.midX, y: contentView.bounds.midY), from: contentView)
+        let original = quarterTurns.isMultiple(of: 2) ? zoom.picture : CGSize(width: zoom.picture.height, height: zoom.picture.width)
+        quarterTurns = (quarterTurns + 1) % 4
+        placePicture(original)
+        var rotated = MediaViewerZoom(picture: canvas.frame.size, area: bounds.size)
+        if !zoom.isFitted { rotated.set(zoom.scale) }
+        apply(rotated)
+        let centre = contentView.convert(focus, from: imageView)
+        let size = contentView.bounds.size
+        let view = CGRect(x: centre.x - size.width / 2, y: centre.y - size.height / 2, width: size.width, height: size.height)
+        contentView.scroll(to: contentView.constrainBoundsRect(view).origin)
+        reflectScrolledClipView(contentView)
+        animateTurn(from: zoom, to: rotated, keeping: focus)
+    }
+
+    /// A magnified scroll document draws only its visible rectangle. Turn the
+    /// decoded picture over the viewport so the incoming corners are visible too.
+    /// The live image and scroll position underneath are already at rest.
+    private func animateTurn(from before: MediaViewerZoom, to after: MediaViewerZoom, keeping focus: CGPoint) {
+        guard let document = canvas.layer, let host = layer, zoomDuration > 0, after.scale > 0,
+              let pixels = (imageView.image?.representations.first as? NSBitmapImageRep)?.cgImage ?? pixels else { return }
+        let image = imageView.bounds
+        let end = contentView.convert(focus, from: imageView)
+        let offset = CGPoint(x: (end.x - contentView.bounds.midX) * after.scale, y: (contentView.bounds.midY - end.y) * after.scale)
+        let quarter = CGFloat.pi / 2
+        let angleAtRest = CGFloat(quarterTurns) * quarter
+        let relative = CGPoint(x: focus.x - image.midX, y: image.midY - focus.y)
+        var arc = quarter
+        var initialScale = before.scale
+        var initialOffset = CGPoint.zero
+        // Two quick presses should make one smooth half-turn. Until the first
+        // frame is committed the layer model holds the starting pose.
+        if turnLayer.animation(forKey: Self.turnKey) != nil {
+            let pose = turnLayer.presentation().flatMap { $0.contents == nil ? nil : $0.affineTransform() } ?? turnLayer.affineTransform()
+            initialScale = hypot(pose.a, pose.b)
+            initialOffset = relative.applying(pose)
+            arc = (angleAtRest - atan2(pose.b, pose.a)).truncatingRemainder(dividingBy: 4 * quarter)
+            if arc < 0 { arc += 4 * quarter }
+            if arc < 0.001 || 4 * quarter - arc < 0.001 {
+                endTurn()
+                return
+            }
+        }
+        let duration = zoomDuration * sqrt(arc / quarter)
+        let steps = Int(ceil(18 * arc / quarter))
+        let turn = CAKeyframeAnimation(keyPath: "transform")
+        turn.duration = duration
+        turn.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        turn.values = (0...steps).map { index -> NSValue in
+            let progress = CGFloat(index) / CGFloat(steps)
+            let angle = angleAtRest - (1 - progress) * arc
+            let scale: CGFloat
+            if before.isFitted {
+                let width = image.width * abs(cos(angle)) + image.height * abs(sin(angle))
+                let height = image.height * abs(cos(angle)) + image.width * abs(sin(angle))
+                scale = MediaViewerZoom.fittedScale(picture: CGSize(width: width, height: height), area: after.area)
+            } else {
+                scale = initialScale + (after.scale - initialScale) * progress
+            }
+            let x = initialOffset.x + (offset.x - initialOffset.x) * progress
+            let y = initialOffset.y + (offset.y - initialOffset.y) * progress
+            let transform = CGAffineTransform(translationX: x, y: y)
+                .rotated(by: angle).scaledBy(x: scale, y: scale)
+                .translatedBy(x: -relative.x, y: -relative.y)
+            return NSValue(caTransform3D: CATransform3DMakeAffineTransform(transform))
+        }
+        // Only the animation holds the pixels. Replacing or cancelling it also
+        // reveals the live document, including an animated image, in that frame.
+        let texture = CABasicAnimation(keyPath: "contents")
+        texture.duration = duration
+        texture.fromValue = pixels
+        texture.toValue = pixels
+        let group = CAAnimationGroup()
+        group.duration = duration
+        group.animations = [turn, texture]
+        let hide = CABasicAnimation(keyPath: "opacity")
+        hide.duration = duration
+        hide.fromValue = 0
+        hide.toValue = 0
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if turnLayer.superlayer !== host { host.addSublayer(turnLayer) }
+        turnLayer.bounds = image
+        turnLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        if let start = turn.values?.first as? NSValue { turnLayer.transform = start.caTransform3DValue }
+        turnLayer.add(group, forKey: Self.turnKey)
+        document.add(hide, forKey: Self.turnKey)
+        CATransaction.commit()
+    }
+
+    private func endTurn() {
+        guard turnLayer.superlayer != nil else { return }
+        turnLayer.removeAnimation(forKey: Self.turnKey)
+        canvas.layer?.removeAnimation(forKey: Self.turnKey)
+        turnLayer.removeFromSuperlayer()
     }
 
     /// Fits the zoom to a new area when the view's size changes.
@@ -65,6 +191,7 @@ package final class MediaViewerPictureView: NSScrollView {
             super.setFrameSize(newSize)
             return
         }
+        endTurn()
         let previous = contentView.bounds
         super.setFrameSize(newSize)
         guard let zoom else { return }
@@ -113,6 +240,7 @@ package final class MediaViewerPictureView: NSScrollView {
 
     /// Pans by `delta` points of the area, while the picture overfills it (an arrow key moves 40 pt).
     package func pan(by delta: CGVector) {
+        endTurn()
         let clip = contentView
         var origin = clip.bounds.origin
         origin.x += delta.dx / magnification
@@ -134,6 +262,7 @@ package final class MediaViewerPictureView: NSScrollView {
     /// Takes `zoom` as the view's: its limits as the scroll view's, its scale as the magnification, centred on `point` of
     /// the picture when given.
     private func apply(_ zoom: MediaViewerZoom, about point: NSPoint? = nil) {
+        if point != nil { endTurn() }
         self.zoom = zoom
         minMagnification = CGFloat(zoom.minimum)
         maxMagnification = CGFloat(MediaViewerZoom.maximum)
@@ -155,6 +284,7 @@ package final class MediaViewerPictureView: NSScrollView {
     /// A pinch: the scroll view magnifies within the model's limits, and when the gesture ends the model takes the
     /// scale it left.
     override package func magnify(with event: NSEvent) {
+        endTurn()
         super.magnify(with: event)
         guard event.phase == .ended || event.phase == .cancelled, var zoom else {
             return
