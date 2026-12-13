@@ -214,6 +214,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package private(set) var filter = SidebarFilter()
     /// The scope the model's page was read in.
     package private(set) var scope = ListScopeTitle.account
+    /// A rail detour can change the sidebar's height, width and row order. Remember visible
+    /// identities and their offsets, never a copy of the previous room list.
+    private struct SidebarPosition {
+        let scope: String
+        let selection: RoomId?
+        let anchors: [(id: SidebarRowID, offset: CGFloat)]
+    }
+    private var positions: [SidebarPosition] = []
+    private var returningSelection: RoomId?
     /// Lets the shell present a change of view (Home, DMs, a space: `sameView(_:_:)`) with the destination's rows ready,
     /// so the window's other parts change in the same turn.
     package var presentScope: (_ scope: ListScopeTitle, _ apply: () -> Void) -> Void = { _, apply in apply() }
@@ -682,6 +691,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         self.model = model
+        positions.removeAll()
+        returningSelection = nil
         stopLoadingRows()
         updateScopedRetry(nil)
         showEmptyView(nil, as: nil)
@@ -722,6 +733,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard scope.matches(model.filter) || Self.sameView(scope, self.scope) else { return }
         let nextSpace = SidebarSpace(sections, locale: environment.locale)
         if !Self.sameView(scope, self.scope) {
+            rememberSidebarPosition()
             presentScope(scope) {
                 self.clearFind()
                 self.takeScope(scope, of: model)
@@ -1039,6 +1051,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// lists the new selection and lets the old one go. A new selection takes the keyboard cursor off a section header,
     /// so Up, Down, Left and Right go on from the selected row, not from a header the cursor was left on.
     package func select(_ room: RoomId?, in section: SidebarSectionID? = nil) {
+        let resuming = returningSelection != nil && room == returningSelection && section == nil
+        returningSelection = nil
         let moved = room != selectedRoom || (room != nil && section != nil && section != selectedSection)
         let previousSection = selectedSection
         let clearsCursor = cursorRoom != nil
@@ -1053,7 +1067,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         if room != joinedRoomInView { joinedRoomInView = nil }
         if moved {
             focus(nil)
-            finishSelection(from: previousSection)
+            finishSelection(from: previousSection, reveal: !resuming)
         } else if clearsCursor {
             restoreSelection()
             showKeyboardFocus()
@@ -1101,7 +1115,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     }
 
     /// A selection changes the row set only when a collapsed section or the unread filter keeps a selected row.
-    private func finishSelection(from previousSection: SidebarSectionID?) {
+    private func finishSelection(from previousSection: SidebarSectionID?, reveal: Bool = true) {
         let folded = collapsed
         if filter.unread || [previousSection, selectedSection].compactMap({ $0 }).contains(where: folded.contains)
             || (selectedRoom != nil && selectedSection == nil) {
@@ -1110,7 +1124,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             restoreSelection()
             showKeyboardFocus()
         }
-        revealSelectedRow()
+        if reveal { revealSelectedRow() }
     }
 
     /// Left or Right in the list: collapses or expands the focused section, which is the focused header's or else the
@@ -1735,6 +1749,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
             statistics.previewsTypeset += previewLines.typeset
             restoringSelection = .restoring
             table.reloadData()
+            restoreSidebarPosition()
             restoringSelection = .idle
             restoreSelection()
             showKeyboardFocus()
@@ -1812,15 +1827,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         statistics.heightNotes += resized.count
         if followsFooter, isViewLoaded { frameList() }
-        if let anchor {
-            let clip = scrollView.contentView
-            let y = table.rect(ofRow: anchor.row).minY - anchor.offset
-            let origin = clip.constrainBoundsRect(NSRect(x: clip.bounds.minX, y: y, width: clip.bounds.width, height: clip.bounds.height)).origin
-            if origin != clip.bounds.origin {
-                clip.scroll(to: origin)
-                scrollView.reflectScrolledClipView(clip)
-            }
-        }
+        if let anchor { scrollList(to: table.rect(ofRow: anchor.row).minY - anchor.offset) }
         restoringSelection = .idle
         restoreSelection()
         if selectedWasVisible, let sectionBefore, let selectedSection, selectedSection != sectionBefore {
@@ -1832,6 +1839,51 @@ package final class RoomListViewController: NSViewController, FrameClient {
         loadMoreIfNeeded()
     }
 
+    private func scrollList(to y: CGFloat) {
+        let clip = scrollView.contentView
+        var proposed = clip.bounds
+        proposed.origin.y = y
+        let origin = clip.constrainBoundsRect(proposed).origin
+        guard origin != clip.bounds.origin else { return }
+        clip.scroll(to: origin)
+        scrollView.reflectScrolledClipView(clip)
+    }
+
+    private func rememberSidebarPosition() {
+        let key = disclosureScope
+        positions.removeAll { $0.scope == key }
+        guard scrollView.contentView.bounds.minY > 0, findText.isEmpty else { return }
+        let anchors = sidebarAnchors()
+        positions.append(SidebarPosition(scope: key, selection: selectedRoom, anchors: anchors))
+        if positions.count > 12 { positions.removeFirst() }
+    }
+
+    /// Keep a conversation still in preference to its section header. Otherwise inserting
+    /// the first room below a clipped header pushes every conversation down one row.
+    private func sidebarAnchors() -> [(id: SidebarRowID, offset: CGFloat)] {
+        let top = scrollView.contentView.bounds.minY
+        let visible = visibleRows.clamped(to: rows.indices)
+        let rooms = visible.filter { rows[$0].item != nil }
+        let other = visible.filter { rows[$0].item == nil }
+        return (rooms + other).map { (rows[$0].id, table.rect(ofRow: $0).minY - top) }
+    }
+
+    private func restoreSidebarPosition() {
+        returningSelection = nil
+        let key = disclosureScope
+        if let saved = positions.first(where: { $0.scope == key }) {
+            for anchor in saved.anchors {
+                guard let index = rows.firstIndex(where: { $0.id == anchor.id }) else { continue }
+                scrollList(to: table.rect(ofRow: index).minY - anchor.offset)
+                // Restoring the same automatically selected room must not undo a deliberate
+                // scroll away from that room. A new selection still reveals its row.
+                returningSelection = saved.selection
+                return
+            }
+        }
+        scrollList(to: 0)
+    }
+
     /// Keeps a visible row at its screen offset when a page or live update inserts rows above it.
     private func scrollAnchor(in next: [SidebarRow]) -> (row: Int, offset: CGFloat)? {
         let clip = scrollView.contentView
@@ -1840,9 +1892,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
            listVisibleRect.contains(table.rect(ofRow: index)), let row = next.firstIndex(where: { $0.id == rows[index].id }) {
             return (row, table.rect(ofRow: index).minY - clip.bounds.minY)
         }
-        for index in visibleRows where rows.indices.contains(index) {
-            if let row = next.firstIndex(where: { $0.id == rows[index].id }) {
-                return (row, table.rect(ofRow: index).minY - clip.bounds.minY)
+        for anchor in sidebarAnchors() {
+            if let row = next.firstIndex(where: { $0.id == anchor.id }) {
+                return (row, anchor.offset)
             }
         }
         return nil
