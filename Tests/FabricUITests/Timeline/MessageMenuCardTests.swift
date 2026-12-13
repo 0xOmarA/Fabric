@@ -51,7 +51,7 @@ struct MessageMenuCardTests {
         let window = TimelineWindow(store: store, today: SteppedDay(.known(try DayStamp(year: 2023, month: 11, day: 14))))
         _ = await window.show(room)
         let row = try #require(window.rowViews().values.first { $0.item?.id == .item(.event(try EventId("$m1"))) })
-        row.mouseEntered(with: try Self.event(.mouseEntered, in: window.window))
+        row.mouseEntered(with: try Self.event(in: window.window, over: row))
         let more = try #require(window.timeline.hoverBar.cellButtons.last)
 
         // Act
@@ -63,7 +63,7 @@ struct MessageMenuCardTests {
             }
             return MenuCardLayout.words(of: card.view.cardMenu.items[index]).title
         }
-        row.mouseExited(with: try Self.event(.mouseExited, in: window.window))
+        row.mouseExited(with: try Self.event(in: window.window))
         let heldRow = row.hovering
         let heldBar = !window.timeline.hoverBar.isHidden && window.timeline.hoverBar.isMorePressed
         let inWindow = card.view.isDescendant(of: try #require(window.window.contentView))
@@ -109,13 +109,13 @@ struct MessageMenuCardTests {
         let rows = window.rowViews().values
         let held = try #require(rows.first { $0.item?.id == .item(.event(try EventId("$m1"))) })
         let crossed = try #require(rows.first { $0.item?.id == .item(.event(try EventId("$m2"))) })
-        held.mouseEntered(with: try Self.event(.mouseEntered, in: window.window))
+        held.mouseEntered(with: try Self.event(in: window.window, over: held))
         window.timeline.hoverCellChosen(.more, anchor: try #require(window.timeline.hoverBar.cellButtons.last))
         let card = try #require(MenuCard.showing(in: window.window))
-        held.mouseExited(with: try Self.event(.mouseExited, in: window.window))
+        held.mouseExited(with: try Self.event(in: window.window, over: crossed))
 
         // Act
-        crossed.mouseEntered(with: try Self.event(.mouseEntered, in: window.window))
+        crossed.mouseEntered(with: try Self.event(in: window.window, over: crossed))
         let whileShown = (held.hovering, crossed.hovering, window.timeline.hoveredItem, window.timeline.hoverBar.isHidden, window.timeline.hoverBar.isMorePressed)
         _ = card.view.key(try Self.key(53, "\u{1b}", in: window.window))
         await window.timeline.tasks.untilRunning(atMost: 0)
@@ -450,11 +450,12 @@ struct MessageMenuCardTests {
         #expect(cleared)
     }
 
-    /// A pointer event at the window's middle, which the row's enter and exit handlers read the place of.
-    static func event(_ type: NSEvent.EventType, in window: NSWindow) throws -> NSEvent {
-        try #require(
+    /// Pick the leading part of the actual row, clear of the menu and its action bar, or leave the window.
+    static func event(in window: NSWindow, over row: TimelineRowView? = nil) throws -> NSEvent {
+        let location = row.map { $0.convert(CGPoint(x: 30, y: $0.bounds.midY), to: nil) } ?? CGPoint(x: -20, y: -20)
+        return try #require(
             NSEvent.mouseEvent(
-                with: .mouseMoved, location: NSPoint(x: 400, y: 300), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                with: .mouseMoved, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
                 eventNumber: 0, clickCount: 0, pressure: 0))
     }
 

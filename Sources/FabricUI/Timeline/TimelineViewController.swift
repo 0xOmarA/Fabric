@@ -189,6 +189,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var liveActionAnchor: (row: TimelineRowID, origin: CGFloat)?
     /// Pending removal after the pointer leaves the row and action strip.
     var hoverExit: ModelTask?
+    /// Briefly keep the action strip when a diagonal approach crosses the row boundary first.
+    var hoverApproach: ModelTask?
     /// One settling interval for wheel and momentum events. Content updates alone never start it.
     var scrollHoverRest: ModelTask?
     /// Looks at the real cursor while the pointer is read as over the bar (`watchPointerOnBar`).

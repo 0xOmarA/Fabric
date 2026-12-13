@@ -14,8 +14,8 @@ internal import FabricTextLayout
 ///
 /// Which message the pointer hovers is decided in one place, `pointerPlace(at:crossing:)`, from where the pointer is: the
 /// bar's whole area belongs to the message it shows for, so the part of it over the row before never hovers that row;
-/// anywhere else the row under the pointer is hovered. The rows' and the bar's enter and exit events each report the
-/// pointer's place and the timeline applies it, so the answer never depends on the order AppKit sends them in.
+/// a diagonal move towards that overhang can briefly keep the strip in reach. The rows and the bar each report the
+/// pointer's place. The answer must not depend on the order AppKit sends their enter and exit events in.
 extension TimelineViewController {
     /// The least room the hover bar's tooltips keep from the window's edge.
     static let hoverBarTooltipEdgeRoom: CGFloat = 25.5
@@ -69,40 +69,69 @@ extension TimelineViewController {
     /// The pointer moved to `point` (window coordinates) inside `row`: the hover changes only if what the pointer is
     /// over changed, as it does when something that covered the list (a modal, a card) went away under it.
     package func pointerMoved(in row: TimelineRowView, to point: CGPoint) {
-        let report = PointerReport(point: point, crossing: nil)
-        pointerReport = report
-        guard scrollHoverRest == nil else { return }
-        defer { resumeAfterAction(at: point) }
-        let reach = clickReach(at: point)
-        let place = pointerPlace(at: point, crossing: nil, reach: reach)
-        guard place != pointerOver else {
-            return
-        }
-        pointerOver = place
-        if menuItem == nil {
-            applyPointer(place, lingers: reach != .elsewhere)
-        }
+        pointerCrossed(nil, at: point)
     }
 
     /// The pointer crossed into or out of a row or the bar at `point`: the hover follows the pointer's place. While a
     /// message menu card shows, the card covers the transcript and the pointer only crosses rows on its way to the card's
     /// items: the place is kept and applied when the card goes, and the menu's row keeps its hover and the bar (Slack's
     /// do, `message-actions/015`).
-    private func pointerCrossed(_ crossing: PointerCrossing, at point: CGPoint) {
+    private func pointerCrossed(_ crossing: PointerCrossing?, at point: CGPoint) {
+        let previous = pointerReport?.point
         pointerReport = PointerReport(point: point, crossing: crossing)
         guard scrollHoverRest == nil else { return }
         defer { resumeAfterAction(at: point) }
         let reach = clickReach(at: point)
         let place = pointerPlace(at: point, crossing: crossing, reach: reach)
+        guard crossing != nil || place != pointerOver || hoverApproach != nil else { return }
+        if reach == .list, menuItem == nil, case .row(let next) = place, next != hoveredItem,
+            let previous, approachingBar(from: previous, to: point)
+        {
+            return
+        }
+        cancelApproach()
         pointerOver = place
         if menuItem == nil {
             applyPointer(place, lingers: reach != .elsewhere)
         }
     }
 
+    /// The upper part of the bar projects into the preceding message. On a diagonal path the
+    /// pointer can cross that message a few frames before reaching the bar. Keep it only while
+    /// heading into the bar's near edge, with a short deadline if the pointer stops in the gap.
+    private func approachingBar(from previous: CGPoint, to point: CGPoint) -> Bool {
+        guard case .row(let current) = pointerOver, current == hoveredItem, !hoverBar.isHidden, !selectionDragging else { return false }
+        if previous == point { return hoverApproach != nil }
+        let bar = hoverBar.convert(hoverBar.bounds, to: nil)
+        let right = view.userInterfaceLayoutDirection != .rightToLeft
+        let remaining = right ? bar.minX - point.x : point.x - bar.maxX
+        let travel = right ? point.x - previous.x : previous.x - point.x
+        let rise = point.y - previous.y
+        guard remaining > 0, remaining <= 160, point.y >= bar.midY, point.y < bar.maxY,
+            travel > abs(rise), rise * remaining <= travel * (bar.maxY - point.y + 2)
+        else { return false }
+        cancelApproach()
+        let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
+        let deadline = clock.now.advanced(by: MotionToken.hoverBarLinger.duration)
+        hoverApproach = tasks.spawnCancellable { [weak self] in
+            do { try await clock.sleep(until: deadline) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            hoverApproach = nil
+            guard hoveredItem == current, pointerReport?.point == point, menuItem == nil else { return }
+            pointerCrossed(nil, at: point)
+        }
+        return true
+    }
+
+    private func cancelApproach() {
+        hoverApproach?.cancel()
+        hoverApproach = nil
+    }
+
     /// Don't light up each message passing under a still pointer. Re-hit the final position once, when
     /// the wheel comes to rest. Keyboard selection, a menu, and a programmatic jump retain their own rules.
     func pausePointerHoverWhileScrolling() {
+        cancelApproach()
         liveActionAnchor = nil
         guard menuItem == nil, table.rowsHeight > scrollView.contentView.bounds.height else { return }
         if scrollHoverRest == nil, table.selectedRow < 0 {
@@ -144,6 +173,7 @@ extension TimelineViewController {
         guard scrollHoverRest == nil, let over = pointerOver, over != .nothing, let point = pointerLocation() else {
             return
         }
+        cancelApproach()
         pointerReport = PointerReport(point: point, crossing: nil)
         let place = pointerPlace(at: point, crossing: nil)
         // Applied when the place changed, or when the row under the pointer is a view that lost its hover look (reloaded
@@ -248,16 +278,20 @@ extension TimelineViewController {
         guard reach != .elsewhere, reach != .outside else {
             return .nothing
         }
-        if crossing == .enteredBar || (crossing != .leftBar && reach == .bar) {
+        // Tracking areas can be replaced or extend past an unclipped view. A stale entry
+        // must not steal the hover, nor a stale exit drop a button a click would still reach.
+        if reach == .bar || (crossing == .enteredBar && !hoverBar.isHidden && hoverBar.bounds.contains(hoverBar.convert(point, from: nil))) {
             return .bar
         }
-        if case .entered(let row) = crossing, let id = row.item?.id,
+        if case .entered(let row) = crossing, row.bounds.contains(row.convert(point, from: nil)), let id = row.item?.id,
             index(of: id).map({ !isCoveredByUnreadLanding($0) }) == true
         {
             return .row(id)
         }
         let left: TimelineRowView? = if case .left(let row) = crossing { row } else { nil }
-        guard let row = rowView(under: point), row !== left, let id = row.item?.id else {
+        guard let row = rowView(under: point), let id = row.item?.id,
+            row !== left || row.bounds.insetBy(dx: 0.5, dy: 0.5).contains(row.convert(point, from: nil))
+        else {
             return .nothing
         }
         return .row(id)
@@ -559,6 +593,7 @@ extension TimelineViewController {
     /// Takes the bar away.
     func hideHoverBar() {
         dismissBarTooltip()
+        cancelApproach()
         hoverExit?.cancel()
         hoverExit = nil
         hoverBar.isHidden = true

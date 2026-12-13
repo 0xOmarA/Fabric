@@ -17,6 +17,74 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HoverBarReachTests {
+    /// The near edge can be the last part reached on a shallow diagonal. Crossing the line
+    /// a few pixels before it must not move the target to the preceding message.
+    @Test(arguments: PointerPath.Order.allCases, [LayoutDirection.leftToRight, .rightToLeft])
+    func aimingAcrossTheRowLineReachesTheIntendedMessage(order: PointerPath.Order, direction: LayoutDirection) async throws {
+        let scene = try await HoverScene.make(direction: direction)
+        let pointer = PointerPath(window: scene.window.window, order: order)
+        pointer.move(to: scene.inLowerRowAwayFromBar)
+        let bar = scene.barFrame()
+        let edge = direction == .leftToRight ? bar.minX : bar.maxX
+        let sign: CGFloat = direction == .leftToRight ? 1 : -1
+        pointer.move(to: CGPoint(x: edge - sign * 75, y: scene.line - 3))
+        pointer.move(to: CGPoint(x: edge - sign * 41, y: scene.line + 1))
+        let crossing = scene.state()
+        pointer.move(to: CGPoint(x: edge - sign * 8, y: scene.line + 4))
+        pointer.move(to: CGPoint(x: edge + sign * 15, y: scene.line + 6))
+        let destination = scene.state()
+        let reply = try scene.cellFrame(.reply)
+        let point = CGPoint(x: reply.midX, y: scene.line + 6)
+        pointer.move(to: point)
+        _ = pointer.press(at: point)
+        let action = scene.window.actions.performed.last
+        await scene.close()
+
+        #expect(crossing == scene.hoveredLower)
+        #expect(destination == scene.hoveredLower)
+        #expect(action == PerformedAction(action: .reply, row: scene.lower.id))
+    }
+
+    @Test(arguments: ["stop", "reverse", "vertical"])
+    func theBarDoesNotTrapThePointerWhenMovingToAnotherMessage(_ path: String) async throws {
+        let scene = try await HoverScene.make(direction: .leftToRight)
+        let pointer = PointerPath(window: scene.window.window)
+        pointer.move(to: scene.inLowerRowAwayFromBar)
+        let x = scene.barFrame().minX - 60
+        pointer.move(to: CGPoint(x: x, y: scene.line - 3))
+        if path == "vertical" {
+            pointer.move(to: CGPoint(x: x, y: scene.line + 2))
+        } else {
+            pointer.move(to: CGPoint(x: x + 30, y: scene.line + 2))
+            #expect(scene.state() == scene.hoveredLower)
+            if path == "stop" {
+                await scene.window.endLinger { scene.state() == scene.hoveredUpper }
+            } else {
+                pointer.move(to: CGPoint(x: x + 15, y: scene.line + 3))
+            }
+        }
+        let state = scene.state()
+        await scene.close()
+        #expect(state == scene.hoveredUpper)
+    }
+
+    @Test func unrelatedTrackingAreaChangesCannotTakeTheHover() async throws {
+        let scene = try await HoverScene.make(direction: .leftToRight)
+        let pointer = PointerPath(window: scene.window.window)
+        pointer.move(to: scene.inLowerRowAwayFromBar)
+        let bar = scene.barFrame()
+        let timeline = scene.window.timeline
+        let above = CGPoint(x: bar.minX - 42, y: scene.line + 4)
+        let entry = timeline.pointerPlace(at: above, crossing: .enteredBar)
+        let staleRow = timeline.pointerPlace(at: above, crossing: .entered(try #require(scene.row(scene.lower))))
+        let exit = timeline.pointerPlace(at: CGPoint(x: bar.midX, y: scene.line + 4), crossing: .leftBar)
+        await scene.close()
+
+        #expect(entry == .row(scene.upper.id))
+        #expect(staleRow == .row(scene.upper.id))
+        #expect(exit == .bar)
+    }
+
     /// At minimum transcript width, with a long sentence of the row above under the bar's place, the bar is still the whole
     /// bar at the trailing edge, over that sentence as Slack's is (the owner's report of 2026-11-24: one bar for every
     /// message); before, it shrank to More alone and moved aside to clear the text.
