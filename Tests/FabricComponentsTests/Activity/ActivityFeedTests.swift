@@ -413,6 +413,38 @@ struct ActivityFeedTests {
         window.orderOut(nil)
     }
 
+    @Test func activityFilterAndResultsShareTheKeyboardWithoutOpeningAnItem() throws {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 660, height: 480), styleMask: .borderless, backing: .buffered, defer: true)
+        defer { window.orderOut(nil) }
+        let feed = ActivityFeedPane()
+        window.contentView = feed
+        let item = ActivityFeedRow(id: "new", sender: "Sara", context: "Mention", preview: "Ready?", time: "09:30")
+        let filter = "ready"
+        feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: [item], query: filter))
+        let table = try #require(feed.keyboardTarget as? NSTableView)
+        let field = try #require(feed.subviews.compactMap { $0 as? NSSearchField }.first)
+        var actions: [ActivityFeedAction] = []
+        feed.onAction = { actions.append($0) }
+        feed.focusSearch()
+        for code: UInt16 in [126, 53] {
+            let editor = try #require(field.currentEditor() as? NSTextView)
+            editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            #expect(window.firstResponder === table && table.selectedRow == 0)
+            let key = code == 126 ? String(UnicodeScalar(NSUpArrowFunctionKey)!) : "\u{1b}"
+            table.keyDown(with: try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)))
+            let editing = try #require(field.currentEditor() as? NSTextView)
+            #expect(editing.string == filter && editing.selectedRange() == NSRange(location: 0, length: filter.count))
+        }
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        editor.string = "pending"
+        editor.didChangeText()
+        editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        #expect(window.firstResponder === editor)
+        #expect(actions == [.search("pending")])
+    }
+
     @Test func firstRowLeavesSpaceForActionsWithoutReflowingOnHover() throws {
         let style = ActivityFeedStyle.system
         let item = ActivityFeedRow(id: "new", sender: "Ava", context: "Mention", preview: "Can you review the new layout this afternoon?", time: "09:30", unread: 1)

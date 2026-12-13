@@ -742,6 +742,11 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
             onAction(.cancelSelection)
             return true
         }
+        if searching, !query.isHidden, key == "escape" || (key == "up" && table.selectedRow <= 0) {
+            focusSearch()
+            query.selectText(nil)
+            return true
+        }
         guard let current = row(at: table.selectedRow) else { return false }
         switch key {
         case "return": onAction(.reply(current.id))
@@ -765,8 +770,9 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         guard control === query else { return false }
-        if commandSelector == #selector(NSResponder.moveDown(_:)), let first = state.rows.first {
-            focusRow(first.id)
+        if commandSelector == #selector(NSResponder.moveDown(_:)) || commandSelector == #selector(NSResponder.insertNewline(_:)) {
+            // The previous results may still be on screen during a local search.
+            if query.stringValue == state.query, let first = state.rows.first { focusRow(first.id) }
             return true
         }
         guard commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
@@ -1152,12 +1158,13 @@ private final class ActivityFeedTable: NSTableView {
         switch event.keyCode {
         case 36, 76: key = "return"
         case 53: key = "escape"
+        case 126: key = "up"
         default: key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         }
         let extend = modifiers == .shift && (key == "x" || key == " ")
         if modifiers.isEmpty || extend {
             // An action can put a different notification under the same key. Require a new press.
-            if event.isARepeat && ["c", "e", "r", "x", " "].contains(key) { return }
+            if event.isARepeat && ["c", "e", "r", "x", " ", "return"].contains(key) { return }
             if command(key, extend) { return }
         }
         super.keyDown(with: event)
