@@ -183,7 +183,9 @@ extension TimelineViewController {
         let changed = place != pointerOver || lostLook
         pointerOver = place
         if changed, menuItem == nil {
-            applyPointer(place)
+            // A pane opening or rows moving can leave the stationary pointer outside the
+            // transcript. The grace period is only for the pointer crossing a gap by hand.
+            applyPointer(place, lingers: false)
         }
         followPointerInBar()
         // Only the rows on screen: a replies bar scrolled out of sight is under no pointer.

@@ -14,6 +14,27 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct HoverBarFollowTests {
+    @Test func narrowingTheTranscriptClearsADisplacedBarInTheSameFrame() async throws {
+        let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)
+        let timeline = scene.window.timeline
+        let pointer = PointerPath(window: scene.window.window)
+        pointer.move(to: scene.inLowerRowAwayFromBar)
+        let cell = try scene.cellFrame(.reply)
+        let position = CGPoint(x: cell.midX, y: cell.midY)
+        pointer.move(to: position)
+        timeline.pointerSource = { position }
+        #expect(!timeline.hoverBar.isHidden)
+        let size = timeline.view.frame.size
+        timeline.changingPane {
+            scene.window.window.setContentSize(CGSize(width: size.width - 210, height: size.height))
+            scene.window.layout()
+        }
+        scene.window.layout()
+        let gone = timeline.hoverBar.isHidden && timeline.hoveredItem == nil && timeline.hoverExit == nil
+        await scene.close()
+        #expect(gone)
+    }
+
     /// The user is reaching for Reply while traffic arrives. The timeline receives the new rows
     /// immediately. Moving away resumes following unless they scrolled to read the history.
     @Test(arguments: [false, true])

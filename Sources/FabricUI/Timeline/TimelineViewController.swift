@@ -756,6 +756,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             viewportMovedDuringLayout = false
             scrolled()
         } else if resized, !applyingUpdate, !displayed.isEmpty {
+            if hoveredItem != nil { pointerRested() }
             // Rows a list that is not pinned to its newest row shows when it grows (a thread card opening) become visible
             // here, not by a scroll: their text is prepared and their media asked for now, so none shows an empty body.
             viewportChanged()
