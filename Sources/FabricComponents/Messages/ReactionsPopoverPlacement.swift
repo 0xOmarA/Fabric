@@ -1,6 +1,6 @@
 package import AppKit
 
-/// Keeps the native View reactions popover inside its window (C-415): below its opener when the list fits there, above
+/// Keeps the View reactions popover inside its window (C-415): below its opener when the list fits there, above
 /// when it fits there instead, otherwise on the roomier side cut to the room, and not at all when not even the title and
 /// two rows would fit.
 nonisolated package enum ReactionsPopoverPlacement {
@@ -26,15 +26,15 @@ nonisolated package enum ReactionsPopoverPlacement {
         }
     }
 
-    /// The native popover's arrow and its gap from the opener, which take room before the list starts.
-    package static let arrowReserve: CGFloat = 16
+    /// Clearance between the reaction pills and the list.
+    package static let gap: CGFloat = 4
 
     /// Where a list `natural` points tall fits between its `anchor` and the edges of `area` (both in one coordinate
     /// system, `flipped` when y grows downwards), keeping the menus' margin from the window's edge; nil when the anchor
     /// is outside the area or neither side has `minimum` points.
     package static func fit(natural: CGFloat, minimum: CGFloat, anchor: CGRect, in area: CGRect, flipped: Bool) -> Fit? {
         guard anchor.intersects(area) else { return nil }
-        let reserve = arrowReserve + MenuCardViewport.margin
+        let reserve = gap + MenuCardViewport.margin
         let below = (flipped ? area.maxY - anchor.maxY : anchor.minY - area.minY) - reserve
         let above = (flipped ? anchor.minY - area.minY : area.maxY - anchor.maxY) - reserve
         if below >= natural { return Fit(side: .below, height: natural) }
@@ -44,11 +44,16 @@ nonisolated package enum ReactionsPopoverPlacement {
         return room >= minimum ? Fit(side: side, height: room.rounded(.down)) : nil
     }
 
-    /// The popover edge of an opener drawn in `flipped` coordinates that puts the list on `side`.
-    package static func edge(for side: Side, flipped: Bool) -> NSRectEdge {
-        switch side {
-        case .below: flipped ? .maxY : .minY
-        case .above: flipped ? .minY : .maxY
-        }
+    /// Align with the leading pill. Near the edge, slide only as far as needed to stay within the pane.
+    package static func frame(
+        size: CGSize, minimum: CGFloat, anchor: CGRect, in area: CGRect, flipped: Bool, rightToLeft: Bool
+    ) -> CGRect? {
+        let margin = MenuCardViewport.margin
+        guard area.width >= size.width + 2 * margin,
+              let fit = fit(natural: size.height, minimum: minimum, anchor: anchor, in: area, flipped: flipped) else { return nil }
+        let leading = rightToLeft ? anchor.maxX - size.width : anchor.minX
+        let x = min(max(leading, area.minX + margin), area.maxX - margin - size.width)
+        let y = flipped == (fit.side == .below) ? anchor.maxY + gap : anchor.minY - gap - fit.height
+        return CGRect(x: x, y: y, width: size.width, height: fit.height)
     }
 }

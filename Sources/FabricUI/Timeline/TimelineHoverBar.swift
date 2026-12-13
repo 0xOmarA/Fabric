@@ -62,7 +62,7 @@ extension TimelineHoverBar {
         case .replyToThread:
             return CellContent(L10n.actionsReplyToThread(), image: SlackComposerGlyph.threads.image(side: HoverBarMetrics.slackGlyph))
         case .more:
-            return CellContent(L10n.actionsMoreActions(), hint: L10n.tooltipMoreActions(), image: SlackComposerGlyph.ellipsisVertical.image(side: HoverBarMetrics.slackGlyph))
+            return CellContent(L10n.actionsMoreActions(), image: SlackComposerGlyph.ellipsisVertical.image(side: HoverBarMetrics.slackGlyph))
         }
     }
 }

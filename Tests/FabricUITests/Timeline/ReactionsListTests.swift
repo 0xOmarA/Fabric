@@ -106,6 +106,11 @@ struct ReactionsListTests {
         await Self.listRead(in: scene)
         let rows = presented.list?.rows ?? []
         let anchor = presented.anchor
+        let strip = row.pills
+        let rect = strip.reactionsRect
+        let pills = strip.buttons.filter { $0 !== strip.addReactionPill }
+        let targets = pills.map { strip.convert($0.bounds, from: $0) }
+        let stripWidth = strip.bounds.width
         await Self.close(scene)
 
         // Assert
@@ -113,6 +118,9 @@ struct ReactionsListTests {
         #expect(Self.people(in: rows).map(\.user) == [ListsStore.me] + Self.others + [ListsStore.bob])
         #expect(Self.people(in: rows).first?.name == L10n.actionsReactorYou())
         #expect(anchor === row.pills, "the list springs from \(String(describing: anchor))")
+        #expect(targets.count == 2)
+        #expect(rect == targets.reduce(.null) { $0.union($1) })
+        #expect(rect.width < stripWidth)
     }
 
     /// C-415: View reactions on a message scrolled out of view brings it into view first and the list springs from its

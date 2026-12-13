@@ -66,6 +66,16 @@ package final class ReactionPillsView: NSView {
         pills.map(\.reaction.key)
     }
 
+    /// The strip spans the transcript. The popover belongs to the visible reactions inside it,
+    /// excluding the Add button, which can appear or disappear during a hover.
+    package var reactionsRect: CGRect {
+        var rect = CGRect.null
+        for pill in pills where !pill.isHidden && !pill.bounds.isEmpty {
+            rect = rect.union(convert(pill.bounds, from: pill))
+        }
+        return rect.isNull ? bounds : rect
+    }
+
     /// What resting the pointer at `point` (this view's coordinates) shows: the words of the hover card of the pill under it.
     package func toolTip(at point: CGPoint) -> String? {
         let location = strip.convert(point, from: self)

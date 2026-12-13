@@ -32,6 +32,8 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     package var typing: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
     /// Dismisses a transient conversation pane when Escape has no text composition to cancel.
     package var paneEscape: () -> Bool = { false }
+    /// A transient reaction list can leave the keyboard in the composer behind it.
+    weak var reactionList: CardPopover?
     /// The regions of the key-view loop after the toolbar, in 3.32.5's order, each as its parts (`KeyViewLoop.stops`).
     package var keyViewRegions: () -> [[NSView]] = { [] }
     /// The stops the loop linked last, so a view that stops being one leaves the loop.
@@ -348,8 +350,12 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
             if let modal = DeleteMessageModal.showing(in: self), modal.card.key(event) { return }
             if let modal = ForwardMessageModal.showing(in: self), modal.card.key(event) { return }
         }
-        if Self.isEscape(event), !isComposing, !isUnderSheet, paneEscape() {
-            return
+        if Self.isEscape(event), !isComposing, !isUnderSheet {
+            if let reactionList, !reactionList.isClosed {
+                reactionList.close()
+                return
+            }
+            if paneEscape() { return }
         }
         if handleRegisteredShortcut(event) == .handled { return }
         if takesTypingForTheComposer(event), typing(event) == .handled {

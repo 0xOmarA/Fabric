@@ -15,7 +15,7 @@ struct ReactionsPopoverPlacementTests {
 
         // Act
         let fit = try #require(ReactionsPopoverPlacement.fit(natural: 413, minimum: 92, anchor: anchor, in: area, flipped: flipped))
-        let reserve = ReactionsPopoverPlacement.arrowReserve + MenuCardViewport.margin
+        let reserve = ReactionsPopoverPlacement.gap + MenuCardViewport.margin
         let room = fit.side == .below
             ? (flipped ? area.maxY - anchor.maxY : anchor.minY - area.minY)
             : (flipped ? anchor.minY - area.minY : area.maxY - anchor.maxY)
@@ -36,8 +36,23 @@ struct ReactionsPopoverPlacementTests {
 
         // Assert
         #expect(fit == ReactionsPopoverPlacement.Fit(side: .below, height: 413))
-        #expect(ReactionsPopoverPlacement.edge(for: .below, flipped: true) == .maxY)
-        #expect(ReactionsPopoverPlacement.edge(for: .below, flipped: false) == .minY)
+    }
+
+    /// Leading alignment follows the reading direction, even when the pane is offset within the window.
+    @Test(arguments: [false, true], [false, true])
+    func alignsWithThePillsAndStaysInsideThePane(flipped: Bool, rtl: Bool) throws {
+        let area = CGRect(x: 316, y: 76, width: 800, height: 610)
+        let anchor = CGRect(x: 680, y: 313, width: 95, height: 22)
+        let size = CGSize(width: 300, height: 162)
+        let rect = try #require(ReactionsPopoverPlacement.frame(
+            size: size, minimum: 92, anchor: anchor, in: area, flipped: flipped, rightToLeft: rtl))
+        #expect(rtl ? rect.maxX == anchor.maxX : rect.minX == anchor.minX)
+        #expect(flipped ? rect.minY == anchor.maxY + 4 : rect.maxY == anchor.minY - 4)
+        let edge = anchor.offsetBy(dx: rtl ? -360 : 330, dy: flipped ? 300 : -225)
+        let adjusted = try #require(ReactionsPopoverPlacement.frame(
+            size: size, minimum: 92, anchor: edge, in: area, flipped: flipped, rightToLeft: rtl))
+        #expect(area.insetBy(dx: MenuCardViewport.margin, dy: MenuCardViewport.margin).contains(adjusted))
+        #expect(flipped ? adjusted.maxY == edge.minY - 4 : adjusted.minY == edge.maxY + 4)
     }
 
     /// Without room for the title and two rows on either side, or with the opener scrolled away, nothing is shown.

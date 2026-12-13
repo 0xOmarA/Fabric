@@ -172,6 +172,16 @@ package final class CardPopover {
         panel.setFrame(panelRect(size: size, view: view, window: window), display: true, animate: false)
     }
 
+    /// Move and resize a body positioned by its presenter. A scroll or a window resize can
+    /// change the anchor even when the list still has exactly the same dimensions.
+    func updateBody(_ rect: CGRect) {
+        guard placement == .body, let panel, let view = anchorView, let window = panel.parent else { return }
+        anchorRect = rect
+        let size = CardPopoverFrame.size(for: rect.size, padding: frame.padding)
+        let next = panelRect(size: size, view: view, window: window)
+        if next != panel.frame { panel.setFrame(next, display: true, animate: false) }
+    }
+
     /// Positions the card against its original anchor and keeps it on the available screen.
     private func panelRect(size: CGSize, view: NSView, window: NSWindow) -> CGRect {
         let anchor = window.convertToScreen(view.convert(anchorRect, to: nil))

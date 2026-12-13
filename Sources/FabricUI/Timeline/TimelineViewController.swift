@@ -210,10 +210,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// the screen); nil shows the transient popover (`showReactionsPopover`).
     package var presentReactions: (@MainActor (ReactionsListController, NSView) -> Void)?
     /// The reactions list's popover, while it shows.
-    var reactionsPopover: NSPopover?
-    /// The view the reactions popover springs from and the side it hangs on, kept to fit it again when the window
-    /// changes size (C-415).
-    var reactionsPlacement: (anchor: NSView, side: ReactionsPopoverPlacement.Side)?
+    var reactionsPopover: CardPopover?
+    /// Keep the open list attached to its reactions as the room moves.
+    weak var reactionsSource: NSView?
     /// The row whose message menu card shows (C65): it keeps its hover look and the bar, ⋮ pressed, until the card goes.
     package internal(set) var menuItem: TimelineRowID?
     /// The message menu card showing, if one is.
@@ -2070,6 +2069,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         placeUnreadLandingCover()
         placeHoverBar()
         placeMessageReceipt()
+        if reactionsPopover != nil { fitReactionsPopover() }
         pointerRested()
         placeStickyDate()
         viewportChanged()

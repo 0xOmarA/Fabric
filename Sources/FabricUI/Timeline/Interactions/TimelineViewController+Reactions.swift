@@ -45,62 +45,56 @@ extension TimelineViewController {
             presentReactions(list, anchor)
             return
         }
-        guard let fit = reactionsFit(for: list, from: anchor) else {
-            return
-        }
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentViewController = list
-        list.heightLimit = fit.height
-        popover.contentSize = list.preferredContentSize
+        guard let window = FormKit.window(of: anchor), let content = window.contentView,
+              let rect = reactionsFrame(for: list, from: anchor, in: content) else { return }
+        list.heightLimit = rect.height
+        let popover = CardPopover(content: list, usesWindowShadow: true)
+        popover.cornerRadius = 8
         reactionsPopover = popover
-        reactionsPlacement = (anchor, fit.side)
+        reactionsSource = anchor
+        (window as? ShellWindow)?.reactionList = popover
+        popover.onClose = { [weak self] in
+            self?.reactionsPopover = nil
+            self?.reactionsSource = nil
+        }
         list.fitPopover = { [weak self] _ in self?.fitReactionsPopover() }
-        popover.show(
-            relativeTo: anchor.bounds, of: anchor, preferredEdge: ReactionsPopoverPlacement.edge(for: fit.side, flipped: anchor.isFlipped))
+        popover.show(relativeTo: rect, of: content, placement: .body, takesKeyboard: false)
     }
 
-    /// Fits the showing reactions list to its window again (C-415), as its people arrive or the window changes size: on the
-    /// side of its opener with room, cut to that room, and closed when not even its title and two rows fit.
+    /// Follow the pills as people arrive or the transcript moves. When the row leaves the
+    /// viewport, dismiss the card instead of leaving it floating over an unrelated message.
     func fitReactionsPopover() {
-        guard let popover = reactionsPopover, popover.isShown, let list = popover.contentViewController as? ReactionsListController,
-            let placement = reactionsPlacement else {
-            return
-        }
-        guard let fit = reactionsFit(for: list, from: placement.anchor) else {
+        guard let popover = reactionsPopover, let list = popover.content as? ReactionsListController else { return }
+        guard let anchor = reactionsSource, let content = FormKit.window(of: anchor)?.contentView,
+              let rect = reactionsFrame(for: list, from: anchor, in: content) else {
             closeReactions()
             return
         }
-        list.heightLimit = fit.height
-        popover.contentSize = CGSize(width: ReactionsListController.width, height: min(list.naturalHeight, fit.height))
-        if fit.side != placement.side {
-            reactionsPlacement = (placement.anchor, fit.side)
-            popover.show(
-                relativeTo: placement.anchor.bounds, of: placement.anchor,
-                preferredEdge: ReactionsPopoverPlacement.edge(for: fit.side, flipped: placement.anchor.isFlipped))
-        }
+        list.heightLimit = rect.height
+        popover.updateBody(rect)
     }
 
-    /// Where `list` fits between `anchor` and the edges of the window's content under its toolbar; nil without a window
-    /// or room.
-    private func reactionsFit(for list: ReactionsListController, from anchor: NSView) -> ReactionsPopoverPlacement.Fit? {
-        guard let window = FormKit.window(of: anchor), let content = window.contentView else {
-            return nil
-        }
-        let toolbar = window is ShellWindow ? FabricMetric[.toolbarBand] : 0
+    /// Align the list with the pills and keep it in the same pane whenever it fits there.
+    private func reactionsFrame(for list: ReactionsListController, from anchor: NSView, in content: NSView) -> CGRect? {
+        let toolbar = FormKit.window(of: content) is ShellWindow ? FabricMetric[.toolbarBand] : 0
         var area = content.bounds
         area.size.height -= min(toolbar, area.height)
         if content.isFlipped { area.origin.y += min(toolbar, content.bounds.height) }
-        return ReactionsPopoverPlacement.fit(
-            natural: list.naturalHeight, minimum: list.minimumHeight, anchor: content.convert(anchor.bounds, from: anchor),
-            in: area, flipped: content.isFlipped)
+        let source = (anchor as? ReactionPillsView)?.reactionsRect ?? anchor.bounds
+        guard source.intersects(anchor.visibleRect) else { return nil }
+        let opener = content.convert(source, from: anchor)
+        let pane = content.convert(view.bounds, from: view).intersection(area)
+        let width = ReactionsListController.width
+        let margin = MenuCardViewport.margin
+        let bounds = pane.width >= width + 2 * margin ? pane : area
+        return ReactionsPopoverPlacement.frame(
+            size: CGSize(width: width, height: list.naturalHeight), minimum: list.minimumHeight,
+            anchor: opener, in: bounds, flipped: content.isFlipped, rightToLeft: LayoutMirror(anchor).rightToLeft)
     }
 
     /// Closes the reactions list, as when the timeline shows another conversation or is hidden.
     func closeReactions() {
         reactionsPopover?.close()
-        reactionsPopover = nil
-        reactionsPlacement = nil
     }
 
     /// The view the list springs from: the row's pills while its row is loaded and they show, else the row, else the list.
