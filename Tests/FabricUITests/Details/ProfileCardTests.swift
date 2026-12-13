@@ -17,9 +17,8 @@ struct ProfileCardTests {
         return ProfileCardController(content: content) { _ in }
     }
 
-    /// Message is the card's filled primary action and View Profile the plain outlined one (C-431: both were outlined,
-    /// with no primary).
-    @Test func messageIsTheCardsPrimaryAction() throws {
+    /// Both actions have outline buttons. Return is reserved for Message.
+    @Test func returnChoosesMessageAmongTheOutlinedCardActions() throws {
         // Arrange
         let card = Self.card()
         _ = card.view
@@ -29,11 +28,12 @@ struct ProfileCardTests {
         let profile = try #require(card.buttons.first { $0.command == .viewProfile })
 
         // Assert
-        #expect(message.isPrimary && !profile.isPrimary)
+        #expect(!message.isPrimary && !profile.isPrimary)
+        #expect(message.keyEquivalent == "\r")
+        #expect(profile.keyEquivalent.isEmpty)
     }
 
-    /// C-431: a card opened from a conversation where the person is an admin says so on a line of its own after Local
-    /// Time, in the lines' type, and the card grows by that line; a person with no role gets no such line.
+    /// A 35.5 pt banner identifies a role above the photo. A member without a role has no banner.
     @Test func theCardSaysThePersonsRoleInTheConversation() throws {
         // Arrange
         let plain = Self.card()
@@ -51,9 +51,11 @@ struct ProfileCardTests {
         // Assert
         let role = try #require(line, "the admin's card has no role line")
         let time = try #require(local)
-        #expect(role.stringValue == "Admin" && !role.isHidden && role.font?.pointSize == time.font?.pointSize)
-        #expect(role.frame.minY >= time.frame.maxY, "the role \(role.frame) is not after Local Time \(time.frame)")
-        #expect(admin.view.frame.height > plain.view.frame.height)
+        #expect(role.stringValue == "Admin" && !role.isHidden && role.font?.pointSize == 13)
+        #expect(role.frame.midY == 17.75)
+        #expect(role.frame.maxY < admin.photoTop && admin.photoTop < time.frame.minY)
+        #expect(admin.photoTop - plain.photoTop == 35.5)
+        #expect(admin.view.frame.height - plain.view.frame.height == 35)
         #expect((plain.view as? ProfileCardView)?.roleLine == nil)
     }
 
@@ -76,11 +78,12 @@ struct ProfileCardTests {
         #expect(view.frame.width == 340)
         #expect(photo.frame == CGRect(x: 16, y: 16, width: 72, height: 72))
         #expect(name.font?.pointSize == 15)
-        #expect(name.frame.minX == 100)
+        #expect(name.frame.minX + ProfileDocumentMetrics.fieldInset == 100)
+        #expect(userID.frame.minX == name.frame.minX)
         #expect(userID.font?.pointSize == 12)
-        #expect(card.buttons.map(\.frame) == [CGRect(x: 18, y: 185.5, width: 148, height: 28), CGRect(x: 174, y: 185.5, width: 148, height: 28)])
+        #expect(card.buttons.map(\.frame) == [CGRect(x: 18, y: 187.5, width: 148, height: 28), CGRect(x: 174, y: 187.5, width: 148, height: 28)])
         #expect(titles.allSatisfy { $0.font?.pointSize == 13 })
-        #expect(view.frame.height == 230)
+        #expect(view.frame.height == 232)
     }
 
     /// The default avatar shows until the person's photo arrives, then the photo.
@@ -146,8 +149,7 @@ struct ProfileCardTests {
         #expect(names[1]?.attributedStringValue.string.contains("(you)") == false)
     }
 
-    /// VoiceOver hears the card's presence, which the name shows only as a dot: "Profile of Zoe Maxwell, Online", "…,
-    /// Away", nothing more with none; the user's own card adds "(you)".
+    /// VoiceOver uses the same Active and Away vocabulary as the profile pane.
     @Test func cardReadsItsPresenceToVoiceOver() {
         // Arrange
         func card(_ presence: PresenceMark?, isYou: Bool = false) -> ProfileCardController {
@@ -164,8 +166,8 @@ struct ProfileCardTests {
         // Assert
         #expect(
             labels == [
-                "Profile of \u{2068}Zoe Maxwell\u{2069}, Online", "Profile of \u{2068}Zoe Maxwell\u{2069}, Away", "Profile of \u{2068}Zoe Maxwell\u{2069}",
-                "Profile of \u{2068}Zoe Maxwell\u{2069}, (you), Online",
+                "Profile of \u{2068}Zoe Maxwell\u{2069}, Active", "Profile of \u{2068}Zoe Maxwell\u{2069}, Away", "Profile of \u{2068}Zoe Maxwell\u{2069}",
+                "Profile of \u{2068}Zoe Maxwell\u{2069}, (you), Active",
             ])
     }
 }
