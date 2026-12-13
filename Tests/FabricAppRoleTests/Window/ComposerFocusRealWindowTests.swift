@@ -387,7 +387,9 @@ struct ComposerFocusRealWindowTests {
 
         // Assert
         #expect(height > 0 && bottom >= height)
-        #expect(abs(bottom - up - height) <= 1)
+        let overlap = height - (bottom - up)
+        #expect(overlap >= timeline.stickyDate.metrics.dividerHeight + 2 * 20)
+        #expect(overlap <= height / 3 + 1)
         #expect(abs(down - bottom) <= 1)
         #expect(keptCaretOnPageUp && keptDraftAndCaret)
     }

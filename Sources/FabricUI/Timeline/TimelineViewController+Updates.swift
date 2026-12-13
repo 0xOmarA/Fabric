@@ -575,7 +575,8 @@ extension TimelineViewController {
         return table.rect(ofRow: index).minY + RoomIntroTokens.top(at: width) - FabricMetric[.space4]
     }
 
-    /// Scrolls one viewport on a Page key from the composer, preserving the reading position on subsequent updates.
+    /// Leave two lines of context beyond the sticky date so a sentence cut by the edge of
+    /// one page is readable in full on the next. Use the same stride in either direction.
     package func scrollPage(_ direction: ReadingDirection) -> Bool {
         guard let model, isViewLoaded, !view.isHiddenOrHasHiddenAncestor else {
             return false
@@ -586,9 +587,14 @@ extension TimelineViewController {
         }
         replyJumpScroll = nil
         model.keepOpeningPosition()
-        let offset = direction == .up ? -viewport.height : viewport.height
-        scrolledByReader = true
-        scroll(toY: viewport.minY + offset)
+        let context = stickyDate.metrics.dividerHeight + 3 * previewScale.bodyPointSize
+        let stride = viewport.height - min(context, (viewport.height / 3).rounded(.down))
+        scroll(toY: viewport.minY + (direction == .up ? -stride : stride))
+        if scrollView.contentView.bounds.minY != viewport.minY {
+            scrolledByReader = true
+            showScrollerForPerson()
+            pausePointerHoverWhileScrolling()
+        }
         return true
     }
 

@@ -49,16 +49,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The cell that answers for a row when the reused cell AppKit hands back is still placed in a row view
     /// (`tableView(_:viewFor:row:)`).
     private var standInCell: TimelineRowCell?
-    /// Live scrolls starting and ending, which decide whether the sticky date pill may lie over text (C45).
+    /// Tracks live scrolls through the gesture and its momentum.
     private var liveScrollObservations: [NotificationObservation] = []
     /// Whether the person is scrolling the list now (a live scroll: a gesture, the wheel, the scroller).
     package internal(set) var isLiveScrolling = false
-    /// The viewport origin when a wheel or drag gesture first moved the transcript.
-    private var dateScrollOrigin: CGFloat?
-    /// Stays set through momentum and closely spaced wheel events.
-    private var showsScrollDate = false
-    /// Releases the floating date once browsing has settled.
-    private var dateRest: ModelTask?
     /// The frame asked for when the clock's minute turns while a thread shows a time of the past hour.
     private var minuteTick: ModelTask?
     /// The table.
@@ -594,8 +588,6 @@ package final class TimelineViewController: NSViewController, FrameClient {
                 self?.scrolledByReader = true
                 self?.showScrollerForPerson()
                 self?.pausePointerHoverWhileScrolling()
-                self?.beginDateScroll()
-                if self?.isLiveScrolling == false { self?.finishDateScrollAfterRest() }
             }
             personal.pointerOnStrip = { [weak self] inside in
                 guard let self else {
@@ -703,19 +695,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
-    /// Starts tracking the distance of a scroll gesture and gives its momentum time to settle before hiding the date.
+    /// A live gesture takes control from any automatic message landing.
     private func liveScrollChanged(scrolling: Bool) {
         isLiveScrolling = scrolling
         pausePointerHoverWhileScrolling()
         if scrolling {
             scrolledByReader = true
             replyJumpScroll = nil
-            beginDateScroll()
             placedAt = nil
             model?.keepOpeningPosition()
             loopAlarm.personActed()
-        } else {
-            finishDateScrollAfterRest()
         }
         placeUnreadLandingCover()
         placeStickyDate()
@@ -832,7 +821,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             openingGapDelay.cancelAll()
             deferredLoadingGap = nil
             resetScrollHover()
-            resetStickyDate()
+            stickyDate.show(.hidden)
             // A loading line waiting to show belongs to the timeline replaced, and so does a saved edit's editor waiting
             // for its row.
             jumpLoadingReveal?.cancel()
@@ -964,7 +953,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         layoutJob?.cancel()
         layoutJob = nil
         resetScrollHover()
-        resetStickyDate()
+        stickyDate.show(.hidden)
         jumpLoadingReveal?.cancel()
         jumpLoadingReveal = nil
         dropSavedInlineEdit()
@@ -2072,7 +2061,6 @@ package final class TimelineViewController: NSViewController, FrameClient {
             liveActionAnchor = nil
         }
         flashVisibleLanding()
-        updateDateScroll(in: scrollView.contentView.documentVisibleRect)
         if isPinnedToLiveEdge {
             hideJumpPill()
         }
@@ -2125,15 +2113,6 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// How long the scroller stays once the pointer leaves the pane, as Slack's.
     package static let scrollerRest = Duration.milliseconds(160)
-
-    /// A changed conversation releases the old pill, its action and its clock.
-    private func resetStickyDate() {
-        dateRest?.cancel()
-        dateRest = nil
-        dateScrollOrigin = nil
-        showsScrollDate = false
-        stickyDate.show(.hidden)
-    }
 
     /// The topmost visible day's pill stays pinned under the top once its divider scrolled away, as Slack's.
     func placeStickyDate() {
@@ -2692,19 +2671,6 @@ package enum ThreadRootAnchor: Sendable {
 }
 
 extension TimelineViewController {
-    /// Reveal the browsing date after the first substantial movement of a gesture.
-    private func updateDateScroll(in viewport: CGRect) {
-        guard let dateScrollOrigin, !showsScrollDate else { return }
-        showsScrollDate = abs(viewport.minY - dateScrollOrigin) >= min(96, max(32, viewport.height / 3))
-    }
-
-    /// Touch and momentum share one browsing session, including short pauses between wheel events.
-    private func beginDateScroll() {
-        dateRest?.cancel()
-        dateRest = nil
-        if dateScrollOrigin == nil { dateScrollOrigin = scrollView.contentView.documentVisibleRect.minY }
-    }
-
     /// The clock's minute a thread's times count back from; nil in the main timeline, whose times stand alone.
     static func threadMinute(of thread: ThreadSelection, reader: any TranscriptDayReading) -> ServerInstant? {
         guard case .thread = thread else {
@@ -2737,22 +2703,6 @@ extension TimelineViewController {
             } catch { return }
             self?.minuteTick = nil
             self?.requestFrame()
-        }
-    }
-
-    /// Keeps the current date in place across a brief pause in scrolling.
-    private func finishDateScrollAfterRest() {
-        guard dateScrollOrigin != nil else { return }
-        dateRest?.cancel()
-        let clock = OpenedClock.continuous(of: environment.animationTime ?? .system)
-        dateRest = tasks.spawnCancellable { [weak self] in
-            do throws(CancellationError) {
-                try await clock.sleep(for: .milliseconds(900))
-            } catch { return }
-            self?.dateScrollOrigin = nil
-            self?.showsScrollDate = false
-            self?.dateRest = nil
-            self?.placeStickyDate()
         }
     }
 }
