@@ -14,6 +14,43 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct OpenedAroundAMessageTests {
+    /// The first frame can be empty while a search opens. Messages already in the store
+    /// beyond the target belong to history. Only a later delivery should raise the pill.
+    @Test func jumpingIntoHistoryCountsOnlySubsequentDeliveries() async throws {
+        let store = try await ListsStore.make()
+        let room = try RoomId("!review:example.org")
+        try await store.join(room, name: "Review", members: [ListsStore.alice])
+        try await TimelineWorkTests.fill(room, with: 190, in: store)
+        let reader = GatedReader(store.readers)
+        let window = TimelineWindow(store: store, reader: reader)
+        reader.close()
+        let model = window.model(of: room, anchor: .around(try EventId("$w25-review")))
+        window.timeline.show(model, history: window.pagination)
+        window.timeline.drawNow()
+        reader.open()
+        _ = await window.settle(model)
+        #expect(!model.newestBeyond.isEmpty)
+        #expect(window.timeline.jumpPillCount == nil)
+
+        let id = try EventId("$actuallyNew")
+        try await store.sync([ListsMessage(id.rawValue, in: room, from: ListsStore.alice, body: "Just arrived", at: 1_900_000_000_000)])
+        await window.run { model.newestBeyond.contains { $0.id == .item(.event(id)) } }
+        _ = await window.settle(model)
+        #expect(window.timeline.jumpPillCount == 1)
+        let reading = window.timeline.scrollView.contentView.bounds.origin
+        reader.close()
+        window.timeline.jumpToLatestRows(nil)
+        #expect(window.timeline.scrollView.contentView.bounds.origin == reading)
+        reader.open()
+        _ = await window.settle(model)
+        let newest = try #require(window.timeline.displayed.lastIndex { $0.id == .item(.event(id)) })
+        #expect(window.timeline.scrollView.contentView.documentVisibleRect.intersects(window.timeline.table.rect(ofRow: newest)))
+        #expect(window.timeline.jumpPillCount == nil)
+        #expect(window.timeline.isPinnedToLiveEdge)
+        window.close()
+        await store.release()
+    }
+
     /// A room of 60 messages shown at its newest, then opened around its 31st with every read held: the list draws the
     /// warm window at once, the message's row centred in the viewport. It is drawn the turn it shows (`drawNow`, as a
     /// thread card's first frame is): the read around the message is held, so only the warm window can give it rows.

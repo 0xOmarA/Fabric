@@ -1295,6 +1295,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// older history, or pressed Show Older Messages): they raise the new-messages pill, and the window does not move.
     /// The rows beyond when the window first leaves the newest rows were seen before; only later ones count.
     func followNewestBeyond(_ model: TimelineModel) {
+        // The loading frame of a jump has no snapshot yet. Taking that empty frame as
+        // the baseline would announce the entire tail of stored history on first load.
+        guard case .loaded = model.content else { return }
         guard !model.reachesLiveEnd else {
             countedBeyond = nil
             return
@@ -1778,7 +1781,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     @objc package func jumpToLatestRows(_ sender: Any?) {
         replyJumpScroll = nil
         model?.jumpToLatest()
-        scrollToLiveEdge()
+        // Scrolling to the end of an old page can request the next history page and
+        // supersede the jump. Leave the text still until the live rows can be placed.
+        if model?.needsLatestPlacement != true { scrollToLiveEdge() }
         hideJumpPill()
     }
 

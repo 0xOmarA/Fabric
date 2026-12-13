@@ -68,7 +68,7 @@ extension TimelineViewController {
             return waiting.contains(transaction)
         }
         let arrivals = shownReachLiveEnd ? newArrivals(in: target) : []
-        let canHold = !arrivals.isEmpty && !landsAtUnread && !sendArrives && !model.movedToLatestForSend
+        let canHold = !arrivals.isEmpty && !landsAtUnread && !sendArrives && !model.needsLatestPlacement
             && activityRunAnchor == nil && (followsLiveEdge || liveActionAnchor != nil)
         let action = canHold ? actionUnderPointer() : nil
         let held = activityRunAnchor ?? action
@@ -195,8 +195,8 @@ extension TimelineViewController {
         if let pendingOriginal {
             seekOriginal(pendingOriginal, asked: .again)
         }
-        if model.movedToLatestForSend && model.holdsNewestRows {
-            model.followedLatestForSend()
+        if model.needsLatestPlacement && model.holdsNewestRows {
+            model.placedLatest()
         }
         applyingUpdate = false
         applyUnreadKeyboardFocus()
@@ -668,8 +668,8 @@ extension TimelineViewController {
                 case .around(let event): .centering(event)
                 case .readPosition: .newLine
                 }
-            } else if (model.movedToLatestForSend || pinning) && model.holdsNewestRows {
-                // A send from a window of older rows moved it to the newest rows: the list ends at the sent message.
+            } else if (model.needsLatestPlacement || pinning) && model.holdsNewestRows {
+                // A jump or send from history should land on the newest message.
                 .pinned
             } else {
                 followsLiveEdge ? .pinned : .unpinned
@@ -696,7 +696,7 @@ extension TimelineViewController {
                 anchor.offset = table.rect(ofRow: index).maxY - scrollView.contentView.bounds.minY
                 anchor.edge = .bottom
             }
-            let pin: LiveEdgePin = followingHeldEnd && (anchor.row == displayed.last?.id || model.movedToLatestForSend) ? edge : .unpinned
+            let pin: LiveEdgePin = followingHeldEnd && (anchor.row == displayed.last?.id || model.needsLatestPlacement) ? edge : .unpinned
             return AnchorCapture(edge: pin, anchors: [anchor] + anchors.filter { $0.row != anchor.row }, focusedView: focusedView)
         }
         return AnchorCapture(edge: edge, anchors: anchors, focusedView: focusedView)

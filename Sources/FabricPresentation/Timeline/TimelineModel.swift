@@ -1272,6 +1272,7 @@ package final class TimelineModel: Observable {
 
     /// Shows the newest rows again (Jump to Latest).
     package func jumpToLatest() {
+        needsLatestPlacement = !holdsNewestRows
         setFocus(.none)
         query.update(query.parameters.moved(to: .liveEnd, rows: .page))
     }
@@ -1281,6 +1282,7 @@ package final class TimelineModel: Observable {
     /// event the window is already focused on reads again, so an event a failed request left unplaced is asked for
     /// once more rather than only at the next commit.
     package func focus(on event: EventId) {
+        needsLatestPlacement = false
         focusRequest = .notAsked
         focusRetry = .armed
         setFocus(.placing(event))
@@ -2019,17 +2021,16 @@ package final class TimelineModel: Observable {
         }) else {
             return
         }
-        movedToLatestForSend = true
         jumpToLatest()
     }
 
-    /// Whether a send moved the window to its newest rows and the list has not yet followed them to the end
-    /// (`moveToLatestForSend(gaining:)`): the list's next update that holds the newest rows ends at the newest row.
-    package private(set) var movedToLatestForSend = false
+    /// A send or an explicit jump requested a different page. Follow the bottom when the newest
+    /// rows arrive, even if that page overlaps the one the reader was looking at.
+    package private(set) var needsLatestPlacement = false
 
-    /// The list followed the newest rows a send moved the window to.
-    package func followedLatestForSend() {
-        movedToLatestForSend = false
+    /// The list followed the newest rows after a jump or a send.
+    package func placedLatest() {
+        needsLatestPlacement = false
     }
 
     /// Whether `item` is an echo uploading now that this timeline's card sent: any of the main timeline's, or one of a
