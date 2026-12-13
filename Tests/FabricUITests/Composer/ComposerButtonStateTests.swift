@@ -181,6 +181,7 @@ struct ComposerButtonStateTests {
     /// exit. Neither order may hide the button on the way to its outer half.
     @Test(arguments: ["proof.png", "Gallery one review copy.pdf"])
     func crossingIntoRemoveKeepsItClickable(name: String) throws {
+        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: .titled, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
@@ -189,8 +190,12 @@ struct ComposerButtonStateTests {
         Self.mount(chip, in: content)
         let inside = chip.convert(CGPoint(x: 20, y: 30), to: nil)
         let outside = chip.remove.convert(CGPoint(x: 14, y: 6), to: nil)
+
+        // Act
         let toChip = try Self.hoverEvent(at: inside)
         let toButton = try Self.hoverEvent(at: outside)
+
+        // Assert
         #expect(!chip.bounds.contains(chip.convert(outside, from: nil)))
         #expect(content.hitTest(outside) !== chip.remove)
         #expect(chip.drawnTooltip(at: inside)?.1.title == name)

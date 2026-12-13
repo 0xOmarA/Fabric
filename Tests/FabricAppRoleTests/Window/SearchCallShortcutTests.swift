@@ -11,6 +11,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct SearchCallShortcutTests {
     @Test func aMissInTheSidebarKeepsTheQueryEditableAndReturnsToTheDraft() async throws {
+        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(try #require(open.rooms.first))
         let window = try #require(open.window.window)
@@ -18,10 +19,14 @@ struct SearchCallShortcutTests {
         let field = open.session.list.findField
         window.makeFirstResponder(field)
         let editor = try #require(field.currentEditor() as? NSTextView)
+
+        // Act
         editor.insertText("morning train", replacementRange: NSRange(location: NSNotFound, length: 0))
         editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         let toolbar = open.window.searchField
         let search = try #require(open.window.search)
+
+        // Assert
         #expect(search.isOpen && search.page.model.text.text == "morning train")
         #expect(toolbar.field.stringValue == "morning train")
         #expect(toolbar.focused && toolbar.field.currentEditor() === window.firstResponder)

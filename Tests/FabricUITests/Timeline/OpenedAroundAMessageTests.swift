@@ -17,6 +17,7 @@ struct OpenedAroundAMessageTests {
     /// The first frame can be empty while a search opens. Messages already in the store
     /// beyond the target belong to history. Only a later delivery should raise the pill.
     @Test func jumpingIntoHistoryCountsOnlySubsequentDeliveries() async throws {
+        // Arrange
         let store = try await ListsStore.make()
         let room = try RoomId("!review:example.org")
         try await store.join(room, name: "Review", members: [ListsStore.alice])
@@ -25,10 +26,14 @@ struct OpenedAroundAMessageTests {
         let window = TimelineWindow(store: store, reader: reader)
         reader.close()
         let model = window.model(of: room, anchor: .around(try EventId("$w25-review")))
+
+        // Act
         window.timeline.show(model, history: window.pagination)
         window.timeline.drawNow()
         reader.open()
         _ = await window.settle(model)
+
+        // Assert
         #expect(!model.newestBeyond.isEmpty)
         #expect(window.timeline.jumpPillCount == nil)
 

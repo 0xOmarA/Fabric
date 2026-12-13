@@ -183,6 +183,7 @@ struct SidebarFindTests {
     }
 
     @Test func aMissInDMsSearchesMessagesWithoutOpeningTheFirstUnfilteredDM() async throws {
+        // Arrange
         let store = try await ListsStore.make()
         try await store.joinAll([ListsRoom(room: Self.id("ava"), name: "Ava", members: [ListsStore.alice])])
         try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!ava:example.org"]}"#)
@@ -192,9 +193,13 @@ struct SidebarFindTests {
         list.searchAccount = { submitted.append($0) }
         window.model.setFilter(.people)
         await window.run { list.scope == .directMessages && window.scheduler.state == .paused }
+
+        // Act
         Self.find("train", in: list)
         window.window.contentView?.layoutSubtreeIfNeeded()
         let picker = try #require(list.directMatches)
+
+        // Assert
         #expect(picker.frame.maxY <= list.findField.frame.minY)
         #expect(picker.shown.isEmpty && !Self.drawn(list).isEmpty)
         #expect(list.findField.openMatch())

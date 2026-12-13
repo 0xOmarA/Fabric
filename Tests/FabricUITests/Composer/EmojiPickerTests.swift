@@ -166,10 +166,15 @@ struct EmojiPickerTests {
     }
 
     @Test func composerPickerOpensOverItsButtonAndStaysInTheWindowAtTheEdges() {
+        // Arrange
         let area = CGRect(x: 0, y: 0, width: 1372, height: 866)
         let anchor = CGRect(x: 443, y: 37, width: 30, height: 30)
+
+        // Act
         let card = ComposerEmojiFrames.placement(anchor: anchor, in: area)
         let layout = ComposerEmojiFrames(categories: 9, selected: 0, tones: 6)
+
+        // Assert
         #expect(card.minX + layout.glyph.midX == anchor.midX)
         #expect(card.minY - anchor.maxY == 8)
         for point in [CGPoint(x: 0, y: 0), CGPoint(x: area.maxX, y: area.maxY)] {
@@ -179,14 +184,19 @@ struct EmojiPickerTests {
     }
 
     @Test func cancellingToneChoiceKeepsSearchAndSelectionUntilTheNextEscape() throws {
+        // Arrange
         let fixture = ComposerControllerFixture()
         fixture.controller.openEmojiPicker(from: NSView(), preferences: ComposerFormattingPreference())
         let picker = try #require(fixture.controller.emojiPicker)
         let view = picker.pickerView
+
+        // Act
         view.search.stringValue = "wave"
         view.filter("wave")
         view.grid.choose(index: 1)
         view.skinToneButton.performClick(nil)
+
+        // Assert
         #expect(!view.toneChooser.isHidden)
         #expect(picker.handle(#selector(NSResponder.cancelOperation(_:))))
         #expect(picker.isShown && view.toneChooser.isHidden)
@@ -200,22 +210,32 @@ struct EmojiPickerTests {
     }
 
     @Test func thePickerFindsItsOwnLabelsAndLiteralEmoji() {
+        // Arrange
         let examples = [
             (" :waVE:  ", "👋"), ("：+1：", "👍"), ("red heart", "❤️"), ("raised  hands", "🙌"),
             ("white check mark", "✅"), ("👍🏻", "👍🏻"), ("❤", "❤️"), ("😌", "😌")
         ]
+
+        // Act
         for (query, glyph) in examples {
             #expect(EmojiTable.pickerResults(for: query).first?.emoji == glyph, "Looking for \(query)")
         }
+
+        // Assert
         #expect(EmojiTable.pickerResults(for: "::").isEmpty)
     }
 
     @Test func leavingAHoverPreviewRestoresTheKeyboardChoiceAndReturnInsertsIt() throws {
+        // Arrange
         let fixture = ComposerControllerFixture()
         fixture.controller.openEmojiPicker(from: NSView(), preferences: ComposerFormattingPreference())
         let picker = try #require(fixture.controller.emojiPicker)
         let view = picker.pickerView
+
+        // Act
         view.filter("wave")
+
+        // Assert
         #expect(picker.handle(#selector(NSResponder.moveRight(_:))))
         let first = try #require(view.grid.layout.items.first)
         view.grid.hover(at: CGPoint(x: first.frame.midX, y: first.frame.midY))
@@ -227,14 +247,20 @@ struct EmojiPickerTests {
     }
 
     @Test func arrowsContinueFromThePreviewedEmojiAndTypingStartsFresh() throws {
+        // Arrange
         let picker = EmojiPickerController(preferences: ComposerFormattingPreference(), presentation: .offscreen(SurfaceRecorder()))
         let view = picker.pickerView
         view.filter("wave")
         try #require(view.grid.layout.items.count >= 3)
-        let tile = view.grid.layout.items[1].frame
+        let tile = try checked(1, of: view.grid.layout.items, "second wave match").frame
+        let expected = try checked(2, of: view.grid.layout.items, "next wave match").entry
+
+        // Act
         view.grid.hover(at: CGPoint(x: tile.midX, y: tile.midY))
+
+        // Assert
         #expect(picker.handle(#selector(NSResponder.moveRight(_:))))
-        #expect(view.grid.chosenEntry == view.grid.layout.items[2].entry)
+        #expect(view.grid.chosenEntry == expected)
         view.filter("grin")
         #expect(view.grid.hovered == nil)
         #expect(view.grid.chosen == 0)

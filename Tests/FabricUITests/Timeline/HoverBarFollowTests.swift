@@ -15,14 +15,19 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct HoverBarFollowTests {
     @Test func narrowingTheTranscriptClearsADisplacedBarInTheSameFrame() async throws {
+        // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)
         let timeline = scene.window.timeline
         let pointer = PointerPath(window: scene.window.window)
         pointer.move(to: scene.inLowerRowAwayFromBar)
         let cell = try scene.cellFrame(.reply)
         let position = CGPoint(x: cell.midX, y: cell.midY)
+
+        // Act
         pointer.move(to: position)
         timeline.pointerSource = { position }
+
+        // Assert
         #expect(!timeline.hoverBar.isHidden)
         let size = timeline.view.frame.size
         timeline.changingPane {

@@ -21,6 +21,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct SidebarListControllerTests {
     @Test func groupPreviewsNameTheSpeakerWithoutRepeatingOneToOneNames() async throws {
+        // Arrange
         let store = try await ListsStore.make()
         let group = Self.id("group"), pair = Self.id("pair")
         try await store.joinAll([
@@ -32,9 +33,13 @@ struct SidebarListControllerTests {
         let body = "I can take notes"
         try await store.sync([ListsMessage("$g1", in: group, body: body), ListsMessage("$p1", in: pair, body: body)])
         let window = RoomListWindow(store: store)
+
+        // Act
         window.model.setFilter(.people)
         await window.run { window.shownRooms.count == 2 && window.scheduler.state == .paused }
         func preview(_ room: RoomId) -> RoomPreview? { window.list.displayed.first { $0.id == room }?.preview }
+
+        // Assert
         #expect(preview(pair) == .text(UserText(body)))
         let first = try #require(preview(group))
         #expect(first == .groupMessage(sender: UserText("Alice"), .text(UserText(body))))

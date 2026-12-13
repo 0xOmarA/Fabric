@@ -24,6 +24,7 @@ struct SidebarPresenceCompositionTests {
     nonisolated static let direct = "!dm:fabric.test"
 
     @Test func peopleCardsFollowPresenceWhileTheSameResultsStayOnScreen() async throws {
+        // Arrange
         let scene = try AppScene(wire: .homeserver)
         _ = try await scene.signIn()
         let composition = scene.composition()
@@ -33,6 +34,8 @@ struct SidebarPresenceCompositionTests {
         await scene.settle { scene.syncParked(from: nil) }
         #expect(scene.answerSync(from: nil, with: try Self.response(next: "s1", presence: "online", joining: true)))
         await scene.settle { scene.syncParked(from: "s1") }
+
+        // Act
         window.presentDirectory(tab: .people)
         let directory = try #require(window.directoryPage)
         func alice() -> NSView? {
@@ -50,6 +53,7 @@ struct SidebarPresenceCompositionTests {
         let kept = alice() === card
         _ = await scene.quit(composition, run: run)
 
+        // Assert
         #expect(online == DetailsPresence.online.shortText)
         #expect(away == DetailsPresence.away.shortText)
         #expect(offline == L10n.profileMenuOffline())

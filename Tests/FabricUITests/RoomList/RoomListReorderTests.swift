@@ -122,6 +122,7 @@ struct RoomListReorderTests {
     /// or deliberately browsing away before a send completes, must leave our place alone.
     @Test(arguments: ReplySituation.allCases)
     func replyingFromLowerInTheInbox(_ situation: ReplySituation) async throws {
+        // Arrange
         let store = try await ListsStore.make()
         let window = try await Self.datedConversations(in: store)
         window.window.setContentSize(NSSize(width: 390, height: 425))
@@ -131,8 +132,12 @@ struct RoomListReorderTests {
         list.select(active)
         let table = list.table
         let before = try #require(list.row(of: active))
+
+        // Act
         if situation == .browsing { table.scrollRowToVisible(2) }
         let visible = table.visibleRect
+
+        // Assert
         #expect(visible.minY > 0)
         #expect(visible.contains(table.rect(ofRow: before)) == (situation != .browsing))
         let sender = situation == .incoming ? ListsStore.alice : ListsStore.me

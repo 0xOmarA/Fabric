@@ -41,6 +41,7 @@ struct SendQueueCompositionTests {
 
     /// Waiting on the server cannot turn a dated conversation into a brand new, undated DM.
     @Test func aPendingReplyKeepsItsDMDateAndSender() async throws {
+        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 2) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
         }
@@ -58,11 +59,15 @@ struct SendQueueCompositionTests {
         let transport = open.scene.transport
         transport.hold(.put, under: Self.sendPrefix)
         let composer = try #require(open.window.pane.composer)
+
+        // Act
         composer.textView.setDocument(RichContent.document(plainBody: "On my way"))
         composer.send()
         await open.scene.settle { transport.heldKeys.contains { $0.hasPrefix("\(HTTPMethod.put) \(Self.sendPrefix)") } }
         let pending = try await readDM()
         await open.close()
+
+        // Assert
         #expect(pending.directMessageDate?.preview == date)
         #expect(pending.preview == .yours(.text(UserText("On my way"))))
     }

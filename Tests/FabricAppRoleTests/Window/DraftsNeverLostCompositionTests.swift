@@ -23,16 +23,21 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct DraftsNeverLostCompositionTests {
     @Test func eachRoomRecoversItsOwnFilesWithOrWithoutText() async throws {
+        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let window = open.window
         let proof = ComposerAttachment.file(URL(fileURLWithPath: "/proof.pdf"))
         let credits = ComposerAttachment.file(URL(fileURLWithPath: "/credits.txt"))
         try await open.showRoomWithRows(open.rooms[0])
         let first = try #require(window.pane.composer)
+
+        // Act
         first.attach([proof])
         first.textView.insertText("Proofs", replacementRange: NSRange(location: NSNotFound, length: 0))
         try await open.showRoomWithRows(open.rooms[1])
         let second = try #require(window.pane.composer)
+
+        // Assert
         #expect(second.attachments.isEmpty)
         second.attach([credits])
         try await open.showRoomWithRows(open.rooms[0])
@@ -51,18 +56,23 @@ struct DraftsNeverLostCompositionTests {
     }
 
     @Test func discardingTheCurrentDraftClearsTheCoveredEditorButProtectsAChangedSelection() async throws {
+        // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         let composer = try #require(window.pane.composer)
         let key = try #require(composer.draftKey)
         let keeper = try #require(window.draftKeeper)
+
+        // Act
         composer.attach([.file(URL(fileURLWithPath: "/one.pdf"))])
         composer.textView.insertText("Caption", replacementRange: NSRange(location: NSNotFound, length: 0))
         window.presentDraftsPage()
         let page = try #require(window.draftsPage)
         await open.scene.settle { page.drafts.rows.count == 1 }
         guard case .card(let original) = try #require(page.drafts.rows.first) else { return }
+
+        // Assert
         #expect(original.text.contains("Caption"))
         #expect(original.text.contains("one.pdf"))
         let prompts = open.scene.prompts
@@ -260,14 +270,19 @@ struct DraftsNeverLostCompositionTests {
     }
 
     @Test func backKeepsTheSentTabAndOpeningADifferentPageDiscardsForward() async throws {
+        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let controller = open.window
         try await open.showRoomWithRows(open.rooms[0])
         controller.presentDraftsPage()
         controller.draftsPage?.show(.sent)
+
+        // Act
         try await open.showRoomWithRows(open.rooms[1])
         controller.perform(.back)
         _ = await open.scene.rest()
+
+        // Assert
         #expect(controller.draftsPage?.tab == .sent)
         #expect(controller.history.canStep(.forward))
         controller.presentThreadsPage()
@@ -281,6 +296,7 @@ struct DraftsNeverLostCompositionTests {
     }
 
     @Test func backToSentPreservesSelectionAndScrollBeyondItsFirstFiftyMessages() async throws {
+        // Arrange
         let room = try RoomId("!room0:fabric.test")
         let messages = (0..<76).map { index in
             SceneMessage.ownText("$s\(index):fabric.test", in: room, body: "Review \(index)", at: 1_700_000_100_000 + Int64(index))
@@ -301,11 +317,15 @@ struct DraftsNeverLostCompositionTests {
         _ = await open.scene.rest()
         let anchor = try #require(list.readingPlace)
         let selected = try #require(list.selectedID)
+
+        // Act
         try await open.showRoomWithRows(open.rooms[1])
         controller.perform(.back)
         await open.scene.settle { controller.draftsPage?.sent.loaded == true }
         _ = await open.scene.rest()
         let restored = try #require(controller.draftsPage?.sent)
+
+        // Assert
         #expect(restored.rows.count == list.rows.count)
         #expect(restored.readingPlace == anchor)
         #expect(restored.selectedID == selected)

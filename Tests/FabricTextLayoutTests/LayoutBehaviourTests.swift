@@ -12,13 +12,17 @@ import Testing
 /// Weaker oracle: no third-party counterpart lays out text (ES 4.2); the expectations are the geometry the design
 /// states (indents, flush-right right-to-left paragraphs, image limits) checked on Core Text's actual output.
 struct LayoutBehaviourTests {
-    @Test func nestedInlineDecorationsEndBeforeTheirSiblings() throws {
-        let request = try LayoutFixtures.request(
-            html: #"<b>A<del>B<code>C</code>D</del>E</b>F<a href="https://example.org"><i>G</i>H</a>I"#)
+    private static let nestedExample = #"<b>A<del>B<code>C</code>D</del>E</b>F<a href="https://example.org"><i>G</i>H</a>I"#
 
+    @Test func nestedInlineDecorationsEndBeforeTheirSiblings() throws {
+        // Arrange
+        let request = try LayoutFixtures.request(html: Self.nestedExample)
+
+        // Act
         let content = AttributedBuilder.content(for: request)
         let characters = content.runs.flatMap { Array(repeating: $0.attributes, count: $0.range.count) }
 
+        // Assert
         #expect(content.text == "ABCDEFGHI")
         #expect(content.spans.map(\.range) == [2..<3, 1..<4, 6..<8])
         try #require(characters.count == 9)

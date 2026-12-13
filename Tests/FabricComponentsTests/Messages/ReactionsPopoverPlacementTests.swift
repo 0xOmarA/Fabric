@@ -41,11 +41,16 @@ struct ReactionsPopoverPlacementTests {
     /// Leading alignment follows the reading direction, even when the pane is offset within the window.
     @Test(arguments: [false, true], [false, true])
     func alignsWithThePillsAndStaysInsideThePane(flipped: Bool, rtl: Bool) throws {
+        // Arrange
         let area = CGRect(x: 316, y: 76, width: 800, height: 610)
         let anchor = CGRect(x: 680, y: 313, width: 95, height: 22)
         let size = CGSize(width: 300, height: 162)
+
+        // Act
         let rect = try #require(ReactionsPopoverPlacement.frame(
             size: size, minimum: 92, anchor: anchor, in: area, flipped: flipped, rightToLeft: rtl))
+
+        // Assert
         #expect(rtl ? rect.maxX == anchor.maxX : rect.minX == anchor.minX)
         #expect(flipped ? rect.minY == anchor.maxY + 4 : rect.maxY == anchor.minY - 4)
         let edge = anchor.offsetBy(dx: rtl ? -360 : 330, dy: flipped ? 300 : -225)

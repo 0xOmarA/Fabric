@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestScratchTesting
 import FabricComponents
 import FabricRichText
 import FabricUI
@@ -18,14 +19,17 @@ struct ComposerParagraphMenuTests {
 
         // Act
         let paragraph = try #require(bar.paragraph)
-        let bold = bar.cells[0].frame
+        let bold = try checked(0, of: bar.cells, "Bold").frame
+        let before = try checked(3, of: bar.cells, "preceding Paragraph")
+        let after = try checked(4, of: bar.cells, "following Paragraph")
+        let last = try checked(7, of: bar.cells, "last text style")
         let views = bar.subviews
-        let order = [bar.cells[3], paragraph, bar.cells[4]].compactMap { cell in views.firstIndex { $0 === cell } }
+        let order = [before, paragraph, after].compactMap { cell in views.firstIndex { $0 === cell } }
 
         // Assert
         #expect(paragraph.frame.minX - bold.minX == 128 && paragraph.frame.size == CGSize(width: 44, height: 28), "\(paragraph.frame)")
         #expect(paragraph.frame.midY == bold.midY && !paragraph.isHidden && bar.paragraphShown)
-        #expect(bar.cells[4].frame.minX - bold.minX == 185 && bar.cells[7].frame.minX - bold.minX == 290)
+        #expect(after.frame.minX - bold.minX == 185 && last.frame.minX - bold.minX == 290)
         #expect(order.count == 3 && order == order.sorted(), "\(order)")
         #expect(paragraph.accessibilityLabel() == "Paragraph")
     }

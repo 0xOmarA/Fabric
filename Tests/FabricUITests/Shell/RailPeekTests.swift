@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestScratchTesting
 import FabricComponents
 import FabricCore
 import FabricUI
@@ -153,7 +154,7 @@ struct RailPeekTests {
 
     /// The switcher lists each account with its keys, then Add account…; a row's click closes the card first, then runs
     /// the row's action: the account's switch, or Add account.
-    @Test func theSwitcherRowsRunTheirActions() {
+    @Test func theSwitcherRowsRunTheirActions() throws {
         // Arrange
         var ran: [String] = []
         let card = AccountSwitcherCard(
@@ -164,8 +165,10 @@ struct RailPeekTests {
         _ = card.view
 
         // Act
-        card.rows[1].press()
-        card.rows[2].press()
+        let work = try checked(1, of: card.rows, "Work account")
+        let add = try checked(2, of: card.rows, "Add account")
+        work.press()
+        add.press()
 
         // Assert
         #expect(card.rows.map(\.title) == ["Me", "Work", "Add account…"])

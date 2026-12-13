@@ -87,8 +87,9 @@ struct ComposerToolbarShortcutActionTests {
         #expect(menu.items.map(\.title) == [
             "File", "List", "Text snippet", "More", "", "Record video clip", "Record audio clip", "", "Upload",
         ])
-        #expect(menu.items[3].submenu?.item(withTitle: "Photos…") != nil)
-        #expect(menu.items[3].submenu?.item(withTitle: "Commands") != nil)
+        let more = try checked(3, of: menu.items, "attachment submenu")
+        #expect(more.submenu?.item(withTitle: "Photos…") != nil)
+        #expect(more.submenu?.item(withTitle: "Commands") != nil)
         menu.performActionForItem(at: 1)
         #expect(fixture.controller.textView.formatsCoveringSelection().contains(.bulletedList))
         menu.performActionForItem(at: 2)

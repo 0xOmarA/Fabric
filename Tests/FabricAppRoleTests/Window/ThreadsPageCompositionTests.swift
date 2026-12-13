@@ -133,6 +133,7 @@ struct ThreadsPageCompositionTests {
     }
 
     @Test func returningFromAnotherRoomResumesTheReplyInItsOwnThread() async throws {
+        // Arrange
         let open = try await Self.launch()
         let controller = open.window
         try await open.showRoomWithRows(open.rooms[0])
@@ -145,7 +146,11 @@ struct ThreadsPageCompositionTests {
         editor.insertText("Inside the thread", replacementRange: NSRange(location: NSNotFound, length: 0))
         let words = NSRange(location: 7, length: 3)
         editor.setSelectedRange(words)
+
+        // Act
         try await open.showRoomWithRows(open.rooms[1])
+
+        // Assert
         #expect(controller.threadsPage == nil)
         let recent = controller.history.recent
         controller.perform(.back)
@@ -164,14 +169,19 @@ struct ThreadsPageCompositionTests {
     }
 
     @Test func choosingTheAlreadyMountedRoomKeepsThreadsInHistory() async throws {
+        // Arrange
         let open = try await Self.launch()
         let controller = open.window
         let room = open.rooms[0]
         try await open.showRoomWithRows(room)
         try Self.pressThreadsLink(in: open)
         await open.scene.settle { controller.threadsPage?.threads.displayed.count == 2 }
+
+        // Act
         open.session.open(room, origin: .pointer)
         _ = await open.scene.rest()
+
+        // Assert
         #expect(controller.threadsPage == nil && controller.history.current?.target == .conversation)
         #expect(controller.window?.firstResponder is NSView)
         controller.perform(.back)

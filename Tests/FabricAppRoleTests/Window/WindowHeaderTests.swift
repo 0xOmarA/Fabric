@@ -511,8 +511,9 @@ struct WindowHeaderTests {
         let titles = menu.items.map { $0.isSeparatorItem ? "-" : $0.title }
         #expect(titles == ["fabric.test", "-", "Preferences", "-", AppScene.me.rawValue, "Add account…", "Sign out…"])
         #expect(menu.items.first?.identifier == MenuCard.workspace && menu.items.first?.isEnabled == false)
-        #expect(menu.items[4].state == NSControl.StateValue.on)
-        #expect(menu.items[4].subtitle == nil)
+        let account = try checked(4, of: menu.items, "active account in the window menu")
+        #expect(account.state == NSControl.StateValue.on)
+        #expect(account.subtitle == nil)
     }
 
     /// When no order fits after the last stored favourite (one at order 1), the header's star gives the favourites fresh

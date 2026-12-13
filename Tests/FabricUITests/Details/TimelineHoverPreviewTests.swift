@@ -93,6 +93,7 @@ struct TimelineHoverPreviewTests {
     /// Crossing a sender's picture and name in either direction doesn't dismiss
     /// the card or replace it under the pointer. Another row gets its own delay.
     @Test func crossingTheSenderKeepsOneCardInPlace() throws {
+        // Arrange
         let scene = Scene()
         defer { scene.close() }
         let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 500, height: 320), styleMask: .borderless, backing: .buffered, defer: true)
@@ -112,6 +113,8 @@ struct TimelineHoverPreviewTests {
             card.view = NSView(frame: CGRect(x: 0, y: 0, width: 250, height: 120))
             scene.cards.show(card, for: request, over: view)
         }
+
+        // Act
         enter(photo)
         scene.passDelays()
         let card = try #require(scene.cards.popover)
@@ -120,6 +123,8 @@ struct TimelineHoverPreviewTests {
         enter(name)
         enter(name)
         scene.passDelays()
+
+        // Assert
         #expect(scene.cards.popover === card && card.panel?.frame == frame)
         #expect(scene.cards.owner === name)
         enter(photo)

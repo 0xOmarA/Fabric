@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestScratchTesting
 import Testing
 
 @testable import FabricUI
@@ -103,7 +104,8 @@ struct MenuCardSectionsTests {
         let link = FabricColor.resolved(.link, in: .dark).color.usingColorSpace(.sRGB)
 
         // Act
-        let trailing = (MenuCardLayout.trailing(of: menu.items[1]), MenuCardLayout.trailing(of: account))
+        let option = try checked(1, of: menu.items, "second menu option")
+        let trailing = (MenuCardLayout.trailing(of: option), MenuCardLayout.trailing(of: account))
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: view))
         let rows = view.rows.map(\.frame)
         let inBox = { (row: CGRect) -> [SRGBValue] in
@@ -115,12 +117,14 @@ struct MenuCardSectionsTests {
             guard let link else { return false }
             return abs(pixel.red - link.redComponent) < 0.06 && abs(pixel.green - link.greenComponent) < 0.06 && abs(pixel.blue - link.blueComponent) < 0.06
         }
-        let fill = grid.colour(atPoint: CGPoint(x: 12, y: rows[2].midY - 10))
+        let chosen = try checked(1, of: rows, "checked option")
+        let unchosen = try checked(2, of: rows, "unchecked option")
+        let fill = grid.colour(atPoint: CGPoint(x: 12, y: unchosen.midY - 10))
 
         // Assert
         #expect(trailing.0 == nil && trailing.1 == "✓", "\(trailing)")
-        #expect(inBox(rows[1]).contains(where: isLink), "no link ink in the chosen option's check box")
-        #expect(inBox(rows[2]).allSatisfy { $0 == fill }, "the unchosen option drew in its check box")
+        #expect(inBox(chosen).contains(where: isLink), "no link ink in the chosen option's check box")
+        #expect(inBox(unchosen).allSatisfy { $0 == fill }, "the unchosen option drew in its check box")
     }
 
     /// A row with a submenu draws Slack's arrow centred in a 15 pt square 24 pt in from the trailing edge, in dark in
@@ -139,7 +143,7 @@ struct MenuCardSectionsTests {
 
         // Act
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: view))
-        let frame = view.rows[0].frame
+        let frame = try #require(view.rows.first).frame
         let fill = grid.colour(atPoint: CGPoint(x: 12, y: frame.minY + 2))
         let slot = CGRect(x: view.bounds.width - 24 - 15, y: frame.midY - 7.5, width: 15, height: 15)
         let ink = { (x: CGFloat) -> [SRGBValue] in
@@ -179,7 +183,8 @@ struct MenuCardSectionsTests {
         // Arrange
         let (window, anchor) = Self.window(anchor: CGRect(x: 200, y: 520, width: 28, height: 28))
         let symbols = Self.section()
-        symbols.items[1].image = NSImage(size: NSSize(width: 20, height: 20))
+        let second = try checked(1, of: symbols.items, "menu item with a glyph")
+        second.image = NSImage(size: NSSize(width: 20, height: 20))
 
         // Act
         let plainCard = try #require(MenuCard.show(Self.section(), from: anchor, placement: .belowGlyph))

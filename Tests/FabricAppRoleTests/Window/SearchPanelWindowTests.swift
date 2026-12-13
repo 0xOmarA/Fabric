@@ -228,6 +228,7 @@ struct SearchPanelWindowTests {
     }
 
     @Test func dismissingSortLeavesTheResultsReadableAndTheCaretInPlace() async throws {
+        // Arrange
         let (open, field) = try await Self.launch(rooms: 2, messages: 2)
         let page = try #require(open.window.search?.page)
         await Self.type("message", open, field)
@@ -236,8 +237,12 @@ struct SearchPanelWindowTests {
         let editor = try #require(field.field.currentEditor() as? NSTextView)
         let caret = NSRange(location: 4, length: 0)
         #expect(field.driver.panel.isHidden)
+
+        // Act
         editor.setSelectedRange(caret)
         let card = try #require(MenuCard.show(page.sortMenu(), from: page.view))
+
+        // Assert
         #expect(field.driver.panel.isHidden)
         card.close(.cancelled)
         await field.driver.settled()
@@ -277,12 +282,15 @@ struct SearchPanelWindowTests {
 
     @Test(arguments: [true, false])
     func fillingTheSuggestedNameKeepsTheSwitcherOpen(tab: Bool) async throws {
+        // Arrange
         let (open, field) = try await Self.launch(rooms: 3)
         let window = try #require(open.window.window as? ShellWindow)
         let original = open.session.shownRoom
         let jumped = window.shortcuts.perform("navigation.switcher")
         #expect(jumped)
         let editor = try #require(window.firstResponder as? NSTextView)
+
+        // Act
         editor.insertText("Ro", replacementRange: editor.selectedRange())
         await field.driver.settled()
         await open.scene.settled {}
@@ -293,6 +301,8 @@ struct SearchPanelWindowTests {
             return
         }
         editor.setSelectedRange(NSRange(location: 1, length: 0))
+
+        // Assert
         #expect(!field.driver.command(selector))
         editor.setSelectedRange(NSRange(location: 0, length: 2))
         #expect(!field.driver.command(selector))
@@ -317,6 +327,7 @@ struct SearchPanelWindowTests {
 
     /// A keystroke overlapping the next local read cannot turn the start of a message into a longer search.
     @Test func returnImmediatelyAcceptsAStillHighlightedRoom() async throws {
+        // Arrange
         let (open, field) = try await Self.launch(rooms: 3)
         let window = try #require(open.window.window as? ShellWindow)
         let jumped = window.shortcuts.perform("navigation.switcher")
@@ -329,7 +340,11 @@ struct SearchPanelWindowTests {
             return
         }
         let editor = try #require(window.firstResponder as? NSTextView)
+
+        // Act
         editor.insertText("o", replacementRange: editor.selectedRange())
+
+        // Assert
         #expect(field.field.stringValue == "Roo")
         field.driver.confirm()
         #expect(panel.isHidden && window.firstResponder !== editor)

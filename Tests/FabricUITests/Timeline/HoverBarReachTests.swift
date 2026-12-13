@@ -21,12 +21,15 @@ struct HoverBarReachTests {
     /// a few pixels before it must not move the target to the preceding message.
     @Test(arguments: PointerPath.Order.allCases, [LayoutDirection.leftToRight, .rightToLeft])
     func aimingAcrossTheRowLineReachesTheIntendedMessage(order: PointerPath.Order, direction: LayoutDirection) async throws {
+        // Arrange
         let scene = try await HoverScene.make(direction: direction)
         let pointer = PointerPath(window: scene.window.window, order: order)
         pointer.move(to: scene.inLowerRowAwayFromBar)
         let bar = scene.barFrame()
         let edge = direction == .leftToRight ? bar.minX : bar.maxX
         let sign: CGFloat = direction == .leftToRight ? 1 : -1
+
+        // Act
         pointer.move(to: CGPoint(x: edge - sign * 75, y: scene.line - 3))
         pointer.move(to: CGPoint(x: edge - sign * 41, y: scene.line + 1))
         let crossing = scene.state()
@@ -40,6 +43,7 @@ struct HoverBarReachTests {
         let action = scene.window.actions.performed.last
         await scene.close()
 
+        // Assert
         #expect(crossing == scene.hoveredLower)
         #expect(destination == scene.hoveredLower)
         #expect(action == PerformedAction(action: .reply, row: scene.lower.id))
@@ -47,10 +51,13 @@ struct HoverBarReachTests {
 
     @Test(arguments: ["stop", "reverse", "vertical"])
     func theBarDoesNotTrapThePointerWhenMovingToAnotherMessage(_ path: String) async throws {
+        // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight)
         let pointer = PointerPath(window: scene.window.window)
         pointer.move(to: scene.inLowerRowAwayFromBar)
         let x = scene.barFrame().minX - 60
+
+        // Act
         pointer.move(to: CGPoint(x: x, y: scene.line - 3))
         if path == "vertical" {
             pointer.move(to: CGPoint(x: x, y: scene.line + 2))
@@ -65,21 +72,27 @@ struct HoverBarReachTests {
         }
         let state = scene.state()
         await scene.close()
+
+        // Assert
         #expect(state == scene.hoveredUpper)
     }
 
     @Test func unrelatedTrackingAreaChangesCannotTakeTheHover() async throws {
+        // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight)
         let pointer = PointerPath(window: scene.window.window)
         pointer.move(to: scene.inLowerRowAwayFromBar)
         let bar = scene.barFrame()
         let timeline = scene.window.timeline
         let above = CGPoint(x: bar.minX - 42, y: scene.line + 4)
+
+        // Act
         let entry = timeline.pointerPlace(at: above, crossing: .enteredBar)
         let staleRow = timeline.pointerPlace(at: above, crossing: .entered(try #require(scene.row(scene.lower))))
         let exit = timeline.pointerPlace(at: CGPoint(x: bar.midX, y: scene.line + 4), crossing: .leftBar)
         await scene.close()
 
+        // Assert
         #expect(entry == .row(scene.upper.id))
         #expect(staleRow == .row(scene.upper.id))
         #expect(exit == .bar)

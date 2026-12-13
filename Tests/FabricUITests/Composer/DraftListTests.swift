@@ -13,6 +13,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct DraftListTests {
     @Test func filesStayWithTheirRoomAndThreadUntilRemovedOrTheSessionEnds() async throws {
+        // Arrange
         let url = try TestScratch.newFolder(named: "draft-attachments").appending(path: "ui.sqlite")
         let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey()) { 1 }
         let account = ComposerFixture.account
@@ -22,7 +23,10 @@ struct DraftListTests {
         let photo = ComposerAttachment.image(Data([1, 2, 3]), typeIdentifier: "public.png")
         let file = ComposerAttachment.file(url.deletingLastPathComponent().appending(path: "proof.pdf"))
 
+        // Act
         keeper.keepFiles([photo], for: reply)
+
+        // Assert
         #expect(try await keeper.roomsWithDrafts(of: account) == [main.room])
         #expect(try await store.drafts(of: account).isEmpty)
         #expect(keeper.replies(of: account)[reply]?.files?.items == [photo])
@@ -79,14 +83,19 @@ struct DraftListTests {
     }
 
     @Test func aListedReplyCanResumeWithItsSelectionButNeverAfterSendingOrDeletion() async throws {
+        // Arrange
         let url = try TestScratch.newFolder(named: "draft-resume").appending(path: "ui.sqlite")
         let store = try await DraftStore.open(url, sealing: DraftStoreTests.SwitchableKey())
         let account = ComposerFixture.account
         let key = DraftKey(account: account, room: ComposerFixture.room, thread: .thread(root: try EventId("$thread")))
         let position = DraftEditingPosition(selection: NSRange(location: 2, length: 3), firstCharacter: 0, lineOffset: 0)
         let original = Self.text("Hand off")
+
+        // Act
         try await store.save(original, position: position, for: key)
         let keeper = DraftKeeper(store: store)
+
+        // Assert
         #expect(keeper.listedReply(for: key) == nil)
         _ = try await keeper.drafts(of: account)
         #expect(keeper.listedReply(for: key)?.position == position)

@@ -112,6 +112,7 @@ struct TooltipsTests {
     }
 
     @Test func aFormattingStripKeepsTheFirstPauseThenBridgesTheGaps() throws {
+        // Arrange
         let scene = Scene()
         defer { scene.close() }
         let row = Strip(frame: CGRect(x: 0, y: 0, width: 120, height: 60))
@@ -121,7 +122,10 @@ struct TooltipsTests {
         scene.named.slackTooltip = SlackTooltip("Bold", delay: 0.5)
         scene.texted.slackTooltip = SlackTooltip("Italic", delay: 0.5)
 
+        // Act
         scene.rest(on: scene.named)
+
+        // Assert
         #expect(scene.waits.first?.0 == 0.5)
         scene.passDelays()
         scene.tooltips.pointer(at: CGPoint(x: 70, y: 30), in: scene.window)
@@ -141,17 +145,22 @@ struct TooltipsTests {
     }
 
     @Test func sweepingBackOrLeavingTheStripCancelsThePendingLabel() {
+        // Arrange
         let scene = Scene()
         defer { scene.close() }
         let row = Strip(frame: CGRect(x: 0, y: 0, width: 120, height: 60))
         scene.window.contentView?.addSubview(row)
         row.addSubview(scene.named)
         row.addSubview(scene.texted)
+
+        // Act
         scene.rest(on: scene.named)
         scene.passDelays()
         scene.rest(on: scene.texted)
         scene.rest(on: scene.named)
         scene.passDelays()
+
+        // Assert
         #expect(HoverCard.shared.owner === scene.named)
         scene.rest(on: scene.texted)
         scene.rest(on: scene.plain)

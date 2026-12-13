@@ -15,6 +15,7 @@ struct RoomListScrollTests {
     static let rooms = (0..<(RoomListModel.pageRows + 10)).map { try! RoomId("!scroll\($0):example.org") }
 
     @Test func insertingAChannelBelowAPartlyClippedHeaderKeepsTheVisibleChannelsStill() async throws {
+        // Arrange
         let store = try await ListsStore.make()
         let rooms = Array(Self.rooms.prefix(46))
         try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Room \($0)", members: [ListsStore.alice]) })
@@ -28,6 +29,8 @@ struct RoomListScrollTests {
         let offset = frame.minY - clip.bounds.minY
 
         let joined = try RoomId("!new:example.org")
+
+        // Act
         try await store.join(joined, name: "Announcements", members: [ListsStore.alice])
         await window.run { list.row(of: joined) != nil && window.scheduler.state == .paused }
         let moved = try #require(list.row(of: rooms[0]))
@@ -35,11 +38,13 @@ struct RoomListScrollTests {
         window.close()
         await store.release()
 
+        // Assert
         #expect(moved == row + 1)
         #expect(newOffset == offset)
     }
 
     @Test func homeAndDMsKeepSeparateScrollPositionsWhenTheSameConversationIsRestored() async throws {
+        // Arrange
         let store = try await ListsStore.make()
         let rooms = Array(Self.rooms.prefix(48))
         try await store.joinAll(rooms.enumerated().map { ListsRoom(room: $1, name: "Room \($0)", members: [ListsStore.alice]) })
@@ -54,6 +59,7 @@ struct RoomListScrollTests {
         clip.scroll(to: NSPoint(x: 0, y: 499))
         let home = clip.bounds.minY
 
+        // Act
         window.model.setFilter(.people)
         await window.run { list.scope == .directMessages && window.scheduler.state == .paused }
         let newList = clip.bounds.minY
@@ -73,6 +79,7 @@ struct RoomListScrollTests {
         window.close()
         await store.release()
 
+        // Assert
         #expect(home > dms && dms > 0)
         #expect(newList == 0)
         #expect(homeAgain == home)

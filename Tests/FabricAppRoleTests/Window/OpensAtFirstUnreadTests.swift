@@ -382,6 +382,7 @@ struct OpensAtFirstUnreadTests {
 
     @Test(arguments: [false, true])
     func aDetourThroughDMsKeepsTheHomeReadingPosition(hasDM: Bool) async throws {
+        // Arrange
         let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "all caught up", at: 1_700_000_190_000)
         let open = try await OpenWindow.launch(rooms: 2, messages: 50, extra: [read]) { scene, account in
             if hasDM {
@@ -397,9 +398,12 @@ struct OpensAtFirstUnreadTests {
         _ = await open.scene.rest()
         let anchor = try #require(timeline.readingPlace()?.anchors.first)
 
+        // Act
         open.window.perform(.directMessages)
         await open.scene.settle { open.session.shownRoom == (hasDM ? Self.other : nil) }
         _ = await open.scene.rest()
+
+        // Assert
         #expect(open.session.shownRoom == (hasDM ? Self.other : nil))
         open.window.perform(.home)
         await open.scene.settle { open.session.shownRoom == Self.room && !timeline.displayed.isEmpty }
@@ -412,6 +416,7 @@ struct OpensAtFirstUnreadTests {
 
     @Test(arguments: [false, true])
     func aRoomDetourResumesTheScrolledRowUnlessThereIsNewUnread(incoming: Bool) async throws {
+        // Arrange
         let read = SceneMessage.ownText("$read:fabric.test", in: Self.room, body: "all caught up", at: 1_700_000_190_000)
         let open = try await OpenWindow.launch(rooms: 2, messages: 66, extra: [read])
         await open.waitUntilOwned()
@@ -424,6 +429,8 @@ struct OpensAtFirstUnreadTests {
         let place = try #require(timeline.readingPlace())
         let anchor = try #require(place.anchors.first)
         #expect(!place.pinned)
+
+        // Act
         try await open.showRoomWithRows(Self.other)
         if incoming {
             try await Self.commitUnread(in: open)
@@ -442,6 +449,7 @@ struct OpensAtFirstUnreadTests {
         let firstVisible = timeline.showsTop(of: Self.first)
         await open.close()
 
+        // Assert
         #expect(!offsets.isEmpty)
         if incoming {
             #expect(firstVisible)

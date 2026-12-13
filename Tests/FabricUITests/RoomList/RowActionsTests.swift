@@ -106,6 +106,7 @@ struct RowActionsTests {
     }
 
     @Test func quickReadKeepsTheBreakAndIgnoresAnObsoleteButton() throws {
+        // Arrange
         let text = "The first chapter is out. Could you take a look at the closing paragraph and see if it lands?"
         let item = try SidebarListTests.item("June Lane", direct: true, preview: .text(UserText(text)))
         let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 486, height: StandardRowGeometry.height(previewLines: 2)))
@@ -115,8 +116,12 @@ struct RowActionsTests {
         row.readAction = RowSwipe(.markRead) { heard.append(.markRead) }
         row.layoutSubtreeIfNeeded()
         let resting = row.previewLineFrames.map(\.text)
+
+        // Act
         row.showHover(true)
         row.layoutSubtreeIfNeeded()
+
+        // Assert
         #expect(row.previewLineFrames.map(\.text) == resting && resting.count == 2)
         let bar = try #require(row.shownActions)
         #expect(bar.buttons.count == 2 && bar.box.width == 72)

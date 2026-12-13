@@ -54,7 +54,7 @@ struct ForwardCommentTests {
         #expect(card.list.shown.count == 1_000)
         #expect(card.list.rows.count <= 10)
         #expect(card.list.rows[0]?.isHighlighted == true)
-        let first = try #require(card.list.rows[0])
+        let first = try #require(card.list.rows.first { $0.key == 0 }?.value)
         let scroller = try #require(first.enclosingScrollView)
         let viewport = scroller.contentView.bounds
         #expect(viewport.height == 7 * first.frame.height)
@@ -63,11 +63,11 @@ struct ForwardCommentTests {
         #expect(card.list.highlighted == 999)
         #expect(card.list.rows[999]?.isHighlighted == true)
         #expect(card.list.rows[999]?.frame.maxY == scroller.contentView.bounds.maxY)
-        #expect(card.list.rows[0] == nil)
+        #expect(!card.list.rows.keys.contains(0))
         #expect(card.list.rows.count <= 10)
         _ = card.control(card.search, textView: NSTextView(), doCommandBy: #selector(NSResponder.moveDown(_:)))
         #expect(card.list.rows[0]?.isHighlighted == true)
-        #expect(card.list.rows[999] == nil)
+        #expect(!card.list.rows.keys.contains(999))
     }
 
     /// Searching for another destination suspends every way of forwarding to the old chip.

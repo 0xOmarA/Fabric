@@ -138,8 +138,13 @@ struct RepliesBarHoverTests {
     }
 
     @Test func onlyTheActionableBarTakesTheFirstClick() {
+        // Arrange
         let bar = RepliesBarView()
+
+        // Act
         bar.show(replies: .exact(2), summary: nil)
+
+        // Assert
         #expect(bar.acceptsFirstMouse(for: nil))
         #expect(!bar.mouseDownCanMoveWindow)
         bar.show(replies: .exact(2), summary: nil, style: .divider)

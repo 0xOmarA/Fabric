@@ -106,7 +106,8 @@ struct ComposerDrawnAsSentTests {
 
         // Assert
         #expect(frames.allSatisfy { $0.minY == original.rect.minY })
-        #expect(frames.last!.height > original.rect.height * 2)
+        let wrapped = try #require(frames.last)
+        #expect(wrapped.height > original.rect.height * 2)
         #expect(keptCaret && restored == [original])
         #expect(final.rect.maxY <= plain.minY + 1)
     }

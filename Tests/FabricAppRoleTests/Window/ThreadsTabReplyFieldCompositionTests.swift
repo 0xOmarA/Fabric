@@ -85,6 +85,7 @@ struct ThreadsTabReplyFieldCompositionTests {
     }
 
     @Test func aSecondReplyKeepsTheFirstDraftVisibleAndItsPencilWorks() async throws {
+        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let root = ThreadsTabCardsCompositionTests.newer
@@ -96,6 +97,8 @@ struct ThreadsTabReplyFieldCompositionTests {
         _ = await open.scene.rest()
         let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
         let height = list.table.rect(ofRow: index).height
+
+        // Act
         list.reply(in: other)
         _ = await open.scene.rest()
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
@@ -103,6 +106,8 @@ struct ThreadsTabReplyFieldCompositionTests {
         let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
         let target = try #require(Self.views(in: row).compactMap { $0 as? ThreadReplyRestButton }.first { !$0.isHidden })
         let preview = try #require(box.surface.restingDraft?.view)
+
+        // Assert
         #expect(preview.string == "Wednesday\nor Friday?")
         #expect(!preview.isEditable && !preview.isSelectable)
         #expect(box.surface.placeholderField.isHidden)
@@ -136,6 +141,7 @@ struct ThreadsTabReplyFieldCompositionTests {
     /// Returning to a cached zoom level must update the message ink, row heights
     /// and draft together. A changed composer alone can mask a stale conversation.
     @Test func resettingZoomRestoresTheMessageAboveAReply() async throws {
+        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let root = ThreadsTabCardsCompositionTests.newer
@@ -151,12 +157,16 @@ struct ThreadsTabReplyFieldCompositionTests {
             return (CGFloat(text.size.height), list.table.rect(ofRow: reply).minY)
         }
         let original = try measure()
+
+        // Act
         for _ in 0..<4 { open.window.perform(.bigger) }
         _ = await open.scene.rest()
         let larger = try measure()
         open.window.perform(.actualSize)
         _ = await open.scene.rest()
         let restored = try measure()
+
+        // Assert
         #expect(larger.text > original.text && larger.reply > original.reply)
         #expect(restored.text == original.text)
         #expect(restored.reply == original.reply)
@@ -166,6 +176,7 @@ struct ThreadsTabReplyFieldCompositionTests {
 
     /// Resume before the next key, even if there's been no run loop turn since leaving the draft.
     @Test func switchingRepliesInOneTurnKeepsEditingPositionAndBlankLines() async throws {
+        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let root = ThreadsTabCardsCompositionTests.newer
@@ -176,10 +187,14 @@ struct ThreadsTabReplyFieldCompositionTests {
         editor.insertText("Meet at four\n\n", replacementRange: editor.selectedRange())
         let hour = NSRange(location: 8, length: 4)
         editor.setSelectedRange(hour)
+
+        // Act
         list.reply(in: other)
         let index = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
         let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
+
+        // Assert
         #expect(box.surface.restingDraft?.view.string == "Meet at four\n\n")
         list.reply(in: root)
         let resumed = try #require(list.replyComposer?.textView)
@@ -252,15 +267,20 @@ struct ThreadsTabReplyFieldCompositionTests {
     /// above the window. Keep it visible, even when the whole card cannot fit.
     @Test(arguments: [480.0, 760.0])
     func aPromotedReplyIncludesTheNewMessage(height: Double) async throws {
+        // Arrange
         typealias Cards = ThreadsTabCardsCompositionTests
         let open = try await Cards.launch()
         let list = try await Cards.showThreadsTab(open)
         let window = try #require(open.window.window)
         window.setContentSize(NSSize(width: 950, height: height))
         window.layoutIfNeeded()
+
+        // Act
         list.reply(in: Cards.older)
         _ = await open.scene.rest()
         let latest = try EventId("$older-3:fabric.test")
+
+        // Assert
         #expect(window.firstResponder === list.replyComposer?.textView)
         open.scene.transport.answer(.get, Cards.syncPath, status: 200, body: Cards.newReplySync)
         await open.scene.settle { list.rows.contains { $0.item?.id == .item(.event(latest)) } }
@@ -298,6 +318,7 @@ struct ThreadsTabReplyFieldCompositionTests {
     }
 
     @Test func aReplyWithOnlyFilesKeepsItsChipsAndHeightWhileWritingInAnotherThread() async throws {
+        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let root = ThreadsTabCardsCompositionTests.newer
@@ -308,8 +329,12 @@ struct ThreadsTabReplyFieldCompositionTests {
         list.replyComposer?.attach([file])
         _ = await open.scene.rest()
         let height = list.table.rect(ofRow: index).height
+
+        // Act
         list.reply(in: other)
         _ = await open.scene.rest()
+
+        // Assert
         #expect(list.replyComposer?.attachments.isEmpty == true)
         let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true))
         let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
@@ -328,7 +353,9 @@ struct ThreadsTabReplyFieldCompositionTests {
         await open.close()
     }
 
+    /// A preview that points to a different editor must never send it.
     @Test func aRestingDraftSendsOnlyItsOwnFilesInOneClick() async throws {
+        // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let root = ThreadsTabCardsCompositionTests.newer
@@ -342,6 +369,8 @@ struct ThreadsTabReplyFieldCompositionTests {
         }
         let first = URL(fileURLWithPath: "/proof.pdf")
         let second = URL(fileURLWithPath: "/notes.txt")
+
+        // Act
         list.reply(in: root)
         list.replyComposer?.attach([.file(first)])
         list.reply(in: other)
@@ -353,8 +382,9 @@ struct ThreadsTabReplyFieldCompositionTests {
         let box = try #require(Self.views(in: row).compactMap { $0 as? ThreadsTabRestingBox }.first { !$0.isHidden })
         let button = box.surface.sendButton
         let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: list.table)
+
+        // Assert
         #expect(button.isTinted && row.hitTest(point) === button)
-        // A stale preview pointing to a different editor cannot send it.
         let activate = box.surface.resumeRestingDraft
         box.surface.resumeRestingDraft = { list.replySurface }
         button.performClick(nil)

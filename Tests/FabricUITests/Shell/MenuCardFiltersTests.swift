@@ -33,7 +33,8 @@ struct MenuCardFiltersTests {
             let view = MenuCardView(menu: menu)
             view.frame = CGRect(origin: .zero, size: view.fittingSize)
             view.appearance = NSAppearance(named: .darkAqua)
-            return (try PixelGrid(GalleryRenderer.bitmap(of: view)), view.rows[0].frame)
+            let row = try #require(view.rows.first)
+            return (try PixelGrid(GalleryRenderer.bitmap(of: view)), row.frame)
         }
         let checked = try #require(FabricColor.resolved(.checkboxChecked, in: .dark).color.usingColorSpace(.sRGB))
         let edge = try #require(FabricColor.resolved(.checkboxEdge, in: .dark).color.usingColorSpace(.sRGB))
