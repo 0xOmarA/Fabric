@@ -27,31 +27,57 @@ struct AppKitSheetGalleryTests {
         #expect(signLayout.midY == sentenceLayout.midY)
     }
 
-    /// The native editable rectangle reserves the whole line contract and the same inset at either edge.
-    @Test(arguments: ComponentGalleryAppearance.allCases)
-    func multilineFieldsReserveEveryLineBeforeFirstFocus(appearance: ComponentGalleryAppearance) throws {
+    /// The editor shows the requested number of lines at both ends, allowing AppKit’s drawing margin.
+    /// Taking focus must not resize the sheet.
+    @Test(arguments: ComponentGalleryAppearance.allCases, [2, 3, 4])
+    func multilineFieldsReserveEveryLineBeforeFirstFocus(appearance: ComponentGalleryAppearance, lines: Int) throws {
         // Arrange
         let native = try #require(NSAppearance(named: appearance.appearance))
-        let box = NSView()
-        box.appearance = native
-        let field = NSView()
-        field.translatesAutoresizingMaskIntoConstraints = false
-        box.addSubview(field)
+        let box = AppKitFormSurface(radius: TextFieldChromeVariant.radius) { _ in (nil, nil, nil) }
+        let font = CenteredTextProbe.lato(18)
+        let text = Array(repeating: "Line", count: lines + 3).joined(separator: "\n")
+        let field = NSTextField(wrappingLabelWithString: text)
+        AppKitFormLayout.installField(
+            in: box, field: field, placeholder: "Topic", font: font, textColour: .labelColor,
+            placeholderColour: .placeholderTextColor, icon: nil, lines: lines, height: AppKitFormLayout.sheetFieldHeight)
+        let root = NSView(frame: CGRect(x: 0, y: 0, width: 400, height: 180))
+        let window = NSWindow(contentRect: root.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = native
+        window.contentView = root
+        defer { window.close() }
+        root.addSubview(box)
         NSLayoutConstraint.activate([
             box.widthAnchor.constraint(equalToConstant: 372),
-            field.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 12),
-            field.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -12),
+            box.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            box.centerYAnchor.constraint(equalTo: root.centerYAnchor),
         ])
+        root.layoutSubtreeIfNeeded()
+        let before = box.alignmentRect(forFrame: box.frame)
+        let editable = field.alignmentRect(forFrame: field.frame)
+        let pitch = NSLayoutManager().defaultLineHeight(for: font)
 
         // Act
-        AppKitFormLayout.installMultilineHeight(in: box, field: field, lines: 3)
-        box.setFrameSize(box.fittingSize)
-        box.layoutSubtreeIfNeeded()
-        let editable = field.frame
+        let focused = window.makeFirstResponder(field)
+        root.layoutSubtreeIfNeeded()
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        let after = box.alignmentRect(forFrame: box.frame)
+        editor.scrollRangeToVisible(NSRange(location: 0, length: 0))
+        let top = editor.visibleRect
+        editor.scrollRangeToVisible(NSRange(location: editor.string.utf16.count, length: 0))
+        let bottom = editor.visibleRect
 
         // Assert
-        #expect(box.bounds.size == CGSize(width: 372, height: 92))
-        #expect(editable == CGRect(x: 12, y: 10, width: 348, height: 72))
+        #expect(before.size == CGSize(width: 372, height: 24 * CGFloat(lines) + 20))
+        #expect(after == before)
+        #expect(editable.width == 348)
+        #expect(editable.midY == box.bounds.midY)
+        #expect(focused)
+        #expect(top.minY == 0 && bottom.minY > top.minY)
+        #expect(top.height == bottom.height)
+        #expect(top.height >= pitch * CGFloat(lines))
+        #expect(top.height < pitch * CGFloat(lines) + pitch / 4)
+        #expect(bottom.maxY >= editor.bounds.maxY)
     }
 
     /// The close target follows the title and the footer follows the final body or refusal at either height.
