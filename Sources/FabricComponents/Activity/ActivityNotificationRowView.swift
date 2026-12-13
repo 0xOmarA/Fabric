@@ -143,6 +143,12 @@ package final class ActivityNotificationRowView: NSTableCellView {
         needsDisplay = true
     }
 
+    func showKeyboardFocus(_ on: Bool) {
+        guard on != keyboardFocused else { return }
+        keyboardFocused = on
+        needsDisplay = true
+    }
+
     /// Shows or drops the hover fill; the feed decides which row has it.
     package func showHover(_ on: Bool) {
         guard on != hovered else { return }

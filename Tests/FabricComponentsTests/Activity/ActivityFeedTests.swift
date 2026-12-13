@@ -306,6 +306,57 @@ struct ActivityFeedTests {
         #expect(bar.isHidden)
     }
 
+    @Test(arguments: [ActivityFeedDensity.detailed, .dense])
+    func keyboardActionsFollowFocusAcrossArrivalsAndRemovals(_ density: ActivityFeedDensity) throws {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 840, height: 640), styleMask: .borderless, backing: .buffered, defer: true)
+        defer { window.orderOut(nil) }
+        let feed = ActivityFeedPane()
+        window.contentView = feed
+        let table = try #require(feed.keyboardTarget as? NSTableView)
+        let bar = try #require(feed.rowActions as? RowActionsBar)
+        let mark = try #require(bar.buttons.first as? NSButton)
+        var actions: [ActivityFeedAction] = []
+        feed.onAction = { actions.append($0) }
+        func show(_ ids: [String]) {
+            let rows = ids.map { ActivityFeedRow(id: $0, sender: $0, context: "Mention", preview: "Hello", time: "09:21", unread: $0 == "B" ? 1 : 0) }
+            feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: rows, density: density))
+            feed.layoutSubtreeIfNeeded()
+        }
+        func key(_ code: UInt16, _ text: String, _ flags: NSEvent.ModifierFlags = [], repeating: Bool = false) throws {
+            table.keyDown(with: try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: text, charactersIgnoringModifiers: text, isARepeat: repeating, keyCode: code)))
+        }
+
+        show(["A", "B", "C", "D"])
+        feed.focusRow("A")
+        let first = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let point = first.convert(CGPoint(x: 180, y: first.bounds.midY), to: nil)
+        let move = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0,
+                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+        feed.mouseMoved(with: move)
+        try key(125, String(UnicodeScalar(NSDownArrowFunctionKey)!), [.function, .numericPad])
+        #expect(table.selectedRow == 1 && !bar.isHidden)
+        first.onHover(point) // Relayout can deliver an enter even though the pointer hasn't moved.
+        mark.performClick(nil)
+        feed.mouseMoved(with: move)
+        mark.performClick(nil)
+        try key(49, " ", .shift)
+        try key(8, "c")
+        #expect(actions == [.mark("B", unread: false), .mark("A", unread: true), .check("B", range: true), .clear("B")])
+
+        show(["new", "A", "C", "D"])
+        #expect(table.selectedRow == 2 && !bar.isHidden)
+        try key(8, "c", repeating: true)
+        #expect(actions.last == .clear("B"))
+        mark.performClick(nil)
+        #expect(actions.last == .mark("C", unread: true))
+        show(["new", "A"])
+        #expect(table.selectedRow == 1)
+        show(["other"])
+        #expect(table.selectedRow == -1 && bar.isHidden)
+    }
+
     @Test(arguments: [340, 530, 1000])
     func filteringKeepsTheFirstRowInPlaceAndLetsDownEnterTheList(width: Int) throws {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: width, height: 520), styleMask: .borderless, backing: .buffered, defer: true)

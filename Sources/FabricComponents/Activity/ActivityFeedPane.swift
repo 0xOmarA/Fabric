@@ -68,8 +68,10 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     private let moreHovered = IconButtonView(image: nil, label: "", shape: .messageAction, colours: ActivityFeedStyle.system.icon)
     private lazy var hoverBar = RowActionsBar(buttons: [markHovered, clearHovered, moreHovered], fill: style.surface, ring: style.actionRing)
     private var hoverBarTracking: NSTrackingArea?
-    /// The row under the pointer, whose buttons show.
+    /// The row whose buttons show. A stationary pointer shouldn't compete with arrow navigation.
     private var hoveredRow: String?
+    private var keyboardActions = false
+    private var markShowsRead = false
     private var state = ActivityFeedState(tabs: [], selectedTab: "", rows: [])
     private var searching = false
     private var measuredRowWidth: CGFloat = 0
@@ -127,6 +129,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         heading.isHidden = header != nil
         hoverBar.isHidden = true
         addSubview(hoverBar)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .inVisibleRect, .activeInKeyWindow], owner: self))
         iconButtons.forEach(installIconButton)
         updateStyle(style)
     }
@@ -234,8 +237,9 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         table.setAccessibilityLabel(labels.notifications)
         table.target = self
         table.action = #selector(openClickedRow)
-        table.focusChanged = { [weak self] in self?.updateVisibleRows() }
-        table.command = { [weak self] key in self?.applyListKey(key) ?? false }
+        table.focusChanged = { [weak self] in self?.refreshFocus() }
+        table.navigated = { [weak self] in self?.showKeyboardActions() }
+        table.command = { [weak self] key, shift in self?.applyListKey(key, shift: shift) ?? false }
         table.contextAction = { [weak self] row in self?.send(ActivityFeedAction.more, at: row) }
         table.dataSource = self
         table.delegate = self
@@ -268,8 +272,9 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         if !sameView || previous.density != state.density { clearActionHover() }
         let atTop = scroll.contentView.bounds.minY <= 0
         let anchor = sameView && !atTop ? scrollAnchor() : nil
-        let selection = sameView ? row(at: table.selectedRow)?.id : nil
+        let selection = sameView ? retainedSelection(in: state) : nil
         self.state = state
+        if keyboardActions { hoveredRow = selection }
         if let hoveredRow, index(of: hoveredRow) == nil { self.hoveredRow = nil }
         updateTabs()
         updateToolbar()
@@ -280,6 +285,18 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         }
         updateSelectionTitle()
         needsLayout = true
+    }
+
+    /// Clearing or reading the focused notification can remove it. Continue at the next surviving
+    /// notification, or back up one at the end. New arrivals may have shifted all the indexes.
+    private func retainedSelection(in next: ActivityFeedState) -> String? {
+        let index = table.selectedRow
+        guard let selected = row(at: index) else { return nil }
+        if next.rows.contains(where: { $0.id == selected.id }) { return selected.id }
+        guard keyboardActions, next.query == state.query, !next.rows.isEmpty else { return nil }
+        let remaining = Set(next.rows.map(\.id))
+        return state.rows.dropFirst(index + 1).first { remaining.contains($0.id) }?.id
+            ?? state.rows.prefix(index).last { remaining.contains($0.id) }?.id
     }
 
     private func updateList(previous: ActivityFeedState, sameView: Bool, resetOffset: Bool, anchor: ScrollAnchor?, selection: String?) {
@@ -474,6 +491,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         table.scrollRowToVisible(index)
         hostingWindow?.makeFirstResponder(table)
+        showKeyboardActions()
     }
 
     package func focusSearch() {
@@ -536,19 +554,26 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         return cell
     }
 
-    package func tableViewSelectionDidChange(_ notification: Notification) { updateVisibleRows() }
+    package func tableViewSelectionDidChange(_ notification: Notification) { refreshFocus() }
 
-    private func updateVisibleRows() {
+    private func refreshFocus() {
+        if keyboardActions && !table.hasFocus { clearActionHover() }
+        let focused = table.hasFocus ? table.selectedRow : -1
+        forVisibleRows { cell, index in cell.showKeyboardFocus(index == focused) }
+    }
+
+    private func forVisibleRows(_ body: (ActivityNotificationRowView, Int) -> Void) {
         let visible = table.rows(in: scroll.contentView.bounds)
-        guard visible.location != NSNotFound else {
-            updateHoverBar()
-            return
-        }
+        guard visible.location != NSNotFound else { return }
         for index in visible.location ..< NSMaxRange(visible) {
             if let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? ActivityNotificationRowView {
-                configure(cell, index: index)
+                body(cell, index)
             }
         }
+    }
+
+    private func updateVisibleRows() {
+        forVisibleRows(configure)
         updateHoverBar()
     }
 
@@ -565,10 +590,25 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     // MARK: Hover
 
+    private func showKeyboardActions() {
+        guard table.hasFocus, let id = row(at: table.selectedRow)?.id else { return }
+        scrollRest?.cancel()
+        scrollRest = nil
+        keyboardActions = true
+        hoveredRow = id
+        refreshHover()
+    }
+
+    package override func mouseMoved(with event: NSEvent) {
+        guard keyboardActions else { return }
+        keyboardActions = false
+        updateHover(at: event.locationInWindow)
+    }
+
     /// The detailed toolbar straddles two rows. Resolve the destination of the move once, regardless
     /// of which row's exit, entry or toolbar tracking event arrives first.
     private func updateHover(at windowPoint: CGPoint) {
-        guard scrollRest == nil else { return }
+        guard !keyboardActions, scrollRest == nil else { return }
         let point = convert(windowPoint, from: nil)
         if !hoverBar.isHidden, hoverBar.box.contains(hoverBar.convert(point, from: self)) { return }
         let index = table.row(at: table.convert(windowPoint, from: nil))
@@ -579,13 +619,8 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     }
 
     private func refreshHover() {
-        let visible = table.rows(in: scroll.contentView.bounds)
-        if visible.location != NSNotFound {
-            for index in visible.location ..< NSMaxRange(visible) {
-                if let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? ActivityNotificationRowView {
-                    cell.showHover(row(at: index)?.id == hoveredRow && hoveredRow != nil)
-                }
-            }
+        forVisibleRows { cell, index in
+            cell.showHover(hoveredRow != nil && row(at: index)?.id == hoveredRow)
         }
         updateHoverBar()
     }
@@ -614,6 +649,11 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
             return
         }
         let unread = item.unread > 0
+        if unread != markShowsRead {
+            markHovered.installHoverGlyph(unread ? .markSelectedRead : .markAsUnread)
+            markHovered.setHovered(markHovered.isHovered, animated: false)
+            markShowsRead = unread
+        }
         let markTitle = unread ? labels.markRead : labels.markUnread
         markHovered.setAccessibilityLabel(markTitle)
         markHovered.cell?.setAccessibilityLabel(markTitle)
@@ -640,6 +680,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
     }
 
     package func clearActionHover() {
+        keyboardActions = false
         scrollRest?.cancel()
         scrollRest = nil
         guard hoveredRow != nil else { return }
@@ -696,7 +737,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     @objc private func openClickedRow() { send(ActivityFeedAction.open, at: table.clickedRow) }
 
-    private func applyListKey(_ key: String) -> Bool {
+    private func applyListKey(_ key: String, shift: Bool) -> Bool {
         if key == "escape", state.checkedCount > 0 {
             onAction(.cancelSelection)
             return true
@@ -704,9 +745,15 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         guard let current = row(at: table.selectedRow) else { return false }
         switch key {
         case "return": onAction(.reply(current.id))
-        case "x", " ": onAction(.check(current.id, range: false))
-        case "r": onAction(.mark(current.id, unread: false))
-        case "c", "e": onAction(.clear(current.id))
+        case "x", " ":
+            showKeyboardActions()
+            onAction(.check(current.id, range: shift))
+        case "r":
+            showKeyboardActions()
+            onAction(.mark(current.id, unread: false))
+        case "c", "e":
+            showKeyboardActions()
+            onAction(.clear(current.id))
         default: return false
         }
         return true
@@ -718,10 +765,8 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
 
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         guard control === query else { return false }
-        if commandSelector == #selector(NSResponder.moveDown(_:)), !state.rows.isEmpty {
-            table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
-            table.scrollRowToVisible(0)
-            hostingWindow?.makeFirstResponder(table)
+        if commandSelector == #selector(NSResponder.moveDown(_:)), let first = state.rows.first {
+            focusRow(first.id)
             return true
         }
         guard commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
@@ -1097,7 +1142,8 @@ private final class ActivityFeedTable: NSTableView {
         return true
     }
 
-    var command: (String) -> Bool = { _ in false }
+    var navigated: () -> Void = {}
+    var command: (String, Bool) -> Bool = { _, _ in false }
     var contextAction: (Int) -> Void = { _ in }
 
     override func keyDown(with event: NSEvent) {
@@ -1108,8 +1154,14 @@ private final class ActivityFeedTable: NSTableView {
         case 53: key = "escape"
         default: key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         }
-        if modifiers.isEmpty && command(key) { return }
+        let extend = modifiers == .shift && (key == "x" || key == " ")
+        if modifiers.isEmpty || extend {
+            // An action can put a different notification under the same key. Require a new press.
+            if event.isARepeat && ["c", "e", "r", "x", " "].contains(key) { return }
+            if command(key, extend) { return }
+        }
         super.keyDown(with: event)
+        if [115, 116, 119, 121, 125, 126].contains(event.keyCode) { navigated() }
     }
 
     override func rightMouseDown(with event: NSEvent) {
