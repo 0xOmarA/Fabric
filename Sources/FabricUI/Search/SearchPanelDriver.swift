@@ -54,6 +54,7 @@ package final class SearchPanelDriver {
         didSet {
             tasks.cancelAll()
             askNumber &+= 1
+            confirmedConversation = nil
             searchAbilities = []
             inputs = SearchPanelInputs()
             knownPeople = []
@@ -98,6 +99,9 @@ package final class SearchPanelDriver {
     /// A fast Return in the switcher belongs to this particular directory read. A later
     /// edit, dismissal or account change invalidates it through the same generation check.
     private var confirmJumpOnAnswer: UInt64?
+    /// The highlighted room in the last complete answer. A visible match that survives
+    /// another letter should respond to Return even while that letter's read is in flight.
+    private var confirmedConversation: RoomId?
     /// The off-main reads.
     private let tasks: ModelTasks
     /// Whether the panel was closed by Escape while the field kept its text.
@@ -222,6 +226,7 @@ package final class SearchPanelDriver {
         }
         let previous = reading
         reading = feeds.reader.read(text, caret: read.caret)
+        if !reading.text.hasPrefix(previous.text) { confirmedConversation = nil }
         unreadableDateDraftChanged(!reading.unreadableDateRanges.isEmpty)
         if reading != previous {
             keepMatchingSuggestions(startingFromEmpty: previous.place == .nothing)
@@ -401,6 +406,7 @@ package final class SearchPanelDriver {
         inputs.valuePeople = answer.valuePeople
         inputs.valueConversations = answer.valueConversations
         show()
+        confirmedConversation = jumpsToConversations ? selectedCompletion?.room : nil
         if confirmJumpOnAnswer == answeredNumber {
             confirmJumpOnAnswer = nil
             guard jumpsToConversations, !panel.isHidden, queryInField().text == reading.text else { return }
@@ -468,6 +474,7 @@ package final class SearchPanelDriver {
         showsQuickFilters = false
         showsShortcutFilters = false
         jumpsToConversations = false
+        confirmedConversation = nil
         automaticSelection = nil
         askNumber &+= 1
         guard !panel.isHidden else {
@@ -571,7 +578,7 @@ package final class SearchPanelDriver {
             return true
         case #selector(NSResponder.moveLeft(_:)), #selector(NSResponder.moveRight(_:)):
             guard case .chip(let index) = panel.selection else {
-                return false
+                return selector == #selector(NSResponder.moveRight(_:)) && fillConversationName()
             }
             let step = selector == #selector(NSResponder.moveLeft(_:)) ? -1 : 1
             panel.select(.chip(min(max(index + step, 0), panel.content.chips.count - 1)))
@@ -590,6 +597,7 @@ package final class SearchPanelDriver {
     /// first row to the chips.
     package func move(by step: Int) {
         confirmJumpOnAnswer = nil
+        panel.hover.pauseUntilPointerMoves()
         let before = panel.selection
         defer {
             // A key pressed before any row arrived leaves the first row to take the selection when it does.
@@ -628,7 +636,8 @@ package final class SearchPanelDriver {
         // Until the local matches arrive, the provisional first row may just say “Search”.
         // Explicit choices and regular message search still act immediately.
         if jumpsToConversations, reading.isTypingTerms, !reading.terms.isEmpty, answeredNumber != askNumber,
-            !showsShortcutFilters, !showsQuickFilters, automaticSelection == panel.selection
+            !showsShortcutFilters, !showsQuickFilters, automaticSelection == panel.selection,
+            confirmedConversation == nil || selectedCompletion?.room != confirmedConversation
         {
             confirmJumpOnAnswer = askNumber
             return
@@ -647,9 +656,10 @@ package final class SearchPanelDriver {
         }
     }
 
-    /// Tab: completes the selected modifier, value or filter; false when there is nothing to complete, so the key view
-    /// loop moves on.
+    /// Tab accepts the visible name suffix or completes a modifier, value or filter. Otherwise the
+    /// key view loop moves on. Only Return opens a conversation.
     package func complete() -> Bool {
+        if fillConversationName() { return true }
         guard case .row(let index) = panel.selection, panel.content.rows.indices.contains(index) else {
             return false
         }
@@ -878,15 +888,31 @@ package final class SearchPanelDriver {
         guard !text.isEmpty, caret(in: text) == (text as NSString).length else {
             return nil
         }
-        switch panel.content.rows[index] {
-        case .conversation(let conversation, _) where conversation.hasKnownName && SearchPanelRules.startsName(conversation.name, with: text):
-            return L10n.searchFieldCompletion(rest: UserText(String(conversation.name.dropFirst(text.count))))
-        case .query:
-            // Slack's flyout says Return searches: " — Search" after the typed text.
-            return L10n.searchFieldCompletionSearch()
-        default:
-            return nil
-        }
+        if case .query = panel.content.rows[index] { return L10n.searchFieldCompletionSearch() }
+        return selectedCompletion.map { L10n.searchFieldCompletion(rest: UserText($0.suffix)) }
+    }
+
+    /// The text after the matched prefix. Folding can change length (e.g. ß and ss), so take
+    /// the suffix at the end of the match in the original name, not at the typed character count.
+    private var selectedCompletion: (room: RoomId, suffix: String)? {
+        guard !panel.isHidden, case .row(let index) = panel.selection, panel.content.rows.indices.contains(index),
+              case .conversation(let conversation, _) = panel.content.rows[index], conversation.hasKnownName,
+              !field.stringValue.isEmpty,
+              let prefix = conversation.name.range(of: field.stringValue, options: [.anchored, .caseInsensitive, .diacriticInsensitive])
+        else { return nil }
+        return (conversation.room, String(conversation.name[prefix.upperBound...]))
+    }
+
+    /// One Undo removes just the accepted suffix, even when the prefix was typed in this event.
+    private func fillConversationName() -> Bool {
+        guard let editor = field.currentEditor() as? NSTextView, !editor.hasMarkedText(),
+              editor.selectedRange() == NSRange(location: editor.string.utf16.count, length: 0),
+              editor.string == field.stringValue, let suffix = selectedCompletion?.suffix, !suffix.isEmpty else { return false }
+        editor.breakUndoCoalescing()
+        (editor.undoManager as? TypingUndoManager)?.finishTypingGroup()
+        editor.insertText(suffix, replacementRange: editor.selectedRange())
+        editor.breakUndoCoalescing()
+        return true
     }
 
     /// The text and caret to send to the query parser.

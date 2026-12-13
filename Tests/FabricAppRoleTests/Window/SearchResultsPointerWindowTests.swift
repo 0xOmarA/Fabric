@@ -133,6 +133,19 @@ struct SearchResultsPointerWindowTests {
         pointer = nil
         page.hover.recompute(.exit)
         let afterLeaving = cards.map(\.hovered)
+        let card = cards[1]
+        var resting = card.convert(CGPoint(x: 24, y: card.bounds.midY), to: nil)
+        pointer = resting
+        page.hover.recompute(.move)
+        #expect(card.hovered)
+        page.step(1)
+        page.hover.recompute(.scroll)
+        page.hover.recompute(.move)
+        #expect(page.cards.allSatisfy { !$0.hovered })
+        resting.x += 4
+        pointer = resting
+        page.hover.recompute(.move)
+        #expect(page.cards.contains { $0.hovered })
         await open.close()
 
         // Assert

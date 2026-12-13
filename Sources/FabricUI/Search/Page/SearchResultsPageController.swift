@@ -1354,6 +1354,7 @@ package final class SearchResultsPageController: NSViewController {
             return
         }
         let card = cards[index]
+        hover.pauseUntilPointerMoves()
         choose(card.result.record.event)
         if case .running = screenReader?.state {
             poster?.announce(card.spoken, priority: .medium, from: card)

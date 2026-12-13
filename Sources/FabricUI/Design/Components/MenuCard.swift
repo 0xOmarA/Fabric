@@ -265,6 +265,10 @@ package final class MenuCard {
     package private(set) var isShown = false
     /// What had the keyboard when the card took it, given it back when the card closes.
     private weak var returnResponder: NSResponder?
+    private var editorSelection: (range: NSRange, length: Int)?
+
+    /// A field reclaiming the keyboard from a transient menu isn't a fresh click in the field.
+    private(set) static weak var restoringFocus: NSResponder?
 
     /// Takes the window's keyboard, remembering the field or view that had it.
     private func takeKeyboard() {
@@ -272,6 +276,7 @@ package final class MenuCard {
         let current = window.firstResponder
         if let editor = current as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView {
             returnResponder = field
+            editorSelection = (editor.selectedRange(), editor.string.utf16.count)
         } else {
             returnResponder = current
         }
@@ -307,7 +312,14 @@ package final class MenuCard {
         if hadKeyboard, let window {
             var back = returnResponder
             if let gone = back as? NSView, unsafe gone.window !== window { back = nil }
-            window.makeFirstResponder(back)
+            let saved = Self.restoringFocus
+            Self.restoringFocus = back
+            defer { Self.restoringFocus = saved }
+            if window.makeFirstResponder(back), let previous = editorSelection,
+               let field = back as? NSControl, let editor = field.currentEditor() as? NSTextView,
+               editor.string.utf16.count == previous.length, NSMaxRange(previous.range) <= previous.length {
+                editor.setSelectedRange(previous.range)
+            }
         }
         if let monitor {
             NSEvent.removeMonitor(monitor)

@@ -172,6 +172,28 @@ nonisolated package final class SearchTokenLayoutManager: NSLayoutManager {
 /// fills, so the text storage, the string, the selection, undo, the input method's marked text and what VoiceOver
 /// reads are the plain text, untouched.
 package final class SearchTokenFieldEditor: NSTextView {
+    /// A field can keep its editing groups separate from the rest of the window.
+    package var editingHistory: UndoManager?
+    override package var undoManager: UndoManager? { editingHistory ?? super.undoManager }
+
+    // A field editor normally forwards these menu actions to the window. The switcher has its
+    // own history so neither previous searches nor the draft behind the field are edited here.
+    @objc(undo:) private func undoQuery(_ sender: Any?) {
+        if !hasMarkedText() { undoManager?.undo() }
+    }
+
+    @objc(redo:) private func redoQuery(_ sender: Any?) {
+        if !hasMarkedText() { undoManager?.redo() }
+    }
+
+    override package func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(undoQuery(_:)): !hasMarkedText() && undoManager?.canUndo == true
+        case #selector(redoQuery(_:)): !hasMarkedText() && undoManager?.canRedo == true
+        default: super.validateMenuItem(menuItem)
+        }
+    }
+
     /// The layout that draws the tokens.
     package let tokenLayout: SearchTokenLayoutManager
     /// The editor's text, held here: the text view's own references to it are unowned.

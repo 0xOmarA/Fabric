@@ -151,6 +151,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
                 return SearchFieldToken(range: range, kind: kind)
             }
         }
+        field.editor.editingHistory = TypingUndoManager()
         wireDriver()
         // The controller answers the field's action itself. Return reaches it through `doCommand(by:)`; the action is
         // sent only for the whole string (never while typing pauses): by the clear button, with the field empty, and by
@@ -290,6 +291,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         showUnresolved([], in: "")
         people?.clear()
         driver.resetConversationBadges()
+        field.editor.editingHistory?.removeAllActions()
         field.stringValue = ""
         driver.hide()
     }
@@ -396,6 +398,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
         focused = now
         if now {
+            // Dismissing Sort or a result's More menu returns to the submitted query.
+            // Reopening suggestions here would cover the results the user was just reading.
+            if MenuCard.restoringFocus === field { return }
             if let previous, !isField(previous) {
                 returnResponder = previous
                 focusEntered(previous)

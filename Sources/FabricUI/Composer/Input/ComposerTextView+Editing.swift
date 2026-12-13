@@ -272,7 +272,7 @@ extension ComposerTextView {
             body()
             return
         }
-        (undo as? ComposerUndoManager)?.finishTypingGroup()
+        (undo as? TypingUndoManager)?.finishTypingGroup()
         undo.beginUndoGrouping()
         body()
         breakUndoCoalescing()

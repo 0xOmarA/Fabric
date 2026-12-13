@@ -1,9 +1,9 @@
 internal import AppKit
 
-/// Native typing may keep its undo group open until the run loop goes idle. An explicit formatting command
+/// Native typing may keep its undo group open until the run loop goes idle. An explicit edit command
 /// closes that typing group first, even when the window is tracking input continuously.
 @MainActor
-final class ComposerUndoManager: UndoManager {
+final class TypingUndoManager: UndoManager {
     private var typingGroup: UInt64?
     private var generation: UInt64 = 0
 

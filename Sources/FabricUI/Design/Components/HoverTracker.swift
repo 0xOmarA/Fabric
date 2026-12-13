@@ -48,6 +48,8 @@ package final class HoverTracker<Element: Hashable> {
 
     /// The last sampled pointer position, independent of changes to the layout underneath.
     private var lastPoint: CGPoint?
+    /// Where keyboard navigation took over. Layout under a resting pointer is not a new choice.
+    private var parkedPointer: CGPoint?
 
     /// The container.
     private weak var view: NSView?
@@ -93,7 +95,8 @@ package final class HoverTracker<Element: Hashable> {
     /// Decides the hover again for where the pointer is now, after `cause`; the container shows a change.
     package func recompute(_ cause: HoverCause = .layout) {
         let point = cause == .exit ? nil : pointerLocation()
-        let next = point.flatMap { point in inside(point) ? element(point) : nil }
+        if cause == .exit || (cause == .move && point != parkedPointer) { parkedPointer = nil }
+        let next = parkedPointer == nil ? point.flatMap { point in inside(point) ? element(point) : nil } : nil
         let didMove = pointerMoved != nil && cause == .move && point != nil && point != lastPoint
         if pointerMoved != nil, let point { lastPoint = point }
         defer {
@@ -108,10 +111,19 @@ package final class HoverTracker<Element: Hashable> {
         trace.changed(to: elementKind(next), cause: cause, hit: point.flatMap(hitClass(at:)), key: view.flatMap { FormKit.window(of: $0) }?.isKeyWindow == true)
     }
 
+    /// Hide the pointer affordances during keyboard navigation. Moving even within the original
+    /// row should bring them back, but an automatic scroll or a stationary mouse-enter should not.
+    func pauseUntilPointerMoves() {
+        guard let point = pointerLocation(), inside(point) else { return }
+        parkedPointer = point
+        recompute(.key)
+    }
+
     /// Forgets the answer without telling the container, for a container that drops every look itself (a reload).
     package func forget() {
         current = nil
         lastPoint = nil
+        parkedPointer = nil
     }
 
     /// Where the pointer is, in window coordinates: the test's source, else the window's own pointer while the window

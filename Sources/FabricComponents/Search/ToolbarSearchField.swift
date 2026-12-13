@@ -497,6 +497,7 @@ open class ToolbarSearchField: NSSearchField {
     /// The editing ended: the idle drawing takes over with the tokens of the text kept.
     override public func textDidEndEditing(_ notification: Notification) {
         super.textDidEndEditing(notification)
+        editor.editingHistory?.removeAllActions()
         refreshTokens()
     }
 

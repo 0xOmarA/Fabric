@@ -227,6 +227,26 @@ struct SearchPanelWindowTests {
         await open.close()
     }
 
+    @Test func dismissingSortLeavesTheResultsReadableAndTheCaretInPlace() async throws {
+        let (open, field) = try await Self.launch(rooms: 2, messages: 2)
+        let page = try #require(open.window.search?.page)
+        await Self.type("message", open, field)
+        await Self.key(#selector(NSResponder.insertNewline(_:)), open, field)
+        await open.scene.settle { !page.cards.isEmpty }
+        let editor = try #require(field.field.currentEditor() as? NSTextView)
+        let caret = NSRange(location: 4, length: 0)
+        #expect(field.driver.panel.isHidden)
+        editor.setSelectedRange(caret)
+        let card = try #require(MenuCard.show(page.sortMenu(), from: page.view))
+        #expect(field.driver.panel.isHidden)
+        card.close(.cancelled)
+        await field.driver.settled()
+        #expect(field.driver.panel.isHidden && field.focused)
+        #expect(field.field.currentEditor()?.selectedRange == caret)
+        #expect(field.field.stringValue == "message")
+        await open.close()
+    }
+
     /// The local sidebar and in-memory recents are available before the directory can answer.
     @Test func openingTheSwitcherDoesNotShowAnEmptyFirstFrame() async throws {
         let (open, field) = try await Self.launch(recents: ["budget"])
@@ -252,6 +272,70 @@ struct SearchPanelWindowTests {
         #expect(opened && field.driver.panel.isHidden)
         #expect(window.firstResponder === composer)
         #expect(field.field.stringValue.isEmpty)
+        await open.close()
+    }
+
+    @Test(arguments: [true, false])
+    func fillingTheSuggestedNameKeepsTheSwitcherOpen(tab: Bool) async throws {
+        let (open, field) = try await Self.launch(rooms: 3)
+        let window = try #require(open.window.window as? ShellWindow)
+        let original = open.session.shownRoom
+        let jumped = window.shortcuts.perform("navigation.switcher")
+        #expect(jumped)
+        let editor = try #require(window.firstResponder as? NSTextView)
+        editor.insertText("Ro", replacementRange: editor.selectedRange())
+        await field.driver.settled()
+        await open.scene.settled {}
+        let selector = tab ? #selector(NSResponder.insertTab(_:)) : #selector(NSResponder.moveRight(_:))
+        guard case .conversation(let target, _)? = field.driver.panel.content.rows.first else {
+            Issue.record("Expected a suggested conversation")
+            await open.close()
+            return
+        }
+        editor.setSelectedRange(NSRange(location: 1, length: 0))
+        #expect(!field.driver.command(selector))
+        editor.setSelectedRange(NSRange(location: 0, length: 2))
+        #expect(!field.driver.command(selector))
+        editor.setSelectedRange(NSRange(location: 2, length: 0))
+        let filled = await Self.key(selector, open, field)
+        #expect(filled && window.firstResponder === editor && !field.driver.panel.isHidden)
+        #expect(field.field.stringValue == target.name)
+        #expect(editor.selectedRange() == NSRange(location: target.name.utf16.count, length: 0))
+        #expect(open.session.shownRoom == original)
+        #expect(!field.driver.command(selector))
+        let history = try #require(editor.undoManager)
+        let undone = editor.tryToPerform(NSSelectorFromString("undo:"), with: nil)
+        #expect(undone)
+        #expect(field.field.stringValue == "Ro")
+        let redone = editor.tryToPerform(NSSelectorFromString("redo:"), with: nil)
+        #expect(redone)
+        #expect(field.field.stringValue == target.name)
+        await Self.key(#selector(NSResponder.cancelOperation(_:)), open, field)
+        #expect(!history.canUndo)
+        await open.close()
+    }
+
+    /// A keystroke overlapping the next local read cannot turn the start of a message into a longer search.
+    @Test func returnImmediatelyAcceptsAStillHighlightedRoom() async throws {
+        let (open, field) = try await Self.launch(rooms: 3)
+        let window = try #require(open.window.window as? ShellWindow)
+        let jumped = window.shortcuts.perform("navigation.switcher")
+        #expect(jumped)
+        await Self.typeWithoutRefocusing("Ro", open, field)
+        let panel = field.driver.panel
+        guard case .conversation(let match, _)? = panel.content.rows.first else {
+            Issue.record("Expected a highlighted room")
+            await open.close()
+            return
+        }
+        let editor = try #require(window.firstResponder as? NSTextView)
+        editor.insertText("o", replacementRange: editor.selectedRange())
+        #expect(field.field.stringValue == "Roo")
+        field.driver.confirm()
+        #expect(panel.isHidden && window.firstResponder !== editor)
+        await field.driver.settled()
+        await open.scene.settled {}
+        #expect(open.session.shownRoom == match.room)
         await open.close()
     }
 
@@ -605,13 +689,20 @@ struct SearchPanelWindowTests {
         await open.scene.settle { field.driver.panel.rowViews.count == 5 }
         let panel = field.driver.panel
         let target = panel.rowViews[4]
-        let point = target.convert(CGPoint(x: target.bounds.midX, y: target.bounds.midY), to: nil)
+        var point = target.convert(CGPoint(x: target.bounds.midX, y: target.bounds.midY), to: nil)
 
         // Act
         panel.hover.pointerSource = { point }
         panel.hover.recompute(.move)
         await open.scene.settled {}
         let selection = panel.selection
+        field.driver.move(by: -1)
+        panel.hover.recompute(.layout)
+        panel.hover.recompute(.move)
+        #expect(panel.selection == .row(3))
+        point.x += 3
+        panel.hover.recompute(.move)
+        #expect(panel.selection == .row(4))
         let shown = open.session.shownRoom
         let text = field.field.stringValue
         let searched = open.window.search?.isOpen == true
