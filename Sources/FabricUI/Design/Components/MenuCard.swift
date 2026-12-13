@@ -689,6 +689,9 @@ package final class MenuCardView: NSView {
     weak var host: NSView?
     /// The pointer tracking area.
     private var tracking: NSTrackingArea?
+    /// A short diagonal across neighbouring rows can be the direct path into an open submenu.
+    private var lastPointer: CGPoint?
+    private var pendingHover: DispatchWorkItem?
     /// The rows' accessibility elements.
     private var elements: [MenuCardElement] = []
 
@@ -855,18 +858,67 @@ package final class MenuCardView: NSView {
 
     /// The pointer moved: the row under it is highlighted, and a row with a submenu opens it.
     package override func mouseMoved(with event: NSEvent) {
-        highlight(item(at: convert(event.locationInWindow, from: nil)), opening: true)
+        parentCard?.cancelPassage()
+        // The cards overlap by two points. Both tracking areas may receive a move there,
+        // but only the frontmost menu owns the highlight.
+        if submenuCard?.containsInCards(event.locationInWindow) == true {
+            cancelPassage()
+            return
+        }
+        let point = convert(event.locationInWindow, from: nil)
+        if lastPointer == point, pendingHover != nil { return }
+        let previous = lastPointer
+        cancelPassage()
+        defer { lastPointer = point }
+        let index = item(at: point)
+        if let previous, let submenuCard, index != submenuCard.parentIndex,
+           Self.headsIntoSubmenu(from: previous, to: point, submenu: convert(submenuCard.bounds, from: submenuCard)) {
+            // If the pointer stops on this row, switch to it. Never delay a press, a key, or
+            // a move down the list. Re-hit-test because a live menu may change under the pointer.
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.pendingHover = nil
+                self.highlight(self.item(at: point), opening: true)
+            }
+            pendingHover = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(150), execute: work)
+            return
+        }
+        highlight(index, opening: true)
+    }
+
+    /// Project this movement onto the near edge of the child, which can open on either side
+    /// and can be shifted up to fit a short window. Allow a little imprecision at its corners.
+    private static func headsIntoSubmenu(from start: CGPoint, to end: CGPoint, submenu: CGRect) -> Bool {
+        let dx = end.x - start.x
+        guard dx != 0 else { return false }
+        let edge = submenu.midX > start.x ? submenu.minX : submenu.maxX
+        let progress = (edge - start.x) / dx
+        guard progress > 0 else { return false }
+        let crossing = start.y + (end.y - start.y) * progress
+        return crossing >= submenu.minY - 8 && crossing <= submenu.maxY + 8
+    }
+
+    private func cancelPassage() {
+        lastPointer = nil
+        pendingHover?.cancel()
+        pendingHover = nil
     }
 
     /// The pointer left: the highlight goes, unless a submenu shows from it.
     package override func mouseExited(with event: NSEvent) {
+        cancelPassage()
         if submenuCard == nil {
             highlight(nil, opening: false)
         }
     }
 
     /// A press chooses the row under the pointer on release.
-    package override func mouseDown(with event: NSEvent) {}
+    package override func mouseDown(with event: NSEvent) {
+        guard pendingHover != nil else { return }
+        cancelPassage()
+        highlight(item(at: convert(event.locationInWindow, from: nil)), opening: true)
+    }
 
     /// The release chooses the row under it.
     package override func mouseUp(with event: NSEvent) {
@@ -1058,6 +1110,7 @@ package final class MenuCardView: NSView {
 
     /// Closes the open submenu, and its own.
     package func closeSubmenu() {
+        cancelPassage()
         submenuCard?.closeSubmenu()
         submenuCard?.removeFromSuperview()
         submenuCard = nil
@@ -1124,6 +1177,7 @@ package final class MenuCardView: NSView {
 
     /// Handles a key while the card shows; true when it was the card's.
     package func key(_ event: NSEvent) -> Bool {
+        cancelPassage()
         if inPlace != nil, event.keyCode == 123 {
             goBack()
             return true

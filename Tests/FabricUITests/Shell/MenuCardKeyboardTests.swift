@@ -22,6 +22,45 @@ struct MenuCardKeyboardTests {
         return (window, field, anchor)
     }
 
+    @Test(arguments: [CGFloat(44), 838])
+    func directRouteIntoASubmenuCrossesAnotherRowWithoutClosingIt(anchorX: CGFloat) throws {
+        let (window, _, anchor) = Self.scene()
+        defer { window.close() }
+        anchor.frame.origin.x = anchorX
+        let menu = Self.menu()
+        menu.items[0].submenu = Self.menu()
+        let card = try #require(MenuCard.show(menu, from: anchor))
+        defer { card.close(.cancelled) }
+        let view = card.view
+        let first = view.drawnFrame(ofItem: 0)
+        let second = view.drawnFrame(ofItem: 1)
+        func move(_ point: CGPoint) throws {
+            let event = try #require(NSEvent.mouseEvent(
+                with: .mouseMoved, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+            view.mouseMoved(with: event)
+        }
+        let origin = CGPoint(x: first.midX, y: first.midY)
+        try move(origin)
+        let child = try #require(view.submenuCard)
+        let edge = view.convert(child.bounds, from: child)
+        let next = CGPoint(x: edge.midX > origin.x ? first.maxX - 30 : first.minX + 30, y: second.minY + 2)
+        try move(next)
+        #expect(view.highlighted == 0)
+        #expect(view.submenuCard === child)
+        // AppKit can send both views the same event in the two-point overlap.
+        let overlap = CGPoint(x: edge.midX > origin.x ? edge.minX + 1 : edge.maxX - 1, y: second.midY)
+        try move(overlap)
+        try move(overlap)
+        #expect(view.submenuCard === child)
+        try move(origin)
+        try move(next)
+        // A turn down the parent menu switches immediately, even in the middle of a crossing.
+        try move(CGPoint(x: next.x, y: second.midY))
+        #expect(view.highlighted == 1)
+        #expect(view.submenuCard == nil)
+    }
+
     /// A menu of two items.
     static func menu() -> NSMenu {
         let menu = NSMenu()
