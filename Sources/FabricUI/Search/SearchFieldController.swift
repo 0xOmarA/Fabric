@@ -262,6 +262,12 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         field.idlePrefix = shown ? L10n.toolbarSearchResultsPrefix() : ""
     }
 
+    /// Transfer a failed sidebar lookup to the editable toolbar, just as if submitted from there.
+    package func submitFromSidebar(_ text: String) {
+        focusForFind()
+        driver.submit(text)
+    }
+
     /// Shows the query in the field with the caret at the end.
     package func show(text: String) {
         driver.showQuery(text)

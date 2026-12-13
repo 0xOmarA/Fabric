@@ -411,10 +411,17 @@ package final class AccountSession {
             guard let self, let item = self.rail.displayed.first(where: { $0.id == space }) else { return nil }
             return RoomListText.title(item.title, locale: self.services.locale)
         }
-        // The sidebar's empty find offers Slack's "Search <workspace>": the window's search for the words typed.
+        list.findField.leaveEmpty = { [weak self] in
+            guard let self, drawsInWindow else { return }
+            if let room = shownRoom, services.focus.focus(.mainComposer(room)) == .focused { return }
+            services.focus.focus(.roomList)
+        }
+        // An empty sidebar result can continue as an editable workspace search. The shared field editor
+        // changes owners, so restore a stable destination instead of the old sidebar editor on Escape.
         list.searchAccount = { [weak self] text in
             guard let self, self.drawsInWindow, let owner = self.services.pane.hostWindow?.windowController as? MainWindowController else { return }
-            owner.openSearch(text)
+            owner.searchField.submitFromSidebar(text)
+            owner.search?.returnFocus = self.shownRoom == nil ? .roomList : .composer
         }
         list.show(listModel)
         followThreadHighlights()

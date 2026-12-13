@@ -165,6 +165,9 @@ struct SidebarFindTests {
         let button = Self.nothingFound(list)?.subviews.compactMap { $0 as? SidebarOutlinedButton }.first
         let heading = Self.nothingFound(list)?.subviews.compactMap { $0 as? NSTextField }.first
         button?.performClick(nil)
+        #expect(list.findText.isEmpty && list.findField.stringValue.isEmpty)
+        Self.find("zzqx", in: list)
+        #expect(list.findField.openMatch())
         list.searchAccount = nil
         Self.find("zzqy", in: list)
         await window.run { Self.nothingFound(list)?.subviews.contains { $0 is NSButton } == false }
@@ -175,8 +178,30 @@ struct SidebarFindTests {
         // Assert
         #expect(heading?.maximumNumberOfLines == 0)
         #expect(button?.title == L10n.listFindSearch(scope: list.workspaceName ?? L10n.railHome()))
-        #expect(searched == ["zzqx"])
+        #expect(searched == ["zzqx", "zzqx"])
         #expect(unsearchable != nil)
+    }
+
+    @Test func aMissInDMsSearchesMessagesWithoutOpeningTheFirstUnfilteredDM() async throws {
+        let store = try await ListsStore.make()
+        try await store.joinAll([ListsRoom(room: Self.id("ava"), name: "Ava", members: [ListsStore.alice])])
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!ava:example.org"]}"#)
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        var submitted: [String] = []
+        list.searchAccount = { submitted.append($0) }
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && window.scheduler.state == .paused }
+        Self.find("train", in: list)
+        window.window.contentView?.layoutSubtreeIfNeeded()
+        let picker = try #require(list.directMatches)
+        #expect(picker.frame.maxY <= list.findField.frame.minY)
+        #expect(picker.shown.isEmpty && !Self.drawn(list).isEmpty)
+        #expect(list.findField.openMatch())
+        #expect(submitted == ["train"] && window.opened.isEmpty)
+        #expect(list.directMatches == nil && list.findField.stringValue.isEmpty)
+        window.close()
+        await store.release()
     }
 
     /// Escape in the field clears its words and brings the list back with the keyboard still in the field; Down takes

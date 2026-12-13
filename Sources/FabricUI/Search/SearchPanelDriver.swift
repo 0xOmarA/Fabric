@@ -686,6 +686,11 @@ package final class SearchPanelDriver {
 
     // MARK: Acting
 
+    /// An explicit search from another field must not open a suggestion selected in this one.
+    func submit(_ text: String) {
+        perform(.run(text))
+    }
+
     /// Acts on the selectable row at `index`.
     package func act(onRow index: Int) {
         let rows = panel.content.rows

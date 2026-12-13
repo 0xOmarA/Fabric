@@ -129,7 +129,9 @@ package final class SidebarFindField: NSSearchField, NSSearchFieldDelegate {
     package var changed: @MainActor (String) -> Void = { _ in }
     /// Down in the field: true when the host took the keyboard into its list.
     package var leaveDown: @MainActor () -> Bool = { false }
-    /// Return accepts a matching conversation without leaving the editor on a missed search.
+    /// Escape in an empty field gives the keyboard back to the host.
+    package var leaveEmpty: @MainActor () -> Void = {}
+    /// Return accepts a matching conversation or the empty state's search action.
     package var openMatch: @MainActor () -> Bool = { false }
     /// An open list of direct matches follows Up and Down inside the field.
     package var moveMatch: @MainActor (Int) -> Bool = { _ in false }
@@ -356,12 +358,13 @@ package final class SidebarFindField: NSSearchField, NSSearchFieldDelegate {
         changed(stringValue)
     }
 
-    /// Escape clears the text and keeps the keyboard; with no text it does nothing more, as Slack's field. Down hands the
-    /// keyboard to the host's list.
+    /// Escape clears the text first. A second Escape leaves the field. Down enters the list.
     package func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         switch commandSelector {
         case #selector(NSResponder.cancelOperation(_:)):
-            if !stringValue.isEmpty {
+            if stringValue.isEmpty {
+                leaveEmpty()
+            } else {
                 stringValue = ""
                 changed("")
             }

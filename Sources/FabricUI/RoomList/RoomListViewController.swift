@@ -484,12 +484,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         findField.openMatch = { [weak self] in
             guard let self, !self.findText.isEmpty else { return false }
-            if let matches = self.directMatches {
-                if let current = matches.current { self.chooseDirectMatch(current) }
-                return true
+            if let current = self.directMatches?.current {
+                self.chooseDirectMatch(current)
+            } else if self.directMatches == nil, let first = self.rows.lazy.compactMap(\.item).first {
+                self.environment.open(first.id, .keyboard)
+            } else if self.searchAccount != nil {
+                self.searchForFind(nil)
+            } else {
+                return self.directMatches != nil
             }
-            guard let first = self.rows.lazy.compactMap(\.item).first else { return false }
-            self.environment.open(first.id, .keyboard)
             return true
         }
         showFindScope()
@@ -904,8 +907,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     private func positionDirectMatches() {
         guard let panel = directMatches else { return }
-        let box = SidebarFindFieldMetrics.box(in: findField.frame)
-        let top = box.minY + 4
+        // Leave the field's full focus ring and the bottom of the clear button visible.
+        let top = findField.frame.minY
         let height = panel.panelHeight(available: top)
         panel.frame = CGRect(x: 0, y: top - height, width: view.bounds.width, height: height)
     }
@@ -1504,8 +1507,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// The empty find's button: searches the account's messages for the words in the find field.
     @objc private func searchForFind(_ sender: Any?) {
-        guard !findText.isEmpty else { return }
-        searchAccount?(findText)
+        guard let searchAccount, !findText.isEmpty else { return }
+        let query = findText
+        // Once the toolbar owns the query, returning to Home should show the conversation list.
+        findField.stringValue = ""
+        findChanged("")
+        searchAccount(query)
     }
 
     /// The short message naming what was filtered out.

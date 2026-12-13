@@ -10,6 +10,36 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchCallShortcutTests {
+    @Test func aMissInTheSidebarKeepsTheQueryEditableAndReturnsToTheDraft() async throws {
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(try #require(open.rooms.first))
+        let window = try #require(open.window.window)
+        let composer = try #require(open.window.pane.composer?.textView)
+        let field = open.session.list.findField
+        window.makeFirstResponder(field)
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        editor.insertText("morning train", replacementRange: NSRange(location: NSNotFound, length: 0))
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        let toolbar = open.window.searchField
+        let search = try #require(open.window.search)
+        #expect(search.isOpen && search.page.model.text.text == "morning train")
+        #expect(toolbar.field.stringValue == "morning train")
+        #expect(toolbar.focused && toolbar.field.currentEditor() === window.firstResponder)
+        #expect(toolbar.driver.panel.isHidden)
+        toolbar.escape()
+        #expect(!search.isOpen && window.firstResponder === composer)
+        #expect(field.stringValue.isEmpty && open.session.list.findText.isEmpty)
+
+        window.makeFirstResponder(field)
+        let find = try #require(field.currentEditor() as? NSTextView)
+        find.insertText("morning train", replacementRange: NSRange(location: NSNotFound, length: 0))
+        find.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        #expect(field.stringValue.isEmpty && field.currentEditor() === find)
+        find.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        #expect(window.firstResponder === composer)
+        await open.close()
+    }
+
     /// Command-F scopes the query and leaves the insertion point in the search editor.
     @Test func commandFSearchesTheShownConversation() async throws {
         // Arrange
