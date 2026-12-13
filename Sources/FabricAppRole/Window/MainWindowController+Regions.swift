@@ -42,6 +42,14 @@ extension MainWindowController {
         if details.panel != nil {
             let focusWasInCard = focusedRegion == .rightCard
             closeDetails()
+            // A compact profile replaces Directories entirely. Resume on the same person, or the
+            // search if they disappeared. Leave a still-visible field or sidebar focus alone.
+            if let directoryPage, focusWasInCard || !(window?.firstResponder is NSView) {
+                focus.unregister(.rightCard)
+                window?.layoutIfNeeded()
+                directoryPage.resumeAfterProfile()
+                return
+            }
             releaseRightCardFocus(otherwise: focusWasInCard && timeline.model != nil ? timeline.table : nil)
             return
         }

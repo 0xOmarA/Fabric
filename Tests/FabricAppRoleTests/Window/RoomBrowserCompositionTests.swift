@@ -71,6 +71,108 @@ struct RoomBrowserCompositionTests {
         #expect(!skeletonAfterRead)
     }
 
+    @Test func peopleKeysFollowThePersonAcrossReorderingAndReturnToSearch() async throws {
+        let open = try await Self.launch(crowdedIn: [0])
+        let window = try #require(open.window.window)
+        open.window.presentDirectory(tab: .people)
+        let directory = try #require(open.window.directoryPage)
+        await open.scene.settle { directory.people.people.count >= 2 }
+        _ = await open.scene.rest()
+        window.layoutIfNeeded()
+        let people = directory.people.people
+        let next = try #require(people.dropFirst().first)
+        var opened: UserId?
+        directory.people.open = { opened = $0.user }
+        let field = directory.peopleField
+        let editor = try #require(field.field.currentEditor() as? NSTextView)
+        let moved = field.control(field.field, textView: editor, doCommandBy: #selector(NSResponder.moveDown(_:)))
+        let right = try ComposerFocusRealWindowTests.key("\u{F703}", window, modifiers: .function, code: 124)
+        let enter = try ComposerFocusRealWindowTests.key("\r", window, code: 36)
+        window.sendEvent(right)
+        let focused = directory.people.focusedPerson == next.user
+        var reordered = people
+        reordered.swapAt(0, 1)
+        directory.people.show(reordered, own: AppScene.me, presence: { _ in nil })
+        window.sendEvent(enter)
+        Self.pressEscape(in: window)
+        let returned = field.field.currentEditor() != nil && open.window.directoryPage === directory
+        await open.close()
+
+        #expect(moved && focused)
+        #expect(opened == next.user)
+        #expect(returned)
+    }
+
+    @Test func typingAfterMovingIntoPeopleRefinesTheQueryAndSelectAllStartsOver() async throws {
+        let open = try await Self.launch(crowdedIn: [0])
+        let window = try #require(open.window.window)
+        open.window.presentDirectory(tab: .people)
+        let directory = try #require(open.window.directoryPage)
+        let field = directory.peopleField
+        field.text = "al"
+        field.onChange?("al")
+        await open.scene.settle { directory.people.people.map(\.user) == [AppScene.alice] }
+        let down = try #require(field.onDown)
+        #expect(down())
+        window.sendEvent(try ComposerFocusRealWindowTests.key("i", window, code: 34))
+        let refined = field.text
+        await open.scene.settle { directory.people.people.map(\.user) == [AppScene.alice] && down() }
+        window.firstResponder?.selectAll(nil)
+        window.sendEvent(try ComposerFocusRealWindowTests.key("b", window, code: 11))
+        let replaced = field.text
+        await open.close()
+
+        #expect(refined == "ali")
+        #expect(replaced == "b")
+    }
+
+    @Test func escapeClosesADirectoryProfileBeforeClearingTheQuery() async throws {
+        let open = try await Self.launch(crowdedIn: [0])
+        let window = try #require(open.window.window)
+        open.window.presentDirectory(tab: .people)
+        let directory = try #require(open.window.directoryPage)
+        directory.peopleField.text = "alice"
+        directory.peopleField.onChange?("alice")
+        await open.scene.settle { directory.people.people.map(\.user) == [AppScene.alice] }
+        let profile = "/_matrix/client/v3/profile/" + AppScene.alice.rawValue
+        open.scene.transport.answer(.get, profile, status: 200, body: #"{"displayname":"Alice"}"#)
+        directory.peopleField.onReturn?()
+        await open.scene.settle { open.window.details.panel != nil }
+        Self.pressEscape(in: window)
+        let kept = directory.peopleField.text
+        let closed = open.window.details.panel == nil
+        Self.pressEscape(in: window)
+        let cleared = directory.peopleField.text
+        let keptPage = open.window.directoryPage === directory
+        await open.close()
+
+        #expect(closed && kept == "alice")
+        #expect(keptPage && cleared.isEmpty)
+    }
+
+    @Test func closingACompactProfileGivesTheKeyboardBackToTheSameCard() async throws {
+        let open = try await Self.launch(crowdedIn: [0])
+        let window = try #require(open.window.window)
+        window.setContentSize(CGSize(width: 874, height: 613))
+        open.window.presentDirectory(tab: .people)
+        let directory = try #require(open.window.directoryPage)
+        await open.scene.settle { directory.people.people.contains { $0.user == AppScene.alice } }
+        window.layoutIfNeeded()
+        let profile = "/_matrix/client/v3/profile/" + AppScene.alice.rawValue
+        open.scene.transport.answer(.get, profile, status: 200, body: #"{"displayname":"Alice"}"#)
+        #expect(directory.people.focus(AppScene.alice))
+        window.sendEvent(try ComposerFocusRealWindowTests.key("\r", window, code: 36))
+        await open.scene.settle { open.window.details.panel != nil }
+        window.layoutIfNeeded()
+        Self.pressEscape(in: window)
+        let closed = open.window.details.panel == nil
+        let restored = directory.people.focusedPerson
+        await open.close()
+
+        #expect(closed)
+        #expect(restored == AppScene.alice)
+    }
+
     /// The rail and File commands share a pane that leaves the account’s search intact.
     @Test func browseAndPickLeaveTheSidebarUsableAndKeepTheSearchEditor() async throws {
         // Arrange

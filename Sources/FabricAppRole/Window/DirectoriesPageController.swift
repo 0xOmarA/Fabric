@@ -154,10 +154,15 @@ package final class DirectoriesPageController: NSViewController {
     private let actions: Actions
     /// Follows the rooms' model.
     private var follower: FormFollower?
-    /// Membership and space changes are only followed while the directory is mounted.
-    private var membershipChanges: ModelTask?
+    /// The subscription lives as long as the mounted page. It is separate from the finite work
+    /// of the window command that opened Directories.
+    private var membershipChanges: ModelTasks?
     /// The running people search.
     private var peopleSearch: ModelTask?
+    /// The text the displayed cards actually match. A quick Return must never open a stale result.
+    private var displayedPeopleQuery = ""
+    /// A compact profile replaces the grid, so AppKit resigns its first responder.
+    private var profileOrigin: UserId?
     /// Counts the people searches, so an older one's answer is dropped.
     private var peopleSearches = 0
     /// The homeserver's people of the last answer, kept where they still match while the next is asked.
@@ -225,7 +230,12 @@ package final class DirectoriesPageController: NSViewController {
         rooms.act = { [weak self] row in self?.act(row) }
         rooms.loadMore = { [weak self] in self?.model.loadMore() }
         people.photos = sources.photos
-        people.open = { [weak self] person in self?.actions.openPerson(person.user) }
+        people.open = { [weak self] person in
+            guard let self else { return }
+            profileOrigin = people.focusedPerson
+            actions.openPerson(person.user)
+        }
+        people.returnToSearch = { [weak self] in self?.focus() }
         for field in [peopleField, roomsField] {
             field.onEscape = { [weak self] in
                 self?.cancelOperation(nil)
@@ -233,6 +243,8 @@ package final class DirectoriesPageController: NSViewController {
             }
         }
         peopleField.onChange = { [weak self] _ in self?.searchPeople() }
+        peopleField.onDown = { [weak self] in self?.enterPeople(openSingleMatch: false) ?? false }
+        peopleField.onReturn = { [weak self] in _ = self?.enterPeople(openSingleMatch: true) }
         roomsField.onChange = { [weak self] text in
             self?.typedRooms = text.trimmingCharacters(in: .whitespacesAndNewlines)
             self?.rooms.startAtTop()
@@ -384,7 +396,9 @@ package final class DirectoriesPageController: NSViewController {
     func followMembership(in feed: ChangeFeed) {
         guard membershipChanges == nil else { return }
         let changes = feed.subscribe([.membership, .spaceGraph])
-        membershipChanges = sources.tasks.spawnCancellable { [weak self] in
+        let watch = ModelTasks(census: feed.census)
+        membershipChanges = watch
+        watch.spawn { [weak self] in
             for await _ in changes.wakeups {
                 _ = changes.drain()
                 guard let self, !Task.isCancelled else { return }
@@ -399,9 +413,16 @@ package final class DirectoriesPageController: NSViewController {
         if sources.space() == nil, loadedSpace == nil { searchPeople() }
     }
 
+    /// Presence reports can arrive without any room, membership or search result changing.
+    func presenceChanged() {
+        guard tab == .people, membershipChanges != nil else { return }
+        people.refreshPresence(sources.presence())
+    }
+
     /// Keep the field contents locally and stop following the store when the page leaves the window.
     func leaveDirectory() {
-        membershipChanges?.cancel()
+        profileOrigin = nil
+        membershipChanges?.cancelAll()
         membershipChanges = nil
         for box in [peopleField, roomsField] {
             guard let editor = box.field.currentEditor() else { continue }
@@ -652,6 +673,29 @@ package final class DirectoriesPageController: NSViewController {
 
     // MARK: People
 
+    private func enterPeople(openSingleMatch: Bool) -> Bool {
+        let text = peopleField.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text == displayedPeopleQuery, !people.showsLoading else { return false }
+        if openSingleMatch, !text.isEmpty, people.people.count == 1, let person = people.people.first {
+            people.open(person)
+            return true
+        }
+        return people.focusFirst()
+    }
+
+    /// Escape leaves the results before it clears the search that produced them.
+    func leavePeopleResults() -> Bool {
+        guard tab == .people, people.focusedPerson != nil else { return false }
+        focus()
+        return true
+    }
+
+    func resumeAfterProfile() {
+        defer { profileOrigin = nil }
+        if tab == .people, let profileOrigin, people.focus(profileOrigin) { return }
+        focus()
+    }
+
     /// Lists the known people matching People's field at once, and the homeserver's once typing rests.
     private func searchPeople() {
         peopleSearch?.cancel()
@@ -684,6 +728,7 @@ package final class DirectoriesPageController: NSViewController {
         let members = spaceMembers
         let inScope = { (person: SearchPerson) in members?.contains(person.user) ?? true }
         let found = DirectoriesPeople.merge(own: sources.ownPerson(), known: (known ?? []).filter(inScope), directory: directory.filter(inScope), text: text)
+        displayedPeopleQuery = text
         people.show(found, own: sources.own, presence: sources.presence())
         let empty: ContentStateView? =
             if !found.isEmpty { nil } else if known == nil { Self.emptyState(title: L10n.directoriesPagePeopleFailed(), detail: nil) } else if text.isEmpty { nil } else {
@@ -1217,6 +1262,7 @@ package final class DirectoriesPeopleGrid {
     package private(set) var people: [SearchPerson] = []
     /// Opens a person.
     var open: (SearchPerson) -> Void = { _ in }
+    var returnToSearch: () -> Void = {}
     /// The people's pictures.
     var photos: (any RoomAvatarImages)?
     /// The cards' document.
@@ -1236,15 +1282,31 @@ package final class DirectoriesPeopleGrid {
         ) { [weak document] in
             document?.refreshPhotoInterest()
         }
+        document.returnToSearch = { [weak self] in self?.returnToSearch() }
     }
 
     /// Shows `people`, `own` marked as the account's, with each one's presence.
     func show(_ people: [SearchPerson], own: UserId, presence: (UserId) -> DetailsMemberPresence?) {
+        let selected = document.focusedPerson
         self.people = people
         document.showLoading(false)
         document.show(people, own: own, presence: presence, photos: photos) { [weak self] person in self?.open(person) }
         fit()
+        // The directory can finish a search or update membership while a card holds the keyboard.
+        // Never silently move Return to the person who took the old card's slot.
+        if let selected, document.focusedPerson != selected, !focus(selected) {
+            returnToSearch()
+        }
     }
+
+    var focusedPerson: UserId? { document.focusedPerson }
+
+    func focus(_ user: UserId) -> Bool {
+        guard let index = people.firstIndex(where: { $0.user == user }) else { return false }
+        return document.focusCard(at: index)
+    }
+
+    func focusFirst() -> Bool { document.focusCard(at: 0) }
 
     /// Whether skeleton cards stand in the grid's place (tests and diagnostics).
     var showsLoading: Bool {
@@ -1900,6 +1962,45 @@ private final class DirectoriesPeopleGridView: NSView {
 
     /// The cards, one a person shown.
     private var cards: [DirectoriesPersonCardView] = []
+    var returnToSearch: () -> Void = {}
+
+    var focusedPerson: UserId? {
+        guard let card = FormKit.window(of: self)?.firstResponder as? DirectoriesPersonCardView, card.isDescendant(of: self) else { return nil }
+        return card.person?.user
+    }
+
+    func focusCard(at index: Int) -> Bool {
+        guard !showsLoading, !isHiddenOrHasHiddenAncestor, cards.indices.contains(index), let window = FormKit.window(of: self) else { return false }
+        layoutSubtreeIfNeeded()
+        let card = cards[index]
+        guard window.makeFirstResponder(card) else { return false }
+        card.scrollToVisible(card.bounds)
+        return true
+    }
+
+    func move(from card: DirectoriesPersonCardView, key: NSEvent.SpecialKey?) -> Bool {
+        guard let index = cards.firstIndex(where: { $0 === card }) else { return false }
+        let columns = Self.grid(in: bounds.width).columns
+        let next: Int
+        switch key {
+        case .leftArrow: next = index - 1
+        case .rightArrow: next = index + 1
+        case .upArrow:
+            guard index >= columns else {
+                returnToSearch()
+                return true
+            }
+            next = index - columns
+        case .downArrow:
+            guard (index / columns + 1) * columns < cards.count else { return true }
+            next = min(index + columns, cards.count - 1)
+        case .home: next = 0
+        case .end: next = cards.count - 1
+        default: return false
+        }
+        _ = focusCard(at: next)
+        return true
+    }
     /// The cards with an active photo binding.
     private var picturedCards = 0..<0
     /// The skeleton cards shown before the first people arrive.
@@ -1954,6 +2055,7 @@ private final class DirectoriesPeopleGridView: NSView {
         }
         while cards.count < people.count {
             let card = DirectoriesPersonCardView()
+            card.grid = self
             cards.append(card)
             addSubview(card)
         }
@@ -2037,6 +2139,7 @@ private final class DirectoriesPeopleGridView: NSView {
 
 /// A person's card: the photo square on top, under it the name, "(you)" for the account's own and the presence dot.
 private final class DirectoriesPersonCardView: NSView, PointerHoverable {
+    weak var grid: DirectoriesPeopleGridView?
     /// The corners of the card and of the photo's top.
     static let radius: CGFloat = 8
     /// The photo's lower corners while hovered.
@@ -2106,7 +2209,7 @@ private final class DirectoriesPersonCardView: NSView, PointerHoverable {
         let changed = person.user != self.person?.user
         self.person = person
         self.own = own
-        self.presence = presence
+        showPresence(presence)
         self.photos = photos
         setAccessibilityLabel(own ? "\(person.name) \(L10n.directoriesPageYou())" : person.name)
         if wantsPhoto {
@@ -2131,6 +2234,7 @@ private final class DirectoriesPersonCardView: NSView, PointerHoverable {
     func showPresence(_ presence: DetailsPresence?) {
         guard presence != self.presence else { return }
         self.presence = presence
+        setAccessibilityValue(presence?.shortText)
         needsDisplay = true
     }
 
@@ -2217,6 +2321,51 @@ private final class DirectoriesPersonCardView: NSView, PointerHoverable {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { onPress() }
     }
 
+    override var acceptsFirstResponder: Bool { true }
+
+    override func becomeFirstResponder() -> Bool {
+        ring.focused = true
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        ring.focused = false
+        return true
+    }
+
+    /// The grid is the second half of the search. Let people refine the query or start
+    /// over from a result, even after dismissing a profile with Escape.
+    private func searchEditor() -> NSTextView? {
+        guard let window = FormKit.window(of: self), window.firstResponder === self else { return nil }
+        grid?.returnToSearch()
+        guard let editor = window.firstResponder as? NSTextView, editor.isFieldEditor else { return nil }
+        return editor
+    }
+
+    override func selectAll(_ sender: Any?) {
+        searchEditor()?.selectAll(sender)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+            if let key = event.charactersIgnoringModifiers, ["\r", "\u{3}", " "].contains(key) {
+                if !event.isARepeat { onPress() }
+                return
+            }
+            if grid?.move(from: self, key: event.specialKey) == true { return }
+        }
+        if event.modifierFlags.intersection([.command, .control, .function]).isEmpty,
+            let text = event.characters, !text.isEmpty,
+            text == "\u{7f}" || text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }),
+            let editor = searchEditor()
+        {
+            editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
+            editor.keyDown(with: event)
+            return
+        }
+        super.keyDown(with: event)
+    }
+
     /// The cards take clicks themselves.
     override func mouseDown(with event: NSEvent) {}
 
@@ -2235,6 +2384,9 @@ private final class DirectoriesPersonCardView: NSView, PointerHoverable {
 
 /// A person card's ring and hover wash over its photo, with the page's ground outside the corners rounding its top.
 private final class DirectoriesPersonRingView: NSView {
+    var focused = false {
+        didSet { needsDisplay = true }
+    }
     /// Whether the card is hovered, which washes the photo.
     var hovered = false {
         didSet { needsDisplay = true }
@@ -2268,6 +2420,12 @@ private final class DirectoriesPersonRingView: NSView {
         ring.windingRule = .evenOdd
         FabricColor.color(.directoryCardEdge).setFill()
         ring.fill()
+        if focused {
+            FabricColor.color(.focusRing).setStroke()
+            let focus = NSBezierPath(roundedRect: card, xRadius: radius, yRadius: radius)
+            focus.lineWidth = 2
+            focus.stroke()
+        }
     }
 
     /// Redraws in the new appearance.

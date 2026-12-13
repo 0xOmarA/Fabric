@@ -791,6 +791,7 @@ package final class AccountSession {
                 }
                 if self.shownPresence.take(relay.snapshot()) {
                     self.list.presenceChanged()
+                    self.directoryPage?.presenceChanged()
                 }
             }
         }

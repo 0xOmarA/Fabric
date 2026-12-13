@@ -1,9 +1,10 @@
 import AppKit
 import FabricAPI
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricRuntime
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestServer
@@ -21,6 +22,39 @@ import Testing
 struct SidebarPresenceCompositionTests {
     /// The direct conversation with Alice.
     nonisolated static let direct = "!dm:fabric.test"
+
+    @Test func peopleCardsFollowPresenceWhileTheSameResultsStayOnScreen() async throws {
+        let scene = try AppScene(wire: .homeserver)
+        _ = try await scene.signIn()
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        let window = try #require(composition.window)
+        await scene.settle { scene.syncParked(from: nil) }
+        #expect(scene.answerSync(from: nil, with: try Self.response(next: "s1", presence: "online", joining: true)))
+        await scene.settle { scene.syncParked(from: "s1") }
+        window.presentDirectory(tab: .people)
+        let directory = try #require(window.directoryPage)
+        func alice() -> NSView? {
+            directory.people.scroll.documentView?.subviews.first { $0.accessibilityLabel() == "Alice" }
+        }
+        await scene.settle { alice()?.accessibilityValue() as? String == DetailsPresence.online.shortText }
+        let card = try #require(alice())
+        let online = card.accessibilityValue() as? String
+        #expect(scene.answerSync(from: "s1", with: try Self.response(next: "s2", presence: "unavailable", joining: false)))
+        await scene.settle { scene.syncParked(from: "s2") && card.accessibilityValue() as? String == DetailsPresence.away.shortText }
+        let away = card.accessibilityValue() as? String
+        #expect(scene.answerSync(from: "s2", with: try Self.response(next: "s3", presence: "offline", joining: false)))
+        await scene.settle { scene.syncParked(from: "s3") && card.accessibilityValue() as? String == L10n.profileMenuOffline() }
+        let offline = card.accessibilityValue() as? String
+        let kept = alice() === card
+        _ = await scene.quit(composition, run: run)
+
+        #expect(online == DetailsPresence.online.shortText)
+        #expect(away == DetailsPresence.away.shortText)
+        #expect(offline == L10n.profileMenuOffline())
+        #expect(kept)
+    }
 
     /// Alice's row shows her presence as each sync reports it: a filled dot while she is online, Slack's ring once she
     /// goes offline (a report that changes nothing in the store, so only the relay's change redraws the row).

@@ -654,6 +654,11 @@ package final class MainWindowController: NSWindowController {
         // Escape clears a directory search before leaving. Threads and Drafts & sent are destinations and stay.
         window.paneEscape = { [weak self] in
             guard let self, roomBrowser?.page.isDestination != true else { return false }
+            if directoryPage != nil, details.panel != nil, split.isRightCardShown {
+                closeRightCard()
+                return true
+            }
+            if directoryPage?.leavePeopleResults() == true { return true }
             if directoryPage?.clearSearch() == true { return true }
             return leaveRoomBrowserPage()
         }
