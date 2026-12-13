@@ -132,6 +132,55 @@ struct ThreadsPageCompositionTests {
         #expect(panel)
     }
 
+    @Test func returningFromAnotherRoomResumesTheReplyInItsOwnThread() async throws {
+        let open = try await Self.launch()
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        try Self.pressThreadsLink(in: open)
+        await open.scene.settle { controller.threadsPage?.threads.displayed.count == 2 }
+        let list = try #require(controller.threadsPage?.threads)
+        list.reply(in: Self.theirs)
+        _ = await open.scene.rest()
+        let editor = try #require(list.replyComposer).textView
+        editor.insertText("Inside the thread", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let words = NSRange(location: 7, length: 3)
+        editor.setSelectedRange(words)
+        try await open.showRoomWithRows(open.rooms[1])
+        #expect(controller.threadsPage == nil)
+        let recent = controller.history.recent
+        controller.perform(.back)
+        await open.scene.settle { controller.threadsPage?.threads.replyComposer?.textView.string == "Inside the thread" }
+        let reply = controller.threadsPage?.threads.replyComposer
+        #expect(reply?.textView.string == "Inside the thread")
+        #expect(controller.threadsPage?.threads.replyingIn == Self.theirs)
+        #expect(controller.window?.firstResponder === reply?.textView)
+        #expect(reply?.textView.selectedRange() == words)
+        #expect(controller.window?.title == L10n.threadsPageTitle())
+        #expect(controller.history.recent == recent)
+        controller.perform(.forward)
+        await open.scene.settle { controller.threadsPage == nil && open.session.shownRoom == open.rooms[1] }
+        #expect(controller.threadsPage == nil && open.session.shownRoom == open.rooms[1])
+        await open.close()
+    }
+
+    @Test func choosingTheAlreadyMountedRoomKeepsThreadsInHistory() async throws {
+        let open = try await Self.launch()
+        let controller = open.window
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+        try Self.pressThreadsLink(in: open)
+        await open.scene.settle { controller.threadsPage?.threads.displayed.count == 2 }
+        open.session.open(room, origin: .pointer)
+        _ = await open.scene.rest()
+        #expect(controller.threadsPage == nil && controller.history.current?.target == .conversation)
+        #expect(controller.window?.firstResponder is NSView)
+        controller.perform(.back)
+        _ = await open.scene.rest()
+        #expect(controller.threadsPage?.threads.displayed.count == 2)
+        #expect(controller.history.canStep(.forward))
+        await open.close()
+    }
+
     /// Presses the Home list's Threads link as VoiceOver's press, or a click, does.
     static func pressThreadsLink(in open: OpenWindow) throws {
         let list = open.session.list

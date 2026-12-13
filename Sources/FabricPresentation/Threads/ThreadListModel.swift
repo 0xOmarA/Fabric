@@ -80,7 +80,7 @@ package final class ThreadListModel: Observable {
     package init(
         scope: ThreadListScope, own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, formatter: TimeFormatter,
         history: (any ThreadHistoryRequesting)?, events: any EventFetching, clock: any Clock<Duration>, cardReplies: Int = 0,
-        defersHistory: Bool = false
+        defersHistory: Bool = false, expandedReplies: [EventId: Int] = [:]
     ) {
         tasks = ModelTasks(census: feed.census)
         self.scope = scope
@@ -88,9 +88,11 @@ package final class ThreadListModel: Observable {
         fetches = MissingEventFetches(events: events, clock: clock, census: feed.census)
         self.events = events
         let rows = scope == .participated ? Self.participatedPageRows : Self.pageRows
+        var parameters = ThreadListParameters(scope: scope, rows: PageRows(clamping: rows), formatter: formatter, cardReplies: cardReplies)
+        for (root, count) in expandedReplies { parameters = parameters.showing(count, repliesOf: root) }
         query = LiveQuery(
             definition: ThreadListDefinition(own: own),
-            parameters: ThreadListParameters(scope: scope, rows: PageRows(clamping: rows), formatter: formatter, cardReplies: cardReplies),
+            parameters: parameters,
             reader: reader,
             feed: feed, scheduler: scheduler)
         query.start(readImmediately: cardReplies > 0) { [weak self] application in
@@ -169,6 +171,9 @@ package final class ThreadListModel: Observable {
 
     /// The replies a Threads tab card adds each time its "Show N more replies" is pressed.
     package static let expansionStep = 50
+
+    /// Expansion counts for restoring this list without keeping its messages or model alive.
+    package var expandedReplies: [EventId: Int] { query.parameters.expanded }
 
     /// "Show N more replies" on `root`'s card (R8, as Slack's Threads view expands a thread in place): the card shows up
     /// to `expansionStep` more of the thread's replies, older ones above those it shows, read from the store; nothing is

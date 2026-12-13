@@ -282,6 +282,7 @@ extension MainWindowController {
             liftPaneCurtain()
             session.composing.releaseAll()
         }
+        keepPagePlace()
         directoryPage?.leaveDirectory()
         roomPreviewPage?.model.close()
         threadsPage?.threads.letGoOfReply()
@@ -305,12 +306,28 @@ extension MainWindowController {
             conversationCard.slots.fill(.overlay, with: page)
             page.focus()
         case .threads(let page):
+            recordPage(.threads(page.threads.pagePlace))
             conversationCard.slots.fill(.overlay, with: page)
             page.focus()
         case .drafts(let page):
+            recordPage(.drafts(page.pagePlace))
             conversationCard.slots.fill(.overlay, with: page)
             page.focus()
         }
+        if before?.page.isDestination == true || page.isDestination { refreshShell() }
+    }
+
+    private func recordPage(_ page: HistoryPage) {
+        guard let current = history.current, current.page?.link != page.link else { return }
+        history.keepPlace(readingPlaces())
+        history.visit(HistoryEntry(account: current.account, room: current.room, target: .page(page)))
+    }
+
+    /// Capture the active editor before detaching its card, not the room covered by it.
+    func keepPagePlace() {
+        guard roomBrowser?.session === session else { return }
+        if let threadsPage { history.keepPage(.threads(threadsPage.threads.pagePlace)) }
+        if let draftsPage { history.keepPage(.drafts(draftsPage.pagePlace)) }
     }
 
     /// Escape and Back cancel a space's Join All question first, and return a result preview (or a space browser opened
@@ -318,6 +335,10 @@ extension MainWindowController {
     @discardableResult
     func leaveRoomBrowserPage() -> Bool {
         guard let roomBrowser else { return false }
+        if roomBrowser.page.isDestination, history.current?.page != nil, history.canStep(.back) {
+            step(.back)
+            return true
+        }
         if let space = spaceBrowserPage, space.question != nil {
             space.model.cancelJoinAll()
             return true
@@ -335,6 +356,7 @@ extension MainWindowController {
     /// Unmounts the browser and reveals the conversation without reopening it.
     func closeRoomBrowser(restoringFocus: Bool = false) {
         guard let browser = roomBrowser else { return }
+        keepPagePlace()
         directoryPage?.leaveDirectory()
         roomPreviewPage?.model.close()
         threadsPage?.threads.letGoOfReply()
@@ -343,6 +365,7 @@ extension MainWindowController {
         conversationCard.overlayReach = .belowHeader
         pane.setConversationCover(false)
         browser.session.list.currentLink = nil
+        if browser.page.isDestination { refreshShell() }
         if browser.session.list.selectedRoom == nil {
             browser.session.list.select(browser.session.shownRoom ?? browser.session.keptSelection, in: browser.previousSection)
         }

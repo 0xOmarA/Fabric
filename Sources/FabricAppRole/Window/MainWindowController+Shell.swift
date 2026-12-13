@@ -325,6 +325,11 @@ extension MainWindowController: MenuBarFacts {
             conversationCard.showsHeader = false
             return
         }
+        if let session, lockedSlots.state == .active, threadsPage != nil || draftsPage != nil {
+            let title = threadsPage != nil ? L10n.threadsPageTitle() : L10n.draftsPageTitle()
+            window.title = Self.windowTitle(title, of: session.surface.key, among: signedInAccounts)
+            return
+        }
         guard let session, let room = session.shownRoom, lockedSlots.state == .active else {
             window.title = session.map { Self.windowTitle(AppCopy.windowTitle, of: $0.surface.key, among: signedInAccounts) } ?? AppCopy.windowTitle
             conversationCard.showsHeader = false

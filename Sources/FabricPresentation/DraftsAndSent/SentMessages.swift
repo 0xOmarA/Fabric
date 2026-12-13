@@ -26,14 +26,21 @@ package final class SentMessagesModel: Observable {
     private var stored: SentMessagesContent = .loading
 
     /// The messages `own`'s account sent.
-    package init(own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, formatter: TimeFormatter) {
+    package init(
+        own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, formatter: TimeFormatter,
+        restoringRows: PageRows? = nil
+    ) {
         query = LiveQuery(
-            definition: SentMessagesDefinition(own: own), parameters: SentMessagesParameters(rows: PageRows(clamping: Self.pageRows), formatter: formatter),
+            definition: SentMessagesDefinition(own: own),
+            parameters: SentMessagesParameters(rows: restoringRows ?? PageRows(clamping: Self.pageRows), formatter: formatter),
             reader: reader, feed: feed, scheduler: scheduler)
         query.start { [weak self] application in
             self?.applied(application)
         }
     }
+
+    /// The next visit can read far enough to reach the same row in its first frame.
+    package var requestedRows: PageRows { query.parameters.rows }
 
     /// What the list shows.
     package var content: SentMessagesContent {

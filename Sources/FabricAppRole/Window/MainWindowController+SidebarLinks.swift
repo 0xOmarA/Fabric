@@ -25,7 +25,7 @@ extension MainWindowController {
     /// its conversations, as Slack's Threads view lists them. A card's message opens its thread at that message, and its
     /// More line the thread, in the thread's conversation, leaving the page; its time goes to the message in the
     /// conversation. A card's reply box replies in its thread from the page, which reads the thread up to the reply.
-    func presentThreadsPage() {
+    func presentThreadsPage(restoring place: ThreadsPagePlace? = nil) {
         guard let session, session.drawsInWindow else { return }
         if let threadsPage {
             threadsPage.focus()
@@ -81,7 +81,8 @@ extension MainWindowController {
                 scope: .participated, own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account),
                 reader: surface.readers, feed: surface.feed, scheduler: scheduler,
                 formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: nil, events: surface.events,
-                clock: parts.time.continuous, cardReplies: ThreadListViewController.cardReplies))
+                clock: parts.time.continuous, cardReplies: ThreadListViewController.cardReplies, expandedReplies: place?.expanded ?? [:]))
+        threads.returningTo = place
         mountRoomBrowser(.threads(ThreadsPageController(threads: threads)), in: session)
     }
 
@@ -90,7 +91,7 @@ extension MainWindowController {
     private func openThreadFromPage(_ root: EventId, at event: EventId?) {
         guard let session, let threads = threadsPage?.threads, let room = threads.room(of: root) else { return }
         let conversation = TimelineKey(account: session.surface.key, room: room, thread: .main)
-        threads.letGoOfReply(for: root)
+        // Closing the page remembers the active reply, then hands its draft to the panel.
         _ = startNavigation()
         if let event {
             openThreadEvent(event, root: root, in: conversation)
@@ -102,7 +103,7 @@ extension MainWindowController {
     /// Shows the Drafts & sent page, or puts the keyboard in it while it shows: the account's unsent drafts and the
     /// messages it sent, as Slack's Drafts & sent view lists them. A draft opens its conversation or thread with the draft
     /// in the message box; a sent message opens at the message, in its thread for a reply; the page gives way.
-    func presentDraftsPage() {
+    func presentDraftsPage(restoring place: DraftsPagePlace? = nil) {
         guard let session, session.drawsInWindow, let keeper = draftKeeper else { return }
         if let draftsPage {
             draftsPage.focus()
@@ -113,7 +114,7 @@ extension MainWindowController {
         let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)
         let sent = SentMessagesModel(
             own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account), reader: surface.readers, feed: surface.feed,
-            scheduler: scheduler, formatter: formatter)
+            scheduler: scheduler, formatter: formatter, restoringRows: place?.sentRows)
         let today = ClockTranscriptDay(clock: parts.echoClock)
         let sources = DraftsPageController.Sources(
             account: account, own: surface.account.userId, drafts: keeper, sent: sent, reader: surface.readers, people: peoplePhotos, formatter: formatter,
@@ -132,7 +133,9 @@ extension MainWindowController {
                     if case .confirmed = answer { confirmed() }
                 }
             })
-        mountRoomBrowser(.drafts(DraftsPageController(sources: sources, actions: actions)), in: session)
+        let page = DraftsPageController(sources: sources, actions: actions)
+        if let place { page.restore(place) }
+        mountRoomBrowser(.drafts(page), in: session)
     }
 
     /// Opens the conversation or thread of the draft of `key`, which shows the draft in its message box, with the keyboard

@@ -905,7 +905,7 @@ extension MainWindowController {
     private func recentRooms(of account: AccountKey) -> [RoomId] {
         var seen: Set<RoomId> = []
         var rooms: [RoomId] = []
-        for entry in history.entries.reversed() where entry.account == account && !seen.contains(entry.room) {
+        for entry in history.entries.reversed() where entry.page == nil && entry.account == account && !seen.contains(entry.room) {
             seen.insert(entry.room)
             rooms.append(entry.room)
         }

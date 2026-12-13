@@ -254,12 +254,16 @@ extension MainWindowController: MenuCommandHandling {
     /// A step between a conversation's tabs (Back after choosing Threads) only selects the tab: the conversation stays as
     /// it was left, its scroll and its draft with it.
     func step(_ direction: HistoryDirection) {
+        keepPagePlace()
         history.keepPlace(readingPlaces())
         let left = history.current
         guard case .moved(let entry) = history.step(direction) else {
             return
         }
-        if stepsBetweenTabs(from: left, to: entry) {
+        if roomBrowser?.page.isDestination == true {
+            closeRoomBrowser(restoringFocus: entry.page == nil)
+        }
+        if entry.page == nil, left?.page == nil, stepsBetweenTabs(from: left, to: entry) {
             header.select(entry.target.tab)
             refreshNavigation()
             return
@@ -269,6 +273,15 @@ extension MainWindowController: MenuCommandHandling {
 
     /// Shows an account's retained history entry without recording a new visit.
     func showHistoryEntry(_ entry: HistoryEntry, direction: HistoryDirection) {
+        if let page = entry.page {
+            stepping = nil
+            arrivalTab = nil
+            switch page {
+            case .threads(let place): presentThreadsPage(restoring: place)
+            case .drafts(let place): presentDraftsPage(restoring: place)
+            }
+            return
+        }
         // The show this step starts lands on the entry it moved to: it visits nothing (`visit(_:leaving:)`).
         stepping = entry
         selectTabOnArrival(of: entry)

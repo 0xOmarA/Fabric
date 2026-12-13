@@ -194,6 +194,59 @@ struct DraftsNeverLostCompositionTests {
         #expect(left == DraftRead.none)
     }
 
+    @Test func backKeepsTheSentTabAndOpeningADifferentPageDiscardsForward() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        controller.presentDraftsPage()
+        controller.draftsPage?.show(.sent)
+        try await open.showRoomWithRows(open.rooms[1])
+        controller.perform(.back)
+        _ = await open.scene.rest()
+        #expect(controller.draftsPage?.tab == .sent)
+        #expect(controller.history.canStep(.forward))
+        controller.presentThreadsPage()
+        #expect(!controller.history.canStep(.forward))
+        controller.perform(.back)
+        #expect(controller.draftsPage?.tab == .sent)
+        controller.perform(.back)
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] }
+        #expect(controller.draftsPage == nil && open.session.shownRoom == open.rooms[0])
+        await open.close()
+    }
+
+    @Test func backToSentPreservesSelectionAndScrollBeyondItsFirstFiftyMessages() async throws {
+        let room = try RoomId("!room0:fabric.test")
+        let messages = (0..<76).map { index in
+            SceneMessage.ownText("$s\(index):fabric.test", in: room, body: "Review \(index)", at: 1_700_000_100_000 + Int64(index))
+        }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: messages)
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        controller.presentDraftsPage()
+        let page = try #require(controller.draftsPage)
+        page.show(.sent)
+        await open.scene.settle { page.sent.loaded }
+        page.sent.loadMore()
+        await open.scene.settle { page.sent.rows.count > 70 }
+        let list = page.sent
+        try #require(list.rows.count > 70)
+        list.table.scrollRowToVisible(69)
+        list.table.selectRowIndexes(IndexSet(integer: 68), byExtendingSelection: false)
+        _ = await open.scene.rest()
+        let anchor = try #require(list.readingPlace)
+        let selected = try #require(list.selectedID)
+        try await open.showRoomWithRows(open.rooms[1])
+        controller.perform(.back)
+        await open.scene.settle { controller.draftsPage?.sent.loaded == true }
+        _ = await open.scene.rest()
+        let restored = try #require(controller.draftsPage?.sent)
+        #expect(restored.rows.count == list.rows.count)
+        #expect(restored.readingPlace == anchor)
+        #expect(restored.selectedID == selected)
+        await open.close()
+    }
+
     /// Changing tabs with the list focused must never move the keyboard into global search.
     @Test(arguments: [false, true])
     func switchingFromAFocusedDraftHandsTheKeyboardToSent(hasSent: Bool) async throws {

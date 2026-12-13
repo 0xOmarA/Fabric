@@ -1,3 +1,4 @@
+internal import AppKit
 package import FabricCore
 package import FabricUI
 internal import FabricPresentation
@@ -51,7 +52,7 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
             entries.removeFirst(entries.count - Self.limit)
         }
         position = .at(entries.count - 1)
-        showed(entry.room)
+        if entry.page == nil { showed(entry.room) }
     }
 
     /// Puts `room` first among the recent conversations.
@@ -66,13 +67,20 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
     /// Keeps `places` as where the person was reading the current entry, in the conversation and in the thread card
     /// beside it, which Back returns to.
     package mutating func keepPlace(_ places: LeftPlaces) {
-        guard let main = places.main, case .at(let index) = position, entries.indices.contains(index), entries[index].room == main.timeline.room,
+        guard let main = places.main, case .at(let index) = position, entries.indices.contains(index), entries[index].page == nil,
+            entries[index].room == main.timeline.room,
             entries[index].account == main.timeline.account
         else {
             return
         }
         entries[index].place = main
         entries[index].threadPlace = places.thread.flatMap { $0.timeline.room == main.timeline.room ? $0 : nil }
+    }
+
+    /// A page remembers identifiers and offsets only. Its next visit reads the live account again.
+    mutating func keepPage(_ page: HistoryPage) {
+        guard case .at(let index) = position, current?.page?.link == page.link else { return }
+        entries[index].target = .page(page)
     }
 
     /// Discards visits to a withdrawn request and keeps the most recent place before it when it was current.
@@ -101,7 +109,7 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
             return .atEnd
         }
         position = .at(index)
-        showed(entries[index].room)
+        if entries[index].page == nil { showed(entries[index].room) }
         return .moved(entries[index])
     }
 
@@ -123,10 +131,14 @@ nonisolated package struct NavigationHistory: Sendable, Equatable {
 nonisolated package struct HistoryEntry: Sendable, Hashable {
     /// The account.
     package let account: AccountKey
-    /// The room.
+    /// The room, or the conversation under a sidebar page.
     package let room: RoomId
     /// What the window landed on.
-    package let target: HistoryTarget
+    package fileprivate(set) var target: HistoryTarget
+    var page: HistoryPage? {
+        if case .page(let page) = target { return page }
+        return nil
+    }
     /// Where the person was reading when the window moved on, once it did.
     package var place: ReadingPlace?
     /// Where the person was reading the thread card open beside it then, if one was.
@@ -141,7 +153,8 @@ nonisolated package struct HistoryEntry: Sendable, Hashable {
 
     /// Whether this entry shows what `other` shows, whatever reading place either keeps.
     package func shows(_ other: HistoryEntry) -> Bool {
-        account == other.account && room == other.room && target == other.target
+        if let page { return account == other.account && page.link == other.page?.link }
+        return account == other.account && room == other.room && target == other.target
     }
 }
 
@@ -159,8 +172,43 @@ nonisolated package struct LeftPlaces: Sendable, Hashable {
     }
 }
 
+/// Unlike a transient preview, a sidebar destination is a stop on the path between rooms.
+nonisolated package enum HistoryPage: Sendable, Hashable {
+    case threads(ThreadsPagePlace)
+    case drafts(DraftsPagePlace)
+
+    var link: SidebarLink {
+        switch self {
+        case .threads: .threads
+        case .drafts: .draftsAndSent
+        }
+    }
+}
+
+/// A fresh list can contain new items above the one the reader left, or omit that item.
+nonisolated struct PageAnchor<ID: Hashable & Sendable>: Hashable, Sendable {
+    let first: ID
+    let offset: CGFloat
+
+    @MainActor init?(table: NSTableView, scroll: NSScrollView, id: (Int) -> ID?) {
+        let visible = scroll.contentView.bounds
+        let row = table.rows(in: visible).location
+        guard row != NSNotFound, let first = id(row) else { return nil }
+        self.first = first
+        offset = visible.minY - table.rect(ofRow: row).minY
+    }
+
+    @MainActor func restore(table: NSTableView, scroll: NSScrollView, index: (ID) -> Int?) {
+        guard let row = index(first), row < table.numberOfRows else { return }
+        let wanted = table.rect(ofRow: row).minY + offset
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: max(0, wanted)))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+}
+
 /// What a history entry landed on.
 nonisolated package enum HistoryTarget: Sendable, Hashable {
+    case page(HistoryPage)
     /// The conversation, at its newest messages or where the person was reading.
     case conversation
     /// A message of it (a link, a search result, a notification), which Forward lands on again with its flash.

@@ -9,6 +9,12 @@ package import FabricSync
 package import FabricTextLayout
 package import FabricUI
 
+nonisolated package struct ThreadsPagePlace: Hashable, Sendable {
+    var anchor: PageAnchor<ThreadsTabRowKey>?
+    var reply: EventId?
+    var expanded: [EventId: Int] = [:]
+}
+
 /// The Threads tab of a conversation (ES 1.8.2, DC 9.6; DESIGN.md C54, Slack's Threads view `threads/028`, `031`): one card
 /// per thread on the grey field, most recently active first, each holding the root and the thread's newest replies as the
 /// conversation's own rows (`TimelineRowView`, the same text layout, pictures and row metrics) and, when the thread has
@@ -134,6 +140,30 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     weak var replyHost: (any ComposerHost & ComposerPrompting)?
     /// The card whose reply box holds the live composer, nil while every box is at rest.
     package internal(set) var replyingIn: EventId?
+    var returningTo: ThreadsPagePlace?
+
+    /// Remember the box if still in view, even when a sidebar click has already taken focus.
+    var pagePlace: ThreadsPagePlace {
+        if let returningTo { return returningTo }
+        let anchor = PageAnchor(table: table, scroll: scrollView) { rows.indices.contains($0) ? rows[$0].id : nil }
+        let reply = replyingIn.flatMap { root -> EventId? in
+            guard let index = rows.firstIndex(where: { $0.id.root == root && $0.id.place == .reply }),
+                  table.rect(ofRow: index).intersects(scrollView.contentView.bounds) else { return nil }
+            return root
+        }
+        return ThreadsPagePlace(anchor: anchor, reply: reply, expanded: model?.expandedReplies ?? [:])
+    }
+
+    private func restorePage() {
+        guard let place = returningTo, !rows.isEmpty, scrollView.contentSize.height > 0, layoutWidth != nil else { return }
+        returningTo = nil
+        place.anchor?.restore(table: table, scroll: scrollView) { key in rows.firstIndex { $0.id == key } }
+        // Don't take focus back from a subsequent action or open a stale thread.
+        if let root = place.reply, FormKit.window(of: view)?.firstResponder === table,
+           rows.contains(where: { $0.id.root == root && $0.id.place == .reply }) {
+            reply(in: root)
+        }
+    }
     /// The live composer and the thread model it came with.
     var liveReply: (model: TimelineModel, composer: ComposerController)?
     /// The live reply box's composer, nil while every box is at rest.
@@ -324,6 +354,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             replyHeightChanged(root)
         }
         if let editing { revealReply(in: editing) }
+        restorePage()
         requestMediaViewport()
     }
 
@@ -480,6 +511,8 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         }
         displayed = items
         if target != rows { apply(target) }
+        if output != nil, rows.isEmpty { returningTo = nil }
+        restorePage()
         if let root = replyingIn, let timeline = liveReply?.model, !timeline.echoesAwaitingDraw.isEmpty {
             timeline.echoesDrawn(rows.compactMap { $0.id.root == root ? $0.item : nil })
         }
@@ -1388,14 +1421,14 @@ package enum ThreadsTabPart: Equatable {
 
 /// A row's identity in the Threads table: its card's root and its place in the card. A reply belongs to one thread, so a
 /// timeline row is unique within the table.
-package struct ThreadsTabRowKey: Hashable {
+nonisolated package struct ThreadsTabRowKey: Hashable, Sendable {
     /// The card's root.
     package let root: EventId
     /// The place.
     package let place: Place
 
     /// The places of a card's rows.
-    package enum Place: Hashable {
+    package enum Place: Hashable, Sendable {
         /// The card's head, above it.
         case head
         /// The card's top.

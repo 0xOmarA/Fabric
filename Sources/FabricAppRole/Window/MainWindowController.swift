@@ -1035,8 +1035,17 @@ package final class MainWindowController: NSWindowController {
             if let room, let draft = self?.newMessage, draft.expected == room, draft.list.selectionCovered {
                 self?.closeNewMessage(restoring: false)
             }
-            self?.unchosenRoom = nil
-            _ = self?.startNavigation()
+            guard let self else { return }
+            unchosenRoom = nil
+            _ = startNavigation()
+            // Picking the conversation underneath a page reveals the mounted timeline
+            // without a new show(). It is still a visit and the editor is usable again.
+            if let session = self.session, let shown = session.shownRoom, history.current?.page != nil,
+                room == shown || room == nil {
+                visit(HistoryEntry(account: session.surface.key, room: shown))
+                if !(window?.firstResponder is NSView) { focus.roomOpened(shown, keepingListFocus: room == nil) }
+                refreshNavigation()
+            }
         }
         session.shownMediaElsewhere = { [weak self, weak session] in
             guard let self, let session, self.session === session else {

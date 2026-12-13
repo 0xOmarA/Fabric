@@ -62,6 +62,11 @@ extension ThreadListViewController {
         }
         replyHeightChanged(root)
         revealReply(in: root)
+        // History can open the reply in the same turn as reloadData, before AppKit has
+        // mounted the visible row. Only an attached text view can take the keyboard.
+        if FormKit.window(of: made.composer.textView) == nil {
+            table.layoutSubtreeIfNeeded()
+        }
         FormKit.window(of: view)?.makeFirstResponder(made.composer.textView)
     }
 

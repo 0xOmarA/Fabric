@@ -11,6 +11,13 @@ internal import FabricSync
 package import FabricUI
 internal import Observation
 
+nonisolated package struct DraftsPagePlace: Hashable, Sendable {
+    var showingSent = false
+    var anchor: PageAnchor<String>?
+    var selected: String?
+    var sentRows: PageRows?
+}
+
 /// The Drafts & sent page (DESIGN.md 3.4.3), which the Home list's Drafts & sent link opens in the conversation card's
 /// place, as Slack's Drafts & sent view: the page header over the Drafts and Sent tabs. Drafts lists every unsent draft of
 /// the account, the most recently saved first, each its own card; a click opens its conversation or thread with the
@@ -124,6 +131,21 @@ package final class DraftsPageController: NSViewController {
     package let sent = DraftsPageList(kind: .sent)
     /// The tab shown.
     package private(set) var tab = Tab.drafts
+
+    var pagePlace: DraftsPagePlace {
+        let list = tab == .sent ? sent : drafts
+        return DraftsPagePlace(
+            showingSent: tab == .sent, anchor: list.readingPlace, selected: list.selectedID,
+            sentRows: tab == .sent ? sources.sent.requestedRows : nil)
+    }
+
+    func restore(_ place: DraftsPagePlace) {
+        tab = place.showingSent ? .sent : .drafts
+        let list = place.showingSent ? sent : drafts
+        list.returningTo = place.anchor
+        list.returningSelection = place.selected
+    }
+
     /// The drafts listed, which the Drafts tab counts.
     private var draftCount = 0
     /// The words of each listed draft, which Send sends.
@@ -674,6 +696,15 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
     package let scroll = ListScrollView()
     /// The rows shown.
     package private(set) var rows: [Row] = []
+    var returningTo: PageAnchor<String>?
+    var returningSelection: String?
+    var selectedID: String? {
+        rows.indices.contains(table.selectedRow) ? rows[table.selectedRow].id : returningSelection
+    }
+
+    var readingPlace: PageAnchor<String>? {
+        returningTo ?? PageAnchor(table: table, scroll: scroll) { rows.indices.contains($0) ? rows[$0].id : nil }
+    }
     /// Whether a read answered.
     package private(set) var loaded = false
     /// Opens a card's draft or message.
@@ -738,7 +769,8 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
         loaded = true
         self.more = more
         guard rows != self.rows else { return }
-        let selected = self.rows.indices.contains(table.selectedRow) ? self.rows[table.selectedRow].id : nil
+        let anchor = scroll.contentView.bounds.minY > 0 ? readingPlace : returningTo
+        let selected = selectedID
         self.rows = rows
         hover.forget()
         table.reloadData()
@@ -746,6 +778,11 @@ package final class DraftsPageList: NSObject, NSTableViewDataSource, NSTableView
             table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         } else {
             table.deselectAll(nil)
+        }
+        if !rows.isEmpty {
+            returningTo = nil
+            returningSelection = nil
+            anchor?.restore(table: table, scroll: scroll) { key in rows.firstIndex { $0.id == key } }
         }
         hover.install(on: scroll)
         hover.recompute(.layout)
