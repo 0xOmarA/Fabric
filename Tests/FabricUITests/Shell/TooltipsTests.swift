@@ -210,6 +210,27 @@ struct TooltipsTests {
         #expect(!HoverCard.shared.isShown, "the card stayed after the control was let go")
     }
 
+    /// Pulling a held button out of reach cancels its hint, including a hint still waiting to appear.
+    @Test(arguments: [false, true]) func draggingOutsideCancelsTheHeldTip(shown: Bool) {
+        // Arrange
+        let scene = Scene()
+        defer { scene.close() }
+        scene.rest(on: scene.named)
+        if shown { scene.passDelays() }
+
+        // Act
+        scene.tooltips.handle(scene.mouse(.leftMouseDown, on: scene.named))
+        scene.tooltips.handle(scene.mouse(.leftMouseDragged, on: scene.named))
+        let stillHeld = scene.tooltips.target === scene.named
+        scene.tooltips.handle(scene.mouse(.leftMouseDragged, on: scene.plain))
+        scene.passDelays()
+
+        // Assert
+        #expect(stillHeld)
+        #expect(scene.tooltips.target == nil)
+        #expect(!HoverCard.shared.isShown)
+    }
+
     @Test func aHiddenOrDetachedControlDropsItsTipWithoutAMouseMove() {
         let scene = Scene()
         defer { scene.close() }

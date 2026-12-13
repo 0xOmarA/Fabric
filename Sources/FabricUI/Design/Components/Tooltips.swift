@@ -162,7 +162,7 @@ package final class Tooltips: NSResponder {
                 MainActor.assumeIsolated { window.map { Tooltips.shared.install(in: $0) } }
             }
         }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]) { event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]) { event in
             MainActor.assumeIsolated { Tooltips.shared.handle(event) }
             return event
         }
@@ -268,9 +268,9 @@ package final class Tooltips: NSResponder {
         }
     }
 
-    /// Hides the card on a click, a key or a scroll, except while the control it is for is held, as Slack keeps it.
+    /// A held control keeps its hint until release or the pointer leaves it.
     package func handle(_ event: NSEvent) {
-        if event.type == .leftMouseDown, let target, let window = FormKit.window(of: target) ?? (unsafe target.window),
+        if event.type == .leftMouseDown || event.type == .leftMouseDragged, let target, let window = FormKit.window(of: target) ?? (unsafe target.window),
             event.windowNumber == window.windowNumber, target.bounds.contains(target.convert(event.locationInWindow, from: nil))
         {
             return
