@@ -3,6 +3,7 @@ import FabricComponents
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricRichText
 import FabricRuntime
@@ -267,6 +268,108 @@ struct LinkLandingCompositionTests {
         #expect(first.map { abs($0.offset - before.offset) < 1 } == true)
         #expect(after.row == before.row)
         #expect(abs(after.offset - before.offset) < 1, "\(after.offset) against \(before.offset)")
+    }
+
+    /// Press Back and type in the same event turn. Neither the room we left nor the main conversation
+    /// underneath a restored thread should acquire the reply, even transiently.
+    @Test(arguments: [false, true])
+    func typingOnTheHeelsOfBackReachesTheSavedCaret(thread: Bool) async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(replies: 2)
+        let controller = open.window
+        let shell = try #require(controller.window as? ShellWindow)
+        if thread {
+            try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        } else {
+            try await open.showRoomWithRows(open.rooms[0])
+        }
+        let original = try #require(thread ? controller.threadCard.composer : controller.pane.composer)
+        await open.scene.settle { original.draftRestored && controller.timeline.readingPlace() != nil }
+        original.textView.insertText("ac", replacementRange: NSRange(location: NSNotFound, length: 0))
+        original.textView.setSelectedRange(NSRange(location: 1, length: 0))
+        await open.openRoom(open.rooms[1])
+        let leaving = try #require(controller.pane.composer)
+        try #require(shell.makeFirstResponder(leaving.textView))
+
+        // Act
+        controller.perform(.back)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("b", shell, code: 11))
+        let transient = leaving.textView.string
+        await open.scene.settle {
+            let editor = thread ? controller.threadCard.composer : controller.pane.composer
+            return open.session.shownRoom == open.rooms[0] && editor?.draftRestored == true && shell.returningComposer == nil
+        }
+        let destination = try #require(thread ? controller.threadCard.composer : controller.pane.composer)
+        let current = destination.textView.string
+        let main = controller.pane.composer?.textView.string
+        let focused = shell.firstResponder === destination.textView
+        await open.close()
+
+        // Assert
+        #expect(transient.isEmpty)
+        #expect(current == "abc")
+        #expect(main == (thread ? "" : "abc"))
+        #expect(focused)
+    }
+
+    /// The original composer has an unrelated draft of its own. Return must send only the completed thread reply.
+    @Test func typingAndSendingWithoutAPauseAfterBackKeepsTheRightParent() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(replies: 2)
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let controller = open.window
+        let shell = try #require(controller.window as? ShellWindow)
+        let thread = try #require(controller.threadCard.composer)
+        await open.scene.settle { thread.draftRestored && controller.threadCard.timeline.readingPlace() != nil }
+        let caret = NSRange(location: NSNotFound, length: 0)
+        thread.textView.insertText("at ", replacementRange: caret)
+        await open.openRoom(open.rooms[1])
+        let leaving = try #require(controller.pane.composer)
+        try #require(shell.makeFirstResponder(leaving.textView))
+        leaving.textView.insertText("keep", replacementRange: caret)
+
+        // Act
+        controller.perform(.back)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("5", shell, code: 23))
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("\r", shell, code: 36))
+        let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: open.rooms[0]) { $0.content["body"] == "at 5" }
+        let other = try await open.session.surface.echoes.echoes(in: open.rooms[1])
+        let kept = leaving.textView.string
+        await open.close()
+
+        // Assert
+        #expect(sent?.thread == .thread(root: ThreadCardCompositionTests.root))
+        #expect(ThreadComposerCompositionTests.relation(of: sent)?["event_id"] == .string(ThreadCardCompositionTests.root.rawValue))
+        #expect(other.isEmpty)
+        #expect(kept == "keep")
+    }
+
+    /// A second navigation in the same turn cancels the outstanding return, including its queued typing.
+    @Test func changingDirectionNeverReplaysTypingInTheNextRoom() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 5)
+        let controller = open.window
+        let shell = try #require(controller.window as? ShellWindow)
+        try await open.showRoomWithRows(open.rooms[0])
+        try await open.showRoomWithRows(open.rooms[1])
+        let leaving = try #require(controller.pane.composer)
+        try #require(shell.makeFirstResponder(leaving.textView))
+
+        // Act
+        controller.perform(.back)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("x", shell, code: 7))
+        let held = shell.returningComposer != nil
+        controller.perform(.forward)
+        shell.sendEvent(try ComposerFocusRealWindowTests.key("z", shell, code: 6))
+        await open.scene.settle { shell.returningComposer == nil && controller.pane.composer?.draftRestored == true }
+        let current = controller.pane.composer?.textView.string
+        let room = open.session.shownRoom
+        await open.close()
+
+        // Assert
+        #expect(held)
+        #expect(room == open.rooms[1])
+        #expect(current == "z")
     }
 
     /// A `/sync` answer bringing `count` new messages from Alice to `room`, at its live end.

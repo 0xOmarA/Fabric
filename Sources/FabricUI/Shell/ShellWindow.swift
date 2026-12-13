@@ -30,6 +30,15 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// nothing at all): the shown conversation's composer takes the keyboard and the character, as in Slack, so no letter
     /// picks a conversation by name or is lost. `.handled` when the composer took it.
     package var typing: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
+    /// A local Back or Forward step can precede its restored editor by several key events.
+    package var returningComposer: ReturningComposer?
+
+    /// A later window must never inherit the pending reply or submit it when focus returns.
+    override package func resignKey() {
+        returningComposer = nil
+        super.resignKey()
+    }
+
     /// Dismisses a transient conversation pane when Escape has no text composition to cancel.
     package var paneEscape: () -> Bool = { false }
     /// A transient reaction list can leave the keyboard in the composer behind it.
@@ -337,6 +346,16 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Offers each event to registered commands before AppKit sends it to the focused view.
     override package func sendEvent(_ event: NSEvent) {
+        if returningComposer != nil {
+            switch event.type {
+            case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+                returningComposer = nil
+            case .keyDown:
+                if returningComposer?.take(event, in: self) == true { return }
+                returningComposer = nil
+            default: break
+            }
+        }
         if isHeldByPresentedSheet(event) {
             presentedSheet?.makeKey()
             return

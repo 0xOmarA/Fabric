@@ -312,8 +312,14 @@ extension MainWindowController: MenuCommandHandling {
     /// view followed it. The thread card open then opens again at its own place.
     private func returnTo(_ place: ReadingPlace, thread: ReadingPlace?, of entry: HistoryEntry) {
         let ticket = startNavigation()
-        tasks.spawn { [weak self] in
+        let shell = window as? ShellWindow
+        if let shell, session?.surface.key == entry.account, shell.firstResponder is ComposerTextView, !shell.isComposing {
+            let draft = DraftKey(account: entry.account, room: entry.room, thread: thread?.timeline.thread ?? .main)
+            shell.returningComposer = ReturningComposer(navigation: ticket, draft: draft)
+        }
+        tasks.spawn { [weak self, weak shell] in
             guard let self, let session = await self.session(of: entry.account, navigation: ticket) else {
+                if shell?.returningComposer?.navigation == ticket { shell?.returningComposer = nil }
                 return
             }
             let anchor = await Self.returnAnchor(of: place, in: session)
@@ -329,10 +335,9 @@ extension MainWindowController: MenuCommandHandling {
             self.timeline.expectReadingPlace(place)
             self.show(entry.room, of: entry.account, anchor: anchor, thread: .main, record: .room(entry.account, entry.room), navigation: ticket) {
                 [weak self] _ in
-                guard let self, let thread, case .thread(let root) = thread.timeline.thread else {
-                    return
-                }
-                guard self.isLatestNavigation(ticket) else {
+                guard let self, self.isLatestNavigation(ticket) else { return }
+                guard let thread, case .thread(let root) = thread.timeline.thread else {
+                    self.resumeHistoryTyping(ticket, in: self.pane.composer)
                     return
                 }
                 self.openThread(
@@ -340,6 +345,12 @@ extension MainWindowController: MenuCommandHandling {
                     navigation: ticket)
             }
         }
+    }
+
+    /// Accept only the editor opened by this particular history step, never a late result from an earlier step.
+    func resumeHistoryTyping(_ ticket: Int, in composer: ComposerController?) {
+        guard let shell = window as? ShellWindow, let pending = shell.returningComposer, pending.navigation == ticket else { return }
+        pending.resume(in: shell, composer: composer)
     }
 
     /// The anchor a return to `place` opens at: the newest message for a place that followed it, else the first row of

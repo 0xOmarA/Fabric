@@ -1148,6 +1148,7 @@ package final class MainWindowController: NSWindowController {
     /// the account it leaves go away, so a typing notification they announced is stopped at once (A94), not at the
     /// ledger's idle stop.
     private func leaveShownAccount(for next: AccountSession?) {
+        (window as? ShellWindow)?.returningComposer = nil
         guard let leaving = session, leaving !== next else {
             return
         }
@@ -1590,6 +1591,7 @@ package final class MainWindowController: NSWindowController {
     /// pending, without the search and thread changes a
     /// navigation to a conversation makes (`startNavigation()`).
     func supersedePendingNavigation() {
+        (window as? ShellWindow)?.returningComposer = nil
         navigationTicket += 1
     }
 
@@ -1834,7 +1836,7 @@ extension MainWindowController: DestinationNavigating {
         if threadCard.awaitsRoot {
             closeThread()
         }
-        navigationTicket += 1
+        supersedePendingNavigation()
         return navigationTicket
     }
 

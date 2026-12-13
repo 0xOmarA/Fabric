@@ -423,6 +423,7 @@ extension MainWindowController {
 
     /// Once the local read has no root, the requested thread's right card takes over while the event is fetched.
     private func showPendingThreadRoot(_ opening: ThreadCardOpening, in session: AccountSession) {
+        if let ticket = opening.navigation { resumeHistoryTyping(ticket, in: nil) }
         let focusWasInCard = focusedRegion == .rightCard
         saveThreadDraft()
         yieldProfilePanel()
@@ -611,6 +612,7 @@ extension MainWindowController {
         }
         threadCard.timeline.drawNow(restoring: opening.place)
         if opening.jump?.focusComposer != false { threadCard.focusComposer() }
+        if let ticket = opening.navigation { resumeHistoryTyping(ticket, in: threadCard.composer) }
         applyThreadJump(opening.jump, root: root, animate: false)
     }
 
@@ -686,6 +688,7 @@ extension MainWindowController {
     /// thread opened again shows what was typed in its last 2 s. When F6 gave the card focus, focus returns to the owner
     /// it came from, as Escape in the right card does (3.32.5); otherwise it goes to the conversation's timeline.
     package func closeThread(returningToActivity: Bool = true) {
+        if let ticket = threadCardOpening?.navigation { resumeHistoryTyping(ticket, in: nil) }
         threadCardOpening = nil
         guard case .thread = inspector.content else {
             return
