@@ -69,6 +69,16 @@ struct ActionButtonTests {
         let glyphPixel = placement == .icon ? try Self.fill(button, size: size, appearance: appearance, centre: true) : nil
         button.setHovered(true)
         let hover = try Self.fill(button, size: size, appearance: appearance)
+        button.isHighlighted = true
+        let held = try Self.fill(button, size: size, appearance: appearance)
+        let cell = try #require(button.cell)
+        cell.isHighlighted = false
+        button.updateCell(cell)
+        let released = try Self.fill(button, size: size, appearance: appearance)
+        cell.isHighlighted = true
+        button.updateCell(cell)
+        let reentered = try Self.fill(button, size: size, appearance: appearance)
+        button.highlight(false)
         button.highlight(true)
         let pressed = try Self.fill(button, size: size, appearance: appearance)
         button.isEnabled = false
@@ -86,6 +96,7 @@ struct ActionButtonTests {
         }
         #expect(rest == (placement == .icon ? [0, 0, 0, 0] : [0, 0, 255, 255]))
         #expect(hover == [255, 0, 255, 255] && pressed == [255, 0, 0, 255])
+        #expect(held == pressed && reentered == pressed && released == hover)
         #expect(disabled == [0, 0, 0, 255] && resumed == rest)
     }
 

@@ -303,15 +303,32 @@ open class ContentButtonView: ActionButtonView {
             if !isEnabled {
                 isHovering = false
                 isTrackingPress = false
+                if isHighlighted { isHighlighted = false }
             }
             applyLook()
             if isEnabled != oldValue { onEnabledChange?() }
         }
     }
 
-    /// AppKit tells the component when the pointer is down inside the native tracking button.
+    /// AppKit can start a press on the button and then track the pointer on its cell.
+    override public var isHighlighted: Bool {
+        didSet { followPress(isHighlighted) }
+    }
+
+    /// A drag outside and back in can change just the cell. Paint without sending another highlight to it.
+    override public func updateCell(_ cell: NSCell) {
+        super.updateCell(cell)
+        if cell === self.cell { followPress(cell.isHighlighted) }
+    }
+
+    /// Programmatic highlights go through the same face as a native press.
     override public func highlight(_ flag: Bool) {
         super.highlight(flag)
+        followPress(flag)
+    }
+
+    /// Changing the title during a repaint can cause another cell update.
+    private func followPress(_ flag: Bool) {
         let pressed = flag && isEnabled
         guard pressed != isTrackingPress else {
             return
