@@ -185,6 +185,30 @@ struct ActivityFeedTests {
         #expect(disclosed == ["mentions"])
     }
 
+    @Test func aFlippedFilterCardHighlightsOnlyTheControlUnderThePointer() throws {
+        let rect = CGRect(x: 0, y: 0, width: 300, height: 84)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: true)
+        defer { window.orderOut(nil) }
+        let checklist = ActivityFacetChecklist(frame: rect)
+        window.contentView = checklist
+        let long = String(repeating: "A really long label ", count: 5)
+        checklist.show([.init(id: "mentions", title: "Mentions", expanded: false),
+                        .init(id: "topics", title: long),
+                        .init(id: "team", title: "Team", help: "From teammates")])
+        checklist.layoutSubtreeIfNeeded()
+        let stack = try #require(checklist.subviews.first as? NSStackView)
+        let buttons = stack.arrangedSubviews.flatMap(\.subviews).compactMap { $0 as? ActivityFacetControl }.filter { !$0.isHidden }
+        try #require(buttons.count == 4)
+        #expect(buttons[0].toolTip == nil && buttons[2].toolTip == long && buttons[3].toolTip == "From teammates")
+        for button in buttons {
+            let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+            let event = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0,
+                                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+            for control in buttons { control.mouseMoved(with: event) }
+            #expect(buttons.filter(\.hovered) == [button])
+        }
+    }
+
     @Test func filteringTheChecklistReusesTheSurvivingChoice() throws {
         // Arrange
         let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
@@ -202,6 +226,18 @@ struct ActivityFeedTests {
         // Assert
         #expect(filtered == [first])
         #expect(stack.arrangedSubviews.last === first)
+    }
+
+    @Test func expandedFiltersFollowTheirParentInTheReadingOrder() throws {
+        let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
+        let threads = ActivityFacetOption(id: "threads", title: "Threads")
+        var mentions = ActivityFacetOption(id: "mentions", title: "Mentions", expanded: false)
+        checklist.show([mentions, threads])
+        mentions.expanded = true
+        checklist.show([mentions, .init(id: "you", title: "You", indentation: 1), threads])
+        let controls = try #require(checklist.accessibilityChildren() as? [NSButtonCell])
+        let labels = controls.map { unsafe ($0.controlView as? NSButton)?.accessibilityLabel() }
+        #expect(labels == ["Mentions", "Collapse Mentions", "You", "Threads"])
     }
 
     /// An AppKit tracking area can extend past the button. Only the topmost button under the pointer lights up.

@@ -62,6 +62,7 @@ RowAccessibilityTarget legacy
 # Sources/FabricComponents/Activity
 ActivityBulkSelectionBar legacy
 ActivityFacetChecklist legacy
+ActivityFacetControl part:ActivityFacetChecklist
 ActivityFeedPane legacy
 ActivityFeedTable legacy
 ActivityFilterLabel legacy

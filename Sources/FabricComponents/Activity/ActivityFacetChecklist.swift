@@ -59,6 +59,12 @@ package final class ActivityFacetChecklist: NSView {
     /// A scrollable checklist starts at its first option when it extends below the viewport.
     package override var isFlipped: Bool { true }
 
+    /// Stack subviews keep their insertion order. Newly expanded options belong just after
+    /// their parent in the reading order, even if the other rows were created earlier.
+    package override func accessibilityChildren() -> [Any]? {
+        unsafe NSAccessibility.unignoredChildren(from: ordered)
+    }
+
     package override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
         hostWindow = newWindow
@@ -117,7 +123,7 @@ package final class ActivityFacetChecklist: NSView {
         var checkAction: () -> Void = {}
         var disclosureAction: () -> Void = {}
         private let check = FacetButton(frame: .zero)
-        private let disclosure = ActionButtonView(frame: .zero)
+        private let disclosure = ActivityFacetControl(frame: .zero)
         private var indentation: CGFloat = 0
         private var rowHeight: CGFloat = 26
 
@@ -154,6 +160,7 @@ package final class ActivityFacetChecklist: NSView {
             let expanded = item.expanded == true
             disclosure.setAccessibilityLabel(expanded ? "Collapse \(item.title)" : "Expand \(item.title)")
             disclosure.state = expanded ? .on : .off
+            disclosure.hoverInk = style.hover
             disclosure.contentTintColor = style.metadata
             let symbol = NSImage(systemSymbolName: expanded ? "chevron.up" : "chevron.down", accessibilityDescription: nil)
             disclosure.image = symbol?.withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
@@ -176,20 +183,63 @@ package final class ActivityFacetChecklist: NSView {
     }
 }
 
+/// The checkbox and its disclosure use separate click targets, including when a picker covers them.
+class ActivityFacetControl: ActionButtonView {
+    var hoverInk = NSColor.clear
+    private(set) var hovered = false {
+        didSet { if oldValue != hovered { needsDisplay = true } }
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited, .mouseMoved], owner: self))
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func mouseEntered(with event: NSEvent) { follow(event) }
+    override func mouseMoved(with event: NSEvent) { follow(event) }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+
+    override func viewWillMove(toWindow window: NSWindow?) {
+        if window == nil { hovered = false }
+        super.viewWillMove(toWindow: window)
+    }
+
+    private func follow(_ event: NSEvent) {
+        // hitTest takes the coordinates of the content view's parent. Converting to the
+        // flipped popover first would test the row mirrored across the middle of the card.
+        let hit = unsafe window?.contentView?.hitTest(event.locationInWindow)
+        hovered = isEnabled && hit?.isDescendant(of: self) == true
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if isEnabled { addCursorRect(bounds, cursor: .pointingHand) }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if hovered || cell?.isHighlighted == true {
+            hoverInk.setFill()
+            if bezelStyle == .disclosure {
+                NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+            } else {
+                bounds.fill()
+            }
+        }
+        if bezelStyle == .disclosure { super.draw(dirtyRect) }
+    }
+}
+
 /// One button owns the mark, glyph, label and remaining row width. AppKit's switch cell only tracks its intrinsic label.
-private final class FacetButton: ActionButtonView {
+private final class FacetButton: ActivityFacetControl {
     /// The selected, mixed or empty checkbox decoration.
     private let mark = NSImageView()
     /// An optional notification-type symbol following the mark.
     private let glyph = NSImageView()
     /// Displays the title inside the shared click target.
     private let label = ActivityFilterLabel(labelWithString: "")
-    /// Tracks hover across the full visible choice.
-    private var tracking: NSTrackingArea?
-    /// Retains hover while the same choice updates in place.
-    private var hovered = false
-    /// The feed palette’s row highlight for this appearance.
-    private var hoverInk = NSColor.clear
+    private var help: String?
 
     /// Makes all three decorations part of one accessible button.
     override init(frame: NSRect) {
@@ -212,7 +262,7 @@ private final class FacetButton: ActionButtonView {
     /// Updates the drawing and native checkbox value together.
     func show(_ option: ActivityFacetOption, style: ActivityFeedStyle) {
         title = option.title
-        toolTip = option.help ?? option.title
+        help = option.help
         label.stringValue = option.title
         label.font = style.font(15)
         label.textColor = style.ink
@@ -250,37 +300,12 @@ private final class FacetButton: ActionButtonView {
         place(label, leading: start, width: max(0, bounds.width - start - 8), height: label.intrinsicContentSize.height)
         // Slack's labels sit half a point above the row's middle.
         label.frame.origin.y += isFlipped ? -Self.labelLift : Self.labelLift
+        let tip = help ?? (label.intrinsicContentSize.width > label.frame.width ? title : nil)
+        if toolTip != tip { toolTip = tip }
     }
 
     /// Routes clicks on decorative subviews and trailing whitespace to the same control.
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
-
-    /// Follows the visible row bounds as the menu resizes.
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited], owner: self)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    /// Highlights the row without relaying out adjacent choices.
-    override func mouseEntered(with event: NSEvent) { hovered = isOnTop(at: event); needsDisplay = true }
-
-    /// Whether the row is what the pointer is over, not a row under a list dropped over it.
-    private func isOnTop(at event: NSEvent) -> Bool {
-        guard let content = unsafe window?.contentView else { return true }
-        let local = content.convert(event.locationInWindow, from: nil)
-        let hit = content.hitTest(NSPoint(x: local.x + content.frame.minX, y: local.y + content.frame.minY))
-        return hit.map { $0 === self || $0.isDescendant(of: self) } ?? true
-    }
-    /// Restores the resting background while retaining keyboard focus.
-    override func mouseExited(with event: NSEvent) { hovered = false; needsDisplay = true }
-
-    /// Paints hover or press behind the three decorations.
-    override func draw(_ dirtyRect: NSRect) {
-        if hovered || cell?.isHighlighted == true { hoverInk.setFill(); bounds.fill() }
-    }
 }
 
 /// Draws the normal menu typeface with grayscale antialiasing in the card's transparent child window.
