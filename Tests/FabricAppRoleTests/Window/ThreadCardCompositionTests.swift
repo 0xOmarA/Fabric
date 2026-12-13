@@ -3,7 +3,6 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricPresentation
-import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -100,10 +99,11 @@ struct ThreadCardCompositionTests {
             && window.sideCard.slots.controller(in: .header) == nil && window.threadCard.composer == nil && window.threadCard.timeline.model == nil
     }
 
-    /// Writes `text` into `composer` and sends it with Return's action, waiting for the send to end.
+    /// Enter through the text view so a second message typed while the first awaits its row is
+    /// queued with its Return, as it is for the user.
     static func send(_ text: String, in composer: ComposerController, open: OpenWindow) async {
-        composer.textView.setDocument(RichDocument(blocks: [.paragraph([.text(UserText(text))])]))
-        composer.send()
+        composer.textView.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         await open.scene.settled { await composer.sendsSettled() }
     }
 
