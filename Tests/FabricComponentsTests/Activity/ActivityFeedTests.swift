@@ -1,5 +1,6 @@
 import AppKit
 @testable import FabricComponents
+import FabricTestScratchTesting
 import Testing
 
 /// Activity's notification components retain their state without a session or a frontmost window.
@@ -186,12 +187,15 @@ struct ActivityFeedTests {
     }
 
     @Test func aFlippedFilterCardHighlightsOnlyTheControlUnderThePointer() throws {
+        // Arrange
         let rect = CGRect(x: 0, y: 0, width: 300, height: 84)
         let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: true)
         defer { window.orderOut(nil) }
         let checklist = ActivityFacetChecklist(frame: rect)
         window.contentView = checklist
         let long = String(repeating: "A really long label ", count: 5)
+
+        // Act
         checklist.show([.init(id: "mentions", title: "Mentions", expanded: false),
                         .init(id: "topics", title: long),
                         .init(id: "team", title: "Team", help: "From teammates")])
@@ -199,6 +203,8 @@ struct ActivityFeedTests {
         let stack = try #require(checklist.subviews.first as? NSStackView)
         let buttons = stack.arrangedSubviews.flatMap(\.subviews).compactMap { $0 as? ActivityFacetControl }.filter { !$0.isHidden }
         try #require(buttons.count == 4)
+
+        // Assert
         #expect(buttons[0].toolTip == nil && buttons[2].toolTip == long && buttons[3].toolTip == "From teammates")
         for button in buttons {
             let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
@@ -229,13 +235,18 @@ struct ActivityFeedTests {
     }
 
     @Test func aScopeSearchChecksTheKeyboardChoiceOrAnUnambiguousResult() {
+        // Arrange
         let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
         let first = ActivityFacetOption(id: "print", title: "Print")
         let last = ActivityFacetOption(id: "product", title: "Product")
         var checks: [String] = []
         checklist.onCheck = { checks.append($0) }
+
+        // Act
         checklist.show([first, .init(id: "private", title: "Private", isEnabled: false), last])
         checklist.checkChoice()
+
+        // Assert
         #expect(checks.isEmpty)
         checklist.stepChoice(by: 1)
         checklist.stepChoice(by: 1)
@@ -253,14 +264,19 @@ struct ActivityFeedTests {
     }
 
     @Test func expandedFiltersFollowTheirParentInTheReadingOrder() throws {
+        // Arrange
         let checklist = ActivityFacetChecklist(frame: CGRect(x: 0, y: 0, width: 280, height: 90))
         let threads = ActivityFacetOption(id: "threads", title: "Threads")
         var mentions = ActivityFacetOption(id: "mentions", title: "Mentions", expanded: false)
         checklist.show([mentions, threads])
+
+        // Act
         mentions.expanded = true
         checklist.show([mentions, .init(id: "you", title: "You", indentation: 1), threads])
         let controls = try #require(checklist.accessibilityChildren() as? [NSButtonCell])
-        let labels = controls.map { unsafe ($0.controlView as? NSButton)?.accessibilityLabel() }
+        let labels = controls.map { $0.accessibilityLabel() }
+
+        // Assert
         #expect(labels == ["Mentions", "Collapse Mentions", "You", "Threads"])
     }
 
@@ -319,13 +335,15 @@ struct ActivityFeedTests {
         let newer = ActivityFeedRow(id: "newer", sender: "Sarah", context: "Direct message", preview: "New note", time: "09:23")
         feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: [earlier]))
         feed.layoutSubtreeIfNeeded()
-        let existing = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let existingIndex = try checkedRow(0, of: table.numberOfRows, "activity before the new arrival")
+        let existing = try #require(table.view(atColumn: 0, row: existingIndex, makeIfNecessary: true) as? ActivityNotificationRowView)
         let tracking = try #require(existing.trackingAreas.first)
 
         // Act
         feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All", unread: 1)], selectedTab: "all", rows: [newer, earlier]))
         feed.layoutSubtreeIfNeeded()
-        let kept = table.view(atColumn: 0, row: 1, makeIfNecessary: true) as? ActivityNotificationRowView
+        let keptIndex = try checkedRow(1, of: table.numberOfRows, "activity after the new arrival")
+        let kept = table.view(atColumn: 0, row: keptIndex, makeIfNecessary: true) as? ActivityNotificationRowView
 
         // Assert
         #expect(kept === existing)
@@ -341,8 +359,10 @@ struct ActivityFeedTests {
         let target = ActivityFeedRow(id: "target", sender: "Sarah", context: "Mention", preview: "Ready?", time: "09:19", unread: 1)
         feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: [above, target], density: density))
         feed.layoutSubtreeIfNeeded()
-        let first = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ActivityNotificationRowView)
-        let second = try #require(table.view(atColumn: 0, row: 1, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let firstIndex = try checkedRow(0, of: table.numberOfRows, "activity notifications")
+        let first = try #require(table.view(atColumn: 0, row: firstIndex, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let secondIndex = try checkedRow(1, of: table.numberOfRows, "activity notifications")
+        let second = try #require(table.view(atColumn: 0, row: secondIndex, makeIfNecessary: true) as? ActivityNotificationRowView)
         let bar = try #require(feed.subviews.compactMap { $0 as? RowActionsBar }.first)
         let mark = try #require(bar.buttons.first as? NSButton)
         var actions: [ActivityFeedAction] = []
@@ -366,8 +386,10 @@ struct ActivityFeedTests {
         #expect(bar.isHidden)
     }
 
+    /// A relayout can send an enter to the stationary pointer after the keyboard moves focus.
     @Test(arguments: [ActivityFeedDensity.detailed, .dense])
     func keyboardActionsFollowFocusAcrossArrivalsAndRemovals(_ density: ActivityFeedDensity) throws {
+        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 840, height: 640), styleMask: .borderless, backing: .buffered, defer: true)
         defer { window.orderOut(nil) }
         let feed = ActivityFeedPane()
@@ -390,14 +412,19 @@ struct ActivityFeedTests {
 
         show(["A", "B", "C", "D"])
         feed.focusRow("A")
-        let first = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let index = try checkedRow(0, of: table.numberOfRows, "activity before the new arrival")
+        let first = try #require(table.view(atColumn: 0, row: index, makeIfNecessary: true) as? ActivityNotificationRowView)
         let point = first.convert(CGPoint(x: 180, y: first.bounds.midY), to: nil)
         let move = try #require(NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0,
                                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+
+        // Act
         feed.mouseMoved(with: move)
         try key(125, String(UnicodeScalar(NSDownArrowFunctionKey)!), [.function, .numericPad])
+
+        // Assert
         #expect(table.selectedRow == 1 && !bar.isHidden)
-        first.onHover(point) // Relayout can deliver an enter even though the pointer hasn't moved.
+        first.onHover(point)
         mark.performClick(nil)
         feed.mouseMoved(with: move)
         mark.performClick(nil)
@@ -419,6 +446,7 @@ struct ActivityFeedTests {
 
     @Test(arguments: [400, 680, 940])
     func denseActionsReplaceMetadataWithoutMovingTheChannel(_ width: Int) throws {
+        // Arrange
         let row = ActivityNotificationRowView()
         let entry = ActivityFeedRow(id: "mention", sender: "Kai", context: "Mention in design", preview: "An update on tomorrow's review",
                                     time: "09:21", unread: 2, reason: image("at"))
@@ -432,8 +460,12 @@ struct ActivityFeedTests {
         let frame = context.frame
         #expect(context.isHidden == (width == 400))
         #expect(!timestamp.isHidden && !count.isHidden)
+
+        // Act
         row.showHover(true)
         row.layoutSubtreeIfNeeded()
+
+        // Assert
         #expect(context.frame == frame && context.isHidden == (width == 400))
         #expect(timestamp.isHidden && count.isHidden == (width == 400))
         if !context.isHidden {
@@ -474,6 +506,7 @@ struct ActivityFeedTests {
     }
 
     @Test func activityFilterAndResultsShareTheKeyboardWithoutOpeningAnItem() throws {
+        // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 660, height: 480), styleMask: .borderless, backing: .buffered, defer: true)
         defer { window.orderOut(nil) }
         let feed = ActivityFeedPane()
@@ -486,6 +519,8 @@ struct ActivityFeedTests {
         var actions: [ActivityFeedAction] = []
         feed.onAction = { actions.append($0) }
         feed.focusSearch()
+
+        // Act
         for code: UInt16 in [126, 53] {
             let editor = try #require(field.currentEditor() as? NSTextView)
             editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
@@ -501,6 +536,8 @@ struct ActivityFeedTests {
         editor.string = "pending"
         editor.didChangeText()
         editor.doCommand(by: #selector(NSResponder.moveDown(_:)))
+
+        // Assert
         #expect(window.firstResponder === editor)
         #expect(actions == [.search("pending")])
     }
@@ -535,7 +572,8 @@ struct ActivityFeedTests {
         var state = ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: [original])
         feed.show(state)
         feed.layoutSubtreeIfNeeded()
-        let cell = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let cellIndex = try checkedRow(0, of: table.numberOfRows, "activity notifications")
+        let cell = try #require(table.view(atColumn: 0, row: cellIndex, makeIfNecessary: true) as? ActivityNotificationRowView)
         let bar = try #require(feed.subviews.compactMap { $0 as? RowActionsBar }.first)
         let mark = try #require(bar.buttons.first as? IconButtonView)
         var dismissed = false
@@ -578,8 +616,10 @@ struct ActivityFeedTests {
         feed.layoutSubtreeIfNeeded()
         let bar = try #require(feed.subviews.compactMap { $0 as? RowActionsBar }.first)
         let mark = try #require(bar.buttons.first as? IconButtonView)
-        let first = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? ActivityNotificationRowView)
-        let second = try #require(table.view(atColumn: 0, row: 1, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let firstIndex = try checkedRow(0, of: table.numberOfRows, "activity notifications")
+        let first = try #require(table.view(atColumn: 0, row: firstIndex, makeIfNecessary: true) as? ActivityNotificationRowView)
+        let secondIndex = try checkedRow(1, of: table.numberOfRows, "activity notifications")
+        let second = try #require(table.view(atColumn: 0, row: secondIndex, makeIfNecessary: true) as? ActivityNotificationRowView)
         let start = first.convert(CGPoint(x: 208, y: first.bounds.midY), to: nil)
         let end = second.convert(CGPoint(x: 208, y: second.bounds.midY), to: nil)
         var actions: [ActivityFeedAction] = []
@@ -617,14 +657,16 @@ struct ActivityFeedTests {
         feed.show(ActivityFeedState(tabs: [.init(id: "all", title: "All")], selectedTab: "all", rows: [row]))
         feed.layoutSubtreeIfNeeded()
         table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
-        let original = try #require(table.rowView(atRow: 0, makeIfNecessary: true))
+        let originalIndex = try checkedRow(0, of: table.numberOfRows, "activity before resize")
+        let original = try #require(table.rowView(atRow: originalIndex, makeIfNecessary: true))
         let height = original.frame.height
 
         feed.setFrameSize(CGSize(width: 320, height: 480))
         feed.layoutSubtreeIfNeeded()
 
         #expect(table.selectedRow == 0)
-        #expect(table.rowView(atRow: 0, makeIfNecessary: false) === original)
+        let resizedIndex = try checkedRow(0, of: table.numberOfRows, "activity after resize")
+        #expect(table.rowView(atRow: resizedIndex, makeIfNecessary: false) === original)
         #expect(original.frame == table.rect(ofRow: 0))
         #expect(original.frame.height > height)
         #expect(original.frame.width == 320)

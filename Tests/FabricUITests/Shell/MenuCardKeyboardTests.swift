@@ -1,4 +1,5 @@
 import AppKit
+import FabricTestScratchTesting
 import Testing
 
 @testable import FabricUI
@@ -22,16 +23,25 @@ struct MenuCardKeyboardTests {
         return (window, field, anchor)
     }
 
+    /// In AppKit’s two-point overlap both menus can receive one event. A turn down the parent still switches rows immediately.
     @Test(arguments: [CGFloat(44), 838])
     func directRouteIntoASubmenuCrossesAnotherRowWithoutClosingIt(anchorX: CGFloat) throws {
+        // Arrange
         let (window, _, anchor) = Self.scene()
         defer { window.close() }
         anchor.frame.origin.x = anchorX
         let menu = Self.menu()
-        menu.items[0].submenu = Self.menu()
+        let parent = try checked(0, of: menu.items, "submenu parent")
+        parent.submenu = Self.menu()
         let card = try #require(MenuCard.show(menu, from: anchor))
         defer { card.close(.cancelled) }
         let view = card.view
+        var wait: (@MainActor () -> Void)?
+        var grace: TimeInterval?
+        view.scheduleHover = { delay, fire in
+            grace = delay
+            wait = fire
+        }
         let first = view.drawnFrame(ofItem: 0)
         let second = view.drawnFrame(ofItem: 1)
         func move(_ point: CGPoint) throws {
@@ -41,22 +51,34 @@ struct MenuCardKeyboardTests {
             view.mouseMoved(with: event)
         }
         let origin = CGPoint(x: first.midX, y: first.midY)
+
+        // Act
         try move(origin)
         let child = try #require(view.submenuCard)
         let edge = view.convert(child.bounds, from: child)
         let next = CGPoint(x: edge.midX > origin.x ? first.maxX - 30 : first.minX + 30, y: second.minY + 2)
         try move(next)
+
+        // Assert
         #expect(view.highlighted == 0)
         #expect(view.submenuCard === child)
-        // AppKit can send both views the same event in the two-point overlap.
+        #expect(grace == MotionToken.quick.seconds)
+        let abandoned = try #require(wait)
         let overlap = CGPoint(x: edge.midX > origin.x ? edge.minX + 1 : edge.maxX - 1, y: second.midY)
         try move(overlap)
         try move(overlap)
+        abandoned()
         #expect(view.submenuCard === child)
         try move(origin)
         try move(next)
-        // A turn down the parent menu switches immediately, even in the middle of a crossing.
         try move(CGPoint(x: next.x, y: second.midY))
+        #expect(view.highlighted == 1)
+        #expect(view.submenuCard == nil)
+        try move(origin)
+        try move(next)
+        #expect(view.highlighted == 0)
+        let settle = try #require(wait)
+        settle()
         #expect(view.highlighted == 1)
         #expect(view.submenuCard == nil)
     }
@@ -70,6 +92,7 @@ struct MenuCardKeyboardTests {
     }
 
     @Test func menuEdgesPageKeysAndTypedNamesSkipDisabledItems() throws {
+        // Arrange
         let (window, _, anchor) = Self.scene()
         defer { window.close() }
         let menu = Self.menu()
@@ -86,7 +109,11 @@ struct MenuCardKeyboardTests {
             let event = try Self.key(code, text, in: window)
             #expect(card.view.key(event))
         }
+
+        // Act
         try press(119, "\u{F72B}")
+
+        // Assert
         #expect(card.view.highlighted == menu.numberOfItems - 2)
         try press(115, "\u{F729}")
         #expect(card.view.highlighted == 1)
@@ -103,14 +130,20 @@ struct MenuCardKeyboardTests {
     }
 
     @Test func aSecondEscapeDismissesTheMenuAfterLeavingAChild() throws {
+        // Arrange
         let (window, _, anchor) = Self.scene()
         defer { window.close() }
         let menu = Self.menu()
-        menu.items[0].submenu = Self.menu()
+        let parent = try checked(0, of: menu.items, "submenu parent")
+        parent.submenu = Self.menu()
         let card = try #require(MenuCard.show(menu, from: anchor))
         defer { card.close(.cancelled) }
+
+        // Act
         _ = card.view.key(try Self.key(125, "\u{F701}", in: window))
         _ = card.view.key(try Self.key(124, "\u{F703}", in: window))
+
+        // Assert
         #expect(card.view.submenuCard != nil)
         _ = card.view.key(try Self.key(53, "\u{1B}", in: window))
         #expect(card.isShown && card.view.submenuCard == nil)
@@ -120,12 +153,17 @@ struct MenuCardKeyboardTests {
     }
 
     @Test func inactiveContextMenuTakesFirstClickOnlyOnEnabledOrdinaryRows() throws {
+        // Arrange
         let (window, _, anchor) = Self.scene()
         defer { window.close() }
         let menu = Self.menu()
-        menu.items[1].identifier = MenuCard.destructive
+        let ordinary = try checked(0, of: menu.items, "ordinary command")
+        let destructive = try checked(1, of: menu.items, "destructive command")
+        destructive.identifier = MenuCard.destructive
         let card = try #require(MenuCard.show(menu, from: anchor, placement: .at(.zero)))
         defer { card.close(.cancelled) }
+
+        // Act
         func accepts(_ index: Int) throws -> Bool {
             let row = card.view.drawnFrame(ofItem: index)
             let point = card.view.convert(CGPoint(x: row.midX, y: row.midY), to: nil)
@@ -134,9 +172,11 @@ struct MenuCardKeyboardTests {
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
             return card.view.acceptsFirstMouse(for: event)
         }
+
+        // Assert
         #expect(try accepts(0))
         #expect(try !accepts(1))
-        menu.items[0].isEnabled = false
+        ordinary.isEnabled = false
         #expect(try !accepts(0))
     }
 

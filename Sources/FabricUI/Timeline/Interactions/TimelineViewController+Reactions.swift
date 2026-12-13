@@ -49,7 +49,7 @@ extension TimelineViewController {
               let rect = reactionsFrame(for: list, from: anchor, in: content) else { return }
         list.heightLimit = rect.height
         let popover = CardPopover(content: list, usesWindowShadow: true)
-        popover.cornerRadius = 8
+        popover.cornerRadius = ShellCardMetrics.reactionsRadius
         reactionsPopover = popover
         reactionsSource = anchor
         (window as? ShellWindow)?.reactionList = popover

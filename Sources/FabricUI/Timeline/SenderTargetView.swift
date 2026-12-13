@@ -12,6 +12,13 @@ package import FabricCore
 package final class SenderTargetView: SenderHitTargetView, PointerFollowing {
     /// The sender it opens.
     package var sender: UserId?
+    /// The two sender targets in a row share one profile preview.
+    private(set) weak var senderHost: NSView?
+
+    override package func viewWillMove(toSuperview newSuperview: NSView?) {
+        super.viewWillMove(toSuperview: newSuperview)
+        senderHost = newSuperview
+    }
     /// Opens `sender`'s profile.
     package var onOpen: (UserId) -> Void = { _ in }
     /// The pointer came onto the sender's name or picture, or left it (nil).

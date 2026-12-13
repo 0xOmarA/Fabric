@@ -704,7 +704,9 @@ package final class MenuCardView: NSView {
     private var tracking: NSTrackingArea?
     /// A short diagonal across neighbouring rows can be the direct path into an open submenu.
     private var lastPointer: CGPoint?
-    private var pendingHover: DispatchWorkItem?
+    private final class Passage {}
+    private var pendingHover: Passage?
+    var scheduleHover: (TimeInterval, @escaping @MainActor () -> Void) -> Void = HoverDelay.schedule
     /// A secondary click can open a menu without making its window key.
     fileprivate var isContextMenu = false
     /// A prefix moves the highlight and never fires a menu action.
@@ -902,13 +904,13 @@ package final class MenuCardView: NSView {
            Self.headsIntoSubmenu(from: previous, to: point, submenu: convert(submenuCard.bounds, from: submenuCard)) {
             // If the pointer stops on this row, switch to it. Never delay a press, a key, or
             // a move down the list. Re-hit-test because a live menu may change under the pointer.
-            let work = DispatchWorkItem { [weak self] in
-                guard let self else { return }
+            let passage = Passage()
+            pendingHover = passage
+            scheduleHover(MotionToken.quick.seconds) { [weak self] in
+                guard let self, self.pendingHover === passage else { return }
                 self.pendingHover = nil
                 self.highlight(self.item(at: point), opening: true)
             }
-            pendingHover = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(150), execute: work)
             return
         }
         highlight(index, opening: true)
@@ -928,7 +930,6 @@ package final class MenuCardView: NSView {
 
     private func cancelPassage() {
         lastPointer = nil
-        pendingHover?.cancel()
         pendingHover = nil
     }
 
@@ -1220,7 +1221,7 @@ package final class MenuCardView: NSView {
         }
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let typed = (event.charactersIgnoringModifiers ?? "").lowercased()
-        let now = event.timestamp > 0 ? event.timestamp : ProcessInfo.processInfo.systemUptime
+        let now = event.timestamp
         let plain = modifiers.isEmpty || modifiers == .shift
         let letter = typed.first.map { $0.isLetter || $0.isNumber } == true
         if !plain || now - lastTyped > 0.75 { typedPrefix = "" }

@@ -105,6 +105,14 @@ private final class PlacementBox: NSObject {
     init(_ placement: TooltipPlacement) { self.placement = placement }
 }
 
+/// One main-queue delay for transient pointer feedback. Each host owns
+/// cancellation and can supply a controlled clock in interaction tests.
+nonisolated enum HoverDelay {
+    static func schedule(_ delay: TimeInterval, _ action: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { action() } }
+    }
+}
+
 /// Slack's tooltips across the app: the card (`HoverCard`) for the control the pointer rests on, after the tooltip delay.
 @MainActor
 package final class Tooltips: NSResponder {
@@ -112,9 +120,7 @@ package final class Tooltips: NSResponder {
     package static let shared = Tooltips()
 
     /// Runs `action` after `delay` seconds; tests replace it.
-    package var schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, action in
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { action() } }
-    }
+    package var schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void = HoverDelay.schedule
     /// The control the card is for, waiting or shown.
     package private(set) weak var target: NSView?
     /// A stationary pointer can lose its control to layout or a live update without an exit event.
@@ -167,7 +173,7 @@ package final class Tooltips: NSResponder {
     package func install(in window: NSWindow) {
         guard !(window is HoverCardPanel), let content = window.contentView else { return }
         windows.add(window)
-        for view in unsafe content.superview?.subviews ?? [content] where !tracked.contains(view) {
+        for view in Self.parent(of: content)?.subviews ?? [content] where !tracked.contains(view) {
             tracked.add(view)
             view.addTrackingArea(NSTrackingArea(
                 rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
@@ -195,9 +201,9 @@ package final class Tooltips: NSResponder {
         let hit = Self.tooltip(at: point, in: window)
         let card = HoverCard.shared
         if let target, target !== hit?.0, window === sourceWindow, card.isShown, card.owner === target,
-            let strip = (unsafe target.superview) as? any TooltipStrip,
+            let strip = Self.parent(of: target) as? any TooltipStrip,
             strip.bounds.intersection(strip.visibleRect).contains(strip.convert(point, from: nil)),
-            hit == nil || (unsafe hit?.0.superview) === strip
+            hit == nil || Self.parent(of: hit?.0) === strip
         {
             followStrip(to: hit?.0, at: point, in: window)
             return
@@ -251,7 +257,7 @@ package final class Tooltips: NSResponder {
             let card = HoverCard.shared
             guard let window, let previous = target, card.isShown, card.owner === previous,
                 let (next, tooltip) = Self.tooltip(at: move.point, in: window), next === move.control,
-                (unsafe next.superview) === (unsafe previous.superview)
+                Self.parent(of: next) === Self.parent(of: previous)
             else {
                 dismiss()
                 return
@@ -297,10 +303,16 @@ package final class Tooltips: NSResponder {
         }
     }
 
+    /// AppKit's assign link is valid while walking the live view tree on the
+    /// main thread. Resolve the immediate parent again after any hover delay.
+    private static func parent(of view: NSView?) -> NSView? {
+        unsafe view?.superview
+    }
+
     /// The control with a tooltip under `point` in `window`, unless none or a view that shows its own card is there.
     package static func tooltip(at point: CGPoint, in window: NSWindow) -> (NSView, SlackTooltip)? {
         // The frame view holds the title bar's controls too; window coordinates are its own.
-        guard let content = window.contentView, let hit = (unsafe content.superview ?? content).hitTest(point) else { return nil }
+        guard let content = window.contentView, let hit = (parent(of: content) ?? content).hitTest(point) else { return nil }
         var view: NSView? = hit
         var found: (NSView, SlackTooltip)?
         while let current = view {
@@ -312,7 +324,7 @@ package final class Tooltips: NSResponder {
             } else if found == nil, let text = current.toolTip, !text.isEmpty {
                 found = (current, SlackTooltip(text: text))
             }
-            view = unsafe current.superview
+            view = parent(of: current)
         }
         return found
     }
@@ -322,7 +334,7 @@ package final class Tooltips: NSResponder {
         var current: NSView? = view
         while let next = current {
             if let placement = next.tooltipPlacement { return placement }
-            current = unsafe next.superview
+            current = parent(of: next)
         }
         return .below
     }

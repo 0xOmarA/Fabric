@@ -22,9 +22,7 @@ package final class TimelineHoverPreview {
     private var request: Request?
     private var overAnchor = false
     /// Runs `action` after `delay` seconds; tests replace it.
-    package var schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void = { delay, action in
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MainActor.assumeIsolated { action() } }
-    }
+    package var schedule: (TimeInterval, @escaping @MainActor () -> Void) -> Void = HoverDelay.schedule
     /// The target the pointer rests on, waiting or shown.
     package private(set) weak var owner: NSView?
     /// The card, while shown.
@@ -55,8 +53,8 @@ package final class TimelineHoverPreview {
     package func rest(on view: NSView, target: MentionTarget, in timeline: TimelineKey, anchor: CGRect, alignLeading: Bool) {
         // The photo and name in one message lead to the same card. Keep its
         // original position while crossing the gap so the buttons don't move.
-        let sameSender = unsafe popover != nil && view is SenderTargetView && owner is SenderTargetView
-            && view.superview != nil && view.superview === owner?.superview
+        let senderHost = (view as? SenderTargetView)?.senderHost
+        let sameSender = popover != nil && senderHost != nil && senderHost === (owner as? SenderTargetView)?.senderHost
         if let request, request.target == target, request.timeline == timeline,
             sameSender || (owner === view && request.anchor == anchor) {
             if !overAnchor || owner !== view {

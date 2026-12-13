@@ -68,7 +68,7 @@ package final class ActivityFacetChecklist: NSView {
     /// Stack subviews keep their insertion order. Newly expanded options belong just after
     /// their parent in the reading order, even if the other rows were created earlier.
     package override func accessibilityChildren() -> [Any]? {
-        unsafe NSAccessibility.unignoredChildren(from: ordered)
+        ordered.flatMap(\.visibleCells)
     }
 
     package override func viewWillMove(toWindow newWindow: NSWindow?) {
@@ -163,6 +163,10 @@ package final class ActivityFacetChecklist: NSView {
         private let check = FacetButton(frame: .zero)
         private let disclosure = ActivityFacetControl(frame: .zero)
         var isAvailable: Bool { check.isEnabled }
+        /// AppKit exposes the button cells to VoiceOver. Keep a hidden disclosure out of the list.
+        var visibleCells: [NSCell] {
+            [check, disclosure].filter { !$0.isHidden }.compactMap(\.cell)
+        }
         var isKeyboardChoice: Bool {
             get { check.isKeyboardChoice }
             set { check.isKeyboardChoice = newValue }
@@ -201,7 +205,9 @@ package final class ActivityFacetChecklist: NSView {
             check.show(item, style: style)
             disclosure.isHidden = item.expanded == nil
             let expanded = item.expanded == true
-            disclosure.setAccessibilityLabel(expanded ? "Collapse \(item.title)" : "Expand \(item.title)")
+            let title = expanded ? "Collapse \(item.title)" : "Expand \(item.title)"
+            disclosure.setAccessibilityLabel(title)
+            disclosure.cell?.setAccessibilityLabel(title)
             disclosure.state = expanded ? .on : .off
             disclosure.hoverInk = style.hover
             disclosure.contentTintColor = style.metadata
@@ -228,6 +234,7 @@ package final class ActivityFacetChecklist: NSView {
 
 /// The checkbox and its disclosure use separate click targets, including when a picker covers them.
 class ActivityFacetControl: ActionButtonView {
+    private weak var hostWindow: NSWindow?
     var hoverInk = NSColor.clear
     var isKeyboardChoice = false {
         didSet { if oldValue != isKeyboardChoice { needsDisplay = true } }
@@ -248,6 +255,7 @@ class ActivityFacetControl: ActionButtonView {
     override func mouseExited(with event: NSEvent) { hovered = false }
 
     override func viewWillMove(toWindow window: NSWindow?) {
+        hostWindow = window
         if window == nil { hovered = false }
         super.viewWillMove(toWindow: window)
     }
@@ -255,7 +263,7 @@ class ActivityFacetControl: ActionButtonView {
     private func follow(_ event: NSEvent) {
         // hitTest takes the coordinates of the content view's parent. Converting to the
         // flipped popover first would test the row mirrored across the middle of the card.
-        let hit = unsafe window?.contentView?.hitTest(event.locationInWindow)
+        let hit = hostWindow?.contentView?.hitTest(event.locationInWindow)
         hovered = isEnabled && hit?.isDescendant(of: self) == true
     }
 
@@ -324,6 +332,7 @@ private final class FacetButton: ActivityFacetControl {
         allowsMixedState = true
         state = option.state
         setAccessibilityLabel(option.title)
+        cell?.setAccessibilityLabel(option.title)
         setAccessibilityValue(NSNumber(value: option.state == .mixed ? 2 : option.state.rawValue))
         let palette = ChoiceMarkPalette(on: style.checkboxChecked, off: style.checkboxFill, edge: style.checkboxEdge, ink: style.checkboxFill)
         let variant = ChoiceMarkVariant.preferences(.checkbox)

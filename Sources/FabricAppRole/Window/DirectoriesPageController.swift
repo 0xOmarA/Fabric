@@ -2423,7 +2423,7 @@ private final class DirectoriesPersonRingView: NSView {
         if focused {
             FabricColor.color(.focusRing).setStroke()
             let focus = NSBezierPath(roundedRect: card, xRadius: radius, yRadius: radius)
-            focus.lineWidth = 2
+            focus.lineWidth = ShellCardMetrics.directoryFocusWidth
             focus.stroke()
         }
     }

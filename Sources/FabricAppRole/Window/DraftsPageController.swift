@@ -1414,7 +1414,8 @@ private final class DraftsPageRowView: NSTableRowView, HoverLook, DrawnTooltips 
         name.frame = centred(name, x: x, width: min(name.frame.width, max(end - x, 0)), line: lineOne)
         var previewX = content - 2
         if let fileCount {
-            fileCount.frame = NSRect(x: content, y: lineOne + 24, width: fileCount.intrinsicContentSize.width, height: 20)
+            fileCount.frame = NSRect(x: content, y: lineOne + 24, width: fileCount.intrinsicContentSize.width,
+                                     height: ShellCardMetrics.draftAttachmentHeight)
             previewX = fileCount.frame.maxX + 5
         }
         words.sizeToFit()
