@@ -540,8 +540,9 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 for layout in draftLayouts.values { layout.view.setTextSize(points) }
                 restingBoxesChanged()
                 reconfigure(IndexSet(rows.indices.filter { rows[$0].id.place == .reply && rows[$0].id.root != replyingIn }))
-                // The words of the new style are typeset first, so no row shows an empty body; then the rows take them.
-                prepareText()
+                // A previous size can already be cached. The rows still show the old
+                // size until their text and heights are installed together.
+                prepareText(refreshCached: true)
             }
         }
         applyReadState(content)
@@ -758,7 +759,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     }
 
     /// Prepares the text of the rows not yet prepared, then configures their views again.
-    private func prepareText() {
+    private func prepareText(refreshCached: Bool = false) {
         guard let width = layoutWidth else {
             return
         }
@@ -770,7 +771,11 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             }
             wanted[key, default: []] += layout.unprepared([item], in: key, width: width)
         }
-        guard !wanted.isEmpty, wanted.values.contains(where: { !$0.isEmpty }) else {
+        guard wanted.values.contains(where: { !$0.isEmpty }) else {
+            if refreshCached {
+                preparing.cancelAll()
+                displayPreparedText()
+            }
             return
         }
         preparing.cancelAll()
@@ -784,23 +789,30 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             guard !Task.isCancelled, let self else {
                 return
             }
-            if let width = self.layoutWidth {
-                // Typeset words may stand taller or shorter than measured (another style, another width).
-                var changed = IndexSet()
-                for index in self.rows.indices where self.rows[index].item != nil {
-                    let row = self.rows[index]
-                    let measured = self.measure(of: row, width: width)
-                    if self.rowMeasurements[row.id]?.height != measured.height {
-                        changed.insert(index)
-                    }
-                    self.rowMeasurements[row.id] = measured
-                }
-                if !changed.isEmpty {
-                    self.table.noteHeightOfRows(withIndexesChanged: changed)
+            self.displayPreparedText()
+        }
+    }
+
+    private func displayPreparedText() {
+        guard let width = layoutWidth else { return }
+        let messages = IndexSet(rows.indices.filter { rows[$0].item != nil })
+        var changed = IndexSet()
+        for index in messages {
+            let row = rows[index]
+            let measured = measure(of: row, width: width)
+            if rowMeasurements[row.id]?.height != measured.height { changed.insert(index) }
+            rowMeasurements[row.id] = measured
+        }
+        if !changed.isEmpty {
+            keepingReadingPlace(rows) {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0
+                    context.allowsImplicitAnimation = false
+                    table.noteHeightOfRows(withIndexesChanged: changed)
                 }
             }
-            self.reconfigure(IndexSet(self.rows.indices.filter { self.rows[$0].item != nil }))
         }
+        reconfigure(messages)
     }
 
     /// Coalesces misses once AppKit has finished mounting the rows it asked for.

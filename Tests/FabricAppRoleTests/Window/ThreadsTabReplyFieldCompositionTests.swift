@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTextLayout
 import FabricUI
 import Testing
 
@@ -129,6 +130,37 @@ struct ThreadsTabReplyFieldCompositionTests {
         pencil.performClick(nil)
         _ = await open.scene.rest()
         #expect(open.window.draftsPage != nil)
+        await open.close()
+    }
+
+    /// Returning to a cached zoom level must update the message ink, row heights
+    /// and draft together. A changed composer alone can mask a stale conversation.
+    @Test func resettingZoomRestoresTheMessageAboveAReply() async throws {
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let root = ThreadsTabCardsCompositionTests.newer
+        list.reply(in: root)
+        let editor = try #require(list.replyComposer?.textView)
+        editor.insertText("Still here", replacementRange: editor.selectedRange())
+        _ = await open.scene.rest()
+        let index = try #require(list.rows.firstIndex { $0.item?.shownEvent == root })
+        let reply = try #require(list.rows.firstIndex { $0.id.root == root && $0.id.place == .reply })
+        func measure() throws -> (text: CGFloat, reply: CGFloat) {
+            let row = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
+            let text = try #require(row.textView.text)
+            return (CGFloat(text.size.height), list.table.rect(ofRow: reply).minY)
+        }
+        let original = try measure()
+        for _ in 0..<4 { open.window.perform(.bigger) }
+        _ = await open.scene.rest()
+        let larger = try measure()
+        open.window.perform(.actualSize)
+        _ = await open.scene.rest()
+        let restored = try measure()
+        #expect(larger.text > original.text && larger.reply > original.reply)
+        #expect(restored.text == original.text)
+        #expect(restored.reply == original.reply)
+        #expect(editor.string == "Still here")
         await open.close()
     }
 
