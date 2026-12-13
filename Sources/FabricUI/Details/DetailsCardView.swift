@@ -119,7 +119,7 @@ package final class DetailsCardView: DetailsSection {
             return nil
         }
         let row = rowViews[index]
-        if row.rowCommand != nil {
+        if row.rowCommand != nil, !(hit is DetailsTopicLink) {
             return .row(index)
         }
         if let link = row.link, hit.isDescendant(of: link) {
@@ -253,7 +253,7 @@ package final class DetailsRowView: DetailsRowFace {
         switch row {
         case .label(let label):
             title = detailsLabel(label.label, font: DetailsType.label)
-            detail = detailsLabel(label.value, font: DetailsType.row, lines: 8)
+            detail = detailsLabel(label.value, font: DetailsType.row, lines: label.linksActive ? 0 : 8)
             if let content = label.avatar {
                 let view = AvatarView(side: DetailsMetrics.identityAvatar, surface: .card)
                 view.show(content)
@@ -471,6 +471,10 @@ package final class DetailsRowView: DetailsRowFace {
         case .label(let label):
             title.hideFromVoiceOver()
             detail?.setVoiceOverLabel("\(label.label), \(label.value)")
+            // The links can be reached without reading their adjacent captions.
+            if let action = label.link, action.command == .editName || action.command == .editTopic {
+                link?.setVoiceOverLabel("\(action.title) \(label.label)")
+            }
         case .toggle:
             title.hideFromVoiceOver()
             detail?.hideFromVoiceOver()
@@ -696,7 +700,8 @@ package final class DetailsRowView: DetailsRowFace {
     /// Fills the row's layer for its state.
     private func applyLook() {
         HoverWork.lookChanges += 1
-        showFill(lookState == .rest ? nil : FabricColor.resolved(.detailsRowHover, in: DesignAppearance(effectiveAppearance)).color)
+        let colour = FabricColor.resolved(isPressed ? .rowPressed : .detailsRowHover, in: DesignAppearance(effectiveAppearance)).color
+        showFill(lookState == .rest ? nil : colour)
     }
 
     /// A pressable row (a disclosure, an action, a conversation) is a stop of the key-view loop while Keyboard Navigation

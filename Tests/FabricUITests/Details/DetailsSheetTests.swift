@@ -21,6 +21,35 @@ struct DetailsSheetTests {
             settings: .plain, about: Array(repeating: DetailsCard(rows: rows), count: 4))
     }
 
+    @Test func updatingTheTopCardKeepsTheSpokenOrderAndDistinctEditActions() throws {
+        // Arrange
+        func about(_ name: String) -> DetailsSheetContent {
+            let cards = [
+                DetailsCard(rows: [.label(DetailsLabelRow(label: "Room name", value: name, link: DetailsLink(title: "Edit", command: .editName)))]),
+                DetailsCard(rows: [.label(DetailsLabelRow(label: "Topic", value: "Reviews", link: DetailsLink(title: "Edit", command: .editTopic)))]),
+            ]
+            return DetailsSheetContent(
+                title: name, kind: .room(isPublic: false), notEncrypted: false, star: .off, notifications: .defaultLevel(.mentionsAndKeywords),
+                members: nil, settings: .plain, about: cards, footnote: "!studio:example.org")
+        }
+        let sheet = DetailsSheetController(content: about("Studio"), settings: nil) { _ in }
+        _ = sheet.view
+        let document = try #require(sheet.aboutScroll.documentView)
+        let topic = try #require(sheet.aboutCards.last)
+
+        // Act
+        sheet.show(about("Design"))
+        let links = sheet.aboutCards.flatMap(\.rowViews).compactMap(\.link)
+        let views = document.subviews
+
+        // Assert
+        #expect(views.dropLast().elementsEqual(sheet.aboutCards, by: { $0 === $1 }))
+        #expect(views.last?.subviews.contains(sheet.copyRoomID) == true)
+        #expect(sheet.aboutCards.last === topic)
+        #expect(links.map(\.title) == ["Edit", "Edit"])
+        #expect(links.compactMap { $0.cell?.accessibilityLabel() } == ["Edit Room name", "Edit Topic"])
+    }
+
     /// Shared conversation placeholders and resolved names take one compact slot and only real targets can open.
     @Test(arguments: [DetailsConversationRow.Style.pending, .shared, .unavailable], ComponentGalleryAppearance.allCases)
     func sharedConversationRowsKeepTheCompactPitch(style: DetailsConversationRow.Style, appearance: ComponentGalleryAppearance) throws {
@@ -179,7 +208,7 @@ struct DetailsSheetTests {
 
         // Assert
         let sentence = try #require(rows[2].detail)
-        #expect(rows.map(\.frame.height) == [81, 78, rows[2].frame.height, 54, 72, 55, 54, 106.5])
+        #expect(rows.map(\.frame.height) == [81, 78, rows[2].frame.height, 54, 72, 54, 54, 106.5])
         #expect(abs(rows[2].frame.height - (sentence.frame.maxY + 20)) <= 3)
         #expect(rows[0].title.frame.minX == 79)
         #expect(rows[1].title.frame.minX == 19)

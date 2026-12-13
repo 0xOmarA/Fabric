@@ -198,7 +198,7 @@ package final class ProfileCardButton: PillAction, PointerHoverable {
                 let appearance = DesignAppearance(native)
                 let ink = FabricColor.resolved(.listButtonText, in: appearance).color
                 return PillAction.Palette(
-                    fill: FabricColor.resolved(state == .rest ? .cardBackground : .listButtonHover, in: appearance).color, text: ink, glyph: ink,
+                    fill: ContentButtonLook.fill(of: .outlined, in: ContentButtonState(state), appearance: appearance), text: ink, glyph: ink,
                     outline: FabricColor.resolved(.listButtonEdge, in: appearance).color)
             })
         showPill(title: title, image: image, width: image?.size.width ?? 0, menuImage: nil)

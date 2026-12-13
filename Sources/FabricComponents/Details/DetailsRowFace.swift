@@ -164,6 +164,7 @@ open class DetailsRowFace: NSView {
             return DetailsRowMetrics.subtitleRowOne
         case .value where wrapsStatement:
             let textHeight = title.sizeThatFits(CGSize(width: statementWidth(in: width), height: .greatestFiniteMagnitude)).height
+            if textHeight <= DetailsRowMetrics.rowLine.rounded(.up) { return DetailsRowMetrics.row }
             return max(DetailsRowMetrics.row, (textHeight + 2 * DetailsRowMetrics.labelRowPadding).rounded(.up))
         case .note:
             let textHeight = title.sizeThatFits(CGSize(width: max(width - 2 * inset, DetailsRowMetrics.minimumTextWidth), height: .greatestFiniteMagnitude)).height

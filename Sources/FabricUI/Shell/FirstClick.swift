@@ -209,12 +209,12 @@ extension DetailsCommand {
 extension DetailsRowView {
     /// A pressable row's words, symbol and avatar are the row's, not targets of their own: a label is a text field, which
     /// would take the first click whatever the row answers and hand its mouse-down on to the row. The row's own controls
-    /// (its link, button, checkbox and menu) stay their own targets.
+    /// (its links, button, checkbox and menu) stay their own targets.
     override package func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else {
             return nil
         }
-        guard rowCommand != nil else {
+        guard rowCommand != nil, !(hit is DetailsTopicLink) else {
             return hit
         }
         let controls: [NSView?] = [link, button, checkbox, select]

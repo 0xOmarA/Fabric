@@ -102,7 +102,6 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
         copyRoomID.slackTooltip = SlackTooltip(L10n.detailsCopyRoomID(), placement: .above)
         copyRoomID.target = self
         copyRoomID.action = #selector(copyRoomIDClicked(_:))
-        aboutScroll.documentView?.addSubview(footnote)
         buildAbout()
         showTab()
     }
@@ -275,18 +274,20 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
     /// only the cards that changed are made again.
     private func buildAbout() {
         var unused = aboutCards
-        var made: [DetailsCardView] = []
         aboutCards = content.about.map { card in
             if let index = unused.firstIndex(where: { $0.card == card }) {
                 return unused.remove(at: index)
             }
             let view = DetailsCardView(card: card) { [weak self] command in self?.handle(command) }
             view.schedule = schedule
-            made.append(view)
             return view
         }
-        unused.forEach { $0.removeFromSuperview() }
-        made.forEach { aboutScroll.documentView?.addSubview($0) }
+        // AppKit reads the document in subview order. Appending a changed card
+        // put the name and topic after Leave, and the footer before every card.
+        let ordered: [NSView] = aboutCards + [footnote]
+        if let document = aboutScroll.documentView, !document.subviews.elementsEqual(ordered, by: { $0 === $1 }) {
+            document.subviews = ordered
+        }
         view.needsLayout = true
     }
 

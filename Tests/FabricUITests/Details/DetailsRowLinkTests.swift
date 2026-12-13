@@ -18,6 +18,24 @@ struct DetailsRowLinkTests {
         return (row, window, { commands })
     }
 
+    /// A long topic can end in directions or a meeting link. Its last line stays visible and clickable.
+    @Test func aLinkBeyondEightLinesReachesItsOwnControl() throws {
+        // Arrange
+        let address = "https://example.org/map"
+        let text = String(repeating: "Directions\n", count: 9) + address
+        let shown = Self.row(DetailsLabelRow(label: "Topic", value: text, linksActive: true))
+
+        // Act
+        let link = try #require(shown.row.linkRects.last)
+        let point = shown.row.convert(CGPoint(x: link.rect.midX, y: link.rect.midY), to: nil)
+        let hit = shown.row.hitTest(point)
+
+        // Assert
+        #expect(link.rect.minY > 8 * DetailsMetrics.rowLine)
+        #expect(shown.row.bounds.contains(link.rect))
+        #expect((hit as? DetailsTopicLink)?.address == address)
+    }
+
     /// The colours the row's value draws in, one per run.
     static func colours(of row: DetailsRowView) -> Set<NSColor> {
         guard let value = row.detail?.attributedStringValue, let runs = try? AttributedString(value, including: \.appKit).runs else {

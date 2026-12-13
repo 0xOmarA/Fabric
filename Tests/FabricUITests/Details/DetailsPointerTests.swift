@@ -174,14 +174,16 @@ struct DetailsPointerTests {
 
     /// The mouse down on an action row fills it a step darker than hovered; it comes up over the row and sends the row's
     /// command once; a press that ends off the row sends nothing.
-    @Test func pressedRowDrawsDarkerAndActsWhenTheMouseComesUpOverIt() throws {
+    @Test(arguments: [false, true]) func pressedRowDrawsDarkerAndActsWhenTheMouseComesUpOverIt(dark: Bool) throws {
         // Arrange
         let shown = Self.cardsWindow([Self.aboutCard])
+        shown.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let row = shown.views[0].rowViews[3]
         let path = PointerPath(window: shown.window)
         Self.follow(path, in: shown.views)
         let point = Self.middle(of: row)
         path.move(to: point)
+        let hover = Self.fill(of: row)
         let down = try #require(NSEvent.mouseEvent(
             with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: shown.window.windowNumber, context: nil, eventNumber: 0,
             clickCount: 1, pressure: 1))
@@ -202,8 +204,10 @@ struct DetailsPointerTests {
         shown.window.close()
 
         // Assert
-        #expect(Self.isFill(pressed, .pressed, in: row))
-        #expect(Self.isFill(released, .hovered, in: row))
+        let restingAlpha = try #require(hover?.alphaComponent)
+        let pressedAlpha = try #require(pressed?.alphaComponent)
+        #expect(pressedAlpha > restingAlpha)
+        #expect(released == hover)
         #expect(shown.sent.commands == [.reportConversation])
     }
 
@@ -464,8 +468,8 @@ struct DetailsPointerTests {
     }
 
     /// The sheet header's pills fill `rowHover` while hovered and a step darker while pressed, back to `cardBackground` once
-    /// the pointer leaves, with the hand, without laying anything out; their focus ring is their rounded rect. Close and
-    /// Back are C67's plain buttons. An unselected tab's name draws in `bodyText` while hovered and `metaText` after.
+    /// the pointer leaves, with the hand, without laying anything out; their focus ring is their rounded rect. Close uses
+    /// the modal close style, Back the plain style. An unselected tab's name draws in `bodyText` while hovered and `metaText` after.
     @Test func headerPillsTabsAndCloseAnswerThePointer() throws {
         // Arrange
         let header = DetailsSheetHeaderView(mode: .tabs(DetailsSheetTests.roomContent(), selected: .about), command: { _ in }, chose: { _ in })
@@ -513,7 +517,7 @@ struct DetailsPointerTests {
         #expect(tabHovered == FabricColor.resolved(.bodyText, in: appearance).color.usingColorSpace(.sRGB))
         #expect(tabAfter == FabricColor.resolved(.metaText, in: appearance).color.usingColorSpace(.sRGB))
         #expect(mask.centre && !mask.corner, "the ring follows the pill's rounded rect")
-        #expect(header.close.style == .plain && header.back.style == .plain)
+        #expect(header.close.style == .modalClose && header.back.style == .plain)
         #expect(header.close.toolTip == L10n.detailsClose() && header.close.accessibilityLabel() == L10n.detailsClose())
         #expect(header.close.keyEquivalent == "\u{1b}")
     }
