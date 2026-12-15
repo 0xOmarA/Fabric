@@ -97,12 +97,12 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// The avatar of a run's first row.
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
     /// The conversation intro's avatar.
-    private let introAvatar = AvatarView(side: TimelineRowMetrics.introAvatarSide, surface: .card)
+    private var introAvatar: AvatarView?
     /// An invitation's 72 pt intro portrait (DESIGN 3.15.2).
-    private let invitationAvatar = AvatarView(side: TimelineRowMetrics.invitationAvatarSide, surface: .card)
+    private var invitationAvatar: AvatarView?
     /// The direct conversation intro's View Profile button over the outline and title the row draws: it draws Slack's
     /// hover, pressed and focus states itself (`IntroProfileButtonView`).
-    private let profileButton = IntroProfileButtonView()
+    private var profileButton: IntroProfileButtonView?
     /// Created only for the single introduction row that needs them.
     private var setupButtons: [IntroSetupButton] = []
     /// The click target over the run's sender picture: opens their profile (3.13.3).
@@ -208,11 +208,6 @@ package final class TimelineRowView: TranscriptRowChrome {
                 TimelineHoverPreview.shared.rest(on: view, target: .user(user), in: timeline, anchor: view.bounds, alignLeading: true)
             }
         }
-        profileButton.isHidden = true
-        profileButton.target = self
-        profileButton.action = #selector(viewProfile(_:))
-        profileButton.setVoiceOverLabel(L10n.timelineIntroViewProfile())
-        profileButton.identifier = NSUserInterfaceItemIdentifier("fabric.part.intro-view-profile")
         avatar.isHidden = true
         pills.identifier = nil
         replyContext.isHidden = true
@@ -642,8 +637,8 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// The visible message or introduction portrait, in the row's coordinates.
     var visiblePortraitFrame: NSRect? {
-        if !introAvatar.isHidden { return introAvatar.frame }
-        if !invitationAvatar.isHidden { return invitationAvatar.frame }
+        if let introAvatar, !introAvatar.isHidden { return introAvatar.frame }
+        if let invitationAvatar, !invitationAvatar.isHidden { return invitationAvatar.frame }
         return avatarFrame
     }
 
@@ -685,18 +680,22 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// What the conversation intro's avatar shows (tests read it).
     package var introAvatarContent: AvatarContent? {
-        introAvatar.isHidden ? (invitationAvatar.isHidden ? nil : invitationAvatar.content) : introAvatar.content
+        if let introAvatar, !introAvatar.isHidden { return introAvatar.content }
+        if let invitationAvatar, !invitationAvatar.isHidden { return invitationAvatar.content }
+        return nil
     }
 
     /// The direct intro's View Profile button, while it shows (tests hover and press it).
     package var viewProfileButton: IntroProfileButtonView? {
-        profileButton.isHidden ? nil : profileButton
+        profileButton?.isHidden == false ? profileButton : nil
     }
 
     /// The row's parts with a hover look of their own (`ListPointerLight`): the one under a still pointer after a scroll
     /// is found among these, so no other row is looked at.
     package var pointerParts: [any PointerFollowing] {
-        [senderNameTarget, repliesBar, profileButton] + previewCards + (pills.isHidden ? [] : pills.pointerParts)
+        var controls: [any PointerFollowing] = [senderNameTarget, repliesBar]
+        if let button = viewProfileButton { controls.append(button) }
+        return controls + previewCards + (pills.isHidden ? [] : pills.pointerParts)
     }
 
     /// Takes `context` as the row's context without configuring it again, laying it out or drawing it: the row's menu
@@ -995,25 +994,25 @@ package final class TimelineRowView: TranscriptRowChrome {
         placeSenderTargets(over: drawing)
         placeNotEncryptedTip(over: drawing)
         if let shown = drawing.introAvatar {
-            let view = shown.invitation ? invitationAvatar : introAvatar
-            (shown.invitation ? introAvatar : invitationAvatar).isHidden = true
+            let view = introductionPortrait(invitation: shown.invitation)
             view.isHidden = false
             let photo = shown.photo.flatMap { configuration.photos[PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.introPixels)] }
             view.show(photo.map(AvatarContent.photo) ?? shown.content)
             view.frame = shown.frame
         } else {
-            introAvatar.isHidden = true
-            invitationAvatar.isHidden = true
+            introAvatar?.isHidden = true
+            invitationAvatar?.isHidden = true
         }
         if !drawing.setupCards.isEmpty || !setupButtons.isEmpty {
             layoutSetup(drawing.setupCards, motion: configuration.motion)
         }
         if let shown = drawing.profileButton {
+            let profileButton = introductionProfileButton()
             profileButton.isHidden = false
             profileButton.frame = shown.frame
             profilePerson = shown.person
         } else {
-            profileButton.isHidden = true
+            profileButton?.isHidden = true
             profilePerson = nil
         }
         let textHeight = CGFloat(configuration.prepared?.size.height ?? configuration.textHeight)
@@ -1090,6 +1089,33 @@ package final class TimelineRowView: TranscriptRowChrome {
             reactions: reactions, nameHeight: TimelineRowMetrics.nameLineHeight(at: scale))
         layoutChrome()
         applyThreadBar()
+    }
+
+    /// Only a room's first row can need these controls. Keep them for reuse once made.
+    private func introductionPortrait(invitation: Bool) -> AvatarView {
+        if invitation {
+            introAvatar?.isHidden = true
+            if let invitationAvatar { return invitationAvatar }
+            let view = AvatarView(side: TimelineRowMetrics.invitationAvatarSide, surface: .card)
+            invitationAvatar = view
+            return view
+        }
+        invitationAvatar?.isHidden = true
+        if let introAvatar { return introAvatar }
+        let view = AvatarView(side: TimelineRowMetrics.introAvatarSide, surface: .card)
+        introAvatar = view
+        return view
+    }
+
+    private func introductionProfileButton() -> IntroProfileButtonView {
+        if let profileButton { return profileButton }
+        let button = IntroProfileButtonView()
+        button.target = self
+        button.action = #selector(viewProfile(_:))
+        button.setVoiceOverLabel(L10n.timelineIntroViewProfile())
+        button.identifier = NSUserInterfaceItemIdentifier("fabric.part.intro-view-profile")
+        profileButton = button
+        return button
     }
 
     /// Keeps controls for other kinds of messages out of AppKit's mounted view hierarchy.
@@ -1352,14 +1378,14 @@ package final class TimelineRowView: TranscriptRowChrome {
         applyReveal()
         repliesBar.setHovered(false)
         avatar.isHidden = true
-        introAvatar.isHidden = true
-        invitationAvatar.isHidden = true
+        introAvatar?.isHidden = true
+        invitationAvatar?.isHidden = true
         senderPictureTarget.isHidden = true
         senderNameTarget.isHidden = true
         notEncryptedTip.isHidden = true
         notEncryptedTip.toolTip = nil
-        profileButton.isHidden = true
-        profileButton.setHovering(false)
+        profileButton?.isHidden = true
+        profileButton?.setHovering(false)
         clearSetup()
         profilePerson = nil
         for button in pollButtons {

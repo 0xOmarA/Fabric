@@ -29,9 +29,21 @@ package final class ReactionPillsView: NSView {
     /// The pills shown, in order.
     private(set) var pills: [ReactionPill] = []
     /// The passive surface that places the measured pills.
-    private let strip = MessageReactionStripView(frame: .zero)
+    private lazy var strip: MessageReactionStripView = {
+        let view = MessageReactionStripView(frame: bounds)
+        view.autoresizingMask = [.width, .height]
+        addSubview(view)
+        return view
+    }()
     /// The Add Reaction pill.
-    private let addPill = AddReactionPill()
+    private lazy var addPill: AddReactionPill = {
+        let button = AddReactionPill()
+        button.isHidden = true
+        button.target = self
+        button.action = #selector(addPressed(_:))
+        strip.addSubview(button)
+        return button
+    }()
     /// The reactions shown.
     private var reactions: [ReactionItem] = []
     /// The gating shown.
@@ -42,12 +54,6 @@ package final class ReactionPillsView: NSView {
     /// An empty line.
     package init() {
         super.init(frame: .zero)
-        strip.autoresizingMask = [.width, .height]
-        addSubview(strip)
-        strip.addSubview(addPill)
-        addPill.isHidden = true
-        addPill.target = self
-        addPill.action = #selector(addPressed(_:))
         setAccessibilityElement(false)
     }
 
@@ -78,26 +84,27 @@ package final class ReactionPillsView: NSView {
 
     /// What resting the pointer at `point` (this view's coordinates) shows: the words of the hover card of the pill under it.
     package func toolTip(at point: CGPoint) -> String? {
+        guard !pills.isEmpty else { return nil }
         let location = strip.convert(point, from: self)
         return pills.first { $0.frame.contains(location) }?.toolTip
     }
 
     /// Whether `point` (window coordinates) is on a reaction pill, where a secondary click opens no menu as in Slack.
     package func hasPill(atWindowPoint point: CGPoint) -> Bool {
-        guard !isHidden else { return false }
+        guard !isHidden, !pills.isEmpty else { return false }
         let location = strip.convert(point, from: nil)
         return pills.contains { !$0.isHidden && $0.frame.contains(location) }
     }
 
     /// Whether the Add Reaction pill shows.
     package var showsAddPill: Bool {
-        !addPill.isHidden
+        !pills.isEmpty && !addPill.isHidden
     }
 
     /// The pills and the Add Reaction pill while they show: the row's parts with a hover look and a card of their own
     /// (`ListPointerLight`).
     package var pointerParts: [any PointerFollowing] {
-        isHidden ? [] : pills.map { $0 as any PointerFollowing } + (addPill.isHidden ? [] : [addPill])
+        isHidden ? [] : pills.map { $0 as any PointerFollowing } + (showsAddPill ? [addPill] : [])
     }
 
     /// The Add Reaction pill (tests hover it).
@@ -107,13 +114,16 @@ package final class ReactionPillsView: NSView {
 
     /// The pills' buttons (the row's accessibility children).
     package var buttons: [NSView] {
-        pills.filter(\.isEnabled) + (addPill.isHidden ? [] : [addPill])
+        pills.filter(\.isEnabled) + (showsAddPill ? [addPill] : [])
     }
 
     /// Updates pills by key while any new or newly owned capsule awaits measured placement.
     package func show(
         _ reactions: [ReactionItem], gating: ReactionGating, hovering: Bool, locale: Locale = .autoupdatingCurrent, motion: MotionSetting? = nil
     ) {
+        // Most transcript rows never have a reaction. Skip the native controls and
+        // the empty update, but still clear a previously populated strip on reuse.
+        guard !reactions.isEmpty || !self.reactions.isEmpty else { return }
         if reactions != self.reactions || gating != self.gating || locale != self.locale {
             self.reactions = reactions
             self.gating = gating
@@ -144,6 +154,7 @@ package final class ReactionPillsView: NSView {
         }
         addPill.isHidden = Self.addPillHidden(reactions: reactions, gating: gating)
         addPill.isEnabled = gating.adding == .allowed
+        addPill.hoverCard = onHoverCard
     }
 
     /// Releases the old message's native controls before the row is reused.
@@ -153,6 +164,7 @@ package final class ReactionPillsView: NSView {
 
     /// Gives every pill and the Add Reaction pill where their hover cards go.
     private func giveHoverCard() {
+        guard !pills.isEmpty else { return }
         addPill.hoverCard = onHoverCard
         for shown in pills {
             shown.hoverCard = onHoverCard
@@ -166,11 +178,13 @@ package final class ReactionPillsView: NSView {
 
     /// The pointer entered or left the row; the Add Reaction pill stays as the reactions and gating decide.
     package func showAddPill(_ hovering: Bool) {
+        guard !pills.isEmpty else { return }
         addPill.isHidden = Self.addPillHidden(reactions: reactions, gating: gating)
     }
 
     /// Places the controls from the layout used to reserve their row's height.
     func place(_ layout: ReactionLayout) {
+        guard !pills.isEmpty else { return }
         strip.frame = bounds
         strip.arrange(pills, add: addPill, layout: layout, direction: userInterfaceLayoutDirection)
         for (pill, measured) in zip(pills, layout.pills) {

@@ -135,8 +135,12 @@ struct TranscriptPeopleTests {
         button.isHighlighted = false
         row.prepareForReuse()
         let reused = button.look
+        let departed = row.viewProfileButton == nil && row.introAvatarContent == nil
+        row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: context, handler: handler))
+        row.layoutSubtreeIfNeeded()
 
         // Assert
+        #expect(departed && row.viewProfileButton === button)
         #expect(resting == .resting && hovered == .hovered && pressed == .pressed && reused == .resting)
         #expect(button.focusRingType == .exterior && button.focusRingMaskBounds == button.bounds)
     }

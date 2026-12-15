@@ -214,12 +214,15 @@ struct SlackTranscriptTests {
         // Act
         atRest.show(reactions, gating: allowed, hovering: false)
         none.show([], gating: allowed, hovering: true)
+        none.showAddPill(true)
         denied.show(reactions, gating: refused, hovering: true)
         atRest.showAddPill(false)
 
         // Assert
         #expect(atRest.showsAddPill)
         #expect(!none.showsAddPill)
+        #expect(none.buttons.isEmpty && none.pointerParts.isEmpty)
+        #expect(none.subviews.isEmpty)
         #expect(!denied.showsAddPill)
     }
 
