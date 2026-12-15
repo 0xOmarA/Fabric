@@ -142,7 +142,7 @@ struct SearchDamageCompositionTests {
     static func finished(_ state: PeopleSuggestions) -> Bool {
         switch state {
         case .found, .unavailable, .timedOut: true
-        case .none, .searching: false
+        case .none, .searching, .local: false
         }
     }
 

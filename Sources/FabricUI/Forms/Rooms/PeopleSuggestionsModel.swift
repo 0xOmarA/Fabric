@@ -10,6 +10,18 @@ internal import os
 nonisolated package protocol PeopleFinding: Sendable {
     /// The people matching `text`; damage of the local people tables is thrown.
     func people(matching text: UserText) async throws(StoreFailure) -> PeopleSearchResult
+
+    /// Reports local matches first when the source also searches the server.
+    func people(matching text: UserText, showingLocal: @Sendable ([PersonResult]) async -> Void) async throws(StoreFailure) -> PeopleSearchResult
+}
+
+nonisolated extension PeopleFinding {
+    /// A single-stage finder has only its final answer.
+    package func people(
+        matching text: UserText, showingLocal: @Sendable ([PersonResult]) async -> Void
+    ) async throws(StoreFailure) -> PeopleSearchResult {
+        try await people(matching: text)
+    }
 }
 
 /// FabricSearch's people search is the production finder.
@@ -21,6 +33,8 @@ nonisolated package enum PeopleSuggestions: Sendable, Equatable {
     case none
     /// The search for the typed text runs.
     case searching
+    /// Selectable local matches while the directory is still being searched.
+    case local([PersonResult])
     /// The people found, best first, and the server failure to name once when the server's part failed.
     case found(people: [PersonResult], serverFailure: PeopleDirectoryFailure?)
     /// The local people directory cannot be read now (damage the owner rebuilds).
@@ -52,11 +66,13 @@ package final class PeopleSuggestionsModel: StateModel<PeopleSuggestions> {
     private let finder: any PeopleFinding
     /// Bounds searches and drops stale ones.
     private let runner: AttemptRunner<PeopleAnswer>
+    private let clock: OpenedClock
 
     /// Suggestions found through `finder`.
     package init(finder: any PeopleFinding, time: TimeSource) {
         self.finder = finder
         runner = AttemptRunner(time: time)
+        clock = .continuous(of: time)
         super.init(.none)
         settles(on: runner)
     }
@@ -76,7 +92,16 @@ package final class PeopleSuggestionsModel: StateModel<PeopleSuggestions> {
         }
         move(to: .searching)
         let finder = finder
-        runner.start(limit: Self.limit, operation: { await Self.answer(of: finder, for: typed) }) { [weak self] end in
+        let clock = clock
+        runner.start(limit: Self.limit, operation: { [weak self] in
+            await Self.answer(of: finder, for: typed) { @MainActor [weak self] local in
+                guard !Task.isCancelled, let self else { return }
+                move(to: .local(local))
+                // Once there are usable matches, give the next keystroke a chance to cancel
+                // the remote request. A directory-only query goes straight to the server.
+                try? await clock.sleep(for: .milliseconds(140))
+            }
+        }) { [weak self] end in
             switch end {
             case .finished(.found(let result)): self?.move(to: .found(people: result.people, serverFailure: result.serverFailure))
             case .finished(.unavailable): self?.move(to: .unavailable)
@@ -92,9 +117,11 @@ package final class PeopleSuggestionsModel: StateModel<PeopleSuggestions> {
     }
 
     /// The answer of `finder` for `typed`.
-    nonisolated private static func answer(of finder: any PeopleFinding, for typed: String) async -> PeopleAnswer {
+    nonisolated private static func answer(
+        of finder: any PeopleFinding, for typed: String, showingLocal: @Sendable ([PersonResult]) async -> Void
+    ) async -> PeopleAnswer {
         do {
-            return .found(try await finder.people(matching: UserText(typed)))
+            return .found(try await finder.people(matching: UserText(typed), showingLocal: showingLocal))
         } catch {
             Log.ui.error("people search could not read the local people: \(cases: error)")
             return .unavailable

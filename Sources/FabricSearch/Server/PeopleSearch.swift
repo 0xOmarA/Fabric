@@ -40,10 +40,20 @@ package struct PeopleSearch: Sendable {
 
     /// The merged people for `text`.
     package func people(matching text: UserText) async throws(StoreFailure) -> PeopleSearchResult {
+        try await people(matching: text, showingLocal: { _ in })
+    }
+
+    /// Gives the picker its contact-filtered rows before waiting on either server request.
+    /// The final answer still merges directory photos and typed IDs by user ID.
+    package func people(
+        matching text: UserText, showingLocal: @Sendable ([PersonResult]) async -> Void
+    ) async throws(StoreFailure) -> PeopleSearchResult {
         let found = try await directory.people(matching: text, limit: Self.limit)
         let kept = try await contacts.among(found.map(\.user))
         let local = found.filter { kept.contains($0.user) }
         var merged = local.map { PersonResult(user: $0.user, displayName: $0.displayNames.first, source: .local) }
+        if !merged.isEmpty { await showingLocal(merged) }
+        guard !Task.isCancelled else { return PeopleSearchResult(people: merged, serverFailure: .cancelled) }
         var failure: PeopleDirectoryFailure?
         do throws(PeopleDirectoryFailure) {
             for person in try await server.searchDirectory(text, limit: Self.limit) {
@@ -53,7 +63,7 @@ package struct PeopleSearch: Sendable {
             failure = error
         }
         let typed = text.searchCharacters.trimmingCharacters(in: .whitespaces)
-        if let user = try? UserId(typed), !merged.contains(where: { $0.user == user }) {
+        if !Task.isCancelled, let user = try? UserId(typed), !merged.contains(where: { $0.user == user }) {
             switch await server.profile(of: user) {
             case .found(let displayName):
                 merged.append(PersonResult(user: user, displayName: displayName, source: .profile))

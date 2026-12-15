@@ -2,6 +2,7 @@ import FabricCore
 import FabricSearch
 import FabricStore
 import FabricTestScratchTesting
+import Synchronization
 import Testing
 
 /// People search under a program's grant (agent access 4.10, 15.7): only the local people the grant's contacts keep
@@ -33,13 +34,17 @@ struct PeopleContactsTests {
 
         // Act
         let unlisted = try await PeopleSearch(directory: directory, server: silent, contacts: withoutBen).people(matching: UserText("bright"))
-        let listed = try await PeopleSearch(directory: directory, server: listing, contacts: withoutBen).people(matching: UserText("bright"))
+        let early = Mutex<[[PersonResult]]>([])
+        let listed = try await PeopleSearch(directory: directory, server: listing, contacts: withoutBen).people(matching: UserText("bright")) { people in
+            early.withLock { $0.append(people) }
+        }
         let typed = try await PeopleSearch(directory: directory, server: silent, contacts: withoutBen).people(matching: UserText(ben.rawValue))
         let everyone = try await PeopleSearch(directory: directory, server: silent).people(matching: UserText("bright"))
         await store.close()
 
         // Assert
         #expect(unlisted.people.map(\.user) == [carol])
+        #expect(early.withLock { $0.map { $0.map(\.user) } } == [[carol]])
         #expect(listed.people.map(\.user) == [carol, ben])
         #expect(listed.people.map(\.source) == [.localAndDirectory, .directory])
         #expect(typed.people.map(\.user) == [ben])

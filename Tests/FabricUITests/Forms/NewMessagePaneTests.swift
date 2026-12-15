@@ -196,6 +196,37 @@ struct NewMessagePaneTests {
         #expect(scene.requests == [.people([Self.ava], unknown: false)])
     }
 
+    @Test func aDirectoryFullOfMatchesKeepsTheChosenRecentAtTheSameRow() async throws {
+        // Arrange
+        var script = ScriptedRoomGateways.Script()
+        let many = try (0..<9).map { index in
+            PersonResult(user: try UserId("@ben\(index):example.org"), displayName: UserText("Ben \(index)"), source: .directory)
+        }
+        script.people = { _ in PeopleSearchResult(people: many, serverFailure: nil) }
+        let scene = PaneScene(gateways: ScriptedRoomGateways(script), photos: nil)
+        let picker = scene.pane.picker
+        picker.recent = [
+            ForwardRecipient(room: try RoomId("!bern:example.org"), name: "Bern", face: .person(many[0].user, photo: nil)),
+            ForwardRecipient(room: try RoomId("!ben:example.org"), name: "Ben Ito", face: .person(Self.ben, photo: nil)),
+        ]
+        scene.pane.focus()
+
+        // Act
+        picker.field.text = "be"
+        picker.field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: picker.field.input))
+        scene.press(#selector(NSResponder.moveDown(_:)))
+        #expect(picker.panel.current?.user == Self.ben)
+        await scene.people.settled()
+        scene.draw()
+
+        // Assert
+        #expect(picker.panel.highlighted == 1)
+        #expect(picker.panel.current?.user == Self.ben)
+        #expect(picker.panel.suggestions.count == 8)
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        #expect(scene.requests == [.people([Self.ben], unknown: false)])
+    }
+
     @Test func returningFromWritingKeepsTheHighlightedPersonAndAcceptsReturnImmediately() async throws {
         let scene = try await Self.typed("av")
         let picker = scene.pane.picker

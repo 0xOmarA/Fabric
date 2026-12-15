@@ -230,6 +230,35 @@ struct DraftConversationRouteTests {
         #expect(newEditorVisible)
     }
 
+    /// A shared room supplies a selectable match while the directory is still looking for other people.
+    @Test func aLocalRecipientCanBeChosenBeforeTheDirectoryAnswers() async throws {
+        // Arrange
+        let open = try await Self.launch(messages: 1)
+        let path = "/_matrix/client/v3/user_directory/search"
+        let transport = open.scene.transport
+        transport.hold(.post, path)
+        open.window.perform(.newMessage)
+        let pane = try #require(open.window.newMessage?.pane)
+
+        // Act
+        pane.field.text = "alice"
+        pane.field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: pane.field.input))
+        await open.scene.settle { transport.count(.post, path) == 1 }
+        pane.view.layoutSubtreeIfNeeded()
+        let current = pane.picker.panel.current?.user
+        _ = pane.field.control(pane.field.input, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        let chosen = pane.people
+        transport.answerOnce(.post, path, status: 200, body: #"{"limited":false,"results":[{"user_id":"@alice:remote.test","display_name":"Alice"}]}"#)
+        _ = await open.scene.rest()
+        let after = pane.people
+        await open.close()
+
+        // Assert
+        #expect(current == AppScene.alice)
+        #expect(chosen == [AppScene.alice])
+        #expect(after == chosen)
+    }
+
     /// New Message's suggestions follow only the newest search: "To:" first reads Carol's user ID, whose profile lookup
     /// the server holds; the person then types Dave's instead, whose lookup answers at once and shows Dave; then Carol's
     /// answer arrives. Dave stays suggested, and Return adds Dave's chip, never Carol's.

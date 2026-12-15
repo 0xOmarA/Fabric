@@ -187,9 +187,10 @@ package final class PeoplePicker {
         case .none:
             panel.isHidden = true
         case .unavailable, .timedOut:
-            let known = knownPeople(matching: typed, chosen: chosen)
+            var known = stillMatching(typed, chosen: chosen)
+            known += knownPeople(matching: typed, chosen: chosen.union(known.map(\.user)))
             let exact = asTyped(typed, besides: known.map(\.user), chosen: chosen)
-            show(known + exact, notice: L10n.peopleSearchDirectoryFailed(server: server), allowsRetry: true)
+            display(known + exact, notice: L10n.peopleSearchDirectoryFailed(server: server), allowsRetry: true)
         case .searching:
             var kept = stillMatching(typed, chosen: chosen)
             let ids = chosen.union(kept.map(\.user))
@@ -201,10 +202,17 @@ package final class PeoplePicker {
                 let highlighted = panel.current.flatMap { current in kept.firstIndex { $0.user == current.user } } ?? 0
                 show(kept + typedRow, highlighted: highlighted)
             }
+        case .local(let people):
+            var list = matches(people, typed: typed, chosen: chosen)
+            guard !list.isEmpty else { return }
+            if style.offersTypedID {
+                list += asTyped(typed, besides: list.map(\.user), chosen: chosen)
+            }
+            // Return pressed before any suggestion was visible must await the full set.
+            // Someone already navigating the local rows can choose directly.
+            display(list)
         case .found(let people, let failure):
-            let found = people.filter { !chosen.contains($0.user) }
-            var list = PersonSuggestion.list(found.map { ($0.user, $0.displayName?.revealForDisplay(), $0.photo) }, showsEveryID: style.showsEveryID)
-            list += knownPeople(matching: typed, chosen: chosen.union(list.map(\.user)))
+            var list = matches(people, typed: typed, chosen: chosen)
             let failed = if case .failed? = failure { true } else { false }
             if list.isEmpty || style.offersTypedID || failed {
                 list += asTyped(typed, besides: list.map(\.user), chosen: chosen)
@@ -217,10 +225,7 @@ package final class PeoplePicker {
                 } else {
                     nil
                 }
-            let keepChoice = style != .newMessage || panel.userNavigated
-            let selected = !panel.isHidden && keepChoice ? panel.current?.user : nil
-            let index = selected.flatMap { user in list.firstIndex { $0.user == user } } ?? 0
-            show(list, highlighted: index, notice: notice, allowsRetry: failed)
+            display(list, notice: notice, allowsRetry: failed)
             if returningToQuery == field.text, list.count == 1, let current = panel.current {
                 choose(current)
             }
@@ -228,11 +233,34 @@ package final class PeoplePicker {
         }
     }
 
+    private func matches(_ people: [PersonResult], typed: String, chosen: Set<UserId>) -> [PersonSuggestion] {
+        let found = people.filter { !chosen.contains($0.user) }
+        var list = PersonSuggestion.list(found.map { ($0.user, $0.displayName?.revealForDisplay(), $0.photo) }, showsEveryID: style.showsEveryID)
+        list += knownPeople(matching: typed, chosen: chosen.union(list.map(\.user)))
+        return list
+    }
+
+    private func display(_ list: [PersonSuggestion], notice: String? = nil, allowsRetry: Bool = false) {
+        let keepChoice = style != .newMessage || panel.userNavigated
+        let selected = !panel.isHidden && keepChoice ? panel.current?.user : nil
+        var rows = list
+        let location = selected.flatMap { user in rows.firstIndex { $0.user == user } }
+        var index = location ?? 0
+        // New directory entries can push the chosen recent below the eight visible rows.
+        // Hold that row under the pointer or arrow selection even as the list fills in.
+        if panel.userNavigated, location != nil, index != panel.highlighted {
+            let choice = rows.remove(at: index)
+            index = min(panel.highlighted, rows.count)
+            rows.insert(choice, at: index)
+        }
+        show(rows, highlighted: index, notice: notice, allowsRetry: allowsRetry)
+    }
+
     /// The people the panel shows whose name or user ID (before its server) still holds every word of `typed`, kept
     /// while the search for it runs, so the list narrows in place as Slack's does rather than giving way to the
     /// searching row at each key.
     private func stillMatching(_ typed: String, chosen: Set<UserId>) -> [PersonSuggestion] {
-        guard !panel.isHidden, panel.searching == nil, panel.notice == nil else {
+        guard !panel.isHidden, panel.searching == nil else {
             return []
         }
         let words = typed.split(whereSeparator: \.isWhitespace).map(String.init)
