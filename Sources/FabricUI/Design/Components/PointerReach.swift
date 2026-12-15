@@ -202,16 +202,19 @@ package final class PointerHover: NSResponder {
         let isInWindow = window.contentView.map { $0.bounds.contains($0.convert(localPoint, from: nil)) } ?? false
         // A key window owns its AppKit pointer. The Window Server may report a different window number for an
         // overlay while the key window is already laying out the views beneath it.
-        let hasReach = window.isKeyWindow
-            || NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
-        let point = window.attachedSheet == nil && isInWindow && hasReach ? localPoint : nil
+        let hasReach = isInWindow && window.attachedSheet == nil
+            && (window.isKeyWindow || NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber)
+        let point = hasReach ? localPoint : nil
         refresh(in: window, at: point)
     }
 
     /// Refreshes the window's individual controls using one hit test. Tests supply a stationary position directly.
     package static func refresh(in window: NSWindow, at point: CGPoint?) {
+        // The window is already known here. Asking each control to rediscover its window
+        // walks every window and attached sheet on every frame, including for recycled views.
+        guard let content = window.contentView else { return }
         let trackers = registered.allObjects.filter { tracker in
-            tracker.view.map { FormKit.window(of: $0) === window } ?? false
+            tracker.view?.isDescendant(of: content) == true
         }
         guard !trackers.isEmpty else {
             return
