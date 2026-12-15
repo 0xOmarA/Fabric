@@ -48,6 +48,43 @@ nonisolated package enum EmojiTable {
         ranked(text, limit: limit, byName: false, scattered: true, recent: recent)
     }
 
+    /// Use byte comparisons for the generated ASCII aliases. Unicode descriptions and
+    /// typed non-ASCII queries retain Swift's normal character comparisons.
+    private struct SearchTerm {
+        let value: String
+        let ascii: [UInt8]?
+
+        init(_ value: String) {
+            self.value = value
+            ascii = value.utf8.allSatisfy { $0 < 128 } ? Array(value.utf8) : nil
+        }
+
+        func occurs(in text: String) -> Bool {
+            guard let ascii, let start = ascii.first, text.utf8.allSatisfy({ $0 < 128 }) else { return text.contains(value) }
+            if ascii.count == 1 { return text.utf8.contains(start) }
+            var rest = text.utf8[...]
+            while rest.count >= ascii.count, let index = rest.firstIndex(of: start) {
+                if rest[index...].starts(with: ascii) { return true }
+                rest = rest[rest.index(after: index)...]
+            }
+            return false
+        }
+
+        func spread(in name: String) -> Int? {
+            guard let ascii, !ascii.isEmpty, name.utf8.allSatisfy({ $0 < 128 && !(UInt8(ascii: "A")...UInt8(ascii: "Z")).contains($0) }) else {
+                return EmojiTable.spread(of: value, in: name)
+            }
+            var first = 0
+            var position = 0
+            for (offset, byte) in name.utf8.enumerated() where byte == ascii[position] {
+                if position == 0 { first = offset }
+                position += 1
+                if position == ascii.count { return offset - first }
+            }
+            return nil
+        }
+    }
+
     /// The ranked groups behind `search` and `suggestions`.
     private static func ranked(_ text: String, limit: Int, byName: Bool, scattered: Bool, recent: [String]) -> [EmojiMatch] {
         let wanted = text.lowercased()
@@ -55,8 +92,14 @@ nonisolated package enum EmojiTable {
             return []
         }
         let words = byName ? wanted.replacingOccurrences(of: "_", with: " ") : wanted
+        let shortcode = SearchTerm(wanted)
+        let label = SearchTerm(words)
         func best(_ entry: EmojiEntry, _ rank: (String) -> Int?) -> (name: String, rank: Int)? {
-            entry.shortNames.compactMap { name in rank(name).map { (name, $0) } }.min { $0.rank < $1.rank }
+            var result: (name: String, rank: Int)?
+            for name in entry.shortNames {
+                if let value = rank(name), value < (result?.rank ?? .max) { result = (name, value) }
+            }
+            return result
         }
         var groups: [[(match: EmojiMatch, rank: Int)]] = [[], [], [], [], []]
         for (index, entry) in entries.enumerated() {
@@ -66,11 +109,11 @@ nonisolated package enum EmojiTable {
                 groups[0].append((EmojiMatch(entry: entry, name: entry.shortNames.first ?? entry.name), 1))
             } else if let found = best(entry, { $0.hasPrefix(wanted) ? $0.count : nil }) {
                 groups[1].append((EmojiMatch(entry: entry, name: found.name), found.rank))
-            } else if let found = best(entry, { $0.contains(wanted) ? $0.count : nil }) {
+            } else if let found = best(entry, { shortcode.occurs(in: $0) ? $0.count : nil }) {
                 groups[2].append((EmojiMatch(entry: entry, name: found.name), found.rank))
-            } else if byName, entry.name.contains(words) || reactionNames[index].contains(words) {
+            } else if byName, label.occurs(in: entry.name) || label.occurs(in: reactionNames[index]) {
                 groups[3].append((EmojiMatch(entry: entry, name: entry.shortNames.first ?? entry.name), 0))
-            } else if scattered, let found = best(entry, { name in spread(of: wanted, in: name).map { $0 * 1000 + name.count } }) {
+            } else if scattered, let found = best(entry, { name in shortcode.spread(in: name).map { $0 * 1000 + name.count } }) {
                 groups[4].append((EmojiMatch(entry: entry, name: found.name), found.rank))
             }
         }
@@ -95,9 +138,24 @@ nonisolated package enum EmojiTable {
         return last - first
     }
 
+    /// Index the immutable catalogue once. Keep the first match for aliases and shared variants,
+    /// just as a walk in table order does. Recent choices belong to the account, never this index.
+    private static let byName = Dictionary(
+        entries.indices.flatMap { index in entries[index].shortNames.map { ($0, index) } },
+        uniquingKeysWith: { first, _ in first })
+
+    private static func bare(_ value: String) -> [Unicode.Scalar] {
+        value.unicodeScalars.filter { $0 != "\u{FE0F}" }
+    }
+
+    private static let byValue = Dictionary(
+        entries.indices.flatMap { index in
+            ([entries[index].emoji] + entries[index].tones).map { (bare($0), index) }
+        }, uniquingKeysWith: { first, _ in first })
+
     /// The emoji one of whose short names is `shortName`.
     package static func entry(named shortName: String) -> EmojiEntry? {
-        entries.first { $0.shortNames.contains(shortName) }
+        byName[shortName].map { entries[$0] }
     }
 
     /// `html` with each web picture of a known emoji, as Slack copies one (`<img alt=":tada:" src="https://…">`), given the
@@ -126,9 +184,14 @@ nonisolated package enum EmojiTable {
 
     /// The entry drawn as `emoji`, in any tone, with or without its variation selector.
     package static func entry(for emoji: String) -> EmojiEntry? {
-        func bare(_ text: String) -> [Unicode.Scalar] { text.unicodeScalars.filter { $0 != "\u{FE0F}" } }
-        let wanted = bare(emoji)
-        return entries.first { entry in ([entry.emoji] + entry.tones).contains { bare($0) == wanted } }
+        byValue[bare(emoji)].map { entries[$0] }
+    }
+
+    /// Frequently Used lists base emoji. A literal toned search must still keep its tone.
+    static func baseEntry(for emoji: String) -> EmojiEntry? {
+        let key = bare(emoji)
+        guard let index = byValue[key], bare(entries[index].emoji) == key else { return nil }
+        return entries[index]
     }
 }
 

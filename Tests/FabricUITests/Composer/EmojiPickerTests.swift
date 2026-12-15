@@ -209,6 +209,55 @@ struct EmojiPickerTests {
         #expect(!picker.isShown)
     }
 
+    /// A retained accessibility button must never choose the new search result at the same index.
+    @Test func anOldEmojiButtonCannotPressTheReplacementAtItsPosition() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        fixture.controller.openEmojiPicker(from: NSView(), preferences: ComposerFormattingPreference())
+        let picker = try #require(fixture.controller.emojiPicker)
+        let view = picker.pickerView
+        let original = try #require(view.grid.accessibilityChildren() as? [PressableElement])
+        let previous = try #require(original.first)
+        let repeated = view.grid.accessibilityChildren()?.first as? PressableElement
+
+        // Act
+        view.filter("wave")
+        _ = previous.accessibilityPerformPress()
+        let stayed = picker.isShown && fixture.controller.textView.string.isEmpty
+        let results = try #require(view.grid.accessibilityChildren() as? [PressableElement])
+        let first = try #require(results.first)
+        _ = first.accessibilityPerformPress()
+
+        // Assert
+        #expect(original.count == EmojiTable.entries.count)
+        #expect(repeated === previous)
+        #expect(results.count == EmojiTable.pickerResults(for: "wave").count)
+        #expect(stayed && first !== previous)
+        #expect(fixture.controller.textView.string == "👋")
+    }
+
+    /// Account recents, typed aliases and Unicode names use the same catalogue. A tone
+    /// in a search is literal, whereas the strip of base emoji uses the account's tone.
+    @Test func indexedPickerLookupsKeepAliasesTonesAndUnicodeNames() {
+        // Arrange
+        let queries = ["åland", "BARTHE\u{301}LEMY", "côte"]
+        let favorites = ["❤", "❤️", "👋", "👍🏻", "👋", "absent"]
+
+        // Act
+        let names = queries.map { EmojiTable.pickerResults(for: $0).first?.emoji }
+        let recent = EmojiGridLayout.entries(of: favorites).map(\.emoji)
+        let toned = EmojiTable.entry(for: "👍🏻")
+        let alias = EmojiTable.entry(named: "+1")
+        let suggested = EmojiTable.suggestions(for: "thu", limit: 1, recent: ["👍🏻"])
+
+        // Assert
+        #expect(names == ["🇦🇽", "🇧🇱", "🇨🇮"])
+        #expect(recent == ["❤️", "👋"])
+        #expect(toned?.emoji == "👍")
+        #expect(toned == alias)
+        #expect(suggested.first?.entry == toned)
+    }
+
     @Test func thePickerFindsItsOwnLabelsAndLiteralEmoji() {
         // Arrange
         let examples = [

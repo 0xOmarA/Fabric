@@ -773,6 +773,7 @@ nonisolated package struct EmojiGridLayout: Sendable {
     package init(_ sections: [EmojiGridSection]) {
         var headings: [Heading] = []
         var items: [Item] = []
+        items.reserveCapacity(sections.reduce(0) { $0 + $1.entries.count })
         var y = Self.top
         var rows = 0
         for section in sections {
@@ -793,22 +794,20 @@ nonisolated package struct EmojiGridLayout: Sendable {
         height = y + 8
     }
 
+    private static let grouped = Dictionary(grouping: EmojiTable.entries, by: \.section)
+
     /// Frequently Used, when the account used any emoji, then every section of the table, in Slack's order.
     package static func sections(frequentlyUsed: [EmojiEntry] = []) -> [EmojiGridSection] {
-        let grouped = Dictionary(grouping: EmojiTable.entries, by: \.section)
         let recent = frequentlyUsed.isEmpty ? [] : [EmojiGridSection(title: L10n.emojiPickerFrequentlyUsed(), section: nil, entries: frequentlyUsed)]
         return recent + EmojiSection.allCases.map { EmojiGridSection(title: $0.title, section: $0, entries: grouped[$0] ?? []) }
     }
 
     /// The table's entries for the emoji `values`, in order, each once; values the table lacks are left out.
     package static func entries(of values: [String]) -> [EmojiEntry] {
-        let bare = { (text: String) in text.replacingOccurrences(of: "\u{FE0F}", with: "") }
-        let table = Dictionary(EmojiTable.entries.map { (bare($0.emoji), $0) }, uniquingKeysWith: { first, _ in first })
         var seen: Set<String> = []
         return values.compactMap { value in
-            let key = bare(value)
-            guard seen.insert(key).inserted else { return nil }
-            return table[key]
+            guard let entry = EmojiTable.baseEntry(for: value), seen.insert(entry.emoji).inserted else { return nil }
+            return entry
         }
     }
 
@@ -860,9 +859,10 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
     var onChoose: @MainActor (EmojiEntry) -> Void = { _ in }
     /// Called with the emoji the footer previews.
     var onPreview: @MainActor (EmojiEntry?) -> Void = { _ in }
-    /// Each cell's accessibility element, a button named by the emoji's name that chooses it when pressed, kept while
-    /// the grid shows these cells (`PressableElement`).
-    private var cellElements: [PressableElement] = []
+    /// Create the complete button list on the first accessibility request, with stable identities
+    /// until the grid changes. An old button must never press the new occupant of its position.
+    private var cellElements: [PressableElement]?
+    private var revision = 0
 
     /// A grid drawing its emoji in `tone`.
     init(tone: EmojiSkinTone) {
@@ -880,17 +880,14 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
 
     /// Shows `sections`, nothing hovered or chosen.
     func show(_ sections: [EmojiGridSection]) {
+        revision += 1
+        cellElements = nil
         layout = EmojiGridLayout(sections)
         hovered = nil
         chosen = nil
         pressed = nil
         pressInside = false
         frame.size.height = layout.height
-        cellElements = layout.items.indices.map { index in
-            PressableElement(label: layout.items[index].entry.name, frame: layout.items[index].frame, in: self) { [weak self] in
-                self?.click(index: index)
-            }
-        }
         needsDisplay = true
         onPreview(nil)
     }
@@ -916,14 +913,22 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
         hovered ?? chosen
     }
 
+    /// Highlight changes only affect the old and new cells. Avoid drawing the other emoji
+    /// (including colour font rasterization) for every pointer or arrow movement.
+    private func redrawCell(_ index: Int?) {
+        if let index, layout.items.indices.contains(index) { setNeedsDisplay(layout.items[index].frame) }
+    }
+
     /// Chooses the cell at `index` with the keyboard, scrolled into view, and previews it.
     package func choose(index: Int?) {
+        let previous = lit
         hovered = nil
         chosen = index.flatMap { layout.items.indices.contains($0) ? $0 : nil }
         if let chosen {
             scrollToVisible(layout.items[chosen].frame.insetBy(dx: 0, dy: -EmojiGridLayout.heading))
         }
-        needsDisplay = true
+        redrawCell(previous)
+        redrawCell(lit)
         onPreview(highlightedEntry)
     }
 
@@ -948,7 +953,7 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
         }
         let glyph: [NSAttributedString.Key: Any] = [.font: FabricFont.font(size: Self.glyphSize, weight: .regular, design: .standard)]
         let lit = lit
-        for (index, item) in layout.items.enumerated() where item.frame.intersects(dirtyRect) {
+        for (index, item) in layout.items.enumerated() where item.frame.intersects(dirtyRect) && needsToDraw(item.frame) {
             if index == lit || (index == pressed && pressInside) {
                 FabricColor.color(EmojiGridLayout.fills[item.fill]).setFill()
                 NSBezierPath(roundedRect: item.frame, xRadius: Self.fillRadius, yRadius: Self.fillRadius).fill()
@@ -988,8 +993,10 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
         guard index != hovered else {
             return
         }
+        let previous = lit
         hovered = index
-        needsDisplay = true
+        redrawCell(previous)
+        redrawCell(lit)
         onPreview(highlightedEntry)
     }
 
@@ -997,13 +1004,15 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
     override package func mouseDown(with event: NSEvent) {
         pressed = index(at: event)
         pressInside = pressed != nil
-        needsDisplay = true
+        redrawCell(pressed)
     }
 
     /// Releasing over a different cell cancels the original press.
     override package func mouseDragged(with event: NSEvent) {
-        pressInside = pressed != nil && pressed == index(at: event)
-        needsDisplay = true
+        let inside = pressed != nil && pressed == index(at: event)
+        guard inside != pressInside else { return }
+        pressInside = inside
+        redrawCell(pressed)
     }
 
     /// A release over the same emoji chooses it. The keyboard selection is independent.
@@ -1011,7 +1020,7 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
         let accepted = pressed
         pressed = nil
         pressInside = false
-        needsDisplay = true
+        redrawCell(accepted)
         if let accepted, accepted == index(at: event) {
             click(index: accepted)
         }
@@ -1030,7 +1039,16 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
 
     /// The cells, as buttons VoiceOver reads by the emoji's names and presses to choose them.
     override package func accessibilityChildren() -> [Any]? {
-        cellElements
+        if let cellElements { return cellElements }
+        let buttons = layout.items.indices.map { index in
+            let item = layout.items[index]
+            return PressableElement(label: item.entry.name, frame: item.frame, in: self) { [weak self, revision] in
+                guard let self, self.revision == revision else { return }
+                self.click(index: index)
+            }
+        }
+        cellElements = buttons
+        return buttons
     }
 
     /// Chooses the cell at `index`, as a click on it does.
