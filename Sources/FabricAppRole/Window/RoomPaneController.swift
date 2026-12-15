@@ -4,6 +4,7 @@ package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
 package import FabricStore
+internal import FabricStrings
 package import FabricSync
 package import FabricTextLayout
 package import FabricUI
@@ -400,7 +401,30 @@ package final class RoomPaneController: NSViewController {
         composer.host = host
         composer.prompts = self
         composer.window = hostWindow
+        composer.pendingFirstSend = { [weak self, weak composer] text, files in
+            guard let self, let composer, self.newConversationComposer === composer else { return }
+            self.showFirstSend(text, files: files, restoring: line)
+        }
         apply(.newConversation(composer, line: line))
+    }
+
+    /// Keep a compact preview above the field from confirmation until the new room can draw its own echo.
+    /// Bound it independently of message size and never read a file to show its name.
+    private func showFirstSend(_ text: String?, files: [ComposerAttachment], restoring line: String) {
+        guard isViewLoaded else { return }
+        if let text {
+            let sample = text.prefix(161)
+            let words = sample.prefix(160).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let message = words + (sample.count > 160 ? "…" : "")
+            let names = files.prefix(2).map { ComposerChipContent(attachment: $0, size: { _ in nil }).name }
+            let preview = ([message] + names).filter { !$0.isEmpty }.joined(separator: "  ·  ")
+            firstMessageNote.maximumNumberOfLines = 2
+            firstMessageNote.stringValue = L10n.timelineSending() + "  " + preview
+        } else {
+            firstMessageNote.maximumNumberOfLines = 0
+            firstMessageNote.stringValue = line
+        }
+        view.needsLayout = true
     }
 
     /// The note by the composer for a conversation that has yet to send its first message.
@@ -408,7 +432,7 @@ package final class RoomPaneController: NSViewController {
         guard case .newConversation(_, let line) = content else {
             return nil
         }
-        return line
+        return isViewLoaded ? firstMessageNote.stringValue : line
     }
 
     /// The composer of New Message's conversation before it exists, while it shows.
@@ -594,6 +618,7 @@ package final class RoomPaneController: NSViewController {
             timeline.view.isHidden = true
             composerSurface.isHidden = false
             status.show(nil)
+            firstMessageNote.maximumNumberOfLines = 0
             firstMessageNote.stringValue = line
             firstMessageNote.isHidden = false
         case .status(let text):

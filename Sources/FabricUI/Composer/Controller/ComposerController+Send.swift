@@ -109,6 +109,7 @@ extension ComposerController {
         // A press while an earlier send is recorded keeps its text in the box until its own row is drawn.
         let hold = !document.blocks.isEmpty && model.room != nil && heldSend == nil ? holdForSend() : nil
         queuedSends.append(QueuedComposerSend(document: document, attachments: attachments, mode: mode, activityOccurrences: occurrences, hold: hold))
+        if startingConversation { pendingFirstSend?(textView.string, attachments) }
         if !document.blocks.isEmpty, hold == nil {
             clearForSend()
         }
@@ -610,6 +611,7 @@ extension ComposerController {
     private func submitFirstConversation(using starter: any ConversationStarting, document: RichDocument, message: FirstMessage?) {
         let chips = takeAttachments()
         startingConversation = true
+        pendingFirstSend?(textView.string, chips)
         clearForSend()
         sendsInFlight += 1
         tasks.spawn { [weak self] in
@@ -618,6 +620,7 @@ extension ComposerController {
                 return
             }
             self.startingConversation = false
+            self.pendingFirstSend?(nil, [])
             switch start {
             case .started:
                 self.onSent?()
@@ -645,6 +648,24 @@ extension ComposerController {
         }
         if !allChips.isEmpty {
             attach(allChips)
+        }
+    }
+
+    /// A queued send that needs attention after leaving New Message goes before the draft still in the field.
+    package func recoverQueuedText(_ document: RichDocument, waiting: [QueuedComposerSend]) {
+        putBack(document, [], waiting: waiting)
+    }
+
+    /// The user left New Message before it had a room key. Keep the unsent follow-up in the room it now belongs to.
+    package func keepFollowUp(for key: DraftKey, in keeper: DraftKeeper) {
+        guard startingConversation, draftKey == nil else { return }
+        let document = textView.document
+        if !document.blocks.isEmpty {
+            keeper.hold(document, position: textView.draftEditingPosition, for: key, retryingOn: time)
+            textView.setDocument(RichDocument(blocks: []))
+        }
+        if !attachments.isEmpty {
+            keeper.keepFiles(takeAttachments(), for: key)
         }
     }
 

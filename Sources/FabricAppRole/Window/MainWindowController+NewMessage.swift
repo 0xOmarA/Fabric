@@ -471,7 +471,8 @@ extension MainWindowController {
                 await firstMessageQueued(message, in: room, of: session)
             }
         }
-        guard self.session === session, session.drawsInWindow else {
+        guard isCurrentDraft(draft, in: session) else {
+            await finishInBackground(draft, attachments: attachments, room: room, in: session)
             return .started
         }
         closeNewMessage(restoring: false)
@@ -486,6 +487,41 @@ extension MainWindowController {
     /// Whether this account and recipient draft still own the conversation pane.
     fileprivate func isCurrentDraft(_ draft: ComposerController, in session: AccountSession) -> Bool {
         self.session === session && session.drawsInWindow && newMessage?.resolving == false && newMessage?.composerUnder === draft
+    }
+
+    /// Creation outlived New Message. The confirmed first text is already queued. Route the remaining sends
+    /// to their original account and room, without opening it or running commands against the current pane.
+    private func finishInBackground(
+        _ draft: ComposerController, attachments: [ComposerAttachment], room: RoomId, in session: AccountSession
+    ) async {
+        let surface = session.surface
+        let key = DraftKey(account: surface.key, room: room, thread: .main)
+        if let live = pane.composer, live.draftKey == key {
+            carry(draft, attachments: attachments, into: live)
+            return
+        }
+        let waiting = draft.takeWaitingSends()
+        func submit(_ files: [ComposerAttachment]) {
+            guard !files.isEmpty else { return }
+            let planned = RoomPaneController.filesToSend(files).map { PlannedFileSend(file: $0, transaction: .generate()) }
+            sendFiles(planned, in: room, placement: .main, from: session) { _ in }
+        }
+        submit(attachments)
+        if !waiting.isEmpty {
+            let model = ComposerModel(
+                room: room, own: surface.account.userId, timeline: .main, sender: surface.sends,
+                fallback: StoredThreadFallback(readers: surface.readers), capabilities: session.capabilities)
+            for (index, send) in waiting.enumerated() {
+                submit(send.attachments)
+                guard !send.document.blocks.isEmpty else { continue }
+                guard case .sent = await model.send(send.document) else {
+                    // Only the room's composer can ask about a command or resolve a failure.
+                    draft.recoverQueuedText(send.document, waiting: Array(waiting.dropFirst(index + 1)))
+                    break
+                }
+            }
+        }
+        if let draftKeeper { draft.keepFollowUp(for: key, in: draftKeeper) }
     }
 
     /// Carries what New Message's draft holds into `room`, the composer of the conversation it became, so nothing typed is

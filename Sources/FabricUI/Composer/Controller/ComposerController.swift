@@ -49,6 +49,8 @@ package final class ComposerController: NSObject {
     /// New Message's starter, for a composer with no room yet (DESIGN.md 3.17.1): its send hands the first message and
     /// the attachment chips to it instead of to a room.
     package weak var starter: (any ConversationStarting)?
+    /// The latest confirmed send while New Message has no transcript. Nil text ends the preview.
+    package var pendingFirstSend: ((String?, [ComposerAttachment]) -> Void)?
     /// The initial New Message field can accept text before its destination exists. Return
     /// asks for a recipient instead of sending or handing the text to a directory search.
     package var needsRecipient: (() -> Void)?

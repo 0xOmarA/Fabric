@@ -89,6 +89,62 @@ struct DraftConversationRouteTests {
         #expect(intentsAfter.contains("sync.sendRoomEvent"))
     }
 
+    /// A slow creation can finish after the user has already gone back to another room.
+    @Test func finishingAChatKeepsTheChosenRoomAndDeliversOnlyConfirmedWords() async throws {
+        // Arrange
+        let open = try await Self.launch(messages: 1)
+        let window = open.window
+        let path = "/_matrix/client/v3/createRoom"
+        let transport = open.scene.transport
+        let made = try RoomId("!made:fabric.test")
+        let proof = ComposerAttachment.file(URL(fileURLWithPath: "/proof.pdf"))
+        transport.hold(.post, path)
+        try await open.showRoomWithRows(open.rooms[0])
+        window.showNewMessage(to: [AppScene.alice], in: open.session)
+        await open.scene.settle { window.pane.newConversationComposer != nil }
+        let first = try #require(window.pane.newConversationComposer)
+        func type(_ words: String, into composer: ComposerController) {
+            composer.textView.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+
+        // Act
+        type("Hello Alice", into: first)
+        first.send()
+        await open.scene.settle { transport.count(.post, path) == 1 }
+        #expect(window.pane.draftLine?.hasPrefix(L10n.timelineSending()) == true)
+        #expect(window.pane.draftLine?.contains("Hello Alice") == true)
+        type("Hello again", into: first)
+        first.send()
+        #expect(window.pane.draftLine?.contains("Hello again") == true)
+        type("Work in progress", into: first)
+        let remainder = first.textView.document
+        first.attach([proof])
+        window.closeNewMessage(restoring: true)
+        try await open.showRoomWithRows(open.rooms[0])
+        let current = try #require(window.pane.composer)
+        type("In the original room", into: current)
+        let focus = window.window?.firstResponder
+        transport.answerOnce(.post, path, status: 200, body: #"{"room_id":"\#(made.rawValue)"}"#)
+        await open.scene.settle { first.textView.string.isEmpty }
+        _ = await open.scene.rest()
+        await open.commandsSettled()
+        let key = DraftKey(account: open.account.key, room: made, thread: .main)
+        let stored = try await window.draftKeeper?.drafts(of: open.account.key).first { $0.key == key }
+        let kinds = try await open.scene.intentKinds(of: open.account.key)
+
+        // Assert
+        #expect(open.session.shownRoom == open.rooms[0])
+        #expect(window.pane.composer === current)
+        #expect(window.window?.firstResponder === focus)
+        #expect(current.textView.string == "In the original room")
+        #expect(current.attachments.isEmpty)
+        #expect(transport.count(.post, path) == 1)
+        #expect(kinds.filter { $0 == "sync.sendRoomEvent" }.count == 2)
+        #expect(stored?.document == remainder)
+        #expect(stored?.files?.items == [proof])
+        await open.close()
+    }
+
     /// Several people chosen in New Message: the draft names them, nothing is sent; the first message creates one group
     /// inviting both, not marked direct.
     @Test func severalPeopleOpenADraftAndOnlyTheFirstMessageCreatesTheGroup() async throws {
