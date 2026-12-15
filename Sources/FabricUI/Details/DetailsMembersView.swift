@@ -627,7 +627,8 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
 
     /// The row view: the hover fill.
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-        let view = MemberRowView(.details)
+        let identifier = MemberRowView.Variant.details.reuseIdentifier
+        let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? MemberRowView ?? MemberRowView(.details)
         view.isHovered = row == hoveredRow
         view.isPressed = row == pressedRow
         return view
@@ -665,8 +666,13 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
             cell.showRevoking(revokingInvitations.contains(invite.id))
             return cell
         case .member(let member):
-            let cell = DetailsMemberCell(member: member) { [weak self] in
-                self?.command(.member(member.id))
+            let open: @MainActor () -> Void = { [weak self] in self?.command(.member(member.id)) }
+            let cell: DetailsMemberCell
+            if let recycled = tableView.makeView(withIdentifier: DetailsMemberCell.reuseIdentifier, owner: nil) as? DetailsMemberCell {
+                cell = recycled
+                cell.rebind(member, menu: open)
+            } else {
+                cell = DetailsMemberCell(member: member, menu: open)
             }
             cell.memberMenu = { [weak self] in self?.memberMenu?(member.id) }
             cell.pressTarget.actions = { [weak self] in self?.menuActions(of: member.id) }
@@ -678,7 +684,7 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
             cell.answer = { [weak self] approve in
                 self?.command(approve ? .approveRequest(member.id) : .declineRequest(member.id))
             }
-            cell.isHovered = row == hoveredRow
+            cell.isHovered = row == hoveredRow || row == pressedRow
             showPhoto(of: member, in: cell)
             return cell
         }
@@ -735,7 +741,7 @@ extension DetailsMembersView {
         picture.changed = { [weak self, weak cell] state in
             if let image = state.pixels {
                 self?.photos[uri] = image
-                cell?.showPhoto(image)
+                if cell?.member.photo == uri { cell?.showPhoto(image) }
             }
         }
         picture.observe(uri, pixels: pixels, from: avatars)
@@ -818,7 +824,9 @@ final class DetailsMemberCell: NSView {
         }
     }
     /// What the ⋯ does when no member menu is offered: the person page.
-    private let openMenu: @MainActor () -> Void
+    private var openMenu: @MainActor () -> Void
+    /// The only cells in this pool display a room member.
+    static let reuseIdentifier = NSUserInterfaceItemIdentifier("details.members.person")
     /// The member menu, built when the ⋯ or a right-click asks for it; nil where none is offered.
     var memberMenu: @MainActor () -> NSMenu? = { nil }
     /// Shows the ⋯'s menu under it (`NSMenu.popUp`).
@@ -854,6 +862,7 @@ final class DetailsMemberCell: NSView {
             detail: detailsLabel("", font: DetailsType.memberCoverage), time: detailsLabel("", font: DetailsType.memberCoverage),
             role: role, more: more, sealTip: sealTip, actions: requestButtons, fitActions: requestButtons.place)
         super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.memberRow))
+        identifier = Self.reuseIdentifier
         addSubview(face)
         avatar.show(member.avatar)
         more.target = self
@@ -865,13 +874,21 @@ final class DetailsMemberCell: NSView {
         describe()
     }
 
+    /// The table is giving this view to another row. Reset the picture even when two people
+    /// share a monogram and update the fallback action alongside the exposed name.
+    func rebind(_ next: DetailsMember, menu: @escaping @MainActor () -> Void) {
+        isFocused = false
+        openMenu = menu
+        update(next, resetPhoto: true)
+    }
+
     /// Shows `next`, the same person with new presence, status, name or role, in place: the photo shown stays unless the
     /// person's avatar changed.
-    func update(_ next: DetailsMember) {
+    func update(_ next: DetailsMember, resetPhoto: Bool = false) {
         let old = member
         member = next
         configurationCount += 1
-        if next.avatar != old.avatar || next.photo != old.photo {
+        if resetPhoto || next.avatar != old.avatar || next.photo != old.photo {
             avatar.show(next.avatar)
         }
         describe()

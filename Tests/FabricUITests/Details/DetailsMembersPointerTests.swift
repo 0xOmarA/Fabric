@@ -333,6 +333,47 @@ struct DetailsMembersPointerTests {
         #expect(spokenHovered == spokenBefore)
     }
 
+    /// Scrolling through many people uses a small set of native rows and cells. Each recycled
+    /// control must read and open the person it now displays, never the person who scrolled away.
+    @Test func scrollingReusesRowsAndRoutesActionsToTheDisplayedMember() throws {
+        // Arrange
+        var sent: [DetailsCommand] = []
+        let shown = try Self.shown(members: 180, height: 400) { sent.append($0) }
+        defer { shown.window.close() }
+        let view = shown.view
+        let clip = view.scrollView.contentView
+        var cells: Set<ObjectIdentifier> = []
+        var backgrounds: Set<ObjectIdentifier> = []
+        var expected: [DetailsCommand] = []
+        var labels: [Bool] = []
+        var builtAnswers = false
+
+        // Act
+        for index in stride(from: 8, through: 152, by: 4) {
+            clip.scroll(to: CGPoint(x: 0, y: view.table.rect(ofRow: index).minY))
+            view.scrollView.reflectScrolledClipView(clip)
+            view.table.layoutSubtreeIfNeeded()
+            let row = index + 1
+            let background = try #require(view.table.rowView(atRow: row, makeIfNecessary: true))
+            let cell = try #require(Self.cell(row, in: view))
+            guard case .member(let member) = view.rows[row] else { continue }
+            cells.insert(ObjectIdentifier(cell))
+            backgrounds.insert(ObjectIdentifier(background))
+            labels.append(cell.member.id == member.id && cell.spoken.contains(member.name))
+            builtAnswers = builtAnswers || !cell.requestButtons.subviews.isEmpty
+            expected.append(.member(member.id))
+            _ = cell.pressTarget.accessibilityPerformPress()
+        }
+
+        // Assert
+        #expect(expected.count > 30)
+        #expect(sent == expected)
+        #expect(labels.allSatisfy { $0 })
+        #expect(!builtAnswers)
+        #expect(cells.count < expected.count / 2)
+        #expect(backgrounds.count < expected.count / 2)
+    }
+
     /// The pointer resting over a member while the list scrolls under it: after the scroll the row now under the pointer
     /// is the one lit, and the one that left it is not.
     @Test func scrollingUnderAStillPointerLightsTheRowNowUnderIt() throws {
