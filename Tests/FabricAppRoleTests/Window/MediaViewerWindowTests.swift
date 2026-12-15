@@ -22,17 +22,18 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MediaViewerWindowTests {
-    /// A click on a message's picture opens the viewer over the window with the row's picture before the original, whose
-    /// download the server holds; when the server answers, the original replaces it. No Quick Look and no window of its
-    /// own opens.
-    @Test func aClickOnAPictureOpensTheViewerWithThePreviewBeforeTheOriginal() async throws {
+    /// The viewer shows the row's picture before the original, even if the click beat the thumbnail to the row.
+    /// When the server answers, the original replaces it. No Quick Look or separate window opens.
+    @Test(arguments: [false, true])
+    func aClickOnAPictureOpensTheViewerWithThePreviewBeforeTheOriginal(earlyClick: Bool) async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
-        open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/thumbnail/fabric.test/beach", status: 200, bytes: Self.png)
+        let thumbnail = "/_matrix/client/v1/media/thumbnail/fabric.test/beach"
+        if !earlyClick { open.scene.transport.answer(.get, pathPrefix: thumbnail, status: 200, bytes: Self.png) }
         try await open.showRoomWithRows(open.rooms[0])
         let window = try #require(open.window.window)
         let index = try #require(Self.row("$beach:fabric.test", in: open.window))
-        await open.scene.settle { Self.drawsPicture(at: index, in: open.window) }
+        if !earlyClick { await open.scene.settle { Self.drawsPicture(at: index, in: open.window) } }
 
         // Act
         try await open.scene.settled(throwing: {
@@ -40,6 +41,11 @@ struct MediaViewerWindowTests {
         })
         await open.scene.settle { MediaViewer.showing(in: window)?.view.phase == .loading(.waiting) || MediaViewer.showing(in: window)?.view.phase == .loading(.downloading(nil)) }
         let viewer = try #require(MediaViewer.showing(in: window))
+        if earlyClick {
+            #expect(!viewer.view.showsPicture)
+            open.scene.transport.answer(.get, pathPrefix: thumbnail, status: 200, bytes: Self.png)
+            await open.scene.settle { viewer.view.showsPicture }
+        }
         let beforeOriginal = (viewer.view.showsPicture, viewer.view.showsOriginal, viewer.view.shownName)
         open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/download/fabric.test/beach", status: 200, bytes: Self.png)
         await open.scene.settle { viewer.view.showsOriginal }

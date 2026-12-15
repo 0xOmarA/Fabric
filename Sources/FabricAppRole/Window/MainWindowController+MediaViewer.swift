@@ -358,9 +358,9 @@ final class WindowMediaViewerSource: MediaViewerSource {
         guard let item, let window else {
             return
         }
-        let row = TimelineRowID.item(.event(item.id))
         for timeline in [window.pane.timeline, window.threadCard.timeline] {
             if let media = timeline.environment.media {
+                let row = TimelineItem.row(.item(.event(item.id)), in: timeline.displayed)?.id ?? .item(.event(item.id))
                 media.keep(row)
                 kept.append((media, row))
             }
@@ -370,6 +370,13 @@ final class WindowMediaViewerSource: MediaViewerSource {
     /// A 1440-pixel picture of `item` asked at the person's priority, for a picture no row or tile draws (one the viewer
     /// paged to): the sender's thumbnail, or the original only within the automatic download limit, as the gallery asks.
     func viewerPicture(of item: MediaViewerItem, deliver: @escaping @MainActor (CGImage) -> Void) -> ModelTask? {
+        // A visible row may already be asking for the server thumbnail. Don't leave the viewer empty
+        // until the full file arrives when that smaller picture is ready first.
+        if item.kind == .image {
+            for (media, row) in kept {
+                media.whenKeptPictureArrives(for: row, showing: item.media, deliver: deliver)
+            }
+        }
         guard let window, let session = window.session, session.surface.key == account, let pixels = try? TargetPixels(Self.viewerPixels),
             case .request(let request) = GalleryMediaRequests.thumbnail(
                 of: GalleryEntry(item.media), pixels: pixels, automaticLimit: window.downloadLimit.bytes, priority: .userInitiated)

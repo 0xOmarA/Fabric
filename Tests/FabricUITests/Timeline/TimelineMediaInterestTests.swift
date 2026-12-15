@@ -177,6 +177,49 @@ struct TimelineMediaInterestTests {
         window.close()
         await store.release()
     }
+    /// A click before the thumbnail finishes should still show that thumbnail. Moving to the next picture
+    /// disconnects the viewer, even if the previous row is still visible and continues loading.
+    @Test func viewerReceivesTheKeptRowsFirstPictureOnlyWhileShowingIt() async throws {
+        // Arrange
+        let source = RecordingMedia()
+        let interest = TimelineMediaInterest(source: source)
+        let frames = try await Self.mediaRows().filter { frame in
+            if case .media(let item) = frame.item.content { return item.kind == .image }
+            return false
+        }
+        let first = try #require(frames.first)
+        let next = try #require(frames.dropFirst().first)
+        let item = try #require(TimelineMediaInterestTests.mediaItem(first))
+        let other = try #require(TimelineMediaInterestTests.mediaItem(next))
+        interest.viewportChanged(frames: [first, next], viewport: first.rect.union(next.rect))
+        var delivered: [CGImage] = []
+        let image = try Self.picture()
+
+        // Act
+        interest.keep(first.item.id)
+        interest.whenKeptPictureArrives(for: first.item.id, showing: item) { delivered.append($0) }
+        interest.letGo(first.item.id)
+        interest.keep(next.item.id)
+        interest.whenKeptPictureArrives(for: next.item.id, showing: other) { delivered.append($0) }
+        source.deliveries[first.item.id]?(.picture(try Self.picture()))
+        source.deliveries[next.item.id]?(.waiting)
+        let before = delivered.count
+        source.deliveries[next.item.id]?(.picture(image))
+        interest.letGo(next.item.id)
+        interest.keep(first.item.id)
+        interest.whenKeptPictureArrives(for: first.item.id, showing: other) { delivered.append($0) }
+
+        // Assert
+        #expect(before == 0)
+        #expect(delivered == [image])
+        #expect(source.subscribed.count == 2)
+    }
+
+    /// The file shown in a media row.
+    private static func mediaItem(_ frame: RowFrame) -> MediaItem? {
+        if case .media(let item) = frame.item.content { item } else { nil }
+    }
+
     /// A source that keeps one picture by address, as `RepositoryMediaInterest` keeps those it delivered, and hands each
     /// row's deliveries to the test.
     final class KeepingMedia: MediaInterestSource {

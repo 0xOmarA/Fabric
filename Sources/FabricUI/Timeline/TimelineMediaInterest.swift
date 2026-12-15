@@ -121,13 +121,31 @@ package final class TimelineMediaInterest {
         kept.insert(row)
     }
 
+    /// A viewer opened before this row's thumbnail arrived. Hand it the first usable frame from the same
+    /// subscription, only while the viewer keeps this version of the picture.
+    package func whenKeptPictureArrives(
+        for row: TimelineRowID, showing item: MediaItem, deliver: @escaping @MainActor (CGImage) -> Void
+    ) {
+        guard kept.contains(row), let current = held[row], current.media == item.media, current.kind == item.kind else {
+            return
+        }
+        if let picture = image(for: row) {
+            deliver(picture)
+        } else {
+            held[row]?.viewerPreview = deliver
+        }
+    }
+
     /// The viewer no longer shows `row`'s picture: its interest follows the viewport again, and is given back now when the
     /// row is out of the release range.
     package func letGo(_ row: TimelineRowID) {
-        guard kept.remove(row) != nil, !inRange.contains(row) else {
+        guard kept.remove(row) != nil else {
             return
         }
-        releaseInterest(of: row)
+        held[row]?.viewerPreview = nil
+        if !inRange.contains(row) {
+            releaseInterest(of: row)
+        }
     }
 
     /// The person pressed Try Again or Load on `row`'s tile.
@@ -233,6 +251,10 @@ package final class TimelineMediaInterest {
             return
         }
         tiles[row] = tile
+        if let preview = held[row]?.viewerPreview, let image = image(for: row) {
+            held[row]?.viewerPreview = nil
+            preview(image)
+        }
         if case .item(.outgoing(let transaction)) = row {
             switch tile {
             case .picture, .animation: source.uploadPictures?.dropUpload(for: transaction)
@@ -261,6 +283,8 @@ private struct HeldMedia {
     let kind: MediaKind
     /// Its number among the interests this timeline registered, so a late delivery of an earlier one is told apart.
     let serial: UInt64
+    /// A one-shot delivery tied to this interest, discarded on paging, close, edit or redaction.
+    var viewerPreview: (@MainActor (CGImage) -> Void)?
 }
 
 /// Where the timeline registers media interest: the media repository in the app, a recorder in tests.
