@@ -79,7 +79,7 @@ struct LineTextOffsets {
 /// A typesetting copy with blank runs around code. The original string keeps all selection and copying indices.
 struct InlineCodeTypesetting {
     /// The typesetter containing the spacers at the original span edges.
-    let typesetter: CTTypesetter
+    let typesetter: BreakSuggestions
     /// The text used by the typesetter.
     private let text: NSAttributedString
     /// The original characters, which every source offset indexes.
@@ -108,7 +108,10 @@ struct InlineCodeTypesetting {
         source = characters
 
         /// The growing typesetting string and its offset maps.
-        var builder = PaddedTextBuilder()
+        var builder = PaddedTextBuilder(copying: original)
+        builder.layout.reserveCapacity(original.length + 1)
+        builder.source.reserveCapacity(original.length + 2 * chips.count + 1)
+        builder.spacers.reserveCapacity(2 * chips.count)
         /// The end of the last code span written.
         var cursor = 0
         /// The chip boundaries that need continuation padding.
@@ -127,7 +130,7 @@ struct InlineCodeTypesetting {
                     builder.pad(blank, at: start, owner: start, styleFrom: original, index: start)
                     builder.append(original, range: start..<end)
                     builder.pad(blank, at: end, owner: end - 1, styleFrom: original, index: end - 1)
-                    builder.layout[end] = builder.text.length
+                    builder.layout[end] = builder.source.count - 1
                     for boundary in (start + 1)..<end { continuations[boundary] = advance }
                     cursor = end
                 }
@@ -139,7 +142,7 @@ struct InlineCodeTypesetting {
         offsets = LineTextOffsets(source: builder.source[...], spacers: builder.spacers)
         layoutOffsets = builder.layout
         interiors = continuations
-        typesetter = CTTypesetterCreateWithAttributedString(builder.text as CFAttributedString)
+        typesetter = BreakSuggestions(builder.text)
     }
 
     /// A blank Core Text run `advance` wide; the object character's width comes from its delegate, like an inline image.
@@ -183,7 +186,7 @@ struct InlineCodeTypesetting {
         /// The source end Core Text suggests for this width.
         func suggest(_ width: Double) -> (end: Int, includesClosingSpacer: Bool) {
             /// The number of layout units that fit.
-            let count = CTTypesetterSuggestLineBreakWithOffset(typesetter, first, max(width, 1), indent)
+            let count = typesetter.line(from: first, width: max(width, 1), indent: indent)
             /// The snapped end in source coordinates.
             let end = boundaries.lineEnd(start: start, suggestedCount: offsets.source[first + count] - start, limit: limit)
             return (end, layoutOffsets[end] <= first + count || offsets.spacers[layoutOffsets[end] - 1] == nil)
@@ -196,7 +199,7 @@ struct InlineCodeTypesetting {
             suggestion = suggest(available - InlineCodeLayout.advance)
         }
         return SlashBreaks.end(suggestion.end, start: start, limit: limit, in: source, boundaries: boundaries) {
-            let count = CTTypesetterSuggestClusterBreakWithOffset(typesetter, first, max(available, 1), indent)
+            let count = typesetter.cluster(from: first, width: max(available, 1), indent: indent)
             return offsets.source[first + count] - start
         }
     }
@@ -210,7 +213,7 @@ struct InlineCodeTypesetting {
         /// Whether the last chip continues onto the next line.
         let closes = interiors[range.upperBound]
         guard opens != nil || closes != nil else {
-            return (CTTypesetterCreateLineWithOffset(typesetter, CFRange(laidOut), indent), offsets)
+            return (CTTypesetterCreateLineWithOffset(typesetter.full, CFRange(laidOut), indent), offsets)
         }
 
         /// The text and source offsets for this line with its continuation spacers.
@@ -234,8 +237,21 @@ struct InlineCodeTypesetting {
 
 /// Assembles a padded string and records where its offsets came from.
 private struct PaddedTextBuilder {
-    /// The growing typesetting string.
-    let text = NSMutableAttributedString()
+    /// Start a typical message from one attributed copy. For long input, append
+    /// fragments instead so inserting many chips can't repeatedly move a long tail.
+    let text: NSMutableAttributedString
+    private let copied: Bool
+
+    init(copying original: NSAttributedString? = nil) {
+        if let original, original.length <= 4096 {
+            text = NSMutableAttributedString(attributedString: original)
+            copied = true
+        } else {
+            text = NSMutableAttributedString()
+            copied = false
+        }
+    }
+
     /// The source offset of every layout boundary, including the end.
     var source: [Int] = [0]
     /// The layout offset of each original boundary, including the end.
@@ -245,7 +261,9 @@ private struct PaddedTextBuilder {
 
     /// Appends source text and records the offsets as they shift.
     mutating func append(_ original: NSAttributedString, range: Range<Int>) {
-        text.append(original.attributedSubstring(from: NSRange(range)))
+        if !copied, !range.isEmpty {
+            text.append(original.attributedSubstring(from: NSRange(range)))
+        }
         for offset in range {
             source.append(offset + 1)
             layout.append(source.count - 1)
@@ -265,12 +283,13 @@ private struct PaddedTextBuilder {
     /// Inserts a blank run owned by the adjacent code character, at an existing source boundary.
     mutating func pad(_ spacer: NSAttributedString, at boundary: Int, owner: Int, styleFrom original: NSAttributedString, index: Int) {
         source[source.count - 1] = boundary
-        spacers[text.length] = owner
-        text.append(spacer)
+        let position = source.count - 1
+        spacers[position] = owner
+        text.insert(spacer, at: position)
         source.append(boundary)
         if let style = CFAttributedStringGetAttribute(original as CFAttributedString, index, kCTParagraphStyleAttributeName, nil) {
             CFAttributedStringSetAttribute(
-                text as CFMutableAttributedString, CFRange(location: text.length - 1, length: 1), kCTParagraphStyleAttributeName, style)
+                text as CFMutableAttributedString, CFRange(location: position, length: 1), kCTParagraphStyleAttributeName, style)
         }
     }
 }

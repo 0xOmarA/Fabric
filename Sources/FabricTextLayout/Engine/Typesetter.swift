@@ -80,15 +80,15 @@ enum Typesetter {
                 cached = nil
             } else {
                 /// Core Text's suggested length before snapping to a grapheme boundary.
-                let suggested = CTTypesetterSuggestLineBreakWithOffset(typesetter, start, max(available - trailingInset, 1), indent)
+                let suggested = typesetter.line(from: start, width: max(available - trailingInset, 1), indent: indent)
                 let proposed = boundaries.lineEnd(start: start, suggestedCount: suggested, limit: end)
                 lineEnd = SlashBreaks.end(proposed, start: start, limit: end, in: source.text, boundaries: boundaries) {
-                    CTTypesetterSuggestClusterBreakWithOffset(typesetter, start, max(available - trailingInset, 1), indent)
+                    typesetter.cluster(from: start, width: max(available - trailingInset, 1), indent: indent)
                 }
                 let lookup = ReflowLines.Key(start: start, end: lineEnd, indent: indent)
                 key = lookup
                 cached = reflowLines?.lines[lookup]
-                shaped = (cached?.line ?? CTTypesetterCreateLineWithOffset(typesetter, CFRange(start..<lineEnd), indent), nil)
+                shaped = (cached?.line ?? CTTypesetterCreateLineWithOffset(typesetter.full, CFRange(start..<lineEnd), indent), nil)
             }
             let x: Double =
                 switch stack.direction {
@@ -125,13 +125,13 @@ final class ReflowLines {
 struct TypesettingSource {
     let text: NSString
     let code: InlineCodeTypesetting?
-    let typesetter: CTTypesetter
+    let typesetter: BreakSuggestions
 
     init(_ attributed: NSAttributedString, spans: [Span], boundaries: GraphemeBoundaries) {
         text = attributed.string as NSString
         let code = InlineCodeTypesetting(attributed, spans: spans, boundaries: boundaries)
         self.code = code
-        typesetter = code?.typesetter ?? CTTypesetterCreateWithAttributedString(attributed as CFAttributedString)
+        typesetter = code?.typesetter ?? BreakSuggestions(attributed)
     }
 }
 
