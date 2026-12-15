@@ -491,6 +491,12 @@ extension MainWindowController {
         search.origin = nil
         defer { refreshNavigation() }
         guard restore, let session, let origin, origin.account == session.surface.key, origin.navigated else {
+            // Accepting a preview can keep the same shown room, without
+            // another room-change callback to retire the old side card.
+            if !restore {
+                closeDetailsOfAnotherConversation()
+                closeThreadOutsideShownRoom()
+            }
             return
         }
         if let room = origin.room {

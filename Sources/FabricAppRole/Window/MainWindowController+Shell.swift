@@ -249,9 +249,13 @@ extension MainWindowController: MenuBarFacts {
         }
         conversationWatch = nil
         if !showsActivityFeedOnly { showMessagesTab() }
-        closeDetailsOfAnotherConversation()
+        // The search presenter hides the side card for a preview and restores
+        // it on Escape. Keep its editor, selection and draft alive under it.
+        if search?.previewing != true {
+            closeDetailsOfAnotherConversation()
+            closeThreadOutsideShownRoom()
+        }
         closePromptsOfAnotherConversation()
-        closeThreadOutsideShownRoom()
         closeViewerOutsideShownRoom()
         // The same conversation shown again (a New Message draft closing over it, Escape restoring it) keeps the facts
         // it was read with while they are read again: clearing them refused View › Show Details and every other

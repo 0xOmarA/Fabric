@@ -324,6 +324,56 @@ struct SearchNavigationTests {
         return timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
     }
 
+    /// A result chosen beside search is transient. Only committing it leaves the thread.
+    @Test(arguments: [false, true])
+    func previewFromAReplyKeepsTheThreadForEscapeOnly(commit: Bool) async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(messagesPerRoom: 1)
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let reply = try #require(controller.threadCard.composer)
+        await open.scene.settle { reply.draftRestored }
+        try #require(window.makeFirstResponder(reply.textView))
+        reply.textView.insertText("one", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let field = controller.searchField
+        try #require(window.makeFirstResponder(field.field))
+        SearchWindowTests.type("message", into: field)
+        await open.scene.settled { field.driver.confirm() }
+        let search = try #require(controller.search)
+        await open.scene.settle { search.page.cards.count == 2 }
+        let other = try #require(search.page.cards.first { $0.result.record.room == open.rooms.last })
+
+        // Act
+        await open.scene.settled { search.page.choose(other.result.record.event) }
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] && search.presenter.chosen }
+        let keyboard = field.focused || window.firstResponder === search.page.document
+        let concealed = !controller.split.isRightCardShown
+        if commit {
+            await open.scene.settled { search.page.commitChosen() }
+        } else {
+            field.escape()
+            (window.firstResponder as? NSTextView)?.insertText(" more", replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        let returned = window.firstResponder === reply.textView && controller.threadCard.composer === reply
+        let expectedCard = commit ? ThreadCardCompositionTests.cardIsGone(open) : ThreadCardCompositionTests.cardIsOpen(open)
+        let draft = reply.textView.string
+        let channel = controller.pane.composer?.textView.string
+        let room = open.session.shownRoom
+        await open.close()
+
+        // Assert
+        #expect(concealed && keyboard)
+        #expect(expectedCard)
+        #expect(room == open.rooms[commit ? 1 : 0])
+        #expect(channel == "")
+        if !commit {
+            #expect(returned)
+            #expect(draft == "one more")
+        }
+    }
+
     /// The restored room is already on screen at launch but no editor has the keyboard.
     /// The first letters after Escape should go straight to the conversation.
     @Test func escapingSearchBeforeTheFirstClickInTheRoomAcceptsTypingImmediately() async throws {
