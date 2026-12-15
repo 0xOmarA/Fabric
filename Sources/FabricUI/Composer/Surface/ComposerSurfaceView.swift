@@ -178,11 +178,36 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     }
     /// The reply row.
     package let replyRow = ComposerReplyRow()
-    /// The poll editor's band (C44), while the composer is the poll editor.
-    package let pollRow = ComposerPollEditorRow()
-    /// The formatting row.
-    package private(set) lazy var formattingRow = ComposerFormattingRow(
-        target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)), style: .inline)
+    /// Key-view traversal must not create a poll editor in every ordinary message and reply box.
+    package private(set) var installedPoll: ComposerPollEditorRow?
+    /// The poll editor's band (C44), built on the first poll and kept for subsequent polls.
+    package var pollRow: ComposerPollEditorRow {
+        if let installedPoll { return installedPoll }
+        let row = ComposerPollEditorRow()
+        installedPoll = row
+        row.isHidden = true
+        row.close.target = self
+        row.close.action = #selector(cancelPoll(_:))
+        row.choiceChanged = { [weak self] index, text in self?.composer?.setPollChoice(index, text) }
+        row.choiceRemoved = { [weak self] index in self?.composer?.removePollChoice(index) }
+        row.optionChosen = { [weak self] option in self?.composer?.choosePollOption(option) }
+        row.returnPressed = { [weak self] in self?.sendClicked(nil) }
+        row.escapePressed = { [weak self] in self?.composer?.cancelPoll() }
+        glass.contentView?.addSubview(row, positioned: .below, relativeTo: chipScroll)
+        return row
+    }
+
+    private var installedFormatting: ComposerFormattingRow?
+    /// A collapsed bar needs its clip for the opening animation, but none of its buttons yet.
+    package var formattingRow: ComposerFormattingRow {
+        if let installedFormatting { return installedFormatting }
+        let row = ComposerFormattingRow(
+            target: self, action: #selector(formatCell(_:)), paragraphAction: #selector(paragraphStyleChosen(_:)), style: .inline)
+        installedFormatting = row
+        row.isHidden = formattingClip.isHidden
+        formattingClip.addSubview(row)
+        return row
+    }
     private let formattingClip = ComposerFlippedView()
     private let toolRule = ComposerFillView(fill: .composerRule, radius: 0)
     private var formattingHovered = false
@@ -340,13 +365,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         replyRow.close.target = self
         replyRow.close.action = #selector(cancelReply(_:))
         pollQuestionLabel.identifier = NSUserInterfaceItemIdentifier("fabric.part.poll-question-label")
-        pollRow.close.target = self
-        pollRow.close.action = #selector(cancelPoll(_:))
-        pollRow.choiceChanged = { [weak self] index, text in self?.composer?.setPollChoice(index, text) }
-        pollRow.choiceRemoved = { [weak self] index in self?.composer?.removePollChoice(index) }
-        pollRow.optionChosen = { [weak self] option in self?.composer?.choosePollOption(option) }
-        pollRow.returnPressed = { [weak self] in self?.sendClicked(nil) }
-        pollRow.escapePressed = { [weak self] in self?.composer?.cancelPoll() }
         draftRetry.target = self
         draftRetry.action = #selector(retryDraftRead(_:))
         trustReview.target = self
@@ -355,11 +373,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         trustClose.action = #selector(closeTrust(_:))
         formattingClip.clipsToBounds = true
         formattingClip.wantsLayer = true
-        formattingClip.addSubview(formattingRow)
+        formattingClip.isHidden = true
         fieldChrome.install(
             in: self,
             accessories: [
-                trustRow, noticeRow, replyRow, formattingClip, toolRule, pollQuestionLabel, textScroll, placeholderField, pollRow, chipScroll, plusDisc, plusButton,
+                trustRow, noticeRow, replyRow, formattingClip, toolRule, pollQuestionLabel, textScroll, placeholderField, chipScroll, plusDisc, plusButton,
                 formattingButton, emojiButton, draftsButton, arrowSendButton, labeledSendButton,
             ],
             acceptsBackgroundHit: { $0 is ComposerFillView || $0 is ComposerNoticeBand },
@@ -988,7 +1006,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             arrowSendButton, labeledSendButton,
         ]
         if let replacement {
-            (tools + [trustRow, noticeRow, replyRow, pollRow, formattingClip, toolRule, placeholderField, chipScroll]).forEach { $0.isHidden = true }
+            (tools + [trustRow, noticeRow, replyRow, formattingClip, toolRule, placeholderField, chipScroll]).forEach { $0.isHidden = true }
+            installedPoll?.isHidden = true
             replacement.isHidden = false
             replacement.frame = CGRect(origin: .zero, size: glassFrame.size)
             strip.isHidden = true
@@ -1027,7 +1046,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             refreshFormattingButton()
         }
         let inline = formattingShown && !compactFormatting
-        let style = formattingRow.style
+        let style = ComposerFormattingRow.Style.inline
         let count = style.formats.count
         let rules = style.groupStarts.count
         let full = CGFloat(count) * style.cell.width + ComposerLayout.paragraphCell
@@ -1044,9 +1063,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let size = usesLargeText ? ceil(Self.formattingTitle.size().width) + 16 : expandedHover ? 44 : 28
         let button = rect(start + extent, min(size, max(0, end - start)))
         let clip = rect(start, extent)
-        formattingRow.frame = CGRect(x: rtl ? extent - width : 0, y: 0, width: width, height: mark.height)
-        formattingRow.isHidden = !inline && !animateFormatting
-        formattingClip.isHidden = formattingRow.isHidden
+        let visible = inline || animateFormatting
+        formattingClip.isHidden = !visible
+        if let row = visible ? formattingRow : installedFormatting {
+            row.frame = CGRect(x: rtl ? extent - width : 0, y: 0, width: width, height: mark.height)
+            row.isHidden = !visible
+        }
         formattingButton.image = inline ? ComposerToolMotion.chevron(right: rtl) : ComposerToolMotion.formatting(width: button.width, rtl: rtl)
         formattingButton.hoverFill = .listButtonHover
         formattingButton.drawsPlate = inline
@@ -1125,9 +1147,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         } else {
             textScroll.frame = ComposerNativeEditor.viewport(for: textFrame)
         }
-        pollRow.isHidden = choices == nil
         if let choices {
+            pollRow.isHidden = false
             pollRow.frame = CGRect(x: 0, y: textFrame.maxY, width: glassWidth, height: choices.height)
+        } else {
+            installedPoll?.isHidden = true
         }
         layoutPlaceholder(in: textFrame)
         chipScroll.place(
@@ -1260,7 +1284,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         switch command {
         case .toggleFormatting: return { [weak self] in self?.toggleFormatting(nil) }
         case .moreFormatting:
-            return formattingRow.canOpenMore ? { [weak self] in self?.formattingRow.openMore(nil) } : nil
+            return installedFormatting?.canOpenMore == true ? { [weak self] in self?.formattingRow.openMore(nil) } : nil
         case .moreTools:
             return { [weak self] in self?.openMoreTools(nil) }
         case .emoji: return { [weak self] in self?.openEmoji(nil) }
@@ -1477,7 +1501,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// While its menu is open Slack's + becomes a × on a brighter circle.
     private func showAddMenuOpen(_ open: Bool) {
-        formattingRow.menuOpen = open
+        installedFormatting?.menuOpen = open
         ComposerToolMotion.rotateAdd(plusButton, open: open)
         plusButton.isOn = open
         plusButton.image = open ? SlackComposerGlyph.close.image(side: ComposerLayout.addMenuCloseSide) : SlackComposerGlyph.attach.image()
@@ -1853,7 +1877,7 @@ extension ComposerSurfaceView: ComposerStateObserving {
 
     /// The text's first line on screen while the formatting bar shows.
     package func composerTextTopOnScreen() -> CGFloat? {
-        guard let window = composer?.window, !glass.isHiddenOrHasHiddenAncestor, !formattingRow.isHidden else {
+        guard let window = composer?.window, !glass.isHiddenOrHasHiddenAncestor, installedFormatting?.isHidden == false else {
             return nil
         }
         let top = textScroll.convert(textScroll.bounds, to: nil).maxY

@@ -360,6 +360,33 @@ struct ComposerSurfaceTests {
         surface.layoutSubtreeIfNeeded()
     }
 
+    /// A page of threads has many reply boxes. Layout and shortcut validation should only build controls in use.
+    @Test func aPlainMessageBoxDefersItsFormattingAndPollEditors() throws {
+        func optionalRows(_ view: NSView) -> [NSView] {
+            if view is ComposerFormattingRow || view is ComposerPollEditorRow { return [view] }
+            return view.subviews.flatMap { optionalRows($0) }
+        }
+
+        let fixture = ComposerControllerFixture()
+        let surface = Self.surface(fixture, formatting: false)
+        let resting = ComposerSurfaceView(formatting: surface.formatting)
+        resting.resting = .threadReply
+        Self.lay(resting)
+        #expect(surface.action(for: .moreFormatting) == nil)
+        #expect(optionalRows(surface).isEmpty)
+        #expect(optionalRows(resting).isEmpty)
+
+        surface.setFormattingShown(true)
+        Self.lay(surface)
+        Self.lay(resting)
+        for box in [surface, resting] {
+            let rows = optionalRows(box)
+            #expect(rows.count == 1)
+            let row = try #require(rows.first as? ComposerFormattingRow)
+            #expect(!row.isHiddenOrHasHiddenAncestor)
+        }
+    }
+
     /// The reveal leaves both the editor and the prefix where they are.
     @Test func inlineFormattingKeepsTheComposerStill() {
         let fixture = ComposerControllerFixture()

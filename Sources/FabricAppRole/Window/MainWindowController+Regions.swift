@@ -129,8 +129,8 @@ extension MainWindowController {
     /// The poll choices stay together in the key loop, including rows below their scroll viewport.
     private static func composerParts(text: NSView?, box: ComposerSurfaceView) -> [NSView] {
         var parts = text.map { [$0] } ?? []
-        if !box.pollRow.isHiddenOrHasHiddenAncestor {
-            parts += [box.uploadPill, box.trustRow, box.noticeRow, box.replyRow, box.pollRow, box.pollRow.choiceList]
+        if let poll = box.installedPoll, !poll.isHiddenOrHasHiddenAncestor {
+            parts += [box.uploadPill, box.trustRow, box.noticeRow, box.replyRow, poll, poll.choiceList]
         }
         return parts + [box]
     }
