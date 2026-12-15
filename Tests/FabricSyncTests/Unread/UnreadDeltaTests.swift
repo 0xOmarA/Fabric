@@ -1,7 +1,7 @@
 import FabricCore
 import FabricProtocol
 import FabricStore
-import FabricSync
+@testable import FabricSync
 import FabricTestScratchTesting
 import Testing
 
@@ -205,6 +205,38 @@ struct UnreadDeltaTests {
         #expect(before.notify == .atLeast(10, UnreadUncertainty(causes: [.ownReceiptUnknown])))
         #expect(after.unread == .atLeast(2, UnreadUncertainty(causes: [.ownReceiptUnknown])))
         #expect(after.notify == .atLeast(10, UnreadUncertainty(causes: [.ownReceiptUnknown])))
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
+    /// A standalone count update can raise or lower the server floor before the
+    /// first receipt arrives, even without a new message or membership change.
+    @Test func changedNotificationHintsUpdateOnlyThePendingFloor() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.setBootstrap(.pending, notificationHint: 10, room: Self.room, recount: true)
+        try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.first())
+        func report(_ count: Int64) async throws {
+            let unread = UnreadNotificationCounts(highlightCount: .present(0), notificationCount: .present(count))
+            let hints = ServerRoomHints(summary: .none, unread: unread, threadUnread: .absent)
+            try await fixture.write { txn throws(StoreFailure) in
+                try ServerHintWrites.write(hints, room: Self.room, in: &txn)
+            }
+        }
+
+        // Act
+        try await report(16)
+        let raised = try await fixture.mainCounts(Self.room)
+        try await report(4)
+        let lowered = try await fixture.mainCounts(Self.room)
+        try await fixture.setBootstrap(.done, notificationHint: nil, room: Self.room, recount: true)
+        let known = try await fixture.mainCounts(Self.room)
+        try await report(21)
+
+        // Assert
+        #expect(raised.notify == .atLeast(16, UnreadUncertainty(causes: [.ownReceiptUnknown])))
+        #expect(lowered.notify == .atLeast(4, UnreadUncertainty(causes: [.ownReceiptUnknown])))
+        #expect(try await fixture.mainCounts(Self.room) == known)
         #expect(try await fixture.auditMatches(Self.room))
     }
 

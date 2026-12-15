@@ -6,6 +6,8 @@ package enum InputKind: Sendable, Hashable, CaseIterable {
     case roomState
     /// Own and others' membership, member-list completeness (DC).
     case membership
+    /// Server notification and highlight floors for a room with unknown read position.
+    case unreadHints
     /// Timeline order, chunks and gaps (DC).
     case timeline
     /// The user's own read receipts and read markers (DC). Input of counts and the ledger.

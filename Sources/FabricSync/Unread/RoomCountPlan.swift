@@ -43,6 +43,11 @@ struct RoomCountPlan {
         if marks.levels.contains(.receipts) {
             scopes.formUnion(rowedScopes)
         }
+        // A count-only sync can change the main row's server floor while
+        // bootstrap is still waiting for our read position. Threads have no floor.
+        if marks.roomKinds.contains(.unreadHints), rows[.main]?.flags.contains(.ownReceiptUnknown) == true {
+            scopes.insert(.main)
+        }
         for root in marks.receiptThreads {
             if case .interned(let reference) = try txn.lookup(root) {
                 scopes.insert(.thread(root: reference.nid))

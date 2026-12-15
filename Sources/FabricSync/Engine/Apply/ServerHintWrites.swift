@@ -6,8 +6,9 @@ internal import FabricStore
 /// Stores a room's server-computed values as hints, never as truth (DC 6.4 step 5f, 3.2 `server_hint`; Law 17).
 ///
 /// The server sends each summary field only when it changed, so a field absent from a batch keeps the value an
-/// earlier batch sent. Omitted or repeated values do not invalidate the room. A change marks `membership`: the
-/// summary reads heroes and member counts from it, the counts read the joined count.
+/// earlier batch sent. A summary change affects membership. Notification counts affect only the unread
+/// projection. Check both groups independently so repeating the same summary beside a new count does
+/// not refresh every displayed sender label in the room.
 enum ServerHintWrites {
     /// Upserts the hints of `room` that `hints` reports.
     static func write(_ hints: ServerRoomHints, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
@@ -18,10 +19,17 @@ enum ServerHintWrites {
         guard values.reportsAnything else {
             return
         }
-        try txn.execute(
-            ServerHintUpsert.room,
-            Parameters(try txn.intern(room), values.heroes, values.joined, values.invited, values.notifications, values.highlights),
-            effectIfMatched: .changes([.membership: [.room(room)]]))
+        let nid = try txn.intern(room)
+        if values.hasSummary {
+            try txn.execute(
+                ServerHintUpsert.room, Parameters(nid, values.heroes, values.joined, values.invited, nil, nil),
+                effectIfMatched: .changes([.membership: [.room(room)]]))
+        }
+        if values.hasCounts {
+            try txn.execute(
+                ServerHintUpsert.room, Parameters(nid, nil, nil, nil, values.notifications, values.highlights),
+                effectIfMatched: .changes([.unreadHints: [.room(room)]]))
+        }
     }
 }
 
@@ -38,10 +46,12 @@ private struct HintValues {
     /// `highlight_count`.
     let highlights: Int64?
 
-    /// Whether any column is reported.
-    var reportsAnything: Bool {
-        heroes != nil || joined != nil || invited != nil || notifications != nil || highlights != nil
-    }
+    /// Whether any name or membership input was reported.
+    var hasSummary: Bool { heroes != nil || joined != nil || invited != nil }
+    /// Whether the server sent a notification or highlight count.
+    var hasCounts: Bool { notifications != nil || highlights != nil }
+    /// Whether to look up the room at all.
+    var reportsAnything: Bool { hasSummary || hasCounts }
 }
 
 /// Upserts one room's hints, keeping columns the batch did not report.

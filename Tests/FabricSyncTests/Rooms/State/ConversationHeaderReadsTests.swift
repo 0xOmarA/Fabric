@@ -11,8 +11,8 @@ import Testing
 /// joined members' names and pictures come from their member events; the members asking to join are counted.
 @Suite(.scratchDirectory)
 struct ConversationHeaderReadsTests {
-    /// An ordinary incremental sync can repeat the last counts. Only a change should make the
-    /// conversation recompute membership, push rules and the header.
+    /// A new notification count, even alongside the previous summary, must not
+    /// cause a membership refresh of every displayed notification in the room.
     @Test func omittedOrRepeatedHintsDoNotInvalidateTheRoom() async throws {
         // Arrange
         let store = try await RoomStateHarness.make()
@@ -31,16 +31,24 @@ struct ConversationHeaderReadsTests {
         let first = try await update(summary, count: 1)
         let same = try await update(summary, count: 1)
         let omitted = try await update(.none, count: 1)
+        let mixed = try await update(summary, count: 2)
         let changed = try await update(.none, count: 0)
         let cleared = try await update(RoomSummaryHints(heroes: .present([]), joinedMemberCount: .absent, invitedMemberCount: .absent), count: 0)
         let header = try await Self.header(in: store)
 
         // Assert
         #expect(first.scopes(of: .membership).contains(.room(room)))
+        #expect(first.scopes(of: .unreadHints) == [.room(room)])
         #expect(same.scopes(of: .membership).isEmpty)
+        #expect(same.scopes(of: .unreadHints).isEmpty)
         #expect(omitted.scopes(of: .membership).isEmpty)
-        #expect(changed.scopes(of: .membership).contains(.room(room)))
+        #expect(omitted.scopes(of: .unreadHints).isEmpty)
+        #expect(mixed.scopes(of: .membership).isEmpty)
+        #expect(mixed.scopes(of: .unreadHints) == [.room(room)])
+        #expect(changed.scopes(of: .membership).isEmpty)
+        #expect(changed.scopes(of: .unreadHints) == [.room(room)])
         #expect(cleared.scopes(of: .membership).contains(.room(room)))
+        #expect(cleared.scopes(of: .unreadHints).isEmpty)
         #expect(header.joinedCount == 12)
     }
 

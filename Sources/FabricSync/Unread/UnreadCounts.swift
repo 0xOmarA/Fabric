@@ -39,7 +39,7 @@ package struct UnreadCounts: Projection {
     package static let stage = ProjectionStage.perRoom
     /// The inputs of DC 4.2, with `accountData` for the `m.marked_unread` flag the rows carry.
     package static let inputs: Set<InputKind> = [
-        .timeline, .decryption, .receipts, .pushRules, .membership, .redactions, .relations, .accountData,
+        .timeline, .decryption, .receipts, .pushRules, .membership, .unreadHints, .redactions, .relations, .accountData,
     ]
     /// Unread and highlight counts.
     package static let output = InputKind.unreadCounts
