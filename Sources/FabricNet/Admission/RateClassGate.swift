@@ -11,7 +11,8 @@ internal import Synchronization
 /// resuming it, whatever thread the release runs on. Waiters are
 /// resumed in the class's order: priority then arrival for most classes, arrival only for maintenance and
 /// authentication, and for media downloads priority then the newest interest first, with two extra slots
-/// that only prefetches use and only while no visible download waits.
+/// that only prefetches use and only while no visible download waits. Pagination keeps its
+/// last slot for a visible page or an explicit action such as following a message link.
 final class RateClassGate: Sendable {
     /// Pools by key.
     private let pools = Mutex<[SlotKey: SlotPool]>([:])
@@ -282,6 +283,11 @@ private struct SlotPool {
     /// queued for the main lane.
     private func freeLane(for priority: RequestPriority, requester: SlotRequester) -> SlotLane? {
         let capacity = Self.mainCapacity(of: rateClass)
+        // Notification fills and history sync have independent budgets. Their combined
+        // traffic can otherwise take all four slots before the reader's request arrives.
+        if rateClass == .pagination, priority < .visible, mainRunning.count >= capacity - 1 {
+            return nil
+        }
         switch (rateClass, priority) {
         case (.mediaDownload, .prefetch):
             let visibleWaiting = waiters.contains { $0.priority != .prefetch }

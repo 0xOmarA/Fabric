@@ -6,6 +6,42 @@ import Testing
 /// The concurrency slots of `RateClassGate` driven directly, so issue and arrival can be interleaved with a
 /// release at a chosen point.
 struct SlotGateTests {
+    /// History sync and notification fills both paginate. When they queue behind an open
+    /// message, releasing that message must leave room for the reader's next jump or scroll.
+    @Test(arguments: [RequestPriority.maintenance, .prefetch])
+    func paginationKeepsRoomForTheReader(_ background: RequestPriority) async throws {
+        // Arrange
+        let gate = RateClassGate()
+        let key = SlotKey(scope: .account(try AccountKey("0123456789abcdef0123456789abcdef")), rateClass: .pagination)
+        let history = try await gate.acquire(key, priority: .maintenance)
+        let notifications = try await gate.acquire(key, priority: .prefetch)
+        let more = try await gate.acquire(key, priority: .maintenance)
+        let message = try await gate.acquire(key, priority: .userInitiated)
+        let mark = gate.queueChanges.generation
+        let waiting = Task { try await gate.acquire(key, priority: background) }
+        defer { waiting.cancel() }
+        await gate.queueChanges.wait(since: mark)
+
+        // Act
+        gate.release(message)
+        let queued = gate.queued(key)
+        let visible = queued == 1 ? try await gate.acquire(key, priority: .visible) : nil
+        let full = gate.running(key)
+        if let visible { gate.release(visible) }
+        gate.release(history)
+        let resumed = try await waiting.value
+        gate.release(resumed)
+        gate.release(more)
+        gate.release(notifications)
+
+        // Assert
+        #expect(queued == 1)
+        #expect(visible != nil)
+        #expect(full == 4)
+        #expect(gate.queued(key) == 0)
+        #expect(gate.running(key) == 0)
+    }
+
     /// A ticket issued while its pool still held a slot, whose caller arrives only after that slot was
     /// returned and the idle pool dropped, never shares its number with a later request: the running count
     /// stays equal to the holders, at the class's capacity, and one holder leaving frees exactly one slot.
