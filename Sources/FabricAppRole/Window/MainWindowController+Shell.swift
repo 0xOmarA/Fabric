@@ -355,7 +355,8 @@ extension MainWindowController: MenuBarFacts {
         headerImages.want(Self.headerPictures(of: facts, me: me), from: session.avatars)
         let content = Self.headerContent(
             name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: drawnCallItem, peer: presence,
-            images: headerImages.images, peerTrust: direct.map { trust(of: $0.user) } ?? .unverified)
+            images: headerImages.images, peerTrust: direct.map { trust(of: $0.user) } ?? .unverified,
+            creation: facts.name == nil ? session.creationHeading(for: room) : nil)
         header.show(content)
         followBesideClose()
         // The direct intro marks the person's presence after their name, as the header marks it on their avatar (C29).
@@ -383,7 +384,7 @@ extension MainWindowController: MenuBarFacts {
         headerImages.want(Set([photo].compactMap(\.self)), from: session.avatars)
         let content = Self.headerWhileReading(
             room, item: item, locale: parts.locale, capabilities: session.capabilities.current,
-            call: drawnCallItem, images: headerImages.images)
+            call: drawnCallItem, images: headerImages.images, creation: item == nil ? session.creationHeading(for: room) : nil)
         window.title = Self.windowTitle(content.name.isEmpty ? AppCopy.windowTitle : content.name, of: session.surface.key, among: signedInAccounts)
         header.show(content)
         pane.showRoomSubject(ComposerSubject(header: content))
@@ -397,15 +398,16 @@ extension MainWindowController: MenuBarFacts {
     /// facts will show them (`headerContent`'s rules: a joined conversation, the star in a room only, each where
     /// `capabilities` offer it).
     package static func headerWhileReading(
-        _ room: RoomId, item: RoomListItem?, locale: Locale, capabilities: AccountCapabilities, call: CallToolbarItem, images: [MxcUri: CGImage]
+        _ room: RoomId, item: RoomListItem?, locale: Locale, capabilities: AccountCapabilities, call: CallToolbarItem, images: [MxcUri: CGImage],
+        creation: CreateRoomModel.Heading? = nil
     ) -> ConversationHeaderContent {
-        let name = item.map { RoomListText.title($0.title, locale: locale) } ?? ""
+        let name = item.map { RoomListText.title($0.title, locale: locale) } ?? creation?.name ?? ""
         let kind: HeaderKind
         if let peer = item?.directPeer {
             let photo = item?.personAvatar.flatMap { images[$0] }
             kind = .person(photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: peer))
         } else {
-            kind = item?.access == .closed ? .privateRoom : .publicRoom
+            kind = item?.access == .closed || creation?.publicJoin == false ? .privateRoom : .publicRoom
         }
         let invited = item?.section == .invites
         let joined = item.map { !invited && $0.standing == .member } ?? false
@@ -414,7 +416,7 @@ extension MainWindowController: MenuBarFacts {
             bell: joined && capabilities.availability(of: .setRoomNotificationLevel) == .offered)
         return ConversationHeaderContent(
             name: name, kind: kind, star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .absent,
-            tabs: invited ? .messagesOnly : .all, conversation: room.rawValue, details: .none, find: true, call: call, held: held)
+            tabs: invited || creation != nil ? .messagesOnly : .all, conversation: room.rawValue, details: .none, find: creation == nil, call: call, held: held)
     }
 
     /// Follows the presence of `peer`, the shown one-to-one conversation's person, so the header's presence dot follows
@@ -453,7 +455,8 @@ extension MainWindowController: MenuBarFacts {
     ///   invite, `placeCall`), not the room's directness.
     package static func headerContent(
         name: String, room: RoomId, me: UserId, facts: ShownConversationFacts, capabilities: AccountCapabilities, call: CallToolbarItem,
-        peer presence: PeerPresence? = nil, images: [MxcUri: CGImage] = [:], peerTrust: PersonTrust = .unverified
+        peer presence: PeerPresence? = nil, images: [MxcUri: CGImage] = [:], peerTrust: PersonTrust = .unverified,
+        creation: CreateRoomModel.Heading? = nil
     ) -> ConversationHeaderContent {
         let stored = facts.header
         let joinedMembers = stored?.joinedMembers ?? []
@@ -473,7 +476,7 @@ extension MainWindowController: MenuBarFacts {
             kindPresence = PresenceMark(guest ? .guestAccount : .person(presence?.state))
             topic = nil
         } else {
-            kind = stored?.access == .anyone ? .publicRoom : .privateRoom
+            kind = stored?.access == .anyone || (stored == nil && creation?.publicJoin == true) ? .publicRoom : .privateRoom
             topic = stored?.topic
         }
         let star: HeaderStar
@@ -555,7 +558,8 @@ extension MainWindowController: MenuBarFacts {
         return Set(facepileMembers(of: stored, me: me).compactMap { stored.profile(of: $0).avatar })
     }
 
-    /// The name of `room`: its summary's display name as the list formats it, else the list's row, else its ID.
+    /// Prefer the synced name and the sidebar. After a successful creation use
+    /// the submitted label until the first sync supplies the actual room state.
     func conversationName(of room: RoomId, facts: ShownConversationFacts, in session: AccountSession) -> String {
         // The account's own conversation is named by the account, as its row is.
         if facts.face.person == session.surface.account.userId, let item = session.list.displayed.first(where: { $0.id == room }) {
@@ -567,7 +571,7 @@ extension MainWindowController: MenuBarFacts {
         if let item = session.list.displayed.first(where: { $0.id == room }) {
             return RoomListText.title(item.title, locale: parts.locale)
         }
-        return room.rawValue
+        return session.creationHeading(for: room)?.name ?? L10n.roomTitleUnnamed()
     }
 
     /// Gives the header, the rail and the toolbar their actions: the header's menu is the Conversation menu's items

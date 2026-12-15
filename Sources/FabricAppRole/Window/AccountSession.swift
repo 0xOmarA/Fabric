@@ -1150,8 +1150,17 @@ package final class AccountSession {
         list.revealJoinedRoom(room)
     }
 
+    /// A display hint for the current creation only. Synced names and permissions
+    /// always come from the store.
+    private var creation: (room: RoomId, heading: CreateRoomModel.Heading)?
+
+    func creationHeading(for room: RoomId) -> CreateRoomModel.Heading? {
+        creation?.room == room ? creation?.heading : nil
+    }
+
     /// Opens a new conversation and reveals it in a list that can actually contain it.
-    func showCreatedRoom(_ room: RoomId, direct: Bool, place: CreationPlace = .standalone) {
+    func showCreatedRoom(_ room: RoomId, direct: Bool, place: CreationPlace = .standalone, heading: CreateRoomModel.Heading? = nil) {
+        creation = heading.map { (room, $0) }
         switch listView.tab {
         case .home:
             if listView.showsUnreads || excludesNewRoom(at: place) { chooseScope(.all) }

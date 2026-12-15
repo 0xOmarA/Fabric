@@ -300,6 +300,9 @@ struct RoomCreationCompositionTests {
         let shown = open.session.shownRoom
         let uncovered = open.window.directoryPage == nil
         let requests = open.scene.transport.count(.post, "/_matrix/client/v3/createRoom")
+        let openingName = open.window.header.content?.name
+        _ = await open.scene.rest()
+        let waitingName = open.window.header.content?.name
         await open.close()
 
         // Assert
@@ -307,6 +310,8 @@ struct RoomCreationCompositionTests {
         #expect(state == .created(made))
         #expect(open.window.form == nil)
         #expect(shown == made && uncovered)
+        #expect(openingName == "Plans")
+        #expect(waitingName == "Plans")
         #expect(requests == 1)
     }
 

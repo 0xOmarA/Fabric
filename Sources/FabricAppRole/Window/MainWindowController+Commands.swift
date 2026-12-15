@@ -837,7 +837,7 @@ extension MainWindowController: MenuCommandHandling {
         if isSpace {
             session.show(room, anchor: .liveEnd, thread: .main, focusConversation: true)
         } else {
-            session.showCreatedRoom(room, direct: false, place: model.submittedPlace)
+            session.showCreatedRoom(room, direct: false, place: model.submittedPlace, heading: model.submittedHeading)
         }
         parts.recording.record(.navigated(.room(session.surface.key, room)))
     }

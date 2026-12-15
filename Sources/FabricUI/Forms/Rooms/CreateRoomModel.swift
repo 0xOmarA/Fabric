@@ -234,6 +234,14 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
     package var reviewCreation: ((CreateRoomSpec, @escaping @MainActor (Bool) -> Void) -> Void)?
     /// The space chosen for the creation that was actually submitted.
     package private(set) var submittedPlace: CreationPlace = .standalone
+
+    /// The heading of the confirmed request. The server can name the new room
+    /// by ID several seconds before its first state reaches this account.
+    package struct Heading {
+        package let name: String
+        package let publicJoin: Bool
+    }
+    package private(set) var submittedHeading: Heading?
     /// The current review's number, which changes if the form is reset.
     private var reviewNumber = 0
     /// Whether a validated submission is waiting for confirmation.
@@ -377,6 +385,9 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
     private func submit(_ spec: CreateRoomSpec) {
         guard case .editing = state else { return }
         submittedPlace = spec.place
+        submittedHeading = Heading(
+            name: RoomListText.unjoinedName(spec.name, address: spec.addressLocalPart),
+            publicJoin: spec.visibility == .publicRoom && spec.joining == .byVisibility)
         move(to: .creating)
         let creator = creator
         // Past the limit the form says the server has not answered and keeps waiting: a late answer still ends it, so a
