@@ -9,7 +9,7 @@ package import FabricStore
 /// says; `m.fully_read` is still written with the receipt for other clients and is never read here.
 ///
 /// It reads a bounded number of rows whatever the number of unread messages: the stored count (one row), the receipt and
-/// join terms, the account's own messages after them through the `event_room_sender` index (the own-message term without
+/// join terms, the newest own message near the live end or through the `event_room_sender` index (the own-message term without
 /// walking the unread messages), then the events after the position, oldest first, until one counts: only the events
 /// that do not count (activity lines, reactions, edits) before the first unread message are passed. A room in which no
 /// term marks a position has no line.
@@ -67,7 +67,9 @@ package enum UnreadStart {
         case (.beforeEverything, .fromTheStart): after = OrderKey(major: .min)
         case (.beforeEverything, .noLine): return nil
         }
-        var page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, after))
+        // Usually the first event counts. Avoid copying a full page of message bodies just to locate the line.
+        var pageSize = MainItemsAfterQuery.firstPageSize
+        var page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, after, Int64(pageSize)))
         while true {
             for item in page {
                 guard case .event(let event) = item.content, event.thread == .main else {
@@ -81,10 +83,11 @@ package enum UnreadStart {
                     )
                 }
             }
-            guard let last = page.last, page.count == MainItemsAfterQuery.pageSize else {
+            guard let last = page.last, page.count == pageSize else {
                 return nil
             }
-            page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, last.key))
+            pageSize = MainItemsAfterQuery.pageSize
+            page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, last.key, Int64(pageSize)))
         }
     }
 
@@ -112,7 +115,8 @@ package enum UnreadStart {
             room: room, roomId: roomId, account: account, own: walk.own, presence: try RoomMetaStore.presence(of: room, in: snapshot),
             facts: facts, plaintext: DecryptedRelationPlaintext(), in: snapshot)
         var found: [EventId] = []
-        var page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, after))
+        var pageSize = min(MainItemsAfterQuery.pageSize, max(MainItemsAfterQuery.firstPageSize, limit))
+        var page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, after, Int64(pageSize)))
         while true {
             for item in page {
                 guard case .event(let event) = item.content, event.thread == .main, case .counted = try rules.counts(event, in: snapshot),
@@ -125,10 +129,11 @@ package enum UnreadStart {
                     return found
                 }
             }
-            guard let last = page.last, page.count == MainItemsAfterQuery.pageSize else {
+            guard let last = page.last, page.count == pageSize else {
                 return found
             }
-            page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, last.key))
+            pageSize = MainItemsAfterQuery.pageSize
+            page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, last.key, Int64(pageSize)))
         }
     }
 
@@ -195,7 +200,7 @@ enum EventOriginQuery: StoreQuery {
 extension ReadPosition {
     /// The main timeline's effective read position, as `effective(room:scope:account:in:)` gives it, read without walking
     /// the events after it: the receipt and join terms of `walk`, then the account's newest own message of the main
-    /// timeline after them, one read of the `event_room_sender` index.
+    /// timeline after them. Only the order key and event number are needed, never the bodies of earlier messages.
     static func indexed(_ walk: ScopeWalk, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReadPositionResult {
         let bound = walk.bound(for: .main)
         if walk.marked != nil, let bound {
@@ -204,17 +209,11 @@ extension ReadPosition {
         guard let main = walk.main, let own = walk.own else {
             return bound.map(ReadPositionResult.at) ?? .beforeEverything
         }
-        let after = bound?.key
-        // The room's own events come by the sender index, in no order; they are few, so they are ordered here.
-        let owned = try snapshot.query(OwnMainEventsNewestQuery.ofRoom, Parameters(walk.room, own, main)).sorted { $0.key > $1.key }
-        for row in owned {
-            if let after, row.key <= after {
-                break
-            }
-            guard case .event(let event) = row.content, event.thread == .main, event.category == .message else {
-                continue
-            }
-            return .at(EffectiveReadPosition(key: event.key, term: .ownEvent(event.nid)))
+        let bindings = Parameters(walk.room, own, main)
+        for query in [OwnMainEventsNewestQuery.recent, .ofRoom] {
+            guard let row = try snapshot.query(query, bindings).first else { continue }
+            if let bound, row.key <= bound.key { return .at(bound) }
+            return .at(EffectiveReadPosition(key: row.key, term: .ownEvent(row.event)))
         }
         return bound.map(ReadPositionResult.at) ?? .beforeEverything
     }
@@ -225,12 +224,14 @@ enum MainItemsAfterQuery: StoreQuery {
     /// One page.
     case page
 
-    /// The sequence and the key the page starts after.
-    typealias Bindings = Parameters<SequenceID, OrderKey>
+    /// The sequence, the key the page starts after and the largest number of items to decode.
+    typealias Bindings = Parameters<SequenceID, OrderKey, Int64>
     /// One item.
     typealias Row = ScopeItemRow
 
-    /// The rows of one page.
+    /// The first probe for a single unread event.
+    static let firstPageSize = 4
+    /// Subsequent pages, to skip long runs of reactions, state or thread replies.
     static let pageSize = 128
 
     /// The SQL; a range of the sequence's key index from the key.
@@ -241,7 +242,7 @@ enum MainItemsAfterQuery: StoreQuery {
         FROM timeline_item AS ti
         LEFT JOIN event AS e ON e.event_nid = ti.event_nid
         LEFT JOIN event_thread AS et ON et.event_nid = ti.event_nid
-        WHERE ti.sequence_id = ?1 AND ti.order_key > ?2 ORDER BY ti.order_key LIMIT 128
+        WHERE ti.sequence_id = ?1 AND ti.order_key > ?2 ORDER BY ti.order_key LIMIT ?3
         """
     }
     /// `sync`.
@@ -250,28 +251,51 @@ enum MainItemsAfterQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// The account's own non-state events of a room placed in its main sequence, in no order: the own-message term of the
-/// read position, through the `event_room_sender` index, never the room's other events (an order by the timeline's key
-/// would have the planner walk the timeline instead).
+/// The newest own non-state event in the main sequence. As in `ScopeItemRow`, unresolved threads count as
+/// main until assigned to a thread (code 2). Event numbers alone never establish timeline order.
 enum OwnMainEventsNewestQuery: StoreQuery {
-    /// Every own event of the room.
+    /// In a conversation we write to regularly, a fixed slice at the end usually holds the answer.
+    case recent
+    /// For an infrequent sender, walk the sender index instead of paging back through everyone else's messages.
     case ofRoom
 
     /// The room, the account's user and the main sequence.
     typealias Bindings = Parameters<RoomNid, UserNid, SequenceID>
-    /// One item.
-    typealias Row = ScopeItemRow
+    /// Only the position of the matching message.
+    struct Row: SQLRowDecodable, Sendable {
+        let key: OrderKey
+        let event: EventNid
 
-    /// The SQL; the room's own events by `event_room_sender`, each placed by `timeline_item_event`.
+        init(row: borrowing RowCursor) throws(StoreFailure) {
+            key = try row.orderKey(0)
+            event = try row.eventNid(1)
+        }
+    }
+
+    /// CROSS JOIN keeps each lookup on the intended index even with an ORDER BY on the timeline.
     var sql: StaticString {
-        """
-        SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,
-               e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, e.decode
-        FROM event AS e
-        JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
-        LEFT JOIN event_thread AS et ON et.event_nid = e.event_nid
-        WHERE e.room_nid = ?1 AND e.sender_nid = ?2 AND e.state_key IS NULL AND ti.sequence_id = ?3
-        """
+        switch self {
+        case .recent:
+            """
+            SELECT ti.order_key, e.event_nid
+            FROM (SELECT order_key, event_nid FROM timeline_item
+                  WHERE sequence_id = ?3 ORDER BY order_key DESC LIMIT 48) AS ti
+            CROSS JOIN event AS e ON e.event_nid = ti.event_nid
+            LEFT JOIN event_thread AS et ON et.event_nid = e.event_nid
+            WHERE e.room_nid = ?1 AND e.sender_nid = ?2 AND e.state_key IS NULL AND et.thread IS NOT 2
+            ORDER BY ti.order_key DESC LIMIT 1
+            """
+        case .ofRoom:
+            """
+            SELECT ti.order_key, e.event_nid
+            FROM event AS e
+            CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
+            LEFT JOIN event_thread AS et ON et.event_nid = e.event_nid
+            WHERE e.room_nid = ?1 AND e.sender_nid = ?2 AND e.state_key IS NULL AND et.thread IS NOT 2
+              AND ti.sequence_id = ?3
+            ORDER BY ti.order_key DESC LIMIT 1
+            """
+        }
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }

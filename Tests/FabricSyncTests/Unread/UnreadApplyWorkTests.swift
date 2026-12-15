@@ -106,10 +106,9 @@ struct UnreadApplyWorkTests {
     }
 
     /// R10: where a conversation's unread messages start (`UnreadStart`, what the New line and the landing read) costs
-    /// about the same statement steps with 100 and with 5,000 unread messages: the read position's own-message term is one
-    /// read of the `event_room_sender` index, and the scan after the position reads one page and stops at the first event
-    /// that counts. Only the depth of the store's B-trees grows (each of the page's joined lookups passes a level more:
-    /// measured 3,777 and 4,789 steps), so the bound is half again, which a read that passed every unread message breaks
+    /// about the same statement steps with 100 and with 5,000 unread messages: the own-message term uses a bounded
+    /// recent slice and the sender index, and the scan after the position stops at the first event that counts.
+    /// Only the depth of the store's B-trees grows, so the bound is half again, which a read that passed every unread message breaks
     /// many times over (the count's own walk, `ReadPosition.effective`, which the line read before: 3,665 and 175,672).
     @Test func whereUnreadStartsCostsTheSameStepsAtAHundredAndFiveThousandUnread() async throws {
         // Arrange
@@ -144,6 +143,66 @@ struct UnreadApplyWorkTests {
         #expect((steps[5_000] ?? .max) <= (steps[100] ?? 0) * 3 / 2, "\(steps)")
         #expect(sizes.allSatisfy { found[$0] == true }, "\(found)")
         #expect((walked[5_000] ?? 0) > 10 * (walked[100] ?? 0), "\(walked)")
+    }
+
+    /// The newest own message is near the live end. Finding the New line must not decode and sort every earlier
+    /// message I sent. A newer reply in a thread does not advance the main room's read position.
+    @Test func findingTheFirstUnreadDoesNotWalkMyEntireConversation() async throws {
+        // Arrange
+        let room = try UnreadWorkStore.room(0)
+        let root = try EventId("$own0")
+        let expected = try EventId("$firstUnread")
+        var steps: [Int64] = []
+        var found: [EventId?] = []
+
+        // Act
+        for size in [96, 1_024] {
+            let fixture = try await UnreadFixture.make()
+            try await fixture.join(room)
+            var events = (0..<size).map { UnreadEvent.message("$own\($0)", from: UnreadFixture.me) }
+            events += [.message(expected.rawValue), .threadReply("$reply", root: root, from: UnreadFixture.me), .message("$newest")]
+            try await fixture.sync(room, events, edges: try UnreadEdges.first())
+            let result = try await fixture.read { snapshot throws(StoreFailure) -> (Int64, EventId?) in
+                guard case .interned(let nid) = try snapshot.lookup(room) else { return (-1, nil) }
+                let before = snapshot.statementSteps
+                let first = try UnreadStart.firstEvent(room: nid, roomId: room, account: UnreadFixture.me, in: snapshot)
+                return (snapshot.statementSteps - before, first)
+            }
+            steps.append(result.0)
+            found.append(result.1)
+        }
+
+        // Assert
+        print("own-history-start-steps: \(steps)")
+        #expect(found == [expected, expected])
+        #expect(steps[1] <= steps[0] * 3 / 2)
+    }
+
+    /// Only an older main message is mine. Newer thread replies cross both page boundaries and must not
+    /// move the line or prevent the Unreads list from finding the next two main messages.
+    @Test func firstUnreadAfterManyThreadRepliesAgreesWithTheUnreadsList() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        let room = try UnreadWorkStore.room(0)
+        try await fixture.join(room)
+        let root = try EventId("$root")
+        let expected = try [EventId("$first"), EventId("$second")]
+        var events = [UnreadEvent.message("$prior"), .message(root.rawValue, from: UnreadFixture.me)]
+        events += (0..<150).map { .threadReply("$reply\($0)", root: root, from: UnreadFixture.me) }
+        events += [.message("$first"), .message("$second")]
+        try await fixture.sync(room, events, edges: try UnreadEdges.first())
+
+        // Act
+        let result = try await fixture.read { snapshot throws(StoreFailure) -> (EventId?, [EventId]) in
+            guard case .interned(let nid) = try snapshot.lookup(room) else { return (nil, []) }
+            let first = try UnreadStart.firstEvent(room: nid, roomId: room, account: UnreadFixture.me, in: snapshot)
+            let unread = try UnreadStart.unreadEvents(room: nid, roomId: room, account: UnreadFixture.me, limit: 2, in: snapshot)
+            return (first, unread)
+        }
+
+        // Assert
+        #expect(result.0 == expected.first)
+        #expect(result.1 == expected)
     }
 
     /// A page of 50 older messages placed in the gap before a room's first message, which the account's own receipt
