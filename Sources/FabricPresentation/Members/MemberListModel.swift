@@ -332,10 +332,8 @@ nonisolated package struct MemberFilter: Sendable, Hashable {
 
     /// Whether `row`'s member is found.
     func matches(_ row: MemberPageRow) -> Bool {
-        let address = String(row.user.rawValue.dropFirst())
-        let localpart = String(address.prefix { $0 != ":" })
-        return MentionCandidates.matches(folded, in: row.name ?? localpart) || MentionCandidates.matches(folded, in: localpart)
-            || MentionCandidates.fold(address).hasPrefix(folded)
+        if let name = row.name, MentionCandidates.matches(folded, in: name) { return true }
+        return MentionCandidates.matches(folded, user: row.user)
     }
 }
 

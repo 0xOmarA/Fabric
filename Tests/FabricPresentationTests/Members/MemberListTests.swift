@@ -136,6 +136,36 @@ struct MemberListTests {
         await store.release()
     }
 
+    /// A match past the first page is found by name, word of the local part or prefix of the full address.
+    @Test func findMatchesMembersPastTheFirstPageWithoutSearchingServerNames() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let room = try RoomId("!filtered:example.org")
+        let crowd = try (0..<206).map { try UserId("@crowd\($0):example.org") }
+        let artist = try UserId("@zed.illustrator:art.example")
+        let event =
+            #"{"event_id":"$artist","type":"m.room.member","state_key":"@zed.illustrator:art.example","sender":"@zed.illustrator:art.example","origin_server_ts":1700000000000,"content":{"membership":"join","displayname":"Zoë Müller"}}"#
+        try await store.join(room, name: "Filtered", members: crowd, state: [event])
+        let frames = TestFrames()
+        let list = MemberListModel(room: room, own: nil, reader: store.readers, feed: store.feed, scheduler: frames, loading: RecordingMemberLoading())
+        await frames.run { list.statistics.applications == 1 }
+
+        // Act
+        var matches: [[UserId]?] = []
+        for (index, query) in ["  mul ", "ZÖE", "Illust", "zed.illustrator:ar", "art.example"].enumerated() {
+            list.find(query)
+            await frames.run { list.statistics.applications == index + 2 }
+            matches.append(Self.output(list)?.items.map(\.id))
+        }
+        list.find("")
+        await frames.run { list.statistics.applications == 7 }
+
+        // Assert
+        #expect(matches == [[artist], [artist], [artist], [artist], []])
+        #expect(Self.output(list)?.items.count == 200)
+        await store.release()
+    }
+
     /// The list's output, once loaded.
     static func output(_ list: MemberListModel) -> MemberListOutput? {
         guard case .loaded(let output) = list.content else {

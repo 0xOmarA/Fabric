@@ -3,6 +3,7 @@ import FabricCore
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import Foundation
 import Testing
 
 /// The members the composer's `@` completion offers, read from the store (R027; `mentions.md` 57 to 77; ES 1.8.6 rule
@@ -24,6 +25,26 @@ struct MentionCandidatesTests {
     /// The names of the members of the room matching `text`.
     static func names(matching text: String, in store: PresentationStore, limit: Int = MentionCandidates.limit) async -> [String] {
         await MentionCandidates(readers: store.readers, own: PresentationStore.me).members(of: room, matching: text, limit: limit).map(\.name)
+    }
+
+    /// The ASCII path and the Unicode path agree about word starts, delimiters and full-name prefixes.
+    @Test func wordMatchingKeepsTheUnicodePrefixAndWordRules() {
+        // Arrange
+        let names = ["Anna Lee", "Joe.Zed-42", "St.John Smith-Jones", "@jane_doe", "  Ana", "Łukasz Żak", "Zoë Ålund", "فاطمة حسن", "上海 • 设计"]
+        let queries = ["", "a", "JOE.z", "ze", "Lee", "mith", "smith-j", "42", "@j", "doe", "ALU", "ZAK", "حس", "设计"]
+
+        // Act
+        let mismatches = names.flatMap { name in
+            let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            return queries.filter { query in
+                let needle = query.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                let match = folded.hasPrefix(needle) || folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(needle) }
+                return MentionCandidates.fold(name) != folded || MentionCandidates.matches(needle, in: name) != match
+            }
+        }
+
+        // Assert
+        #expect(mismatches.isEmpty)
     }
 
     /// Reading the writer's own name for the first row should not decode everyone else a second time.

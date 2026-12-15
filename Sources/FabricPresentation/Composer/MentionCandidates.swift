@@ -159,7 +159,7 @@ nonisolated package struct MentionCandidates: Sendable {
 
     /// A server name only matches as part of the full address. Without a colon a prefix of
     /// the address is already a prefix of the local part.
-    private static func matches(_ typed: String, user: UserId) -> Bool {
+    static func matches(_ typed: String, user: UserId) -> Bool {
         let address = user.rawValue.dropFirst()
         if typed.contains(":") { return fold(String(address)).hasPrefix(typed) }
         return matches(typed, in: String(address.prefix { $0 != ":" }))
@@ -229,15 +229,35 @@ nonisolated package struct MentionCandidates: Sendable {
 
     /// Reuse a name already folded for its position in the result list.
     private static func matchesFolded(_ typed: String, in folded: String) -> Bool {
-        guard !folded.hasPrefix(typed) else {
-            return true
+        if folded.hasPrefix(typed) { return true }
+        let bytes = folded.utf8
+        guard bytes.allSatisfy({ $0 < 128 }) else {
+            return folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(typed) }
         }
-        return folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(typed) }
+        // Avoid splitting each name and ID into an array on every keystroke. A word match must
+        // fit inside a single word. Punctuation only matches the full prefix checked above.
+        guard typed.utf8.allSatisfy(isWordByte) else { return false }
+        var boundary = false
+        for index in bytes.indices {
+            if !isWordByte(bytes[index]) {
+                boundary = true
+            } else if boundary {
+                if bytes[index...].starts(with: typed.utf8) { return true }
+                boundary = false
+            }
+        }
+        return false
+    }
+
+    /// ASCII letters after folding and the decimal digits, the same boundaries as the Unicode path.
+    private static func isWordByte(_ byte: UInt8) -> Bool {
+        (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte) || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte)
     }
 
     /// `text` without case and diacritics.
     static func fold(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        if text.utf8.allSatisfy({ $0 < 128 }) { return text.lowercased() }
+        return text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 }
 
