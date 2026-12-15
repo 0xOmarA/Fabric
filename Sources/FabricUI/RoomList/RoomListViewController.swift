@@ -742,6 +742,16 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let nextSpace = SidebarSpace(sections, locale: environment.locale)
         if !Self.sameView(scope, self.scope) {
             rememberSidebarPosition()
+            if (self.scope == .directMessages) != (scope == .directMessages), !rows.isEmpty {
+                // Moving the divider makes AppKit lay out the whole window synchronously. Retire the
+                // outgoing rows before that happens. The replacement still arrives in this same turn.
+                let old = IndexSet(integersIn: rows.indices)
+                restoringSelection = .restoring
+                rows = []
+                RowHeightChange.commit {
+                    table.removeRows(at: old, withAnimation: [])
+                }
+            }
             presentScope(scope) {
                 self.clearFind()
                 self.takeScope(scope, of: model)
@@ -1761,8 +1771,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
             previewLines = measurePreviews(rows, earlier: previewLines)
             statistics.previewsTypeset += previewLines.typeset
             restoringSelection = .restoring
-            // reloadData discards AppKit's reuse pool. Replace the two sets of rows in a single
-            // unanimated transaction so a return to the sidebar can reuse its existing views.
+            // Use unanimated updates to keep AppKit's reuse pool. The divider change may
+            // already have retired the outgoing rows.
             RowHeightChange.commit {
                 table.beginUpdates()
                 if previousCount > 0 {
@@ -2050,7 +2060,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// scroll included: a filter, collapsed sections or a short scope) or a filter or the find field is on, which needs
     /// every row. The model allows one outstanding request per page.
     private func loadMoreIfNeeded() {
-        guard isViewLoaded, let model else {
+        guard isViewLoaded, case .idle = restoringSelection, let model else {
             return
         }
         let visible = listVisibleRect

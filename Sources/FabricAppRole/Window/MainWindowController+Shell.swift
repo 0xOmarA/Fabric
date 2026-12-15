@@ -1284,10 +1284,11 @@ extension MainWindowController: MenuBarFacts {
                 return
             }
             self.timeline.changingPane {
-                if session.listView.tab == .directMessages {
-                    // Set the final width before creating preview rows, which wrap at that width.
+                let direct = session.listView.tab == .directMessages
+                if direct || session.list.scope == .directMessages {
+                    // Move the divider while neither set of rows needs to wrap at the other width.
                     self.showActivityFeed(false)
-                    self.split.showDirectMessagesLayout(true)
+                    self.split.showDirectMessagesLayout(direct)
                 }
                 session.list.prepareScopePalette(self.currentSidebarPalette)
                 apply()
