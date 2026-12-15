@@ -1163,19 +1163,19 @@ nonisolated struct SourceEventReader {
         // A removed root keeps its thread: its removal row keeps the replies bar, the only way into the replies the
         // conversation hides (DESIGN.md 3.9, "Root removed").
         let removedRow = depth.isRow && columns.redaction != .none
-        let thread = rowRelations || removedRow ? try RelationsRead.threadSummary(of: columns.id, in: snapshot) : .noReplies
+        let thread = rowRelations || removedRow ? try RelationsRead.threadSummary(of: nid, in: snapshot) : .noReplies
         var repliers: ThreadRepliers?
         if case .summary = thread {
             repliers = try ThreadRepliersRead.repliers(of: nid.value, in: room, names: &names, snapshot: snapshot)
         }
-        let edited = relational ? try edit(of: columns.id, in: snapshot) : (source: EditSource.unedited, at: nil)
+        let edited = relational ? try edit(of: nid, in: snapshot) : (source: EditSource.unedited, at: nil)
         var event = SourceEvent(
             id: columns.id, sender: columns.sender, senderName: senderName, type: columns.type, timestamp: columns.timestamp,
             decode: columns.decode, redaction: columns.redaction, raw: columns.raw, decryption: decryption.source,
             edit: edited.source,
-            reactions: rowRelations || (relational && depth.readsReactions) ? try RelationsRead.reactions(on: columns.id, in: snapshot) : [],
+            reactions: rowRelations || (relational && depth.readsReactions) ? try RelationsRead.reactions(on: nid, in: snapshot) : [],
             thread: thread,
-            assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply,
+            assignment: try RelationsRead.threadAssignment(of: nid, in: snapshot), reply: reply,
             replacement: replacement, authenticity: authenticity,
             highlight: highlight, memberSubject: memberSubject, ignoredRing: ignoredRing, pendingRedaction: .none,
             rooting: rooting, repliers: repliers,
@@ -1380,7 +1380,7 @@ nonisolated struct SourceEventReader {
     }
 
     /// The account's edit of an event on its way, else its confirmed edit, with its content, authenticity and time.
-    private func edit(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> (source: EditSource, at: ServerInstant?) {
+    private func edit(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> (source: EditSource, at: ServerInstant?) {
         guard case .computed(let effective) = try RelationsRead.effectiveContent(of: event, in: snapshot) else {
             return (.unedited, nil)
         }

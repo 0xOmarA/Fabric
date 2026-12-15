@@ -10,6 +10,40 @@ import Testing
 /// their replies and votes out, the stored aggregates never change, and unignoring shows them again.
 @Suite(.scratchDirectory)
 struct IgnoredAggregateTests {
+    /// The timeline has the storage identity from its window read. Both routes must resolve the same
+    /// edit, replies, room assignment and reactions, including ignored senders.
+    @Test func alreadyLocatedRowsReadTheSameRelations() async throws {
+        // Arrange
+        let fixture = try await RelationsFixture.make()
+        let room = RoomID.make("located")
+        try await fixture.store([
+            .message("root", "topic", timestamp: 100),
+            .edit("edit", of: "root", "revised", timestamp: 200),
+            .reaction("applause", to: "root", key: "👏", sender: RelationsFixture.alice),
+            .reaction("hidden", to: "root", key: "👏", sender: RelationsFixture.carol),
+            .threadReply("reply", root: "root", "first", sender: RelationsFixture.bob),
+            .threadReply("ignored", root: "root", "second", sender: RelationsFixture.carol),
+        ], in: room)
+        try await IgnoredUserRows.ignore(RelationsFixture.carol, writer: fixture.writer)
+
+        // Act
+        let equal = try await fixture.read { snapshot throws(StoreFailure) in
+            for key in ["root", "reply", "ignored", "applause", "edit"] {
+                let id = EventID.make(key)
+                guard case .interned(let row) = try snapshot.lookup(id),
+                    try RelationsRead.effectiveContent(of: id, in: snapshot) == RelationsRead.effectiveContent(of: row.nid, in: snapshot),
+                    try RelationsRead.threadAssignment(of: id, in: snapshot) == RelationsRead.threadAssignment(of: row.nid, in: snapshot),
+                    try RelationsRead.threadSummary(of: id, in: snapshot) == RelationsRead.threadSummary(of: row.nid, in: snapshot),
+                    try RelationsRead.reactions(on: id, in: snapshot) == RelationsRead.reactions(on: row.nid, in: snapshot)
+                else { return false }
+            }
+            return true
+        }
+
+        // Assert
+        #expect(equal)
+    }
+
     /// While carol is ignored her reply leaves the thread's count, and the latest reply (with the activity the thread
     /// list orders by) moves back to bob's newest shown reply; unignoring her restores both, and the stored summaries
     /// never differ from a rebuild.

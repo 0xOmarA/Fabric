@@ -16,11 +16,13 @@ package enum RelationsRead {
     package static func effectiveContent(of event: EventId, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> EffectiveContentRead
     {
-        guard case .interned(let reference) = try snapshot.lookup(event),
-            let row = try snapshot.query(StoredEffectiveQuery.ofEvent, reference.nid).first
-        else {
-            return .notComputed
-        }
+        guard case .interned(let reference) = try snapshot.lookup(event) else { return .notComputed }
+        return try effectiveContent(of: reference.nid, in: snapshot)
+    }
+
+    /// The effective content of a row whose storage identity came from this snapshot.
+    package static func effectiveContent(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> EffectiveContentRead {
+        guard let row = try snapshot.query(StoredEffectiveQuery.ofEvent, event).first else { return .notComputed }
         let edit: EditState =
             switch row.edit {
             case .some(let nid): .edited(by: try eventID(nid, in: snapshot))
@@ -47,14 +49,19 @@ package enum RelationsRead {
         guard case .interned(let reference) = try snapshot.lookup(event) else {
             return []
         }
-        let rows = try snapshot.query(StoredAggregateQuery.ofTarget, reference.nid)
+        return try reactions(on: reference.nid, in: snapshot)
+    }
+
+    /// Reactions on a row already located in this snapshot, including the same ignored-sender filtering.
+    package static func reactions(on event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [ReactionGroup] {
+        let rows = try snapshot.query(StoredAggregateQuery.ofTarget, event)
             .sorted { ($0.firstOrder, $0.key) < ($1.firstOrder, $1.key) }
         guard !rows.isEmpty else {
             return []
         }
-        let home = try EventHomeQuery.home(of: reference.nid, in: snapshot)
+        let home = try EventHomeQuery.home(of: event, in: snapshot)
         let hidden = Dictionary(
-            try snapshot.query(IgnoredAnnotationQuery.sendersPerKey, Parameters(reference.nid, home)).map { ($0.key, $0.senders) },
+            try snapshot.query(IgnoredAnnotationQuery.sendersPerKey, Parameters(event, home)).map { ($0.key, $0.senders) },
             uniquingKeysWith: +)
         var groups: [ReactionGroup] = []
         for row in rows {
@@ -68,7 +75,7 @@ package enum RelationsRead {
             guard count > 0 || own != .none else {
                 continue
             }
-            let display = try snapshot.query(DisplayKeyQuery.first, Parameters(reference.nid, home, row.key.text)).first
+            let display = try snapshot.query(DisplayKeyQuery.first, Parameters(event, home, row.key.text)).first
             groups.append(ReactionGroup(key: display ?? row.key.text, groupKey: row.key.text, count: count, own: own))
         }
         return groups
@@ -86,18 +93,20 @@ package enum RelationsRead {
     package static func threadSummary(of root: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> ThreadSummaryRead
     {
-        guard case .interned(let reference) = try snapshot.lookup(root),
-            let row = try snapshot.query(StoredSummaryQuery.ofRoot, reference.nid).first
-        else {
-            return .noReplies
-        }
+        guard case .interned(let reference) = try snapshot.lookup(root) else { return .noReplies }
+        return try threadSummary(of: reference.nid, in: snapshot)
+    }
+
+    /// The thread summary when the root's storage identity came from this snapshot.
+    package static func threadSummary(of root: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ThreadSummaryRead {
+        guard let row = try snapshot.query(StoredSummaryQuery.ofRoot, root).first else { return .noReplies }
         var shown = ShownThread(replies: row.replyCount, latest: row.latest, activityCommit: row.activityCommit)
-        if let hidden = try snapshot.query(IgnoredThreadReplyQuery.count, Parameters(reference.nid, row.room)).first, hidden > 0 {
+        if let hidden = try snapshot.query(IgnoredThreadReplyQuery.count, Parameters(root, row.room)).first, hidden > 0 {
             var replies: [ThreadReplyInput] = []
-            for reply in try snapshot.query(ShownThreadReplyQuery.ofRoot, Parameters(reference.nid, row.room)) {
+            for reply in try snapshot.query(ShownThreadReplyQuery.ofRoot, Parameters(root, row.room)) {
                 replies.append(ThreadReplyInput(reply: reply, mainPosition: try MainPosition.of(reply.relating, in: snapshot)))
             }
-            guard let summary = ThreadSummaryFormula.summary(of: reference.nid, replies: replies, rootEvent: nil, ownUser: nil) else {
+            guard let summary = ThreadSummaryFormula.summary(of: root, replies: replies, rootEvent: nil, ownUser: nil) else {
                 return .noReplies
             }
             shown = ShownThread(replies: summary.replyCount, latest: summary.latest, activityCommit: summary.activityCommit)
@@ -135,11 +144,13 @@ package enum RelationsRead {
     package static func threadAssignment(of event: EventId, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> ThreadAssignmentRead
     {
-        guard case .interned(let reference) = try snapshot.lookup(event),
-            let row = try snapshot.query(StoredAssignmentQuery.ofEvent, reference.nid).first
-        else {
-            return .notComputed
-        }
+        guard case .interned(let reference) = try snapshot.lookup(event) else { return .notComputed }
+        return try threadAssignment(of: reference.nid, in: snapshot)
+    }
+
+    /// The thread assignment of a row already located in this snapshot.
+    package static func threadAssignment(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ThreadAssignmentRead {
+        guard let row = try snapshot.query(StoredAssignmentQuery.ofEvent, event).first else { return .notComputed }
         switch row.assignment {
         case .main: return .main
         case .thread(let root): return .thread(root: try eventID(root, in: snapshot))
