@@ -132,6 +132,8 @@ struct AnnouncementsCompositionTests {
         let words = ["one", "two", "three"]
 
         // Act
+        // Stopping frames alone leaves the window reading and holds its New line in place.
+        window.publisher.windowChanged(.notAttended)
         scene.frames.covered = true
         #expect(scene.answerSync(
             from: "start", with: try AppScene.syncResponse(next: "cleared", room: room, messages: [], joining: false, receipt: opening)))
@@ -146,6 +148,7 @@ struct AnnouncementsCompositionTests {
         await scene.settle { scene.syncParked(from: "moved") }
         let whileCovered = window.timeline.displayed.map(\.id)
         scene.frames.covered = false
+        window.publisher.windowChanged(.keyAndVisible)
         await scene.settle {
             scene.syncParked(from: "moved") && window.timeline.displayed.contains { $0.shownEvent == unread }
         }
