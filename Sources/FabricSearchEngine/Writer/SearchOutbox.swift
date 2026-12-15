@@ -555,10 +555,8 @@ extension SearchFileStage {
     /// search file holds the edit's text under `SearchKeptRows.editVersion(of:)`, so the original's kept row becomes
     /// `current` (`SearchKeptRows.confirm`, which leaves a row at another version, a newer edit's, as it is).
     static func confirmEdits(through commit: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
-        for text in try txn.query(DurableWritesQuery.events, commit) {
-            guard let event = try? EventId(text), case .interned(let reference) = try txn.lookup(event),
-                let raw = try txn.query(EventFactsQuery.byNid, reference.nid).first?.raw,
-                let target = SearchOutboxDrain.replacedTarget(raw), try holdsNoRow(of: target, in: txn)
+        for row in try txn.query(DurableWritesQuery.events, commit) {
+            guard let target = row.target, let event = try? EventId(row.id), try holdsNoRow(of: target, in: txn)
             else {
                 continue
             }
@@ -585,6 +583,22 @@ extension SearchFileStage {
     }
 }
 
+/// A message still present when we confirm its durable write.
+struct DurableMessage: SQLRowDecodable, Sendable {
+    /// The original outbox identifier.
+    let id: String
+    /// The original event when this row is an edit.
+    let target: EventId?
+
+    /// Extract the relation here so the result never holds a backlog of message envelopes.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        id = try row.text(0)
+        let raw = try row.blob(1)
+        let relation = try? JSONDocument.parse(raw).root["content"]?["m.relates_to"]
+        target = SearchOutboxDrain.replacedTarget(relation)
+    }
+}
+
 /// The messages of the durable write rows, for the edits' confirmation.
 enum DurableWritesQuery: StoreQuery {
     /// Up to a commit.
@@ -592,11 +606,17 @@ enum DurableWritesQuery: StoreQuery {
 
     /// The commit.
     typealias Bindings = Int64
-    /// The event ID's text.
-    typealias Row = String
+    /// An event still in the store.
+    typealias Row = DurableMessage
 
-    /// The SQL, through `search_outbox_commit`.
-    var sql: StaticString { "SELECT event_id FROM search_outbox WHERE written_commit <= ? AND change = 1" }
+    /// Resolve the durable rows together. An event that has itself been evicted cannot confirm an edit.
+    var sql: StaticString {
+        """
+        SELECT o.event_id, e.raw FROM search_outbox AS o
+        JOIN event_ref AS r ON r.event_id = o.event_id JOIN event AS e ON e.event_nid = r.event_nid
+        WHERE o.written_commit <= ? AND o.change = 1
+        """
+    }
     /// The search module.
     var module: SchemaModuleID { .search }
     /// Every transaction that deletes durable rows.

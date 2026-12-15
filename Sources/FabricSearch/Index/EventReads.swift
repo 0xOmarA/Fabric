@@ -1,4 +1,5 @@
 internal import FabricCore
+package import FabricJSON
 package import FabricStore
 
 /// FabricSearch's own reads of `sync` tables (DC 1.3): it imports nothing from FabricSync, so these statements
@@ -9,6 +10,8 @@ package import FabricStore
 package struct StoredSearchEvent: SQLRowDecodable, Sendable {
     /// The room the event is stored in.
     package let room: RoomNid
+    /// The sender used for message kinds in the search file.
+    package let sender: UserNid
     /// The outer type (`m.room.encrypted` until EI decrypts).
     package let type: String
     /// Whether the envelope has a `state_key`.
@@ -25,6 +28,15 @@ package struct StoredSearchEvent: SQLRowDecodable, Sendable {
     package let raw: [UInt8]
     /// The effective content pointer, present once the relations index has seen the event.
     package let effective: EffectivePointer
+
+    /// The outer content, including the relation on an encrypted event.
+    package var cleartext: JSONView? { try? JSONDocument.parse(raw).root["content"] }
+
+    /// Whether the relations index gave the event an edit, readable or not.
+    package var edited: Bool {
+        if case .present(_, .some) = effective { return true }
+        return false
+    }
 
     /// Decodes the joined row.
     package init(row: borrowing RowCursor) throws(StoreFailure) {
@@ -51,6 +63,11 @@ package struct StoredSearchEvent: SQLRowDecodable, Sendable {
         case .none:
             effective = .absent
         }
+        do {
+            sender = try UserNid(try row.int64(10))
+        } catch {
+            throw row.failure(10, .outOfRange)
+        }
     }
 }
 
@@ -76,7 +93,7 @@ package enum StoredSearchEventQuery: StoreQuery {
     package var sql: StaticString {
         """
         SELECT e.room_nid, e.type, e.state_key IS NOT NULL, e.origin_ts, e.decode, e.redaction, e.timeline_entry, e.raw,
-               f.content_version, f.edit_nid
+               f.content_version, f.edit_nid, e.sender_nid
         FROM event AS e LEFT JOIN event_effective AS f ON f.event_nid = e.event_nid
         WHERE e.event_nid = ?
         """

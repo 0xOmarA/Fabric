@@ -1,5 +1,5 @@
 internal import FabricCore
-internal import FabricJSON
+package import FabricJSON
 internal import FabricRichText
 package import FabricStore
 
@@ -71,38 +71,47 @@ package struct SearchClassifier: Sendable {
     package func classify<Store: SearchReading & ~Copyable>(_ event: EventNid, in store: borrowing Store) throws(StoreFailure)
         -> SearchClassification
     {
-        guard let stored = try store.query(StoredSearchEventQuery.byNid, event).first, !stored.isState,
+        guard let stored = try store.query(StoredSearchEventQuery.byNid, event).first else {
+            return .notCounted
+        }
+        return try classify(event, stored: stored, content: stored.cleartext, in: store).classification
+    }
+
+    /// Classify a row already read in this snapshot. The writer also needs the original readable content
+    /// for message kinds. Reuse it so indexing a message never decrypts it a second time for its type.
+    package func classify<Store: SearchReading & ~Copyable>(
+        _ event: EventNid, stored: StoredSearchEvent, content: @autoclosure () -> JSONView?, in store: borrowing Store
+    ) throws(StoreFailure) -> (classification: SearchClassification, original: JSONView?) {
+        guard !stored.isState,
             stored.entry == .entered, stored.redaction == .none,
             case .present(let version, let edit) = stored.effective,
             Self.indexableTypes.contains(stored.type) || stored.type == Self.encryptedType
         else {
-            return .notCounted
+            return (.notCounted, nil)
         }
         let counted = CountedEvent(event: event, room: stored.room, version: version, originTimestamp: stored.originTimestamp)
-        guard stored.decode != .malformed, let root = try? JSONDocument.parse(stored.raw).root,
-            let cleartext = root["content"], cleartext.kind == .object
-        else {
-            return .unindexable(counted)
+        guard stored.decode != .malformed, let cleartext = content(), cleartext.kind == .object else {
+            return (.unindexable(counted), nil)
         }
         let relation = ClearRelation(cleartext)
         guard relation != .replacement else {
-            return .notCounted
+            return (.notCounted, nil)
         }
         let read = try readable(event, type: stored.type, cleartext: cleartext, in: store)
         guard case .readable(let type, let content) = read else {
             if case .neverReadable = read {
-                return .unindexable(counted)
+                return (.unindexable(counted), nil)
             }
-            return .waiting(counted)
+            return (.waiting(counted), nil)
         }
         guard Self.indexableTypes.contains(type) else {
-            return .notCounted
+            return (.notCounted, nil)
         }
         let effective = try editedContent(edit, in: store) ?? content
         let reply: ReplyRelation = edit == nil && relation == .reply ? .reply : .standalone
         switch SearchTextExtraction.text(type: type, content: effective, reply: reply) {
-        case .text(let text, let kind): return .indexable(counted, text: text, kind: kind)
-        case .noText: return .unindexable(counted)
+        case .text(let text, let kind): return (.indexable(counted, text: text, kind: kind), content)
+        case .noText: return (.unindexable(counted), nil)
         }
     }
 

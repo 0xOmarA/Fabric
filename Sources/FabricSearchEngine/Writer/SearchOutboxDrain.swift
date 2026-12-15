@@ -79,7 +79,7 @@ package struct SearchOutboxDrain: Sendable {
                 guard let event = row.event, case .interned(let reference) = try snapshot.lookup(event) else {
                     continue
                 }
-                switch try planUpsert(reference.nid, receiveLimit: receiveLimit, in: snapshot) {
+                switch try planUpsert(reference.nid, id: event, receiveLimit: receiveLimit, in: snapshot) {
                 case .write(let record):
                     changes.append(.write(record))
                 case .replaceText(let target, let text, let version):
@@ -129,7 +129,7 @@ package struct SearchOutboxDrain: Sendable {
                 }
                 continue
             }
-            switch try planUpsert(reference.nid, receiveLimit: receiveLimit, in: snapshot) {
+            switch try planUpsert(reference.nid, id: event, receiveLimit: receiveLimit, in: snapshot) {
             case .write(let record):
                 changes.append(.write(record))
             case .replaceText(let target, let text, let version):
@@ -151,20 +151,21 @@ package struct SearchOutboxDrain: Sendable {
         return EventsPlan(changes: changes, waiting: waiting, skipped: skipped, readerSteps: snapshot.statementSteps &- stepsBefore)
     }
 
-    /// What one upsert row becomes.
-    private func planUpsert(_ event: EventNid, receiveLimit: ServerInstant, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> UpsertOutcome
-    {
-        guard let facts = try snapshot.query(EventFactsQuery.byNid, event).first else {
+    /// The caller has resolved `eventId` to `event` in this snapshot. Read one row and share its
+    /// parsed content across the relation check, classification and message kinds.
+    private func planUpsert(
+        _ event: EventNid, id eventId: EventId, receiveLimit: ServerInstant, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> UpsertOutcome {
+        guard let facts = try snapshot.query(StoredSearchEventQuery.byNid, event).first else {
             return .keep
         }
-        guard case .interned(let eventId) = try snapshot.identifier(of: event) else {
-            return .unresolved
+        let cleartext = facts.cleartext
+        let relation = cleartext?["m.relates_to"]
+        if let target = Self.replacedTarget(relation), try Self.holdsNoRow(of: target, in: snapshot) {
+            return try editOfEvicted(target, edit: eventId, nid: event, type: facts.type, cleartext: cleartext, in: snapshot)
         }
-        if let target = Self.replacedTarget(facts.raw), try Self.holdsNoRow(of: target, in: snapshot) {
-            return try editOfEvicted(target, edit: eventId, nid: event, facts: facts, in: snapshot)
-        }
-        switch try classifier.classify(event, in: snapshot) {
+        let result = try classifier.classify(event, stored: facts, content: cleartext, in: snapshot)
+        switch result.classification {
         case .waiting:
             return .waitingForKey
         case .notCounted, .unindexable:
@@ -175,13 +176,12 @@ package struct SearchOutboxDrain: Sendable {
             else {
                 return .unresolved
             }
-            let content = try self.content(of: event, facts: facts, in: snapshot)
-            let threadRoot = Self.threadRoot(facts.raw)
+            let threadRoot = Self.threadRoot(relation)
             let record = SearchRecord(
                 key: SearchDocKey.first(of: ClampedTimestamp(counted.originTimestamp, receivedBy: receiveLimit)), event: eventId,
                 room: room, sender: sender, threadRoot: threadRoot,
                 kinds: kinds(
-                    text: text, kind: kind, sender: sender, threadRoot: threadRoot, msgtype: Self.msgtype(content), edited: facts.edited),
+                    text: text, kind: kind, sender: sender, threadRoot: threadRoot, msgtype: Self.msgtype(result.original), edited: facts.edited),
                 contentVersion: counted.version, text: UserText(text))
             return .write(record)
         }
@@ -191,14 +191,19 @@ package struct SearchOutboxDrain: Sendable {
     /// the store now keeps for the original (`SearchKeptRows.editVersion(of:)`, which the relations index wrote with the
     /// edit), so the record is vouched for again once the writer indexed it; waiting while the edit is not decrypted.
     private func editOfEvicted(
-        _ target: EventId, edit: EventId, nid: EventNid, facts: EventFacts, in snapshot: borrowing ReadTransaction
+        _ target: EventId, edit: EventId, nid: EventNid, type: String, cleartext: JSONView?, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> UpsertOutcome {
-        if facts.type == SearchClassifier.encryptedType,
-            case .waiting = try snapshot.searchPlaintext(of: nid, from: classifier.plaintext)
-        {
-            return .waitingForKey
+        let content: JSONView?
+        if type == SearchClassifier.encryptedType {
+            switch try snapshot.searchPlaintext(of: nid, from: classifier.plaintext) {
+            case .waiting: return .waitingForKey
+            case .neverReadable: return .keep
+            case .decrypted(_, let readable): content = try? readable.document().root
+            }
+        } else {
+            content = cleartext
         }
-        guard let newContent = try content(of: nid, facts: facts, in: snapshot)?["m.new_content"], newContent.kind == .object,
+        guard let newContent = content?["m.new_content"], newContent.kind == .object,
             case .text(let text, _) = SearchTextExtraction.text(type: "m.room.message", content: newContent, reply: .standalone)
         else {
             return .keep
@@ -207,9 +212,8 @@ package struct SearchOutboxDrain: Sendable {
     }
 
     /// The original an edit replaces, from its cleartext `m.relates_to` (kept outside the encrypted payload, EI S7).
-    static func replacedTarget(_ raw: [UInt8]) -> EventId? {
-        guard let relation = try? JSONDocument.parse(raw).root["content"]?["m.relates_to"],
-            (try? relation["rel_type"]?.string()) == "m.replace", let target = try? relation["event_id"]?.string()
+    static func replacedTarget(_ relation: JSONView?) -> EventId? {
+        guard let relation, (try? relation["rel_type"]?.string()) == "m.replace", let target = try? relation["event_id"]?.string()
         else {
             return nil
         }
@@ -221,7 +225,7 @@ package struct SearchOutboxDrain: Sendable {
         guard case .interned(let reference) = try snapshot.lookup(event) else {
             return true
         }
-        return try snapshot.query(EventFactsQuery.byNid, reference.nid).isEmpty
+        return try snapshot.query(StoredSearchEventQuery.byNid, reference.nid).isEmpty
     }
 
     /// The kinds a message has when written: what its content, sender and thread say. Reactions, pins and saves come
@@ -254,28 +258,14 @@ package struct SearchOutboxDrain: Sendable {
         return SearchMessageKinds(kinds)
     }
 
-    /// The readable content object of the event: its own for a cleartext event, the decrypted payload's otherwise.
-    private func content(of event: EventNid, facts: EventFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> JSONView?
-    {
-        guard facts.type == SearchClassifier.encryptedType else {
-            return try? JSONDocument.parse(facts.raw).root["content"]
-        }
-        guard case .decrypted(_, let content) = try snapshot.searchPlaintext(of: event, from: classifier.plaintext) else {
-            return nil
-        }
-        return try? content.document().root
-    }
-
     /// The `msgtype` of a content object.
     private static func msgtype(_ content: JSONView?) -> String? {
         try? content?["msgtype"]?.string()
     }
 
     /// The thread root the cleartext `m.relates_to` names (kept outside the encrypted payload, EI S7).
-    static func threadRoot(_ raw: [UInt8]) -> EventId? {
-        guard let relation = try? JSONDocument.parse(raw).root["content"]?["m.relates_to"],
-            (try? relation["rel_type"]?.string()) == "m.thread", let root = try? relation["event_id"]?.string()
+    static func threadRoot(_ relation: JSONView?) -> EventId? {
+        guard let relation, (try? relation["rel_type"]?.string()) == "m.thread", let root = try? relation["event_id"]?.string()
         else {
             return nil
         }
@@ -371,53 +361,6 @@ private enum UpsertOutcome {
     case keep
     /// The store no longer holds an identifier the record needs.
     case unresolved
-}
-
-/// The facts of an event the drain reads besides the classifier's.
-struct EventFacts: SQLRowDecodable, Sendable {
-    /// The sender.
-    let sender: UserNid
-    /// The outer type.
-    let type: String
-    /// The stored bytes.
-    let raw: [UInt8]
-    /// Whether the relations index gave it a winning edit (readable or not).
-    let edited: Bool
-
-    /// Decodes `sender_nid, type, raw, edited`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        do {
-            sender = try UserNid(try row.int64(0))
-        } catch {
-            throw row.failure(0, .outOfRange)
-        }
-        type = try row.text(1)
-        raw = try row.blob(2)
-        edited = try row.int64(3) != 0
-    }
-}
-
-/// Reads an event's sender, type and bytes.
-enum EventFactsQuery: StoreQuery {
-    /// By event.
-    case byNid
-
-    /// The event.
-    typealias Bindings = EventNid
-    /// The facts.
-    typealias Row = EventFacts
-
-    /// The SQL.
-    var sql: StaticString {
-        """
-        SELECT e.sender_nid, e.type, e.raw, f.edit_nid IS NOT NULL
-        FROM event AS e LEFT JOIN event_effective AS f ON f.event_nid = e.event_nid WHERE e.event_nid = ?
-        """
-    }
-    /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
-    /// Once per drained message.
-    var heat: StatementHeat { .hot }
 }
 
 /// The writer's counters since the process started: what a test and a log line read, never content.
