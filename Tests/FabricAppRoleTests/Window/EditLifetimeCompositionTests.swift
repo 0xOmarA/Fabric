@@ -221,6 +221,103 @@ struct EditLifetimeCompositionTests {
         #expect(after.waited < TimelineViewController.inlineSaveWait)
     }
 
+    /// Before the save has returned and while it waits for a new row, new typing goes
+    /// to the same conversation's draft. A second Return alone must not send that draft.
+    @Test(arguments: [false, true], [false, true])
+    func typingImmediatelyAfterAnEditKeepsTheFirstLetter(recorded: Bool, secondReturn: Bool) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
+        try await open.showRoomWithRows(open.rooms[0])
+        let shell = try #require(open.window.window as? ShellWindow)
+        let draft = try #require(open.window.pane.composer)
+        await open.scene.settle { draft.draftRestored }
+        draft.textView.insertText("cp", replacementRange: NSRange(location: 0, length: 0))
+        draft.textView.setSelectedRange(NSRange(location: 1, length: 0))
+        let editor = try Self.editWithChanges(Self.own, in: open)
+        let key = try ComposerFocusRealWindowTests.key("a", shell, code: 0)
+        let enter = try ComposerFocusRealWindowTests.key("\r", shell, code: 36)
+
+        // Act
+        editor.save()
+        if recorded { await open.scene.settled { await editor.composer.sendsSettled() } }
+        let held = !editor.composer.textView.isEditable && shell.firstResponder === editor.composer.textView
+        if secondReturn { shell.sendEvent(enter) }
+        let untouched = draft.textView.string
+        shell.sendEvent(key)
+        let result = (draft.textView.string, shell.firstResponder === draft.textView, editor.composer.textView.string)
+        await open.scene.settled { await editor.composer.sendsSettled() }
+        await open.close()
+
+        // Assert
+        #expect(held)
+        #expect(untouched == "cp")
+        #expect(result.0 == "cap" && result.1)
+        #expect(result.2 == "see you at nine sharp")
+    }
+
+    /// A formatting key can arrive before the first character of the next message.
+    @Test func boldImmediatelyAfterAnEditAppliesToTheNewDraft() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [TimelineActionsTests.own(Self.own.rawValue, body: "see you at nine")])
+        try await open.showRoomWithRows(open.rooms[0])
+        let shell = try #require(open.window.window as? ShellWindow)
+        let draft = try #require(open.window.pane.composer)
+        await open.scene.settle { draft.draftRestored }
+        let editor = try Self.editWithChanges(Self.own, in: open)
+        let bold = try ComposerFocusRealWindowTests.key("b", shell, modifiers: .command, code: 11)
+        let letter = try ComposerFocusRealWindowTests.key("k", shell, code: 40)
+
+        // Act
+        editor.save()
+        let accepted = shell.performKeyEquivalent(with: bold)
+        shell.sendEvent(letter)
+        let result = draft.textView.document
+        await open.scene.settled { await editor.composer.sendsSettled() }
+        await open.close()
+
+        // Assert
+        #expect(accepted)
+        #expect(result == RichDocument(blocks: [.paragraph([.styled(.bold, [.text("k")])])]))
+    }
+
+    /// Command-V can arrive before the reply's edited row is ready. Use only the thread's draft.
+    @Test func pasteImmediatelyAfterSavingAReplyStaysInTheThread() async throws {
+        // Arrange
+        let open = try await Self.launchThreads()
+        await Self.openThread(0, in: open)
+        let shell = try #require(open.window.window as? ShellWindow)
+        let card = open.window.threadCard
+        let reply = try #require(card.composer)
+        let channel = try #require(open.window.pane.composer)
+        await open.scene.settle { reply.draftRestored }
+        let board = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        try #require(board.setString("blue pigment", forType: .string))
+        reply.textView.pasteboardForReading = { board }
+        channel.textView.pasteboardForReading = { board }
+        let row = try #require(card.timeline.displayed.first { $0.id == .item(.event(Self.mine[0])) })
+        card.timeline.perform(.edit, on: row)
+        let editor = try #require(card.inlineEditor)
+        let text = editor.composer.textView
+        text.pasteboardForReading = { board }
+        text.insertText(" revised", replacementRange: NSRange(location: text.string.utf16.count, length: 0))
+        let paste = try ComposerFocusRealWindowTests.key("v", shell, modifiers: .command, code: 9)
+
+        // Act
+        editor.save()
+        let accepted = shell.performKeyEquivalent(with: paste)
+        let result = (reply.textView.string, channel.textView.string, shell.firstResponder === reply.textView)
+        await open.scene.settled { await editor.composer.sendsSettled() }
+        await open.close()
+
+        // Assert
+        #expect(accepted)
+        #expect(result.0 == "blue pigment")
+        #expect(result.1.isEmpty)
+        #expect(result.2)
+    }
+
     /// The text the row of `event` shows; nil while it shows no message.
     static func shown(_ event: EventId, in open: OpenWindow) -> RichDocument? {
         guard let item = open.window.timeline.displayed.first(where: { $0.id == .item(.event(event)) }), case .message(let message) = item.content else {

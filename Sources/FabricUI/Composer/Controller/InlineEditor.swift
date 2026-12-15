@@ -37,8 +37,6 @@ package final class InlineEditor {
     package var onHeightChanged: @MainActor () -> Void = {}
     /// Called with the message when Return would send the edit with its text emptied: the host asks whether to delete it.
     package var onDeleteRequested: @MainActor (EventId) -> Void = { _ in }
-    /// The conversation's composer, whose host carries out what the edit hands on (a room command, a focus move).
-    private weak var origin: ComposerController?
     /// Whether `onEnd` was called.
     private var ended = false
     /// Whether the edit ended with its save recorded: the box still shows the saved text, which its row shows a moment
@@ -51,7 +49,6 @@ package final class InlineEditor {
     package init(message: EditableMessage, from origin: ComposerController, formatting: ComposerFormattingPreference, in timeline: TimelineKey) {
         self.message = message
         self.timeline = timeline
-        self.origin = origin
         composer = origin.makeEditor(for: message)
         view = InlineEditorView(composer: composer, formatting: formatting)
         relay.editor = self
@@ -99,7 +96,7 @@ package final class InlineEditor {
     /// The edit is shown again beside `origin`, the composer its conversation or thread has now (an edit kept while
     /// another room or thread was shown): what it hands on goes there, and it may end again.
     package func reattach(to origin: ComposerController) {
-        self.origin = origin
+        composer.editOrigin = origin
         composer.textView.setTextSize(origin.textView.typography.pointSize)
         composer.window = origin.window
         ended = false
@@ -134,7 +131,7 @@ package final class InlineEditor {
 
     /// What the edit hands on to the conversation's host.
     fileprivate var originHost: (any ComposerHost)? {
-        origin?.host
+        composer.editOrigin?.host
     }
 }
 

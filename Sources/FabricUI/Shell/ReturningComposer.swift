@@ -1,5 +1,28 @@
 internal import AppKit
 
+/// Editing keys that can be the first input in a new draft. A lone Return, Delete
+/// or movement key must never submit or change an existing draft during a handoff.
+enum DraftInputShortcut {
+    case paste
+    case format
+
+    @MainActor init?(_ event: NSEvent, for view: ComposerTextView) {
+        guard event.type == .keyDown, !event.modifierFlags.intersection([.command, .control]).isEmpty else { return nil }
+        let bindings = view.shortcutBindings
+        if [WindowShortcuts.paste, WindowShortcuts.pasteAndMatchStyle].contains(where: { command in
+            bindings.keys(for: command).contains { $0.matches(event) }
+        }) {
+            self = .paste
+        } else if ComposerFormat.allCases.contains(where: { format in
+            bindings.keys(for: ComposerShortcuts.command(for: format)).contains { $0.matches(event) }
+        }) {
+            self = .format
+        } else {
+            return nil
+        }
+    }
+}
+
 /// Keys typed just after navigation belong to the incoming editor, even while the old room is still on screen.
 /// Only the requested draft can take them. A new navigation or a deliberate change of focus abandons the handoff.
 @MainActor
@@ -35,18 +58,10 @@ package final class ReturningComposer {
     /// A paste or a formatting shortcut can reach the outgoing editor through AppKit's menu
     /// dispatch before sendEvent. Keep it in order with the keys on either side.
     func takeShortcut(_ event: NSEvent, in window: ShellWindow) -> Bool {
-        guard event.type == .keyDown, let reply, !event.modifierFlags.intersection([.command, .control]).isEmpty,
-            canTakeInput(in: window) else { return false }
-        let bindings = reply.shortcutBindings
-        if [WindowShortcuts.paste, WindowShortcuts.pasteAndMatchStyle].contains(where: { command in
-            bindings.keys(for: command).contains { $0.matches(event) }
-        }) {
+        guard let reply, let shortcut = DraftInputShortcut(event, for: reply), canTakeInput(in: window) else { return false }
+        if shortcut == .paste {
             if pasteChange == nil { pasteChange = reply.pasteboardForReading().changeCount }
             hasTextInput = true
-        } else if !ComposerFormat.allCases.contains(where: { format in
-            bindings.keys(for: ComposerShortcuts.command(for: format)).contains { $0.matches(event) }
-        }) {
-            return false
         }
         keys.append(.shortcut(event))
         return true

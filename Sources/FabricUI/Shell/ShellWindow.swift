@@ -407,6 +407,7 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         if event.type == .keyDown {
             if let modal = DeleteMessageModal.showing(in: self), modal.card.key(event) { return }
             if let modal = ForwardMessageModal.showing(in: self), modal.card.key(event) { return }
+            focusDraftAfterEdit(for: event)
         }
         if Self.isEscape(event), !isComposing, !isUnderSheet {
             if let reactionList, !reactionList.isClosed {
@@ -420,6 +421,21 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
             return
         }
         super.sendEvent(event)
+    }
+
+    /// The saved row can keep its read-only editor for another frame. New input
+    /// belongs to the exact draft that opened that editor. Move focus before native
+    /// event dispatch so the original key, pasteboard or input method is used once.
+    private func focusDraftAfterEdit(for event: NSEvent) {
+        guard let field = firstResponder as? ComposerTextView, !field.isEditable,
+            let editor = field.actions as? ComposerController, editor.holdsSave,
+            let draft = editor.editOrigin, draft.draftKey == editor.draftKey,
+            TypingForward.isTyping(event) || DraftInputShortcut(event, for: draft.textView) != nil,
+            !isComposing, !isUnderSheet, MenuCard.showing(in: self) == nil, MediaViewer.showing(in: self) == nil,
+            DeleteMessageModal.showing(in: self) == nil, ForwardMessageModal.showing(in: self) == nil,
+            draft.textView.isEditable, !draft.textView.isHiddenOrHasHiddenAncestor,
+            FormKit.window(of: draft.textView) === self else { return }
+        makeFirstResponder(draft.textView)
     }
 
     /// Whether `event` is typing the composer should take: a printable key with no Command or Control (key equivalents
@@ -455,6 +471,7 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// Gives scoped commands the first answer before the window's older menu callbacks.
     override package func performKeyEquivalent(with event: NSEvent) -> Bool {
         if returningComposer?.takeShortcut(event, in: self) == true { return true }
+        focusDraftAfterEdit(for: event)
         if isComposing {
             // AppKit considers the main menu next if the window declines a key equivalent.
             firstResponder?.keyDown(with: event)

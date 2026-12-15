@@ -151,6 +151,9 @@ package final class ComposerController: NSObject {
     /// The edits in place made from this composer that are still alive (`makeEditor(for:)`), whose suggestions go with
     /// this composer's (`dismissSuggestions()`).
     private let editors = NSHashTable<ComposerController>.weakObjects()
+    /// Only an in-place editor has an originating draft. Its view can still be
+    /// focused while the saved message is waiting to replace the editor.
+    weak var editOrigin: ComposerController?
     /// Sends whose inbox write has not returned yet.
     var sendsInFlight = 0
     /// Batches still being staged and recorded locally. Uploads continue independently after this.
@@ -296,6 +299,7 @@ package final class ComposerController: NSObject {
                 suggestions: suggestionSource, typography: textView.typography, time: time, presentation: presentation, attention: attention))
         editor.prompts = prompts
         editor.window = window
+        editor.editOrigin = self
         // The edit draws the message's custom emoji with the images its composer reads (DESIGN.md C57, C61).
         editor.textView.emoteImages = textView.emoteImages
         editor.configureAvatars(autocomplete.popup.avatars)
