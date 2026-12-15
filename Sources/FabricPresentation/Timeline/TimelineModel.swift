@@ -719,7 +719,9 @@ package final class TimelineModel: Observable {
             guard let root = output.threadRoot, holdsNewest(output), !echoes.isEmpty else {
                 return .read(output.threadRoot)
             }
-            return .read(Self.includingSends(in: root, echoes: echoes, received: output.items + output.storedThreadReplies))
+            var counted = output.items + output.storedThreadReplies
+            if let send = output.countedSend { counted.append(send) }
+            return .read(Self.includingSends(in: root, echoes: echoes, received: counted))
         case .loading, .failed: return .notRead
         }
     }

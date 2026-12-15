@@ -58,6 +58,8 @@ nonisolated package struct TimelinePage: Sendable {
     package var threadRoot: SourceEvent? = nil
     /// Replies already stored through sync or history, before they have slots in the thread's own order.
     package var storedThreadReplies: [SourceEvent] = []
+    /// Our newest reply when the summary already counts it but it has no position in this thread yet.
+    var countedSend: SourceEvent?
     /// Where the New line and the bar over the transcript say the unread messages start, as the window holds it
     /// (`UnreadHold`); nothing in a thread.
     package var unreadStart: UnreadStartPosition = .nothingUnread
@@ -831,6 +833,16 @@ nonisolated struct TimelineSnapshot {
                     }
                 }
             }
+        }
+        // An immediate read can land between the commit that counted our reply and the
+        // one that appends it to the thread order. Keep the echo in its own position,
+        // but let the divider recognise the send already in the count.
+        if !forCard, window.newest, let rootRead, case .summary(let summary) = rootRead.thread,
+            !ordered.contains(summary.latest), !page.storedThreadReplies.contains(where: { $0.id == summary.latest }),
+            let reply = try storedThreadEvent(summary.latest, room: parameters.room, names: names, highlights: highlights, clear: clear, in: snapshot),
+            reply.sender == account
+        {
+            page.countedSend = reply
         }
         let events = [page.threadRoot].compactMap { $0 } + page.storedThreadReplies + MentionedPeople.events(of: rows)
         (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(in: events, room: parameters.room, names: &names, snapshot: snapshot)

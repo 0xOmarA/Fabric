@@ -138,9 +138,9 @@ struct SendKeepsRowsTests {
         let failed = RowInteractionsLayout.repliesText(.exact(30))
         #expect(counts.first == failed)
         if case .answerLostThenTriedAgain = order {
-            #expect(counts == [failed, sent, failed, sent])
+            #expect(counts == [failed, sent, failed, sent], "displayed counts \(counts)")
         } else {
-            #expect(counts == [failed, sent])
+            #expect(counts == [failed, sent], "displayed counts \(counts)")
         }
     }
 
@@ -274,6 +274,10 @@ final class SendRig {
         guard case .thread(let root) = queue.thread else {
             return
         }
+        // Exercise the frame between the relation count and the thread order, even
+        // if a fast machine would otherwise coalesce the two commits into one read.
+        let counted = await drive("count arrived before order") { true }
+        #expect(counted.findings.isEmpty, "\(counted)")
         let live = [ThreadLiveReply(event: event, root: root)]
         let order = ThreadLiveBatch(room: SendKeepsRowsTests.room, nextBatch: try SyncToken("s2"), liveGapSequence: 0)
         _ = try await store.writer.write(.commandImport(TraceID.random()), context: store.context) { txn throws(StoreFailure) in

@@ -86,6 +86,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             threadRoot: page.threadRoot.flatMap(builder.item(of:)))
         output.hiddenRemovals = built.hiddenRemovals
         output.storedThreadReplies = page.storedThreadReplies.compactMap(builder.item(of:))
+        output.countedSend = page.countedSend.flatMap(builder.item(of:))
         output.holdsThreadNewest = page.holdsThreadNewest
         output.drawnRowStarts = Self.drawnRowStarts(of: items, in: page.rows)
         output.unreadStart = page.unreadStart
@@ -295,6 +296,8 @@ nonisolated package struct TimelineOutput: Sendable {
     package let threadRoot: TimelineItem?
     /// Cached replies to draw while fetching the thread's history. They have no thread cursors of their own.
     package var storedThreadReplies: [TimelineItem] = []
+    /// The summary counts this reply before it joins the ordered rows.
+    var countedSend: TimelineItem?
     /// Whether a thread window holds the thread's newest rows, where its echoes follow; a main window says so by its
     /// live edge instead.
     package var holdsThreadNewest = true
