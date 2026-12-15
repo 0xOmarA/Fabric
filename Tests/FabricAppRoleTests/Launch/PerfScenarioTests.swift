@@ -207,6 +207,7 @@ struct PerfScenarioTests {
         await run.quit()
 
         // Assert
+        try #require(result[JSONKey("error")] == nil, "\(String(describing: try? result.decode(String.self, at: "error")))")
         #expect(try result.decode([String].self, at: "coldSamples").count == Self.threads)
         #expect(try result.decode([String].self, at: "warmSamples").count == Self.pacing.samples)
         #expect(try result.decode(String.self, at: "scenario") == "app.threadOpen")
@@ -309,7 +310,8 @@ struct ScenarioRun {
         let account = try await scene.signIn()
         let room = try RoomId("!threads:fabric.test")
         let other = try RoomId("!quiet:fabric.test")
-        try await scene.join([SceneRoom(room: room, name: "Threads"), SceneRoom(room: other, name: "Quiet")], in: account.key)
+        // The scenario opens the first room in Home, which lists rooms alphabetically.
+        try await scene.join([SceneRoom(room: room, name: "Threads"), SceneRoom(room: other, name: "Waiting")], in: account.key)
         var messages = [SceneMessage.text("$quiet:fabric.test", in: other, body: "quiet", at: 1_700_000_000_000)]
         var live: [ThreadLiveReply] = []
         for thread in 0..<count {
