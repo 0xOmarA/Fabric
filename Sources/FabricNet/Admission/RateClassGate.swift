@@ -13,7 +13,12 @@ internal import Synchronization
 /// authentication, and for media downloads priority then the newest interest first, with two extra slots
 /// that only prefetches use and only while no visible download waits. Pagination keeps its
 /// last slot for a visible page or an explicit action such as following a message link.
+/// Media keeps the last main download slot for an explicit action like opening a photo.
 final class RateClassGate: Sendable {
+    /// The transfer session carries uploads, visible downloads and prefetches. Its HTTP/1
+    /// connection limit must let the gate decide which transfer gets the next slot.
+    static let transferConnections = SlotPool.transferCapacity
+
     /// Pools by key.
     private let pools = Mutex<[SlotKey: SlotPool]>([:])
     /// The next ticket number, shared by every pool.
@@ -283,23 +288,19 @@ private struct SlotPool {
     /// queued for the main lane.
     private func freeLane(for priority: RequestPriority, requester: SlotRequester) -> SlotLane? {
         let capacity = Self.mainCapacity(of: rateClass)
-        // Notification fills and history sync have independent budgets. Their combined
-        // traffic can otherwise take all four slots before the reader's request arrives.
-        if rateClass == .pagination, priority < .visible, mainRunning.count >= capacity - 1 {
-            return nil
-        }
-        switch (rateClass, priority) {
-        case (.mediaDownload, .prefetch):
+        if rateClass == .mediaDownload, priority == .prefetch {
             let visibleWaiting = waiters.contains { $0.priority != .prefetch }
             return prefetchRunning.count < Self.prefetchCapacity && !visibleWaiting ? .prefetch : nil
-        default:
-            let queueAhead =
-                switch requester {
-                case .newcomer: waiters.contains { $0.priority >= priority }
-                case .queuedWaiter: false
-                }
-            return mainRunning.count < capacity && !queueAhead ? .main : nil
         }
+        // Notification fills and history sync have independent budgets. Keep room for
+        // a visible page. A gallery full of thumbnails must also leave room for an open.
+        let reserve = (rateClass == .pagination && priority < .visible)
+            || (rateClass == .mediaDownload && priority < .userInitiated)
+        guard mainRunning.count < capacity - (reserve ? 1 : 0) else { return nil }
+        if case .newcomer = requester, waiters.contains(where: { $0.priority >= priority }) {
+            return nil
+        }
+        return .main
     }
 
     /// Takes a slot in `lane` for `ticket`.
@@ -323,6 +324,8 @@ private struct SlotPool {
 
     /// The media-download slots reserved for prefetches.
     private static let prefetchCapacity = 2
+
+    static let transferCapacity = mainCapacity(of: .mediaDownload) + prefetchCapacity + mainCapacity(of: .mediaUpload)
 }
 
 /// A waiter that fits a free slot.

@@ -6,6 +6,40 @@ import Testing
 /// The concurrency slots of `RateClassGate` driven directly, so issue and arrival can be interleaved with a
 /// release at a chosen point.
 struct SlotGateTests {
+    /// Scrolling can queue more thumbnails than fit in the pool. Opening the next
+    /// photo must not wait behind a thumbnail even when both prefetch slots are in use.
+    @Test func aFullGalleryStillLetsTheReaderOpenAPhoto() async throws {
+        // Arrange
+        let gate = RateClassGate()
+        let key = SlotKey(scope: .account(try AccountKey("0123456789abcdef0123456789abcdef")), rateClass: .mediaDownload)
+        var held: [SlotGrant] = []
+        for _ in 0..<2 { held.append(try await gate.acquire(key, priority: .prefetch)) }
+        for _ in 0..<5 { held.append(try await gate.acquire(key, priority: .visible)) }
+        let first = try await gate.acquire(key, priority: .userInitiated)
+        let mark = gate.queueChanges.generation
+        let waiting = Task { try await gate.acquire(key, priority: .visible) }
+        defer { waiting.cancel() }
+        await gate.queueChanges.wait(since: mark)
+
+        // Act
+        gate.release(first)
+        let queued = gate.queued(key)
+        let photo = queued == 1 ? try await gate.acquire(key, priority: .userInitiated) : nil
+        let full = gate.running(key)
+        if let photo { gate.release(photo) }
+        gate.release(held.removeLast())
+        let thumbnail = try await waiting.value
+        gate.release(thumbnail)
+        for grant in held { gate.release(grant) }
+
+        // Assert
+        #expect(queued == 1)
+        #expect(photo != nil)
+        #expect(full == 8)
+        #expect(gate.running(key) == 0)
+        #expect(gate.queued(key) == 0)
+    }
+
     /// History sync and notification fills both paginate. When they queue behind an open
     /// message, releasing that message must leave room for the reader's next jump or scroll.
     @Test(arguments: [RequestPriority.maintenance, .prefetch])

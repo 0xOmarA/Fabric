@@ -93,7 +93,8 @@ package final class URLSessionTransport: HTTPTransport {
                 if let existing = transfer {
                     return existing
                 }
-                let created = SessionPair(configuration: Self.configuration(maximumConnections: 4, userAgent: userAgent), trust: trust)
+                let configuration = Self.configuration(maximumConnections: RateClassGate.transferConnections, userAgent: userAgent)
+                let created = SessionPair(configuration: configuration, trust: trust)
                 transfer = created
                 return created
             }
