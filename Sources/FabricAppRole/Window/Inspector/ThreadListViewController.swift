@@ -992,8 +992,6 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                     reply(in: root)
                     return replyingIn == root ? replySurface : nil
                 }
-            } else {
-                chrome.showReply(nil)
             }
         }
     }
@@ -1310,13 +1308,17 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
         guard rows.indices.contains(row) else {
             return nil
         }
+        func chrome(_ kind: ThreadsTabChromeRow.Kind) -> ThreadsTabChromeRow {
+            tableView.makeView(withIdentifier: kind.identifier, owner: nil) as? ThreadsTabChromeRow ?? ThreadsTabChromeRow(kind: kind)
+        }
         let view: NSTableRowView
         switch rows[row].part {
         case .row(let item):
             let identifier = TimelineRowMetrics.kind(of: item).reuseIdentifier
             view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
-        case .head, .top, .bottom, .gap, .more, .reply:
-            view = tableView.makeView(withIdentifier: ThreadsTabChromeRow.reuseIdentifier, owner: nil) as? ThreadsTabChromeRow ?? ThreadsTabChromeRow()
+        case .head, .more: view = chrome(.label)
+        case .top, .bottom, .gap: view = chrome(.spacing)
+        case .reply: view = chrome(.reply)
         }
         configure(view, at: row)
         return view
@@ -1680,10 +1682,17 @@ struct ThreadsTabHead: Equatable {
 
 /// A card's head, top, bottom, "more" line or the field between cards.
 final class ThreadsTabChromeRow: NSTableRowView {
-    /// The reuse identifier.
-    static let reuseIdentifier = NSUserInterfaceItemIdentifier("threadsTabChrome")
-    /// The shared card face, positioned by the native row.
-    private let face: ThreadCardRowFace
+    /// Keep the costly resting box on a reply row when a card scrolls out of view. The table paints
+    /// the card edges and gaps itself, so those rows need no heading, buttons or editor.
+    enum Kind: String {
+        case label = "threadsTabChrome"
+        case spacing = "threadsTabSpacing"
+        case reply = "threadsTabReply"
+
+        var identifier: NSUserInterfaceItemIdentifier { NSUserInterfaceItemIdentifier(rawValue) }
+    }
+
+    private let face: ThreadCardRowFace?
     /// What it draws.
     private var part: ThreadsTabPart = .gap
     /// What the card's top says to VoiceOver (its thread's root, reply count and unread state), read when asked so it is
@@ -1699,17 +1708,21 @@ final class ThreadsTabChromeRow: NSTableRowView {
     package let pressTarget = RowPressTarget()
 
     /// Supplies the localized copy and appearance roles of the Threads view.
-    override init(frame frameRect: NSRect) {
+    private static func makeFace() -> ThreadCardRowFace {
         let rest = ThreadReplyRestButton(label: L10n.actionReplyInThread())
-        face = ThreadCardRowFace(
+        return ThreadCardRowFace(
             titleFont: FabricFont.font(size: ActivityCardGeometry.threadTitleSize, weight: .bold, design: .standard), titleInk: FabricColor.color(.nameText),
             peopleFont: FabricFont.font(size: 12, weight: .regular, design: .standard), peopleInk: FabricColor.color(.threadsHeadPeople),
             linkLeading: TimelineRowMetrics.textLeading + ThreadListViewController.rowSideInset,
             linkInk: FabricColor.color(.link), reply: rest, fieldInset: ThreadListViewController.replyFieldInset,
             editorInsets: ThreadListViewController.replyEditorInsets)
-        super.init(frame: frameRect)
-        identifier = Self.reuseIdentifier
-        addSubview(face)
+    }
+
+    init(kind: Kind) {
+        face = kind == .spacing ? nil : Self.makeFace()
+        super.init(frame: .zero)
+        identifier = kind.identifier
+        if let face { addSubview(face) }
         pressTarget.install(in: self)
         pressTarget.read = { [weak self] in self?.spoken }
         pressTarget.press = { [weak self] in
@@ -1740,7 +1753,7 @@ final class ThreadsTabChromeRow: NSTableRowView {
         actions: @escaping () -> [NSAccessibilityCustomAction]?, head: ThreadsTabHead?
     ) {
         self.part = part
-        face.onMore = more
+        face?.onMore = more
         self.summary = summary
         self.view = view
         self.actions = actions
@@ -1753,7 +1766,7 @@ final class ThreadsTabChromeRow: NSTableRowView {
         } else {
             caption = nil
         }
-        face.showHeading(head.map { ($0.title, $0.people) }, glyph: head?.mark.flatMap(ThreadListViewController.headGlyph(of:)), more: caption)
+        face?.showHeading(head.map { ($0.title, $0.people) }, glyph: head?.mark.flatMap(ThreadListViewController.headGlyph(of:)), more: caption)
     }
 
 
@@ -1763,8 +1776,8 @@ final class ThreadsTabChromeRow: NSTableRowView {
     /// Lets the component fill the native row in the same coordinate direction.
     override func layout() {
         super.layout()
-        face.usesFlippedCoordinates = isFlipped
-        face.frame = bounds
+        face?.usesFlippedCoordinates = isFlipped
+        face?.frame = bounds
     }
 
     /// Updates the component's reply slot without rebuilding its native targets: the live editor, or, with `press`, the
@@ -1774,6 +1787,7 @@ final class ThreadsTabChromeRow: NSTableRowView {
         openDrafts: (() -> Void)? = nil, attachmentLimit: @escaping () -> Int64? = { nil },
         pointSize: Double? = nil, press: (() -> ComposerSurfaceView?)? = nil
     ) {
+        guard let face else { return }
         if live == nil, press != nil, face.restingLook == nil, let formatting {
             face.restingLook = ThreadsTabRestingBox(formatting: formatting)
         }
@@ -1797,7 +1811,7 @@ final class ThreadsTabChromeRow: NSTableRowView {
         if isTop {
             return summary()
         }
-        return face.spokenHeading
+        return face?.spokenHeading
     }
 
     /// Whether the row is its card's top.

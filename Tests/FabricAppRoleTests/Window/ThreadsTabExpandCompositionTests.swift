@@ -20,6 +20,30 @@ struct ThreadsTabExpandCompositionTests {
     /// The thread's replies: two show in the card, four behind "Show 4 more replies".
     static let replies = 6
 
+    /// Empty rows carry the card background and its accessible top, without stashing a reply editor on every edge.
+    @Test func replyEditorsHaveTheirOwnReusePool() async throws {
+        let open = try await ThreadCardCompositionTests.launch(replies: Self.replies)
+        try await open.showRoomWithRows(open.rooms[0])
+        open.window.perform(.threads)
+        await open.scene.settle { open.window.threadsTab?.rows.contains { $0.id.place == .reply } == true }
+        let tab = try #require(open.window.threadsTab)
+        tab.view.layoutSubtreeIfNeeded()
+        func row(_ place: ThreadsTabRowKey.Place) throws -> NSTableRowView {
+            let index = try #require(tab.rows.firstIndex { $0.id.place == place })
+            return try #require(tab.table.rowView(atRow: index, makeIfNecessary: true))
+        }
+        let reply = try row(.reply)
+        let more = try row(.more)
+        #expect(reply.identifier != more.identifier)
+        #expect(reply.subviews.contains { $0 is ThreadCardRowFace })
+        for place in [ThreadsTabRowKey.Place.top, .bottom] {
+            let edge = try row(place)
+            #expect(edge.identifier != reply.identifier)
+            #expect(!edge.subviews.contains { $0 is ThreadCardRowFace })
+        }
+        await open.close()
+    }
+
     @Test func showMoreRepliesExpandsTheCardInPlaceFrameByFrame() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: Self.replies)
