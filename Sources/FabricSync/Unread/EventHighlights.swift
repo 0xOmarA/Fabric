@@ -29,16 +29,32 @@ package struct EventHighlights: Sendable {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return EventHighlights(rules: nil, keywords: .none)
         }
+        let rules = try readRules(room: room, nid: nid, account: account, in: snapshot)
+        return EventHighlights(rules: rules, keywords: KeywordHighlights(rules.account.rules))
+    }
+
+    /// Prepare a conversation's New line and row highlights in one snapshot. Both
+    /// decisions use the same push context, including the room's server notices.
+    package static func timeline(room: RoomId, nid: RoomNid, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> (highlights: EventHighlights, unread: UnreadStartPosition, serverNotices: ServerNoticeRoom)
+    {
+        let rules = try readRules(room: room, nid: nid, account: account, in: snapshot)
+        let unread = try UnreadStart.first(room: nid, roomId: room, account: account, prepared: rules, in: snapshot)
+        let highlights = EventHighlights(rules: rules, keywords: KeywordHighlights(rules.account.rules))
+        return (highlights, unread, rules.serverNotices)
+    }
+
+    /// Assemble an interned room's rules once, regardless of the number of events.
+    private static func readRules(room: RoomId, nid: RoomNid, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UnreadRules {
         let own: UserNid? =
             switch try snapshot.lookup(account) {
             case .interned(let user): user
             case .notInterned: nil
             }
         let facts = try AccountCountingFacts.read(account: account, in: snapshot)
-        let rules = try UnreadRules.prepare(
+        return try UnreadRules.prepare(
             room: nid, roomId: room, account: account, own: own, presence: try RoomMetaStore.presence(of: nid, in: snapshot), facts: facts,
             plaintext: DecryptedRelationPlaintext(), in: snapshot)
-        return EventHighlights(rules: rules, keywords: KeywordHighlights(facts.rules))
     }
 
     /// Whether the push rules highlight `event`: its decision under the rules notifies with the `highlight` tweak.

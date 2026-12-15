@@ -599,9 +599,19 @@ nonisolated struct TimelineSnapshot {
         // Where unread starts, as the sidebar's count reads it (R10), held as the window holds it: the New line, the bar
         // and the landing follow it.
         let live: UnreadStartPosition
+        let depth: ReadDepth
+        let serverNotices: ServerNoticeRoom
         switch purpose {
-        case .conversation: live = try UnreadStart.first(room: roomNid, roomId: parameters.room, account: account, in: snapshot)
-        case .gallery: live = .nothingUnread
+        case .conversation:
+            let context = try EventHighlights.timeline(room: parameters.room, nid: roomNid, account: account, in: snapshot)
+            live = context.unread
+            depth = .row(context.highlights)
+            serverNotices = context.serverNotices
+        case .gallery:
+            // Files read the event with its effective edit and disclosure, without row highlights.
+            live = .nothingUnread
+            depth = .referenced
+            serverNotices = try ServerNoticeRoom.of(roomNid, in: snapshot)
         }
         let opening = parameters.opening?.placement(for: live)
         let anchor = opening?.anchor ?? parameters.anchor
@@ -653,19 +663,11 @@ nonisolated struct TimelineSnapshot {
         case .threadBefore, .threadAfter:
             windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
         }
-        let serverNotices = try ServerNoticeRoom.of(roomNid, in: snapshot)
         let pins = try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)
         let marks = RowMarks(
             redactions: try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot),
             held: try OutgoingHeld.relations(in: parameters.room, in: snapshot),
             pinned: Set(pins), pinner: try pinner(of: roomNid, room: parameters.room, pins: pins, in: snapshot))
-        let depth: ReadDepth
-        switch purpose {
-        case .conversation: depth = .row(try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot))
-        // Files use the message itself, including its effective edit, disclosure and thread
-        // assignment. They never show its reactions, reply preview or highlight.
-        case .gallery: depth = .referenced
-        }
         let clear = try ClearArrival.room(roomNid, in: snapshot)
         var names = SenderNames()
         func readRow(_ row: TimelineRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SourceRow {
