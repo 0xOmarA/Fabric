@@ -117,9 +117,11 @@ struct SearchPreviewNavigationTests {
 
         // Act
         await open.scene.settled { search.page.choose(next) }
-        await open.scene.settle { open.window.timeline.searchJump?.event == next }
+        let expected = LaunchMilestone.eventShown(room: open.rooms[1], event: next)
+        await open.scene.settle { open.window.timeline.searchJump?.event == next && open.scene.milestones.milestones.contains(expected) }
         let samePage = open.window.timeline.model === model
         let sameComposer = open.window.pane.composer === composer
+        let reported = open.scene.milestones.milestones.contains(expected)
         let selected = hits.filter(\.chosen).map(\.result.record.event)
         let after = FilesTabCompositionTests.receipts(in: open)
         await open.close()
@@ -127,6 +129,7 @@ struct SearchPreviewNavigationTests {
         // Assert
         #expect(samePage)
         #expect(sameComposer)
+        #expect(reported)
         #expect(selected == [next])
         #expect(after == reads)
     }

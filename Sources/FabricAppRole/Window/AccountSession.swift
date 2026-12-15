@@ -2938,8 +2938,16 @@ package final class EventShownWatch: FrameClient {
         guard let model = timeline.model, model.room == room else {
             return
         }
-        let centred = model.focus.placedEvent ?? event
-        if TimelineItem.contains(row: .item(.event(centred)), in: timeline.displayed) {
+        // Moving to a nearby search result keeps the original store window and its
+        // focus. Prefer the requested row when it is already here. A permalink to
+        // an edit has no row of its own, so it still reports the placed original.
+        if TimelineItem.contains(row: .item(.event(event)), in: timeline.displayed) {
+            shown(event)
+            return
+        }
+        if let centred = model.focus.placedEvent, centred != event,
+            TimelineItem.contains(row: .item(.event(centred)), in: timeline.displayed)
+        {
             shown(centred)
             return
         }
