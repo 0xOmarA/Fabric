@@ -94,10 +94,26 @@ struct DirectoriesPageTextTests {
 
         // Act
         let merged = DirectoriesRoomText.merged(joined: [storedLounge, reference], directory: [zoo, listedLounge, art])
+        let recent = DirectoriesRoomText.merged(joined: [listedLounge], directory: [storedLounge], recentlyJoined: [listedLounge.id])
 
         // Assert
         #expect(merged.map(\.id.rawValue) == ["!ref:fabric.test", "!lounge:fabric.test", "!zoo:fabric.test", "!art:fabric.test"])
         #expect(merged[1].memberCount == 9)
+        #expect(recent.first?.memberCount == 9)
+    }
+
+    @Test func broadeningARoomSearchRestoresOrderWithNewerDetails() throws {
+        // Arrange
+        let art = try Self.room("!art:fabric.test", name: "Art")
+        let club = try Self.room("!gallery:fabric.test", name: "Art club", members: 3)
+        let growing = try Self.room("!gallery:fabric.test", name: "Art club", members: 4)
+        let new = try Self.room("!gallery2:fabric.test", name: "Art club planning")
+
+        // Act
+        let restored = DirectoriesRoomText.refresh([art, club], with: [growing, new])
+
+        // Assert
+        #expect(restored == [art, growing, new])
     }
 
     /// The membership and room type menus narrow the rooms, and the sort orders them by name or members, equal ones

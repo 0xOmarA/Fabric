@@ -188,6 +188,66 @@ struct DirectoryAndSpaceTests {
         #expect(time.sleeperCount == 0)
     }
 
+    @Test func knownRoomCanBeJoinedWhileSearchIsOutstanding() async {
+        // Arrange
+        let page = Gate()
+        let time = ManualTimeSource()
+        let room = Self.summary(1)
+        var script = ScriptedRoomGateways.Script()
+        script.search = { _, _ in
+            await page.wait()
+            return .page(DirectoryPage(rooms: [room], nextBatch: nil))
+        }
+        let gateways = ScriptedRoomGateways(script)
+        let model = DirectoryModel(directory: gateways, time: time.timeSource)
+        model.search(text: "r", server: nil)
+        await model.awaitHeld(at: page)
+
+        // Act
+        model.join(room)
+        model.join(room)
+        let searching = model.state
+        page.open()
+        await model.settled()
+
+        // Assert
+        #expect(searching.activity == .searching)
+        #expect(model.offer(for: room) == .joined)
+        #expect(model.state.activity == .idle)
+        #expect(model.state.rooms.map(\.id) == [room.id])
+        #expect(gateways.asked.filter { $0.hasPrefix("join") } == ["join !r1:example.org"])
+    }
+
+    @Test func replacingSearchDoesNotCancelOrDuplicatePendingJoin() async {
+        // Arrange
+        let join = Gate()
+        let time = ManualTimeSource()
+        let room = Self.summary(1)
+        var script = ScriptedRoomGateways.Script()
+        script.search = { _, _ in .page(DirectoryPage(rooms: [room], nextBatch: nil)) }
+        script.enter = { _, _ in
+            await join.wait()
+            return .failed(.connection(.refused(.forbidden)))
+        }
+        let gateways = ScriptedRoomGateways(script)
+        let model = DirectoryModel(directory: gateways, time: time.timeSource)
+        model.join(room)
+        await model.awaitHeld(at: join)
+
+        // Act
+        model.search(text: "r", server: nil)
+        await model.awaitArrival({ await gateways.answers.until(1) }, "the new listing")
+        model.join(room)
+        join.open()
+        await model.settled()
+
+        // Assert
+        #expect(model.state.noticeRoom == room.id)
+        #expect(model.state.notice == .failed(.connection(.refused(.forbidden))))
+        #expect(model.state.activity == .idle)
+        #expect(gateways.asked.filter { $0.hasPrefix("join") } == ["join !r1:example.org"])
+    }
+
     /// Joining a room marks it joined, joining it again is ignored, and a refused join names the reason; every answer
     /// cancels its deadline.
     @Test func directoryJoinMarksTheRoomAndARefusalNamesTheReasonOnAManualClock() async throws {

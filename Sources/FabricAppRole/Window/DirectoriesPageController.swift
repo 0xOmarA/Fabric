@@ -169,10 +169,13 @@ package final class DirectoriesPageController: NSViewController {
     private var serverPeople: [SearchPerson] = []
     /// The words last typed in Rooms' field, which narrow the listed rooms until the server answers them.
     private var typedRooms: String?
+    /// Reuse the directory already read while a more specific search is in flight.
+    private var roomMatches = DirectoriesRoomMatches()
     /// The words of Rooms' empty state shown.
     private var roomsEmptyKey: String?
     /// The rooms the account is joined to, as last read.
     private var joinedRooms: [PublicRoomSummary] = []
+    private var joinedIDs: Set<RoomId> = []
     /// The space both membership lists belong to. A nil list is only valid on Home.
     private var loadedSpace: RoomId?
     /// The shown space's rooms, as last read; nil on Home.
@@ -373,6 +376,7 @@ package final class DirectoriesPageController: NSViewController {
             }
             loadedSpace = space
             joinedRooms = rooms
+            joinedIDs = Set(rooms.map(\.id))
             spaceRooms = inSpace
             drawRooms()
             if members != spaceMembers || (people.showsLoading && peopleSearch == nil) {
@@ -388,7 +392,7 @@ package final class DirectoriesPageController: NSViewController {
 
     /// Whether the account is in `room`.
     private func isJoined(_ room: PublicRoomSummary) -> Bool {
-        model.offer(for: room) == .joined || joinedRooms.contains { $0.id == room.id }
+        joinedIDs.contains(room.id) || model.offer(for: room) == .joined
     }
 
     /// The public listing need not change when another device joins a room or adds one to the current space.
@@ -456,19 +460,20 @@ package final class DirectoriesPageController: NSViewController {
         guard sources.space() == loadedSpace else { return }
         let typed = roomsField.text.trimmingCharacters(in: .whitespacesAndNewlines)
         (view as? DirectoriesPageView)?.filtering = !typed.isEmpty || roomFilter.narrows
-        let directory = typedRooms.map { $0 == state.query?.text ? state.rooms : DirectoriesRoomText.filtered(state.rooms, by: $0) } ?? state.rooms
+        let directory = roomMatches.results(from: state, typed: typedRooms)
         let joined = DirectoriesRoomText.filtered(joinedRooms, by: typedRooms ?? state.query?.text ?? "")
         var items: [DirectoriesRoomRow.Kind] = []
         if let link = DirectoryAddress.link(typed) {
             items.append(.address(link, typed))
         }
-        let listed = DirectoriesRoomText.merged(joined: joined, directory: directory).filter { spaceRooms?.contains($0.id) ?? true }
+        let listed = DirectoriesRoomText.merged(joined: joined, directory: directory, recentlyJoined: state.joined).filter { spaceRooms?.contains($0.id) ?? true }
         items += roomFilter.apply(to: listed, joined: isJoined).map { .room($0) }
         if !items.isEmpty, let notice = listingNotice(state) {
             items.append(.notice(notice.text, retries: notice.retries))
         }
         let rows = items.enumerated().map { index, kind in row(kind, place: .of(index, in: items.count), state: state) }
-        rooms.show(rows, more: state.hasMore && state.activity == .idle && state.listingRetry == nil)
+        let current = typedRooms == nil || typedRooms == state.query?.text
+        rooms.show(rows, more: current && state.hasMore && state.activity == .idle && state.listingRetry == nil)
         let empty = rows.isEmpty ? roomsEmptyState(state, typed: typed) : nil
         if empty?.key != roomsEmptyKey {
             roomsEmptyKey = empty?.key
@@ -500,7 +505,7 @@ package final class DirectoriesPageController: NSViewController {
             let action: DirectoriesRoomRow.Action? =
                 switch offer {
                 case .joined: nil
-                case .join: .join(enabled: state.activity != .joining(room.id))
+                case .join: .join(enabled: state.joiningRoom == nil)
                 default: actions.previewRoom == nil ? nil : .view
                 }
             return DirectoriesRoomRow(
@@ -523,7 +528,7 @@ package final class DirectoriesPageController: NSViewController {
             button = state.activity == .idle ? (FormsCopy.tryAgain, #selector(retryPressed(_:))) : nil
         } else if let notice = state.notice {
             title = RoomCopy.notice(notice)
-        } else if state.query != nil, state.activity == .idle {
+        } else if state.query != nil, state.activity == .idle, typedRooms == nil || typedRooms == state.query?.text {
             title = FormsCopy.noResults
             detail = typed.isEmpty && !roomFilter.narrows ? nil : FormsCopy.noResultsBody
         } else {
@@ -546,7 +551,7 @@ package final class DirectoriesPageController: NSViewController {
         let typed = roomsField.text
         if let link = DirectoryAddress.link(typed) {
             actions.openRoom(link)
-        } else {
+        } else if model.state.activity != .searching || model.state.query?.text != typed.trimmingCharacters(in: .whitespacesAndNewlines) {
             model.search(text: typed, server: model.state.query?.server)
         }
     }
@@ -837,6 +842,33 @@ package final class DirectoriesPageController: NSViewController {
     }
 }
 
+/// Local candidates while the field is ahead of the server. Keep the unfiltered
+/// listing for Backspace and the last answer for refinements beyond the first page.
+private struct DirectoriesRoomMatches {
+    private var full: [PublicRoomSummary] = []
+    private var last: [PublicRoomSummary] = []
+    private var query: DirectoryQuery?
+
+    mutating func results(from state: DirectoryState, typed: String?) -> [PublicRoomSummary] {
+        guard let scope = state.query else { return [] }
+        if query?.server != scope.server { self = Self() }
+        if state.activity != .searching {
+            if state.listingRetry != nil || (state.notice != nil && state.noticeRoom == nil) {
+                self = Self()
+                return typed == nil || typed == scope.text ? state.rooms : DirectoriesRoomText.filtered(state.rooms, by: typed ?? "")
+            }
+            query = scope
+            last = state.rooms
+            if scope.text.isEmpty { full = state.rooms }
+            if typed == nil || typed == scope.text { return state.rooms }
+        }
+        let text = typed ?? scope.text
+        let refining = query.map { text.hasPrefix($0.text) } ?? false
+        let candidates = refining ? last : DirectoriesRoomText.refresh(full, with: last)
+        return DirectoriesRoomText.filtered(candidates, by: text)
+    }
+}
+
 /// What a Rooms row says: the room's name, and its member count and topic.
 nonisolated package enum DirectoriesRoomText {
     /// Between the meta line's parts.
@@ -855,11 +887,21 @@ nonisolated package enum DirectoriesRoomText {
     }
 
     /// The joined rooms first, by name, as the directory lists them where it does, then the directory's others in order.
-    package static func merged(joined: [PublicRoomSummary], directory: [PublicRoomSummary]) -> [PublicRoomSummary] {
+    package static func merged(joined: [PublicRoomSummary], directory: [PublicRoomSummary], recentlyJoined: Set<RoomId> = []) -> [PublicRoomSummary] {
         let listed = Dictionary(directory.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let joinedIDs = Set(joined.map(\.id))
-        let first = joined.map { listed[$0.id] ?? $0 }.sorted { name(of: $0).localizedStandardCompare(name(of: $1)) == .orderedAscending }
+        // The page fetched before a join still counts the room without us.
+        let first = joined.map { recentlyJoined.contains($0.id) ? $0 : listed[$0.id] ?? $0 }
+            .sorted { name(of: $0).localizedStandardCompare(name(of: $1)) == .orderedAscending }
         return first + directory.filter { !joinedIDs.contains($0.id) }
+    }
+
+    /// Restore the order of the broader listing on Backspace, keeping newer room details
+    /// and any additional rooms learned through search.
+    static func refresh(_ listing: [PublicRoomSummary], with recent: [PublicRoomSummary]) -> [PublicRoomSummary] {
+        var updates = Dictionary(recent.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let listed = listing.map { updates.removeValue(forKey: $0.id) ?? $0 }
+        return listed + recent.filter { updates[$0.id] != nil }
     }
 
     /// The rooms whose name, address or topic holds each typed word, case and accents aside, in their order.
@@ -944,6 +986,7 @@ nonisolated package struct DirectoriesRoomFilter: Equatable, Sendable {
                 }
             return member && type
         }
+        guard order != .recommended else { return kept }
         let ranked = Array(kept.enumerated())
         let name = { (room: PublicRoomSummary) in DirectoriesRoomText.name(of: room) }
         let before: (PublicRoomSummary, PublicRoomSummary) -> Bool? =
@@ -1109,9 +1152,17 @@ package final class DirectoriesRoomList: NSObject, NSTableViewDataSource, NSTabl
     func show(_ rows: [DirectoriesRoomRow], more: Bool) {
         self.more = more
         guard rows != self.rows else { return }
+        let selected = self.rows.indices.contains(table.selectedRow) ? self.rows[table.selectedRow].id : nil
         self.rows = rows
         hover.forget()
         table.reloadData()
+        if let selected {
+            if let next = rows.firstIndex(where: { $0.id == selected }) {
+                table.selectRowIndexes(IndexSet(integer: next), byExtendingSelection: false)
+            } else {
+                table.deselectAll(nil)
+            }
+        }
         document.fit()
         hover.install(on: scroll)
         hover.recompute(.layout)
@@ -1737,12 +1788,8 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
     /// The words' inset from the card's edges.
     static let inset: CGFloat = 17
 
-    /// Join.
-    private let joinButton = SidebarOutlinedButton(title: FormsCopy.join, size: .medium)
-    /// View.
-    private let viewButton = SidebarOutlinedButton(title: FormsCopy.view, size: .medium)
-    /// Try Again.
-    private let retryButton = SidebarOutlinedButton(title: FormsCopy.tryAgain, size: .medium)
+    /// Most visible rows have no button. VoiceOver actions do not depend on mounting one.
+    private var actionButton: SidebarOutlinedButton?
     /// The element VoiceOver reads and presses.
     private let pressTarget = RowPressTarget()
     /// The row shown.
@@ -1763,12 +1810,6 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
     init() {
         super.init(frame: .zero)
         identifier = Self.reuse
-        for button in [joinButton, viewButton, retryButton] {
-            button.target = self
-            button.action = #selector(actionPressed(_:))
-            button.isHidden = true
-            addSubview(button)
-        }
         pressTarget.install(in: self)
         pressTarget.role = .button
         pressTarget.read = { [weak self] in self?.spoken }
@@ -1836,7 +1877,6 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
     /// Shows `row`.
     func show(_ row: DirectoriesRoomRow) {
         self.row = row
-        if case .join(let enabled)? = row.action { joinButton.isEnabled = enabled }
         updateHover()
         needsLayout = true
         needsDisplay = true
@@ -1852,27 +1892,37 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
 
     /// The row's button under the pointer; Try Again always.
     private func updateHover() {
-        let action = row?.action
-        let shown: SidebarOutlinedButton? =
-            switch action {
-            case .join?: hovered ? joinButton : nil
-            case .view?: hovered ? viewButton : nil
-            case .retry?: retryButton
+        let title: String? =
+            switch row?.action {
+            case .join?: hovered ? FormsCopy.join : nil
+            case .view?: hovered ? FormsCopy.view : nil
+            case .retry?: FormsCopy.tryAgain
             case nil: nil
             }
-        for button in [joinButton, viewButton, retryButton] {
-            button.isHidden = button !== shown
+        guard let title else {
+            actionButton?.isHidden = true
+            return
         }
+        if actionButton?.title != title {
+            actionButton?.removeFromSuperview()
+            let button = SidebarOutlinedButton(title: title, size: .medium)
+            button.target = self
+            button.action = #selector(actionPressed(_:))
+            addSubview(button)
+            actionButton = button
+        }
+        if case .join(let enabled)? = row?.action { actionButton?.isEnabled = enabled }
+        actionButton?.isHidden = false
+        needsLayout = true
     }
 
     /// The action is centred beside the two lines it belongs to.
     override func layout() {
         super.layout()
+        guard let button = actionButton, !button.isHidden else { return }
         let card = cardFrame
-        for button in [joinButton, viewButton, retryButton] {
-            let width = max(button.intrinsicContentSize.width, 80)
-            button.frame = NSRect(x: card.maxX - 16 - width, y: (card.midY - 18).rounded(), width: width, height: 36)
-        }
+        let width = max(button.intrinsicContentSize.width, 80)
+        button.frame = NSRect(x: card.maxX - 16 - width, y: (card.midY - 18).rounded(), width: width, height: 36)
     }
 
     /// The card's edges and the row's words.
@@ -1904,7 +1954,7 @@ private final class DirectoriesRoomRowView: NSTableRowView, HoverLook {
         let small = FabricFont.font(size: 13, weight: .regular, design: .standard)
         let smallBold = FabricFont.font(size: 13, weight: .bold, design: .standard)
         let detail = FabricColor.color(.directoryDetail)
-        let buttonEdge = [joinButton, viewButton, retryButton].first { !$0.isHidden }.map { $0.frame.minX - 16 } ?? card.maxX - Self.inset
+        let buttonEdge = actionButton.flatMap { $0.isHidden ? nil : $0.frame.minX - 16 } ?? card.maxX - Self.inset
         var x = card.minX + Self.inset
         let nameBaseline = Self.nameTop + 17.055
         if case .notice = row.kind {} else {

@@ -341,11 +341,9 @@ nonisolated package enum FormsCopy {
 
     /// A member count with grouped digits, "1,204 members".
     package static func members(_ count: Int) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.locale = Locale(identifier: "en_US")
-        let digits = formatter.string(from: NSNumber(value: count)) ?? String(count)
-        return count == 1 ? "1 member" : "\(digits) members"
+        if count == 1 { return "1 member" }
+        let digits = count < 1_000 ? String(count) : count.formatted(.number.locale(Locale(identifier: "en_US")))
+        return "\(digits) members"
     }
 
     /// The directory list's accessibility name.

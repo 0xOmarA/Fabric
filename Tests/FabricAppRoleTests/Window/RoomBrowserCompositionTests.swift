@@ -234,6 +234,74 @@ struct RoomBrowserCompositionTests {
         #expect(restored == AppScene.alice)
     }
 
+    /// A narrowing query should leave known matches usable until the server corrects them.
+    @Test func publicRoomsStayClickableDuringRefreshAndReappearOnBackspace() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        open.window.presentDirectory(tab: .rooms)
+        let directory = try #require(open.window.directoryPage)
+        let list = directory.rooms
+        let search = directory.roomsField
+        let original = try await Self.firstResult(in: directory, open: open)
+        let idleButtons = original.subviews.compactMap { $0 as? SidebarOutlinedButton }.count
+        let transport = open.scene.transport
+        transport.hold(.post, Self.listingPath)
+
+        // Act
+        search.text = "director"
+        search.onChange?("director")
+        let local = list.rows.map(\.name)
+        search.onReturn?()
+        await open.scene.settle { transport.count(.post, Self.listingPath) == 1 }
+        let pending = list.rows.map(\.name)
+        let target = list.rowView(at: 0)
+        transport.answerOnce(.post, Self.listingPath, status: 200, body: #"{"chunk":[]}"#)
+        await open.scene.settle { directory.model.isSettled && list.rows.isEmpty }
+        let authoritative = list.rows.isEmpty
+        search.text = "dir"
+        search.onChange?("dir")
+        let widened = list.rows.map(\.name)
+        search.text = "other"
+        search.onChange?("other")
+        let unrelated = list.rows.isEmpty
+        await open.close()
+
+        // Assert
+        #expect(idleButtons == 0)
+        #expect(local == ["Directory Room"])
+        #expect(pending == local && target != nil)
+        #expect(authoritative)
+        #expect(widened == local)
+        #expect(unrelated)
+        #expect(FormsCopy.members(1) == "1 member")
+        #expect(FormsCopy.members(12_345) == "12,345 members")
+    }
+
+    /// A delayed directory response may rank matches differently from the local listing.
+    @Test func theSelectedRoomFollowsItsIdentityWhenResultsChange() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        open.window.presentDirectory(tab: .rooms)
+        let directory = try #require(open.window.directoryPage)
+        _ = try await Self.firstResult(in: directory, open: open)
+        await open.scene.settle { directory.rooms.rows.count == 3 }
+        let list = directory.rooms
+        let initial = list.rows
+        let selected = try #require(initial.firstIndex { $0.name == "Directory Room" })
+        list.table.selectRowIndexes(IndexSet(integer: selected), byExtendingSelection: false)
+
+        // Act
+        list.show(initial.reversed(), more: false)
+        let moved = list.table.selectedRow
+        list.show(initial.filter { $0.name != "Directory Room" }, more: false)
+        let absent = list.table.selectedRow
+        await open.close()
+
+        // Assert
+        #expect(moved == initial.count - selected - 1)
+        #expect(absent == -1)
+    }
+
     /// The rail and File commands share a pane that leaves the account’s search intact.
     @Test func browseAndPickLeaveTheSidebarUsableAndKeepTheSearchEditor() async throws {
         // Arrange

@@ -337,7 +337,7 @@ package final class DirectoryPageController: NSViewController {
             let roomRows = state.rooms.map { room in
                 let refusal = state.noticeRoom == room.id ? state.notice.map(RoomCopy.notice) : nil
                 return DirectoryRows.row(
-                    room: room, offer: model.offer(for: room), joining: state.activity == .joining(room.id), refusal: refusal, page: self
+                    room: room, offer: model.offer(for: room), joining: state.joiningRoom == room.id, refusal: refusal, page: self
                 )
             }
             hoverable = roomRows
