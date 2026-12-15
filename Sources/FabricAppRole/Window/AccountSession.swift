@@ -1125,7 +1125,7 @@ package final class AccountSession {
     /// tile is clicked again): it becomes the Home view's scope and the Home view shows (3.5.1).
     package func chooseScope(_ scope: RoomListFilter) {
         let before = (filter: listModel.filter, tab: listView.tab)
-        if let room = shownRoom, !showsPreview, before.tab == .home { scopeRooms[before.filter] = room }
+        if let room = roomToRestore, before.tab == .home { scopeRooms[before.filter] = room }
         scopeChanged = scopeChanged || scope != before.filter || before.tab != .home
         listView.scoped(scope)
         chooseFilter(scope)
@@ -1179,6 +1179,13 @@ package final class AccountSession {
     private var scopeRooms: [RoomListFilter: RoomId] = [:]
     /// Whether the Home scope changed since the rows last reached the window.
     private var scopeChanged = false
+
+    /// Until a scope's rows arrive, the visible conversation still belongs to the preceding scope.
+    /// Once they do, remember the requested room even if its local transcript is still opening.
+    private var roomToRestore: RoomId? {
+        guard !scopeChanged, !showsPreview else { return nil }
+        return targetOpening?.room ?? shownRoom
+    }
     /// Each space's explorer, kept so a reopened explorer starts from the rows it last showed.
     package var spaceExplorers: [RoomId: SpaceExplorerModel] = [:]
     /// Whether the account may add conversations to each space, as last read, so an explorer's footer is whole at once.
@@ -1244,7 +1251,7 @@ package final class AccountSession {
             return
         }
         restoresHomeRoom = restoringConversation && tab == .home && before.tab != .home
-        if tab != before.tab, let room = shownRoom, !showsPreview {
+        if tab != before.tab, let room = roomToRestore {
             switch before.tab {
             case .home: lastHomeRoom = room
             case .directMessages: lastDirectRoom = room

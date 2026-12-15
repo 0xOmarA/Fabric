@@ -380,6 +380,33 @@ struct OpensAtFirstUnreadTests {
         }
     }
 
+    /// Before Home's local page arrives, the old DM can still be on screen. Another trip through DMs
+    /// must remember the destination of Home's pending read, even when several clicks share one frame.
+    @Test func rapidRailSwitchesKeepThePendingHomeRoom() async throws {
+        let open = try await OpenWindow.launch(rooms: 2, messages: 10) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(Self.room)
+        open.session.chooseView(.directMessages)
+        await open.scene.settle { open.session.shownRoom == Self.other }
+        _ = await open.scene.rest()
+        try await Self.commitUnread(in: open)
+
+        open.session.chooseView(.home)
+        open.session.chooseView(.directMessages)
+        open.session.chooseView(.home)
+        _ = await open.scene.rest()
+        let restored = open.session.shownRoom
+        let shown = open.window.timeline.model?.room
+        let composer = open.window.pane.composer?.model.room
+        await open.close()
+
+        #expect(restored == Self.room)
+        #expect(shown == Self.room)
+        #expect(composer == Self.room)
+    }
+
     @Test(arguments: [false, true])
     func aDetourThroughDMsKeepsTheHomeReadingPosition(hasDM: Bool) async throws {
         // Arrange
