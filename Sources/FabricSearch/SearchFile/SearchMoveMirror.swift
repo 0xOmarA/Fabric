@@ -23,7 +23,9 @@ package enum SearchMoveMirror {
         guard try txn.query(SearchFileStateBlob.value, SearchStateKey.salt.rawValue).first == salt.bytes else {
             return false
         }
-        try txn.execute(SearchFileStateBlobWrite.value, Parameters(SearchStateKey.moved.rawValue, salt.bytes), effect: .bookkeeping)
+        // An open search can still show a partial index. Refresh it even if no more messages arrive.
+        try txn.execute(
+            SearchFileStateBlobWrite.value, Parameters(SearchStateKey.moved.rawValue, salt.bytes), effect: .changes([.searchCoverage: [.account]]))
         return true
     }
 }

@@ -39,29 +39,34 @@ struct SearchStoreFactsTests {
         #expect(all == [rooms[1]])
     }
 
-    /// The move is mirrored as finished for the current file's salt only: recorded for it, read back; a salt that is
-    /// no longer current (the file was replaced since) is not recorded; and a new file clears the mirror. Fails if a
-    /// replaced file's move could be recorded (the gate would trust a file that never moved).
+    /// Completing the current file wakes an open search even on a quiet account. A replaced file can neither
+    /// advertise completion nor wake the page. Starting a new file clears the previous mirror.
     @Test func theMoveIsMirroredForTheCurrentFileOnly() async throws {
         // Arrange
         let store = try await SearchStore.make()
         let first = try await store.write { txn throws(StoreFailure) in try SearchFileGenerations.startNew(in: &txn) }
 
         // Act
-        let recorded = try await store.write { txn throws(StoreFailure) in try SearchMoveMirror.recordMoved(first.salt, in: &txn) }
+        let recorded = try await store.writer.write(.commandImport(TraceID.random()), context: SearchStore.context) { txn throws(StoreFailure) in
+            try SearchMoveMirror.recordMoved(first.salt, in: &txn)
+        }
         let afterRecord = try await store.read { snapshot throws(StoreFailure) in try SearchMoveMirror.moved(in: snapshot) }
         let second = try await store.write { txn throws(StoreFailure) in try SearchFileGenerations.startNew(in: &txn) }
         let afterNewFile = try await store.read { snapshot throws(StoreFailure) in try SearchMoveMirror.moved(in: snapshot) }
-        let stale = try await store.write { txn throws(StoreFailure) in try SearchMoveMirror.recordMoved(first.salt, in: &txn) }
+        let stale = try await store.writer.write(.commandImport(TraceID.random()), context: SearchStore.context) { txn throws(StoreFailure) in
+            try SearchMoveMirror.recordMoved(first.salt, in: &txn)
+        }
         let afterStale = try await store.read { snapshot throws(StoreFailure) in try SearchMoveMirror.moved(in: snapshot) }
         await store.close()
 
         // Assert
-        #expect(recorded)
+        #expect(recorded.value)
+        #expect(recorded.record.changes == DirtySet([.searchCoverage: [.account]]))
         #expect(afterRecord == first.salt)
         #expect(second.salt != first.salt)
         #expect(afterNewFile == nil)
-        #expect(!stale)
+        #expect(!stale.value)
+        #expect(stale.record.changes == DirtySet())
         #expect(afterStale == nil)
     }
 }
