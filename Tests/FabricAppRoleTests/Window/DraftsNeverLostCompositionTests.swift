@@ -3,6 +3,7 @@ import FabricAccount
 @testable import FabricAppRole
 import FabricCore
 import FabricPlatform
+import FabricPresentation
 import FabricRichText
 import FabricRuntime
 import FabricSQLite
@@ -295,6 +296,129 @@ struct DraftsNeverLostCompositionTests {
         await open.close()
     }
 
+    @Test func sentKeepsItsPlaceUntilTheLastMessageClickedIsReadyAndYieldsToOtherPages() async throws {
+        // Arrange
+        let first = try RoomId("!room1:fabric.test")
+        let second = try RoomId("!room2:fabric.test")
+        let secondEvent = try EventId("$second:fabric.test")
+        let messages = [
+            SceneMessage.ownText("$first:fabric.test", in: first, body: "one", at: 1_700_000_100_000),
+            SceneMessage.ownText(secondEvent.rawValue, in: second, body: "two", at: 1_700_000_200_000),
+        ]
+        let open = try await OpenWindow.launch(rooms: 3, messages: 3, extra: messages)
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        controller.presentDraftsPage()
+        let page = try #require(controller.draftsPage)
+        page.show(.sent)
+        await open.scene.settle { page.sent.loaded }
+        let cards = page.sent.rows.compactMap { row -> DraftsPageCard? in
+            guard case .card(let card) = row else { return nil }
+            return card
+        }
+        let one = try #require(cards.first { $0.text == "one" })
+        let two = try #require(cards.first { $0.text == "two" })
+
+        // Act
+        page.sent.open(one)
+        page.sent.open(two)
+        let keepsPage = controller.draftsPage === page
+        await open.scene.settle { controller.draftsPage == nil }
+        let destination = controller.session?.shownRoom
+        let hasTarget = controller.timeline.jumpRow(of: secondEvent) != nil
+        await open.commandsSettled()
+        controller.perform(.back)
+        let back = try #require(controller.draftsPage)
+        back.sent.open(one)
+        controller.presentThreadsPage()
+        await open.commandsSettled()
+
+        // Assert
+        #expect(keepsPage)
+        #expect(destination == second)
+        #expect(hasTarget)
+        #expect(controller.threadsPage != nil)
+        #expect(controller.session?.shownRoom == second)
+        await open.close()
+    }
+
+    @Test func aSentReplyOpensWithItsConversationAndCannotReplaceANewerSelection() async throws {
+        // Arrange
+        let open = try await ThreadsPageCompositionTests.launch()
+        let window = open.window
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(open.rooms[1])
+        window.presentDraftsPage()
+        let page = try #require(window.draftsPage)
+        page.show(.sent)
+        await open.scene.settle { page.sent.loaded }
+        let reply = try #require(page.sent.rows.compactMap { row -> DraftsPageCard? in
+            guard case .card(let card) = row, card.inThread else { return nil }
+            return card
+        }.first)
+
+        // Act
+        page.sent.open(reply)
+        let held = window.draftsPage === page
+        await open.scene.settle { window.draftsPage == nil }
+        let together = window.timeline.jumpRow(of: ThreadsPageCompositionTests.theirs) != nil && window.inspector.content == .thread(room, root: ThreadsPageCompositionTests.theirs)
+        await open.commandsSettled()
+        let target = window.threadCard.timeline.jumpRow(of: try EventId("$theirs-1:fabric.test"))
+        window.perform(.back)
+        await open.scene.settle { window.draftsPage?.sent.loaded == true }
+        try await open.showRoomWithRows(open.rooms[1])
+        window.perform(.back)
+        await open.scene.settle { window.draftsPage?.sent.loaded == true }
+        window.draftsPage?.sent.open(reply)
+        window.presentThreadsPage()
+        await open.commandsSettled()
+
+        // Assert
+        #expect(held && together)
+        #expect(target != nil)
+        #expect(window.threadsPage != nil)
+        #expect(open.session.shownRoom == open.rooms[1])
+        await open.close()
+    }
+
+    @Test func returningToAnInvalidatedSentPageWaitsForRowsAndYieldsToNewNavigation() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let message = SceneMessage.ownText("$latest:fabric.test", in: room, body: "latest", at: 1_700_000_120_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3, extra: [message])
+        let controller = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        controller.presentDraftsPage()
+        controller.draftsPage?.show(.sent)
+        await open.scene.settle { controller.draftsPage?.sent.loaded == true }
+        _ = await open.scene.rest()
+        try await open.showRoomWithRows(open.rooms[1])
+        let held = open.session.heldSent
+        let first = try #require(held)
+        first.retry()
+
+        // Act
+        controller.perform(.back)
+        let keptRoom = controller.draftsPage == nil && controller.session?.shownRoom == open.rooms[1]
+        await open.scene.settle { controller.draftsPage != nil }
+        let ready = controller.draftsPage?.sent.loaded == true
+        await open.scene.settle { controller.draftsPage?.sent.loaded == true }
+        _ = await open.scene.rest()
+        try await open.showRoomWithRows(open.rooms[0])
+        let again = open.session.heldSent
+        let next = try #require(again)
+        next.retry()
+        controller.perform(.back)
+        controller.presentThreadsPage()
+        _ = await open.scene.rest()
+
+        // Assert
+        #expect(keptRoom)
+        #expect(ready)
+        #expect(controller.threadsPage != nil && controller.draftsPage == nil)
+        await open.close()
+    }
+
     @Test func backToSentPreservesSelectionAndScrollBeyondItsFirstFiftyMessages() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
@@ -321,11 +445,13 @@ struct DraftsNeverLostCompositionTests {
         // Act
         try await open.showRoomWithRows(open.rooms[1])
         controller.perform(.back)
+        let immediate = controller.draftsPage?.sent.rows.count
         await open.scene.settle { controller.draftsPage?.sent.loaded == true }
         _ = await open.scene.rest()
         let restored = try #require(controller.draftsPage?.sent)
 
         // Assert
+        #expect(immediate == list.rows.count)
         #expect(restored.rows.count == list.rows.count)
         #expect(restored.readingPlace == anchor)
         #expect(restored.selectedID == selected)

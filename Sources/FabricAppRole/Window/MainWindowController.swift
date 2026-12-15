@@ -234,6 +234,8 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var newMessage: NewMessagePresence?
     /// The room directory or preview mounted in the conversation card.
     var roomBrowser: RoomBrowserPresence?
+    /// A return to Sent that needs a new local result before replacing the conversation.
+    var returningSent: DraftsPageController?
     /// The View Source windows opened.
     package internal(set) var sources: [SourceWindowController] = []
     /// The quit question's model while it asks.
@@ -1595,6 +1597,7 @@ package final class MainWindowController: NSWindowController {
     /// pending, without the search and thread changes a
     /// navigation to a conversation makes (`startNavigation()`).
     func supersedePendingNavigation() {
+        returningSent = nil
         (window as? ShellWindow)?.returningComposer = nil
         navigationTicket += 1
     }

@@ -63,7 +63,7 @@ extension MainWindowController {
         }
         threads.goToMessage = { [weak self, weak threads] event in
             guard let self, let room = threads?.room(ofCardShowing: event) else { return }
-            showPinnedMessage(event, in: room, of: account)
+            showPinnedMessage(event, in: room, of: account, fromPage: threadsPage)
         }
         threads.act = { [weak self, weak threads] action, item, root, anchor in
             guard let self, let room = threads?.room(of: root) else { return }
@@ -90,15 +90,9 @@ extension MainWindowController {
     /// Opens the thread of `root` from a card of the Threads page, at `event` when a message of the card was clicked, in
     /// the thread's conversation: the page gives way, as any navigation makes it.
     private func openThreadFromPage(_ root: EventId, at event: EventId?) {
-        guard let session, let threads = threadsPage?.threads, let room = threads.room(of: root) else { return }
+        guard let session, let page = threadsPage, let room = page.threads.room(of: root) else { return }
         let conversation = TimelineKey(account: session.surface.key, room: room, thread: .main)
-        // Closing the page remembers the active reply, then hands its draft to the panel.
-        _ = startNavigation()
-        if let event {
-            openThreadEvent(event, root: root, in: conversation)
-        } else {
-            openThread(root, in: conversation)
-        }
+        openPageThread(root, at: event, in: conversation, from: page)
     }
 
     /// Shows the Drafts & sent page, or puts the keyboard in it while it shows: the account's unsent drafts and the
@@ -114,9 +108,19 @@ extension MainWindowController {
         let surface = session.surface
         let account = surface.key
         let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)
-        let sent = SentMessagesModel(
-            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account), reader: surface.readers, feed: surface.feed,
-            scheduler: scheduler, formatter: formatter, restoringRows: place?.sentRows)
+        let sent: SentMessagesModel
+        let refreshing: Bool
+        if let previous = session.heldSent, previous.requestedRows == (place?.sentRows ?? PageRows(clamping: SentMessagesModel.pageRows)) {
+            previous.reopen()
+            sent = previous
+            refreshing = if case .loading = previous.content { true } else { false }
+        } else {
+            refreshing = false
+            sent = SentMessagesModel(
+                own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account), reader: surface.readers, feed: surface.feed,
+                scheduler: scheduler, formatter: formatter, restoringRows: place?.sentRows)
+        }
+        session.heldSent = nil
         let today = ClockTranscriptDay(clock: parts.echoClock)
         let sources = DraftsPageController.Sources(
             account: account, own: surface.account.userId, drafts: keeper, sent: sent, reader: surface.readers, people: peoplePhotos, formatter: formatter,
@@ -138,6 +142,20 @@ extension MainWindowController {
             })
         let page = DraftsPageController(sources: sources, actions: actions)
         if let place { page.restore(place) }
+        // If something changed on the trip out, keep the conversation visible for the
+        // local reread. A clean return can still mount the list in the click itself.
+        if refreshing, page.tab == .sent {
+            let ticket = startNavigation()
+            returningSent = page
+            page.sentReady = { [weak self, weak session, weak page] in
+                guard let self, let session, let page, returningSent === page else { return }
+                returningSent = nil
+                guard isLatestNavigation(ticket), self.session === session, lockedSlots.state == .active, isSignedIn(account) else { return }
+                mountRoomBrowser(.drafts(page), in: session)
+            }
+            _ = page.view
+            return
+        }
         mountRoomBrowser(.drafts(page), in: session)
     }
 
@@ -150,8 +168,13 @@ extension MainWindowController {
                 self?.focusComposer(of: key.room, turnsLeft: 3)
             }
         case .thread(let root):
+            let conversation = TimelineKey(account: key.account, room: key.room, thread: .main)
+            if let page = draftsPage {
+                openPageThread(root, at: nil, in: conversation, from: page)
+                return
+            }
             _ = startNavigation()
-            openThread(root, in: TimelineKey(account: key.account, room: key.room, thread: .main))
+            openThread(root, in: conversation)
         }
     }
 
@@ -224,11 +247,10 @@ extension MainWindowController {
     private func openSentFromPage(_ message: SentMessage) {
         guard let session else { return }
         let account = session.surface.key
-        if let root = message.root {
-            _ = startNavigation()
-            openThreadEvent(message.id, root: root, in: TimelineKey(account: account, room: message.room, thread: .main))
+        if let root = message.root, let page = draftsPage {
+            openPageThread(root, at: message.id, in: TimelineKey(account: account, room: message.room, thread: .main), from: page)
         } else {
-            showPinnedMessage(message.id, in: message.room, of: account)
+            showPinnedMessage(message.id, in: message.room, of: account, fromPage: draftsPage)
         }
     }
 }

@@ -217,7 +217,8 @@ extension MainWindowController {
     /// navigation is numbered `navigation`, the one the caller started before waiting itself, else a new one; it lands
     /// only while it is still the person's latest (`isLatestNavigation(_:)`).
     func showStoredEvent(
-        _ event: EventId, in room: RoomId, of account: AccountKey, navigation: Int? = nil, landing: MessageLanding = .flash
+        _ event: EventId, in room: RoomId, of account: AccountKey, navigation: Int? = nil, landing: MessageLanding = .flash,
+        fromPage source: NSViewController? = nil
     ) async {
         let record = NavigationRecord.event(account, room, event)
         let ticket = navigation ?? startNavigation()
@@ -229,6 +230,18 @@ extension MainWindowController {
         let placement = await Self.placement(of: event, in: room, readers: readers)
         guard isLatestNavigation(ticket) else {
             return
+        }
+        // Keep Sent or Threads in front until the requested local conversation can
+        // replace it. Dropping the overlay first flashes the unrelated room below.
+        var prepared: PreparedTimelineOpening?
+        if let source {
+            if case .main(let target) = placement,
+                timeline.model?.room != room || timeline.jumpRow(of: target) == nil {
+                prepared = await session.prepareOpening(of: room, at: .around(target))
+            }
+            guard isLatestNavigation(ticket), self.session === session, lockedSlots.state == .active, isSignedIn(account),
+                (draftsPage === source && draftsPage?.tab == .sent) || threadsPage === source else { return }
+            closeRoomBrowser()
         }
         switch placement {
         case .thread(let root, let target):
@@ -253,7 +266,10 @@ extension MainWindowController {
                     return
                 }
             }
-            show(room, of: account, anchor: .around(target), thread: .main, record: record, navigation: ticket) { [weak self] _ in
+            show(
+                room, of: account, anchor: .around(target), thread: .main, record: record, navigation: ticket,
+                interactive: prepared != nil, prepared: prepared
+            ) { [weak self] _ in
                 // The message landed on flashes for its second, then shows nothing of it (DESIGN C40).
                 guard let self, self.timeline.model?.key == key else { return }
                 if landing == .edit { self.timeline.editOriginal(target) }
@@ -368,10 +384,46 @@ extension MainWindowController {
         openThread(root, in: timeline, jump: nil, place: place, anchor: anchor, navigation: navigation)
     }
 
+    /// A cross-room page jump needs both transcripts. Get their local openings in
+    /// parallel and hand over any inline draft only when this click is still current.
+    func openPageThread(_ root: EventId, at event: EventId?, in conversation: TimelineKey, from page: NSViewController) {
+        guard let session, session.surface.key == conversation.account else { return }
+        let room = conversation.room
+        let jump = event.map { ThreadCardJump(event: $0, landing: .select) }
+        let moving = session.shownRoom != room
+        let ticket = startNavigation(keepingRoomBrowser: moving)
+        guard moving else {
+            openThread(root, in: conversation, jump: jump, navigation: ticket)
+            return
+        }
+        let tab = draftsPage?.tab
+        tasks.spawn { [weak self, weak session, weak page] in
+            guard let session else { return }
+            let openings = await Self.threadOpenings(in: session, room: room, root: root)
+            guard let self, let page, isLatestNavigation(ticket), self.session === session, lockedSlots.state == .active,
+                  isSignedIn(conversation.account), threadsPage === page || (draftsPage === page && draftsPage?.tab == tab) else { return }
+            closeRoomBrowser()
+            openThread(root, in: conversation, jump: jump, navigation: ticket, openings: openings)
+        }
+    }
+
+    nonisolated private static func threadOpenings(
+        in session: AccountSession, room: RoomId, root: EventId
+    ) async -> (parent: PreparedTimelineOpening?, replies: PreparedTimelineOpening?) {
+        await withTrackedTaskGroup(in: Activity.current, of: PreparedTimelineOpening?.self) { group in
+            group.addTask("window.openPageReplies") {
+                await session.prepareOpening(of: room, at: .liveEnd, thread: .thread(root: root))
+            }
+            let parent = await session.prepareOpening(of: room, at: .liveEnd)
+            return (parent, await group.next() ?? nil)
+        }
+    }
+
     /// Opens stored threads immediately and gives an unresolved root its own right-card state.
     private func openThread(
         _ root: EventId, in timeline: TimelineKey, jump: ThreadCardJump?, place: ReadingPlace? = nil, anchor: TimelineAnchor = .liveEnd,
-        navigation: Int? = nil, rootAnchor: ThreadRootAnchor = .top
+        navigation: Int? = nil, rootAnchor: ThreadRootAnchor = .top,
+        openings: (parent: PreparedTimelineOpening?, replies: PreparedTimelineOpening?) = (nil, nil)
     ) {
         guard let session, session.surface.key == timeline.account, lockedSlots.state == .active else {
             return
@@ -379,7 +431,7 @@ extension MainWindowController {
         // A Threads card typing in this thread hands its draft over first, so the panel's composer opens with it.
         threadsTab?.letGoOfReply(for: root)
         if session.shownRoom != timeline.room {
-            session.show(timeline.room, anchor: .liveEnd, thread: .main)
+            session.show(timeline.room, anchor: .liveEnd, thread: .main, interactive: openings.parent != nil, prepared: openings.parent)
             parts.recording.record(.navigated(.room(timeline.account, timeline.room)))
         } else if roomBrowser == nil, history.current?.page != nil {
             // Leaving Threads for a panel in the room underneath skips session.show.
@@ -395,7 +447,7 @@ extension MainWindowController {
         }
         let key = TimelineKey(account: timeline.account, room: timeline.room, thread: .thread(root: root))
         let openingAnchor = if let jump, jump.landing != .select, jump.event != root, place == nil { TimelineAnchor.around(jump.event) } else { anchor }
-        let prepared = preparedThreadOpenings.first { $0.key == key && $0.anchor == openingAnchor && $0.isCurrent }
+        let prepared = openings.replies ?? preparedThreadOpenings.first { $0.key == key && $0.anchor == openingAnchor && $0.isCurrent }
         preparedThreadOpenings.removeAll { $0.key == key || !$0.isCurrent }
         let thread = session.makeThread(
             root: root, in: timeline.room, anchor: openingAnchor, compactOpening: place == nil && openingAnchor == .liveEnd, prepared: prepared)

@@ -150,6 +150,9 @@ struct ThreadsPageCompositionTests {
 
         // Act
         let opened = page.threads.openThread(fromRow: row)
+        let retained = open.window.threadsPage === page
+        await open.scene.settle { open.window.threadsPage == nil }
+        let together = open.window.timeline.jumpRow(of: Self.mine) != nil && open.window.inspector.content == .thread(room, root: Self.mine)
         await open.scene.settle {
             open.window.threadsPage == nil && open.session.shownRoom == room && open.window.inspector.content == .thread(room, root: Self.mine)
                 && open.window.split.isRightCardShown
@@ -162,6 +165,8 @@ struct ThreadsPageCompositionTests {
 
         // Assert
         #expect(opened)
+        #expect(retained)
+        #expect(together)
         #expect(pageGone)
         #expect(shown == room)
         #expect(thread == .thread(room, root: Self.mine))

@@ -73,6 +73,37 @@ struct SentMessagesTests {
         await store.release()
     }
 
+    @Test func cleanReturnsReuseSentAndNewActivityInvalidatesItBeforeShowingAnyRows() async throws {
+        // Arrange
+        let store = try await Self.store()
+        try await store.sync([TestMessage("$first", in: Self.design, from: PresentationStore.me, body: "first", at: 1_700_000_000_000)])
+        let frames = TestFrames()
+        let sent = Self.model(over: store, frames: frames)
+        await frames.run { sent.statistics.applications == 1 }
+        let original = sent.statistics.readsStarted
+
+        // Act
+        try #require(sent.holdForReopening())
+        sent.reopen()
+        let clean = try Self.output(of: sent)
+        let reused = sent.statistics.readsStarted == original
+        try #require(sent.holdForReopening())
+        try await store.sync([TestMessage("$second", in: Self.ops, from: PresentationStore.me, body: "second", at: 1_700_000_100_000)])
+        let hidden = sent.statistics.readsStarted == original
+        sent.reopen()
+        let invalid = if case .loading = sent.content { true } else { false }
+        await frames.run { sent.statistics.applications == 2 }
+        let changed = try Self.output(of: sent)
+
+        // Assert
+        #expect(reused && hidden)
+        #expect(clean.items.map(\.id.rawValue) == ["$first"])
+        #expect(invalid)
+        #expect(changed.items.map(\.id.rawValue) == ["$second", "$first"])
+        #expect(sent.statistics.readsStarted == original + 1)
+        await store.release()
+    }
+
     /// Messages of the same day share one group, in their order; a new day starts a new group.
     @Test func consecutiveMessagesOfOneDayGroupTogether() throws {
         // Arrange

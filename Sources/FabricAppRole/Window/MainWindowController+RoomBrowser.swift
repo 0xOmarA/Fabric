@@ -286,6 +286,7 @@ extension MainWindowController {
         directoryPage?.leaveDirectory()
         roomPreviewPage?.model.close()
         threadsPage?.threads.letGoOfReply()
+        if let draftsPage { session.heldSent = draftsPage.leavePage() }
         // The Threads and Drafts & sent pages are destinations: Back from one never returns to a directory shown before it.
         let returnToDirectory = before?.fromDirectory == true && !page.isDestination
         roomBrowser = RoomBrowserPresence(
@@ -361,6 +362,7 @@ extension MainWindowController {
         directoryPage?.leaveDirectory()
         roomPreviewPage?.model.close()
         threadsPage?.threads.letGoOfReply()
+        if let draftsPage { browser.session.heldSent = draftsPage.leavePage() }
         roomBrowser = nil
         conversationCard.slots.clear(.overlay)
         conversationCard.overlayReach = .belowHeader

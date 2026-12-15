@@ -138,6 +138,8 @@ package final class DraftsPageController: NSViewController {
     package let drafts = DraftsPageList(kind: .drafts)
     /// The sent messages.
     package let sent = DraftsPageList(kind: .sent)
+    /// A single handoff to the window when restoring an invalidated page.
+    var sentReady: (() -> Void)?
     /// The tab shown.
     package private(set) var tab = Tab.drafts
 
@@ -155,6 +157,10 @@ package final class DraftsPageController: NSViewController {
         let list = place.showingSent ? sent : drafts
         list.returningTo = place.anchor
         list.returningSelection = place.selected
+    }
+
+    func leavePage() -> SentMessagesModel? {
+        tab == .sent && sources.sent.holdForReopening() ? sources.sent : nil
     }
 
     /// The drafts listed, which the Drafts tab counts.
@@ -378,6 +384,9 @@ package final class DraftsPageController: NSViewController {
         case .loaded(let output): sent.show(sentRows(output), failed: false, more: output.more == .available)
         }
         updateShown()
+        let ready = sentReady
+        sentReady = nil
+        ready?()
     }
 
     /// The sent messages under their days' names, each day one card.

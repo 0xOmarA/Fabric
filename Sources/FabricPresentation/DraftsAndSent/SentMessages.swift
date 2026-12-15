@@ -34,9 +34,22 @@ package final class SentMessagesModel: Observable {
             definition: SentMessagesDefinition(own: own),
             parameters: SentMessagesParameters(rows: restoringRows ?? PageRows(clamping: Self.pageRows), formatter: formatter),
             reader: reader, feed: feed, scheduler: scheduler)
-        query.start { [weak self] application in
+        query.start(readImmediately: true) { [weak self] application in
             self?.applied(application)
         }
+    }
+
+    /// A return to Sent can reuse the displayed data without retaining its table,
+    /// pictures, or draft observers. Leave deep history to the normal restoration path.
+    package func holdForReopening() -> Bool {
+        guard case .loaded = stored, requestedRows.value <= 2 * Self.pageRows, statistics.failedReads == 0 else { return false }
+        return query.holdCurrentOutput()
+    }
+
+    /// The subscription remains live while hidden. Never mount an answer that
+    /// predates a relevant change, even if the listener hasn't processed it yet.
+    package func reopen() {
+        if !query.openPrepared() { stored = .loading }
     }
 
     /// The next visit can read far enough to reach the same row in its first frame.

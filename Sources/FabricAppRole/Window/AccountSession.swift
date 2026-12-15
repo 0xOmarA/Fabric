@@ -38,6 +38,8 @@ package final class AccountSession {
     package let surface: AccountSurface
     /// The directory keeps its search field and results while the person visits other panes in this session.
     var directoryPage: DirectoriesPageController?
+    /// Just the last loaded Sent listing, subscribed but idle while the page is closed.
+    var heldSent: SentMessagesModel?
     /// The account's known people, read as the session starts, so Directories' People shows them on its first open.
     var knownPeople: [SearchPerson]?
     /// Independent Activity navigation for this account, kept when the main window shows another account.
@@ -920,6 +922,7 @@ package final class AccountSession {
     /// timeline made later gets one. Nothing starts them again.
     package func stopFollowing() {
         stopped = true
+        heldSent = nil
         (services.drafts as? DraftKeeper)?.forgetSessionDrafts(of: surface.key)
         threadHighlightBadge = nil
         tasks.cancelAll()

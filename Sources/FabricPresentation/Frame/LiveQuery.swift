@@ -125,6 +125,15 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         preparing = true
     }
 
+    /// Keep a displayed snapshot only when there isn't a newer read or result on
+    /// its way. openPrepared drains any commits that raced with putting it aside.
+    func holdCurrentOutput() -> Bool {
+        guard case .satisfied = demand, case .idle = running, case .empty = ready,
+            case .version(let current, _) = applied, current == generation else { return false }
+        holdUpdates()
+        return true
+    }
+
     /// Resume live updates, checking for pending changes before revealing any content.
     package func openPrepared() -> Bool {
         preparing = false
