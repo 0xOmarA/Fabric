@@ -22,8 +22,11 @@ struct ThreadsTabExpandCompositionTests {
 
     /// Empty rows carry the card background and its accessible top, without stashing a reply editor on every edge.
     @Test func replyEditorsHaveTheirOwnReusePool() async throws {
+        // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: Self.replies)
         try await open.showRoomWithRows(open.rooms[0])
+
+        // Act
         open.window.perform(.threads)
         await open.scene.settle { open.window.threadsTab?.rows.contains { $0.id.place == .reply } == true }
         let tab = try #require(open.window.threadsTab)
@@ -34,6 +37,8 @@ struct ThreadsTabExpandCompositionTests {
         }
         let reply = try row(.reply)
         let more = try row(.more)
+
+        // Assert
         #expect(reply.identifier != more.identifier)
         #expect(reply.subviews.contains { $0 is ThreadCardRowFace })
         for place in [ThreadsTabRowKey.Place.top, .bottom] {

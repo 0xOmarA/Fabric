@@ -170,6 +170,7 @@ struct TimelineModelWindowTests {
     /// The first message after a pause can read before the display link wakes up. A burst behind
     /// it shares the next read, and rows still only change at a frame.
     @Test func incomingMessagesBeginReadingBeforeTheFirstRefresh() async throws {
+        // Arrange
         let store = try await PresentationStore.relationsOnly()
         try await store.join(Self.room, name: "Studio", members: [PresentationStore.alice])
         let frames = TestFrames()
@@ -177,8 +178,12 @@ struct TimelineModelWindowTests {
         await frames.run { model.statistics.applications == 1 && model.roomCapabilities.statistics.applications == 1 }
         let before = model.statistics
         let first = TestMessage("$first", in: Self.room, body: "Ready?", at: Self.dayTwo)
+
+        // Act
         try await store.sync([first])
         await frames.nextRequest()
+
+        // Assert
         #expect(model.statistics.readsStarted == before.readsStarted + 1)
         #expect(model.statistics.applications == before.applications)
         for index in 1...5 {

@@ -152,15 +152,20 @@ struct DesignTokenTests {
 
     /// A tab can silence its icon without changing the same symbol in the next window.
     @Test @MainActor func eachUseOwnsItsConfiguredSymbol() throws {
+        // Arrange
         let use = SymbolUse(.arrowLeft, 18, .medium)
         let first = try #require(FabricSymbol.image(use))
         let original = first.accessibilityDescription
         let size = first.size
+
+        // Act
         first.accessibilityDescription = "Previous item"
         first.isTemplate = false
         let second = try #require(FabricSymbol.image(use))
         let larger = try #require(FabricSymbol.image(SymbolUse(.arrowLeft, 32, .medium)))
         let hierarchical = try #require(FabricSymbol.image(SymbolUse(.arrowLeft, 18, .medium, rendering: .hierarchical)))
+
+        // Assert
         #expect(second !== first)
         #expect(second.accessibilityDescription == original)
         #expect(second.isTemplate && !hierarchical.isTemplate)

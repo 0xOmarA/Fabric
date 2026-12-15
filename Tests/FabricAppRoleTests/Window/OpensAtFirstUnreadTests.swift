@@ -383,6 +383,7 @@ struct OpensAtFirstUnreadTests {
     /// Before Home's local page arrives, the old DM can still be on screen. Another trip through DMs
     /// must remember the destination of Home's pending read, even when several clicks share one frame.
     @Test func rapidRailSwitchesKeepThePendingHomeRoom() async throws {
+        // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 10) { scene, account in
             try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test"]}"#, in: account.key)
         }
@@ -393,6 +394,7 @@ struct OpensAtFirstUnreadTests {
         _ = await open.scene.rest()
         try await Self.commitUnread(in: open)
 
+        // Act
         open.session.chooseView(.home)
         open.session.chooseView(.directMessages)
         open.session.chooseView(.home)
@@ -402,6 +404,7 @@ struct OpensAtFirstUnreadTests {
         let composer = open.window.pane.composer?.model.room
         await open.close()
 
+        // Assert
         #expect(restored == Self.room)
         #expect(shown == Self.room)
         #expect(composer == Self.room)

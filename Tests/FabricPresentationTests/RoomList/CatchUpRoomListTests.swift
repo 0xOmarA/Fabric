@@ -84,6 +84,7 @@ struct CatchUpRoomListTests {
 
     /// A visit to DMs should be enough time to ready Home, even on the second visit and after a membership change.
     @Test func preparingPreviousScopeRefreshesItsSnapshotBeforeSelection() async throws {
+        // Arrange
         let store = try await PresentationStore.composed()
         let rooms = Self.rooms(RoomListModel.pageRows + 4)
         try await store.joinAll(rooms)
@@ -99,8 +100,11 @@ struct CatchUpRoomListTests {
         let joined = try RoomId("!another:example.org")
         try await store.join(joined, name: "Another channel")
 
+        // Act
         let page = await model.prepareFilter(.all)
         let expected = Set(rooms + [joined])
+
+        // Assert
         #expect(Set(page?.items.map(\.id) ?? []) == expected)
         #expect(model.filter == .people)
         #expect(model.setFilter(.all))

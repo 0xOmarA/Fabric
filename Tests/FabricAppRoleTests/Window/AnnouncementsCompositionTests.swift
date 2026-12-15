@@ -101,6 +101,7 @@ struct AnnouncementsCompositionTests {
     /// VoiceOver counts the whole arrival once, even when the server repeats those events. The window is covered only once
     /// every read the opening started has ended, so the hand-driven frame starts the read of the sync that cleared the
     /// line however long the opening's own reads take (a read of the window waits for the one still running).
+    /// Stopping frames alone leaves the window reading and holds its New line in place.
     @Test func aReceiptMovingTheNewLineDoesNotHideNewMessagesFromVoiceOver() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
@@ -132,7 +133,6 @@ struct AnnouncementsCompositionTests {
         let words = ["one", "two", "three"]
 
         // Act
-        // Stopping frames alone leaves the window reading and holds its New line in place.
         window.publisher.windowChanged(.notAttended)
         scene.frames.covered = true
         #expect(scene.answerSync(

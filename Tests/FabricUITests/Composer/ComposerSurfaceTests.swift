@@ -362,6 +362,7 @@ struct ComposerSurfaceTests {
 
     /// A page of threads has many reply boxes. Layout and shortcut validation should only build controls in use.
     @Test func aPlainMessageBoxDefersItsFormattingAndPollEditors() throws {
+        // Arrange
         func optionalRows(_ view: NSView) -> [NSView] {
             if view is ComposerFormattingRow || view is ComposerPollEditorRow { return [view] }
             return view.subviews.flatMap { optionalRows($0) }
@@ -370,8 +371,12 @@ struct ComposerSurfaceTests {
         let fixture = ComposerControllerFixture()
         let surface = Self.surface(fixture, formatting: false)
         let resting = ComposerSurfaceView(formatting: surface.formatting)
+
+        // Act
         resting.resting = .threadReply
         Self.lay(resting)
+
+        // Assert
         #expect(surface.action(for: .moreFormatting) == nil)
         #expect(optionalRows(surface).isEmpty)
         #expect(optionalRows(resting).isEmpty)

@@ -16,6 +16,7 @@ import Testing
 struct SidebarUpdatesKeepRowsTests {
     /// A visit to the other rail view should not destroy the whole pool of sidebar rows.
     @Test func roundTripToDirectMessagesReusesRoomViews() async throws {
+        // Arrange
         let store = try await ListsStore.make()
         try await RoomListReorderTests.tenRooms(in: store)
         let rooms = RoomListReorderTests.rooms
@@ -27,8 +28,12 @@ struct SidebarUpdatesKeepRowsTests {
         window.list.table.enumerateAvailableRowViews { view, _ in
             if let row = view as? RoomListRowView { original.append(row) }
         }
+
+        // Act
         window.model.setFilter(.people)
         await window.run { window.list.scope == .directMessages && window.scheduler.state == .paused }
+
+        // Assert
         #expect(window.shownRooms == Array(rooms.suffix(4).reversed()))
         window.model.setFilter(.all)
         await window.run { window.list.scope == .account && window.scheduler.state == .paused }

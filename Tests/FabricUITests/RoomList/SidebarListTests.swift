@@ -22,8 +22,11 @@ import Testing
 struct SidebarListTests {
     /// A compact channel uses just its name and suffix. Reuse must still reveal the full DM and clear it again.
     @Test func compactChannelsSkipUnusedBadgesAndPreviewLabels() throws {
+        // Arrange
         let row = RoomListRowView(frame: NSRect(x: 0, y: 0, width: 310, height: 28))
         let channel = try Self.item("Studio")
+
+        // Act
         let direct = try Self.item("Rory", badge: .notify(.exact(4)), direct: true, preview: .text(UserText("Hello")))
         let images = RecordingRoomAvatars()
         let locale = Locale(identifier: "en_US_POSIX")
@@ -34,6 +37,8 @@ struct SidebarListTests {
         #expect(row.partFrames.glyph != nil)
 
         row.frame.size.height = 74
+
+        // Assert
         row.configure(direct, density: .standard, locale: locale, time: "8:12 AM", avatars: images)
         row.layoutSubtreeIfNeeded()
         #expect(row.partFrames.pill != nil)
