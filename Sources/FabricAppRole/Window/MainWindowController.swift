@@ -160,6 +160,9 @@ package final class MainWindowController: NSWindowController {
     /// The shown conversation's pinned messages, which the header's Pins tab counts and lists (DESIGN.md 3.7.3, 3.13.7).
     var shownPins: ShownPins?
     var preparedTabs: PreparedConversationTabs?
+    /// Keep one alternate for a trip to another room and back. Its queries collect
+    /// invalidations but neither scan history nor request older pages while away.
+    var previousTabs: PreparedConversationTabs?
     var preparedThreadOpenings: [PreparedTimelineOpening] = []
     var threadOpeningPreparation: ModelTask?
     /// The bell's choice the server has not answered yet, with its conversation: the bell's menu checks it and says it
@@ -1160,6 +1163,7 @@ package final class MainWindowController: NSWindowController {
             return
         }
         preparedTabs = nil
+        previousTabs = nil
         discardPreparedThreads()
         if case .addAccount? = form?.kind {
             closeForm(presentingHeld: false)

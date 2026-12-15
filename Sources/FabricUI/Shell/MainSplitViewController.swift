@@ -737,7 +737,9 @@ package final class MainSplitViewController: NSSplitViewController {
             listItem.maximumThickness = min(Self.activityFeedMaximum, width - Self.contentMinimum - trailingGutter)
             listItem.isCollapsed = false
         } else {
-            if !listItem.isCollapsed, activityDetail == true, listCollapse != .search { keepFocusOutOfList() }
+            // Collapsing a focused sidebar lets AppKit select the next key view. Resign
+            // it before both the full-width feed and a narrow detail hide the list.
+            if !listItem.isCollapsed, listCollapse != .search { keepFocusOutOfList() }
             listItem.isCollapsed = true
         }
     }

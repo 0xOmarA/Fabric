@@ -167,16 +167,22 @@ extension MainWindowController {
         preparedTabs.files?.refreshPreparation()
     }
 
-    /// Once Messages can be read, prepare the other tabs from the local store for this room only.
+    /// Once Messages can be read, prepare the other tabs. Reuse the last room's local
+    /// queries on a round trip, checking their commit mailboxes before reuse.
     func prepareConversationTabs() {
         guard let session, let key = timeline.model?.key, session.surface.key == key.account, session.shownRoom == key.room,
               key.thread == .main, lockedSlots.state == .active, !publisher.showsSearchPreview,
               preparedTabs?.key != key else { return }
+        let returning = previousTabs?.key == key ? previousTabs : nil
+        previousTabs = preparedTabs
+        returning?.threads?.refreshPreparation()
+        returning?.files?.refreshPreparation()
         let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)
         preparedTabs = PreparedConversationTabs(
             key: key,
-            threads: makeThreadsModel(for: key.room, in: session, preparing: true),
-            files: GalleryModel(context: galleryContext(in: session, formatter: formatter), room: key.room, defersHistory: true, includesLinks: true))
+            threads: returning?.threads ?? makeThreadsModel(for: key.room, in: session, preparing: true),
+            files: returning?.files ?? GalleryModel(
+                context: galleryContext(in: session, formatter: formatter), room: key.room, defersHistory: true, includesLinks: true))
     }
 
     private func makeThreadsModel(for room: RoomId, in session: AccountSession, preparing: Bool = false) -> ThreadListModel {

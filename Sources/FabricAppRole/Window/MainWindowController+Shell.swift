@@ -253,9 +253,6 @@ extension MainWindowController: MenuBarFacts {
         closePromptsOfAnotherConversation()
         closeThreadOutsideShownRoom()
         closeViewerOutsideShownRoom()
-        if preparedTabs?.key != timeline.model?.key {
-            preparedTabs = nil
-        }
         // The same conversation shown again (a New Message draft closing over it, Escape restoring it) keeps the facts
         // it was read with while they are read again: clearing them refused View › Show Details and every other
         // conversation item without a word until the read ended, so the first ⌥⌘I after a draft closed did nothing.
@@ -1398,6 +1395,7 @@ extension MainWindowController: MenuBarFacts {
         // with it.
         if isLocked {
             preparedTabs = nil
+            previousTabs = nil
             discardPreparedThreads()
             lockActivityInbox()
             closeRoomBrowser()

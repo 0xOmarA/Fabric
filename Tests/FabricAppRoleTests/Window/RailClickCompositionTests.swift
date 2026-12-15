@@ -1,10 +1,12 @@
 import AppKit
+import FabricAPI
 import FabricAccount
 import FabricComponents
 @testable import FabricAppRole
 import FabricCore
 import FabricNotify
 import FabricPresentation
+import FabricRichText
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -15,6 +17,144 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RailClickCompositionTests {
+    /// With a room row focused, Activity covers the list. AppKit's next keyboard
+    /// stop can be Search, and the query panel must stay closed in both directions.
+    @Test func activityFromTheRoomListGivesFocusDirectlyToTheFeed() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+        let list = open.session.list.table
+        try #require(window.makeFirstResponder(list))
+        window.autorecalculatesKeyViewLoop = false
+        KeyViewLoop.link([list, open.window.searchField.field], replacing: [])
+        let observation = Self.watchForSearch(in: window, controller: open.window)
+
+        // Act
+        await open.scene.settled { open.window.chooseRailTab(.mentions) }
+        observation.invalidate()
+        let feed = try #require(open.window.activityInbox)
+        let focused = (window.firstResponder as? NSView)?.isDescendant(of: feed.view)
+        await open.close()
+
+        // Assert
+        #expect(focused == true)
+    }
+
+    /// Catch even temporary focus while AppKit is hiding the outgoing view.
+    private static func watchForSearch(in window: NSWindow, controller: MainWindowController) -> NSKeyValueObservation {
+        let field = ObjectIdentifier(controller.searchField.field)
+        let editor = ObjectIdentifier(controller.searchField.field.editor)
+        return window.observe(\.firstResponder, options: [.new]) { window, _ in
+            MainActor.assumeIsolated {
+                if let responder = window.firstResponder, [field, editor].contains(ObjectIdentifier(responder)) {
+                    Issue.record("Search received focus while switching tabs")
+                }
+            }
+        }
+    }
+
+    /// The toolbar is next in AppKit's key loop. Passing through it when dismissing the
+    /// full-width feed creates the entire search panel and immediately throws it away.
+    @Test func homeFromActivitySkipsSearchAndRefocusesTheComposer() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = try #require(open.window.window)
+        await open.scene.settled { open.window.chooseRailTab(.mentions) }
+        let feed = try #require(open.window.activityInbox)
+        let first = try #require(window.firstResponder as? NSView)
+        let focused = first.isDescendant(of: feed.view)
+        window.autorecalculatesKeyViewLoop = false
+        KeyViewLoop.link([first, open.window.searchField.field], replacing: [])
+        let observation = Self.watchForSearch(in: window, controller: open.window)
+
+        // Act
+        await open.scene.settled { open.window.chooseRailTab(.home) }
+        observation.invalidate()
+        let composer = try #require(open.window.pane.composer)
+        let returned = window.firstResponder === composer.textView
+        await open.close()
+
+        // Assert
+        #expect(focused == true)
+        #expect(returned)
+    }
+
+    /// Alternating between the same two conversations should not scan the same history
+    /// on every visit. Take the baseline after the first trip has absorbed any
+    /// commits from initial sync. Only one alternate is kept, and none survives lock.
+    @Test func preparedTabsReuseOneOtherRoomAndClearOnLock() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 3, messages: 3)
+        let (first, second, third) = (open.rooms[0], open.rooms[1], open.rooms[2])
+        try await open.showRoomWithRows(first)
+        let files = try #require(open.window.preparedTabs?.files)
+        let threads = try #require(open.window.preparedTabs?.threads)
+        await open.scene.settle { files.answers > 0 }
+        await open.commandsSettled()
+        try await open.showRoomWithRows(second)
+        try await open.showRoomWithRows(first)
+        await open.commandsSettled()
+        let before = files.statistics.readsStarted
+
+        // Act
+        for _ in 0..<3 {
+            try await open.showRoomWithRows(second)
+            try await open.showRoomWithRows(first)
+        }
+        let cameBack = open.window.preparedTabs
+        let after = files.statistics.readsStarted
+        try await open.showRoomWithRows(second)
+        try await open.showRoomWithRows(third)
+        try await open.showRoomWithRows(first)
+        let replaced = open.window.preparedTabs?.files
+        try await open.showRoomWithRows(second)
+        open.window.applyLock(.locked)
+        open.window.applyLock(.active)
+        try await open.showRoomWithRows(first)
+        let unlocked = open.window.preparedTabs?.files
+        await open.close()
+
+        // Assert
+        #expect(cameBack?.files === files)
+        #expect(cameBack?.threads === threads)
+        #expect(before > 0)
+        #expect(before == after)
+        #expect(replaced != nil && replaced !== files)
+        #expect(unlocked != nil && unlocked !== replaced)
+    }
+
+    /// An edit in the other room invalidates its prepared listing even when the
+    /// room's title and unread count stay the same.
+    @Test func theLastRoomsFilesPickUpAnEditWhileAway() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let original = try EventId("$proof:fabric.test")
+        let proof = SceneMessage.ownText(original.rawValue, in: room, body: "Proof", at: 1_700_000_420_000)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 2, extra: [proof])
+        try await open.showRoomWithRows(room)
+        let files = try #require(open.window.preparedTabs?.files)
+        try await open.showRoomWithRows(open.rooms[1])
+        let before = files.statistics
+        let url = "https://example.org/summer"
+        let edit = EditLifetimeCompositionTests.editResponse(of: original, in: room, body: url)
+
+        // Act
+        open.scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: edit)
+        await open.scene.settle { files.statistics.recordsDrained > before.recordsDrained }
+        let whileAway = files.statistics
+        try await open.showRoomWithRows(room)
+        await open.scene.settle { files.content.links.first?.url.rawValue == url }
+        let links = files.content.links.map(\.url.rawValue)
+        await open.close()
+
+        // Assert
+        #expect(whileAway.recordsDrained > before.recordsDrained)
+        #expect(whileAway.readsStarted == before.readsStarted)
+        #expect(links == [url])
+    }
+
     /// Each tab's whole item is one target in the window (the owner's report 15, B-113): its word, the gap between
     /// icon and word, and the item's leading end beside the word all reach the tab's tile and hover it, for Home, DMs and
     /// Mentions alike (on develop df0911286f a click on the Home and Mentions words, and on any word's left end, did

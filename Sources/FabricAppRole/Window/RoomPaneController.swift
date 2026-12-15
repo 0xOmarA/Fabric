@@ -489,6 +489,11 @@ package final class RoomPaneController: NSViewController {
         let keyboardInTab = visible.map { shown in
             (hostWindow?.firstResponder as? NSView)?.isDescendant(of: shown.view) == true || hostWindow?.firstResponder === hostWindow
         } ?? false
+        if keyboardInTab, controller == nil, returnsFocusToComposer, case .room = content {
+            // Hiding a focused tab makes AppKit choose its next key view, often the
+            // toolbar search field. Resign here and focus the composer once visible.
+            hostWindow?.makeFirstResponder(nil)
+        }
         let previous = tabContent
         (previous as? any TabContentWait)?.mayShowSomething = nil
         tabContent = controller
