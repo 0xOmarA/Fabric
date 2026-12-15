@@ -5,6 +5,22 @@ import Testing
 
 /// One parser, one set of lines, five surfaces (ES 1.7.5, RENDER-06).
 struct PlainProjectionTests {
+    @Test func previewStopsAtTwoTrimmedNonemptyLines() {
+        // Arrange
+        let family = "👨‍👧‍👦"
+        let word = "e\u{301}lan"
+        let lines = ["\r\n", "\u{a0}\(family)  ", " ", "\t\(word)\n", "third"]
+
+        // Act
+        let preview = PlainProjection.nonEmpty(lines, limit: 2)
+        let all = PlainProjection.oneLine(lines)
+
+        // Assert
+        #expect(preview == [family, word])
+        #expect(all == "\(family) \(word) third")
+        #expect(PlainProjection.nonEmpty(lines, limit: 0).isEmpty)
+    }
+
     /// The documents the surface comparison runs over: the spec corpus and 500 generated documents.
     static func documents() -> [RichDocument] {
         var generator = DocumentGenerator(random: SeededGenerator(seed: 0xD0C5))

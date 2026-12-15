@@ -42,7 +42,7 @@ package enum PlainProjection {
             case .notification:
                 GraphemeTruncation.truncate(oneLine(lines), to: notificationLimit)
             case .preview:
-                GraphemeTruncation.truncate(oneLine(Array(nonEmpty(lines).prefix(2))), to: previewLimit)
+                GraphemeTruncation.truncate(nonEmpty(lines, limit: 2).joined(separator: " "), to: previewLimit)
             case .accessibility, .searchIndex, .searchResult, .export, .outgoingBody:
                 lines.joined(separator: "\n")
             }
@@ -83,10 +83,20 @@ package enum PlainProjection {
     }
 
     /// The lines with their surrounding whitespace removed, empty ones dropped.
-    static func nonEmpty(_ lines: [String]) -> [String] {
-        lines.map { line in
-            String(line.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
-        }.filter { !$0.isEmpty }
+    static func nonEmpty(_ lines: [String], limit: Int = .max) -> [String] {
+        var kept: [String] = []
+        for line in lines {
+            if kept.count >= limit { break }
+            guard let start = line.firstIndex(where: { !$0.isWhitespace }),
+                let last = line.lastIndex(where: { !$0.isWhitespace })
+            else { continue }
+            if start == line.startIndex, line.index(after: last) == line.endIndex {
+                kept.append(line)
+            } else {
+                kept.append(String(line[start...last]))
+            }
+        }
+        return kept
     }
 }
 
