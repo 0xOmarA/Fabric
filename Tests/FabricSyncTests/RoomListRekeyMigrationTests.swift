@@ -38,7 +38,8 @@ struct RoomListRekeyMigrationTests {
             SELECT r.room_id FROM room_list_entry AS e
             JOIN room_ref AS r ON r.room_nid = e.room_nid ORDER BY e.sidebar_order LIMIT 1
             """
-        #expect(first.outcome == .migrated(steps: 1, followUps: []))
+        let steps = SyncModule.steps.filter { $0.from >= .eighteenth }.count
+        #expect(first.outcome == .migrated(steps: steps, followUps: []))
         #expect(second.outcome == .upToDate)
         #expect(try await Self.listedRooms(target) == ["!alpha:fixture.example", "!beta:fixture.example"])
         #expect(try RawStore.texts(pageSQL, on: target.store) == ["!beta:fixture.example"])
@@ -127,7 +128,7 @@ private struct RoomListRekeyState: Equatable {
 
 extension RawStore {
     /// The first column of every row of `sql`, integers and text as text, on a plain connection.
-    fileprivate static func texts(_ sql: String, on store: StoreLocation, column: Int32 = 0) throws -> [String] {
+    static func texts(_ sql: String, on store: StoreLocation, column: Int32 = 0) throws -> [String] {
         let connection = try SQLiteConnection(path: store.paths.store.path(percentEncoded: false), mode: .existingOnly)
         defer { connection.close() }
         let statement = try connection.prepareUncached(sql)

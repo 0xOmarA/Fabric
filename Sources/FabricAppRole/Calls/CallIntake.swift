@@ -431,7 +431,7 @@ nonisolated private enum LiveCallCandidatesQuery: StoreQuery {
     /// One event.
     typealias Row = CallCandidateRow
 
-    /// The SQL; a range of the primary key.
+    /// Seek the partial index `event_live_call` by event number. Keep its predicate and this query in sync.
     var sql: StaticString {
         """
         SELECT event_nid, room_nid, sender_nid, type, state_key, raw, first_arrival FROM event

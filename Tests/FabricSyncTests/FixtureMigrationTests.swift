@@ -65,7 +65,7 @@ struct FixtureMigrationTests {
     /// Each account-store fixture, grown to 1,000 and then to 10,000 events, migrates in the same units, and only the
     /// units `growingUnits` names have SQLite steps that grow with the events, each by at most its steps per added
     /// event: the `sync` 4 to 5 step's one pass over `event`, the `sync` 6 to 7 step's build of `event_member_key` and the
-    /// `sync` 14 to 15 step's build of `event_room_sender` (measured 10 steps an event: one pass, a wider key than 6 to 7's)
+    /// `sync` 15 to 16 step's build of `event_room_sender` and the 19 to 20 step's partial index for live calls
     /// (`SyncModule.steps`, DC 17). Every other unit runs the same steps at both sizes within one for a deeper index, as
     /// a schema step or a module creation leaves row work to chunked data jobs (backbone 3.8; DC 2.6). A named unit that
     /// walked the events twice, or any other unit that walked them at all, fails.
@@ -98,11 +98,13 @@ struct FixtureMigrationTests {
     /// every row of `event` and that cannot be cut into chunks, run once per store at its upgrade (DC 17), with the
     /// steps per added event it may take: the `sync` 4 to 5 step fills `accepted_invite_token` in one pass that parses
     /// only member events naming an invitation (about 8 steps per event), and the `sync` 6 to 7 step builds
-    /// `event_member_key` and nothing else (3 steps per event).
+    /// `event_member_key` and nothing else (3 steps per event). The live call index checks the arrival and type of
+    /// each row once. The ordinary room messages in this growth fixture add no entries.
     static let growingUnits = [
         GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: .fourth, .schemaOnly)), stepsPerEvent: 12),
         GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: .sixth, .schemaOnly)), stepsPerEvent: 4),
         GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: SyncModule.unreadIndexVersion.previous, .schemaOnly)), stepsPerEvent: 10),
+        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: SyncModule.liveCallIndexVersion.previous, .schemaOnly)), stepsPerEvent: 12),
     ]
 
     /// Every checked-in fixture holds exactly the objects its modules create at the versions its catalog

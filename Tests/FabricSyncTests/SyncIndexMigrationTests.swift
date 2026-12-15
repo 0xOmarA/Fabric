@@ -13,6 +13,43 @@ import Testing
 /// it is migrated, not only once it is recreated.
 @Suite(.scratchDirectory)
 struct SyncIndexMigrationTests {
+    /// Even when a call listener has no matching events for a long time, the next read should only visit
+    /// live candidates. Include catch-up traffic and exclude paginated history, ordinary text and lookalike types.
+    @Test func upgradingIndexesOnlyLiveCallCandidates() async throws {
+        // Arrange
+        let target = try Self.copy(of: .nineteenth)
+        let read = """
+            SELECT event_nid FROM event
+            WHERE event_nid > 10000 AND first_arrival IN (1, 2)
+              AND ((type >= 'm.call.' AND type < 'm.call/') OR type = 'm.room.encrypted' OR type = 'm.room.member')
+            ORDER BY event_nid LIMIT 128
+            """
+        try RawStore.execute(
+            """
+            WITH rows(nid, kind, arrival) AS (VALUES
+                (10001, 'm.room.message', 1), (10002, 'm.room.encrypted', 2), (10003, 'm.room.member', 1),
+                (10004, 'm.call.invite', 3), (10005, 'm.call.answer', 1), (10006, 'm.callback', 1))
+            INSERT INTO event(event_nid, room_nid, sender_nid, type, origin_ts, decode, redaction, raw, raw_size,
+                              first_arrival, first_commit, timeline_entry)
+            SELECT nid, 1, 1, kind, 0, 1, 1, x'7b7d', 2, arrival, 1, 2 FROM rows;
+            """, on: target.store)
+        let values = "SELECT CAST(event_nid AS TEXT) FROM (\(read))"
+        let before = try RawStore.texts(values, on: target.store)
+
+        // Act
+        let writer = try await target.writer()
+        _ = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
+        await writer.release()
+        let after = try RawStore.texts(values, on: target.store)
+        let plan = try RawStore.texts("EXPLAIN QUERY PLAN " + read, on: target.store, column: 3)
+
+        // Assert
+        #expect(before == ["10002", "10003", "10005"])
+        #expect(after == before)
+        #expect(plan.contains { $0.contains("INDEX event_live_call") })
+        #expect(!plan.contains { $0.contains("TEMP B-TREE") })
+    }
+
     /// The version-5 fixture has none of the three indexes; the run applies `sync`'s steps from 5 to its current
     /// version, and every module the fixture recorded below its current version moves up one step per unit, from its
     /// recorded version to the one the catalog holds afterwards, so a step any module adds later is checked here
@@ -23,8 +60,8 @@ struct SyncIndexMigrationTests {
     /// else and nothing else carries it. The version-6 fixture holds the first two and not the third.
     @Test func versionFiveStoreGainsTheSuccessorGapAndOwnMemberIndexes() async throws {
         // Arrange
-        let target = try Self.versionFiveCopy()
-        let stepwise = try Self.versionFiveCopy()
+        let target = try Self.copy(of: .fifth)
+        let stepwise = try Self.copy(of: .fifth)
         let indexes = """
             SELECT count(*) FROM sqlite_schema
             WHERE type = 'index' AND name IN ('room_summary_successor', 'timeline_gap_sequence', 'event_member_key')
@@ -66,12 +103,12 @@ struct SyncIndexMigrationTests {
                 == DDLText.normalised("CREATE INDEX event_member_key ON event (room_nid, state_key) WHERE type = 'm.room.member'"))
     }
 
-    /// A copy of the version-5 fixture in a store folder of its own.
-    private static func versionFiveCopy() throws -> SchemaFixture {
+    /// A copy of a released sync fixture in a store folder of its own.
+    private static func copy(of version: SchemaVersion) throws -> SchemaFixture {
         let fixture = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: fixture.store.paths.spill, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: FixtureContent.url(SyncModule.id, .fifth), to: fixture.store.paths.store)
+        try FileManager.default.copyItem(at: FixtureContent.url(SyncModule.id, version), to: fixture.store.paths.store)
         return fixture
     }
 

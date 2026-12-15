@@ -13,6 +13,7 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
+    /// Version 20 adds a partial index for live call intake. Version 19 indexes the sidebar's display order.
     /// Version 18: version 17 with this Mac's own uses of emoji (`own_emoji_use`, DC 13.3): one sealed row listing, per
     /// emoji this Mac used, when it last used it and how many of its uses stayed on this Mac (text sent in a room that is
     /// encrypted, which never reaches the synced `m.recent_emoji`), so the picker's recents and frequents count them here
@@ -48,7 +49,9 @@ package enum SyncModule: SchemaModule {
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = sidebarOrderVersion
+    package static let currentVersion = liveCallIndexVersion
+    /// The sync version that indexes call candidates after a committed event.
+    package static let liveCallIndexVersion = SchemaVersion.twentieth
     /// Version 19 adds a sidebar-specific index without changing existing repository cursors.
     package static let sidebarOrderVersion = SchemaVersion.nineteenth
     /// The version that adds the index of a room's events by sender (`event_room_sender`, R10): the one place its number
@@ -86,7 +89,7 @@ package enum SyncModule: SchemaModule {
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
         SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections + versionEight + versionNine + versionTen
-        + versionEleven + versionTwelve + versionFifteen + versionEighteen + sidebarOrderColumns + sidebarOrderIndex
+        + versionEleven + versionTwelve + versionFifteen + versionEighteen + sidebarOrderColumns + sidebarOrderIndex + liveCallIndex
     /// Version 1 to 2: the two guest tables, created empty (schema only; DC 9.10). Version 2 to 3: the held-room,
     /// user-tag and rekey tables; every stored sort key takes the new layout at once with "no order" after its section
     /// byte (so the list never mixes layouts and stays in activity order meanwhile), and every listed room is named in
@@ -112,6 +115,7 @@ package enum SyncModule: SchemaModule {
     /// `redacted_relation`, created empty (schema only: a redaction applied before it records nothing, and its event shows
     /// as removed, as before). Version 15 to 16: `event_room_sender` indexes existing events. Version 16 to 17 adds no SQL.
     /// Version 17 to 18 creates `own_emoji_use` empty (schema only).
+    /// Version 18 to 19 computes the sidebar order and indexes it. Version 19 to 20 indexes call candidates once.
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -227,6 +231,17 @@ package enum SyncModule: SchemaModule {
                 END
                 """
             ] + sidebarOrderIndex, followUp: .schemaOnly),
+        MigrationStep(from: liveCallIndexVersion.previous, statements: liveCallIndex, followUp: .schemaOnly),
+    ]
+
+    /// Match LiveCallCandidatesQuery. A call cursor can stand still through an entire history import.
+    /// Skip ordinary messages and pagination without advancing past an event waiting to be stored.
+    private static let liveCallIndex: [StaticString] = [
+        """
+        CREATE INDEX event_live_call ON event (event_nid)
+        WHERE first_arrival IN (1, 2)
+          AND ((type >= 'm.call.' AND type < 'm.call/') OR type = 'm.room.encrypted' OR type = 'm.room.member')
+        """
     ]
 
     /// Key material comes from the summary's name, without opening events or rendering rows. Titles sent by the server

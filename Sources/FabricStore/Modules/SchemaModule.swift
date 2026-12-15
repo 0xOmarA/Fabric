@@ -129,6 +129,8 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     package static let eighteenth = SchemaVersion(validated: 18)
     /// The version adding the indexed sidebar order to sync.
     package static let nineteenth = SchemaVersion(validated: 19)
+    /// The sync version indexing the live events that can affect calls.
+    package static let twentieth = SchemaVersion(validated: 20)
 
     /// The version before this one (the first version for the first), which a module's newest step upgrades from.
     package var previous: SchemaVersion {
