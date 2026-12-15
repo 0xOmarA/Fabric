@@ -206,7 +206,7 @@ package enum SendRoomEventStep: String, IntentStep, CaseIterable {
     case fetchMembers
     /// The server's upload limit.
     case checkLimits
-    /// `POST /_matrix/media/v1/create` for the next file without a media ID.
+    /// Reserve media IDs for the missing parts of this attachment.
     case createMedia
     /// `PUT /upload/{server}/{mediaId}` of the thumbnail.
     case uploadThumbnail
@@ -230,6 +230,8 @@ package enum SendResponse: Sendable {
     case members([ReceivedEvent])
     /// A media ID reserved for the next file, with its expiry.
     case created(ReservedMedia)
+    /// Both pending parts got independent IDs. The next step still uploads the thumbnail first.
+    case reservedPair(thumbnail: ReservedMedia, original: ReservedMedia)
     /// The server does not recognise `create`: every file still without a media ID goes up with `POST /upload`.
     case createUnrecognized
     /// The file or thumbnail now lives at this URI.

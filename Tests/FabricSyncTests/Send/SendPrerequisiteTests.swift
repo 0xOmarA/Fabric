@@ -105,13 +105,15 @@ struct SendPrerequisiteTests {
         #expect(!FileManager.default.fileExists(atPath: staged.url(in: harness.staging).path(percentEncoded: false)))
     }
 
-    /// A server that does not recognise `POST /media/v1/create` gets `POST /media/v3/upload` instead (ES 1.3.8): one
-    /// `create` asked, one direct upload per part, thumbnail first, no `PUT` to a created ID, and the one event
+    /// A server that does not recognise `POST /media/v1/create` gets `POST /media/v3/upload` instead (ES 1.3.8):
+    /// one direct upload per part even if both reservations were in flight, thumbnail first, and the one event
     /// references exactly the URIs the server allocated, the file's as `url` and the thumbnail's as
     /// `info.thumbnail_url`.
-    @Test func serverWithoutMediaCreateGetsOneDirectUploadPerPartAndOnePut() async throws {
+    @Test(arguments: [false, true])
+    func serverWithoutMediaCreateGetsOneDirectUploadPerPartAndOnePut(advertisesCreate: Bool) async throws {
         // Arrange
-        let harness = try await SendHarness.make()
+        let versions = advertisesCreate ? AdvertisedVersions.listing("v1.7") : AdvertisedVersions.unknown
+        let harness = try await SendHarness.make(versions: versions)
         harness.server.refuseMediaCreation()
         let file = try Self.stage(Data("a picture".utf8), into: harness.staging)
         let thumbnail = try Self.stage(Data("a small picture".utf8), into: harness.staging)
@@ -128,8 +130,41 @@ struct SendPrerequisiteTests {
         #expect(outcome == .succeeded)
         #expect(uploads.map(\.method) == [.direct, .direct])
         #expect(uploads.map(\.uri.rawValue) == [thumbnailURL, url])
-        #expect(harness.server.mediaCreations == 1)
+        #expect(harness.server.mediaCreations == (advertisesCreate ? 2 : 1))
         #expect(harness.server.puts.count == 1)
+    }
+
+    /// When the server advertises media ID reservations, both parts can request an ID before either reply.
+    /// Older servers get a single probe. In both cases the original and thumbnail must keep their own URLs.
+    @Test(arguments: ["v1.6", "v1.7", "v1.13"])
+    func mediaIDsForBothPartsCanBeReservedTogether(version: String) async throws {
+        // Arrange
+        let harness = try await SendHarness.make(versions: AdvertisedVersions.listing(version))
+        let file = try Self.stage(Data("original".utf8), into: harness.staging)
+        let thumbnail = try Self.stage(Data("thumbnail".utf8), into: harness.staging)
+        harness.server.holdMediaCreations()
+        try await harness.submit(try Self.media(file, thumbnail: thumbnail))
+
+        // Act
+        let run = try await harness.launch()
+        let waiting = harness.server.held
+        let uploadsBeforeReservations = harness.server.uploads.count
+        harness.server.release()
+        try await run.settle()
+        await run.stop()
+        let uploads = harness.server.uploads
+        let body = try JSONDocument.parse(try #require(harness.server.puts.first).body).root
+        let url = try body.decode(String.self, at: "url")
+        let preview = try body.member("info").decode(String.self, at: "thumbnail_url")
+
+        // Assert
+        #expect(waiting == (version == "v1.6" ? 1 : 2))
+        #expect(uploadsBeforeReservations == 0)
+        #expect(harness.server.mediaCreations == 2)
+        #expect(harness.server.puts.count == 1)
+        #expect(uploads.map(\.bytes) == [Array("thumbnail".utf8), Array("original".utf8)])
+        #expect(uploads.map(\.uri.rawValue) == [preview, url])
+        #expect(preview != url)
     }
 
     /// The sweep deletes old staged files nothing refers to, and keeps a file a queued send refers to and a file too

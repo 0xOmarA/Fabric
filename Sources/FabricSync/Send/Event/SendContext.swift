@@ -45,8 +45,7 @@ package struct SendContext: Sendable {
     package let temporary: TemporaryPlaintextRoot
     /// The server's `m.upload.size`.
     package let uploadLimit: any UploadLimitSource
-    /// The versions the server advertised, as the store last recorded them: the parameter name a join's or knock's
-    /// servers travel under (`JoinRouting`, N05).
+    /// Stored server versions guide join routing and whether both media IDs can be requested together.
     package let versions: any SupportedVersionsReading
     /// The homeserver's clock (EI's estimate from response `Date`s): a reserved media ID whose `unused_expires_at` it
     /// passed gets a new ID without its bytes being sent to the dead one (R181).

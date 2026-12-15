@@ -41,6 +41,15 @@ struct SendRecording {
             }
             try MemberListApply.apply(events, room: payload.room, fetch: fetch, in: &txn)
             return .next(.awaitPrerequisites, payload.at(.fresh))
+        case (.createMedia, .reservedPair(let preview, let original)):
+            guard case .files(let parts) = payload.media, case .file(let thumbnail) = parts.thumbnail,
+                case .pending = thumbnail.state, case .pending = parts.file.state
+            else {
+                return .failed(.localFault)
+            }
+            return try uploads(payload, in: &txn) { uploads in
+                uploads.withThumbnail(.file(thumbnail.with(.created(preview)))).withFile(.created(original))
+            }
         case (.createMedia, .created(let reserved)):
             return try uploads(payload, in: &txn) { uploads in
                 if case .file(let thumbnail) = uploads.thumbnail, case .pending = thumbnail.state {

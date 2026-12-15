@@ -7,8 +7,8 @@ internal import FabricStore
 internal import FabricWork
 internal import Foundation
 
-/// The remote steps of `sync.sendRoomEvent` (DC 12.4, 12.5): each issues exactly one request built from the
-/// committed payload, outside any transaction.
+/// The remote steps of `sync.sendRoomEvent` (DC 12.4, 12.5) issue requests from the committed payload outside any
+/// transaction. Only the two empty media ID reservations for one attachment can run together.
 ///
 /// `transmit` first waits for the custody mirror to hold the watermark committed with the ciphertext (EI 1.7;
 /// normally already written by the post-commit hook), then sends the frozen bytes under the item's transaction
@@ -28,7 +28,7 @@ struct SendRequests {
         switch step {
         case .fetchEncryptionState: return try await encryptionState(payload, trace: trace)
         case .fetchMembers: return try await members(payload, trace: trace)
-        case .createMedia: return try await createMedia(trace: trace)
+        case .createMedia: return try await createMedia(payload, trace: trace)
         case .uploadThumbnail: return try await uploadThumbnail(payload, trace: trace)
         case .uploadFile: return try await uploadFile(payload, trace: trace)
         case .transmit: return try await transmit(payload, trace: trace)
@@ -84,11 +84,19 @@ struct SendRequests {
     /// `POST /_matrix/media/v1/create`: a media ID reserved for the next file (backbone 4.5), kept with its
     /// `unused_expires_at`. A server that does not recognise `create` switches the files to direct uploads (ES 1.3.8)
     /// rather than failing the send.
-    private func createMedia(trace: TraceID) async throws(RemoteFailure) -> SendResponse {
-        switch try await MediaTransfer(context: context).create(trace: trace) {
-        case .created(let reserved): .created(reserved)
-        case .unrecognized: .createUnrecognized
-        case .refused(let failure): .refused(failure)
+    private func createMedia(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
+        let transfer = MediaTransfer(context: context)
+        if case .files(let parts) = payload.media, case .file(let thumbnail) = parts.thumbnail,
+            case .pending = thumbnail.state, case .pending = parts.file.state,
+            case .known(let versions) = await context.versions.supportedVersions(),
+            versions.advertises(atLeast: MatrixVersion(major: 1, minor: 7))
+        {
+            return try await transfer.reservePair(trace: trace)
+        }
+        switch try await transfer.create(trace: trace) {
+        case .created(let reserved): return .created(reserved)
+        case .unrecognized: return .createUnrecognized
+        case .refused(let failure): return .refused(failure)
         }
     }
 
@@ -186,6 +194,41 @@ struct SendRequests {
     /// The options of the step's reads: the caller (the engine) owns retries.
     private static func readOptions(_ trace: TraceID) -> ReadOptions {
         ReadOptions(base: SendOptions(priority: .userInitiated, trace: trace))
+    }
+}
+
+private extension MediaTransfer {
+    /// Both requests are empty. Either ID can serve either part. Keep each expiry with its ID and commit the
+    /// pair before transferring bytes. On a failed step any uncommitted reservation expires unused, as after a
+    /// lost response. Retries of a single expired ID still use one request.
+    func reservePair(trace: TraceID) async throws(RemoteFailure) -> SendResponse {
+        let result = await withTrackedTaskGroup(in: context.time.activity, of: Result<MediaCreation, RemoteFailure>.self) {
+            group -> Result<SendResponse, RemoteFailure> in
+            for _ in 0..<2 {
+                group.addTask("sync.send.reserveMedia") {
+                    do throws(RemoteFailure) {
+                        return .success(try await create(trace: trace))
+                    } catch {
+                        return .failure(error)
+                    }
+                }
+            }
+            guard let first = await group.next(), let second = await group.next() else {
+                return .failure(.classified(.localFault))
+            }
+            switch (first, second) {
+            case (.success(.refused(let reason)), _), (_, .success(.refused(let reason))):
+                return .success(.refused(reason))
+            case (.failure(let error), _), (_, .failure(let error)):
+                return .failure(error)
+            case (.success(.unrecognized), _), (_, .success(.unrecognized)):
+                return .success(.createUnrecognized)
+            case (.success(.created(let thumbnail)), .success(.created(let original))):
+                guard thumbnail.uri != original.uri else { return .failure(.classified(.protocolViolation)) }
+                return .success(.reservedPair(thumbnail: thumbnail, original: original))
+            }
+        }
+        return try result.get()
     }
 }
 

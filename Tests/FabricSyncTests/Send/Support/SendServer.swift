@@ -54,11 +54,17 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         state.withLock { $0.holdingUploads = true }
     }
 
-    /// Lets held `PUT`s and uploads go on, and later ones pass.
+    /// Holds the replies to media ID reservations until release.
+    func holdMediaCreations() {
+        state.withLock { $0.holdingMediaCreations = true }
+    }
+
+    /// Lets held event sends, media reservations and uploads proceed.
     func release() {
         let parked = state.withLock { state -> [TrackedResumer<Void, Never>] in
             state.holding = .none
             state.holdingUploads = false
+            state.holdingMediaCreations = false
             defer { state.parked = [] }
             return state.parked
         }
@@ -247,6 +253,7 @@ final class ScriptedSendServer: RequestSender, TransferSender {
             return try accountData(endpoint, at: path, trace: options.trace)
         }
         if endpoint is CreateContent {
+            try await waitForRelease(while: \.holdingMediaCreations)
             let answer = state.withLock { state -> MediaCreationAnswer in
                 state.mediaCreations += 1
                 return state.mediaCreationAnswer
@@ -429,12 +436,19 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         if expired {
             throw .rejected(.notFound, status: 404)
         }
-        if state.withLock({ $0.holdingUploads }), let gate = RequestStartGate.current, await !gate() {
+        try await waitForRelease(while: \.holdingUploads)
+        return UploadReceipt(uri: uri, serverDate: .unknown(.notReportedByServer))
+    }
+
+    /// Lets manual time settle with a request held and no reply yet.
+    private func waitForRelease(while held: @Sendable (SendServerState) -> Bool) async throws(NetworkFailure) {
+        guard state.withLock({ held($0) }) else { return }
+        if let gate = RequestStartGate.current, await !gate() {
             throw .cancelled
         }
         await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
             let resumeNow = state.withLock { state -> Bool in
-                guard state.holdingUploads else {
+                guard held(state) else {
                     return true
                 }
                 state.parked.append(resumer)
@@ -444,7 +458,6 @@ final class ScriptedSendServer: RequestSender, TransferSender {
                 resumer.resume(returning: ())
             }
         }
-        return UploadReceipt(uri: uri, serverDate: .unknown(.notReportedByServer))
     }
 
     /// No downloads in these tests.
@@ -550,6 +563,8 @@ private struct SendServerState: Sendable {
     var parked: [TrackedResumer<Void, Never>] = []
     /// Whether uploads are held (`holdUploads()`).
     var holdingUploads = false
+    /// Whether media ID reservations are held.
+    var holdingMediaCreations = false
     /// Refusals for the next `PUT`s.
     var refusals: [SendRefusal] = []
     /// The `PUT`s received.
