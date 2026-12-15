@@ -63,7 +63,29 @@ struct LinkDisclosureTests {
         Case(text: "v1.2", href: "https://evil.example/", differs: false),
         Case(text: "alice@yourbank.com", href: "https://evil.example/", differs: false),
         Case(text: "see yourbank.com", href: "https://evil.example/", differs: false),
+        Case(text: "WWW.News-24.Example/press", href: "https://news-24.example/", differs: false),
+        Case(text: "news-24.example:80/archive", href: "https://other.example/", differs: true),
+        Case(text: "news-24.example?section=2", href: "https://other.example/", differs: true),
+        Case(text: "news..example", href: "https://other.example/", differs: false),
+        Case(text: "news_24.example", href: "https://other.example/", differs: false),
+        Case(text: "news.v1", href: "https://other.example/", differs: false),
+        Case(text: "news.example", href: "https://example.org/@person", differs: true),
+        Case(text: "Example", href: "https://example.org/@person", differs: false),
     ]
+
+    /// Bare ASCII labels and the same names with a trailing dot have identical display and comparison forms.
+    @Test(arguments: ["WWW.News-24.Example", "foo.local", "ROOM_5", "42.sub.domain", "127.0.0.1", "www.xn--bcher-kva.de"])
+    func simpleNamesAgreeWithTheFullNormalization(_ name: String) throws {
+        // Arrange
+        let qualified = try #require(ComparableHost(name + "."))
+
+        // Act
+        let host = try #require(ComparableHost(name))
+
+        // Assert
+        #expect(host == qualified)
+        #expect(host.display == qualified.display)
+    }
 
     /// Each case of the table is marked, or not, as it says.
     @Test(arguments: cases)

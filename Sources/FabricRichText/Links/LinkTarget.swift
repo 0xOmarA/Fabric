@@ -55,7 +55,7 @@ package enum LinkDisclosure: Sendable, Hashable {
     /// The name before the `@` of a web URL's authority, without a password; nil without one.
     private static func userName(of url: LinkURL) -> String? {
         let raw = url.rawValue
-        guard let colon = raw.firstIndex(of: ":"), raw[raw.index(after: colon)...].hasPrefix("//") else {
+        guard raw.utf8.contains(UInt8(ascii: "@")), let colon = raw.firstIndex(of: ":"), raw[raw.index(after: colon)...].hasPrefix("//") else {
             return nil
         }
         let authority = raw[raw.index(colon, offsetBy: 3)...].prefix { !"/?#".contains($0) }
@@ -80,8 +80,7 @@ nonisolated enum ShownHost {
         guard !text.isEmpty, !text.contains(where: \.isWhitespace) else {
             return nil
         }
-        let lowered = text.lowercased()
-        if let scheme = webSchemes.first(where: { lowered.hasPrefix($0) }) {
+        if text.utf8.contains(UInt8(ascii: ":")), let scheme = webScheme(of: text) {
             let rest = text.dropFirst(scheme.count)
             let authority = rest.prefix { !"/?#".contains($0) }
             let afterUser = authority.lastIndex(of: "@").map { authority[authority.index(after: $0)...] } ?? authority
@@ -96,6 +95,11 @@ nonisolated enum ShownHost {
             return nil
         }
         return ComparableHost(host)
+    }
+
+    private static func webScheme(of text: String) -> String? {
+        let lowered = text.lowercased()
+        return webSchemes.first(where: { lowered.hasPrefix($0) })
     }
 
     /// The host of an authority without userinfo: up to the port, or the bracketed IPv6 address.
@@ -113,6 +117,14 @@ nonisolated enum ShownHost {
         let labels = trimmed.split(separator: ".", omittingEmptySubsequences: false)
         guard labels.count >= 2, labels.allSatisfy({ !$0.isEmpty }), let top = labels.last else {
             return false
+        }
+        // The same label rules without Unicode property lookups on plain ASCII.
+        if trimmed.utf8.allSatisfy({ $0 < 128 }) {
+            let allowed = labels.allSatisfy { label in
+                label.utf8.allSatisfy { HTMLBytes.isASCIIAlphanumeric($0) || $0 == UInt8(ascii: "-") }
+            }
+            guard allowed else { return false }
+            return top.lowercased().hasPrefix("xn--") || (top.utf8.count >= 2 && top.utf8.allSatisfy(HTMLBytes.isASCIIAlpha))
         }
         let allowed = labels.allSatisfy { label in
             label.unicodeScalars.allSatisfy { $0.properties.isAlphabetic || $0.properties.numericType != nil || $0 == "-" || $0.properties.generalCategory == .format }
@@ -258,7 +270,7 @@ package struct LinkHost: Sendable, Hashable {
     /// The host of an authority (`userinfo@host:port`), ending at the first `/`, `?` or `#`; `nil` when
     /// empty.
     init?(authorityOf bytes: ArraySlice<UInt8>) {
-        let authority = bytes.prefix { !Array("/?#".utf8).contains($0) }
+        let authority = bytes.prefix { $0 != UInt8(ascii: "/") && $0 != UInt8(ascii: "?") && $0 != UInt8(ascii: "#") }
         let afterUser = authority.lastIndex(of: UInt8(ascii: "@")).map { authority[($0 + 1)...] } ?? authority
         let hostBytes =
             if afterUser.first == UInt8(ascii: "["), let close = afterUser.firstIndex(of: UInt8(ascii: "]")) {

@@ -25,6 +25,15 @@ nonisolated package struct ComparableHost: Sendable, Hashable {
 
     /// The host written as `written`; nil when nothing is left of it.
     package init?(_ written: String) {
+        // Simple ASCII labels are already in both display forms. Keep empty labels,
+        // escapes, encoded labels and all other spelling on the Unicode path.
+        if let plain = Self.plainName(written) {
+            ascii = plain
+            unicode = plain
+            key = plain.hasPrefix("www.") ? String(plain.dropFirst(4)) : plain
+            isDeceptive = false
+            return
+        }
         let labels = Self.labels(of: Self.folded(Self.percentDecoded(written)))
         guard !labels.isEmpty, labels.allSatisfy({ !$0.isEmpty }) else {
             return nil
@@ -40,6 +49,26 @@ nonisolated package struct ComparableHost: Sendable, Hashable {
         isDeceptive =
             unicode.unicodeScalars.contains(where: Self.isHiddenFormatting) || unicodeLabels.contains(where: Self.mixesScripts)
             || (!unicode.hasPrefix("[") && unicodeLabels.contains(where: Self.holdsPunctuation))
+    }
+
+    /// Only accept nonempty, dot-separated labels of ASCII letters, digits, hyphens
+    /// and underscores. These have no hidden, mixed-script or mapped characters.
+    private static func plainName(_ written: String) -> String? {
+        let bytes = written.utf8
+        let dot = UInt8(ascii: ".")
+        guard !bytes.isEmpty, bytes.first != dot, bytes.last != dot else { return nil }
+        var previousWasDot = false
+        for byte in bytes {
+            if byte == dot {
+                if previousWasDot { return nil }
+                previousWasDot = true
+            } else {
+                guard HTMLBytes.isASCIIAlphanumeric(byte) || byte == UInt8(ascii: "-") || byte == UInt8(ascii: "_") else { return nil }
+                previousWasDot = false
+            }
+        }
+        let name = written.lowercased()
+        return name.contains("xn--") ? nil : name
     }
 
     /// How the confirmation names the host: its ASCII form when its Unicode form may deceive (a reordering character
