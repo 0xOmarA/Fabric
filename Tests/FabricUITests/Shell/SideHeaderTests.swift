@@ -20,9 +20,10 @@ struct SideHeaderTests {
         return (header, try PixelGrid(GalleryRenderer.bitmap(of: host)))
     }
 
-    /// The rows of `grid` under the title row that hold anything but the white card.
+    /// Both headers end with a blank point. Sample the actual bottom edge at 2x.
+    /// The thread header is a point shorter than the conversation title row.
     static func markedRowsUnderTheTitle(_ grid: PixelGrid) -> [Int] {
-        (Int(ConversationHeaderView.titleRow * 2)..<grid.height).filter { row in
+        (0..<grid.height).suffix(2).filter { row in
             (0..<grid.width).contains { grid[x: $0, y: row].hex != 0xFFFFFF }
         }
     }
@@ -59,7 +60,7 @@ struct SideHeaderTests {
 
         // Act
         let (header, _) = try Self.thread(.channel)
-        let top = ((ConversationHeaderView.titleRow - 28) / 2).rounded()
+        let top = ((ThreadCardHeader.titleRow - 28) / 2).rounded()
 
         // Assert
         #expect(header.close.frame == CGRect(x: 420 - 12 - 28, y: top, width: 28, height: 28))
