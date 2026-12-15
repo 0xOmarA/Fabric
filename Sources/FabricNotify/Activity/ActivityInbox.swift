@@ -21,6 +21,17 @@ package struct ActivityPage: Sendable, Equatable {
     package let matchingGroups: Int
 }
 
+/// Counts depend on the account snapshot and saved scopes, never the text or page being searched.
+/// Retain no message previews, sender names, or row membership across searches.
+package struct ActivityBadgeSnapshot: Sendable {
+    fileprivate let account: AccountKey
+    fileprivate let version: StoreVersion
+    fileprivate let views: [ActivitySavedView]
+    package let all: ActivityBadge
+    package let tabs: ActivityTabCounts
+    package let saved: [String: ActivityBadge]
+}
+
 /// Stable paging boundary. Sort ties use group and occurrence identity.
 package struct ActivityCursor: Sendable, Equatable {
     package let time: Int64
@@ -144,11 +155,34 @@ package struct ActivityInbox: Sendable {
         _ query: ActivityQuery, matching search: ActivitySearchPredicate? = nil, keepingAtLeast loaded: Int = 0,
         in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> ActivityPage {
+        try page(query, matching: search, keepingAtLeast: loaded, counts: nil, in: snapshot)
+    }
+
+    /// Reuse only the counts from the same account, generation and commit. Any changed saved definition
+    /// also invalidates the counts, even if the caller supplied the new definition locally.
+    package func read(
+        _ query: ActivityQuery, matching search: ActivitySearchPredicate? = nil, keepingAtLeast loaded: Int = 0,
+        views: [ActivitySavedView], reusing previous: ActivityBadgeSnapshot?, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> (page: ActivityPage, badges: ActivityBadgeSnapshot) {
+        if let previous, previous.account == account, previous.version == snapshot.version, previous.views == views {
+            let result = try page(query, matching: search, keepingAtLeast: loaded, counts: (previous.all, previous.tabs), in: snapshot)
+            return (result, previous)
+        }
+        let result = try read(query, matching: search, keepingAtLeast: loaded, in: snapshot)
+        let counts = try badges(for: views, in: snapshot)
+        return (result, ActivityBadgeSnapshot(account: account, version: snapshot.version, views: views,
+                                              all: result.badge, tabs: result.tabs, saved: counts))
+    }
+
+    private func page(
+        _ query: ActivityQuery, matching search: ActivitySearchPredicate?, keepingAtLeast loaded: Int,
+        counts prior: (ActivityBadge, ActivityTabCounts)?, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> ActivityPage {
         let limit = max(50, loaded)
         let sources = try snapshot.query(ActivitySourcesRead.all, NoBindings()).first?.value ?? ActivitySources()
         let visible = try Self.visibleReasons(sources: sources, in: snapshot)
         let selection = try filter(query, visible: visible, in: snapshot)
-        let counts = try Self.counts(sources: sources, visible: visible, in: snapshot)
+        let counts = if let prior { prior } else { try Self.counts(sources: sources, visible: visible, in: snapshot) }
         if let search {
             return try searchPage(query, matching: search, selection: selection, counts: counts, limit: limit, in: snapshot)
         }

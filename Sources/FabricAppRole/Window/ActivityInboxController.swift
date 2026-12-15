@@ -67,7 +67,8 @@ final class ActivityInboxController: NSViewController {
     /// Saved definitions are refreshed from the account store. Search and selection stay with this window.
     private var views: [String: ActivitySavedView] = [:]
     private var savedOrder: [String] = []
-    private var viewBadges: [String: ActivityBadge] = [:]
+    /// Tab counts outlive the current query, including the time spent waiting for its replacement.
+    private var badges: ActivityBadgeSnapshot?
     private var portraitRequests: [MxcUri: () -> Void] = [:]
     private var portraits: [MxcUri: NSImage] = [:]
     private var fallbackPortraits: [UserId: NSImage] = [:]
@@ -324,7 +325,7 @@ final class ActivityInboxController: NSViewController {
         search = ""
         views.removeAll()
         savedOrder.removeAll()
-        viewBadges.removeAll()
+        badges = nil
         render()
     }
 
@@ -393,6 +394,7 @@ final class ActivityInboxController: NSViewController {
         if more { query.after = page?.more }
         let request = query
         let keep = more || replacingFilterResults ? 0 : groups.count
+        let previousBadges = badges
         let matching = ActivityFeedCopy.search(search, locale: .current)
         let builtIn = Set(ActivityInboxMetrics.builtInViews)
         #if DEBUG
@@ -420,8 +422,9 @@ final class ActivityInboxController: NSViewController {
                     let importing = if case .running(let progress) = try snapshot.migrationJob(ActivityHistoryMigration.id) {
                         progress.fraction.total > 0
                     } else { false }
-                    return (try inbox.read(request, matching: matching, keepingAtLeast: keep, in: snapshot),
-                            saved, try inbox.badges(for: custom, in: snapshot), importing)
+                    let next = try inbox.read(request, matching: matching, keepingAtLeast: keep,
+                                              views: custom, reusing: previousBadges, in: snapshot)
+                    return (next.page, saved, next.badges, importing)
                 }.value
                 guard let self, let session, session.ui.isLive, !Task.isCancelled, read == self.revision else { return }
                 self.applySavedViews(saved)
@@ -437,7 +440,7 @@ final class ActivityInboxController: NSViewController {
                     self.olderMentions = waiting.older
                     self.olderAwaitingRows = nil
                 }
-                self.viewBadges = badges
+                self.badges = badges
                 self.installGroups(page.groups, more: more, canHold: canHold)
                 if let subject = self.rowMenuGroup, self.group(subject.id) != subject { self.dismissRowMenu() }
                 if let opened = self.opened, self.group(opened)?.open == .invitationUnavailable {
@@ -939,16 +942,16 @@ final class ActivityInboxController: NSViewController {
     }
 
     private func tabs() -> [ActivityFeedTab] {
-        let tabCounts = page?.tabs
+        let tabCounts = badges?.tabs
         let defaults: [String: (String, NSImage?, ActivityBadge?)] = [
-            "all": (L10n.activityInboxAll(), nil, page?.badge),
+            "all": (L10n.activityInboxAll(), nil, badges?.all),
             "direct": (L10n.railDirectMessages(), SlackComposerGlyph.directMessages.image(side: 16), tabCounts?.directs),
             "mentions": (L10n.railMentions(), SlackComposerGlyph.mentions.image(side: 16), tabCounts?.mentions),
             "threads": (L10n.menuThreads(), SlackComposerGlyph.threads.image(side: 16), tabCounts?.threads),
         ]
         return (ActivityInboxMetrics.builtInViews + savedOrder).compactMap { id in
             guard views[id]?.hidden != true else { return nil }
-            let tab = defaults[id] ?? views[id].map { (ActivityFeedCopy.title($0.title), nil, viewBadges[id]) }
+            let tab = defaults[id] ?? views[id].map { (ActivityFeedCopy.title($0.title), nil, badges?.saved[id]) }
             guard let (title, image, mark) = tab else { return nil }
             let count: Int
             if case .count(let exact) = mark { count = exact } else { count = 0 }

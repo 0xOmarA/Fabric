@@ -300,6 +300,48 @@ struct ActivityInboxTests {
         await reopened.release()
     }
 
+    /// Queries read their own rows each time. Only tab counts can skip a pass over the same snapshot.
+    @Test func changingTheSearchReusesCountsUntilAReceiptOrViewChange() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await owner.createRooms([Self.release], members: [Self.ben])
+        let mention = TestEvent.text("$counts", from: Self.ben, "Ready", mentions: [LedgerFixture.me])
+        try await owner.sync(Self.release, [mention], origin: LedgerOrigins.live())
+        let view = ActivitySavedView(id: "status", title: UserText("Status"), query: ActivityQuery())
+        let initial = try await owner.read { snapshot throws(StoreFailure) in
+            try inbox.read(ActivityQuery(), views: [view], reusing: nil, in: snapshot)
+        }
+        let miss: ActivitySearchPredicate = { _ in false }
+
+        // Act
+        let (filtered, fresh, fast, full, hidden) = try await owner.read { snapshot throws(StoreFailure) in
+            let begin = snapshot.statementSteps
+            let filtered = try inbox.read(ActivityQuery(), matching: miss, views: [view], reusing: initial.badges, in: snapshot)
+            let fast = snapshot.statementSteps - begin
+            let fresh = try inbox.read(ActivityQuery(), matching: miss, views: [view], reusing: nil, in: snapshot)
+            let full = snapshot.statementSteps - begin - fast
+            var changed = view
+            changed.hidden = true
+            let hidden = try inbox.read(ActivityQuery(), views: [changed], reusing: initial.badges, in: snapshot)
+            return (filtered, fresh, fast, full, hidden)
+        }
+        _ = try await owner.receipt(Self.release, at: mention.id)
+        let after = try await owner.read { snapshot throws(StoreFailure) in
+            try inbox.read(ActivityQuery(), views: [view], reusing: filtered.badges, in: snapshot)
+        }
+        await owner.release()
+
+        // Assert
+        #expect(initial.page.groups.count == 1 && filtered.page.groups.isEmpty)
+        #expect(filtered.page == fresh.page)
+        #expect(filtered.badges.saved == [view.id: .count(1)])
+        #expect(fast < full)
+        #expect(hidden.badges.saved.isEmpty && hidden.page.groups.count == 1)
+        #expect(after.page.badge == .none && after.page.tabs.mentions == .none)
+        #expect(after.badges.saved == [view.id: .none])
+    }
+
     /// A saved badge counts all eligible members in its own scope and stays independent of the feed search.
     @Test func savedBadgeUsesItsBaselineAndKeepsQuietThreadDots() async throws {
         // Arrange
