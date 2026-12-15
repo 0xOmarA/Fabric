@@ -83,7 +83,7 @@ struct RegistrationTermsCompositionTests {
         await scene.milestones.waitFor("runtimeStarted")
         let signIn = try #require(composition.signIn)
         signIn.model.submitServer(SignInCompositionTests.server)
-        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        await scene.settle { SignInCompositionTests.offersRegistration(signIn.model.state) }
         signIn.model.requestRegistration()
         await scene.settle { signIn.registration != nil || !SignInCompositionTests.asksForRegistration(signIn.model.state) }
         let form = try #require(signIn.registration)
@@ -129,7 +129,7 @@ struct RegistrationTermsCompositionTests {
     /// Opens the registration form of `signIn`, submits it and returns its stage sheet once the terms stage shows.
     static func registrationStages(of signIn: SignInSurface, in scene: AppScene) async throws -> UIAStageModel {
         signIn.model.submitServer(SignInCompositionTests.server)
-        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        await scene.settle { SignInCompositionTests.offersRegistration(signIn.model.state) }
         signIn.model.requestRegistration()
         await scene.settle { signIn.registration != nil || !SignInCompositionTests.asksForRegistration(signIn.model.state) }
         let form = try #require(signIn.registration)
@@ -227,7 +227,7 @@ struct RegistrationTermsCompositionTests {
     /// Opens the registration form of `signIn` on the server the tests type.
     static func registrationForm(of signIn: SignInSurface, in scene: AppScene) async throws -> RegistrationModel {
         signIn.model.submitServer(SignInCompositionTests.server)
-        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        await scene.settle { SignInCompositionTests.offersRegistration(signIn.model.state) }
         signIn.model.requestRegistration()
         await scene.settle { signIn.registration != nil || !SignInCompositionTests.asksForRegistration(signIn.model.state) }
         return try #require(signIn.registration)

@@ -211,7 +211,7 @@ struct SignInCompositionTests {
         let signIn = try #require(composition.signIn)
         let signInForm = signIn.controller.form
         signIn.model.submitServer(Self.server)
-        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        await scene.settle { Self.offersRegistration(signIn.model.state) }
 
         // Act
         signIn.model.requestRegistration()
@@ -428,6 +428,13 @@ struct SignInCompositionTests {
             return true
         }
         return false
+    }
+
+    /// The password fields can appear before the registration probe answers. Wait for
+    /// the same Create Account offer that a person needs before pressing the button.
+    static func offersRegistration(_ state: SignInState) -> Bool {
+        guard case .choosing(let options, _) = state else { return false }
+        return options.registration.offer != nil
     }
 
     /// Whether the form asked for the registration form, which the sign-in surface brings up at its next frame; any

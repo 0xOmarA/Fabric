@@ -146,7 +146,7 @@ struct RegistrationHostsCompositionTests {
     /// Opens the registration form of `signIn` on `serverName`.
     static func registrationForm(of signIn: SignInSurface, in scene: AppScene) async throws -> RegistrationModel {
         signIn.model.submitServer(serverName)
-        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        await scene.settle { SignInCompositionTests.offersRegistration(signIn.model.state) }
         signIn.model.requestRegistration()
         await scene.settle { signIn.registration != nil || !SignInCompositionTests.asksForRegistration(signIn.model.state) }
         return try #require(signIn.registration, "\(signIn.model.state)")
