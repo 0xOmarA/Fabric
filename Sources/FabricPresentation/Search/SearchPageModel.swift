@@ -33,6 +33,9 @@ package final class SearchPageModel: Observable {
     private var firstPageTask: ModelTask?
     /// The newest search's sequence.
     private var newest: UInt64 = 0
+    /// A commit during a page read needs one more snapshot once those rows are in place.
+    private var indexChanged = false
+    private var readingIndex: UInt64?
     /// The text.
     private var storedText = SearchFilterText("")
     /// The kind.
@@ -367,20 +370,42 @@ package final class SearchPageModel: Observable {
 
     /// Re-read the loaded portion after the local index changes without clearing a page somebody is reading.
     package func refreshIndexedMessages() async {
-        guard case .shown(let before) = storedState, before.request.kind == .messages || before.request.kind == .files, !before.loadingMore else { return }
+        indexChanged = true
+        await refreshIfReady()
+    }
+
+    private func refreshIfReady() async {
+        let sequence = newest
+        guard indexChanged, readingIndex != sequence else { return }
+        readingIndex = sequence
+        defer { if readingIndex == sequence { readingIndex = nil } }
+        while indexChanged, newest == sequence, !Task.isCancelled, case .shown(let before) = storedState,
+            before.request.kind == .messages || before.request.kind == .files, !before.loadingMore {
+            indexChanged = false
+            await refresh(before)
+        }
+    }
+
+    private func refresh(_ before: SearchPageShown) async {
         let sequence = newest
         let source = source
         let request = before.searched
         let depth = max(request.pageSize, before.items.count)
         let first = SearchPageRequest(text: request.text, kind: request.kind, sort: request.sort, pageSize: depth)
-        guard let updated = try? await source.page(first),
-              sequence == newest, case .shown(let current) = storedState, !current.loadingMore,
-              current.searched == before.searched, current.items == before.items else { return }
+        guard let updated = try? await source.page(first), sequence == newest, !Task.isCancelled else { return }
         if let facts = updated.coverage, facts != coverage { coverage = facts }
         guard updated.items != before.items else { return }
+        await readItems(of: updated.items, sequence: sequence)
+        guard sequence == newest, !Task.isCancelled, case .shown(let current) = storedState, current.searched == request else { return }
+        // The person can reach the next page while the refresh or its message details
+        // are being read. Never replace a longer page with a shorter snapshot.
+        guard !current.loadingMore, current.items == before.items else {
+            indexChanged = true
+            return
+        }
         let shown = SearchPageShown(request: before.request, searched: request, page: updated, items: updated.items,
                                    counts: [:], correction: current.correction, loadingMore: false, olderMention: updated.olderMention)
-        await finished(before.request, .success(shown), sequence: sequence)
+        mutate(\.state) { storedState = .shown(shown) }
         guard let counts = try? await source.counts(request), sequence == newest, case .shown(let latest) = storedState,
               latest.searched == request else { return }
         mutate(\.state) { storedState = .shown(latest.details(counts: counts, correction: latest.correction)) }
@@ -491,6 +516,7 @@ package final class SearchPageModel: Observable {
         readSorts()
         readFilters()
         newest &+= 1
+        indexChanged = false
         let sequence = newest
         let text = storedText
         guard !text.text.trimmingCharacters(in: .whitespaces).isEmpty else {
@@ -512,7 +538,8 @@ package final class SearchPageModel: Observable {
             // name he never wrote to said "Nothing turned up" while the panel offered the person); never once the person
             // chose a kind, and never for a filtered search, which People does not answer. The empty page shows at once:
             // People may wait on the homeserver's directory, which must never hold the messages' answer.
-            if mayTurnToPeople, !Task.isCancelled, case .success(let shown) = answer, shown.items.isEmpty, shown.correction == nil {
+            if mayTurnToPeople, !Task.isCancelled, case .success(let shown) = answer, shown.items.isEmpty, shown.correction == nil,
+                case .shown(let current) = self?.storedState, current.items.isEmpty {
                 let people = SearchPageRequest(text: text.text, kind: .people, sort: request.sort)
                 if case .success(let found) = await Self.answer(people, text: text, asTypedByChoice: asTyped, source: source), !found.items.isEmpty {
                     await self?.finished(people, .success(found), sequence: sequence, turnedToPeople: true)
@@ -577,6 +604,8 @@ package final class SearchPageModel: Observable {
     private func finishDetails(_ request: SearchPageRequest, _ answer: Result<SearchPageShown, SearchPageFailure>, sequence: UInt64) async {
         guard sequence == newest, !Task.isCancelled else { return }
         if case .success(let details) = answer, case .shown(let shown) = storedState, shown.searched == details.searched {
+            // Live results can have their own, newer counts by the time the original totals arrive.
+            guard shown.counts.isEmpty || shown.items == details.items else { return }
             mutate(\.state) { storedState = .shown(shown.details(counts: details.counts, correction: details.correction)) }
         } else if case .shown(let shown) = storedState, !shown.items.isEmpty {
             return
@@ -603,6 +632,8 @@ package final class SearchPageModel: Observable {
             guard sequence == newest else { return }
         }
         if turned {
+            // A message can arrive while the directory is answering.
+            guard case .shown(let current) = storedState, current.items.isEmpty else { return }
             turnedToPeople = true
             mutate(\.kind) { storedKind = .people }
         }
@@ -614,6 +645,7 @@ package final class SearchPageModel: Observable {
             }
             mutate(\.state) { storedState = .shown(shown) }
             readNames(for: request)
+            await refreshIfReady()
         case .failure: mutate(\.state) { storedState = .failed(request) }
         }
     }
@@ -673,11 +705,12 @@ package final class SearchPageModel: Observable {
         switch result {
         case .success(let page):
             await readItems(of: page.items, sequence: sequence)
-            guard sequence == newest else { return }
-            mutate(\.state) { storedState = .shown(shown.appending(page)) }
+            guard sequence == newest, case .shown(let current) = storedState else { return }
+            mutate(\.state) { storedState = .shown(current.appending(page)) }
         case .failure(.cursorExpired): run()
         case .failure: mutate(\.state) { storedState = .shown(shown.loading(more: false)) }
         }
+        await refreshIfReady()
     }
 
     /// Changes one stored value, telling observers.

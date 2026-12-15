@@ -4,6 +4,7 @@ import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Testing
 
@@ -21,6 +22,31 @@ struct SearchPreviewNavigationTests {
         await open.scene.settled { search.search(for: "message") }
         await open.scene.settle { search.page.cards.count == 4 }
         return (open, search)
+    }
+
+    /// A matching commit should reach a settled search without a debounce, keeping the chosen message.
+    @Test func anIncomingHitAppearsWithoutWaitingForTypingOrMovingThePreview() async throws {
+        // Arrange
+        let (open, search) = try await Self.searching()
+        await open.waitUntilOwned()
+        let chosen = try #require(search.page.cards.first?.result.record.event)
+        await open.scene.settled { search.page.choose(chosen) }
+        await open.scene.settle { open.window.timeline.searchJump?.event == chosen }
+
+        // Act
+        let started = open.scene.time.continuous.now.offset
+        let message = SceneMessage.text("$matching:fabric.test", in: open.rooms[0], body: "A matching message", at: 1_700_000_200_000)
+        try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [message])
+        await open.scene.settle { search.page.cards.count == 5 }
+        let elapsed = open.scene.time.continuous.now.offset - started
+        let selected = search.page.cards.filter(\.chosen).map(\.result.record.event)
+        let selectedEvent = open.window.timeline.searchJump?.event
+        await open.close()
+
+        // Assert
+        #expect(elapsed < .milliseconds(100))
+        #expect(selected == [chosen])
+        #expect(selectedEvent == chosen)
     }
 
     /// An adjacent hit in an existing preview moves the highlight without another read receipt.

@@ -11,6 +11,35 @@ import Testing
 @MainActor
 @Suite
 struct SearchPageModelTests {
+    @Test func changesWhileTheFirstPageIsBeingReadCauseOneCatchUpRead() async throws {
+        // Arrange
+        let today = Date(timeIntervalSince1970: 1_790_000_000)
+        let corpus = try SearchStandInCorpus.company(today: today, calendar: .current)
+        let reading = WakeSignal()
+        let release = WakeSignal()
+        let started = reading.generation
+        let held = release.generation
+        let source = ChangingSorts(SearchStandInSource(corpus: corpus), honoured: SearchPageSort.allCases)
+        source.holdFirstRead {
+            reading.notify()
+            await release.wait(since: held)
+            return SearchResultsPage(items: [])
+        }
+        let page = SearchPageModel(source: source, today: { today })
+        page.search("pricing")
+        await reading.wait(since: started)
+
+        // Act
+        await page.refreshIndexedMessages()
+        await page.refreshIndexedMessages()
+        release.notify()
+        await page.settled()
+
+        // Assert
+        #expect(!Self.results(page).isEmpty)
+        #expect(source.pageReads == 2)
+    }
+
     @Test func aPageShowsWhileCountsAreStillWaiting() async throws {
         // Arrange
         let today = Date(timeIntervalSince1970: 1_790_000_000)
@@ -567,6 +596,15 @@ struct SearchPageModelTests {
 
 /// A source whose engine honours different orders over time, as the switch to the search file does in a session.
 final class ChangingSorts: SearchResultsSource {
+    private let readCount = Mutex(0)
+    private let firstRead = Mutex<(@Sendable () async -> SearchResultsPage)?>(nil)
+
+    var pageReads: Int { readCount.withLock { $0 } }
+
+    func holdFirstRead(_ work: @escaping @Sendable () async -> SearchResultsPage) {
+        firstRead.withLock { $0 = work }
+    }
+
     /// The source answering.
     private let inner: SearchStandInSource
     /// The orders honoured now.
@@ -599,7 +637,12 @@ final class ChangingSorts: SearchResultsSource {
 
     /// The inner source's page.
     func page(_ request: SearchPageRequest) async throws(SearchPageFailure) -> SearchResultsPage {
-        try await inner.page(request)
+        let first = readCount.withLock { count in
+            count += 1
+            return count == 1
+        }
+        if first, let work = firstRead.withLock({ $0 }) { return await work() }
+        return try await inner.page(request)
     }
 
     /// The inner source's counts.

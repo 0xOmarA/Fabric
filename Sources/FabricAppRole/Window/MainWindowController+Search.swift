@@ -167,13 +167,19 @@ extension MainWindowController {
         let clock = OpenedClock.continuous(of: parts.time)
         search.indexChanges.spawn { [weak search] in
             defer { indexed.cancel() }
+            var nextRead = clock.now
             for await _ in indexed.wakeups {
                 guard search != nil else { return }
-                guard search?.isOpen == true else { _ = indexed.drain(); continue }
-                // Apply a burst of writes together, after the index writer can publish the new records.
-                do { try await clock.sleep(for: .milliseconds(450)) } catch { return }
-                _ = indexed.drain()
-                if search?.isOpen == true { await search?.page.model.refreshIndexedMessages() }
+                guard !indexed.drain().isEmpty, search?.isOpen == true else { continue }
+                // The first page catches up with the writer itself. Read the first commit now.
+                // Only group the following commits in a burst, including any received during the wait.
+                if clock.now < nextRead {
+                    do { try await clock.sleep(until: nextRead) } catch { return }
+                    _ = indexed.drain()
+                }
+                guard search?.isOpen == true else { continue }
+                nextRead = clock.now.advanced(by: .milliseconds(120))
+                await search?.page.model.refreshIndexedMessages()
             }
         }
         presenter.arranged = { [weak self] in
