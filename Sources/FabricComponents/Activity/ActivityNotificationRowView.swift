@@ -114,14 +114,18 @@ package final class ActivityNotificationRowView: NSTableCellView {
     // MARK: Content
 
     /// Clears stale data whenever the table assigns the view to a different occurrence.
-    package func show(
+    func show(
         _ row: ActivityFeedRow, density: ActivityFeedDensity, style: ActivityFeedStyle, cleared: Bool,
-        selecting: Bool, focused: Bool, hovered: Bool = false, reservesActions: Bool = false, onAction: @escaping (ActivityFeedAction) -> Void
+        selecting: Bool, focused: Bool, hovered: Bool = false, reservesActions: Bool = false,
+        measuredWords: ActivityRowWords? = nil, onAction: @escaping (ActivityFeedAction) -> Void
     ) {
         if self.row?.id != row.id || self.row?.pills != row.pills || self.row?.sender != row.sender {
             links.forEach { $0.disconnect() }
         }
-        if self.row?.preview != row.preview || self.row?.pills != row.pills || self.row?.unread != row.unread
+        if density == .detailed, let measuredWords {
+            // Keep the TextKit layout prepared at this row's actual width for drawing and link hit testing.
+            words = measuredWords
+        } else if self.row?.preview != row.preview || self.row?.pills != row.pills || self.row?.unread != row.unread
             || self.row?.reactionEmphasis != row.reactionEmphasis || self.density != density || self.style.scale != style.scale {
             words = ActivityRowWords(row.preview, pills: row.pills, style: style, unread: row.unread > 0, lines: density == .detailed ? 2 : 1,
                                      emphasis: density == .detailed ? row.reactionEmphasis : [])
@@ -619,9 +623,12 @@ final class ActivityRowWords {
         // so resizing doesn't ask TextKit to lay out every offscreen preview again.
         if width >= narrowestSingleLine { return line }
         if width >= 64, width <= widestWrapped { return 2 * line }
+        // A stationary feed needs one measurement, at its actual width. Probe the wrap
+        // boundary only when a subsequent resize asks for a width we can't already answer.
+        let resizing = narrowestSingleLine.isFinite || widestWrapped > 0
         let height = measuredHeight(at: width)
         rememberHeight(height, at: width)
-        if !checkedWrapBoundary {
+        if resizing && !checkedWrapBoundary {
             checkedWrapBoundary = true
             // Find the neighbourhood of the wrap point from the actual glyphs, then verify the height on each side
             // with TextKit. This also accounts for mentions, paragraph indents and explicit line breaks.

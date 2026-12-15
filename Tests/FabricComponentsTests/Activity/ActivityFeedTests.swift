@@ -326,6 +326,39 @@ struct ActivityFeedTests {
         #expect(!button.subviews.contains { $0 is CountBadgeView && !$0.isHidden })
     }
 
+    @Test func switchingViewsReusesTheVisibleRowWithoutCarryingOverTheSource() throws {
+        // Arrange
+        let feed = ActivityFeedPane()
+        feed.frame.size = CGSize(width: 840, height: 520)
+        let table = try #require(feed.keyboardTarget as? NSTableView)
+        let tabs = [ActivityFeedTab(id: "all", title: "All"), ActivityFeedTab(id: "direct", title: "Direct messages")]
+        let before = ActivityFeedRow(id: "note", sender: "Kai", context: "Mention", preview: "Earlier note", time: "09:20", checked: true)
+        let after = ActivityFeedRow(id: "meeting", sender: "Sarah", context: "Direct message", preview: "Where do we meet?", time: "09:23")
+        feed.show(ActivityFeedState(tabs: tabs, selectedTab: "all", rows: [before], checkedCount: 1))
+        feed.layoutSubtreeIfNeeded()
+        let start = try checkedRow(0, of: table.numberOfRows, "the previous tab")
+        let previous = try #require(table.view(atColumn: 0, row: start, makeIfNecessary: true) as? ActivityNotificationRowView)
+        table.selectRowIndexes(IndexSet(integer: start), byExtendingSelection: false)
+
+        // Act
+        feed.show(ActivityFeedState(tabs: tabs, selectedTab: "direct", rows: [], isLoading: true))
+        feed.layoutSubtreeIfNeeded()
+        let empty = table.numberOfRows == 0 && table.selectedRow == -1
+        feed.show(ActivityFeedState(tabs: tabs, selectedTab: "direct", rows: [after]))
+        feed.layoutSubtreeIfNeeded()
+        let next = try checkedRow(0, of: table.numberOfRows, "the new tab")
+        let current = try #require(table.view(atColumn: 0, row: next, makeIfNecessary: true) as? ActivityNotificationRowView)
+        var opened: String?
+        feed.onAction = { if case .open(let id) = $0 { opened = id } }
+        let accepted = current.accessibilityPerformPress()
+
+        // Assert
+        #expect(empty)
+        #expect(current === previous)
+        #expect(current.accessibilityLabel() == after.spokenLabel)
+        #expect(accepted && opened == after.id)
+    }
+
     @Test func aLiveArrivalKeepsTheExistingRowsTrackingArea() throws {
         // Arrange
         let feed = ActivityFeedPane()

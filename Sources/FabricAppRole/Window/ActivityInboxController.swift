@@ -921,8 +921,11 @@ final class ActivityInboxController: NSViewController {
         let now = TimeFormatter.date(of: timeSource.mac.now())
         let today = Self.dayStamp(of: now).map(TranscriptToday.known) ?? .unknown
         var previous: DayStamp?
+        // These images are read-only in the feed. Keep sharing confined to this one
+        // presentation so a later locale, appearance or symbol change takes effect.
+        var glyphs: [ActivityReasons: NSImage] = [:]
         return groups.enumerated().map { index, group in
-            var row = entry(group)
+            var row = entry(group, now: now, glyphs: &glyphs)
             let time = Date(timeIntervalSince1970: Double(group.preview.time.milliseconds) / 1000)
             let day = Self.dayStamp(of: time)
             if index > 0, let day, day != previous {
@@ -959,7 +962,7 @@ final class ActivityInboxController: NSViewController {
         return group.members.allSatisfy { pendingReads[$0] != nil } ? 0 : group.unread
     }
 
-    private func entry(_ group: ActivityGroup) -> ActivityFeedRow {
+    private func entry(_ group: ActivityGroup, now: Date, glyphs: inout [ActivityReasons: NSImage]) -> ActivityFeedRow {
         let preview = group.preview
         let available = preview.target != .invitationUnavailable
         let room = available ? RoomListText.title(RoomTitle(preview.roomLabel, locale: .current), locale: .current) : L10n.activityInboxInvitations()
@@ -983,13 +986,14 @@ final class ActivityInboxController: NSViewController {
         case .joined: L10n.detailsGroupJoined()
         case .declined: L10n.designToastInvitationDeclined()
         }
-        let now = TimeFormatter.date(of: timeSource.mac.now())
+        let glyph = isInvitation ? ActivityReasons.invitation : reason
+        if glyphs[glyph] == nil { glyphs[glyph] = ActivityFeedCopy.glyph(glyph, label: context) }
         return ActivityFeedRow(
             id: group.id, sender: sender, context: context, preview: text, pills: pills,
             time: timeText(time, now: now),
             unread: displayedUnread(group), total: group.members.count, opened: opened == group.id,
             checked: checked[group.id] != nil,
-            avatar: portrait(for: preview), reason: ActivityFeedCopy.glyph(isInvitation ? .invitation : reason, label: context),
+            avatar: portrait(for: preview), reason: glyphs[glyph],
             absoluteTime: time.formatted(date: .complete, time: .shortened), status: status, hasSenderLink: preview.actor != nil,
             reactionEmphasis: emphasis, sourceBadge: preview.reasons.contains(.app) ? L10n.agentsActivityApp() : nil,
             allowsMarkUnread: preview.reaction == nil)

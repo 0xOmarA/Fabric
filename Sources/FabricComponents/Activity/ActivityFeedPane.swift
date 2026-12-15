@@ -313,26 +313,23 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         let baseHeight = ActivityNotificationRowView.height(for: state.density, scale: style.scale)
         if table.rowHeight != baseHeight { table.rowHeight = baseHeight }
         if !sameRows {
-            if sameView {
-                // Keep the row views and their tracking areas for notifications that stayed in the feed.
-                let difference = state.rows.map(\.id).difference(from: previous.rows.map(\.id))
-                var removed = IndexSet(difference.removals.compactMap { change in
-                    if case .remove(let index, _, _) = change { return index }
-                    return nil
-                })
-                var inserted = IndexSet(difference.insertions.compactMap { change in
-                    if case .insert(let index, _, _) = change { return index }
-                    return nil
-                })
-                if previous.hasHistoryFooter && !state.hasHistoryFooter { removed.insert(previous.rows.count) }
-                if state.hasHistoryFooter && !previous.hasHistoryFooter { inserted.insert(state.rows.count) }
-                table.beginUpdates()
-                table.removeRows(at: removed, withAnimation: [])
-                table.insertRows(at: inserted, withAnimation: [])
-                table.endUpdates()
-            } else {
-                table.reloadData()
-            }
+            // A different tab can go through an empty loading snapshot. Removing those rows
+            // lets the table reuse their views. A full reload discards the reuse queue.
+            let difference = state.rows.map(\.id).difference(from: previous.rows.map(\.id))
+            var removed = IndexSet(difference.removals.compactMap { change in
+                if case .remove(let index, _, _) = change { return index }
+                return nil
+            })
+            var inserted = IndexSet(difference.insertions.compactMap { change in
+                if case .insert(let index, _, _) = change { return index }
+                return nil
+            })
+            if previous.hasHistoryFooter && !state.hasHistoryFooter { removed.insert(previous.rows.count) }
+            if state.hasHistoryFooter && !previous.hasHistoryFooter { inserted.insert(state.rows.count) }
+            table.beginUpdates()
+            table.removeRows(at: removed, withAnimation: [])
+            table.insertRows(at: inserted, withAnimation: [])
+            table.endUpdates()
             if let selection, let index = index(of: selection) {
                 table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
             } else {
@@ -591,7 +588,7 @@ package final class ActivityFeedPane: NSView, ListSurfacePainting, NSTableViewDa
         guard let row = row(at: index) else { return }
         cell.show(row, density: state.density, style: style, cleared: state.cleared, selecting: state.checkedCount > 0,
                   focused: table.selectedRow == index && table.hasFocus,
-                  hovered: row.id == hoveredRow, reservesActions: reservesActions(at: index)) { [weak self] in self?.onAction($0) }
+                  hovered: row.id == hoveredRow, reservesActions: reservesActions(at: index), measuredWords: rowWords[row.id]) { [weak self] in self?.onAction($0) }
     }
 
     // MARK: Hover
