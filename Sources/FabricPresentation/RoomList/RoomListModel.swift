@@ -209,11 +209,13 @@ package final class RoomListModel: Observable {
     package func prepareFilter(_ filter: RoomListFilter) async -> RoomListOutput? {
         guard filter != query.parameters.filter, preparingPage == nil else { return nil }
         let (next, cached) = destination(filter)
-        if let cached { return cached.output }
+        // A cached page can paint the list but can't vouch for a room's read position. Use the
+        // time before selection to get a checked snapshot, including changes since the last visit.
         if let entry = preparedPage, entry.0 == next, !entry.2.isSet { return entry.1.output }
         preparingPage = next
         defer { preparingPage = nil }
-        guard let (snapshot, dirty) = await query.prepare(next), query.parameters.filter != filter else { return nil }
+        guard let (snapshot, dirty) = await query.prepare(next) else { return cached?.output }
+        guard query.parameters.filter != filter else { return nil }
         preparedPage = (next, LoadedRoomList(output: snapshot.value, version: snapshot.version), dirty)
         return snapshot.value
     }

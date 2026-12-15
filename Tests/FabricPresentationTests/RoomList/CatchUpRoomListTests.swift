@@ -82,6 +82,33 @@ struct CatchUpRoomListTests {
         await store.release()
     }
 
+    /// A visit to DMs should be enough time to ready Home, even on the second visit and after a membership change.
+    @Test func preparingPreviousScopeRefreshesItsSnapshotBeforeSelection() async throws {
+        let store = try await PresentationStore.composed()
+        let rooms = Self.rooms(RoomListModel.pageRows + 4)
+        try await store.joinAll(rooms)
+        let frames = TestFrames()
+        let model = RoomListModel(
+            own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, freshness: FreshnessBoard())
+        await frames.run { model.content.items.count == RoomListModel.pageRows }
+        model.loadMore()
+        await frames.run { model.content.items.count == rooms.count }
+        model.setFilter(.people)
+        await frames.run { model.hasCurrentPage }
+        await model.prepareFilter(.all)
+        let joined = try RoomId("!another:example.org")
+        try await store.join(joined, name: "Another channel")
+
+        let page = await model.prepareFilter(.all)
+        let expected = Set(rooms + [joined])
+        #expect(Set(page?.items.map(\.id) ?? []) == expected)
+        #expect(model.filter == .people)
+        #expect(model.setFilter(.all))
+        #expect(model.hasCurrentPage)
+        #expect(Set(model.content.items.map(\.id)) == expected)
+        await store.release()
+    }
+
     /// A catch-up of five commits over more rooms than a page, applied by hand-driven frames in a scripted order: two
     /// commits land before a frame, a third while that frame's read is held, and the last two land together. Every frame
     /// applies at most once and nothing is applied between frames; the three reads the five commits need are the three
