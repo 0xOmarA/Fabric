@@ -167,6 +167,33 @@ struct TimelineModelWindowTests {
         await store.release()
     }
 
+    /// The first message after a pause can read before the display link wakes up. A burst behind
+    /// it shares the next read, and rows still only change at a frame.
+    @Test func incomingMessagesBeginReadingBeforeTheFirstRefresh() async throws {
+        let store = try await PresentationStore.relationsOnly()
+        try await store.join(Self.room, name: "Studio", members: [PresentationStore.alice])
+        let frames = TestFrames()
+        let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
+        await frames.run { model.statistics.applications == 1 && model.roomCapabilities.statistics.applications == 1 }
+        let before = model.statistics
+        let first = TestMessage("$first", in: Self.room, body: "Ready?", at: Self.dayTwo)
+        try await store.sync([first])
+        await frames.nextRequest()
+        #expect(model.statistics.readsStarted == before.readsStarted + 1)
+        #expect(model.statistics.applications == before.applications)
+        for index in 1...5 {
+            try await store.sync([TestMessage("$r\(index)", in: Self.room, body: "Print \(index)", at: Self.dayTwo + Int64(index))])
+        }
+        #expect(model.statistics.readsStarted == before.readsStarted + 1)
+        #expect(model.statistics.applications == before.applications)
+        let last = try EventId("$r5")
+        await frames.run { model.rows.contains { $0.id == .item(.event(last)) } }
+        #expect(model.statistics.readsStarted == before.readsStarted + 2)
+        #expect(model.statistics.recordsDrained == before.recordsDrained + 6)
+        #expect(model.statistics.applications == before.applications + 2)
+        await store.release()
+    }
+
     /// Scrolling up through 650 stored messages (one sync commit) first grows the live-end window by pages of 100 up to
     /// 400 rows, then moves it toward older rows, so the window never holds more than 400 rows; each scroll costs
     /// exactly one read and none is thrown away.

@@ -4,11 +4,9 @@ internal import os
 
 /// The per-frame application pipeline of one view model (ES 1.8.3; backbone 2.5, 6.6, Law 19, Law 21).
 ///
-/// A commit wakeup only asks for a frame. At a frame the query applies the result it has ready (at most one, so
-/// one application per model per frame), drains every pending commit record at once, and if any record concerns
-/// it, starts one off-main job: one reader hop for the whole page, then the pure builder and differ. The job's
-/// result is applied at a later frame. A catch-up of 300 commits therefore costs a handful of reads and one
-/// application per frame, never one per commit (BB-A8).
+/// At a frame the query applies at most one ready result, drains all pending commits and starts
+/// one off-main read and build if necessary. An idle conversation can start the first read on
+/// wakeup. Further commits still batch behind it until a frame applies the result (BB-A8).
 ///
 /// Results never go backwards (Law 19): changing the parameters starts a new generation and any result of an
 /// older one is discarded when it arrives, and a result read at an older store version than the one shown is
@@ -83,8 +81,12 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     }
 
     /// Connects the owner. A user-initiated opening can start its read before the next display refresh.
-    /// Results still apply at a frame. A second call changes nothing.
-    package func start(readImmediately: Bool = false, _ deliver: @escaping (QueryApplication<Definition.Output>) -> Void) {
+    /// With `readOnWake`, an incoming change to an idle view can do the same. Results still
+    /// apply at a frame. A second call changes nothing.
+    package func start(
+        readImmediately: Bool = false, readOnWake: Bool = false,
+        _ deliver: @escaping (QueryApplication<Definition.Output>) -> Void
+    ) {
         guard case .unconnected = delivery else {
             return
         }
@@ -92,7 +94,12 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         let wakeups = subscription.wakeups
         tasks.spawn { [weak self] in
             for await _ in wakeups {
-                self?.requestFrame()
+                guard let self else { return }
+                if readOnWake, case .idle = self.frameRequest, case .idle = self.running, case .empty = self.ready {
+                    self.readChanges()
+                } else {
+                    self.requestFrame()
+                }
             }
         }
         if readImmediately {
@@ -169,6 +176,12 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
                 statistics.discardedResults += 1
             }
         }
+        readChanges()
+    }
+
+    /// A busy query leaves the work to its frame, so a burst cannot keep launching reads
+    /// or overwrite a pending diff before it has been displayed.
+    private func readChanges() {
         let records = subscription.drain()
         statistics.recordsDrained += records.count
         if records.contains(where: { definition.touches($0.changes, parameters: parameters) }) {

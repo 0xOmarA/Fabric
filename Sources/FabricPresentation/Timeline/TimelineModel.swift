@@ -249,7 +249,7 @@ package final class TimelineModel: Observable {
             parameters: parameters,
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
-        query.start(readImmediately: startImmediately) { [weak self] application in
+        query.start(readImmediately: startImmediately, readOnWake: true) { [weak self] application in
             self?.applied(application)
         }
         let echoWakeups = echoChanges.wakeups
