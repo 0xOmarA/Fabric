@@ -3,6 +3,7 @@ package import FabricAPI
 internal import FabricMedia
 internal import FabricProtocol
 package import FabricPresentation
+internal import FabricSync
 
 /// Media interest that follows the viewport (ES 1.8.5, C78): an image row within two screens of the viewport asks the
 /// media repository for its image; interest is released once the row is more than four screens away or leaves the
@@ -75,6 +76,9 @@ package final class TimelineMediaInterest {
 
     /// The row's picture, video preview, or loading state with its blurred preview when available.
     package func shownTile(for item: TimelineItem) -> MediaTileShown? {
+        if case .outgoing(let echo) = item.content, case .visual? = echo.media {
+            return source.uploadPictures?.uploadPreview(for: echo.transaction).map(MediaTileShown.preview)
+        }
         guard case .media(let media) = item.content else { return nil }
         return MediaTileShown(tile(for: item.id, showing: media), preview: preview(for: item.id, of: media))
     }
@@ -82,6 +86,13 @@ package final class TimelineMediaInterest {
     /// The blurred preview `media`'s message carries for `row`, drawn while the row waits; decoded once per row while the
     /// row holds interest (a 32-pixel picture, no request).
     package func preview(for row: TimelineRowID, of media: MediaItem) -> CGImage? {
+        // The placed event keeps its transaction ID. Bridge the handoff to its first
+        // download, but never show the old image after an edit.
+        if case .item(.outgoing(let transaction)) = row, media.kind == .image,
+            media.header.authorship == .own, media.header.edit == .unedited,
+            let picture = source.uploadPictures?.uploadPreview(for: transaction) {
+            return picture
+        }
         if let kept = previews[row] {
             return kept
         }
@@ -222,6 +233,12 @@ package final class TimelineMediaInterest {
             return
         }
         tiles[row] = tile
+        if case .item(.outgoing(let transaction)) = row {
+            switch tile {
+            case .picture, .animation: source.uploadPictures?.dropUpload(for: transaction)
+            case .waiting, .needsLoad, .failed: break
+            }
+        }
         onTile(row, tile)
     }
 
@@ -248,6 +265,8 @@ private struct HeldMedia {
 
 /// Where the timeline registers media interest: the media repository in the app, a recorder in tests.
 package protocol MediaInterestSource: AnyObject {
+    /// Local upload previews belonging to this account, if it sends pictures.
+    var uploadPictures: KeptPictures? { get }
     /// Starts showing `media`'s picture; each change of what its tile shows goes to `deliver` until the token is released.
     /// `priority` is `.visible` for a row on screen and `.prefetch` for one near it, so the downloads of the rows a
     /// person sees go first (the media-download gate serves visible requests first and lets prefetches use two slots of
@@ -262,6 +281,8 @@ package protocol MediaInterestSource: AnyObject {
 }
 
 extension MediaInterestSource {
+    package var uploadPictures: KeptPictures? { nil }
+
     /// A source that keeps nothing shows every tile's placeholder until it answers.
     package func keptTile(for media: MediaItem) -> MediaTileState? {
         nil

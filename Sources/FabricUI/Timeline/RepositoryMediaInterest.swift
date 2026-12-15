@@ -37,7 +37,9 @@ package final class RepositoryMediaInterest: MediaInterestSource {
     private var lastToken: UInt64 = 0
     /// The still pictures delivered, by address, so a row asked for again (its conversation shown again) draws its
     /// picture in its first frame (`keptTile(for:)`), not its placeholder.
-    private let kept: KeptPictures
+    package let kept: KeptPictures
+
+    package var uploadPictures: KeptPictures? { kept }
 
     /// A source over `repository`, decoding for `scale` points per pixel, fetching originals up to `limit`, keeping the
     /// pictures it delivers in `kept`.

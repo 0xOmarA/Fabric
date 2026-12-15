@@ -75,8 +75,12 @@ import Testing
         let staging = AccountFolder(["staging"], in: scratch)
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .known(MediaConfig(uploadSize: 50 << 20)))
 
+        let previews = Mutex<[FixtureSize]>([])
+
         // Act
-        let prepared = try await Self.image(preparer.prepare(.file(photo), name: "portrait.jpg", budget: .interface))
+        let prepared = try await Self.image(preparer.prepare(.file(photo), name: "portrait.jpg", budget: .interface) { image in
+            previews.withLock { $0.append(FixtureSize(width: image.width, height: image.height)) }
+        })
 
         // Assert
         #expect(prepared.kind == .image)
@@ -88,6 +92,7 @@ import Testing
             return
         }
         #expect(size == (try PixelSize(width: 300, height: 600)))
+        #expect(previews.withLock { $0 } == [FixtureSize(width: 300, height: 600)])
         #expect(thumbnail.encryption.key != prepared.content.encryption.key)
         #expect(PhotoFixtures.pixelSize(of: try Self.decrypt(thumbnail, in: staging)) == FixtureSize(width: 300, height: 600))
     }

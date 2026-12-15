@@ -119,14 +119,47 @@ struct MediaSourceLifetimeTests {
     static let emote = InlineImage(source: picture, alt: UserText("a waving cat"), kind: .customEmote(title: UserText("cat_wave")))
 
     /// An image row's media: a plain picture with no declared size.
-    static func photo() throws -> MediaItem {
+    static func photo(authorship: FabricPresentation.Authorship = .others, edit: EditMark = .unedited) throws -> MediaItem {
         let header = EventHeader(
             event: try EventId("$picture:example.org"), sender: try UserId("@alice:example.org"), senderLabel: .named(UserText("Alice")),
-            authorship: .others, timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "09:00", edit: .unedited, reactions: [],
+            authorship: authorship, timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "09:00", edit: edit, reactions: [],
             thread: .none, authenticity: .notEncrypted)
         return MediaItem(
             header: header, kind: .image, media: MediaMessage(url: picture), body: UserText("picture.png"), caption: nil, reply: .none,
             mentionsOfYou: .unmentioned)
+    }
+
+    @Test func placedPhotoBridgesToTheRealDownloadButNeverOverAnEdit() throws {
+        // Arrange
+        let source = TimelineMediaInterestTests.KeepingMedia()
+        let interest = TimelineMediaInterest(source: source)
+        let preview = try TimelineMediaInterestTests.picture()
+        let transaction = try TransactionId("photo")
+        let row = TimelineRowID.item(.outgoing(transaction))
+        let photo = try Self.photo(authorship: .own)
+        let placed = TimelineItem(id: row, content: .media(photo))
+        let edited = TimelineItem(id: row, content: .media(try Self.photo(authorship: .own, edit: .edited)))
+        let other = TimelineItem(id: row, content: .media(try Self.photo()))
+        let frame = NSRect(x: 0, y: 0, width: 600, height: 200)
+
+        // Act
+        source.uploadPictures?.keepUpload(preview, for: transaction)
+        let pending = interest.shownTile(for: placed)
+        let replacement = interest.shownTile(for: edited)
+        let unrelated = interest.shownTile(for: other)
+        interest.viewportChanged(frames: [RowFrame(item: placed, rect: frame)], viewport: frame)
+        let deliver = try #require(source.deliveries[.item(.event(photo.header.event))])
+        deliver(.failed(.connection))
+        let failure = interest.shownTile(for: placed)
+        deliver(.picture(preview))
+
+        // Assert
+        #expect(pending == .preview(preview))
+        #expect(replacement == .placeholder)
+        #expect(unrelated == .placeholder)
+        #expect(failure == .failed(.connection))
+        #expect(interest.shownTile(for: placed) == .picture(preview))
+        #expect(source.uploadPictures?.uploadPreview(for: transaction) == nil)
     }
 
     /// Alice's photo message numbered `index`.

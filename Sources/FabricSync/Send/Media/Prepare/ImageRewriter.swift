@@ -104,7 +104,8 @@ package enum ImageRewriter {
     /// A JPEG thumbnail of the image of `source` within 800 × 600 with orientation applied, decoded as `budget` allows
     /// and reported to `decodes` before ImageIO runs, or why there is none.
     static func thumbnail(
-        of source: CGImageSource, image: SniffedImage, budget: PreparationBudget, decodes: any ThumbnailDecodeObserver, originalBytes: Int64
+        of source: CGImageSource, image: SniffedImage, budget: PreparationBudget, decodes: any ThumbnailDecodeObserver, originalBytes: Int64,
+        preview: (CGImage) -> Void = { _ in }
     ) -> RenderedThumbnail {
         guard case .pixels(let shown) = image.geometry else {
             return .unavailable(.renderingFailed)
@@ -127,6 +128,8 @@ package enum ImageRewriter {
         guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, request.options) else {
             return .unavailable(.renderingFailed)
         }
+        // The local echo can use these pixels even when a JPEG wouldn't save any bytes on the wire.
+        preview(thumbnail)
         return encoded(thumbnail, originalBytes: originalBytes)
     }
 

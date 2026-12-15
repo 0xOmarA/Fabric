@@ -180,9 +180,13 @@ extension MainWindowController {
             return
         }
         let sends = session.mediaSends
+        let pictures = session.mediaInterest.kept
         session.ui.spawn { [weak self] ui in
             for planned in files {
-                let outcome = await sends.send(planned.file, in: room, placement: placement, caption: .none, transaction: planned.transaction)
+                let transaction = planned.transaction
+                let outcome = await sends.send(planned.file, in: room, placement: placement, caption: .none, transaction: transaction) { picture in
+                    pictures.keepUpload(picture, for: transaction)
+                }
                 self?.statistics.filesSent += outcome == .sent ? 1 : 0
                 switch outcome {
                 case .sent:
@@ -191,6 +195,7 @@ extension MainWindowController {
                     unrecorded(planned.transaction)
                     ui.inform(AppCopy.fileNotSent(failure), on: self?.window)
                 case .notRecorded:
+                    pictures.dropUpload(for: transaction)
                     unrecorded(planned.transaction)
                     ui.inform(AppCopy.fileNotRecorded, on: self?.window)
                 }

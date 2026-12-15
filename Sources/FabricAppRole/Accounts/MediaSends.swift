@@ -1,3 +1,4 @@
+package import AppKit
 internal import FabricAPI
 package import FabricCore
 internal import FabricJSON
@@ -64,12 +65,13 @@ nonisolated package struct MediaSends: Sendable {
     /// Sends `attachment` as one media message of `room` placed as `placement` says, with `caption`, under `transaction`
     /// (a new one unless the caller names it: Send as File, or a composer send that knows its upload by it).
     package func send(
-        _ attachment: FileToSend, in room: RoomId, placement: MessagePlacement, caption: MediaCaption, transaction: TransactionId = .generate()
+        _ attachment: FileToSend, in room: RoomId, placement: MessagePlacement, caption: MediaCaption, transaction: TransactionId = .generate(),
+        preview: (@Sendable (CGImage) -> Void)? = nil
     ) async -> MediaSendOutcome {
         let prepared: PreparedAttachment
         switch attachment {
         case .file(let url):
-            switch await prepare(url, name: url.lastPathComponent) {
+            switch await prepare(url, name: url.lastPathComponent, preview: preview) {
             case .success(let made): prepared = made
             case .failure(let failure): return .notPrepared(failure)
             }
@@ -82,7 +84,7 @@ nonisolated package struct MediaSends: Sendable {
                 Log.media.error("pasted bytes could not be written for staging: \(cases: error)")
                 return .notPrepared(.unreadable)
             }
-            let made = await prepare(file.url, name: name)
+            let made = await prepare(file.url, name: name, preview: preview)
             file.close()
             switch made {
             case .success(let made): prepared = made
@@ -114,10 +116,10 @@ nonisolated package struct MediaSends: Sendable {
     /// The prepared attachment of the file at `url`, or why it could not be made: the core first, which reads images;
     /// then FabricMedia for video and audio; then the core's file branch for anything else (ES 1.5.7's order of image,
     /// audio-visual media, file).
-    private func prepare(_ url: URL, name: String) async -> Result<PreparedAttachment, MediaPreparationFailure> {
+    private func prepare(_ url: URL, name: String, preview: (@Sendable (CGImage) -> Void)?) async -> Result<PreparedAttachment, MediaPreparationFailure> {
         let preparers = await media.preparers()
         do {
-            if case .prepared(let image) = try await preparers.attachments.prepare(.file(url), name: name, budget: .interface) {
+            if case .prepared(let image) = try await preparers.attachments.prepare(.file(url), name: name, budget: .interface, preview: preview) {
                 return .success(image)
             }
         } catch {

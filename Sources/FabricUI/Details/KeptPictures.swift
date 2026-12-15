@@ -42,16 +42,39 @@ nonisolated package final class KeptPictures: DecodedPurgeListener {
 
     /// The picture kept for `uri`, the largest shown so far, marked as just used.
     package func picture(of uri: MxcUri) -> CGImage? {
-        state.withLock { $0.read(uri) }
+        state.withLock { $0.read(.address(uri)) }
     }
 
     /// Keeps `image` for `uri` unless a larger one is kept, then drops the least recently used while over the cap.
     package func keep(_ image: CGImage, for uri: MxcUri) {
+        keep(image, under: .address(uri))
+    }
+
+    /// An outgoing picture has no server address yet. Its preview shares the same per-account
+    /// pixel budget and purge policy as downloaded pictures.
+    package func keepUpload(_ image: CGImage, for transaction: TransactionId) {
+        keep(image, under: .upload(transaction))
+    }
+
+    package func uploadPreview(for transaction: TransactionId) -> CGImage? {
+        state.withLock { $0.read(.upload(transaction)) }
+    }
+
+    /// Reclaim a preview when its full picture arrives or the send could not be recorded.
+    package func dropUpload(for transaction: TransactionId) {
+        state.withLock { state in
+            if let entry = state.entries.removeValue(forKey: .upload(transaction)) {
+                state.total -= entry.cost
+            }
+        }
+    }
+
+    private func keep(_ image: CGImage, under key: PictureKey) {
         let cost = image.bytesPerRow * image.height
         guard cost <= cap else {
             return
         }
-        state.withLock { $0.keep(image, cost: cost, for: uri, cap: cap) }
+        state.withLock { $0.keep(image, cost: cost, for: key, cap: cap) }
     }
 
     /// How many addresses are kept (tests).
@@ -75,6 +98,11 @@ nonisolated package final class KeptPictures: DecodedPurgeListener {
     }
 }
 
+nonisolated private enum PictureKey: Hashable {
+    case address(MxcUri)
+    case upload(TransactionId)
+}
+
 /// The kept pictures, each with its cost and when it was last used.
 nonisolated private struct KeptState {
     /// One kept picture.
@@ -87,34 +115,34 @@ nonisolated private struct KeptState {
         var used: Int
     }
 
-    /// The pictures by address.
-    var entries: [MxcUri: Entry] = [:]
+    /// Pictures already shown or prepared for sending.
+    var entries: [PictureKey: Entry] = [:]
     /// Their bytes.
     var total = 0
     /// The last use given out.
     private var clock = 0
 
-    /// The picture of `uri`, marked as just used.
-    mutating func read(_ uri: MxcUri) -> CGImage? {
-        guard var entry = entries[uri] else {
+    /// The picture under `key`, marked as just used.
+    mutating func read(_ key: PictureKey) -> CGImage? {
+        guard var entry = entries[key] else {
             return nil
         }
         clock += 1
         entry.used = clock
-        entries[uri] = entry
+        entries[key] = entry
         return entry.image
     }
 
-    /// Keeps `image` of `cost` for `uri` unless a larger picture is kept, then trims to `cap`.
-    mutating func keep(_ image: CGImage, cost: Int, for uri: MxcUri, cap: Int) {
+    /// Keeps `image` of `cost` under `key` unless a larger picture is kept, then trims to `cap`.
+    mutating func keep(_ image: CGImage, cost: Int, for key: PictureKey, cap: Int) {
         clock += 1
-        if var kept = entries[uri], kept.image.width > image.width {
+        if var kept = entries[key], kept.image.width > image.width {
             kept.used = clock
-            entries[uri] = kept
+            entries[key] = kept
             return
         }
-        total -= entries[uri]?.cost ?? 0
-        entries[uri] = Entry(image: image, cost: cost, used: clock)
+        total -= entries[key]?.cost ?? 0
+        entries[key] = Entry(image: image, cost: cost, used: clock)
         total += cost
         trim(to: cap)
     }
@@ -124,8 +152,8 @@ nonisolated private struct KeptState {
         guard total > target else {
             return
         }
-        for (uri, entry) in entries.sorted(by: { $0.value.used < $1.value.used }) where total > target {
-            entries[uri] = nil
+        for (key, entry) in entries.sorted(by: { $0.value.used < $1.value.used }) where total > target {
+            entries[key] = nil
             total -= entry.cost
         }
     }

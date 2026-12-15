@@ -180,6 +180,7 @@ struct TimelineMediaInterestTests {
     /// A source that keeps one picture by address, as `RepositoryMediaInterest` keeps those it delivered, and hands each
     /// row's deliveries to the test.
     final class KeepingMedia: MediaInterestSource {
+        let uploadPictures: KeptPictures? = KeptPictures()
         /// The kept pictures, by plain address.
         var kept: [String: CGImage] = [:]
         /// Where each row's tile states go.
@@ -209,6 +210,38 @@ struct TimelineMediaInterestTests {
     /// A 1 by 1 picture, decoded from a PNG.
     static func picture() throws -> CGImage {
         try RoomListAvatarTests.image()
+    }
+
+    @Test func uploadingPhotoHasItsOwnPreviewBehindTheProgressBar() throws {
+        // Arrange
+        let media = KeepingMedia()
+        let interest = TimelineMediaInterest(source: media)
+        let size = DeclaredSize.valid(try PixelSize(width: 1600, height: 1200))
+        let uploading = try TranscriptSendingTests.echo("photo", phase: .uploading(done: 40, total: 100), media: .visual(size))
+        let other = try TranscriptSendingTests.echo("other", phase: .uploading(done: 20, total: 100), media: .visual(size))
+        let file = try TranscriptSendingTests.echo("photo", phase: .uploading(done: 20, total: 100), media: .file)
+        let image = try Self.picture()
+        let transaction = try TransactionId("photo")
+        let height = TimelineRowMetrics.height(of: uploading, textHeight: 18, textWidth: 600)
+
+        // Act
+        media.uploadPictures?.keepUpload(image, for: transaction)
+        let shown = interest.shownTile(for: uploading)
+        let another = interest.shownTile(for: other)
+        let document = interest.shownTile(for: file)
+        let drawing = TimelineRowLines.drawing(
+            for: uploading, width: 900, height: height, context: TranscriptSendingTests.context(), reveal: .resting, upload: image)
+        let photo = try #require(drawing.marks.firstIndex { $0.shape == .upload(image, radius: 8) })
+        let bar = try #require(drawing.marks.firstIndex { TranscriptSendingTests.fill($0) == .accent })
+        media.uploadPictures?.dropUpload(for: transaction)
+
+        // Assert
+        #expect(shown == .preview(image))
+        #expect(photo < bar)
+        #expect(drawing.marks[photo].frame.size == CGSize(width: 360, height: 270))
+        #expect(interest.shownTile(for: uploading) == nil)
+        #expect(another == nil)
+        #expect(document == nil)
     }
 
     /// A conversation shown again draws its pictures in its first frame: a row configured before its interest is

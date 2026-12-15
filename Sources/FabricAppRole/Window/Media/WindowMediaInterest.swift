@@ -14,6 +14,7 @@ package import FabricUI
 package final class WindowMediaInterest: MediaInterestSource {
     /// The shown account's source, once an account is shown.
     package private(set) var current: (any MediaInterestSource)?
+    package var uploadPictures: KeptPictures? { current?.uploadPictures }
     /// The source and token each of this source's tokens stands for.
     private var issued: [MediaInterestToken: IssuedInterest] = [:]
     /// The number of the last token.

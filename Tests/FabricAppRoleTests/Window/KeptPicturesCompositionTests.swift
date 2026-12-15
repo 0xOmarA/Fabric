@@ -13,6 +13,33 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct KeptPicturesCompositionTests {
+    @Test func sentPreviewsShareTheAccountPictureBudgetAndPurge() throws {
+        // Arrange
+        let image = try Self.image(side: 100)
+        let cost = image.bytesPerRow * image.height
+        let kept = KeptPictures(cap: cost)
+        let address = try MxcUri("mxc://fabric.test/cover")
+        let transaction = try TransactionId("cover")
+
+        // Act
+        kept.keep(image, for: address)
+        kept.keepUpload(image, for: transaction)
+        let stored = kept.uploadPreview(for: transaction)
+        let replaced = kept.picture(of: address)
+        kept.dropUpload(for: transaction)
+        kept.dropUpload(for: transaction)
+        let afterRelease = kept.bytes
+        kept.keepUpload(image, for: transaction)
+        kept.decodedImagesPurged(.warning)
+
+        // Assert
+        #expect(stored === image)
+        #expect(replaced == nil)
+        #expect(afterRelease == 0)
+        #expect(kept.uploadPreview(for: transaction) == nil)
+        #expect(kept.bytes == 0)
+    }
+
     /// Twenty panel-sized pictures (20 MiB) are kept; the account's repository hears that the app was hidden and halves
     /// its decoded pictures, and the window's kept pictures are halved with them.
     @Test func theWindowsKeptPicturesPurgeWithTheAccountsRepository() async throws {

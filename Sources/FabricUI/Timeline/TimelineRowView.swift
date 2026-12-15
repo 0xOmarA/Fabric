@@ -969,8 +969,9 @@ package final class TimelineRowView: TranscriptRowChrome {
         let reveal = RowReveal.revealed
         applyReveal()
         let scale: TranscriptScale = TimelineRowMetrics.kind(of: item) == .compact ? .standard : configuration.previewScale
+        let upload: CGImage? = if case .preview(let image)? = configuration.tile { image } else { nil }
         var drawing = TimelineRowLines.drawing(
-            for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, scale: scale)
+            for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, scale: scale, upload: upload)
         let nameRowEnd = drawing.lines.filter { $0.style == .sender || $0.style == .secondary }.map(\.frame.maxX).max() ?? TimelineRowMetrics.textLeading
         // A rich reply's context follows the time, and the badge slot follows the context (`contextToBadge`), so the
         // shield is never drawn under it.
@@ -979,7 +980,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         if badgeRoom > 0 {
             let slot = nameRowEnd + FabricMetric[.timeToContext] + contextWidth + FabricMetric[.contextToBadge]
             drawing = TimelineRowLines.drawing(
-                for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, badgeSlot: slot, scale: scale)
+                for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread, badgeSlot: slot, scale: scale, upload: upload)
         }
         senderLine = drawing.senderLine
         lines.show(isNewLine && readMarkerLabelOverlaid ? [] : drawing.lines, marks: drawing.marks)

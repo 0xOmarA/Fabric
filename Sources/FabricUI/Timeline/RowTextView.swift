@@ -198,6 +198,8 @@ nonisolated package struct RowMark: TranscriptInkMark {
     package enum Shape: Equatable {
         /// A rounded rectangle filled with `fill` and edged with `edge` (1 pt), either of which may be absent.
         case rounded(radius: CGFloat, fill: ColourRole?, edge: ColourRole?)
+        /// The local photo shown while its upload is in progress.
+        case upload(CGImage, radius: CGFloat)
         /// A symbol drawn as a template in `colour`, centred in the frame.
         case symbol(SymbolName, size: CGFloat, weight: FontWeight, colour: ColourRole)
         /// One of Slack's glyphs `width` wide in `colour`, centred in the frame: a call row's outlined headphones.
@@ -237,6 +239,8 @@ nonisolated package struct RowMark: TranscriptInkMark {
         switch shape {
         case .rounded(let radius, let fill, let edge):
             .rounded(radius: radius, fill: fill.map(FabricColor.color), edge: edge.map(FabricColor.color))
+        case .upload(let picture, let radius):
+            .picture(picture, radius: radius)
         case .slackGlyph(let glyph, let width, let colour):
             .glyph(size: glyph.size(width: width), ink: FabricColor.color(colour)) { context, rect in
                 glyph.draw(in: context, rect: rect)

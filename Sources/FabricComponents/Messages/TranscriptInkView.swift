@@ -205,6 +205,8 @@ nonisolated package enum TranscriptInkMetrics {
 package enum TranscriptMarkPaint {
     /// A fill or outline behind the row's content.
     case rounded(radius: CGFloat, fill: NSColor?, edge: NSColor?)
+    /// A picture under the upload progress badge and bar, clipped to the tile.
+    case picture(CGImage, radius: CGFloat)
     /// A line-drawn glyph from the host's symbol catalogue.
     case glyph(size: CGSize, ink: NSColor, draw: (CGContext, CGRect) -> Void)
     /// A stroked circle.
@@ -229,6 +231,14 @@ package enum TranscriptMarkPaint {
                 path.lineWidth = TranscriptInkMetrics.stroke
                 path.stroke()
             }
+        case .picture(let image, let radius):
+            guard let context = NSGraphicsContext.current?.cgContext else { return }
+            context.saveGState()
+            NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius).addClip()
+            context.translateBy(x: frame.minX, y: frame.maxY)
+            context.scaleBy(x: 1, y: -1)
+            context.draw(image, in: CGRect(origin: .zero, size: frame.size))
+            context.restoreGState()
         case .glyph(let size, let ink, let draw):
             guard let context = NSGraphicsContext.current?.cgContext else { return }
             let target = CGRect(

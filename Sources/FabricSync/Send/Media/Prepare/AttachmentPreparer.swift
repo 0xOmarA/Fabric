@@ -1,3 +1,4 @@
+package import CoreGraphics
 package import FabricAPI
 package import FabricCore
 internal import FabricCrypto
@@ -56,9 +57,10 @@ package struct AttachmentPreparer: Sendable {
     }
 
     /// The prepared image of `source`, named `name` by its sender (an untrusted leaf name), or `.notAnImage`.
+    /// Hand the caller the oriented pixels already decoded for the thumbnail once staging succeeds.
     @concurrent
     package func prepare(
-        _ source: PreparationSource, name: String, budget: PreparationBudget
+        _ source: PreparationSource, name: String, budget: PreparationBudget, preview: (@Sendable (CGImage) -> Void)? = nil
     ) async throws(AttachmentPreparationFailure) -> ImagePreparation {
         try checkLimit(try source.byteCount)
         let opened = try OpenedSource(source)
@@ -71,14 +73,17 @@ package struct AttachmentPreparer: Sendable {
         do throws(AttachmentPreparationFailure) {
             let size = try Self.byteCount(content.byteCount)
             try checkLimit(size.value)
+            var picture: CGImage?
             let rendered = ImageRewriter.thumbnail(
-                of: opened.imageSource, image: image, budget: budget, decodes: decodes, originalBytes: size.value)
+                of: opened.imageSource, image: image, budget: budget, decodes: decodes, originalBytes: size.value
+            ) { if preview != nil { picture = $0 } }
             let prepared = PreparedAttachment(
                 content: try Self.upload(content, mimeType: mimeType), kind: .image, mimeType: mimeType, size: size,
                 geometry: image.geometry, duration: .none, thumbnail: try stage(rendered), name: fileName)
             if case .staged(let original) = source, original.file.url != content.staged.file.url {
                 original.remove()
             }
+            if let picture { preview?(picture) }
             return .prepared(prepared)
         } catch {
             if case .staged(let original) = source, original.file.url == content.staged.file.url {

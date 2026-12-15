@@ -168,7 +168,7 @@ nonisolated package enum TimelineRowLines {
     /// the time.
     package static func drawing(
         for item: TimelineItem, width: CGFloat, height: CGFloat, context: TimelineRowContext, reveal: RowReveal, thread: ThreadOpening = .closed,
-        badgeSlot: CGFloat? = nil, scale: TranscriptScale = .standard
+        badgeSlot: CGFloat? = nil, scale: TranscriptScale = .standard, upload: CGImage? = nil
     ) -> RowDrawing {
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
         switch TimelineRowMetrics.kind(of: item) {
@@ -218,7 +218,7 @@ nonisolated package enum TimelineRowLines {
             if let media = echo.media {
                 let failed: Bool = if case .failure = state { true } else { false }
                 echoMedia(media, of: item, name: echo.body?.revealForDisplay() ?? "", phase: echo.phase, failed: failed,
-                          rowHeight: height, textWidth: textWidth, into: &drawing)
+                          rowHeight: height, textWidth: textWidth, upload: upload, into: &drawing)
             }
             // An ordinary send has quiet ink. A failed send or one waiting for help has a status line.
             if case .failure(let words) = state {
@@ -830,7 +830,7 @@ nonisolated package enum TimelineRowLines {
     /// when the placed event replaces it. Each pending tile carries its own progress caption and bar.
     private static func echoMedia(
         _ media: EchoMedia, of item: TimelineItem, name: String, phase: OutgoingPhase, failed: Bool, rowHeight: CGFloat, textWidth: CGFloat,
-        into drawing: inout RowDrawing
+        upload: CGImage?, into drawing: inout RowDrawing
     ) {
         let bottom = rowHeight - TimelineRowMetrics.runBottom - TimelineRowMetrics.blocksHeight(of: item, reactions: nil, textWidth: textWidth)
         let size = TimelineRowMetrics.echoMediaSize(of: media, textWidth: textWidth)
@@ -845,6 +845,9 @@ nonisolated package enum TimelineRowLines {
         switch media {
         case .visual:
             drawing.marks.append(RowMark(frame: frame, shape: .rounded(radius: radius, fill: .tileFill, edge: nil)))
+            if let upload {
+                drawing.marks.append(RowMark(frame: frame, shape: .upload(upload, radius: radius)))
+            }
             if let caption {
                 let font = RowLineStyle.fileName.font
                 let width = ceil(measure(caption, font: font)) + radius * 2
