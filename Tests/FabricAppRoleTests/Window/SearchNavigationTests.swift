@@ -324,6 +324,38 @@ struct SearchNavigationTests {
         return timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
     }
 
+    /// The restored room is already on screen at launch but no editor has the keyboard.
+    /// The first letters after Escape should go straight to the conversation.
+    @Test func escapingSearchBeforeTheFirstClickInTheRoomAcceptsTypingImmediately() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let room = try #require(open.rooms.first)
+        try await open.showRoomWithRows(room)
+        let controller = open.window
+        let window = try #require(controller.window)
+        let field = controller.searchField
+        window.makeFirstResponder(nil)
+        window.makeFirstResponder(field.field)
+        SearchWindowTests.type("message", into: field)
+        await open.scene.settled { field.driver.confirm() }
+        let search = try #require(controller.search)
+        await open.scene.settle { search.page.cards.count == 2 }
+
+        // Act
+        field.escape()
+        let composer = controller.pane.composer?.textView
+        let focused = window.firstResponder
+        (focused as? NSTextView)?.insertText("r", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let typed = composer?.string
+        let query = field.field.stringValue
+        await open.close()
+
+        // Assert
+        #expect(composer != nil && focused === composer)
+        #expect(typed == "r")
+        #expect(query.isEmpty)
+    }
+
     /// Focus in the composer, ⌘F, a search, then the results list focused and the field clicked again to refine the
     /// query: Escape gives focus back to the composer, where it was before search opened, not to the list the results
     /// took away.

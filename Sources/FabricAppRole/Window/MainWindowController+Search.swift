@@ -508,7 +508,7 @@ extension MainWindowController {
         let room = session?.shownRoom
         switch search.returnFocus {
         case .none:
-            return
+            break
         case .composer:
             if let room {
                 focus.focus(.mainComposer(room))
@@ -520,10 +520,18 @@ extension MainWindowController {
         case .roomList:
             focus.focus(.roomList)
         case .view(let view):
-            if let view = view.view, let content = window.contentView, view.isDescendant(of: content) {
+            if let view = view.view, let content = window.contentView, view.isDescendant(of: content),
+                !view.isHiddenOrHasHiddenAncestor
+            {
                 window.makeFirstResponder(view)
             }
         }
+        // On a restored window the search field may be the first editor used.
+        // A view from before a result preview may also have gone away. Never
+        // leave the next keystroke in the dismissed search field.
+        guard focus.hasKeyboard(.searchField) else { return }
+        if let room, focus.focus(.mainComposer(room)) == .focused { return }
+        if focus.focus(.roomList) == .notRegistered { window.makeFirstResponder(nil) }
     }
 
     /// The search field took the keyboard while the media viewer showed (a click into it): search never stacks over the
