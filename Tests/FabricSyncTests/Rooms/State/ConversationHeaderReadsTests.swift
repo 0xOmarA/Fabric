@@ -11,6 +11,39 @@ import Testing
 /// joined members' names and pictures come from their member events; the members asking to join are counted.
 @Suite(.scratchDirectory)
 struct ConversationHeaderReadsTests {
+    /// An ordinary incremental sync can repeat the last counts. Only a change should make the
+    /// conversation recompute membership, push rules and the header.
+    @Test func omittedOrRepeatedHintsDoNotInvalidateTheRoom() async throws {
+        // Arrange
+        let store = try await RoomStateHarness.make()
+        try await store.apply(try RoomEvents.join(Self.lazy(try RoomEvents.baseRoom())))
+        let room = RoomEvents.room
+        let summary = RoomSummaryHints(heroes: .present([RoomStateHarness.account]), joinedMemberCount: .present(12), invitedMemberCount: .present(0))
+        func update(_ fields: RoomSummaryHints, count: Int64) async throws -> DirtySet {
+            let unread = UnreadNotificationCounts(highlightCount: .present(0), notificationCount: .present(count))
+            let hints = ServerRoomHints(summary: fields, unread: unread, threadUnread: .absent)
+            return try await store.writer.write(.commandImport(.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
+                try ServerHintWrites.write(hints, room: room, in: &txn)
+            }.record.changes
+        }
+
+        // Act
+        let first = try await update(summary, count: 1)
+        let same = try await update(summary, count: 1)
+        let omitted = try await update(.none, count: 1)
+        let changed = try await update(.none, count: 0)
+        let cleared = try await update(RoomSummaryHints(heroes: .present([]), joinedMemberCount: .absent, invitedMemberCount: .absent), count: 0)
+        let header = try await Self.header(in: store)
+
+        // Assert
+        #expect(first.scopes(of: .membership).contains(.room(room)))
+        #expect(same.scopes(of: .membership).isEmpty)
+        #expect(omitted.scopes(of: .membership).isEmpty)
+        #expect(changed.scopes(of: .membership).contains(.room(room)))
+        #expect(cleared.scopes(of: .membership).contains(.room(room)))
+        #expect(header.joinedCount == 12)
+    }
+
     /// A lazily loaded room whose summary counts 120 joined members while two member events are stored counts 120;
     /// the same hint over a complete member list counts the two members the list holds.
     @Test func facepileCountIsTheServersWhileTheMemberListIsPartial() async throws {

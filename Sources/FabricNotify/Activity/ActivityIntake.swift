@@ -229,7 +229,7 @@ struct ActivityIntake {
     private func settleInvite(
         _ result: ActivityInvitationOutcome, room: RoomNid, epoch: Int64, effect: StatementEffect, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        try txn.execute(ActivityInviteSettlement.update, Parameters(room, epoch, ActivityReasons.invitation.rawValue, result), effect: effect)
+        try txn.execute(ActivityInviteSettlement.update, Parameters(room, epoch, ActivityReasons.invitation.rawValue, result), effectIfMatched: effect)
     }
 
     private func wasJoined(_ placement: EventPlacement, in context: ActivityIntakeRoom, txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {

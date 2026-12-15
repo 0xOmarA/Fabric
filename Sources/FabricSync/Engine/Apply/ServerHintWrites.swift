@@ -6,7 +6,7 @@ internal import FabricStore
 /// Stores a room's server-computed values as hints, never as truth (DC 6.4 step 5f, 3.2 `server_hint`; Law 17).
 ///
 /// The server sends each summary field only when it changed, so a field absent from a batch keeps the value an
-/// earlier batch sent; a batch that reports nothing writes nothing. The write marks `membership` at the room: the
+/// earlier batch sent. Omitted or repeated values do not invalidate the room. A change marks `membership`: the
 /// summary reads heroes and member counts from it, the counts read the joined count.
 enum ServerHintWrites {
     /// Upserts the hints of `room` that `hints` reports.
@@ -21,7 +21,7 @@ enum ServerHintWrites {
         try txn.execute(
             ServerHintUpsert.room,
             Parameters(try txn.intern(room), values.heroes, values.joined, values.invited, values.notifications, values.highlights),
-            effect: .changes([.membership: [.room(room)]]))
+            effectIfMatched: .changes([.membership: [.room(room)]]))
     }
 }
 
@@ -64,6 +64,11 @@ private enum ServerHintUpsert: StoreStatement {
           notification_count = COALESCE(excluded.notification_count, server_hint.notification_count),
           highlight_count = COALESCE(excluded.highlight_count, server_hint.highlight_count),
           updated_commit = excluded.updated_commit
+        WHERE (excluded.heroes IS NOT NULL AND excluded.heroes IS NOT server_hint.heroes)
+           OR (excluded.joined_count IS NOT NULL AND excluded.joined_count IS NOT server_hint.joined_count)
+           OR (excluded.invited_count IS NOT NULL AND excluded.invited_count IS NOT server_hint.invited_count)
+           OR (excluded.notification_count IS NOT NULL AND excluded.notification_count IS NOT server_hint.notification_count)
+           OR (excluded.highlight_count IS NOT NULL AND excluded.highlight_count IS NOT server_hint.highlight_count)
         """
     }
     /// `sync`.

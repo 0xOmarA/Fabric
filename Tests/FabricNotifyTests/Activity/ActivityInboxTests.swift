@@ -46,6 +46,32 @@ struct ActivityInboxTests {
         #expect(unrelated.reasons.isEmpty)
     }
 
+    /// Joined rooms receive membership hints on ordinary messages. Only an outstanding invitation can
+    /// change when the join is reported again.
+    @Test func aRepeatedJoinOnlyRefreshesActivityWhileTheInvitationIsPending() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await owner.invite(Self.release, from: Self.ben)
+        let context = CommitContext(attention: .none, now: owner.instants.now, receivedAt: owner.instants.now)
+        let join: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void = { txn throws(StoreFailure) in
+            try LedgerFixture.membershipWrite(Self.release, .joined, epoch: 3, in: &txn)
+        }
+
+        // Act
+        let joined = try await owner.writer.write(.commandImport(.random()), context: context, join).record.changes
+        let repeatJoin = try await owner.writer.write(.commandImport(.random()), context: context, join).record.changes
+        let page = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(ActivityQuery(), in: snapshot) }
+        await owner.release()
+
+        // Assert
+        #expect(joined.scopes(of: .activityInbox).contains(.room(Self.release)))
+        #expect(repeatJoin.scopes(of: .membership).contains(.room(Self.release)))
+        #expect(repeatJoin.scopes(of: .activityInbox).isEmpty)
+        #expect(page.groups.first?.preview.invitation == .joined)
+        #expect(page.badge == .none)
+    }
+
     @Test func onlyReceiptsThatMoveInboxAttentionRefreshActivity() async throws {
         // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)
