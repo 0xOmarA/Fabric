@@ -20,6 +20,40 @@ struct TimelineModelWindowTests {
     static let legacyPillContent =
         #"{"msgtype":"m.text","body":"Carol","format":"org.matrix.custom.html","formatted_body":"<a href=\"https://matrix.to/#/@carol:example.org\">Carol</a>"}"#
 
+    /// The opening and the live view can share a page only across an unchanged snapshot.
+    @Test(arguments: [false, true])
+    func validatingAnOpeningReadsTheRowsAgainOnlyAfterAWrite(changed: Bool) async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Office", members: [PresentationStore.alice])
+        try await store.sync([TestMessage("$before", in: Self.room, body: "At the desk", at: Self.dayTwo)])
+        let frames = TestFrames()
+        let reader = CountingReader(store.readers)
+        let context = store.timelineContext(frames: frames, reader: reader)
+        let key = TimelineKey(account: context.account, room: Self.room, thread: .main)
+        let page = try #require(
+            await TimelineModel.prepareOpening(context: context, key: key, at: .liveEnd, visibility: .everything, speculative: false))
+        let initial = reader.versionChecks
+        if changed {
+            try await store.sync([TestMessage("$after", in: Self.room, body: "In a meeting", at: Self.dayTwo + 1)])
+        }
+
+        // Act
+        let model = TimelineModel(context: context, room: Self.room, thread: .main, startImmediately: true, prepared: page)
+        await frames.run { model.statistics.applications == 1 }
+        let checks = reader.versionChecks - initial
+        let second = try EventId("$after")
+        let showedNew = model.rows.contains { $0.id == .item(.event(second)) }
+        try await store.sync([TestMessage("$live", in: Self.room, body: "Back again", at: Self.dayTwo + 2)])
+        let live = try EventId("$live")
+        await frames.run { model.rows.contains { $0.id == .item(.event(live)) } }
+        await store.release()
+
+        // Assert
+        #expect(checks == (changed ? 0 : 1))
+        #expect(showedNew == changed)
+    }
+
     /// A short conversation can start with its introduction and message already complete, before rowsShown.
     /// A truncated page still needs pagination and must not start with the room's introduction.
     @Test(arguments: [false, true])

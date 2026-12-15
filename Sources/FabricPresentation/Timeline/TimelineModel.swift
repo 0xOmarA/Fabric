@@ -249,7 +249,14 @@ package final class TimelineModel: Observable {
             parameters: parameters,
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
-        query.start(readImmediately: startImmediately, readOnWake: true) { [weak self] application in
+        // This exact opening is already on screen. Validate its store version once after
+        // subscribing. A different version takes the ordinary read and diffs against it.
+        let verifying = opening.map { page in
+            var confirmed = page.window.output
+            confirmed.diff = ListDiff(removals: [], insertions: [], moves: [], updates: [])
+            return Versioned(value: confirmed, version: page.window.version)
+        }
+        query.start(readImmediately: startImmediately, readOnWake: true, verifying: verifying) { [weak self] application in
             self?.applied(application)
         }
         let echoWakeups = echoChanges.wakeups

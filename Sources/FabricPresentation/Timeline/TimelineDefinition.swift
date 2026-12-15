@@ -279,7 +279,7 @@ nonisolated package struct TimelineOutput: Sendable {
     /// The rows, oldest first.
     package let items: [TimelineItem]
     /// The change from the rows shown before.
-    package let diff: ListDiff
+    package internal(set) var diff: ListDiff
     /// Whether the newest row is the live end.
     package let liveEdge: LiveEdgeState
     /// What lies before the first row.

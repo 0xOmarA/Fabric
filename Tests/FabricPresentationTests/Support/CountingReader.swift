@@ -27,6 +27,11 @@ final class CountingReader: SnapshotReading {
         state.withLock { $0.reads }
     }
 
+    /// Reader hops that verified the snapshot without stepping a SQL statement.
+    var versionChecks: Int {
+        state.withLock { $0.versionChecks }
+    }
+
     /// The hops started on the main thread so far.
     var readsOnMainThread: Int {
         state.withLock { $0.readsOnMainThread }
@@ -100,7 +105,14 @@ final class CountingReader: SnapshotReading {
         if hold {
             await waitForRelease()
         }
-        let result = try await pool.read(body)
+        let result = try await pool.read { snapshot throws(StoreFailure) in
+            let start = snapshot.statementSteps
+            let value = try body(snapshot)
+            if snapshot.statementSteps == start {
+                self.state.withLock { $0.versionChecks += 1 }
+            }
+            return value
+        }
         if holdResult {
             await waitForRelease()
         }
@@ -126,6 +138,8 @@ final class CountingReader: SnapshotReading {
 private struct CountingState {
     /// Hops started.
     var reads = 0
+    /// Hops that ran no statements.
+    var versionChecks = 0
     /// Hops started on the main thread.
     var readsOnMainThread = 0
     /// Whether the next hop is held.

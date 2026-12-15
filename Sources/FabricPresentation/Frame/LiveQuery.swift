@@ -88,9 +88,11 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
 
     /// Connects the owner. A user-initiated opening can start its read before the next display refresh.
     /// With `readOnWake`, an incoming change to an idle view can do the same. Results still
-    /// apply at a frame. A second call changes nothing.
+    /// apply at a frame. A second call changes nothing. An immediate opening may bring
+    /// an output for these exact parameters to verify against the new subscription's first snapshot.
     package func start(
         readImmediately: Bool = false, readOnWake: Bool = false, preparing: Bool = false,
+        verifying opening: Versioned<Definition.Output>? = nil,
         _ deliver: @escaping (QueryApplication<Definition.Output>) -> Void
     ) {
         guard case .unconnected = delivery else {
@@ -112,7 +114,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
             }
         }
         if readImmediately {
-            startJob()
+            startJob(verifying: opening)
         } else {
             requestFrame()
         }
@@ -279,7 +281,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     }
 
     /// Starts one off-main read and build of the current generation.
-    private func startJob() {
+    private func startJob(verifying opening: Versioned<Definition.Output>? = nil) {
         lastJob &+= 1
         let ticket = JobTicket(generation: generation, number: lastJob)
         running = .running(ticket)
@@ -291,7 +293,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         let reader = reader
         runningTask = tasks.spawnCancellable { [weak self] in
             guard !Task.isCancelled else { return }
-            let outcome = await Self.execute(definition: definition, parameters: parameters, prior: prior, reader: reader)
+            let outcome = await Self.execute(definition: definition, parameters: parameters, prior: prior, reader: reader, verifying: opening)
             if case .built(let result)? = outcome, self?.generation == ticket.generation, !Task.isCancelled {
                 await self?.prepareForDisplay?(result.value)
             }
@@ -326,14 +328,17 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
 
     /// One reader hop and the build, on the global concurrent executor, never on the main actor (backbone 6.2).
     @concurrent private nonisolated static func execute(
-        definition: Definition, parameters: Definition.Parameters, prior: Prior<Definition.Output>, reader: any SnapshotReading
+        definition: Definition, parameters: Definition.Parameters, prior: Prior<Definition.Output>, reader: any SnapshotReading,
+        verifying opening: Versioned<Definition.Output>? = nil
     ) async -> QueryOutcome<Definition.Output>? {
         do throws(StoreFailure) {
             let page = try await reader.read { snapshot throws(StoreFailure) -> Definition.Page? in
-                guard !Task.isCancelled else { return nil }
+                guard !Task.isCancelled, opening?.version != snapshot.version else { return nil }
                 return try definition.read(parameters, prior: prior, in: snapshot)
             }
-            guard let value = page.value, !Task.isCancelled else { return nil }
+            guard !Task.isCancelled else { return nil }
+            if let opening, opening.version == page.version { return .built(opening) }
+            guard let value = page.value else { return nil }
             let output = definition.build(value, parameters: parameters, prior: prior)
             return .built(Versioned(value: output, version: page.version))
         } catch {
