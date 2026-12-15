@@ -41,6 +41,28 @@ nonisolated enum LatestWindowRowsQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
+/// Confirmed and local edits that can turn an ordinary message into a gallery candidate.
+/// Stay within the current timeline range, with one primary-key probe per item in SQLite.
+nonisolated enum GalleryEditsQuery: StoreQuery {
+    case inWindow
+
+    typealias Bindings = Parameters<SequenceID, OrderKey, OrderKey>
+    typealias Row = EventNid
+
+    var sql: StaticString {
+        """
+        SELECT ti.event_nid
+        FROM timeline_item AS ti
+        JOIN event_effective AS f ON f.event_nid = ti.event_nid
+        WHERE ti.sequence_id = ?1 AND ti.order_key BETWEEN ?2 AND ?3
+          AND (f.edit_nid IS NOT NULL OR f.pending_edit_txn IS NOT NULL)
+        """
+    }
+
+    var module: SchemaModuleID { .sync }
+    var heat: StatementHeat { .hot }
+}
+
 /// The rows of a main sequence next to a key.
 nonisolated enum WindowRowsQuery: StoreQuery {
     /// The rows before a key, newest first.

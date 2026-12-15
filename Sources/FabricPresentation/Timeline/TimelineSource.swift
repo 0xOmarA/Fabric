@@ -564,7 +564,11 @@ nonisolated struct TimelineSnapshot {
         var focused: EventId?
         // Where unread starts, as the sidebar's count reads it (R10), held as the window holds it: the New line, the bar
         // and the landing follow it.
-        let live = try UnreadStart.first(room: roomNid, roomId: parameters.room, account: account, in: snapshot)
+        let live: UnreadStartPosition
+        switch purpose {
+        case .conversation: live = try UnreadStart.first(room: roomNid, roomId: parameters.room, account: account, in: snapshot)
+        case .gallery: live = .nothingUnread
+        }
         let opening = parameters.opening?.placement(for: live)
         let anchor = opening?.anchor ?? parameters.anchor
         let held = parameters.unread?.take(live: live, opensAtReadPosition: anchor == .readPosition) ?? (shown: live, landing: nil)
@@ -621,11 +625,17 @@ nonisolated struct TimelineSnapshot {
             redactions: try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot),
             held: try OutgoingHeld.relations(in: parameters.room, in: snapshot),
             pinned: Set(pins), pinner: try pinner(of: roomNid, room: parameters.room, pins: pins, in: snapshot))
-        let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
+        let depth: ReadDepth
+        switch purpose {
+        case .conversation: depth = .row(try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot))
+        // Files use the message itself, including its effective edit, disclosure and thread
+        // assignment. They never show its reactions, reply preview or highlight.
+        case .gallery: depth = .referenced
+        }
         let clear = try ClearArrival.room(roomNid, in: snapshot)
         var names = SenderNames()
         func readRow(_ row: TimelineRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SourceRow {
-            let content = try content(of: row, room: parameters.room, names: &names, highlights: highlights, clear: clear, in: snapshot)
+            let content = try content(of: row, room: parameters.room, names: &names, depth: depth, clear: clear, in: snapshot)
             return SourceRow(id: Self.name(of: row.id, showing: content), cursor: .main(row.cursor), content: Self.marking(content, with: marks))
         }
         var rows: [SourceRow]
@@ -633,11 +643,15 @@ nonisolated struct TimelineSnapshot {
         case .conversation:
             rows = try windowRows.map { row throws(StoreFailure) in try readRow(row, in: snapshot) }
         case .gallery(let links):
+            var edits: Set<EventNid> = []
+            if let first = windowRows.first?.cursor, let last = windowRows.last?.cursor {
+                edits = Set(try snapshot.query(GalleryEditsQuery.inWindow, Parameters(first.sequence, first.order, last.order)))
+            }
             // Keep the boundary and its neighbour verbatim. They determine the next cursor and
             // whether a leading gap before the creation event is really the start of the room.
             rows = []
             for (index, row) in windowRows.enumerated() {
-                if index >= 2, try Self.omitsFromGallery(row, includingLinks: links, in: snapshot) { continue }
+                if index >= 2, Self.omitsFromGallery(row, includingLinks: links, edits: edits) { continue }
                 rows.append(try readRow(row, in: snapshot))
             }
         }
@@ -713,7 +727,7 @@ nonisolated struct TimelineSnapshot {
         if case .notAtLiveEnd = liveEdge, !windowRows.isEmpty {
             let shown = Set(windowRows.map(\.id))
             for row in try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, Self.newestBeyondRows)).reversed() where !shown.contains(row.id) {
-                let content = try content(of: row, room: parameters.room, names: &names, highlights: highlights, clear: clear, in: snapshot)
+                let content = try content(of: row, room: parameters.room, names: &names, depth: depth, clear: clear, in: snapshot)
                 newestBeyond.append(SourceRow(id: row.id, cursor: .main(row.cursor), content: content))
             }
         }
@@ -1013,30 +1027,33 @@ nonisolated struct TimelineSnapshot {
     /// Only discard a decoded, unedited plain message with no possible gallery content. Every
     /// ambiguous case (including encrypted events, edits and removals) follows the full reader.
     private static func omitsFromGallery(
-        _ row: TimelineRow, includingLinks: Bool, in snapshot: borrowing ReadTransaction
-    ) throws(StoreFailure) -> Bool {
-        guard case .event(let event) = row.content, event.type.rawValue == "m.room.message", event.redaction == .none,
+        _ row: TimelineRow, includingLinks: Bool, edits: Set<EventNid>
+    ) -> Bool {
+        guard case .event(let event) = row.content, event.type.rawValue == "m.room.message", event.redaction == .none, !edits.contains(event.nid),
             let document = try? JSONDocument.parse(event.raw), let content = try? document.root.member("content"),
             let message = try? RoomMessageContent(json: content)
         else { return false }
         switch message.kind {
         case .text(let text), .notice(let text), .emote(let text):
-            // A URL needs a colon or dot followed by more text (LinkScanner). Check the
-            // decoded body since even the punctuation may have been escaped in the JSON.
-            if includingLinks, text.formatted != nil || message.body.utf8.dropLast().contains(where: { $0 == UInt8(ascii: ":") || $0 == UInt8(ascii: ".") }) {
-                return false
-            }
+            return !includingLinks || (text.formatted == nil && !Self.possibleLink(in: message.body))
         case .audio, .file, .video, .image, .location, .serverNotice, .keyVerificationRequest, .unknown: return false
         }
-        if case .computed(let effective) = try RelationsRead.effectiveContent(of: event.nid, in: snapshot) {
-            return effective.edit == .unedited && effective.queuedEdit == .none
+    }
+
+    /// A URL needs a colon or dot followed by a non-space (LinkScanner). Sentence endings
+    /// do not qualify. Use the decoded body because the punctuation can be escaped in JSON.
+    private static func possibleLink(in body: String) -> Bool {
+        var punctuation = false
+        for byte in body.utf8 {
+            if punctuation, byte > UInt8(ascii: " ") { return true }
+            punctuation = byte == UInt8(ascii: ":") || byte == UInt8(ascii: ".")
         }
-        return true
+        return false
     }
 
     /// The content of one main-sequence row.
     private func content(
-        of row: TimelineRow, room: RoomId, names: inout SenderNames, highlights: EventHighlights, clear: ClearArrivalRoom,
+        of row: TimelineRow, room: RoomId, names: inout SenderNames, depth: ReadDepth, clear: ClearArrivalRoom,
         in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> SourceContent {
         switch row.content {
@@ -1049,7 +1066,7 @@ nonisolated struct TimelineSnapshot {
                 id: event.id, sender: event.sender, type: event.type, timestamp: event.originTimestamp, decode: event.decode,
                 redaction: event.redaction, raw: event.raw)
             let read = try SourceEventReader(room: room, own: own, clear: clear, names: names)
-                .read(columns, nid: event.nid, highlights: highlights, in: snapshot)
+                .read(columns, nid: event.nid, depth: depth, in: snapshot)
             names = read.names
             return .event(read.event)
         }
@@ -1183,7 +1200,7 @@ nonisolated struct SourceEventReader {
 
     /// The event of `columns`; a row's event follows its reply target once, a referenced event follows nothing and
     /// reads no reactions, thread summary or highlight, which a quote does not show.
-    private func read(_ columns: EventColumns, nid: EventNid, depth: ReadDepth, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    fileprivate func read(_ columns: EventColumns, nid: EventNid, depth: ReadDepth, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> SourceEventRead
     {
         var names = names
@@ -1470,7 +1487,7 @@ nonisolated private struct DecryptionRead {
 }
 
 /// How far a read follows an event's references.
-nonisolated private enum ReadDepth {
+nonisolated fileprivate enum ReadDepth {
     /// A row's event: its reactions, thread, reply target and highlight under the room's push decision.
     case row(EventHighlights)
     /// An event a row refers to: its own content only.

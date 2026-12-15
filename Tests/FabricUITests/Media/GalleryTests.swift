@@ -188,6 +188,35 @@ struct GalleryTests {
         await store.release()
     }
 
+    /// Ordinary sentences do not need full message rows. Look for real destinations anywhere
+    /// in a message, including a host without a scheme and a URL with no dot in its host.
+    @Test func linksSurviveSkippingSentencePunctuation() async throws {
+        // Arrange
+        let store = try await GalleryStore.make()
+        try await store.join(Self.room)
+        let lines = ["One", "Two", "It is ready. See you tomorrow.", "Sam: thank you.", "See www.example.org.",
+                     "Here: https://localhost/item", "We can meet at noon. Or later."]
+        let messages = lines.enumerated().map { index, line in
+            GalleryEvent(id: "text-\(index)", type: "m.room.message", sender: GalleryStore.alice,
+                         content: #"{"msgtype":"m.text","body":"\#(line)"}"#, timestamp: GalleryHistory.start + Int64(index))
+        }
+        try await store.syncLimited(messages, in: Self.room, prevBatch: "previous")
+        let definition = GalleryDefinition(own: GalleryStore.own)
+        let parameters = GalleryParameters(room: Self.room, filter: .all, depth: .initial, formatter: Self.formatter, includesLinks: true)
+
+        // Act
+        let scan = try await store.readers.read { snapshot throws(StoreFailure) in
+            try definition.read(parameters, in: snapshot)
+        }
+        let result = definition.build(scan.value, parameters: parameters, prior: .nothingShown)
+        await store.release()
+
+        // Assert
+        #expect(result.scannedRows == messages.count + 1)
+        #expect(scan.value.pages.flatMap(\.rows).count == 4)
+        #expect(result.links.map(\.event) == ["text-5", "text-4"].map { GalleryIDs.event($0) })
+    }
+
     /// One gallery read walks the room's stored rows from the live end in windows of 400 rows, one window after
     /// another in the same snapshot, until the first gap: with 450 stored events after a gap, a file in the newest
     /// window and one in the window before it are both listed, the walk ends at the gap, and every stored row and the
