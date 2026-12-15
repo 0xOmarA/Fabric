@@ -137,7 +137,14 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// What the pointer over the row reveals: `rowHover` and a continuation's gutter time (DESIGN C40).
     private var hovered: RowReveal { hovering ? .revealed : .resting }
     /// The configuration shown.
-    private(set) var configuration: TimelineRowConfiguration?
+    private(set) var configuration: TimelineRowConfiguration? {
+        didSet {
+            cachedTimeTooltip = nil
+            cachedEditTooltip = nil
+        }
+    }
+    private var cachedTimeTooltip: SlackTooltip?
+    private var cachedEditTooltip: SlackTooltip?
     /// Whether accessibility focus sits on this row.
     private var accessibilityFocus = RowFocus.unfocused
     /// The drawn picture's element while the row lists one (`pictureElement`).
@@ -180,6 +187,7 @@ package final class TimelineRowView: TranscriptRowChrome {
     /// An empty row; `configure` fills it.
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        timeTip.timestampHelp = { [weak self] in self?.timestampTooltip?.title }
         wantsLayer = true
         // The New line's label overhangs its one-point row (Slack's rule takes no room between two messages).
         clipsToBounds = false
@@ -476,7 +484,7 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// The message's time's tooltip and where it lies in the row, while the row shows one (tests read it).
     package var timeToolTip: (frame: NSRect, text: String)? {
-        guard !timeTip.isHidden, let text = timeTip.toolTip else {
+        guard !timeTip.isHidden, let text = timestampTooltip?.title else {
             return nil
         }
         return (timeTip.frame, text)
@@ -1024,14 +1032,7 @@ package final class TimelineRowView: TranscriptRowChrome {
         } else {
             mediaButtons?.isHidden = true
         }
-        if let time = drawing.time, let header = TimelineRowHeader.header(of: item.content) {
-            let context = configuration.context
-            let tip = SlackTooltip(
-                ThreadTimeLabel.tooltip(of: header.timestamp, day: header.day, today: context.today, locale: context.locale), placement: .above,
-                delay: MotionToken.timeTooltipDelay.seconds)
-            if timeTip.slackTooltip != tip {
-                timeTip.slackTooltip = tip
-            }
+        if let time = drawing.time, TimelineRowHeader.header(of: item.content) != nil {
             timeTip.frame = time.frame
             timeTip.isHidden = false
             timeUnderline.part = .name(font: time.font, colour: time.ink)
@@ -2454,31 +2455,49 @@ extension TimelineRowView: DrawnTooltips {
     /// The time's target and tooltip while `point` (window coordinates) is on the time.
     package func drawnTooltip(at point: CGPoint) -> (NSView, SlackTooltip)? {
         let local = convert(point, from: nil)
-        if !editedTip.isHidden, let tip = editedTooltip, editedTip.frame.contains(local) {
+        if !editedTip.isHidden, editedTip.frame.contains(local), let tip = editedTooltip {
             return (editedTip, tip)
         }
-        guard !timeTip.isHidden, let tip = timeTip.slackTooltip, timeTip.frame.contains(local) else {
+        guard !timeTip.isHidden, timeTip.frame.contains(local), let tip = timestampTooltip else {
             return nil
         }
         return (timeTip, tip)
     }
 
+    /// Localising the full date and time is only necessary for a hover or an accessibility
+    /// request. Cache it for the lifetime of this configuration, including pointer moves.
+    private var timestampTooltip: SlackTooltip? {
+        if let cachedTimeTooltip { return cachedTimeTooltip }
+        guard let configuration, let header = TimelineRowHeader.header(of: configuration.item.content) else { return nil }
+        let context = configuration.context
+        let tooltip = SlackTooltip(
+            ThreadTimeLabel.tooltip(of: header.timestamp, day: header.day, today: context.today, locale: context.locale),
+            placement: .above, delay: MotionToken.timeTooltipDelay.seconds)
+        cachedTimeTooltip = tooltip
+        return tooltip
+    }
+
     /// Slack's tooltip over "(edited)": the edit's day and time to the minute, after the time tooltip's wait.
     private var editedTooltip: SlackTooltip? {
+        if let cachedEditTooltip { return cachedEditTooltip }
         guard let configuration, let header = TimelineRowHeader.header(of: configuration.item.content), header.edit == .edited,
             let at = header.editedAt
         else {
             return nil
         }
         let context = configuration.context
-        return SlackTooltip(
+        let tooltip = SlackTooltip(
             ThreadTimeLabel.tooltip(of: at, day: header.editedDay, today: context.today, locale: context.locale, seconds: false),
             placement: .above, delay: MotionToken.timeTooltipDelay.seconds)
+        cachedEditTooltip = tooltip
+        return tooltip
     }
 
     /// Lays the tooltip's place over the drawn "(edited)", hidden when the row draws none.
     func placeEditedTip() {
-        guard !messageText.isHidden, editedTooltip != nil, let mark = messageText.metaFrames.last else {
+        guard !messageText.isHidden, let mark = messageText.metaFrames.last, let configuration,
+            let header = TimelineRowHeader.header(of: configuration.item.content), header.edit == .edited, header.editedAt != nil
+        else {
             editedTip.isHidden = true
             return
         }

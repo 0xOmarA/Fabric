@@ -351,6 +351,8 @@ struct RowPointerTests {
         // Act
         let firstTip = first.timeToolTip
         let moreTip = more.timeToolTip
+        let firstHelp = first.timeLink.accessibilityHelp()
+        let moreHelp = more.timeLink.accessibilityHelp()
         let firstTime = first.drawnLines.first { $0.style == .secondary }?.frame
         let gutterTime = more.drawnLines.first { $0.style == .gutterTime }?.frame
         await Self.close(scene)
@@ -364,6 +366,7 @@ struct RowPointerTests {
         #expect(plain(moreTip?.text) == plain(Date(timeIntervalSince1970: Double(Self.base + 60_000) / 1000).formatted(seconds)))
         #expect(firstTip?.frame == firstTime && firstTime != nil)
         #expect(moreTip?.frame == gutterTime && gutterTime != nil)
+        #expect(firstHelp == firstTip?.text && moreHelp == moreTip?.text)
     }
 
     /// The pointer on a time underlines it at once and finds Slack's tooltip there, which waits about a second; off the

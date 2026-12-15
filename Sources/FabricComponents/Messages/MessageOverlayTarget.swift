@@ -28,6 +28,13 @@ package final class MessageOverlayTarget: NSView {
 
     /// The media or timestamp action, when the host can offer it.
     package var onActivate: (() -> Void)?
+    /// Resolve the full timestamp when assistive help is requested, including after row reuse.
+    package var timestampHelp: (() -> String?)?
+
+    override package func accessibilityHelp() -> String? {
+        if case .timestamp = role, !isHidden, let timestampHelp { return timestampHelp() }
+        return super.accessibilityHelp()
+    }
     /// The pointer tracking supplied by the transcript.
     private let tracking: any MessageTargetTracking
     /// The target's hit and accessibility policy.
