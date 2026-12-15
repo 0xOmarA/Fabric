@@ -1702,7 +1702,7 @@ package final class AccountSession {
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
                     people: surface.admin.people(for: capabilities.current), packs: surface.imagePacks, locale: services.locale,
-                    presence: { [weak self] user in await MainActor.run { self?.suggestionPresence(of: user) } },
+                    presence: { [weak self] users in self?.suggestionPresence(of: users) ?? [:] },
                     recent: { [weak reactions = services.timeline.environment.reactions] in await MainActor.run { reactions?.recent ?? [] } }),
                 typography: ComposerTypography(pointSize: services.timeline.environment.textLayout.style.textSize.points),
                 time: surface.time, presentation: services.presentation, attention: services.attention,
@@ -1821,7 +1821,7 @@ package final class AccountSession {
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
                     people: surface.admin.people(for: capabilities.current), packs: surface.imagePacks, locale: services.locale,
-                    presence: { [weak self] user in await MainActor.run { self?.suggestionPresence(of: user) } },
+                    presence: { [weak self] users in self?.suggestionPresence(of: users) ?? [:] },
                     recent: { [weak reactions = services.timeline.environment.reactions] in await MainActor.run { reactions?.recent ?? [] } }),
                 typography: ComposerTypography(pointSize: services.timeline.environment.textLayout.style.textSize.points),
                 time: surface.time, presentation: services.presentation, attention: services.attention,

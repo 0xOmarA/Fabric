@@ -52,8 +52,8 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
     private let packs: ImagePackPreferences?
     /// The locale a pack named after its room is named in.
     private let locale: Locale
-    /// The presence dot a member's row draws.
-    private let presence: @Sendable (UserId) async -> PresenceMark?
+    /// The presence dots of the rows offered in a single menu.
+    private let presence: @MainActor @Sendable ([UserId]) -> [UserId: PresenceMark]
     /// The account's recently used emoji, most recent first, which lead the `:` list's matches of each kind.
     private let recent: @Sendable () async -> [String]
     /// Slack's `:` list holds at most this many.
@@ -63,7 +63,7 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
     /// offering what `candidates` read.
     package init(
         room: RoomId, loading: any MemberListLoading, candidates: MentionCandidates, people: (any PeopleFinding)? = nil, packs: ImagePackPreferences? = nil,
-        locale: Locale = .current, presence: @escaping @Sendable (UserId) async -> PresenceMark? = { _ in nil },
+        locale: Locale = .current, presence: @escaping @MainActor @Sendable ([UserId]) -> [UserId: PresenceMark] = { _ in [:] },
         recent: @escaping @Sendable () async -> [String] = { [] }
     ) {
         self.room = room
@@ -118,21 +118,29 @@ nonisolated package struct ComposerSuggestions: MemberDirectorySuggestions {
 
     /// Member chips use the same canonical target for room members, directory results, and typed Matrix IDs.
     private func memberSuggestions(matching text: String, limit: Int) async -> [AutocompleteSuggestion] {
-        guard limit > 0 else { return [] }
+        guard limit > 0, !Task.isCancelled else { return [] }
         let local = await candidates.members(of: room, matching: text, limit: limit)
-        var result: [AutocompleteSuggestion] = []
-        // Slack lists the writer first, as "Name (you)".
-        if let own = await candidates.ownMember(of: room, matching: text) {
-            result.append(AutocompleteSuggestion(
-                title: L10n.composerMentionOwnName(name: UserText(own.name)), insertion: .pill(.user(own.user), displayText: own.name),
-                leading: .person(userID: own.user.rawValue), presence: await presence(own.user)))
-        }
+        guard !Task.isCancelled else { return [] }
+        let own = await candidates.ownMember(of: room, matching: text)
+        guard !Task.isCancelled else { return [] }
         let exact = text.contains(":") ? try? UserId("@" + text) : nil
-        if let exact, exact != candidates.own {
-            result.append(Self.mention(exact, name: local.first { $0.user == exact }?.name ?? exact.rawValue, presence: await presence(exact)))
+        var choices: [(user: UserId, name: String)] = []
+        if let own { choices.append((own.user, own.name)) }
+        if let exact, exact != candidates.own, choices.count < limit {
+            choices.append((exact, local.first { $0.user == exact }?.name ?? exact.rawValue))
         }
-        for member in local where member.user != exact && result.count < limit {
-            result.append(Self.mention(member.user, name: member.name, presence: await presence(member.user)))
+        for member in local where member.user != exact && choices.count < limit {
+            choices.append((member.user, member.name))
+        }
+        let marks = choices.isEmpty ? [:] : await presence(choices.map(\.user))
+        guard !Task.isCancelled else { return [] }
+        var result = choices.map { user, name in
+            if user == candidates.own {
+                return AutocompleteSuggestion(
+                    title: L10n.composerMentionOwnName(name: UserText(name)), insertion: .pill(.user(user), displayText: name),
+                    leading: .person(userID: user.rawValue), presence: marks[user])
+            }
+            return Self.mention(user, name: name, presence: marks[user])
         }
         if result.count < limit, await candidates.offersRoomMention(in: room, matching: text) {
             result.append(AutocompleteSuggestion(
@@ -213,12 +221,17 @@ nonisolated final class MentionStart: Sendable {
 }
 
 extension AccountSession {
-    /// The presence dot a mention suggestion draws for `user`: the account's own as its avatar draws it, another
-    /// person's as last reported.
-    func suggestionPresence(of user: UserId) -> PresenceMark? {
-        if user == surface.account.userId {
-            return MainWindowController.ownPresence(of: self)
+    /// Read the writer's own availability as their avatar does and everyone else's from a single snapshot.
+    func suggestionPresence(of users: [UserId]) -> [UserId: PresenceMark] {
+        let presence = surface.ephemeral.snapshot().presence
+        var marks: [UserId: PresenceMark] = [:]
+        for user in users {
+            if user == surface.account.userId {
+                marks[user] = MainWindowController.ownPresence(of: self)
+            } else {
+                marks[user] = PresenceMark(.person(presence[user]?.state.map(PresenceState.init(wireValue:))))
+            }
         }
-        return PresenceMark(.person(surface.ephemeral.snapshot().presence[user]?.state.map(PresenceState.init(wireValue:))))
+        return marks
     }
 }

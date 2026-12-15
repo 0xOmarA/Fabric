@@ -41,6 +41,36 @@ struct MentionSuggestionCompositionTests {
         return await ThreadComposerCompositionTests.outgoing(in: open, room: room) { _ in true }
     }
 
+    /// All dots in a completion come from the same snapshot, including an exact ID typed again as a member.
+    @Test func aMentionMenuReadsPresenceOnceForItsOfferedRows() async throws {
+        // Arrange
+        let first = try UserId("@maker1:fabric.test")
+        let second = try UserId("@maker2:fabric.test")
+        let members = [first, second].map { SceneState(type: "m.room.member", content: #"{"membership":"join"}"#, sender: $0, stateKey: $0.rawValue) }
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: members])
+        await open.waitUntilOwned()
+        var batches: [[UserId]] = []
+        let source = ComposerSuggestions(
+            room: open.rooms[0], loading: open.session.surface.memberLoading,
+            candidates: MentionCandidates(readers: open.session.surface.readers, own: open.account.userId),
+            presence: { users in
+                batches.append(users)
+                return [first: .online, second: .away]
+            })
+        let prefix = try #require(AutocompleteTrigger.query(inLine: "@maker", lineStart: 0, position: .first))
+        let exact = try #require(AutocompleteTrigger.query(inLine: second.rawValue, lineStart: 0, position: .first))
+
+        // Act
+        let matches = await source.suggestions(for: prefix, limit: 50)
+        let single = await source.suggestions(for: exact, limit: 50)
+        await open.close()
+
+        // Assert
+        #expect(batches == [[first, second], [second]])
+        #expect(matches.map(\.presence) == [.online, .away])
+        #expect(single.map(\.presence) == [.away])
+    }
+
     /// "#lob" offers the room whose alternative alias is `#lobby`, by its name as the composer lists rooms; chosen and
     /// sent, the formatted body still links the canonical alias.
     @Test func hashSuggestionInsertsTheCanonicalAliasLink() async throws {
