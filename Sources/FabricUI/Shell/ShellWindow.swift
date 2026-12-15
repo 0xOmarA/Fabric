@@ -49,6 +49,9 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     private var linkedStops: [WeakKeyView] = []
     /// Relinks the loop once the window settles at the end of the drag.
     private var liveResizeEnd: NotificationObservation?
+    private var scrollStart: NotificationObservation?
+    private var scrollEnd: NotificationObservation?
+    private weak var scrolling: NSScrollView?
     /// Whether Keyboard Navigation (System Settings > Keyboard) is on for the window's controls, read each time a control
     /// is asked whether it takes keyboard focus: the Mac's setting in the running app, a test's value otherwise, so the
     /// key-view loop and F6's stops never depend on the Mac a test runs on (3.0, 3.32.5).
@@ -189,6 +192,15 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         ) { [weak self] in
             self?.recalculateKeyViewLoop()
         }
+        scrollStart = NotificationObservation(center: .default, duringPostOf: [NSScrollView.willStartLiveScrollNotification]) { [weak self] object in
+            guard let view = object as? NSScrollView, let content = self?.contentView, view.isDescendant(of: content) else { return }
+            self?.scrolling = view
+        }
+        scrollEnd = NotificationObservation(center: .default, duringPostOf: [NSScrollView.didEndLiveScrollNotification]) { [weak self] object in
+            guard let self, let scrolling, scrolling === object else { return }
+            self.scrolling = nil
+            recalculateKeyViewLoop()
+        }
     }
 
     /// Records the requested frame before handing it to AppKit.
@@ -276,10 +288,13 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         linkedStops = chain.stops.map(WeakKeyView.init)
     }
 
-    /// During an edge drag, leave the hierarchy walk to Tab or to the end of live resize.
+    /// A table is a single keyboard stop. During a scroll or resize, leave the hierarchy
+    /// walk to Tab or to the end of the gesture. A detached scroll view no longer counts.
     override package func layoutIfNeeded() {
         super.layoutIfNeeded()
-        if !inLiveResize { recalculateKeyViewLoop() }
+        guard !inLiveResize else { return }
+        if let scrolling, let contentView, scrolling.isDescendant(of: contentView) { return }
+        recalculateKeyViewLoop()
     }
 
     /// Tab: the loop is recalculated from the views' places first, so it holds the views the window shows now.

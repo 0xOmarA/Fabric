@@ -218,6 +218,35 @@ struct KeyViewLoopTests {
         #expect(walked.contains { $0 === table } && walked.last === below, "\(walked.map { type(of: $0) })")
     }
 
+    @Test func scrollingDefersKeyViewWalksUntilNavigationOrTheEndOfTheGesture() {
+        // Arrange
+        let window = ShellWindow(size: NSSize(width: 800, height: 600))
+        window.isReleasedWhenClosed = false
+        let content = Flipped(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        let scroll = NSScrollView(frame: content.bounds)
+        window.contentView = content
+        content.addSubview(scroll)
+        let button = Self.button("next", CGRect(x: 0, y: 0, width: 70, height: 28), in: content)
+        var walks = 0
+        window.keyViewRegions = { walks += 1; return [[scroll]] }
+        window.layoutIfNeeded()
+        let before = walks
+
+        // Act
+        NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+        for _ in 0..<10 { window.layoutIfNeeded() }
+        let during = walks
+        window.selectKeyView(following: button)
+        let tab = walks
+        NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+        let after = walks
+        window.close()
+
+        // Assert
+        #expect(before > 0 && during == before)
+        #expect(tab > during && after > tab)
+    }
+
     /// The shell window links its loop when it lays out, over the regions its controller names and then the rest of
     /// its content view, and recalculates it itself rather than through AppKit's own order.
     @Test func shellWindowLinksItsLoopWhenItLaysOut() {
