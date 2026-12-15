@@ -71,6 +71,50 @@ struct RoomBrowserCompositionTests {
         #expect(!skeletonAfterRead)
     }
 
+    /// Keep all two hundred keyboard and VoiceOver targets while drawing portraits for the viewport only.
+    @Test func peopleKeepTheirTargetsAndRecyclePortraitsThroughFiltering() async throws {
+        // Arrange
+        let open = try await Self.launch(crowdedIn: [0])
+        let window = try #require(open.window.window)
+        open.window.presentDirectory(tab: .people)
+        let page = try #require(open.window.directoryPage)
+        let grid = page.people
+        await open.scene.settle { grid.people.count >= 2 }
+        _ = await open.scene.rest()
+        let people = try (0..<200).map { try SearchPerson(user: UserId("@person\($0):fabric.test"), name: "Person \($0)") }
+        let document = try #require(grid.scroll.documentView)
+        func pictures() -> [PersonPictureView] {
+            window.layoutIfNeeded()
+            return Self.descendants(of: document).compactMap { $0 as? PersonPictureView }
+        }
+
+        // Act
+        grid.show(people, own: AppScene.me, presence: { _ in nil })
+        let first = pictures()
+        let labels = Self.accessibilityLabels(in: document)
+        let last = try #require(people.last)
+        let moved = grid.focus(last.user)
+        let end = pictures()
+        let focused = grid.focusedPerson
+        grid.show([], own: AppScene.me, presence: { _ in nil })
+        let cleared = pictures()
+        let released = end.allSatisfy { $0.artworkIdentity == nil }
+        grid.show(people, own: AppScene.me, presence: { _ in nil })
+        let back = grid.focusFirst()
+        let restored = pictures()
+        let redrawn = restored.allSatisfy { $0.artworkIdentity != nil }
+        await open.close()
+
+        // Assert
+        #expect(labels.contains(last.name))
+        #expect(!first.isEmpty && first.count < people.count / 2)
+        #expect(moved && focused == last.user)
+        #expect(!end.isEmpty && end.count < people.count / 2)
+        #expect(end.contains { picture in first.contains { $0 === picture } })
+        #expect(cleared.isEmpty && released)
+        #expect(back && restored.count == first.count && redrawn)
+    }
+
     @Test func peopleKeysFollowThePersonAcrossReorderingAndReturnToSearch() async throws {
         // Arrange
         let open = try await Self.launch(crowdedIn: [0])
