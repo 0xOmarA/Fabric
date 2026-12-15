@@ -435,6 +435,52 @@ struct ComposerFocusRealWindowTests {
         #expect(focusedFourth && afterTab)
     }
 
+    /// The question can already be a saved draft. Returning from a successful poll must consume
+    /// it before the next keystroke, including when Return came from a choice's field editor.
+    @Test(arguments: [false, true])
+    func startingAPollKeepsTheNextMessage(inChoice: Bool) async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let composer = try #require(open.controller.pane.composer)
+        let keeper = try #require(open.controller.draftKeeper)
+        let key = try #require(composer.draftKey)
+        let surface = open.controller.pane.composerSurface
+        let window = open.window
+        window.becomeKey()
+        composer.beginPoll()
+        composer.textView.insertText("Which day?", replacementRange: NSRange(location: NSNotFound, length: 0))
+        composer.setPollChoice(0, "Monday")
+        composer.setPollChoice(1, "Tuesday")
+        window.layoutIfNeeded()
+        composer.keepDraftNow()
+        let before = try await keeper.draft(for: key)
+        var starts = 0
+        surface.sendPoll = { _, _ in starts += 1 }
+        if inChoice {
+            try #require(window.makeFirstResponder(surface.pollRow.fields[1]))
+        }
+
+        // Act
+        window.sendEvent(try Self.key("\r", window, code: 36))
+        window.sendEvent(try Self.key("z", window, code: 6))
+        composer.pollStarted()
+        window.layoutIfNeeded()
+        let focused = window.firstResponder === composer.textView
+        let typing = composer.textView.string
+        let after = try await keeper.draft(for: key)
+        composer.keepDraftNow()
+        let recovered = try await keeper.draft(for: key)
+        let next = composer.textView.document
+        await open.close()
+
+        // Assert
+        #expect(before != .none)
+        #expect(starts == 1)
+        #expect(focused && typing == "z")
+        #expect(after == .none)
+        #expect(recovered == .saved(next))
+    }
+
     /// B-101: removing another answer preserves the editor and removing the focused answer hands it to a neighbour.
     @Test func removingAPollChoiceKeepsTypingInTheAnswers() async throws {
         // Arrange

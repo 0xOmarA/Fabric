@@ -412,7 +412,7 @@ extension ComposerController {
     }
 
     /// Empties the composer for a send: no pending draft save, no notice, typing stopped.
-    private func clearForSend() {
+    func clearForSend() {
         draftSaver.cancel()
         draftChanged = false
         autocomplete.dismiss()

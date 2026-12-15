@@ -1890,6 +1890,12 @@ extension ComposerSurfaceView: ComposerStateObserving {
             composer.pollNotStarted()
             return
         }
+        // Return can come from the shared field editor. Move input off the
+        // answer that's about to disappear, without taking focus from another pane.
+        if let window = composer.window, let editor = window.firstResponder as? NSTextView, editor.isFieldEditor,
+           pollRow.fields.contains(where: { $0.currentEditor() === editor }) {
+            window.makeFirstResponder(composer.textView)
+        }
         sendPoll(composer, poll)
     }
 

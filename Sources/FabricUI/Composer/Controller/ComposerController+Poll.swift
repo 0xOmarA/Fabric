@@ -19,7 +19,7 @@ extension ComposerController {
 
     /// The editor's ✕ or Escape: the poll goes and the composer is the message box again; its text stays.
     package func cancelPoll() {
-        guard pollDraft != nil else {
+        guard pollDraft != nil, !startingPoll else {
             return
         }
         pollDraft = nil
@@ -57,26 +57,35 @@ extension ComposerController {
     /// Return or Send in the editor: the poll goes to the observer, which starts it and answers `pollStarted()` or
     /// `pollNotStarted()`; the editor stays until then, so nothing written is lost if it cannot be recorded.
     func sendPoll() {
-        guard !startingPoll, let poll = pollToStart else {
+        guard !startingPoll, let poll = pollToStart, let observer else {
             return
         }
         startingPoll = true
-        observer?.composer(self, startsPoll: poll)
+        textView.holdKeys()
+        observer.composer(self, startsPoll: poll)
     }
 
     /// The poll was recorded: the editor closes, its question leaves the composer, and a reply or a thread started for
     /// this one send is over, as after a message.
     package func pollStarted() {
+        guard startingPoll else { return }
         startingPoll = false
         pollDraft = nil
         model.finishAttachmentSend()
-        autocomplete.dismiss()
-        textView.clear()
-        stateChanged()
+        changedByPerson = true
+        clearForSend()
+        // Publish the empty draft before replaying input. The account's draft
+        // keeper hides the saved question immediately, even across a room switch.
+        draftChanged = true
+        keepDraftNow()
+        textView.typeHeldKeys()
     }
 
     /// The poll could not be recorded: the editor stays as it was, for another Send.
     package func pollNotStarted() {
+        guard startingPoll else { return }
+        // A second Return during recording must not submit a failed poll again.
+        textView.typeHeldKeys()
         startingPoll = false
         stateChanged()
     }
