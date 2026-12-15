@@ -150,6 +150,37 @@ struct WindowScreenShowTests {
         #expect(verification.orderedAt == [Self.farOnBuiltin])
     }
 
+    /// Even when the display clamps the original size, the split panes attach at their final width.
+    @Test(arguments: [CGSize(width: 925, height: 660), CGSize(width: 1660, height: 980)])
+    func displayPlacementFinishesBeforeTheConversationIsAttached(size: CGSize) throws {
+        // Arrange
+        let scene = try AppScene()
+        var parts = scene.parts
+        parts.presentation = .offscreen(SurfaceRecorder())
+        parts.screen = WindowScreenPlacement(environment: ["FABRIC_WINDOW_SCREEN": "builtin"], screens: { [Self.external, Self.builtin] })
+        parts.windowSize = size
+        var resized: [ObjectIdentifier] = []
+        let observation = NotificationObservation(center: .default, duringPostOf: [NSWindow.didResizeNotification]) { object in
+            if let window = object as? ShellWindow, window.contentViewController is ShellRootController {
+                resized.append(ObjectIdentifier(window))
+            }
+        }
+
+        // Act
+        let controller = MainWindowController(parts: parts)
+        observation.cancel()
+        let window = try #require(controller.window)
+        let frame = window.frame
+
+        // Assert
+        #expect(!resized.contains(ObjectIdentifier(window)))
+        #expect(Self.builtin.visibleFrame.contains(frame))
+        #expect(frame.width == min(size.width, Self.builtin.visibleFrame.width))
+        #expect(frame.height == min(size.height, Self.builtin.visibleFrame.height))
+        #expect(controller.shell.view.frame.size == frame.size)
+        #expect(window.toolbar != nil)
+    }
+
     /// The main window is on the built-in display as soon as it is made, before anything presents it: a composition
     /// that never presents its window still has fields that take text, and the text input bubble the system attaches
     /// to the window opens where AppKit believes the window is (2026-11-13, AppKit's default place on the main display).

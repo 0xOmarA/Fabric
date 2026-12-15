@@ -17,7 +17,7 @@ enum MainWindowPlacement {
                                    "width": frame.width, "height": frame.height], forKey: key)
     }
 
-    /// Applies a saved frame on an attached display after the shell and its toolbar have taken their final sizes.
+    /// Restores the window with its toolbar in place, before fitting the split panes to its content area.
     static func restore(_ window: NSWindow) {
         let name = MainWindowController.frameAutosaveName
         let hasNativeFrame = window.setFrameUsingName(name)

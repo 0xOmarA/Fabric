@@ -546,18 +546,22 @@ package final class MainWindowController: NSWindowController {
         }
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
-        window.contentViewController = shell
-        installLinkDrop(on: window)
         window.toolbar = toolbar.toolbar
         window.toolbarContent = toolbar.band
         toolbar.window = window
-        connectHistoryButton()
         shouldCascadeWindows = false
-        window.setContentSize(parts.windowSize ?? Self.initialSize)
+        // Restore the empty window first. Resizing an attached split lays out every pane at
+        // the default width, then repeats the work for the person's saved display and size.
+        if let size = parts.windowSize, size != content.frame.size { window.setContentSize(size) }
         if case .onScreen = parts.presentation, !parts.screen.isRequested {
             MainWindowPlacement.restore(window)
         }
         parts.screen.place(window)
+        // AppKit adopts the root view's frame when the controller is installed.
+        shell.field.frame.size = content.frame.size
+        window.contentViewController = shell
+        installLinkDrop(on: window)
+        connectHistoryButton()
         header.options = parts.displayOptions
         conversationCard.slots.fill(.header, with: ViewSlotController(content: header))
         timeline.firstRowsShown = { [weak self] in
