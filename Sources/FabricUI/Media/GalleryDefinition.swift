@@ -10,7 +10,7 @@ internal import FabricRichText
 ///
 /// The gallery is a query over the same stored timeline the room shows, not a second timeline: one reader
 /// snapshot walks the room's main sequence from the live end toward older rows in windows of 400 rows, the
-/// timeline's own builder classifies every stored event (decrypted payloads and confirmed edits included, so an
+/// timeline's own builder classifies every candidate (decrypted payloads and confirmed edits included, so an
 /// encrypted file is found like a clear one), and the media items that pass the filter become entries. A redacted
 /// event builds as a redacted row, so it can never be listed, and its ID is reported so the model can evict what
 /// it had cached. The walk stops at the first gap, where the model asks DC's pagination to continue, so the
@@ -66,7 +66,7 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
             remaining -= continuation.parameters.depth.pages
         }
         while pages.count < remaining {
-            let page = try timeline.read(parameters.window(at: anchor), in: snapshot)
+            let page = try timeline.readForGallery(parameters.window(at: anchor), includingLinks: parameters.listsLinks, in: snapshot)
             pages.append(page)
             guard !Task.isCancelled, let next = Self.cursorBefore(page) else {
                 break
@@ -87,7 +87,7 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
         var rows = scan.prefix?.scannedRows ?? 0
         for page in scan.pages {
             let window = timeline.build(page, parameters: parameters.window(at: .liveEnd), prior: .nothingShown)
-            rows += page.rows.count
+            rows += page.scannedRows
             older = window.older
             for item in window.items.reversed() {
                 switch item.content {
@@ -120,7 +120,7 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
     /// The cursor of the window's first row when more stored rows may lie before it: the first row is an event and
     /// the window is full. A gap, a boundary or a short window ends the walk.
     private static func cursorBefore(_ page: TimelinePage) -> WindowCursor? {
-        guard let first = page.rows.first, case .event = first.content, page.rows.count >= TimelineRows.maximum.value,
+        guard let first = page.rows.first, case .event = first.content, page.scannedRows >= TimelineRows.maximum.value,
             case .main(let cursor) = first.cursor
         else {
             return nil

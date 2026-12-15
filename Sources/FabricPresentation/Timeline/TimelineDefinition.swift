@@ -63,6 +63,13 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         try TimelineSnapshot(own: own).read(parameters, in: snapshot)
     }
 
+    /// Files and links walk the same windows, with full disclosure and relation checks on each candidate.
+    package func readForGallery(
+        _ parameters: TimelineParameters, includingLinks: Bool, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> TimelinePage {
+        try TimelineSnapshot(own: own, purpose: .gallery(includingLinks: includingLinks)).read(parameters, in: snapshot)
+    }
+
     /// The rows of `page` and the diff from what the table shows.
     package func build(_ page: TimelinePage, parameters: TimelineParameters, prior: Prior<TimelineOutput>) -> TimelineOutput {
         let builder = TimelineBuilder(

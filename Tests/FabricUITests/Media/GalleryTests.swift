@@ -232,6 +232,7 @@ struct GalleryTests {
         #expect(scan.value.pages.count == 2)
         #expect(walked.entries.map(\.id) == ["file-225", "file-0"].map { GalleryIDs.event($0) })
         #expect(walked.scannedRows == 451)
+        #expect(scan.value.pages.flatMap(\.rows).count <= 6)
         #expect(first.scannedRows == 400)
         #expect(continued.value.pages.count == 1)
         #expect(combined == walked)

@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricComponents
 import FabricCore
@@ -43,6 +44,37 @@ struct FilesTabCompositionTests {
         #expect(reopened.model === model)
         #expect(immediate == 1)
         #expect(before == after)
+    }
+
+    /// An edit can add a link to an otherwise uninteresting plain message. A link need not be literal
+    /// in the original body. Code in the formatted version remains private to that version.
+    @Test func galleryFindsEditsAndFormattedOrEscapedLinksWhileSkippingPlainRows() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let original = try EventId("$agenda:fabric.test")
+        let agenda = SceneMessage.ownText(original.rawValue, in: room, body: "Agenda", at: 1_700_000_420_000)
+        let open = try await OpenWindow.launch(rooms: 1, extra: Self.media + [agenda] + Self.linkExamples)
+        try await open.showRoomWithRows(room)
+        await open.scene.settle { open.window.shownFacts?.room == room }
+        let button = try #require(open.window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
+
+        // Act
+        _ = button.accessibilityPerformPress()
+        await open.scene.settle { open.window.filesTab?.model.content.links.count == 2 }
+        let tab = try #require(open.window.filesTab)
+        let before = tab.model.content.links.map(\.url.rawValue)
+        let edit = EditLifetimeCompositionTests.editResponse(of: original, in: room, body: "https://example.org/agenda")
+        open.scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: edit)
+        await open.scene.settle { tab.model.content.links.count == 3 }
+        let after = tab.model.content.links
+        let files = tab.shownEntries.count
+        await open.close()
+
+        // Assert
+        #expect(before == ["https://example.org/team", "https://example.org/notes"])
+        #expect(after.map(\.url.rawValue) == before + ["https://example.org/agenda"])
+        #expect(after.last?.event == original)
+        #expect(files == 4)
     }
 
     /// A link that appears in the room's transcript also appears in All and in the Links filter.
@@ -300,6 +332,13 @@ struct FilesTabCompositionTests {
     static func receipts(in open: OpenWindow) -> Int {
         open.scene.transport.paths.filter { $0.contains("/receipt/") || $0.contains("/read_markers") }.count
     }
+
+    /// Link examples in the forms the room can receive, including JSON escapes and HTML-only destinations.
+    private static let linkExamples: [SceneMessage] = [
+        Self.message("$notes:fabric.test", #"{"msgtype":"m.text","body":"Notes","format":"org.matrix.custom.html","formatted_body":"<a href='https://example.org/notes'>Notes</a>"}"#, at: 430),
+        Self.message("$plain:fabric.test", #"{"msgtype":"m.text","body":"https\u003a//example\u002eorg/team"}"#, at: 440),
+        Self.message("$code:fabric.test", #"{"msgtype":"m.text","body":"https://example.org/code","format":"org.matrix.custom.html","formatted_body":"<code>https://example.org/code</code>"}"#, at: 450),
+    ]
 
     /// The room's media: photos at 100 and 200, a PDF at 300, a video at 400 (seconds after the scene's base).
     static let media: [SceneMessage] = [

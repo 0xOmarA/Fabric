@@ -13,6 +13,9 @@ internal import Synchronization
 nonisolated package struct TimelinePage: Sendable {
     /// The rows, oldest first, including any overlap retained by an explicit continuation.
     package let rows: [SourceRow]
+    /// A file listing can skip plain messages between its cursors. They still count toward the scan budget.
+    var omittedMessages = 0
+    package var scannedRows: Int { rows.count + omittedMessages }
     /// Whether the newest row is the live end.
     package let liveEdge: LiveEdgeState
     /// Where the read-marker line is in the main timeline (absent in a thread): the room's `m.fully_read`, or the read
@@ -525,6 +528,14 @@ nonisolated struct TimelineSnapshot {
     /// This device of the account: its user for the read position and the push rules, the device for authenticity.
     let own: OwnDevice
 
+    /// Only the gallery may omit messages. Conversation, search and thread windows need every row.
+    var purpose = Purpose.conversation
+
+    enum Purpose {
+        case conversation
+        case gallery(includingLinks: Bool)
+    }
+
     /// The account's own user.
     private var account: UserId {
         own.user
@@ -617,7 +628,19 @@ nonisolated struct TimelineSnapshot {
             let content = try content(of: row, room: parameters.room, names: &names, highlights: highlights, clear: clear, in: snapshot)
             return SourceRow(id: Self.name(of: row.id, showing: content), cursor: .main(row.cursor), content: Self.marking(content, with: marks))
         }
-        var rows = try windowRows.map { row throws(StoreFailure) in try readRow(row, in: snapshot) }
+        var rows: [SourceRow]
+        switch purpose {
+        case .conversation:
+            rows = try windowRows.map { row throws(StoreFailure) in try readRow(row, in: snapshot) }
+        case .gallery(let links):
+            // Keep the boundary and its neighbour verbatim. They determine the next cursor and
+            // whether a leading gap before the creation event is really the start of the room.
+            rows = []
+            for (index, row) in windowRows.enumerated() {
+                if index >= 2, try Self.omitsFromGallery(row, includingLinks: links, in: snapshot) { continue }
+                rows.append(try readRow(row, in: snapshot))
+            }
+        }
         var examinedStart = windowRows.first?.cursor
         if parameters.continuationOverlap != nil {
             let direction: (WindowEdge, WindowCursor)? =
@@ -674,6 +697,14 @@ nonisolated struct TimelineSnapshot {
         {
             rows[0] = SourceRow(
                 id: .boundary(cursor.sequence, .roomStart, cursor.order), cursor: .main(cursor), content: .boundary(.roomStart))
+        }
+        if case .gallery = purpose {
+            // The gallery only pages backwards. It needs neither the unread overlay nor a separate
+            // copy of the newest messages and mentioned people in every window it walks.
+            var page = TimelinePage(rows: rows, liveEdge: liveEdge, readPosition: .none, room: parameters.room, serverNotices: serverNotices, focused: nil)
+            page.storedBefore = storedBefore
+            page.omittedMessages = windowRows.count - rows.count
+            return page
         }
         let storedAfter = try windowRows.last.map { last throws(StoreFailure) in
             try !snapshot.query(WindowRowsQuery.after, Parameters(last.cursor.sequence, last.cursor.order, 1)).isEmpty
@@ -977,6 +1008,30 @@ nonisolated struct TimelineSnapshot {
         case .continuous: return .continuous
         case .sealed: return .sealed
         }
+    }
+
+    /// Only discard a decoded, unedited plain message with no possible gallery content. Every
+    /// ambiguous case (including encrypted events, edits and removals) follows the full reader.
+    private static func omitsFromGallery(
+        _ row: TimelineRow, includingLinks: Bool, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> Bool {
+        guard case .event(let event) = row.content, event.type.rawValue == "m.room.message", event.redaction == .none,
+            let document = try? JSONDocument.parse(event.raw), let content = try? document.root.member("content"),
+            let message = try? RoomMessageContent(json: content)
+        else { return false }
+        switch message.kind {
+        case .text(let text), .notice(let text), .emote(let text):
+            // A URL needs a colon or dot followed by more text (LinkScanner). Check the
+            // decoded body since even the punctuation may have been escaped in the JSON.
+            if includingLinks, text.formatted != nil || message.body.utf8.dropLast().contains(where: { $0 == UInt8(ascii: ":") || $0 == UInt8(ascii: ".") }) {
+                return false
+            }
+        case .audio, .file, .video, .image, .location, .serverNotice, .keyVerificationRequest, .unknown: return false
+        }
+        if case .computed(let effective) = try RelationsRead.effectiveContent(of: event.nid, in: snapshot) {
+            return effective.edit == .unedited && effective.queuedEdit == .none
+        }
+        return true
     }
 
     /// The content of one main-sequence row.
