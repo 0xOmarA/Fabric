@@ -90,6 +90,7 @@ struct OwnRowNameTests {
         // Arrange
         let rig = try await SendRig.make()
         let arriving = try EventId("$arriving")
+        let layoutJobs = rig.window.timeline.statistics.layoutJobs
 
         // Act
         try await rig.store.sync([
@@ -101,10 +102,12 @@ struct OwnRowNameTests {
             "arrival", watching: arriving, until: { rig.window.timeline.displayed.contains { $0.shownEvent == arriving } },
             report: { textless += $0 ? 0 : 1 })
         let shown = rig.window.timeline.displayed.contains { $0.shownEvent == arriving }
+        let extraJobs = rig.window.timeline.statistics.layoutJobs - layoutJobs
         await rig.close()
 
         // Assert
         #expect(shown)
+        #expect(extraJobs == 0, "the read should already have prepared the arriving text for its first frame")
         #expect(textless == 0, "frames in which the arriving row showed no text: \(textless)")
         #expect(moment.findings.isEmpty, "\(moment)")
     }

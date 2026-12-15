@@ -812,6 +812,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.model = model
         self.history = history
         if replaced {
+            model.prepareForDisplay { [weak self, weak model] output in
+                guard let self, let model, self.model === model else { return }
+                await self.prepareIncomingText(output, in: model)
+            }
             layoutJob?.cancel()
             layoutJob = nil
             expandedActivityRuns.removeAll()
@@ -873,6 +877,19 @@ package final class TimelineViewController: NSViewController, FrameClient {
             readingChanged()
         }
         requestFrame()
+    }
+
+    /// A small live update used to spend one refresh discovering missing heights, then another
+    /// discovering missing lines. Typeset just its changed rows in one pass before that first
+    /// frame. Backfills, jumps and large catch-ups use the normal viewport-based layout.
+    private func prepareIncomingText(_ output: TimelineOutput, in model: TimelineModel) async {
+        let diff = output.diff
+        guard (1...8).contains(diff.insertions.count + diff.updates.count),
+            isViewLoaded, !showsNoWindowRow, followsLiveEdge, let width = layoutWidth else { return }
+        let changes = (diff.insertions + diff.updates).map { output.items[$0] }
+        let items = UnverifiedDeviceHold.collapsed(changes, shown: model.shownFromUnverifiedDevices)
+        let layout = environment.textLayout
+        await layout.prepare(layout.unprepared(items, in: model.key, width: width), in: model.key)
     }
 
     /// Prepares the small first page off the main actor while the person is still reading the current room.
@@ -1548,8 +1565,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
             if self.showsNoWindowRow {
                 let first = self.firstScreen(of: target, width: width, model: model)
                 await layout.prepare(layout.unprepared(first, in: key, width: width), in: key)
-            } else if !restyled.isEmpty {
-                await layout.prepare(layout.unprepared(restyled, in: key, width: width), in: key)
+            } else {
+                // If we had to measure a burst of messages, we can locate the visible
+                // ones now. Prepare their lines before requesting the display frame.
+                let arriving = missing.isEmpty ? [] : self.arrivingShownRows(of: target, width: width, model: model)
+                await layout.prepare(layout.unprepared(restyled + arriving, in: key, width: width), in: key)
             }
             guard !Task.isCancelled else { return }
             self.layoutJob = nil

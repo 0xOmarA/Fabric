@@ -871,6 +871,11 @@ package final class TimelineModel: Observable {
         query.statistics
     }
 
+    /// Allows the view to warm its text caches between a successful read and its display frame.
+    package func prepareForDisplay(_ prepare: @escaping @MainActor (TimelineOutput) async -> Void) {
+        query.prepareForDisplay = prepare
+    }
+
     /// How many reads of the send queue the model has shown (tests and diagnostics): a test waits for a read made after a
     /// change it made to the queue, whatever that read changes on screen.
     package var echoReadsShown: UInt64 {

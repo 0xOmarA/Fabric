@@ -53,6 +53,9 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     private var frameRequest = FrameRequest.idle
     /// Counts for tests and diagnostics.
     package private(set) var statistics = LiveQueryStatistics()
+    /// Optional cache preparation on the read job. It cannot publish the result. Delivery
+    /// still checks the generation and version and waits for a frame.
+    var prepareForDisplay: (@MainActor (Definition.Output) async -> Void)?
 
     /// A query over `feed` that reads through `reader` and asks `scheduler` for frames. It subscribes at once, so
     /// no commit between construction and `start` is missed, and reads nothing until `start`. `shown` is what the view
@@ -254,6 +257,9 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         runningTask = tasks.spawnCancellable { [weak self] in
             guard !Task.isCancelled else { return }
             let outcome = await Self.execute(definition: definition, parameters: parameters, prior: prior, reader: reader)
+            if case .built(let result)? = outcome, self?.generation == ticket.generation, !Task.isCancelled {
+                await self?.prepareForDisplay?(result.value)
+            }
             self?.finish(ticket, outcome)
         }
     }
