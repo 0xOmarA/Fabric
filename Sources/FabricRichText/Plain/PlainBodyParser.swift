@@ -11,6 +11,11 @@
 enum PlainBodyParser {
     /// The document of a plain body.
     static func document(from body: String) -> RichDocument {
+        // Most messages are one line. Still scan that line for links, mentions and blank bodies.
+        if !body.utf8.contains(UInt8(ascii: "\n")), !body.utf8.contains(UInt8(ascii: "\r")) {
+            if body.utf8.allSatisfy(HTMLBytes.isWhitespace) { return .empty }
+            return RichDocument(blocks: [.paragraph(LinkScanner.inlines(in: body))])
+        }
         let lines = body.split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" || $0 == "\r" })
         var blocks: [RichBlock] = []
         var paragraph: [Substring] = []

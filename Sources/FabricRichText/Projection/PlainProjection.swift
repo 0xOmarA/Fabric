@@ -113,7 +113,8 @@ private struct LineRenderer<Names: MentionNameLookup> {
 
     /// The lines of `blocks`; export separates blocks with a blank line.
     func lines(of blocks: [RichBlock]) -> [String] {
-        blocks.enumerated().flatMap { index, block -> [String] in
+        if blocks.count == 1 { return lines(of: blocks[0]) }
+        return blocks.enumerated().flatMap { index, block -> [String] in
             let separator: [String]
             if case .export = purpose, index > 0 { separator = [""] } else { separator = [] }
             return separator + lines(of: block)
@@ -190,7 +191,8 @@ private struct LineRenderer<Names: MentionNameLookup> {
 
     /// The text of inline content.
     private func text(of inlines: [RichInline]) -> String {
-        inlines.map(text(of:)).joined()
+        if inlines.count == 1 { return text(of: inlines[0]) }
+        return inlines.map(text(of:)).joined()
     }
 
     /// The text of one inline.
@@ -289,7 +291,8 @@ private struct LineRenderer<Names: MentionNameLookup> {
 
     /// `text` split at newlines.
     private func split(_ text: String) -> [String] {
-        text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        if !text.utf8.contains(UInt8(ascii: "\n")) { return [text] }
+        return text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     }
 }
 

@@ -13,6 +13,9 @@ struct PlainBodyTests {
     /// Line structure goldens: a newline is a line break, blank lines separate paragraphs, nothing else is
     /// interpreted and spaces are kept (RENDER-12).
     @Test(arguments: [
+        ["", ""],
+        [" \t ", ""],
+        ["  café 👨‍👧‍👦 ", #"p("  café 👨‍👧‍👦 ")"#],
         ["a\nb", #"p("a" br "b")"#],
         ["a\n\nb", #"p("a") p("b")"#],
         ["a\n\n\n\nb", #"p("a") p() p() p("b")"#],

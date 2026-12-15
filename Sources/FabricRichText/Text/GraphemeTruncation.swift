@@ -10,6 +10,8 @@ package enum GraphemeTruncation {
         guard limit > 0 else {
             return ""
         }
+        // The byte count cheaply bounds the number of clusters in a short preview.
+        if text.utf8.count <= limit { return text }
         let cut = text.index(text.startIndex, offsetBy: limit, limitedBy: text.endIndex) ?? text.endIndex
         guard cut < text.endIndex else {
             return text
