@@ -66,16 +66,10 @@ package final class SearchPageCardView: SearchResultCardView {
             badgeInset: SearchPageMetrics.badgeInset, labelHeight: SearchPageMetrics.contextLabel, dateTrailing: card.dateTrailing,
             pillsTop: card.pillsTop, pillsHeight: card.pillHeight, bottom: card.bottom, messageBottom: TimelineRowMetrics.runBottom,
             labelPadding: SearchPageMetrics.labelPadding, actionsInset: card.actionsInset)
-        let buttons = SearchPageCardAction.allCases.map(Self.actionButton)
-        let actions = RowActionsBar(buttons: buttons, fill: FabricColor.color(.cardBackground), ring: FabricColor.color(.actionsBarRing))
         let parts = SearchResultCardView.Parts(
             plate: searchResultPlate(onDraw: { SuiteRows.noteDraw("search-result-card") }), glyph: glyph, context: context,
-            badges: [serverChip, leftChip], date: dateLabel, pills: searchResultPills(), fold: fold, actions: actions)
+            badges: [serverChip, leftChip], date: dateLabel, pills: searchResultPills(), fold: fold, makeActions: Self.makeActions)
         super.init(metrics: metrics, parts: parts)
-        for button in buttons {
-            button.target = self
-            button.action = #selector(actionPressed(_:))
-        }
         let left = switch result.standing.conversation {
         case .joined: ""
         case .left: L10n.searchPageLeftChip()
@@ -97,6 +91,16 @@ package final class SearchPageCardView: SearchResultCardView {
     /// Cards are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Build the actions with the hovered card as their target.
+    private static func makeActions(for card: SearchResultCardView) -> RowActionsBar {
+        let buttons = SearchPageCardAction.allCases.map(Self.actionButton)
+        for button in buttons {
+            button.target = card
+            button.action = #selector(actionPressed(_:))
+        }
+        return RowActionsBar(buttons: buttons, fill: FabricColor.color(.cardBackground), ring: FabricColor.color(.actionsBarRing))
     }
 
     /// One of the hover actions: Slack's glyph on a message action, tagged with its case's index.

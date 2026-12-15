@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricTestScratchTesting
@@ -114,6 +115,7 @@ struct SearchResultsPointerWindowTests {
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let search = try #require(controller.search)
         let page = search.page
+        page.hover.pointerSource = { nil }
         await open.scene.settled { search.search(for: "message") }
         await open.scene.settle { page.cards.count == 4 }
         let cards = page.cards
@@ -123,13 +125,20 @@ struct SearchResultsPointerWindowTests {
         }
         var pointer: CGPoint? = middles[0]
         page.hover.pointerSource = { pointer }
+        let before = cards.flatMap(\.subviews).compactMap { $0 as? RowActionsBar }.count
 
         // Act
         page.hover.recompute(.move)
         let overFirst = cards.map(\.hovered)
+        let firstBar = try #require(cards[0].subviews.compactMap { $0 as? RowActionsBar }.first)
+        let firstButton = try #require(firstBar.buttons.first)
+        let hit = firstButton.convert(CGPoint(x: firstButton.bounds.midX, y: firstButton.bounds.midY), to: page.document)
+        let immediatelyHittable = cards[0].hitTest(hit)?.isDescendant(of: firstButton) == true
         pointer = middles[1]
         page.hover.recompute(.move)
         let overSecond = cards.map(\.hovered)
+        let hidden = firstBar.isHidden
+        let mounted = cards.flatMap(\.subviews).compactMap { $0 as? RowActionsBar }.count
         pointer = nil
         page.hover.recompute(.exit)
         let afterLeaving = cards.map(\.hovered)
@@ -150,6 +159,10 @@ struct SearchResultsPointerWindowTests {
 
         // Assert
         #expect(overFirst == [true, false, false, false])
+        #expect(before == 0)
+        #expect(immediatelyHittable)
+        #expect(hidden)
+        #expect(mounted == 2)
         #expect(overSecond == [false, true, false, false])
         #expect(afterLeaving == [false, false, false, false])
     }

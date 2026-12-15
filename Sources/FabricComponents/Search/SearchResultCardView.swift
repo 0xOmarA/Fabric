@@ -90,13 +90,14 @@ open class SearchResultCardView: NSView {
         let pills: SearchResultPillsView
         /// "Show more" while the message is folded.
         let fold: SearchResultLinkButton
-        /// The actions over the hovered card, if the host offers any.
-        let actions: RowActionsBar?
+        /// Make the card's actions on first hover. Most results never need buttons.
+        let makeActions: (@MainActor (SearchResultCardView) -> RowActionsBar)?
 
         /// Parts made by the host.
         package init(
             plate: SearchResultPlateView, glyph: NSImageView, context: NSTextField, badges: [NSTextField], date: NSTextField,
-            pills: SearchResultPillsView, fold: SearchResultLinkButton, actions: RowActionsBar? = nil
+            pills: SearchResultPillsView, fold: SearchResultLinkButton,
+            makeActions: (@MainActor (SearchResultCardView) -> RowActionsBar)? = nil
         ) {
             self.plate = plate
             self.glyph = glyph
@@ -105,7 +106,7 @@ open class SearchResultCardView: NSView {
             self.date = date
             self.pills = pills
             self.fold = fold
-            self.actions = actions
+            self.makeActions = makeActions
         }
     }
 
@@ -113,6 +114,8 @@ open class SearchResultCardView: NSView {
     private let metrics: Metrics
     /// The parts placed.
     private let parts: Parts
+    /// Once built the same controls follow every hover and resize of this card.
+    private var actions: RowActionsBar?
     /// Words before the conversation's mark ("Thread in"), in the conversation's font and ink.
     private let lead = NSTextField(labelWithString: "")
     /// The message's view, once given.
@@ -141,13 +144,14 @@ open class SearchResultCardView: NSView {
     /// Whether the card is chosen: drawn so, and the selected cell for VoiceOver and every assistive application.
     package var chosen = false {
         didSet {
+            guard chosen != oldValue else { return }
             updatePlate()
             setAccessibilitySelected(chosen)
         }
     }
     /// Whether the pointer is over it.
     package var hovered = false {
-        didSet { updatePlate() }
+        didSet { if hovered != oldValue { updatePlate() } }
     }
 
     /// A card of `parts`, measured by `metrics`.
@@ -166,10 +170,6 @@ open class SearchResultCardView: NSView {
         parts.fold.target = self
         parts.fold.action = #selector(foldPressed(_:))
         addSubview(parts.fold)
-        if let actions = parts.actions {
-            actions.isHidden = true
-            addSubview(actions)
-        }
         setAccessibilityElement(true)
         setAccessibilityRole(.cell)
     }
@@ -313,12 +313,15 @@ open class SearchResultCardView: NSView {
             let width = min(parts.pills.intrinsicContentSize.width, max(end - frame.minX - foldX, 0))
             parts.pills.frame = CGRect(x: frame.minX + foldX, y: below + metrics.pillsTop, width: width, height: metrics.pillsHeight)
         }
-        if let actions = parts.actions {
-            let box = RowActionsBarMetrics.box(buttons: actions.buttons.count, inRow: .zero)
-            let placed = CGRect(
-                x: bounds.width - metrics.actionsInset - box.width, y: metrics.actionsInset, width: box.width, height: box.height)
-            actions.frame = RowActionsBarMetrics.frame(around: placed)
-        }
+        if let actions { place(actions) }
+    }
+
+    /// Make the buttons hittable as soon as the pointer enters, before the next layout.
+    private func place(_ bar: RowActionsBar) {
+        let box = RowActionsBarMetrics.box(buttons: bar.buttons.count, inRow: .zero)
+        let placed = CGRect(
+            x: bounds.width - metrics.actionsInset - box.width, y: metrics.actionsInset, width: box.width, height: box.height)
+        bar.frame = RowActionsBarMetrics.frame(around: placed)
     }
 
     /// Show More opens the whole message in place.
@@ -333,7 +336,7 @@ open class SearchResultCardView: NSView {
             return nil
         }
         let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
-        if let actions = parts.actions, !actions.isHidden, let hit = actions.hitTest(local) {
+        if let actions, !actions.isHidden, let hit = actions.hitTest(local) {
             return hit
         }
         if let message, message.frame.contains(local), let view = messagePress(CGPoint(x: local.x - message.frame.minX, y: local.y - message.frame.minY)) {
@@ -351,7 +354,12 @@ open class SearchResultCardView: NSView {
     /// The plate shows a held press over the chosen outline, and the chosen outline over the hover.
     private func updatePlate() {
         parts.plate.state = press.pressed ? .pressed : chosen ? .selected : hovered ? .hovered : .resting
-        parts.actions?.isHidden = !hovered
+        if hovered, actions == nil, let bar = parts.makeActions?(self) {
+            actions = bar
+            addSubview(bar)
+            place(bar)
+        }
+        actions?.isHidden = !hovered
     }
 
     /// What VoiceOver reads.

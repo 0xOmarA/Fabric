@@ -109,6 +109,26 @@ extension TimelineViewController {
         landed()
     }
 
+    /// Reuse an open search preview only when this window of rows can give the hit
+    /// its full context. Near an unloaded edge the caller reads a new centred page.
+    package func centerLoadedPreview(on event: EventId) -> Bool {
+        guard let model, case .loaded(let page) = model.content, inlineEdit == nil,
+            isViewLoaded, !view.isHiddenOrHasHiddenAncestor, let row = jumpRow(of: event),
+            table.numberOfRows == displayed.count, page.output.items.contains(where: { Self.shows(event, $0) })
+        else { return false }
+        let height = scrollView.contentView.bounds.height
+        guard height > 0 else { return false }
+        let origin = table.rect(ofRow: row).midY - height / 2
+        if origin < 0, case .stored = page.output.older { return false }
+        if origin + height > table.rowsHeight, page.output.storedAfter { return false }
+        cancelMessageLanding()
+        table.deselectAll(nil)
+        focus = .none
+        scroll(toY: origin)
+        placedAt = scrollView.contentView.bounds.minY
+        return true
+    }
+
     /// Flashes the row of `event` once it shows, marking `marks` in its text.
     package func flashSearchResult(_ event: EventId, marks: [String]) {
         replyJumpScroll = nil

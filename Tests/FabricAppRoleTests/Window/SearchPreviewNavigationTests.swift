@@ -1,5 +1,6 @@
 import AppKit
 import FabricAppRole
+import FabricComponents
 import FabricCore
 import FabricPresentation
 import FabricTestScratchTesting
@@ -20,6 +21,36 @@ struct SearchPreviewNavigationTests {
         await open.scene.settled { search.search(for: "message") }
         await open.scene.settle { search.page.cards.count == 4 }
         return (open, search)
+    }
+
+    /// An adjacent hit in an existing preview moves the highlight without another read receipt.
+    @Test func nearbyPreviewFollowsTheHighlightWithoutReplacingTheTranscriptOrDraft() async throws {
+        // Arrange
+        let (open, search) = try await Self.searching()
+        let hits = search.page.cards.filter { $0.result.record.room == open.rooms[1] }
+        let first = try #require(hits.first?.result.record.event)
+        let next = try #require(hits.last?.result.record.event)
+        try #require(first != next)
+        await open.scene.settled { search.page.choose(first) }
+        await open.scene.settle { search.presenter.arrangement == .beside && open.window.pane.composer?.draftRestored == true }
+        let model = try #require(open.window.timeline.model)
+        let composer = try #require(open.window.pane.composer)
+        let reads = FilesTabCompositionTests.receipts(in: open)
+
+        // Act
+        await open.scene.settled { search.page.choose(next) }
+        await open.scene.settle { open.window.timeline.searchJump?.event == next }
+        let samePage = open.window.timeline.model === model
+        let sameComposer = open.window.pane.composer === composer
+        let selected = hits.filter(\.chosen).map(\.result.record.event)
+        let after = FilesTabCompositionTests.receipts(in: open)
+        await open.close()
+
+        // Assert
+        #expect(samePage)
+        #expect(sameComposer)
+        #expect(selected == [next])
+        #expect(after == reads)
     }
 
     /// The preview opens beside the results with the selected message on screen.

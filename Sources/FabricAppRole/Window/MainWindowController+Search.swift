@@ -816,6 +816,17 @@ extension MainWindowController {
             presentSearchResult(destination, marks: marks, prepared: nil)
             return
         }
+        if publisher.showsSearchPreview, search.isOpen, search.presenter.arrangement == .beside,
+            lockedSlots.state == .active, isSignedIn(account), thread == .main,
+            header.selectedTab == .messages, !paneCurtainShows, session.previewLoaded(event, in: room)
+        {
+            search.previewPreparation = nil
+            supersedePendingNavigation()
+            statistics.navigations += 1
+            parts.recording.record(.navigated(.event(account, room, event)))
+            timeline.flashSearchResult(event, marks: marks ?? search.marks(of: event))
+            return
+        }
         // The search card stays usable while its surrounding messages are read.
         search.previewPreparation = tasks.spawnCancellable { [weak self, weak search, weak session] in
             let prepared = await session?.prepareOpening(of: room, at: .around(event), thread: thread)

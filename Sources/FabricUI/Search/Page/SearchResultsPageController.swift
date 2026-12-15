@@ -239,7 +239,11 @@ package final class SearchResultsPageController: NSViewController {
         }
         hover.element = { [weak self] point in self?.hoveredCard(at: point) }
         hover.elementKind = { $0 == nil ? .none : .row }
-        hover.changed = { [weak self] _, event in self?.showHover(on: event) }
+        hover.changed = { [weak self] previous, event in
+            guard let self else { return }
+            if let previous { built[previous]?.hovered = false }
+            if let event { built[event]?.hovered = true }
+        }
         document.page = self
         titleLabel.textColor = FabricColor.color(.bodyText)
         titleLabel.setVoiceOverHeading()
@@ -354,14 +358,8 @@ package final class SearchResultsPageController: NSViewController {
         case .outsideWindow:
             break
         }
-        return cards.first { !$0.isHidden && $0.bounds.contains($0.convert(point, from: nil)) }?.result.record.event
-    }
-
-    /// Shows the hover on the card of `event` and on no other.
-    private func showHover(on event: EventId?) {
-        for card in cards {
-            card.hovered = card.result.record.event == event
-        }
+        let local = document.convert(point, from: nil)
+        return cards.first { !$0.isHidden && $0.frame.contains(local) }?.result.record.event
     }
 
     // MARK: Following the model
@@ -1294,22 +1292,21 @@ package final class SearchResultsPageController: NSViewController {
 
     /// Chooses the card of `event` and shows it beside the results (S18).
     package func choose(_ event: EventId) {
-        guard let card = cards.first(where: { $0.result.record.event == event }) else {
+        guard let card = built[event] else {
             return
         }
         select(event)
         opened(card.result)
-        FormKit.window(of: view)?.layoutIfNeeded()
         view.layoutSubtreeIfNeeded()
         reveal(card)
     }
 
     /// Selects the event now or when its card comes into view. Navigation belongs to the caller.
     package func select(_ event: EventId?) {
+        guard chosen != event else { return }
+        if let chosen { built[chosen]?.chosen = false }
         chosen = event
-        for card in cards {
-            card.chosen = card.result.record.event == event
-        }
+        if let event { built[event]?.chosen = true }
     }
 
     /// Moves the clip immediately using the laid-out frame. For a card taller than the viewport, shows its beginning.
