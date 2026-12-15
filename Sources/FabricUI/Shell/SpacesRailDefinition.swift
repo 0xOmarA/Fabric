@@ -19,6 +19,7 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
     /// The account whose push rules decide which rooms have their alerts hidden (they raise no mark); nil reads every
     /// room's alerts as shown.
     private let account: UserId?
+    private let pushRules = StoredPushRules()
 
     /// The definition for `account`.
     package init(account: UserId? = nil) {
@@ -58,7 +59,7 @@ nonisolated package struct SpacesRailDefinition: LiveQueryDefinition {
         }
         let hidden: Set<RoomId> =
             if let account {
-                try NotificationRulesReading.roomsWithAlertsHidden(Array(Set(unread.map(\.room))), account: account, in: snapshot)
+                try NotificationRulesReading.roomsWithAlertsHidden(Array(Set(unread.map(\.room))), account: account, in: snapshot, decoder: pushRules)
             } else {
                 []
             }

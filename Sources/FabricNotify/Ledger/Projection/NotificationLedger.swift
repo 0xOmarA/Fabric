@@ -68,7 +68,7 @@ package struct NotificationLedger: Projection {
         }
         try pass.run(dirty, in: &txn)
         if projectsActivity {
-            try ActivityIntake.apply(configuration: configuration, dirty: dirty, in: &txn)
+            try ActivityIntake.apply(configuration: configuration, account: pass.account, dirty: dirty, in: &txn)
             try ActivityReply.update(dirty, in: &txn)
         }
     }
@@ -120,6 +120,8 @@ package struct NotificationLedger: Projection {
 
 /// What a ledger is built with.
 package struct LedgerConfiguration: Sendable {
+    /// Decoding shared by consecutive ledger transactions for this account.
+    let pushRules = StoredPushRules()
     /// The account's user.
     package let account: UserId
     /// The account's key (in every identifier).

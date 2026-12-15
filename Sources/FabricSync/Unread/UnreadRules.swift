@@ -168,15 +168,11 @@ struct AccountCountingFacts: Sendable {
     let ignoredNids: Set<UserNid>
 
     /// Reads the facts for `account`.
-    static func read<Store: UnreadReading & ~Copyable>(account: UserId, in store: borrowing Store) throws(StoreFailure)
-        -> AccountCountingFacts
-    {
-        let rules = try store.query(AccountDataQuery.ofKey, Parameters(AccountDataScopeKind.global, Int64(-1), "m.push_rules")).first
-            .flatMap { row in
-                (try? RawJSON(bytes: row).document().root).flatMap { try? EventContentView($0) }
-                    .flatMap { try? PushRulesetDefinition.global(of: $0) }
-            }
-            .map { PushRuleset($0, ownUserId: account) } ?? PushRuleset.specDefaults(for: account)
+    static func read<Store: UnreadReading & ~Copyable>(
+        account: UserId, in store: borrowing Store, decoder: StoredPushRules = StoredPushRules()
+    ) throws(StoreFailure) -> AccountCountingFacts {
+        let bytes = try store.query(AccountDataQuery.ofKey, Parameters(AccountDataScopeKind.global, Int64(-1), "m.push_rules")).first
+        let rules = decoder.rules(for: account, bytes: bytes)
         let ignored = try store.query(IgnoredUsersQuery.all, NoBindings())
         return AccountCountingFacts(
             rules: rules, ignored: IgnoredUsers(users: Set(ignored.map(\.user))), ignoredNids: Set(ignored.map(\.nid)))

@@ -10,6 +10,7 @@ internal import FabricSync
 nonisolated package struct MentionedRoomsDefinition: LiveQueryDefinition {
     /// The account whose push rules decide which rooms have their alerts hidden; nil reads every room's alerts as shown.
     private let account: UserId?
+    private let pushRules = StoredPushRules()
 
     /// The definition for `account`.
     package init(account: UserId? = nil) {
@@ -33,7 +34,7 @@ nonisolated package struct MentionedRoomsDefinition: LiveQueryDefinition {
         guard let account, !mentioned.isEmpty else {
             return mentioned.count
         }
-        let hidden = try NotificationRulesReading.roomsWithAlertsHidden(Array(mentioned), account: account, in: snapshot)
+        let hidden = try NotificationRulesReading.roomsWithAlertsHidden(Array(mentioned), account: account, in: snapshot, decoder: pushRules)
         return mentioned.subtracting(hidden).count
     }
 

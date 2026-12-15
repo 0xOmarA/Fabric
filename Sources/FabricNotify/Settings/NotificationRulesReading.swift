@@ -1,5 +1,4 @@
 package import FabricCore
-internal import FabricJSON
 internal import FabricProtocol
 internal import FabricPush
 package import FabricStore
@@ -124,10 +123,11 @@ package enum NotificationRulesReading {
 
     /// Which of `rooms` read Hide Alerts on (`RoomNotificationState.alertsHidden`) under `account`'s stored push rules,
     /// the rules read once for them all: the room list's muted rows (DESIGN.md 3.4.4) in the list's own snapshot.
-    package static func roomsWithAlertsHidden(_ rooms: [RoomId], account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> Set<RoomId>
-    {
-        let rules = try rules(of: account, in: snapshot)
+    package static func roomsWithAlertsHidden(
+        _ rooms: [RoomId], account: UserId, in snapshot: borrowing ReadTransaction, decoder: StoredPushRules = StoredPushRules()
+    ) throws(StoreFailure) -> Set<RoomId> {
+        guard !rooms.isEmpty else { return [] }
+        let rules = try rules(of: account, in: snapshot, decoder: decoder)
         return Set(
             rooms.filter { room in
                 RoomNotificationState(room: room, setting: NotificationSettingsEditor.roomSetting(of: room, rules: rules), defaultLevel: .everyMessage)
@@ -136,13 +136,11 @@ package enum NotificationRulesReading {
     }
 
     /// The push rules of `account`'s user in `snapshot`.
-    static func rules(of account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PushRuleset {
-        try snapshot.query(GlobalAccountDataQuery.ofType, "m.push_rules").first
-            .flatMap { bytes in
-                (try? RawJSON(bytes: bytes).document().root).flatMap { try? EventContentView($0) }
-                    .flatMap { try? PushRulesetDefinition.global(of: $0) }
-            }
-            .map { PushRuleset($0, ownUserId: account) } ?? PushRuleset.specDefaults(for: account)
+    static func rules(
+        of account: UserId, in snapshot: borrowing ReadTransaction, decoder: StoredPushRules = StoredPushRules()
+    ) throws(StoreFailure) -> PushRuleset {
+        let bytes = try snapshot.query(GlobalAccountDataQuery.ofType, "m.push_rules").first
+        return decoder.rules(for: account, bytes: bytes)
     }
 
     /// Whether the rule `id` of `rules` is enabled; a predefined rule the server never sent is enabled, as the spec's

@@ -161,6 +161,7 @@ enum AccountDataTypes {
 final class CountingFactsCache: Sendable {
     /// The entry.
     private let entry = Mutex<CachedFacts?>(nil)
+    private let decoder = StoredPushRules()
 
     /// An empty cache.
     init() {}
@@ -173,7 +174,7 @@ final class CountingFactsCache: Sendable {
         if let cached = entry.withLock({ $0 }), cached.key == key {
             return cached.facts
         }
-        let facts = try AccountCountingFacts.read(account: account, in: txn)
+        let facts = try AccountCountingFacts.read(account: account, in: txn, decoder: decoder)
         entry.withLock { $0 = CachedFacts(key: key, facts: facts) }
         return facts
     }

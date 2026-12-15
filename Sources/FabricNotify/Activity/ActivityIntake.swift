@@ -14,12 +14,13 @@ struct ActivityIntake {
     let own: UserNid
 
     /// Ingest after the earlier stages have resolved edits, relations, membership and receipts.
-    static func apply(configuration: LedgerConfiguration, dirty: DirtySet, in txn: inout WriteTransaction) throws(StoreFailure) {
+    static func apply(
+        configuration: LedgerConfiguration, account: AccountPushFacts, dirty: DirtySet, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
         let relevant: Set<InputKind> = [.timeline, .relations, .redactions, .decryption, .receipts, .membership, .accountData]
         let marks = dirty.restricted(to: relevant, .everything)
         guard !marks.isEmpty else { return }
         let own = try txn.intern(configuration.account)
-        let account = try AccountPushFacts.read(account: configuration.account, in: txn)
         let intake = Self(configuration: configuration, account: account, own: own)
         if marks.scopes(of: .accountData).contains(.account) {
             for ignored in account.ignoredNids {

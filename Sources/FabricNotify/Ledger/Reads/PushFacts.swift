@@ -19,13 +19,9 @@ struct AccountPushFacts: Sendable {
     let ignoredNids: Set<UserNid>
 
     /// Reads the facts for `account`.
-    static func read(account: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> AccountPushFacts {
-        let rules = try txn.query(GlobalAccountDataQuery.ofType, "m.push_rules").first
-            .flatMap { bytes in
-                (try? RawJSON(bytes: bytes).document().root).flatMap { try? EventContentView($0) }
-                    .flatMap { try? PushRulesetDefinition.global(of: $0) }
-            }
-            .map { PushRuleset($0, ownUserId: account) } ?? PushRuleset.specDefaults(for: account)
+    static func read(account: UserId, decoder: StoredPushRules, in txn: borrowing WriteTransaction) throws(StoreFailure) -> AccountPushFacts {
+        let bytes = try txn.query(GlobalAccountDataQuery.ofType, "m.push_rules").first
+        let rules = decoder.rules(for: account, bytes: bytes)
         let ignored = try txn.query(LedgerIgnoredUsersQuery.all, NoBindings())
         return AccountPushFacts(rules: rules, ignored: IgnoredUsers(users: Set(ignored.map(\.user))), ignoredNids: Set(ignored.map(\.nid)))
     }

@@ -21,6 +21,7 @@ internal import Synchronization
 nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// This device of the account, for the authenticity of its own user's messages.
     package let own: OwnDevice
+    private let pushRules = StoredPushRules()
 
     /// The definition for `own`'s account.
     package init(own: OwnDevice) {
@@ -149,7 +150,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         entries.reserveCapacity(listed.count)
         let latest = LatestMessageReader(own: own, expected: try ClearArrival.expectedRooms(in: snapshot))
         let facts = RoomFacts(account: own.user)
-        let hidden = try NotificationRulesReading.roomsWithAlertsHidden(listed.map(\.room), account: own.user, in: snapshot)
+        let hidden = try NotificationRulesReading.roomsWithAlertsHidden(listed.map(\.room), account: own.user, in: snapshot, decoder: pushRules)
         for row in listed {
             let summary = try RoomSummaryRead.summary(of: row.room, in: snapshot)
             let rule = row.section == .invites ? try facts.strippedJoinRule(of: row.room, in: snapshot) : try facts.joinRule(of: row.room, in: snapshot)

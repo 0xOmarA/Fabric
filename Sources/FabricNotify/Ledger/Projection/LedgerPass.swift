@@ -81,7 +81,7 @@ struct LedgerPass {
         builder = NotificationContentBuilder(
             account: configuration.accountKey, user: configuration.account, storeTag: state.storeTag, privacy: state.privacy,
             vocabulary: configuration.vocabulary)
-        account = try AccountPushFacts.read(account: configuration.account, in: txn)
+        account = try AccountPushFacts.read(account: configuration.account, decoder: configuration.pushRules, in: txn)
         own =
             switch try txn.lookup(configuration.account) {
             case .interned(let nid): nid
