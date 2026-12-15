@@ -67,12 +67,8 @@ struct MemberNameRefoldMigrationTests {
 
         // Assert
         #expect(
-            report.applied.filter { $0.module == SyncModule.id }.map(\.kind).suffix(7)
-                == [
-                    .stepped(from: .eleventh, .schemaOnly), .stepped(from: .twelfth, .schemaOnly), .stepped(from: .thirteenth, .schemaOnly),
-                    .stepped(from: .fourteenth, .schemaOnly), .stepped(from: SyncModule.unreadIndexVersion.previous, .schemaOnly),
-                    .stepped(from: .sixteenth, .schemaOnly), .stepped(from: SyncModule.ownEmojiVersion.previous, .schemaOnly),
-                ])
+            report.applied.filter { $0.module == SyncModule.id }.map(\.kind)
+                == SyncModule.steps.filter { $0.from >= .eleventh }.map { AppliedSchemaWorkKind.stepped(from: $0.from, $0.followUp) })
         #expect(named >= 1)
         #expect(invitationNamed == 1)
         #expect(index == 1)
