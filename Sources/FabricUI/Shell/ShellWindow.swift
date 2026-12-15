@@ -30,7 +30,7 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// nothing at all): the shown conversation's composer takes the keyboard and the character, as in Slack, so no letter
     /// picks a conversation by name or is lost. `.handled` when the composer took it.
     package var typing: (NSEvent) -> KeyEquivalentAnswer = { _ in .notHandled }
-    /// A local Back or Forward step can precede its restored editor by several key events.
+    /// A local navigation or a thread click can precede its destination editor by several keys.
     package var returningComposer: ReturningComposer?
 
     /// A later window must never inherit the pending reply or submit it when focus returns.
@@ -430,6 +430,7 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
 
     /// Gives scoped commands the first answer before the window's older menu callbacks.
     override package func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if returningComposer?.takeShortcut(event, in: self) == true { return true }
         if isComposing {
             // AppKit considers the main menu next if the window declines a key equivalent.
             firstResponder?.keyDown(with: event)

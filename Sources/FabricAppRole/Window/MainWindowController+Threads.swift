@@ -439,7 +439,7 @@ extension MainWindowController {
             visit(HistoryEntry(account: timeline.account, room: timeline.room))
             refreshNavigation()
         }
-        threadCardOpening = nil
+        cancelThreadOpening()
         if place == nil, let current = threadCard.content, current.room == timeline.room, current.root == root, split.isRightCardShown {
             if jump?.focusComposer != false { threadCard.focusComposer() }
             applyThreadJump(jump, root: root)
@@ -451,8 +451,18 @@ extension MainWindowController {
         preparedThreadOpenings.removeAll { $0.key == key || !$0.isCurrent }
         let thread = session.makeThread(
             root: root, in: timeline.room, anchor: openingAnchor, compactOpening: place == nil && openingAnchor == .liveEnd, prepared: prepared)
+        // The timeline and reply box appear together after a local read. A fast first word (or
+        // Return) already belongs to this thread while the channel editor still has focus.
+        var ticket = navigation
+        if place == nil, jump == nil, let shell = window as? ShellWindow, !shell.isComposing, !shell.isUnderSheet,
+           let draft = thread.composer.draftKey {
+            if navigation == nil { supersedePendingNavigation() }
+            let owner = navigation ?? navigationTicket
+            ticket = owner
+            shell.returningComposer = ReturningComposer(navigation: owner, draft: draft, reply: thread.composer.textView)
+        }
         let opening = ThreadCardOpening(
-            root: root, conversation: timeline, model: thread.model, composer: thread.composer, jump: jump, place: place, navigation: navigation)
+            root: root, conversation: timeline, model: thread.model, composer: thread.composer, jump: jump, place: place, navigation: ticket)
         opening.rootAnchor = rootAnchor
         threadCardOpening = opening
         let heldRoot = self.timeline.model?.room == timeline.room ? TimelineItem.row(.item(.event(root)), in: self.timeline.displayed) : nil
@@ -736,12 +746,17 @@ extension MainWindowController {
         return shown.notEncrypted
     }
 
+    /// Abandon input for a reply box that will no longer be presented.
+    private func cancelThreadOpening() {
+        if let ticket = threadCardOpening?.navigation { resumeHistoryTyping(ticket, in: nil) }
+        threadCardOpening = nil
+    }
+
     /// Closes the thread card, its composer's draft saved at once (as `releaseThreadForOtherContent()` saves it), so the
     /// thread opened again shows what was typed in its last 2 s. When F6 gave the card focus, focus returns to the owner
     /// it came from, as Escape in the right card does (3.32.5); otherwise it goes to the conversation's timeline.
     package func closeThread(returningToActivity: Bool = true) {
-        if let ticket = threadCardOpening?.navigation { resumeHistoryTyping(ticket, in: nil) }
-        threadCardOpening = nil
+        cancelThreadOpening()
         guard case .thread = inspector.content else {
             return
         }
@@ -758,7 +773,7 @@ extension MainWindowController {
     /// Lets go of the thread before the right card shows something else: its header leaves the slot and its timeline and
     /// composer their thread, the composer's draft saved at once, so the thread opened again shows what was typed.
     func releaseThreadForOtherContent() {
-        threadCardOpening = nil
+        cancelThreadOpening()
         guard case .thread = inspector.content else {
             return
         }
@@ -800,7 +815,7 @@ extension MainWindowController {
     /// Closes the thread card when the conversation shown is not the thread's room any more.
     func closeThreadOutsideShownRoom() {
         if let opening = threadCardOpening, opening.conversation.room != session?.shownRoom {
-            threadCardOpening = nil
+            cancelThreadOpening()
         }
         guard case .thread(let room, _) = inspector.content, session?.shownRoom != room else {
             return

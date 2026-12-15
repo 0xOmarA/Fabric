@@ -107,6 +107,76 @@ struct ThreadCardCompositionTests {
         await open.scene.settled { await composer.sendsSettled() }
     }
 
+    /// The local timeline read can outlast the first few keys of a reply. None of them may
+    /// reach the conversation, including a Return typed before the panel appears.
+    @Test func typingDuringThreadOpeningBelongsOnlyToTheReply() async throws {
+        // Arrange
+        let open = try await Self.launch(replies: 3)
+        let controller = open.window
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+        let shell = try #require(controller.window as? ShellWindow)
+        let main = try #require(controller.pane.composer)
+        try #require(shell.makeFirstResponder(main.textView))
+        main.textView.insertText("keep", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let key = TimelineKey(account: open.session.surface.key, room: room, thread: .main)
+        let keys = try [("h", UInt16(4)), ("i", 34), ("\r", 36)].map { try ComposerFocusRealWindowTests.key($0.0, shell, code: $0.1) }
+
+        // Act
+        controller.openThread(Self.root, in: key)
+        for event in keys { shell.sendEvent(event) }
+        let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { _ in true }
+        let kept = main.textView.string
+        await open.close()
+
+        // Assert
+        #expect(kept == "keep")
+        #expect(sent?.content["body"] == "hi")
+        #expect(sent?.thread == .thread(root: Self.root))
+        #expect(ThreadComposerCompositionTests.relation(of: sent)?["event_id"] == .string(Self.root.rawValue))
+    }
+
+    /// A paste may be offered as a key equivalent while the old box still has focus. A later
+    /// clipboard change must never substitute different content into a reply.
+    @Test(arguments: [false, true])
+    func pasteAcrossAThreadHandoffUsesOnlyTheIntendedContents(changed: Bool) async throws {
+        // Arrange
+        let open = try await Self.launch(replies: 2)
+        try await Self.openFromRepliesBar(open)
+        let shell = try #require(open.window.window as? ShellWindow)
+        let main = try #require(open.window.pane.composer)
+        let reply = try #require(open.window.threadCard.composer)
+        let draft = try #require(reply.draftKey)
+        await open.scene.settle { reply.draftRestored }
+        let board = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        main.textView.pasteboardForReading = { board }
+        reply.textView.pasteboardForReading = { board }
+        board.clearContents()
+        try #require(board.setString("paper", forType: .string))
+        try #require(shell.makeFirstResponder(main.textView))
+        let pending = ReturningComposer(navigation: 1, draft: draft, reply: reply.textView)
+        shell.returningComposer = pending
+        let paste = try ComposerFocusRealWindowTests.key("v", shell, modifiers: .command, code: 9)
+
+        // Act
+        let held = shell.performKeyEquivalent(with: paste)
+        if changed {
+            board.clearContents()
+            try #require(board.setString("other", forType: .string))
+        }
+        try #require(shell.makeFirstResponder(reply.textView))
+        pending.resume(in: shell, composer: reply)
+        let channel = main.textView.string
+        let response = reply.textView.string
+        await open.close()
+
+        // Assert
+        #expect(held)
+        #expect(channel.isEmpty)
+        #expect(response == (changed ? "" : "paper"))
+    }
+
     /// The replies bar opens the card with focus in its composer and the root above the reply; Escape in the composer
     /// gives focus to the card's timeline, Escape there closes the card, and focus returns to the conversation.
     @Test func repliesBarOpensTheCardAndEscapeClosesIt() async throws {

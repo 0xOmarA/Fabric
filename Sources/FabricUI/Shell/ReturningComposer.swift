@@ -1,32 +1,65 @@
 internal import AppKit
 
-/// Keys typed just after Go Back or Forward belong to the incoming editor, even while the old room is still on screen.
+/// Keys typed just after navigation belong to the incoming editor, even while the old room is still on screen.
 /// Only the requested draft can take them. A new navigation or a deliberate change of focus abandons the handoff.
 @MainActor
 package final class ReturningComposer {
-    /// The local history step and its precise destination, including the thread root.
+    /// The local navigation that owns this input.
     package let navigation: Int
     /// The exact account, room and thread allowed to accept these keystrokes.
     private let draft: DraftKey
     /// Events held in input order until the destination has restored its text and selection.
-    private var keys: [NSEvent] = []
+    private var keys: [Input] = []
+    private enum Input {
+        case typing(NSEvent)
+        case shortcut(NSEvent)
+    }
+    /// A reply editor exists before the thread's rows arrive. Use its own shortcuts and pasteboard.
+    private weak var reply: ComposerTextView?
+    private var pasteChange: Int?
+    private var hasTextInput = false
 
-    /// Begins before reading the saved position of the conversation.
-    package init(navigation: Int, draft: DraftKey) {
+    /// Begins before reading the conversation or thread.
+    package init(navigation: Int, draft: DraftKey, reply: ComposerTextView? = nil) {
         self.navigation = navigation
         self.draft = draft
+        self.reply = reply
+    }
+
+    private func canTakeInput(in window: ShellWindow) -> Bool {
+        !window.isUnderSheet && !window.isComposing && MenuCard.showing(in: window) == nil && MediaViewer.showing(in: window) == nil &&
+            DeleteMessageModal.showing(in: window) == nil && ForwardMessageModal.showing(in: window) == nil &&
+            (window.firstResponder is ComposerTextView || !(window.firstResponder is any NSTextInputClient))
+    }
+
+    /// A paste or a formatting shortcut can reach the outgoing editor through AppKit's menu
+    /// dispatch before sendEvent. Keep it in order with the keys on either side.
+    func takeShortcut(_ event: NSEvent, in window: ShellWindow) -> Bool {
+        guard event.type == .keyDown, let reply, !event.modifierFlags.intersection([.command, .control]).isEmpty,
+            canTakeInput(in: window) else { return false }
+        let bindings = reply.shortcutBindings
+        if [WindowShortcuts.paste, WindowShortcuts.pasteAndMatchStyle].contains(where: { command in
+            bindings.keys(for: command).contains { $0.matches(event) }
+        }) {
+            if pasteChange == nil { pasteChange = reply.pasteboardForReading().changeCount }
+            hasTextInput = true
+        } else if !ComposerFormat.allCases.contains(where: { format in
+            bindings.keys(for: ComposerShortcuts.command(for: format)).contains { $0.matches(event) }
+        }) {
+            return false
+        }
+        keys.append(.shortcut(event))
+        return true
     }
 
     /// Keep ordinary typing together. Never submit or edit an unseen draft with a lone Return or Delete.
     func take(_ event: NSEvent, in window: ShellWindow) -> Bool {
-        guard !window.isUnderSheet, !window.isComposing, MenuCard.showing(in: window) == nil, MediaViewer.showing(in: window) == nil,
-            DeleteMessageModal.showing(in: window) == nil, ForwardMessageModal.showing(in: window) == nil,
-            window.firstResponder is ComposerTextView || !(window.firstResponder is any NSTextInputClient),
-            event.modifierFlags.intersection([.command, .control]).isEmpty
-        else { return false }
+        if !event.modifierFlags.intersection([.command, .control]).isEmpty { return takeShortcut(event, in: window) }
+        guard canTakeInput(in: window) else { return false }
         let editing = event.keyCode == 36 || event.keyCode == 76 || event.keyCode == 51
         guard editing || TypingForward.isTyping(event) else { return false }
-        if !editing || !keys.isEmpty { keys.append(event) }
+        if !editing { hasTextInput = true }
+        if hasTextInput { keys.append(.typing(event)) }
         return true
     }
 
@@ -47,9 +80,15 @@ package final class ReturningComposer {
         }
         window.returningComposer = nil
         guard composer.notice?.isDraftRecovery != true, composer.textView.isEditable else { return }
+        // Never substitute something copied later for what the person meant to paste.
+        if let pasteChange, composer.textView.pasteboardForReading().changeCount != pasteChange { return }
         for key in keys {
             guard window.firstResponder === composer.textView, !window.isUnderSheet else { break }
-            composer.textView.keyDown(with: key)
+            switch key {
+            case .typing(let event): composer.textView.keyDown(with: event)
+            case .shortcut(let event):
+                guard composer.textView.performKeyEquivalent(with: event) else { return }
+            }
         }
     }
 }
