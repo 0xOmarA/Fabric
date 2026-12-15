@@ -1018,7 +1018,7 @@ class SwiftEmitter
     out << ''
     out << model_init(props)
     out << ''
-    out << model_decoder(props)
+    out << model_decoder(props, model.name)
     out << ''
     out << model_encoder(props)
     out << ''
@@ -1047,7 +1047,7 @@ class SwiftEmitter
     out.join("\n")
   end
 
-  def model_decoder(props)
+  def model_decoder(props, model_name)
     out = ['    /// Decodes the object, keeping unmodelled members in `extensions`.']
     out << '    package init(json: JSONView) throws(JSONDecodingError) {'
     props.each do |prop|
@@ -1055,7 +1055,10 @@ class SwiftEmitter
       read = "json.#{call}(#{prop.type.spelling}.self, at: #{swift_string(prop.json_key)})"
       bound = wire_number_bound(prop)
       out <<
-        if bound.nil? then "        #{esc(prop.name)} = try #{read}"
+        # Homeservers can retain a cleared avatar as an empty string. Keep validating non-empty MXCs.
+        if model_name == 'GetUserProfileResponse' && prop.json_key == 'avatar_url' && !prop.required
+          "        #{esc(prop.name)} = (try? json[\"avatar_url\"]?.string()) == \"\" ? nil : try #{read}"
+        elsif bound.nil? then "        #{esc(prop.name)} = try #{read}"
         elsif prop.required then "        #{esc(prop.name)} = WireNumber.#{bound}(try #{read})"
         else "        #{esc(prop.name)} = try #{read}.map(WireNumber.#{bound})"
         end

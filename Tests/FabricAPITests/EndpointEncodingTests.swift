@@ -6,6 +6,29 @@ import Testing
 
 /// How endpoints render their paths, queries and bodies as request bytes.
 struct EndpointEncodingTests {
+    /// Some homeservers return an empty URL after a picture is cleared. A refresh must still deliver the
+    /// rest of the profile and remove the old photo, without accepting malformed non-empty media references.
+    @Test func aClearedPhotoDoesNotLoseTheProfile() throws {
+        // Arrange
+        let body = #"{"avatar_url":"","displayname":"Sam R. Evans","m.tz":"Asia/Qatar"}"#
+        let invalid = #"{"avatar_url":"not-a-media-address"}"#
+        let photo = try MxcUri("mxc://example.org/old")
+        let valid = GetUserProfileResponse(avatarUrl: photo).jsonValue().encoded()
+
+        // Act
+        let cleared = try JSONDocument.parse(Data(body.utf8)).root.decode(GetUserProfileResponse.self)
+        let previous = try JSONDocument.parse(Data(valid)).root.decode(GetUserProfileResponse.self)
+
+        // Assert
+        #expect(cleared.avatarUrl == nil)
+        #expect(cleared.displayname == "Sam R. Evans")
+        #expect(cleared.mTz == "Asia/Qatar")
+        #expect(previous.avatarUrl == photo)
+        #expect(throws: JSONDecodingError.self) {
+            try JSONDocument.parse(Data(invalid.utf8)).root.decode(GetUserProfileResponse.self)
+        }
+    }
+
     /// Path parameters are percent-encoded as RFC 3986 segments: an alias with `#` and `:`, an event ID
     /// with `$` and `/`, a state key with a slash and non-ASCII text come out as single segments that
     /// decode back to the value, and the encoder agrees with Python's `urllib.parse.quote(safe="")` on a

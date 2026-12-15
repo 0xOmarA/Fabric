@@ -89,7 +89,7 @@ package struct GetUserProfileResponse: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        avatarUrl = try json.decodeOptional(MxcUri.self, at: "avatar_url")
+        avatarUrl = (try? json["avatar_url"]?.string()) == "" ? nil : try json.decodeOptional(MxcUri.self, at: "avatar_url")
         displayname = try json.decodeOptional(String.self, at: "displayname")
         mTz = try json.decodeOptional(String.self, at: "m.tz")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
