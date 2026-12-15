@@ -4,6 +4,7 @@ package import FabricPlatform
 internal import FabricRuntime
 internal import FabricComponents
 internal import FabricSearch
+internal import FabricStore
 internal import FabricUI
 internal import Foundation
 internal import Synchronization
@@ -23,8 +24,8 @@ internal import os
 /// role's relay names the request row the queue reads at window-ready (PN 1.8.7 step 4).
 ///
 /// This file is a task root of backbone 6.4 (lint L8): AppKit's run loop is entered synchronously, so the role's
-/// structured work hangs off the one task started here, and the two waits that must finish before `finishLaunching`
-/// (the lock, the delegate) run on detached tasks this file owns.
+/// main task joins the local store opening started here. The two waits that must finish before
+/// `finishLaunching` (the lock, the delegate) run on detached tasks this file owns.
 ///
 /// ```swift
 /// switch LaunchRole.select(CommandLine.arguments) {
@@ -317,7 +318,28 @@ package protocol TerminationReplying: AnyObject, Sendable {
 /// AppKit's application answers its own termination requests.
 extension NSApplication: TerminationReplying {}
 
-/// The app role's one task: the composition's run beside the delegate's events, until the app terminates.
+/// Opening runs independently of the main actor. Even when the shell is slow to appear, a
+/// newer schema must be detected before opening a writer or changing any files.
+nonisolated enum StoreOpening: Sendable {
+    case opened(AppProcess)
+    case newer(NewerStoreFile, SchemaVersion)
+    case failed(AppCompositionFailure)
+
+    static func start(_ system: AppSystem) -> Task<StoreOpening, Never> {
+        system.time.activity.root("app.openStores", priority: .userInitiated) {
+            if case .newer(let file, let version) = await NewerStoreCheck.survey(system.paths, profile: .app) {
+                return .newer(file, version)
+            }
+            do throws(AppCompositionFailure) {
+                return .opened(try await AppProcess.open(system))
+            } catch {
+                return .failed(error)
+            }
+        }
+    }
+}
+
+/// The app role's main task: the composition's run beside the delegate's events, until the app terminates.
 enum AppMain {
     /// Runs the composition and handles the delegate's events.
     @MainActor

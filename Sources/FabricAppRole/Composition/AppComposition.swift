@@ -1360,27 +1360,6 @@ nonisolated private struct AccountHelpers: Sendable {
     }
 }
 
-/// Opening runs independently of the main actor. Even when the shell is slow to appear, a
-/// newer schema must be detected before opening a writer or changing any files.
-nonisolated private enum StoreOpening: Sendable {
-    case opened(AppProcess)
-    case newer(NewerStoreFile, SchemaVersion)
-    case failed(AppCompositionFailure)
-
-    static func start(_ system: AppSystem) -> Task<StoreOpening, Never> {
-        system.time.activity.root("app.openStores", priority: .userInitiated) {
-            if case .newer(let file, let version) = await NewerStoreCheck.survey(system.paths, profile: .app) {
-                return .newer(file, version)
-            }
-            do throws(AppCompositionFailure) {
-                return .opened(try await AppProcess.open(system))
-            } catch {
-                return .failed(error)
-            }
-        }
-    }
-}
-
 /// How a child of an account's helpers ended.
 nonisolated private enum HelperEnd: Sendable {
     /// The account's stop was notified, or the helpers were cancelled.

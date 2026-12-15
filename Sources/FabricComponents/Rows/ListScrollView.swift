@@ -6,6 +6,14 @@ package final class ListScrollView: NSScrollView {
     /// A vertical wheel or trackpad gesture. Programmatic scrolls leave the list's hover policy alone.
     package var onWheel: (() -> Void)?
 
+    /// Hit tests arrive in the enclosing view's coordinates.
+    private weak var hitTestParent: NSView?
+
+    package override func viewWillMove(toSuperview newSuperview: NSView?) {
+        super.viewWillMove(toSuperview: newSuperview)
+        hitTestParent = newSuperview
+    }
+
     package override func scrollWheel(with event: NSEvent) {
         if event.scrollingDeltaY != 0 { onWheel?() }
         super.scrollWheel(with: event)
@@ -15,7 +23,7 @@ package final class ListScrollView: NSScrollView {
     /// part of the row its normal click, keeping the scroller and actual end padding intact.
     package override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        guard hit === self, contentInsets.bottom > 0, let documentView, let parent = unsafe superview else { return hit }
+        guard hit === self, contentInsets.bottom > 0, let documentView, let parent = hitTestParent else { return hit }
         let location = contentView.convert(point, from: parent)
         guard contentView.visibleRect.contains(location), documentView.frame.contains(location) else { return hit }
         return documentView.hitTest(location) ?? hit
