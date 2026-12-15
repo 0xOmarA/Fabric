@@ -21,6 +21,12 @@ package enum GapContinuation {
     /// Pages after which the work runs at `deep` priority.
     package static let deepAfter = 2
 
+    /// Keep the urgent pages small and stay inside the remaining budget near its end.
+    static func batch(priority: GapPriority, pagesDone: Int64) -> GapFillBatch {
+        let units = GapFillBatch.units(placing: Int(GapFillBatch.deep.rawValue))
+        return priority == .deep && pagesDone <= Int64(pageCap) - units ? .deep : .recent
+    }
+
     /// The decision after a page whose facts are `facts`, for work currently at `priority`.
     package static func decide(_ facts: GapPageFacts, priority: GapPriority, policy: CatchUpPolicy = .standard) -> GapContinuationDecision {
         switch facts.gap {

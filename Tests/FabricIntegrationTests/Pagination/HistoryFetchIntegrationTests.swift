@@ -106,6 +106,43 @@ struct HistoryFetchIntegrationTests {
         return page
     }
 
+    /// A newly joined room's first gap can already belong to a notification fill. Automatic
+    /// history should serve the next room, then resume as soon as the fill releases the gap.
+    @Test(arguments: [true, false])
+    func automaticHistoryLeavesTheExactGapToItsNotificationFill(explicit: Bool) async throws {
+        try await HistoryFixture.with { fixture in
+            // Arrange
+            let busy = try await fixture.sharedRoom(name: "Checking notifications")
+            let free = try await fixture.sharedRoom(name: "Other room")
+            try await fixture.bobSends(15, prefix: "busy", in: busy)
+            try await fixture.bobSends(15, prefix: "free", in: free)
+            try await fixture.syncer.sync(limit: 3)
+            let gap = try #require(try await fixture.storedOrder(of: busy).mainGaps.last.flatMap(GapIDs.parse))
+            let active = Shared(true)
+            let board = HistorySyncBoard(readers: fixture.readers, running: true)
+            let controller = fixture.controller
+            let fetch = HistoryFetch(parts: HistoryFetchParts(
+                readers: fixture.readers, paging: { await controller.paginate($0) }, power: MainsPower(), disk: FixedDisk(free: nil),
+                time: fixture.time, board: board, notificationPages: { _ in active.withLock { $0 } ? [gap] : [] }))
+
+            // Act
+            let first = try await Self.drainToEnd(fetch, fixture)
+            let busyRequests = try await Self.messagesRequests(of: busy, fixture)
+            let freeRequests = try await Self.messagesRequests(of: free, fixture)
+            if explicit { board.ask(busy) } else { active.withLock { $0 = false } }
+            let second = try await Self.drainToEnd(fetch, fixture)
+            let coverage = try await Self.searched([busy, free], fixture)
+
+            // Assert
+            #expect(first == .waitingForNotifications)
+            #expect(busyRequests == 0)
+            #expect(freeRequests > 0)
+            #expect(second == .finished)
+            #expect(coverage[busy] == .all(.roomStart))
+            #expect(coverage[free] == .all(.roomStart))
+        }
+    }
+
     /// A first sign-in's rooms are "not downloaded"; the fetch pages every joined room to its start, placing the server's
     /// order with no hole, then says "all of it", finishes, and a second drain asks the server nothing. Fails if the fetch
     /// stopped short, skipped a room, left a hole, or asked a complete room again; or if the reading never said "not

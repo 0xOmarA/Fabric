@@ -146,14 +146,15 @@ extension LedgerPass {
         for event in placed where try OwnJoinClassifier.kind(of: event.event, ownUser: configuration.account, in: txn) == .transition {
             joinPlaced = true
         }
+        let pagesDone = row.pagesDone &+ GapFillBatch.units(placing: placed.count)
         let facts = GapPageFacts(
             gap: byGap[gap].map { $0.fill == .unavailable ? .unavailable : .open } ?? .closed, ownJoin: joinPlaced ? .placed : .notPlaced,
-            oldestAge: StoredAge.of(oldest.event, window: .unobserved), pagesDone: Int(row.pagesDone) &+ 1)
+            oldestAge: StoredAge.of(oldest.event, window: .unobserved), pagesDone: Int(pagesDone))
         switch GapContinuation.decide(facts, priority: row.priority, policy: configuration.policy) {
         case .continues(let priority):
             try txn.execute(
                 GapWorkWrite.update,
-                Parameters(row.intent.bytes, row.room, row.gap, row.gapKey, priority, row.originCommit, row.pagesDone &+ 1, row.episode),
+                Parameters(row.intent.bytes, row.room, row.gap, row.gapKey, priority, row.originCommit, pagesDone, row.episode),
                 effect: CandidateStore.effect(roomId))
         case .ends(let end):
             try endWork(row, end: end, roomId: roomId, in: &txn)

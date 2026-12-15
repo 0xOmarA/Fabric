@@ -44,6 +44,28 @@ struct GapContinuationTests {
         #expect(decisions == rows.map(\.2))
     }
 
+    /// A smaller server cap should keep the same coverage, and a combined page should spend
+    /// exactly as much of the existing safety budget as the separate pages did.
+    @Test func olderBatchesChargeOnlyTheEventsPlaced() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.room, members: [Self.alice])
+        try await fixture.sync(Self.room, [.text("$live", from: Self.alice, "now")], limited: true, origin: LedgerOrigins.live())
+        let gap = try #require(try await fixture.gaps(Self.room).first)
+
+        // Act
+        var counts: [Int64] = []
+        for (page, size) in [1, 1, 300, 60, 128].enumerated() {
+            let rows = (0..<size).map { TestEvent.text("$p\(page)_\($0)", from: Self.alice, "old", age: 60_000) }
+            try await fixture.page(Self.room, gap: gap, rows, closing: false, origin: LedgerOrigins.gapFill)
+            counts += try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }.map(\.pagesDone)
+        }
+
+        // Assert
+        #expect(counts == [1, 2, 5, 6, 8])
+        await fixture.release()
+    }
+
     /// In the ledger: a gap placed after the horizon gets work at `other` priority; each gap-fill page counts, the
     /// third page runs at `deep`; a page whose oldest event is older than 7 days ends the work.
     @Test func gapWorkFollowsTheContinuationRuleThroughPages() async throws {

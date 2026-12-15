@@ -16,12 +16,19 @@ package struct LedgerGapFillWorkSource: GapFillWorkSource {
             return .ended
         }
         try NotifyCrashPoints.reach(NotifyCrashPoints.afterGapWorkBeforeFill)
-        return .assigned(gap: row.gap, priority: row.priority)
+        let batch = GapContinuation.batch(priority: row.priority, pagesDone: row.pagesDone)
+        return .assigned(gap: row.gap, priority: row.priority, batch: batch)
     }
 
     /// Every work row's intent, most urgent `priority` first, then the older gap's work (smaller `origin_commit`),
     /// then by intent ID, so the engine starts gap fills in PN 1.7.7's priority order (PN-S48, DC 7.4).
     package func fillOrder(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IntentID] {
         try snapshot.query(GapWorkOrderQuery.byUrgency, NoBindings()).map(\.intent)
+    }
+
+    /// A queued notification fill will already read this gap. The other gaps in its room may
+    /// still need to be fetched by search.
+    package static func scheduledGaps(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<GapID> {
+        Set(try snapshot.query(ScheduledGaps.all, NoBindings()).map(\.gap))
     }
 }

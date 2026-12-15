@@ -1,6 +1,7 @@
 internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
+internal import FabricNotify
 internal import FabricStore
 internal import FabricSync
 internal import FabricWork
@@ -39,6 +40,7 @@ extension AccountRuntime {
             },
             power: environment.historyPower, disk: environment.historyDisk ?? SystemHistoryFetchDisk(folder: context.store.paths.directory), network: environment.historyNetwork,
             time: time, board: historySync,
+            notificationPages: LedgerGapFillWorkSource.scheduledGaps,
             loadMembers: { room in
                 // The same command the member list submits when it is opened (`AccountMemberLoading`): a read, which nobody
                 // else sees.

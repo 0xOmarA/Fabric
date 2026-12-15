@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricSearch
 package import FabricStore
+package import FabricSync
 
 /// One joined conversation whose main timeline still has a gap, as the history fetch plans it.
 package struct HistoryFetchCandidate: Sendable, Equatable {
@@ -14,14 +15,21 @@ package struct HistoryFetchCandidate: Sendable, Equatable {
     package let direct: Bool
     /// Its latest activity (the room list's clamped `bump_ts`), if known.
     package let latest: ServerInstant?
+    /// A notification fill is already scheduled for this exact gap. A reader's explicit
+    /// request still goes first, as does a retry after a page failed.
+    package let awaitingNotificationPage: Bool
 
     /// A candidate from its parts.
-    package init(room: RoomId, searched: SearchedHistory, opened: ServerInstant?, direct: Bool = false, latest: ServerInstant? = nil) {
+    package init(
+        room: RoomId, searched: SearchedHistory, opened: ServerInstant?, direct: Bool = false, latest: ServerInstant? = nil,
+        awaitingNotificationPage: Bool = false
+    ) {
         self.room = room
         self.searched = searched
         self.opened = opened
         self.direct = direct
         self.latest = latest
+        self.awaitingNotificationPage = awaitingNotificationPage
     }
 
     /// The origin time of the oldest event with nothing missing above it; nil when nothing lies above the newest gap.
@@ -51,7 +59,9 @@ package struct HistoryFetchCandidate: Sendable, Equatable {
 /// asked for again.
 package enum HistoryFetchCandidates {
     /// The candidates, in room ID order.
-    package static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [HistoryFetchCandidate] {
+    package static func read(
+        in snapshot: borrowing ReadTransaction, notificationPages: HistoryFetchParts.NotificationPages? = nil
+    ) throws(StoreFailure) -> [HistoryFetchCandidate] {
         var newest: [String: MainGapRow] = [:]
         for row in try snapshot.query(MainGapsQuery.joined, NoBindings()) {
             if let known = newest[row.room], known.key.lexicographicallyPrecedes(row.key) == false {
@@ -67,6 +77,8 @@ package enum HistoryFetchCandidates {
             }
             rooms.append(room)
         }
+        guard !rooms.isEmpty else { return [] }
+        let reserved = try notificationPages?(snapshot) ?? []
         let searched = try SearchedHistoryReading.of(rooms, in: snapshot)
         return rooms.compactMap { room in
             guard let reach = searched[room], let entry = newest[room.rawValue] else {
@@ -77,7 +89,8 @@ package enum HistoryFetchCandidates {
             }
             return HistoryFetchCandidate(
                 room: room, searched: reach, opened: entry.opened.map { ServerInstant(milliseconds: $0) }, direct: entry.direct,
-                latest: entry.latest.map { ServerInstant(milliseconds: $0) })
+                latest: entry.latest.map { ServerInstant(milliseconds: $0) },
+                awaitingNotificationPage: entry.attempts == 0 && reserved.contains(entry.gap))
         }
     }
 }
@@ -110,8 +123,11 @@ struct MainGapRow: SQLRowDecodable, Sendable {
     let direct: Bool
     /// `room_summary.bump_ts`, when the room has a summary.
     let latest: Int64?
+    /// The gap the next page will ask for and any failed attempts.
+    let gap: GapID
+    let attempts: Int64
 
-    /// Decodes `room_id, order_key, fill, cause, opened_ms, directness, bump_ts`.
+    /// Decodes `room_id, order_key, fill, cause, opened_ms, directness, bump_ts, gap_id, attempts`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         room = try row.text(0)
         key = try row.blob(1)
@@ -120,6 +136,8 @@ struct MainGapRow: SQLRowDecodable, Sendable {
         opened = try row.optionalInt64(4)
         direct = try row.optionalInt64(5) == 2
         latest = try row.optionalInt64(6)
+        gap = try row.gapID(7)
+        attempts = try row.int64(8)
     }
 }
 
@@ -137,7 +155,7 @@ enum MainGapsQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT r.room_id, ti.order_key, g.fill, g.cause, o.opened_ms, y.directness, y.bump_ts
+        SELECT r.room_id, ti.order_key, g.fill, g.cause, o.opened_ms, y.directness, y.bump_ts, g.gap_id, g.attempts
         FROM timeline_gap AS g
         CROSS JOIN timeline_item AS ti ON ti.gap_id = g.gap_id
         CROSS JOIN timeline_sequence AS s ON s.sequence_id = g.sequence_id
@@ -169,7 +187,7 @@ package struct HistoryFetchOrder: Sendable {
         for room in asked where open.contains(where: { $0.room == room }) {
             return room
         }
-        return open.min(by: precedes)?.room
+        return open.lazy.filter { !$0.awaitingNotificationPage }.min(by: precedes)?.room
     }
 
     /// Whether `lhs` is paged before `rhs`.

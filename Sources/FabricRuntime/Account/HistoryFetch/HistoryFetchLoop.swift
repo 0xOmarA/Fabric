@@ -71,7 +71,7 @@ package struct HistoryFetchLoop: SupervisedLoop {
                         }
                         _ = sink.yield(())
                     }
-                case .finished, .paused:
+                case .finished, .waitingForNotifications, .paused:
                     continue
                 case .cancelled:
                     group.cancelAll()

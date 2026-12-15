@@ -12,7 +12,7 @@ package import FabricWork
 ///
 /// ```swift
 /// switch try source.assignment(for: payload.intent, in: snapshot) {
-/// case .assigned(let gap, let priority): page(gap, priority)
+/// case .assigned(let gap, let priority, let batch): page(gap, priority, batch)
 /// case .ended: succeed()
 /// }
 /// ```
@@ -27,9 +27,21 @@ package protocol GapFillWorkSource: Sendable {
 /// What a notification gap fill should do next.
 package enum GapFillAssignment: Sendable, Equatable {
     /// Fill this gap of the intent's room, scheduled at this priority.
-    case assigned(gap: GapID, priority: GapPriority)
+    case assigned(gap: GapID, priority: GapPriority, batch: GapFillBatch = .recent)
     /// No work row carries the intent's ID: the intent succeeds without a request.
     case ended
+}
+
+/// Recent notifications arrive in small pages. Once those are covered, ask for three pages per
+/// round trip. The ledger still accounts in the original 100-event units, including across upgrades.
+package enum GapFillBatch: Int64, Sendable {
+    case recent = 100
+    case deep = 300
+
+    /// Short replies from a server with a lower limit cost only the work they actually filled.
+    package static func units(placing count: Int) -> Int64 {
+        max(1, (Int64(count) + recent.rawValue - 1) / recent.rawValue)
+    }
 }
 
 /// Scheduling order of notification gap fills (FabricSync; PN persists it in `notify_gap_work.priority`).

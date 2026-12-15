@@ -13,7 +13,7 @@ package import FabricWork
 /// The intent addresses its work only through its own ID (attack R3-INTEGRITY-04). Its one step, `page`,
 /// asks `GapFillWorkSource.assignment(for:)` in a snapshot first: `.ended` (no work row carries the intent:
 /// the gap was closed by another demand, PN's continuation rule ended the work, or coalescing merged the work
-/// into another row) succeeds without a request. Otherwise it requests 100 events backward from the assigned
+/// into another row) succeeds without a request. Otherwise it requests one batch backward from the assigned
 /// gap, `to`-bounded, and commits the page in its own transaction with origin
 /// `.pagination(trace, .notificationGapFill)`, inside the room's savepoint, after checking that the gap still
 /// has the tokens the page used (else the page is stale and the next `page` follows the work row). PN's ledger
@@ -87,11 +87,11 @@ package struct NotificationGapFillKind: IntentKind {
             found = try await readers.read { snapshot throws(StoreFailure) in
                 switch try work.assignment(for: payload.intent, in: snapshot) {
                 case .ended: return .ended
-                case .assigned(let gap, let priority):
+                case .assigned(let gap, let priority, let batch):
                     guard let target = try GapTargets.read(gap, in: snapshot) else {
                         return .gapGone
                     }
-                    return .target(target, priority)
+                    return .target(target, priority, batch)
                 }
             }.value
         } catch {
@@ -102,10 +102,10 @@ package struct NotificationGapFillKind: IntentKind {
             return .ended
         case .gapGone:
             return .gapGone
-        case .target(let target, _) where target.record.fill == .unavailable:
+        case .target(let target, _, _) where target.record.fill == .unavailable:
             return .committed(.unavailable)
-        case .target(let target, let priority):
-            return try await page(target, priority: priority, history: payload.history, trace: trace)
+        case .target(let target, let priority, let batch):
+            return try await page(target, priority: priority, batch: batch, history: payload.history, trace: trace)
         }
     }
 
@@ -153,7 +153,7 @@ package struct NotificationGapFillKind: IntentKind {
     }
 
     /// One page of `target` within the throttle, committed.
-    private func page(_ target: GapTarget, priority: GapPriority, history: PageHistory, trace: TraceID) async throws(RemoteFailure)
+    private func page(_ target: GapTarget, priority: GapPriority, batch: GapFillBatch, history: PageHistory, trace: TraceID) async throws(RemoteFailure)
         -> GapFillResponse
     {
         let plan = target.plan
@@ -163,7 +163,7 @@ package struct NotificationGapFillKind: IntentKind {
         await throttle.acquire(priority)
         let fetched: Result<ReceivedPage, NetworkFailure>
         do {
-            fetched = .success(try await exchange.fetch(plan, size: .gapFill, priority: .prefetch, trace: trace))
+            fetched = .success(try await exchange.fetch(plan, size: PageSize(value: batch.rawValue), priority: .prefetch, trace: trace))
         } catch {
             fetched = .failure(error)
         }
@@ -335,5 +335,5 @@ private enum AssignedGap: Sendable {
     /// The work row names a gap that no longer exists.
     case gapGone
     /// The gap to page, with its priority.
-    case target(GapTarget, GapPriority)
+    case target(GapTarget, GapPriority, GapFillBatch)
 }

@@ -185,7 +185,7 @@ struct PageSize: Sendable, Hashable {
     /// 100, so a request's purpose stays readable from its `limit`.
     static let visible = PageSize(value: 200)
     /// A page of the notification gap fill (DC 7.4 "100 events").
-    static let gapFill = PageSize(value: 100)
+    static let gapFill = PageSize(value: GapFillBatch.recent.rawValue)
     /// A page of the history fetch for search (`docs/research/search-coverage.md` 2.2: 250 events, under both servers'
     /// cap of 1,000).
     static let history = PageSize(value: 250)

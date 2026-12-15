@@ -105,7 +105,7 @@ package final class HistoryFetch: Sendable {
                         await askForMembers()
                         switch stop {
                         case .finished, .retry: return await drainThreads(after: stop)
-                        case .paused, .cancelled: return stop
+                        case .waitingForNotifications, .paused, .cancelled: return stop
                         }
                     case .stop:
                         break
@@ -140,6 +140,7 @@ package final class HistoryFetch: Sendable {
             memory.threadInFlight = []
             switch stop {
             case .finished: memory.state = .complete
+            case .waitingForNotifications: memory.state = .running
             case .retry(let after): memory.state = .retrying(after: after)
             case .paused(.lowPowerMode): memory.state = .paused(.lowPowerMode)
             case .paused(.lowBattery): memory.state = .paused(.lowBattery)
@@ -290,7 +291,9 @@ package final class HistoryFetch: Sendable {
         }
         let candidates: [HistoryFetchCandidate]
         do {
-            candidates = try await parts.readers.read { snapshot throws(StoreFailure) in try HistoryFetchCandidates.read(in: snapshot) }.value
+            candidates = try await parts.readers.read { snapshot throws(StoreFailure) in
+                try HistoryFetchCandidates.read(in: snapshot, notificationPages: parts.notificationPages)
+            }.value
         } catch {
             Log.search.error("history fetch could not read its plan: \(cases: error)")
             return .stop(.retry(after: Self.firstRetry))
@@ -303,7 +306,11 @@ package final class HistoryFetch: Sendable {
         }
         guard let room = next else {
             let due = parts.board.read { $0.nextRetry(among: candidates.map(\.room), after: now) }
-            return .stop(due.map { .retry(after: $0 - now) } ?? .finished)
+            if let due { return .stop(.retry(after: due - now)) }
+            // A fill's commit wakes the loop with the next token. Reporting completion here
+            // would let public history race the conversations this account just joined.
+            if candidates.contains(where: \.awaitingNotificationPage) { return .stop(.waitingForNotifications) }
+            return .stop(.finished)
         }
         if case .limited = parts.network.cost(), let candidate = candidates.first(where: { $0.room == room }), !candidate.needsRecent,
             !parts.board.read({ $0.asked.contains(room) })
@@ -423,6 +430,9 @@ private struct ThreadPageOutcome: Sendable {
 /// What the fetch works with: the lease's readers and pagination, the power source, the free disk, the clocks and the
 /// progress board.
 package struct HistoryFetchParts: Sendable {
+    /// Notification pages scheduled for this account, read alongside the main gaps.
+    package typealias NotificationPages = @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Set<GapID>
+    let notificationPages: NotificationPages?
     /// Snapshots for the plan.
     let readers: ReaderPool
     /// The lease's pagination controller's `paginate`; nil once the lease ended.
@@ -444,9 +454,10 @@ package struct HistoryFetchParts: Sendable {
     package init(
         readers: ReaderPool, paging: @escaping @Sendable (PaginationDemand) async -> PaginationResult?, power: any HistoryFetchPower,
         disk: any HistoryFetchDisk, network: any HistoryFetchNetwork = UnlimitedHistoryFetchNetwork(), time: TimeSource, board: HistorySyncBoard? = nil,
-        loadMembers: (@Sendable (RoomId) async -> Void)? = nil
+        notificationPages: NotificationPages? = nil, loadMembers: (@Sendable (RoomId) async -> Void)? = nil
     ) {
         self.network = network
+        self.notificationPages = notificationPages
         self.loadMembers = loadMembers
         self.readers = readers
         self.paging = paging
@@ -459,6 +470,8 @@ package struct HistoryFetchParts: Sendable {
 
 /// Why `drain()` stopped.
 package enum HistoryFetchStop: Sendable, Equatable {
+    /// The notification engine has the remaining pages. Their commits wake the loop.
+    case waitingForNotifications
     /// No room has a gap it may page: every joined room is complete, or its gap is `unavailable`, or it failed six times
     /// in a row. The fetch holds no timer.
     case finished

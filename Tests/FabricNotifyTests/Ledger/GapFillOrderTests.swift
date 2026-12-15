@@ -42,10 +42,15 @@ struct GapFillOrderTests {
 
         // Act
         let order = try await fixture.read { snapshot throws(StoreFailure) in try LedgerGapFillWorkSource().fillOrder(in: snapshot) }
+        let scheduled = try await fixture.read { snapshot throws(StoreFailure) in try LedgerGapFillWorkSource.scheduledGaps(in: snapshot) }
+        let deep = try #require(rows.first { $0.gap == deepGap })
+        let batch = try await fixture.read { snapshot throws(StoreFailure) in try LedgerGapFillWorkSource().assignment(for: deep.intent, in: snapshot) }
 
         // Assert
         #expect(rows.map(\.priority).sorted() == [.twoMemberRoom, .other, .other, .deep])
         #expect(order == expected)
+        #expect(scheduled == Set(rows.map(\.gap)))
+        #expect(batch == .assigned(gap: deepGap, priority: .deep, batch: .deep))
         await fixture.release()
     }
 }

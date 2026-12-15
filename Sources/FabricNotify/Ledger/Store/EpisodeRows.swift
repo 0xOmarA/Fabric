@@ -215,7 +215,7 @@ struct GapWorkRow: Sendable, Equatable, SQLRowDecodable {
     let priority: GapPriority
     /// The commit that placed the gap.
     let originCommit: Int64
-    /// Pages placed so far.
+    /// Pages placed so far in 100-event units.
     let pagesDone: Int64
     /// The episode whose budget its pages draw on.
     let episode: Int64?
@@ -321,6 +321,19 @@ enum GapWorkOrderQuery: StoreQuery {
     /// `notify`.
     var module: SchemaModuleID { .notify }
     /// Runs in every engine scheduling snapshot while gap fills are live.
+    var heat: StatementHeat { .hot }
+}
+
+/// Gap IDs only, for the history scheduler's snapshot.
+enum ScheduledGaps: StoreQuery {
+    case all
+    typealias Bindings = NoBindings
+    struct Row: Sendable, SQLRowDecodable {
+        let gap: GapID
+        init(row: borrowing RowCursor) throws(StoreFailure) { gap = try row.gapID(0) }
+    }
+    var sql: StaticString { "SELECT gap_id FROM notify_gap_work" }
+    var module: SchemaModuleID { .notify }
     var heat: StatementHeat { .hot }
 }
 
