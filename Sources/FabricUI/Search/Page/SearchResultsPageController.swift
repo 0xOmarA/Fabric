@@ -161,6 +161,7 @@ package final class SearchResultsPageController: NSViewController {
     package let emptyButton = SearchOutlinedButton(style: .smallOutlined)
     /// The chosen card's event.
     package private(set) var chosen: EventId?
+    private var pendingStep: (request: SearchPageRequest, index: Int, commit: Bool)?
     /// The From or In popover, while open.
     package private(set) var popover: SearchFacetPopover?
     /// The live control that opened the facet and receives focus after Escape.
@@ -364,6 +365,17 @@ package final class SearchResultsPageController: NSViewController {
 
     // MARK: Following the model
 
+    /// A new search after closing the card is different from replacing an answer still
+    /// on screen. Release the parked rows before AppKit attaches and lays them all out.
+    /// Back and Forward reopen the parked page directly without starting a search.
+    package func startSearch(_ text: String, showing kind: SearchResultKind?, opening: Bool) {
+        select(nil)
+        showUnreadableDateDraft(false)
+        if opening { displayedRequest = nil }
+        model.search(text, showing: kind)
+        if opening, isViewLoaded { followIfStale() }
+    }
+
     /// Shows the model's state now, and marks the page for the next layout whenever it changes (the model changes on
     /// the main actor, before its new value is stored, so the page reads it in that layout).
     private func follow() {
@@ -476,6 +488,9 @@ package final class SearchResultsPageController: NSViewController {
         refreshConversationBadges()
         followItems(model.items)
         relayout(keeping: previousRequest == displayedRequest ? position : nil)
+        if pendingStep != nil {
+            tasks.onNextTurn { [weak self] in self?.applyPendingStep() }
+        }
     }
 
     /// Redraws the title and its In chip from the current query, including when a picture arrives.
@@ -1303,6 +1318,7 @@ package final class SearchResultsPageController: NSViewController {
 
     /// Selects the event now or when its card comes into view. Navigation belongs to the caller.
     package func select(_ event: EventId?) {
+        cancelPendingStep()
         guard chosen != event else { return }
         if let chosen { built[chosen]?.chosen = false }
         chosen = event
@@ -1338,8 +1354,49 @@ package final class SearchResultsPageController: NSViewController {
         }
     }
 
+    /// A Down immediately following Return belongs to the submitted query, even if
+    /// the result list hasn't caught up or is still showing the previous query.
+    package var canEnterResults: Bool {
+        if case .loading(let request, _) = model.state { return request.kind == .messages }
+        followIfStale()
+        return !cards.isEmpty
+    }
+
+    package func cancelPendingStep() {
+        pendingStep = nil
+    }
+
+    private func applyPendingStep() {
+        guard let pendingStep else { return }
+        if case .loading(let request, _) = model.state, request == pendingStep.request { return }
+        cancelPendingStep()
+        guard case .shown(let shown) = model.state, shown.request == pendingStep.request,
+            displayedRequest == shown.request, !cards.isEmpty,
+            FormKit.window(of: document)?.firstResponder === document, !document.isHiddenOrHasHiddenAncestor
+        else { return }
+        let card = cards[min(pendingStep.index, cards.count - 1)]
+        if pendingStep.commit {
+            // Back must find the same selected row even if the preview never needed to open.
+            hover.pauseUntilPointerMoves()
+            select(card.result.record.event)
+            reveal(card)
+            committed(card.result)
+        } else {
+            step(to: card)
+        }
+    }
+
     /// Chooses and announces the next (`step` 1) or previous (-1) card. Find wraps around the listed results.
     package func step(_ step: Int, wrapping: Bool = false) {
+        if let pending = pendingStep {
+            if !pending.commit { pendingStep?.index = max(0, pending.index + step) }
+            return
+        }
+        if case .loading(let request, _) = model.state, request.kind == .messages {
+            if step > 0, FormKit.window(of: document)?.firstResponder === document { pendingStep = (request, 0, false) }
+            return
+        }
+        followIfStale()
         guard !cards.isEmpty else {
             return
         }
@@ -1350,7 +1407,10 @@ package final class SearchResultsPageController: NSViewController {
         guard cards.indices.contains(index) else {
             return
         }
-        let card = cards[index]
+        self.step(to: cards[index])
+    }
+
+    private func step(to card: SearchPageCardView) {
         hover.pauseUntilPointerMoves()
         choose(card.result.record.event)
         if case .running = screenReader?.state {
@@ -1360,6 +1420,10 @@ package final class SearchResultsPageController: NSViewController {
 
     /// Opens the chosen card's message as the window's conversation (Return).
     package func commitChosen() {
+        if pendingStep != nil {
+            pendingStep?.commit = true
+            return
+        }
         guard let card = cards.first(where: { $0.result.record.event == chosen }) else {
             return
         }

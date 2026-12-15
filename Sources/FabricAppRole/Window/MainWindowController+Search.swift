@@ -218,7 +218,7 @@ extension MainWindowController {
             self?.openSearch(text)
         }
         field.onDownToResults = { [weak self] in
-            guard let self, let search = self.search, search.isOpen, !search.page.cards.isEmpty,
+            guard let self, let search = self.search, search.isOpen, search.page.canEnterResults,
                 self.window?.makeFirstResponder(search.page.document) == true
             else { return false }
             search.page.step(1)
@@ -443,6 +443,10 @@ extension MainWindowController {
             return
         }
         search.page.closePopover()
+        search.previewPreparation?.cancel()
+        search.previewPreparation = nil
+        search.recommit = nil
+        search.page.startSearch(text, showing: kind, opening: !search.isOpen)
         if !search.isOpen {
             search.parked = nil
             search.landing = nil
@@ -452,10 +456,6 @@ extension MainWindowController {
         } else {
             search.presenter.chose(false, windowWidth: window?.frame.width ?? 0)
         }
-        search.recommit = nil
-        search.page.select(nil)
-        search.page.showUnreadableDateDraft(false)
-        search.page.model.search(text, showing: kind)
         searchField.showsResultsPrefix(true)
         refreshNavigation()
     }
@@ -480,6 +480,7 @@ extension MainWindowController {
         }
         search.previewPreparation?.cancel()
         search.previewPreparation = nil
+        search.page.cancelPendingStep()
         searchField.showsResultsPrefix(false)
         search.presenter.close()
         shell.rail.litsChosenTab = true

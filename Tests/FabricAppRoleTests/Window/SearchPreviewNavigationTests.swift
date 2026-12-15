@@ -49,6 +49,58 @@ struct SearchPreviewNavigationTests {
         #expect(selectedEvent == chosen)
     }
 
+    /// Two Down presses in the same turn as Return reach the new query's second
+    /// card even if a different page is parked for history.
+    @Test(arguments: [false, true])
+    func aFreshSearchNeverReattachesTheOldHitsOrStepsIntoThem(commit: Bool) async throws {
+        // Arrange
+        let (open, search) = try await Self.searching()
+        let field = open.window.searchField
+        field.onEscape()
+        #expect(!search.isOpen)
+
+        // Act
+        search.search(for: "message 1")
+        let previous = search.page.cards.count
+        let moved = field.onDownToResults()
+        search.page.step(1)
+        if commit { search.page.commitChosen() }
+        let premature = search.page.chosen
+        await search.page.model.settled()
+        await search.page.settled()
+        let opened = !search.isOpen
+        let cards = search.page.cards
+        let selected = cards.filter(\.chosen).map(\.result.record.event)
+        await open.close()
+
+        // Assert
+        #expect(previous == 0)
+        #expect(moved && premature == nil)
+        #expect(opened == commit)
+        #expect(cards.count == 2)
+        #expect(selected == Array(cards.dropFirst().prefix(1)).map(\.result.record.event))
+    }
+
+    @Test func leavingBeforeAnAnswerArrivesCancelsTheQueuedPreview() async throws {
+        // Arrange
+        let (open, search) = try await Self.searching()
+        let field = open.window.searchField
+
+        // Act
+        search.search(for: "message 1")
+        let moved = field.onDownToResults()
+        field.onEscape()
+        await search.page.model.settled()
+        await search.page.settled()
+        let selected = search.page.cards.contains(where: \.chosen)
+        let closed = !search.isOpen
+        await open.close()
+
+        // Assert
+        #expect(moved && closed)
+        #expect(!selected)
+    }
+
     /// An adjacent hit in an existing preview moves the highlight without another read receipt.
     @Test func nearbyPreviewFollowsTheHighlightWithoutReplacingTheTranscriptOrDraft() async throws {
         // Arrange
