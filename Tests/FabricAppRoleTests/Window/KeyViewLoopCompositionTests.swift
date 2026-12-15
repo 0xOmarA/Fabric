@@ -195,7 +195,7 @@ enum KeyViewLoopCheck {
         if view.isDescendant(of: shell.rightCard.view) {
             return .rightCard
         }
-        if view.isDescendant(of: shell.conversationCard.view) {
+        if view.isDescendant(of: controller.header) || view.isDescendant(of: shell.conversationCard.view) {
             return .conversation
         }
         if view.isDescendant(of: list.viewController.view) || list.bottomAlignedAccessoryViewControllers.contains(where: { view.isDescendant(of: $0.view) }) {

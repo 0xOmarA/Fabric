@@ -112,6 +112,9 @@ extension MainWindowController {
             if item === split.listItem {
                 parts += item.bottomAlignedAccessoryViewControllers.map(\.view)
             } else if item === split.conversationItem {
+                // The header spans both cards in the split layout. It still comes before the
+                // transcript, even when it no longer sits under the conversation's root.
+                if conversationCard.headerLent { parts.insert(header, at: 0) }
                 parts += Self.composerParts(text: pane.composer?.textView, box: pane.composerSurface)
             } else if item === split.rightCardItem {
                 parts += Self.composerParts(text: threadCard.composer?.textView, box: threadCard.composerSurface)
