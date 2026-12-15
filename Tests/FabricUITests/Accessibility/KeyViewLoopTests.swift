@@ -218,6 +218,41 @@ struct KeyViewLoopTests {
         #expect(walked.contains { $0 === table } && walked.last === below, "\(walked.map { type(of: $0) })")
     }
 
+    @Test(arguments: [false, true])
+    func placingStopsWithinTheirPartMatchesWindowOrder(rightToLeft: Bool) {
+        // Arrange
+        let (window, content) = Self.window(rightToLeft: rightToLeft)
+        let part = Self.container(CGRect(x: 30, y: 70, width: 350, height: 220), in: content)
+        let nested = NSView(frame: CGRect(x: 30, y: 40, width: 300, height: 180))
+        part.addSubview(nested)
+        let buttons = [
+            Self.button("last", CGRect(x: 110, y: 10, width: 60, height: 24), in: nested),
+            Self.button("left", CGRect(x: 30, y: 80, width: 60, height: 24), in: part),
+            Self.button("right", CGRect(x: 130, y: 118, width: 60, height: 24), in: nested),
+            Self.button("first", CGRect(x: 155, y: 5, width: 60, height: 24), in: part),
+        ]
+        func order() -> [String] {
+            Self.titles(KeyViewLoop.stops(toolbar: [], regions: [[part]], rest: content))
+        }
+        func fromWindow() -> [String] {
+            Self.titles(KeyViewLoop.readingOrder(buttons, rightToLeft: rightToLeft))
+        }
+
+        // Act
+        let plain = (order(), fromWindow())
+        nested.bounds.origin = CGPoint(x: 3, y: 48)
+        let moved = (order(), fromWindow())
+        part.frameRotation = 70
+        let rotated = (order(), fromWindow())
+        window.close()
+
+        // Assert
+        #expect(plain.0 == (rightToLeft ? ["first", "right", "left", "last"] : ["first", "left", "right", "last"]))
+        #expect(plain.0 == plain.1)
+        #expect(moved.0 == moved.1)
+        #expect(rotated.0 == rotated.1)
+    }
+
     @Test func scrollingDefersKeyViewWalksUntilNavigationOrTheEndOfTheGesture() {
         // Arrange
         let window = ShellWindow(size: NSSize(width: 800, height: 600))

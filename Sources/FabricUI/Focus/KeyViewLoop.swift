@@ -34,14 +34,15 @@ package enum KeyViewLoop {
     /// through when it is a scroll view's document.
     package static func chain(toolbar: [NSView], regions: [[NSView]], rest: NSView) -> KeyViewChain {
         let rightToLeft = rest.userInterfaceLayoutDirection == .rightToLeft
-        let parts = toolbar.map { [$0] } + regions + [[rest]]
-        let roots = Set(parts.joined().map(ObjectIdentifier.init))
+        let parts = toolbar + regions.flatMap { $0 } + [rest]
+        let roots = Set(parts.map(ObjectIdentifier.init))
         var walk = StopWalk(roots: roots)
         var stops: [NSView] = []
-        for part in parts.joined() where part === rest || part.isDescendant(of: rest) || toolbar.contains(where: { $0 === part }) {
-            var found: [NSView] = []
+        var found: [NSView] = []
+        for part in parts where part === rest || part.isDescendant(of: rest) || toolbar.contains(where: { $0 === part }) {
+            found.removeAll(keepingCapacity: true)
             walk.collect(part, isRoot: true, into: &found)
-            stops += readingOrder(found, rightToLeft: rightToLeft)
+            stops += readingOrder(found, rightToLeft: rightToLeft, within: part)
         }
         return KeyViewChain(stops: stops, entries: walk.entries)
     }
@@ -102,33 +103,39 @@ package enum KeyViewLoop {
     /// each one's middle lies within the other's height, and each row from its leading edge. A view is placed by the
     /// part of it its scroll views show, so a transcript taller than its card sits where it is seen; one scrolled out of
     /// sight is placed by its whole frame.
-    package static func readingOrder(_ views: [NSView], rightToLeft: Bool) -> [NSView] {
-        let placed = views.enumerated().map { index, view in PlacedStop(view: view, rect: Self.rect(of: view), index: index) }
-        let sorted = placed.sorted { ($0.top, $0.index) < ($1.top, $1.index) }
-        var rows: [[PlacedStop]] = []
-        for stop in sorted {
-            if let anchor = rows.last?.first, anchor.sharesARow(with: stop) {
-                rows[rows.count - 1].append(stop)
+    package static func readingOrder(_ views: [NSView], rightToLeft: Bool, within part: NSView? = nil) -> [NSView] {
+        guard views.count > 1 else { return views }
+        // A common translation cannot change the order. Stop at this part instead of walking
+        // up every split, overlay and window ancestor for every control on every layout.
+        let base = part?.isRotatedOrScaledFromBase == true ? nil : part
+        let flipped = base?.isFlipped == true
+        var placed = views.enumerated().map { index, view in
+            let bounds = view.bounds
+            let visible = view.visibleRect.intersection(bounds)
+            var rect = view.convert(visible.isEmpty ? bounds : visible, to: base)
+            if flipped { rect.origin.y = -rect.maxY }
+            return PlacedStop(view: view, rect: rect, index: index)
+        }
+        placed.sort { ($0.top, $0.index) < ($1.top, $1.index) }
+        var result: [NSView] = []
+        result.reserveCapacity(views.count)
+        var start = 0
+        while start < placed.count {
+            let anchor = placed[start]
+            var end = start + 1
+            while end < placed.count, anchor.sharesARow(with: placed[end]) { end += 1 }
+            if end == start + 1 {
+                result.append(anchor.view)
             } else {
-                rows.append([stop])
+                let row = placed[start..<end].sorted { first, second in
+                    let (a, b) = rightToLeft ? (-first.rect.maxX, -second.rect.maxX) : (first.rect.minX, second.rect.minX)
+                    return (a, first.index) < (b, second.index)
+                }
+                for stop in row { result.append(stop.view) }
             }
+            start = end
         }
-        return rows.flatMap { row in
-            row.sorted { first, second in
-                let (a, b) = rightToLeft ? (-first.rect.maxX, -second.rect.maxX) : (first.rect.minX, second.rect.minX)
-                return (a, first.index) < (b, second.index)
-            }
-            .map(\.view)
-        }
-    }
-
-    /// The rectangle `view` is placed by, in its window's coordinates (or its root view's, outside a window): the part of
-    /// its bounds its ancestors show. A view that does not clip to its bounds reports a visible rectangle beyond them, so
-    /// the bounds cut it.
-    private static func rect(of view: NSView) -> CGRect {
-        let visible = view.visibleRect.intersection(view.bounds)
-        let local = visible.isEmpty ? view.bounds : visible
-        return view.convert(local, to: nil)
+        return result
     }
 }
 
