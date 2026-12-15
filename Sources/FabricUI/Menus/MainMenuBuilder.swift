@@ -134,8 +134,8 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
     package let tagsMenu: NSMenu
     /// The menus by role.
     private var menus: [MenuRole: NSMenu] = [:]
-    /// The base titles of the View, Conversation and Help menus' items, restored when a fact gives no title of its own.
-    private var baseTitles: [ObjectIdentifier: String] = [:]
+    /// The subject and base title are fixed when the item is built. AppKit also validates menus on key events.
+    private var gatedItems: [ObjectIdentifier: (subject: MenuBarItem, title: String)] = [:]
     /// Who decides what the gated items show: the main window's controller.
     package weak var facts: (any MenuBarFacts)?
     /// Counts for checks.
@@ -170,15 +170,15 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
 
     /// The menu items that follow the current assignments.
     private var assignments: [Assignment] = []
-    /// The hidden items that only carry a command's further keys: a menu opening never shows them (A147).
-    private var aliasItems: Set<ObjectIdentifier> = []
+    /// Shortcut-only items and aliases are shown or hidden by binding changes, never by menu validation (A147).
+    private var bindingItems: Set<ObjectIdentifier> = []
 
     /// Projects a command into an existing menu item and follows future changes.
     func project(_ item: NSMenuItem, command: ShortcutCommand, keyIndex: Int, hidesWithoutKey: Bool) {
         let assignment = Assignment(item: item, command: command, keyIndex: keyIndex, hidesWithoutKey: hidesWithoutKey)
         assignments.append(assignment)
-        if keyIndex > 0 {
-            aliasItems.insert(ObjectIdentifier(item))
+        if hidesWithoutKey {
+            bindingItems.insert(ObjectIdentifier(item))
         }
         update(assignment)
     }
@@ -244,7 +244,10 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
         case .view, .conversation, .favourites, .help:
             built.delegate = self
             for item in built.items {
-                baseTitles[ObjectIdentifier(item)] = item.title
+                let id = ObjectIdentifier(item)
+                if !bindingItems.contains(id), let subject = subject(of: item) {
+                    gatedItems[id] = (subject, item.title)
+                }
             }
         case .application, .file, .edit, .find, .format, .window, .other:
             break
@@ -254,6 +257,15 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
         }
     }
 
+    /// Identifies the window fact that controls this item, if any.
+    private func subject(of item: NSMenuItem) -> MenuBarItem? {
+        if item.identifier == Self.tagsIdentifier { return .tags }
+        guard let selector = item.action, let action = FabricMenuAction(selector: selector) else { return nil }
+        if action == .showSpace, let slot = SpaceSlot(rawValue: item.tag) { return .space(slot) }
+        if action == .goToPinned, let place = PinnedShortcut(rawValue: item.tag) { return .favourite(place) }
+        return .action(action)
+    }
+
     /// Shows, hides and titles the gated items from the facts as the menu opens; with no facts every item shows with its
     /// base title (and validation disables what nobody answers).
     package func menuNeedsUpdate(_ menu: NSMenu) {
@@ -261,67 +273,62 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate, NSMenuItemValidatio
             fillTags(menu)
             return
         }
+        update(menu, appearance: facts?.menuAppearance())
+    }
+
+    /// Share the window's snapshot across the entire pass, including the Favourites submenu.
+    private func update(_ menu: NSMenu, appearance: (@MainActor (MenuBarItem) -> MenuItemAppearance)?) {
         updates += 1
         let favourites = menus[.favourites]
-        for item in menu.items {
+        let items = menu.items
+        for item in items {
             if item.identifier == Self.accountsIdentifier {
                 item.submenu = facts?.menuBarAccounts()
                 item.isHidden = item.submenu == nil
                 continue
             }
             if let favourites, item.submenu === favourites {
-                menuNeedsUpdate(favourites)
-                item.isHidden = favourites.items.allSatisfy { $0.isHidden || $0.isSeparatorItem }
+                update(favourites, appearance: appearance)
+                let hidden = favourites.items.allSatisfy { $0.isHidden || $0.isSeparatorItem }
+                if item.isHidden != hidden { item.isHidden = hidden }
                 continue
             }
-            if aliasItems.contains(ObjectIdentifier(item)) { continue }
-            if item.keyEquivalent.isEmpty && assignments.contains(where: { $0.item === item && $0.hidesWithoutKey }) { continue }
-            let subject: MenuBarItem
-            if item.identifier == Self.tagsIdentifier {
-                subject = .tags
-            } else if item.action == FabricMenuAction.showSpace.selector, let slot = SpaceSlot(rawValue: item.tag) {
-                subject = .space(slot)
-            } else if item.action == FabricMenuAction.goToPinned.selector, let place = PinnedShortcut(rawValue: item.tag) {
-                subject = .favourite(place)
-            } else if let selector = item.action, let action = FabricMenuAction(selector: selector) {
-                subject = .action(action)
-            } else {
-                continue
-            }
-            let appearance = facts?.appearance(of: subject) ?? .shown
-            let base = baseTitles[ObjectIdentifier(item)] ?? item.title
-            switch appearance {
+            guard let gate = gatedItems[ObjectIdentifier(item)] else { continue }
+            let title: String
+            switch appearance?(gate.subject) ?? .shown {
             case .absent:
-                item.isHidden = true
+                if !item.isHidden { item.isHidden = true }
+                continue
             case .shown:
-                item.isHidden = false
-                item.title = base
-            case .titled(let title):
-                item.isHidden = false
-                item.title = title
+                title = gate.title
+            case .titled(let custom):
+                title = custom
             }
+            if item.isHidden { item.isHidden = false }
+            if item.title != title { item.title = title }
         }
-        hideStrandedSeparators(in: menu)
+        hideStrandedSeparators(in: items)
     }
 
     /// Hides separators with no shown item between them and the previous shown separator, or at either end, so hiding
     /// a group of items leaves no doubled line.
-    private func hideStrandedSeparators(in menu: NSMenu) {
-        var previousShownIsSeparator = true
-        var lastShownSeparator: NSMenuItem?
-        for item in menu.items {
+    private func hideStrandedSeparators(in items: [NSMenuItem]) {
+        var hasContent = false
+        var pending: NSMenuItem?
+        for item in items {
             if item.isSeparatorItem {
-                item.isHidden = previousShownIsSeparator
-                if !item.isHidden {
-                    lastShownSeparator = item
-                    previousShownIsSeparator = true
+                if hasContent && pending == nil {
+                    pending = item
+                } else if !item.isHidden {
+                    item.isHidden = true
                 }
             } else if !item.isHidden {
-                previousShownIsSeparator = false
-                lastShownSeparator = nil
+                if let pending, pending.isHidden { pending.isHidden = false }
+                pending = nil
+                hasContent = true
             }
         }
-        lastShownSeparator?.isHidden = true
+        if let pending, !pending.isHidden { pending.isHidden = true }
     }
 }
 
@@ -351,13 +358,18 @@ nonisolated package enum MenuItemAppearance: Sendable, Equatable {
 /// Who decides the gated items of the menu bar: the main window's controller, from the shown conversation's facts and
 /// the registered responders' `FabricMenuVisibility`.
 @MainActor package protocol MenuBarFacts: AnyObject {
-    /// How `item` appears now.
-    func appearance(of item: MenuBarItem) -> MenuItemAppearance
+    /// The rules for one menu validation. No snapshot lives past that pass.
+    func menuAppearance() -> @MainActor (MenuBarItem) -> MenuItemAppearance
     /// The switchable accounts, where the tile would offer an account switch.
     func menuBarAccounts() -> NSMenu?
 }
 
 extension MenuBarFacts {
+    /// How one item appears now.
+    package func appearance(of item: MenuBarItem) -> MenuItemAppearance {
+        menuAppearance()(item)
+    }
+
     /// A menu host without account state has no account switch.
     package func menuBarAccounts() -> NSMenu? { nil }
 }

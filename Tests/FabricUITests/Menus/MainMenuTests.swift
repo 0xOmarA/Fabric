@@ -354,6 +354,7 @@ struct MainMenuTests {
             return keyless || furtherKey
         })
         #expect(pinTitle == "Unpin")
+        #expect(facts.passes == 2)
         #expect(tagsHidden)
         #expect(pin.title == "Pin")
         #expect(tags.isHidden == false)
@@ -416,8 +417,12 @@ final class FixedFacts: MenuBarFacts {
     /// The answers.
     var answers: [MenuBarItem: MenuItemAppearance] = [:]
 
-    /// The table's answer.
-    func appearance(of item: MenuBarItem) -> MenuItemAppearance {
-        answers[item] ?? .shown
+    /// How often the window facts were requested.
+    private(set) var passes = 0
+
+    /// The table for this validation.
+    func menuAppearance() -> @MainActor (MenuBarItem) -> MenuItemAppearance {
+        passes += 1
+        return { [answers] item in answers[item] ?? .shown }
     }
 }

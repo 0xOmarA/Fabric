@@ -26,13 +26,15 @@ internal import os
 /// joining shows after the sync that brings it. The header and title name the new conversation from its list row
 /// while its facts are read (3.7.3).
 extension MainWindowController: MenuBarFacts {
-    /// How `item` appears, by the rules of 3.29 over the window's facts and the registered responders' answers.
-    package func appearance(of item: MenuBarItem) -> MenuItemAppearance {
-        if let viewer = MediaViewer.showing(in: window), let zoom = Self.viewerZoomAppearance(of: item, imageShown: viewer.zoomsAnImage) {
-            return zoom
-        }
+    /// Read the window and sidebar once per menu pass. Ask the registered responders about each action (3.29).
+    package func menuAppearance() -> @MainActor (MenuBarItem) -> MenuItemAppearance {
+        let image = MediaViewer.showing(in: window)?.zoomsAnImage
+        let rules = menuRules
         let router = router
-        return menuRules.appearance(of: item) { action in router.presence(of: action) }
+        return { item in
+            if let image, let zoom = Self.viewerZoomAppearance(of: item, imageShown: image) { return zoom }
+            return rules.appearance(of: item) { action in router.presence(of: action) }
+        }
     }
 
     /// View's text size items while the media viewer shows (DESIGN.md C71): Zoom In, Zoom Out and Actual Size of the
