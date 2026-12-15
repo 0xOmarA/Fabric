@@ -108,13 +108,19 @@ package struct DownloadRequest: Sendable, Hashable {
     package let options: SendOptions
     /// The most the download may hold: the server's advertised upload limit when known (`ResponseBounds`).
     package let limit: DownloadLimit
+    /// A reader may open this file while the tile's download is waiting for a slot.
+    package let opening: DownloadOpening?
 
     /// A download of at most `limit`.
-    package init(scope: RequestScope, download: MediaDownload, options: SendOptions, limit: DownloadLimit = .unadvertised) {
+    package init(
+        scope: RequestScope, download: MediaDownload, options: SendOptions,
+        limit: DownloadLimit = .unadvertised, opening: DownloadOpening? = nil
+    ) {
         self.scope = scope
         self.download = download
         self.options = options
         self.limit = limit
+        self.opening = opening
     }
 }
 

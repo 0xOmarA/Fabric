@@ -97,6 +97,9 @@ package actor MediaRepository {
         if record.targets[request.target] == nil {
             record.targets[request.target] = .pending
         }
+        if request.priority == .userInitiated, case .running(let running) = record.phase {
+            running.opening?.open()
+        }
         records[request.key] = record
         advance(request.key)
         return MediaSubscription(id: id, request: request, states: states.stream)
@@ -152,7 +155,8 @@ package actor MediaRepository {
         record.approval = .given
         switch record.phase {
         case .failed, .deferred: record.phase = .idle
-        case .idle, .running, .cached: break
+        case .running(let running): running.opening?.open()
+        case .idle, .cached: break
         }
         record.targets = record.targets.mapValues { phase in
             if case .failed = phase { .pending } else { phase }
@@ -255,13 +259,15 @@ package actor MediaRepository {
         }
         let token = FetchToken(value: nextValue())
         let cancellation = CancellationSwitch()
-        record.phase = .running(RunningFetch(token: token, cancellation: cancellation, stage: .queued(record.priority)))
+        let priority = record.priority
+        let opening = priority == .userInitiated ? nil : DownloadOpening()
+        record.phase = .running(RunningFetch(token: token, cancellation: cancellation, opening: opening, stage: .queued(priority)))
         record.retryToken = nil
         jobInput.yield(
             .fetch(
                 FetchOrder(
-                    key: key, token: token, cancellation: cancellation, permission: record.networkPermission,
-                    pool: CachePool(variant: key.variant, role: record.role), priority: record.priority,
+                    key: key, token: token, cancellation: cancellation, opening: opening, permission: record.networkPermission,
+                    pool: CachePool(variant: key.variant, role: record.role), priority: priority,
                     generation: generation, bound: record.downloadBound)))
     }
 

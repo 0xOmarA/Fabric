@@ -25,9 +25,10 @@ struct FetchRecord {
         subscribers.count
     }
 
-    /// The highest priority any live subscription asks for.
+    /// A direct Load or Try Again, otherwise the highest priority any live subscription asks for.
     var priority: RequestPriority {
-        subscribers.values.map(\.request.priority).max() ?? .prefetch
+        if approval == .given { return .userInitiated }
+        return subscribers.values.lazy.map(\.request.priority).max() ?? .prefetch
     }
 
     /// The pool the bytes belong in: the role of the first subscriber that asked for this resource.
@@ -114,6 +115,8 @@ struct RunningFetch {
     let token: FetchToken
     /// Trips to cancel it.
     let cancellation: CancellationSwitch
+    /// Lets a reader open the queued download without replacing this fetch.
+    let opening: DownloadOpening?
     /// How far it got.
     var stage: FetchStage
 }

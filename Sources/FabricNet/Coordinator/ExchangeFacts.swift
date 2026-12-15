@@ -34,12 +34,15 @@ struct TransferTarget: Sendable {
     let expected: Knowledge<Int64>
     /// Bytes an earlier exchange already moved: a resumed download continues counting from them.
     let alreadyCompleted: Int64
+    /// For an automatic download that can be opened while it waits.
+    let opening: DownloadOpening?
 
     /// A transfer of `id` expecting `expected` bytes, of which `alreadyCompleted` are already in place.
-    init(id: TransferID, expected: Knowledge<Int64>, alreadyCompleted: Int64 = 0) {
+    init(id: TransferID, expected: Knowledge<Int64>, alreadyCompleted: Int64 = 0, opening: DownloadOpening? = nil) {
         self.id = id
         self.expected = expected
         self.alreadyCompleted = alreadyCompleted
+        self.opening = opening
     }
 }
 

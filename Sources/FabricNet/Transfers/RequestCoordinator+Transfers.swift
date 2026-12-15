@@ -101,7 +101,8 @@ extension RequestCoordinator: TransferSender {
         let prepared = PreparedRequest(
             download: request, body: FileBodyPlan(url: partial.file, start: start.bodyStart, head: head),
             headers: start.headers,
-            transfer: TransferTarget(id: progress, expected: .unknown(.notYetLoaded), alreadyCompleted: start.alreadyCompleted))
+            transfer: TransferTarget(
+                id: progress, expected: .unknown(.notYetLoaded), alreadyCompleted: start.alreadyCompleted, opening: request.opening))
         let answer: SuccessAnswer
         do {
             answer = try await perform(prepared, attempt: 1)

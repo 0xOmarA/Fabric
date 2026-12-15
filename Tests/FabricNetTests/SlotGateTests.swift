@@ -6,6 +6,71 @@ import Testing
 /// The concurrency slots of `RateClassGate` driven directly, so issue and arrival can be interleaved with a
 /// release at a chosen point.
 struct SlotGateTests {
+    /// A photo without a thumbnail shares its transfer with the grid. Opening it
+    /// before or after that transfer reaches the queue must unlock the main slot.
+    @Test(arguments: [RequestPriority.prefetch, .visible], [false, true])
+    func openingAQueuedTilePromotesItsOwnTicket(priority: RequestPriority, early: Bool) async throws {
+        // Arrange
+        let gate = RateClassGate()
+        let key = SlotKey(scope: .account(try AccountKey("0123456789abcdef0123456789abcdef")), rateClass: .mediaDownload)
+        var held: [SlotGrant] = []
+        for _ in 0..<2 { held.append(try await gate.acquire(key, priority: .prefetch)) }
+        for _ in 0..<5 { held.append(try await gate.acquire(key, priority: .visible)) }
+        let first = try await gate.acquire(key, priority: .userInitiated)
+        let opening = DownloadOpening()
+        if early { opening.open() }
+        let mark = gate.queueChanges.generation
+        let tile = Task { try await gate.acquire(key, priority: priority, opening: opening) }
+        defer { tile.cancel() }
+        await gate.queueChanges.wait(since: mark)
+
+        // Act
+        gate.release(first)
+        if !early { opening.open() }
+        let running = gate.running(key)
+        let queued = gate.queued(key)
+        for grant in held { gate.release(grant) }
+        let photo = try await tile.value
+        gate.release(photo)
+        opening.open()
+
+        // Assert
+        #expect(running == 8)
+        #expect(queued == 0)
+        #expect(photo.lane == .main)
+        #expect(gate.running(key) == 0)
+    }
+
+    /// A late open cannot take a slot after a tile has been cancelled.
+    @Test func openingAWithdrawnTileDoesNotAdmitAnotherTile() async throws {
+        // Arrange
+        let gate = RateClassGate()
+        let key = SlotKey(scope: .account(try AccountKey("0123456789abcdef0123456789abcdef")), rateClass: .mediaDownload)
+        var held: [SlotGrant] = []
+        for _ in 0..<5 { held.append(try await gate.acquire(key, priority: .visible)) }
+        let opening = DownloadOpening()
+        let mark = gate.queueChanges.generation
+        let tile = Task { try await gate.acquire(key, priority: .visible, opening: opening) }
+        await gate.queueChanges.wait(since: mark)
+        tile.cancel()
+        let cancelled = try? await tile.value
+        let nextMark = gate.queueChanges.generation
+        let next = Task { try await gate.acquire(key, priority: .visible) }
+        defer { next.cancel() }
+        await gate.queueChanges.wait(since: nextMark)
+
+        // Act
+        opening.open()
+        let queued = gate.queued(key)
+        for grant in held { gate.release(grant) }
+        gate.release(try await next.value)
+
+        // Assert
+        #expect(cancelled == nil)
+        #expect(queued == 1)
+        #expect(gate.running(key) == 0)
+    }
+
     /// Scrolling can queue more thumbnails than fit in the pool. Opening the next
     /// photo must not wait behind a thumbnail even when both prefetch slots are in use.
     @Test func aFullGalleryStillLetsTheReaderOpenAPhoto() async throws {

@@ -9,6 +9,36 @@ import Testing
 
 /// The media repository's fetch state machine (ES 1.5.2) over a scripted transfer sender and a manual clock.
 struct MediaRepositoryTests {
+    /// Opening a tile as a file joins the in-flight request and informs admission.
+    @Test func openingAnAutomaticDownloadReusesAndPromotesIt() async throws {
+        try await RepositoryHarness.with { harness in
+            // Arrange
+            let key = try MediaResourceKey(source: .plain(RepositoryHarness.uri("opened")), variant: .original)
+            let path = RepositoryHarness.downloadPath("opened")
+            harness.transfers.answer(path, with: .hold)
+            let tile = MediaRequest(
+                key: key, role: .content, target: .image(try TargetPixels(32)), priority: .visible, demand: .automatic)
+            let file = MediaRequest(key: key, role: .content, target: .file, priority: .userInitiated, demand: .automatic)
+            let first = await harness.repository.subscribe(tile, for: MediaConsumer())
+            await harness.time.settle()
+            let visible = harness.transfers.openings
+
+            // Act
+            let second = await harness.repository.subscribe(file, for: MediaConsumer())
+            await harness.time.settle()
+            let opened = harness.transfers.openings
+            await harness.repository.requestDownload(key)
+            await harness.repository.release(first)
+            await harness.repository.release(second)
+
+            // Assert
+            #expect(visible == 0)
+            #expect(opened == 1)
+            #expect(harness.transfers.openings == 1)
+            #expect(harness.transfers.requests == [path])
+        }
+    }
+
     /// Two views of one resource share one fetch: one download, and both receive the same decoded image.
     @Test
     func twoViewsOfOneResourceShareOneDownloadAndOneDecode() async throws {

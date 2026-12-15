@@ -23,6 +23,8 @@ struct FetchOrder: Sendable {
     let token: FetchToken
     /// Trips when nobody wants the bytes any more.
     let cancellation: CancellationSwitch
+    /// Follows an automatic download through to the network queue.
+    let opening: DownloadOpening?
     /// Whether the network may be used.
     let permission: NetworkPermission
     /// The cache pool of the bytes.

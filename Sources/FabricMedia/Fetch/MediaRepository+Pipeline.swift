@@ -110,7 +110,7 @@ extension MediaRepository {
                 priority: order.priority,
                 dependency: key.uri.server == dependencies.homeserver ? .homeserverOnly : .remoteServer(key.uri.server),
                 trace: .random(), answerLimit: order.bound.answerLimit),
-            limit: dependencies.downloadLimit.current)
+            limit: dependencies.downloadLimit.current, opening: order.opening)
         let receipt: DownloadReceipt
         do {
             receipt = try await dependencies.transfers.download(request, into: DownloadTarget(destination: destination), progress: transfer)

@@ -35,8 +35,10 @@ final class RateClassGate: Sendable {
     init() {}
 
     /// Waits for a slot of `key`; throws when the task is cancelled first.
-    func acquire(_ key: SlotKey, priority: RequestPriority) async throws(CancellationError) -> SlotGrant {
-        try await wait(for: issueTicket(key), priority: priority)
+    func acquire(
+        _ key: SlotKey, priority: RequestPriority, opening: DownloadOpening? = nil
+    ) async throws(CancellationError) -> SlotGrant {
+        try await wait(for: issueTicket(key), priority: priority, opening: opening)
     }
 
     /// A ticket for `key`, numbered after every ticket issued before it by any pool.
@@ -50,7 +52,9 @@ final class RateClassGate: Sendable {
     ///
     /// The second half of `acquire`: the waiter arrives at its pool, created afresh when it was dropped since
     /// the ticket was issued.
-    func wait(for ticket: SlotTicket, priority: RequestPriority) async throws(CancellationError) -> SlotGrant {
+    func wait(
+        for ticket: SlotTicket, priority: RequestPriority, opening: DownloadOpening? = nil
+    ) async throws(CancellationError) -> SlotGrant {
         let key = ticket.key
         let result = await withTaskCancellationHandler {
             await TrackedContinuation.wait { (resumer: TrackedResumer<SlotWaitResult, Never>) in
@@ -62,6 +66,9 @@ final class RateClassGate: Sendable {
                 if let immediate {
                     resumer.resume(returning: immediate)
                 } else {
+                    if key.rateClass == .mediaDownload, priority < .userInitiated {
+                        opening?.whenOpened { [weak self] in self?.promote(ticket) }
+                    }
                     queueChanges.notify()
                 }
             }
@@ -88,6 +95,16 @@ final class RateClassGate: Sendable {
             pools[grant.key] = pool.isIdle ? nil : pool
             return started
         }
+        resume(started)
+    }
+
+    /// An open races with cancellation or a grant. Only a ticket still in the queue can move.
+    private func promote(_ ticket: SlotTicket) {
+        let started = pools.withLock { $0[ticket.key]?.promote(ticket.number) ?? [] }
+        resume(started)
+    }
+
+    private func resume(_ started: [GrantedWaiter]) {
         if !started.isEmpty {
             queueChanges.notify()
         }
@@ -174,7 +191,7 @@ private struct SlotWaiter {
     /// Its ticket, also its arrival order.
     let ticket: Int
     /// Its priority.
-    let priority: RequestPriority
+    var priority: RequestPriority
     /// How to start it: a tracked wait, counted busy again by whichever task grants or withdraws it.
     let resumer: TrackedResumer<SlotWaitResult, Never>
 }
@@ -250,6 +267,17 @@ private struct SlotPool {
     mutating func release(_ grant: SlotGrant) -> [GrantedWaiter] {
         mainRunning.remove(grant.ticket)
         prefetchRunning.remove(grant.ticket)
+        return startEligible()
+    }
+
+    /// Opening a queued tile can use the last main slot immediately.
+    mutating func promote(_ ticket: Int) -> [GrantedWaiter] {
+        guard let index = waiters.firstIndex(where: { $0.ticket == ticket }) else { return [] }
+        waiters[index].priority = .userInitiated
+        return startEligible()
+    }
+
+    private mutating func startEligible() -> [GrantedWaiter] {
         var started: [GrantedWaiter] = []
         while let next = nextEligible() {
             let waiter = waiters.remove(at: next.index)

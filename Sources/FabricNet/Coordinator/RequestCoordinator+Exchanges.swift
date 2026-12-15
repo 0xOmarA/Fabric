@@ -29,7 +29,9 @@ extension RequestCoordinator {
         }
         let grant: SlotGrant
         do {
-            grant = try await slots.acquire(SlotKey(scope: request.scope, rateClass: request.rateClass), priority: request.options.priority)
+            grant = try await slots.acquire(
+                SlotKey(scope: request.scope, rateClass: request.rateClass),
+                priority: request.options.priority, opening: request.transfer?.opening)
         } catch {
             throw .cancelled
         }

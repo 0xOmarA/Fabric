@@ -23,6 +23,9 @@ final class FakeTransfers: TransferSender, Sendable {
         state.withLock { $0.requests }
     }
 
+    /// How many automatic downloads the reader opened.
+    var openings: Int { state.withLock { $0.openings } }
+
     /// The download limit of each request, in order.
     var limits: [DownloadLimit] {
         state.withLock { $0.limits }
@@ -117,6 +120,7 @@ final class FakeTransfers: TransferSender, Sendable {
             return (state.answers[path] ?? state.answers[pathOnly] ?? .failure(.rejected(.notFound, status: 404)), woken)
         }
         woken.forEach { $0.continuation.resume() }
+        request.opening?.whenOpened { [weak self] in self?.state.withLock { $0.openings += 1 } }
         var resolved = answer
         if case .gated(let gate) = answer {
             resolved = .bytes(await gate.bytes())
@@ -249,6 +253,7 @@ private struct FakeTransfersState {
     var answers: [String: FakeAnswer] = [:]
     /// Requests seen.
     var requests: [String] = []
+    var openings = 0
     /// The limit of each request seen.
     var limits: [DownloadLimit] = []
     /// The answer limit each download carried.
