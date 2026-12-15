@@ -79,11 +79,17 @@ package enum ConversationFaces {
         throws(StoreFailure) -> ConversationFace
     {
         let direct = summary.directness == .direct
-        let ownIdentity = summary.avatar != nil || summary.displayName.source == .name || summary.displayName.source == .canonicalAlias
-        if !direct, ownIdentity {
+        if !direct, summary.displayName.source == .name || summary.displayName.source == .canonicalAlias {
             return .room
         }
         let facts = RoomFacts(account: own)
+        if !direct, summary.avatar != nil {
+            // A newly invited peer can supply the summary photo before m.direct arrives. Use the sidebar's
+            // same test for a private pair so the header and intro don't briefly present a channel.
+            let rule = try facts.joinRule(of: room, in: store)
+            let peer = try unmarkedDirectPeer(of: room, own: own, summary: summary, joinRule: rule, in: store)
+            return peer.map(ConversationFace.person) ?? .room
+        }
         let people = try otherPeople(of: room, own: own, facts: facts, in: store)
         switch (direct, people) {
         case (_, .one(let user)), (_, .former(let user)): return .person(user)

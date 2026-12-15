@@ -66,9 +66,11 @@ nonisolated enum MembershipTable {
         guard let kind = kind(member, previous: previousMembership, previousContent: previous, bySubject: bySubject) else {
             return nil
         }
-        return MembershipChange(
+        var change = MembershipChange(
             subject: subject, subjectName: name(member, of: subject, previous: previous, lookedUp: lookedUp), kind: kind,
             reason: member.reason.flatMap { $0.isEmpty ? nil : UserText($0) })
+        change.directInvitation = member.membership == .invite && member.isDirect == true
+        return change
     }
 
     /// The kind of the cell (`previous` → `member.membership`), `nil` for a cell with no line.

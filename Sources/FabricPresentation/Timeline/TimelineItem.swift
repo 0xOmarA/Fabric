@@ -1096,6 +1096,8 @@ nonisolated package struct MembershipChange: Sendable, Equatable {
     package let subjectName: UserText?
     /// What happened.
     package let kind: MembershipChangeKind
+    /// The invite itself can arrive before the account's direct-chat list.
+    var directInvitation = false
     /// The `reason` the content gives (a removal's, a ban's, a declined request's).
     package let reason: UserText?
 

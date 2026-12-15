@@ -11,6 +11,35 @@ import Testing
 /// picture this Mac stored for display, where the current member event alone has nothing.
 @Suite(.scratchDirectory)
 struct ConversationPictureTests {
+    /// An invited peer's picture is already present during creation, before the m.direct edit comes back.
+    @Test(arguments: [false, true])
+    func aBorrowedPictureDoesNotGiveAOneToOneConversationARoomIdentity(roomPhoto: Bool) async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let room = RoomID.make("starting")
+        let own = try UserId("@me:example.org")
+        let bob = try UserId("@bob:example.org")
+        var extra = [
+            try SummaryState.event("m.room.join_rules", "", #"{"join_rule":"invite"}"#, in: room),
+            try SummaryState.event(
+                "m.room.member", bob.rawValue, #"{"membership":"invite","displayname":"Bob","avatar_url":"\#(Self.photo)"}"#, in: room),
+        ]
+        if roomPhoto {
+            extra.append(try SummaryState.event("m.room.avatar", "", #"{"url":"\#(Self.photo)"}"#, in: room))
+        }
+        try await fixture.join(room, state: try SummaryState.room(room, extra: extra))
+        let summary = try #require(try await fixture.summary(room))
+
+        // Act
+        let face = try await fixture.read { snapshot throws(StoreFailure) in
+            try ConversationFaces.face(of: room, own: own, summary: summary, in: snapshot)
+        }
+
+        // Assert
+        #expect(summary.avatar?.rawValue == Self.photo)
+        #expect(face == (roomPhoto ? .room : .person(bob)))
+    }
+
     /// Bob's member event came with an older page only: the header's and search's read gives his picture, the same as
     /// his messages' read.
     @Test func aSenderKnownOnlyFromAnOlderPageHasThePictureHisMessagesShow() async throws {

@@ -13,6 +13,29 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct CreationSetupTests {
+    /// The account's opening direct invitation is visible to sync before its account data can make the round trip.
+    @Test(arguments: [true, false])
+    func openingDirectInviteDoesNotFlashAboveTheFirstMessage(direct: Bool) async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let me = PresentationStore.me.rawValue
+        try await store.join(Self.room, name: "", creator: PresentationStore.me)
+        try await store.sync([
+            Self.state("$create", type: "m.room.create", content: #"{"room_version":"11"}"#, from: me, at: 1),
+            Self.state("$joined", type: "m.room.member", key: me, content: #"{"membership":"join"}"#, from: me, at: 2),
+            Self.state("$invite", type: "m.room.member", key: PresentationStore.alice.rawValue,
+                       content: #"{"membership":"invite","is_direct":\#(direct)}"#, from: me, at: 3),
+            TestMessage("$hello", in: Self.room, body: "hello", at: 1_700_000_000_004),
+        ])
+
+        // Act
+        let rows = await TimelineProbe.open(store, room: Self.room).rows
+        await store.release()
+
+        // Assert
+        #expect(Self.events(of: rows) == (direct ? ["$hello"] : ["$invite", "$hello"]))
+    }
+
     /// The room.
     static let room = try! RoomId("!setup:example.org")
 

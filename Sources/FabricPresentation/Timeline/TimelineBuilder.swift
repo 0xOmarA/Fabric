@@ -75,7 +75,7 @@ nonisolated struct TimelineBuilder {
                 if case .hidden = entry.kind {
                     continue
                 }
-                if Self.isSetup(entry.kind, by: creator, in: directness) {
+                if isSetup(entry.kind, by: creator, in: directness) {
                     continue
                 }
                 if !Self.isInvitation(entry.kind, by: creator) {
@@ -148,7 +148,7 @@ nonisolated struct TimelineBuilder {
     /// the creator made, or the creator's own join or profile; in a direct conversation also every membership change of
     /// its opening that folds and is no departure (the invitation, the other person's join, the names both take), which
     /// Slack's DMs never show.
-    private static func isSetup(_ kind: EntryKind, by creator: UserId, in directness: Directness) -> Bool {
+    private func isSetup(_ kind: EntryKind, by creator: UserId, in directness: Directness) -> Bool {
         switch kind {
         case .visible(.stateChange(let change), _):
             guard change.header.sender == creator else {
@@ -169,6 +169,11 @@ nonisolated struct TimelineBuilder {
                 default: return false
                 }
             case .notDirect:
+                // The creator's own direct invitation often reaches sync before m.direct. Fold just that
+                // setup line immediately, leaving ordinary invitations and reasons visible.
+                if creator == classifier.account, change.header.sender == creator, membership.directInvitation {
+                    return membership.folding == .folds
+                }
                 guard change.header.sender == creator, membership.subject == creator else {
                     return false
                 }
