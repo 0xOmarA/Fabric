@@ -67,7 +67,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// A video chip's length in seconds, read off the main actor with its frame; `nil` when it can't be read.
     package var videoLength: @Sendable (URL) async -> Double? = ComposerSurfaceView.readLength
     /// The byte count of a file chip, as the host reads it; read once when the chip is made, never on a keystroke.
-    package var fileSize: @MainActor (URL) -> Int64? = ComposerSurfaceView.defaultSize
+    package var fileSize: @MainActor (URL) -> Int64? {
+        get { suppliedSize ?? Self.defaultSize }
+        set { suppliedSize = newValue }
+    }
+    private var suppliedSize: (@MainActor (URL) -> Int64?)?
     /// The server's advertised maximum attachment size when known.
     package var attachmentLimit: () -> Int64? = { nil }
     /// Explains the advertised limit in the composer's existing notice band.
@@ -898,16 +902,21 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 chip = reused
             } else {
                 statistics.chipReads &+= 1
-                let content = ComposerChipContent(attachment: attachment, size: fileSize)
-                chip = ComposerChipView(content: content, attachment: attachment, image: nil)
+                let revision = selection == nil || suppliedSize != nil ? nil : ComposerChipPreviews.revision(of: attachment)
+                let content = ComposerChipContent(attachment: attachment, size: { revision?.byteCount ?? fileSize($0) })
+                let preview = chipPreviews.cached(at: index, in: selection, revision: revision)
+                let image = preview.map { NSImage(cgImage: $0.image, size: .zero) }
+                chip = ComposerChipView(content: content, attachment: attachment, image: image)
                 chipDocument.append(chip)
-                if content.isVisual {
+                if let preview {
+                    chip.showLength(preview.seconds)
+                } else if content.isVisual {
                     let read = thumbnail
                     let length = videoLength
                     thumbnailTasks.spawn { [weak chip, chipPreviews] in
                         guard chip != nil else { return }
                         let (image, seconds) = await chipPreviews.load(
-                            attachment, at: index, in: selection, video: content.isVideo, thumbnail: read, length: length)
+                            attachment, at: index, in: selection, revision: revision, video: content.isVideo, thumbnail: read, length: length)
                         chip?.showImage(image.map { NSImage(cgImage: $0, size: .zero) })
                         chip?.showLength(seconds)
                     }

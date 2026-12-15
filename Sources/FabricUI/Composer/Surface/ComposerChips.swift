@@ -142,40 +142,51 @@ final class ComposerChipPreviews {
         let seconds: Double?
     }
 
-    nonisolated private enum Revision: Equatable {
+    nonisolated enum Revision: Equatable {
         case pasted
-        case file(volume: UInt64, number: UInt64, bytes: UInt64, modified: Date)
+        case file(volume: UInt64, number: UInt64, bytes: Int64, modified: Date)
+
+        var byteCount: Int64? {
+            if case .file(_, _, let bytes, _) = self { return bytes }
+            return nil
+        }
     }
 
     private var entries: [Entry] = []
 
-    /// Consult the filesystem on the concurrent executor. A URL's cached resource values
-    /// can outlive a replacement at that path.
-    @concurrent nonisolated private static func revision(of attachment: ComposerAttachment) async -> Revision? {
+    /// Read the file identity together with the size the upload limit needs anyway.
+    /// A URL's cached resource values can outlive a replacement at that path.
+    nonisolated static func revision(of attachment: ComposerAttachment) -> Revision? {
         guard case .file(let url) = attachment else { return .pasted }
-        guard let info = try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false)),
+        guard ComposerChipContent.isVisual(url), let info = try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false)),
             info[.type] as? FileAttributeType == .typeRegular,
             let volume = info[.systemNumber] as? NSNumber, let number = info[.systemFileNumber] as? NSNumber,
             let bytes = info[.size] as? NSNumber, let modified = info[.modificationDate] as? Date else { return nil }
-        return .file(volume: volume.uint64Value, number: number.uint64Value, bytes: bytes.uint64Value, modified: modified)
+        return .file(volume: volume.uint64Value, number: number.uint64Value, bytes: bytes.int64Value, modified: modified)
+    }
+
+    /// An already decoded poster belongs in the first frame of the resumed draft.
+    func cached(at index: Int, in selection: DraftFiles?, revision: Revision?) -> (image: CGImage, seconds: Double?)? {
+        guard let selection, let revision,
+            let position = entries.firstIndex(where: { $0.selection === selection && $0.index == index && $0.revision == revision }) else { return nil }
+        let hit = entries.remove(at: position)
+        entries.append(hit)
+        return (hit.image, hit.seconds)
+    }
+
+    @concurrent nonisolated private static func stillCurrent(_ revision: Revision, for attachment: ComposerAttachment) async -> Bool {
+        Self.revision(of: attachment) == revision
     }
 
     /// Validate both sides of a read so a file edited mid-decode won't seed the next visit.
     func load(
-        _ attachment: ComposerAttachment, at index: Int, in selection: DraftFiles?, video: Bool,
+        _ attachment: ComposerAttachment, at index: Int, in selection: DraftFiles?, revision: Revision?, video: Bool,
         thumbnail: @Sendable (ComposerAttachment) async -> CGImage?, length: @Sendable (URL) async -> Double?
     ) async -> (CGImage?, Double?) {
-        let revision = selection == nil ? nil : await Self.revision(of: attachment)
-        if let selection, let revision,
-            let position = entries.firstIndex(where: { $0.selection === selection && $0.index == index && $0.revision == revision }) {
-            let hit = entries.remove(at: position)
-            entries.append(hit)
-            return (hit.image, hit.seconds)
-        }
         let image = await thumbnail(attachment)
         var seconds: Double?
         if video, case .file(let url) = attachment { seconds = await length(url) }
-        if let selection, let revision, let image, !video || seconds != nil, await Self.revision(of: attachment) == revision {
+        if let selection, let revision, let image, !video || seconds != nil, await Self.stillCurrent(revision, for: attachment) {
             entries.removeAll { $0.selection == nil || ($0.selection === selection && $0.index == index) }
             if entries.count == 24 { entries.removeFirst() }
             entries.append(Entry(selection: selection, index: index, revision: revision, image: image, seconds: seconds))

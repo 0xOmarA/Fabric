@@ -116,6 +116,7 @@ struct ComposerSurfaceWorkTests {
         surface.thumbnail = { _ in nil }
         let resumed = ComposerController(configuration: configuration)
         surface.bind(resumed)
+        let firstFrame = surface.chips.map { $0.thumbnail != nil }
         await surface.thumbnailsSettled()
         let after = surface.chips.map { $0.thumbnail != nil }
         resumed.removeAttachment(at: 2)
@@ -127,6 +128,7 @@ struct ComposerSurfaceWorkTests {
 
         // Assert
         #expect(original == [true, true, true])
+        #expect(firstFrame == [true, false, true])
         #expect(after == [true, false, true])
         #expect(fresh == [false, false])
     }
