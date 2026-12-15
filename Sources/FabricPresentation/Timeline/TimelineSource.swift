@@ -530,6 +530,7 @@ nonisolated struct TimelineSnapshot {
 
     /// Only the gallery may omit messages. Conversation, search and thread windows need every row.
     var purpose = Purpose.conversation
+    var documents: TimelineDocuments? = nil
 
     enum Purpose {
         case conversation
@@ -665,7 +666,7 @@ nonisolated struct TimelineSnapshot {
                 }
             if let (edge, cursor) = direction {
                 let builder = TimelineBuilder(
-                    classifier: EventClassifier(account: account, thread: .main, serverNotices: serverNotices, formatter: parameters.formatter),
+                    classifier: EventClassifier(account: account, thread: .main, serverNotices: serverNotices, formatter: parameters.formatter, documents: documents),
                     formatter: parameters.formatter, visibility: parameters.visibility)
                 let (stored, added, _) = try readContinuation(
                     toward: edge, from: cursor, budget: min(count, Int64(TimelineRows.storedCap)) * 2, builder: builder, readRow: readRow, in: snapshot)
@@ -681,7 +682,7 @@ nonisolated struct TimelineSnapshot {
             }
         } else if !parameters.visibility.hidden.isEmpty, anchor == .liveEnd || anchor == .readPosition {
             let builder = TimelineBuilder(
-                classifier: EventClassifier(account: account, thread: .main, serverNotices: serverNotices, formatter: parameters.formatter),
+                classifier: EventClassifier(account: account, thread: .main, serverNotices: serverNotices, formatter: parameters.formatter, documents: documents),
                 formatter: parameters.formatter, visibility: parameters.visibility)
             var empty = builder.historyPrefix(in: rows, drawingAtMost: 1).drawn == 0
             if empty, anchor == .readPosition, case .notAtLiveEnd = Self.liveEdge(of: windowRows, main: main) {

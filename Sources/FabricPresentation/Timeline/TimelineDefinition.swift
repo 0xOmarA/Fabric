@@ -15,10 +15,16 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
     /// This device of the account: its user decides authorship, mentions and the push rules, the device the
     /// authenticity of decrypted rows.
     package let own: OwnDevice
+    private let documents: TimelineDocuments?
 
     /// A definition for the timelines of `own`'s account.
     package init(own: OwnDevice) {
+        self.init(own: own, documents: nil)
+    }
+
+    init(own: OwnDevice, documents: TimelineDocuments?) {
         self.own = own
+        self.documents = documents
     }
 
     /// The account's own user.
@@ -60,7 +66,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
 
     /// The window and its rows' relations, decryptions, authenticity, highlights and sender names, in one snapshot.
     package func read(_ parameters: TimelineParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TimelinePage {
-        try TimelineSnapshot(own: own).read(parameters, in: snapshot)
+        try TimelineSnapshot(own: own, documents: documents).read(parameters, in: snapshot)
     }
 
     /// Files and links walk the same windows, with full disclosure and relation checks on each candidate.
@@ -73,7 +79,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
     /// The rows of `page` and the diff from what the table shows.
     package func build(_ page: TimelinePage, parameters: TimelineParameters, prior: Prior<TimelineOutput>) -> TimelineOutput {
         let builder = TimelineBuilder(
-            classifier: EventClassifier(account: account, thread: parameters.thread, serverNotices: page.serverNotices, formatter: parameters.formatter),
+            classifier: EventClassifier(account: account, thread: parameters.thread, serverNotices: page.serverNotices, formatter: parameters.formatter, documents: documents),
             formatter: parameters.formatter, visibility: parameters.visibility)
         let built = builder.rows(of: page)
         let items = built.items

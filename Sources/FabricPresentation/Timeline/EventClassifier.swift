@@ -33,6 +33,7 @@ nonisolated struct EventClassifier {
     let serverNotices: ServerNoticeRoom
     /// The formatter of times.
     let formatter: TimeFormatter
+    var documents: TimelineDocuments? = nil
 
     /// How `event` shows.
     func classify(_ event: SourceEvent) -> ClassifiedEvent {
@@ -297,11 +298,17 @@ nonisolated struct EventClassifier {
         return root
     }
 
+    private func document(of revision: RoomMessageContent, for event: EventId) -> RichDocument {
+        RichContent.document(for: revision) { html in
+            documents?.document(html: html, for: event) ?? RichContent.document(html: html)
+        }
+    }
+
     /// The message item of the shown revision `shown`, with its document and the mentions it makes.
     private func messageItem(_ shown: RoomMessageContent, event: SourceEvent, header: EventHeader, style: MessageStyle, reply: ReplyMark)
         -> MessageItem
     {
-        let document = RichContent.document(for: shown)
+        let document = document(of: shown, for: header.event)
         let editingBody: UserText?
         if header.authorship == .own {
             let hasReplyFallback = shown.relatesTo?.inReplyTo != nil && (shown.body.hasPrefix("> <@") || shown.body.hasPrefix("> * <@"))
@@ -325,7 +332,7 @@ nonisolated struct EventClassifier {
                 header: header, kind: kind, media: media, body: UserText(shown.body), caption: nil, reply: reply,
                 mentionsOfYou: mentionsOfYou(event, document: nil), voice: kind == .audio ? VoiceClip.of(shown.extensions) : nil)
         }
-        let document = RichContent.document(for: shown)
+        let document = document(of: shown, for: header.event)
         let caption = MessageCaption(document: document, mentions: Self.mentions(of: shown, document: document))
         // The row draws the file name over the media, never the caption, so no pill of the caption shows: its mentions
         // are read from no drawn text, and a highlighted picture whose caption names the user or `@room` keeps the badge.

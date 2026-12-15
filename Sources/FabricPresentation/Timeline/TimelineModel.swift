@@ -245,7 +245,7 @@ package final class TimelineModel: Observable {
             rows: Self.firstRows(of: warmWindow, cap: self.storedRowCap, opening: compactOpening), formatter: context.formatter,
             visibility: visibility)
         query = LiveQuery(
-            definition: TimelineDefinition(own: context.own),
+            definition: TimelineDefinition(own: context.own, documents: context.warm.documents),
             parameters: parameters,
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
@@ -297,7 +297,7 @@ package final class TimelineModel: Observable {
     package static func prepareOpening(
         context: TimelineContext, key: TimelineKey, at anchor: TimelineAnchor, visibility: ActivityLineVisibility, speculative: Bool
     ) async -> PreparedTimelineOpening? {
-        let definition = TimelineDefinition(own: context.own)
+        let definition = TimelineDefinition(own: context.own, documents: context.warm.documents)
         // A centred window spends half its rows above the saved top row. A compact live-end
         // page would leave too little below it to restore the offset on the first frame.
         let rows: TimelineRows = if case .around = anchor { .page } else { TimelineRows(reading: 28) }

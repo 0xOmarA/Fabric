@@ -23,13 +23,15 @@ package import FabricProtocol
 package enum RichContent {
     /// The document of an `m.room.message`: its formatted body or caption when it has one, its body
     /// otherwise, with the reply fallback stripped when the message is a reply.
-    package static func document(for message: RoomMessageContent) -> RichDocument {
+    package static func document(for message: RoomMessageContent, parsingHTML parse: (String) -> RichDocument = RichContent.document(html:)) -> RichDocument {
         let reply: ReplyRelation = message.relatesTo?.inReplyTo == nil ? .standalone : .reply
-        return document(body: UserText(message.body), formatted: formattedBody(of: message.kind), reply: reply)
+        return document(body: UserText(message.body), formatted: formattedBody(of: message.kind), reply: reply, parsingHTML: parse)
     }
 
     /// The document of a body and an optional formatted body.
-    package static func document(body: UserText, formatted: FormattedBody?, reply: ReplyRelation) -> RichDocument {
+    package static func document(
+        body: UserText, formatted: FormattedBody?, reply: ReplyRelation, parsingHTML parse: (String) -> RichDocument = RichContent.document(html:)
+    ) -> RichDocument {
         let plain = {
             let text = body.revealForDisplay()
             return switch reply {
@@ -40,7 +42,7 @@ package enum RichContent {
         guard let formatted, case .customHTML = formatted.format else {
             return plain()
         }
-        let document = self.document(html: formatted.body)
+        let document = parse(formatted.body)
         return document.blocks.allSatisfy { $0 == .paragraph([]) } ? plain() : document
     }
 

@@ -10,6 +10,9 @@ package final class WarmTimelines {
     /// Rooms whose windows stay cached.
     package static let rooms = 5
 
+    /// Shared by the background reads for these windows, including their opening reads.
+    let documents = TimelineDocuments()
+
     /// The windows, least recently used first.
     private var store = RecencyStore<TimelineKey, LoadedTimeline>(capacity: WarmTimelines.rooms)
     /// The conversation intros last read for the same rooms, so a room shown again draws its intro with its rows.
