@@ -53,7 +53,9 @@ struct MessagesAreNeverFoldedCompositionTests {
         }
         let card = Self.faults(of: cardRow)
         let pinsTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabPins() })
-        _ = pinsTab.accessibilityPerformPress()
+        // The press creates the Pins controller. Its text preparation must belong to the
+        // scene's activity so the manual clock cannot declare rest while the row is typesetting.
+        await open.scene.settled { _ = pinsTab.accessibilityPerformPress() }
         let pinRow = await Self.settledRow(open) {
             window.pinsTab?.view.layoutSubtreeIfNeeded()
             return window.pinsTab?.shownCards.first { $0.row.item?.id == id }.map { ($0.row, $0.row.frame.height) }
@@ -99,14 +101,17 @@ struct MessagesAreNeverFoldedCompositionTests {
     }
 
     /// Runs frames until `read` finds the row with its text prepared and laid out; nil if it never does.
-    static func settledRow(_ open: OpenWindow, _ read: @escaping @MainActor () -> (TimelineRowView, CGFloat)?) async -> (TimelineRowView, CGFloat)? {
-        await open.scene.settle {
+    static func settledRow(
+        _ open: OpenWindow, sourceLocation: SourceLocation = #_sourceLocation,
+        _ read: @escaping @MainActor () -> (TimelineRowView, CGFloat)?
+    ) async -> (TimelineRowView, CGFloat)? {
+        await open.scene.settle(until: {
             guard let row = read()?.0, row.textView.text != nil else {
                 return false
             }
             row.layoutSubtreeIfNeeded()
             return true
-        }
+        }, sourceLocation: sourceLocation)
         _ = await open.scene.rest()
         return read()
     }
