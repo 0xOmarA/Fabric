@@ -16,15 +16,17 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
     /// authenticity of decrypted rows.
     package let own: OwnDevice
     private let documents: TimelineDocuments?
+    private let createdRoom: RoomId?
 
     /// A definition for the timelines of `own`'s account.
     package init(own: OwnDevice) {
         self.init(own: own, documents: nil)
     }
 
-    init(own: OwnDevice, documents: TimelineDocuments?) {
+    init(own: OwnDevice, documents: TimelineDocuments?, createdRoom: RoomId? = nil) {
         self.own = own
         self.documents = documents
+        self.createdRoom = createdRoom
     }
 
     /// The account's own user.
@@ -66,7 +68,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
 
     /// The window and its rows' relations, decryptions, authenticity, highlights and sender names, in one snapshot.
     package func read(_ parameters: TimelineParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TimelinePage {
-        try TimelineSnapshot(own: own, documents: documents).read(parameters, in: snapshot)
+        try TimelineSnapshot(own: own, documents: documents, createdRoom: createdRoom).read(parameters, in: snapshot)
     }
 
     /// Files and links walk the same windows, with full disclosure and relation checks on each candidate.

@@ -190,7 +190,8 @@ package final class TimelineModel: Observable {
     /// gives one.
     package init(
         context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd, visibility: ActivityLineVisibility = .everything,
-        storedRowCap: Int? = nil, startImmediately: Bool = false, compactOpening: Bool = false, prepared: PreparedTimelineOpening? = nil
+        storedRowCap: Int? = nil, startImmediately: Bool = false, compactOpening: Bool = false, prepared: PreparedTimelineOpening? = nil,
+        justCreated: Bool = false
     ) {
         self.storedRowCap = max(storedRowCap ?? context.storedRowCap, TimelineRows.maximum.value)
         tasks = ModelTasks(census: context.feed.census)
@@ -245,7 +246,7 @@ package final class TimelineModel: Observable {
             rows: Self.firstRows(of: warmWindow, cap: self.storedRowCap, opening: compactOpening), formatter: context.formatter,
             visibility: visibility)
         query = LiveQuery(
-            definition: TimelineDefinition(own: context.own, documents: context.warm.documents),
+            definition: TimelineDefinition(own: context.own, documents: context.warm.documents, createdRoom: justCreated ? room : nil),
             parameters: parameters,
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)

@@ -67,6 +67,7 @@ struct DraftKeepsWhatYouTypeTests {
         let window = open.window
         let made = try RoomId("!made:fabric.test")
         let draft = try await Self.draft(for: AppScene.alice, in: open)
+        let recipient = try #require(window.newMessage?.pane.field.tokens.first?.name)
 
         // Act
         Self.type("first", into: draft, send: true)
@@ -78,13 +79,21 @@ struct DraftKeepsWhatYouTypeTests {
         open.scene.transport.answer(.post, Self.createRoom, status: 200, body: #"{"room_id":"\#(made.rawValue)"}"#)
         await open.scene.settle { window.newMessage == nil && open.session.shownRoom == made && window.pane.composer != nil }
         let bodies = await Self.bodies(in: made, of: open, count: 3)
+        await open.scene.settle { window.timeline.displayed.count >= 3 }
+        let visible = window.timeline.displayed.compactMap { row -> String? in
+            guard case .outgoing(let echo) = row.content else { return nil }
+            return echo.body?.revealForDisplay()
+        }
+        let shown = window.header.content?.name
         let box = window.pane.composer?.textView.string
         let cursor = window.pane.composer?.textView.selectedRange()
         await open.close()
 
         // Assert
         #expect(whileCreating == "still typing")
+        #expect(shown == recipient)
         #expect(bodies == ["first", "second", "third"])
+        #expect(visible == bodies)
         #expect(box == "still typing")
         #expect(cursor == NSRange(location: 12, length: 0))
     }

@@ -399,11 +399,11 @@ extension MainWindowController: MenuBarFacts {
     /// `capabilities` offer it).
     package static func headerWhileReading(
         _ room: RoomId, item: RoomListItem?, locale: Locale, capabilities: AccountCapabilities, call: CallToolbarItem, images: [MxcUri: CGImage],
-        creation: CreateRoomModel.Heading? = nil
+        creation: CreatedConversationHeading? = nil
     ) -> ConversationHeaderContent {
         let name = item.map { RoomListText.title($0.title, locale: locale) } ?? creation?.name ?? ""
         let kind: HeaderKind
-        if let peer = item?.directPeer {
+        if let peer = item?.directPeer ?? creation?.peer {
             let photo = item?.personAvatar.flatMap { images[$0] }
             kind = .person(photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: peer))
         } else {
@@ -456,7 +456,7 @@ extension MainWindowController: MenuBarFacts {
     package static func headerContent(
         name: String, room: RoomId, me: UserId, facts: ShownConversationFacts, capabilities: AccountCapabilities, call: CallToolbarItem,
         peer presence: PeerPresence? = nil, images: [MxcUri: CGImage] = [:], peerTrust: PersonTrust = .unverified,
-        creation: CreateRoomModel.Heading? = nil
+        creation: CreatedConversationHeading? = nil
     ) -> ConversationHeaderContent {
         let stored = facts.header
         let joinedMembers = stored?.joinedMembers ?? []
@@ -474,6 +474,9 @@ extension MainWindowController: MenuBarFacts {
         if let direct {
             kind = .person(face(direct))
             kindPresence = PresenceMark(guest ? .guestAccount : .person(presence?.state))
+            topic = nil
+        } else if stored == nil, let peer = creation?.peer {
+            kind = .person(.defaultAvatar(userID: peer))
             topic = nil
         } else {
             kind = stored?.access == .anyone || (stored == nil && creation?.publicJoin == true) ? .publicRoom : .privateRoom

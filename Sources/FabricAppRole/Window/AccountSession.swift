@@ -1152,14 +1152,14 @@ package final class AccountSession {
 
     /// A display hint for the current creation only. Synced names and permissions
     /// always come from the store.
-    private var creation: (room: RoomId, heading: CreateRoomModel.Heading)?
+    private var creation: (room: RoomId, heading: CreatedConversationHeading)?
 
-    func creationHeading(for room: RoomId) -> CreateRoomModel.Heading? {
+    func creationHeading(for room: RoomId) -> CreatedConversationHeading? {
         creation?.room == room ? creation?.heading : nil
     }
 
     /// Opens a new conversation and reveals it in a list that can actually contain it.
-    func showCreatedRoom(_ room: RoomId, direct: Bool, place: CreationPlace = .standalone, heading: CreateRoomModel.Heading? = nil) {
+    func showCreatedRoom(_ room: RoomId, direct: Bool, place: CreationPlace = .standalone, heading: CreatedConversationHeading? = nil) {
         creation = heading.map { (room, $0) }
         switch listView.tab {
         case .home:
@@ -1698,7 +1698,8 @@ package final class AccountSession {
         preparedOpenings.removeAll { $0.key == key || !$0.isCurrent }
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
-            visibility: activityLines.visibility(of: room), startImmediately: true, compactOpening: interactive && !firstRoom, prepared: opening)
+            visibility: activityLines.visibility(of: room), startImmediately: true, compactOpening: interactive && !firstRoom, prepared: opening,
+            justCreated: creation?.room == room)
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))

@@ -424,11 +424,20 @@ extension MainWindowController {
         let starter = NewConversationStarter(window: self, session: session, people: people, draft: composer)
         let host = NewConversationHost(window: self)
         composer.starter = starter
-        let names = shown.pane.field.tokens.filter { $0.user != nil }.map(\.name)
-        let joined = ListFormatter.localizedString(byJoining: names)
-        let line = names.count > 1 ? L10n.newMessageDraftLineGroup() : L10n.newMessageDraftLineOne()
+        let heading = Self.recipientHeading(people, tokens: shown.pane.field.tokens)
+        let line = people.count > 1 ? L10n.newMessageDraftLineGroup() : L10n.newMessageDraftLineOne()
         show(.newConversation(composer, starter, host, line: line), in: session)
-        pane.composerSurface.show(subject: ComposerSubject(name: joined, glyph: nil, notEncrypted: false))
+        pane.composerSurface.show(subject: ComposerSubject(name: heading.name, glyph: nil, notEncrypted: false))
+    }
+
+    /// Use only the names of these recipients. A late lookup can change the chips while a send is pending.
+    private static func recipientHeading(_ people: [UserId], tokens: [PersonToken]) -> CreatedConversationHeading {
+        var labels: [UserId: String] = [:]
+        for token in tokens {
+            if let user = token.user { labels[user] = token.name }
+        }
+        let name = ListFormatter.localizedString(byJoining: people.map { labels[$0] ?? $0.rawValue })
+        return CreatedConversationHeading(name: name, peer: people.count == 1 ? people.first : nil)
     }
 
     /// The first send from New Message's composer: the conversation with `people` is made now (or the one that came to
@@ -475,8 +484,9 @@ extension MainWindowController {
             await finishInBackground(draft, attachments: attachments, room: room, in: session)
             return .started
         }
+        let heading = Self.recipientHeading(people, tokens: newMessage?.pane.field.tokens ?? [])
         closeNewMessage(restoring: false)
-        session.showCreatedRoom(room, direct: people.count == 1)
+        session.showCreatedRoom(room, direct: people.count == 1, heading: heading)
         parts.recording.record(.navigated(.room(session.surface.key, room)))
         if let composer = pane.composer {
             carry(draft, attachments: attachments, into: composer)

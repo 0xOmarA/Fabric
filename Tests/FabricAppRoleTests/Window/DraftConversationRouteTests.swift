@@ -159,17 +159,26 @@ struct DraftConversationRouteTests {
         await open.scene.settle { window.newMessage?.pane.people == [AppScene.alice, carol] && window.pane.newConversationComposer != nil }
         await open.commandsSettled()
         let line = window.pane.draftLine
+        let names = try #require(window.newMessage?.pane.field.tokens.map(\.name))
         let createdBefore = open.scene.transport.count(.post, "/_matrix/client/v3/createRoom")
         let composer = try #require(window.pane.newConversationComposer)
         open.scene.transport.answer(.post, "/_matrix/client/v3/createRoom", status: 200, body: #"{"room_id":"\#(made.rawValue)"}"#)
         composer.textView.insertText("Hello both", replacementRange: NSRange(location: NSNotFound, length: 0))
         composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         await open.scene.settle { window.newMessage == nil && open.session.shownRoom == made }
+        await open.scene.settle { window.timeline.displayed.contains { if case .outgoing = $0.content { true } else { false } } }
+        let sent = window.timeline.displayed.compactMap { row -> String? in
+            guard case .outgoing(let echo) = row.content else { return nil }
+            return echo.body?.revealForDisplay()
+        }
+        let shown = window.header.content?.name
         let creations = open.scene.transport.requests(.post, "/_matrix/client/v3/createRoom").compactMap(Self.root(of:))
         await open.close()
 
         // Assert
         #expect(line == L10n.newMessageDraftLineGroup())
+        #expect(shown == ListFormatter.localizedString(byJoining: names))
+        #expect(sent == ["Hello both"])
         #expect(createdBefore == 0)
         #expect(creations.count == 1)
         #expect((try? creations.first?.decode([String].self, at: "invite")) == [AppScene.alice.rawValue, carol.rawValue])

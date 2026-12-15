@@ -550,6 +550,8 @@ nonisolated struct TimelineSnapshot {
     /// Only the gallery may omit messages. Conversation, search and thread windows need every row.
     var purpose = Purpose.conversation
     var documents: TimelineDocuments? = nil
+    /// The room ID returned by this account's successful creation, for local echoes only.
+    var createdRoom: RoomId? = nil
 
     enum Purpose {
         case conversation
@@ -564,6 +566,9 @@ nonisolated struct TimelineSnapshot {
     /// The page `parameters` names.
     func read(_ parameters: TimelineParameters, forThreadsTab: Bool = false, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TimelinePage {
         guard case .interned(let roomNid) = try snapshot.lookup(parameters.room) else {
+            if case .main = parameters.thread, parameters.room == createdRoom, parameters.anchor == .liveEnd || parameters.anchor == .readPosition {
+                return try beforeHistory(parameters.room, in: snapshot)
+            }
             return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
         }
         switch parameters.thread {
@@ -572,24 +577,28 @@ nonisolated struct TimelineSnapshot {
         }
     }
 
+    /// A send can already be in the outbox when sync still owes us the first
+    /// sequence. Only show local echoes here. Membership, encryption and delivery
+    /// continue to come from the store.
+    private func beforeHistory(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TimelinePage {
+        let profile = try StoredMemberNames.profile(of: account, preferring: room, in: snapshot)
+        var page = TimelinePage(rows: [], liveEdge: .sealed, readPosition: .none, room: room, serverNotices: .untagged, focused: nil)
+        if case .named(let name) = profile.name { page.ownName = .named(name) }
+        page.ownAvatar = profile.photo.uri
+        return page
+    }
+
     /// A main-timeline page.
     private func readMain(_ parameters: TimelineParameters, roomNid: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> TimelinePage
     {
         guard let main = try snapshot.query(TimelinePositionQuery.mainOfRoom, roomNid.value).first else {
-            // The server may have accepted a join while sync still owes us the first
-            // sequence. Local sends belong at this sealed end until history arrives.
-            if parameters.anchor == .liveEnd || parameters.anchor == .readPosition,
-                case .known(.joined) = try RoomFacts(account: account).ownMembership(of: parameters.room, in: snapshot)
-            {
-                // Local echoes can already use the account's picture and name. A
-                // member record for this room takes precedence as soon as it exists.
-                let profile = try StoredMemberNames.profile(of: account, preferring: parameters.room, in: snapshot)
-                var page = TimelinePage(
-                    rows: [], liveEdge: .sealed, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
-                if case .named(let name) = profile.name { page.ownName = .named(name) }
-                page.ownAvatar = profile.photo.uri
-                return page
+            if parameters.anchor == .liveEnd || parameters.anchor == .readPosition {
+                switch try RoomFacts(account: account).ownMembership(of: parameters.room, in: snapshot) {
+                case .known(.joined): return try beforeHistory(parameters.room, in: snapshot)
+                case .unknown where parameters.room == createdRoom: return try beforeHistory(parameters.room, in: snapshot)
+                default: break
+                }
             }
             return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
         }
