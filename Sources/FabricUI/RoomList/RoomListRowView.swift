@@ -46,14 +46,17 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     private var roomTitle = ""
     /// The grey suffix after the name ("removed", "banned").
     private let suffix = RowLabel()
-    /// The standard row's time.
-    private let time = RowLabel()
-    /// The standard row's first preview line, which ends short of the trailing slot.
-    private let preview = RowLabel()
+    /// Only rows with previews need the date and the two lines below the name.
+    private struct PreviewLabels {
+        let time = RowLabel()
+        let first = RowLabel()
+        let second = RowLabel()
+
+        var all: [RowLabel] { [time, first, second] }
+    }
+    private var previewLabels: PreviewLabels?
     /// The kit's full Mentions card. AppKit's table hosts its keyboard and accessibility target.
     package private(set) var activityMention: ActivityMentionCard?
-    /// The standard row's second preview line, which runs to the trailing edge past the first line's trailing slot.
-    private let previewTail = RowLabel()
     /// A standard row's wrapped name's lines after its first.
     private var nameTails: [RowLabel] = []
     /// The progress or refusal of the current invitation's decline.
@@ -318,13 +321,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     package override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        for view in [glyph, avatar, name, suffix, time, preview, previewTail, muteMark] as [NSView] {
+        for view in [glyph, avatar, name, suffix, muteMark] as [NSView] {
             addSubview(view)
         }
-        // C34: the preview wraps by word onto a second line that runs to the trailing edge and truncates at its tail;
-        // the first line ends short of the trailing slot. The break is the row's own (`PreviewLines`), so the first
-        // line is clipped, never truncated.
-        preview.lineBreakMode = .byClipping
         identifier = RoomListRowView.reuseIdentifier
         // VoiceOver reads and presses the row through its target (`RowPressTarget`): a press on the cell AppKit makes
         // of the row view answers failure out of process although it acts.
@@ -405,7 +404,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// The number of preview lines the standard row lays out at its width, at most two (tests read it back).
     package var previewLines: Int {
-        [preview, previewTail].filter { !$0.isHidden && !$0.stringValue.isEmpty }.count
+        previewLineFrames.count
     }
 
     /// The grey text after the name, empty for none (tests read it back).
@@ -420,7 +419,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// The preview's lines as laid out, each with its frame (tests read them back).
     package var previewLineFrames: [(text: String, frame: NSRect)] {
-        [preview, previewTail].filter { !$0.isHidden && !$0.stringValue.isEmpty }.map { ($0.stringValue, $0.frame) }
+        guard let previewLabels else { return [] }
+        return [previewLabels.first, previewLabels.second].filter { !$0.isHidden && !$0.stringValue.isEmpty }.map { ($0.stringValue, $0.frame) }
     }
 
     /// The colour the name draws in (tests read it back).
@@ -448,7 +448,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// The standard row's time as laid out (tests read it back).
     package var timeFrame: NSRect {
-        time.frame
+        previewLabels?.time.frame ?? .zero
     }
 
     /// The frame of the `bell.slash` at the trailing edge, nil on a row with alerts on (tests read it back).
@@ -473,7 +473,10 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         if let dot {
             parts.append(("dot", dot))
         }
-        parts += [("name", name), ("suffix", suffix), ("time", time), ("preview", preview), ("previewTail", previewTail)]
+        parts += [("name", name), ("suffix", suffix)]
+        if let previewLabels {
+            parts += [("time", previewLabels.time), ("preview", previewLabels.first), ("previewTail", previewLabels.second)]
+        }
         parts += trailingViews.enumerated().map { ("trailing\($0.offset)", $0.element) }
         return parts.compactMap { part, view in
             if view.isHidden || view.frame.isEmpty {
@@ -520,6 +523,11 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         self.locale = locale
         self.listSize = listSize
         timeText = time
+        if density == .standard, previewLabels == nil {
+            let labels = PreviewLabels()
+            previewLabels = labels
+            for label in labels.all { addSubview(label, positioned: .below, relativeTo: muteMark) }
+        }
         let sideChanged = wasShowingMention || self.density != density || avatar.side != Self.avatarSide(density: density, listSize: listSize)
         self.density = density
         if sideChanged {
@@ -616,7 +624,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         activityMention?.show(mention, open: open)
         activityMention?.isHidden = false
         onPress = { [weak card = activityMention] in card?.activate() ?? false }
-        for part in [glyph, avatar, name, time, suffix, preview, previewTail, muteMark] as [NSView] {
+        previewLabels?.all.forEach { $0.isHidden = true }
+        for part in [glyph, avatar, name, suffix, muteMark] as [NSView] {
             part.isHidden = true
         }
         countTile?.isHidden = true
@@ -842,28 +851,36 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
             suffix.font = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
             suffix.textColor = name.textColor
         }
-        time.stringValue = density == .standard ? timeText : ""
-        time.isHidden = time.stringValue.isEmpty
-        // Slack's list bolds an unread conversation's time with its name; its dark list keeps the time's own ink.
-        let unreadTime = weight == .unread && row == .unselected
-        time.font = FabricFont.font(size: StandardRowGeometry.timeSize, weight: unreadTime ? .bold : .regular, design: .standard)
-        time.textColor = unreadTime && !drawsDarkPreviewList(in: appearance) ? sidebarPalette.color(.listTextUnread, in: appearance) : meta
-        previewText = density == .standard ? RoomListText.preview(item.preview) : ""
-        preview.isHidden = previewText.isEmpty
-        previewTail.isHidden = true
-        for line in [preview, previewTail] {
-            line.font = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
-            line.textColor = sidebarPalette.color(ink == .unselected ? read : Self.selectedTextRole(ink), in: appearance)
+        if density == .standard, let labels = previewLabels {
+            labels.time.stringValue = timeText
+            labels.time.isHidden = timeText.isEmpty
+            // An unread conversation's time follows the weight of the name and keeps the preview list's ink.
+            let unreadTime = weight == .unread && row == .unselected
+            labels.time.font = FabricFont.font(size: StandardRowGeometry.timeSize, weight: unreadTime ? .bold : .regular, design: .standard)
+            labels.time.textColor = unreadTime && !drawsDarkPreviewList(in: appearance) ? sidebarPalette.color(.listTextUnread, in: appearance) : meta
+            previewText = RoomListText.preview(item.preview)
+            labels.first.isHidden = previewText.isEmpty
+            labels.second.isHidden = true
+            for line in [labels.first, labels.second] {
+                line.font = FabricFont.font(size: StandardRowGeometry.previewSize, weight: .regular, design: .standard)
+                line.textColor = sidebarPalette.color(ink == .unselected ? read : Self.selectedTextRole(ink), in: appearance)
+            }
+        } else {
+            previewText = ""
+            previewLabels?.all.forEach { $0.isHidden = true }
         }
-        // Slack draws the glyph in the name's colour at one light weight, read or unread.
-        glyph.image = FabricSymbol.image(SymbolUse(item.access.sidebarSymbol, FabricMetric.listValue(.listRoomGlyph, listSize), .regular))
-        glyph.contentTintColor = sidebarPalette.color(Self.nameRole(weight: weight, row: ink, read: read), in: appearance)
         muteMark.isHidden = item.alerts != .hidden
-        muteMark.image = FabricSymbol.image(SymbolUse(.bellSlash, FabricMetric.listValue(.listTrailingGlyph, listSize) - SidebarRowMetrics.mutedGlyphReduction))
-        muteMark.contentTintColor = sidebarPalette.color(ink == .unselected ? .listText : Self.selectedTextRole(ink), in: appearance)
+        if !muteMark.isHidden {
+            muteMark.image = FabricSymbol.image(SymbolUse(.bellSlash, FabricMetric.listValue(.listTrailingGlyph, listSize) - SidebarRowMetrics.mutedGlyphReduction))
+            muteMark.contentTintColor = sidebarPalette.color(ink == .unselected ? .listText : Self.selectedTextRole(ink), in: appearance)
+        }
         let avatarShown = showsAvatar(of: item)
         let tileShown = (countTile.map { !$0.isHidden } ?? false) || (memberStack.map { !$0.isHidden } ?? false)
         glyph.isHidden = avatarShown || tileShown
+        if !glyph.isHidden {
+            glyph.image = FabricSymbol.image(SymbolUse(item.access.sidebarSymbol, FabricMetric.listValue(.listRoomGlyph, listSize), .regular))
+            glyph.contentTintColor = name.textColor
+        }
         avatar.isHidden = !avatarShown
         avatar.sidebarPalette = sidebarPalette
         avatar.surface = GroupGlyphView.surface(on: ink)
@@ -897,7 +914,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         }
         // A highlight can still be unread in a thread while the main conversation is open.
         let mark = row == .unselected || style == .highlight ? Self.countMark(of: item) : .none
-        if pill?.style != style || pill?.listSize != listSize || pill?.sidebarPalette != sidebarPalette {
+        if mark != .none, pill?.style != style || pill?.listSize != listSize || pill?.sidebarPalette != sidebarPalette {
             pill?.removeFromSuperview()
             let made = CountPillView(style: style, count: 0, listSize: listSize, sidebarPalette: sidebarPalette)
             addSubview(made)
@@ -914,7 +931,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         // C34: a muted or held row dims everything but its count pill, and draws at full opacity while selected; the
         // row view itself stays opaque, so the selection and hover pills keep their colours.
         let dimmed = Self.muted(item) && row == .unselected ? CGFloat(FabricTheme.current.listMuted.value(in: appearance)) : 1
-        for view in [glyph, avatar, name, suffix, time, preview, previewTail, muteMark] as [NSView] + trailingViews + [dot, countTile].compactMap({ $0 }) {
+        previewLabels?.all.forEach { $0.alphaValue = dimmed }
+        for view in [glyph, avatar, name, suffix, muteMark] as [NSView] + trailingViews + [dot, countTile].compactMap({ $0 }) {
             view.alphaValue = dimmed
         }
         pill?.alphaValue = 1
@@ -1200,6 +1218,8 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// the name wrapping by word onto further lines short of the time, and the preview's lines under it, as many as
     /// it needs, at most two; the row's height, which the list measured (`StandardRowName`, `PreviewLines`), caps both.
     private func layoutStandard() {
+        guard let labels = previewLabels else { return }
+        let time = labels.time, preview = labels.first, previewTail = labels.second
         let side = avatar.side
         let leading = StandardRowGeometry.leading
         place(avatar, NSRect(x: leading, y: StandardRowGeometry.avatarTop, width: side, height: side))
