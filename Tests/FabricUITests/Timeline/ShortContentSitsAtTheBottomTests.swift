@@ -75,11 +75,11 @@ struct ShortContentSitsAtTheBottomTests {
         _ = await window.settle(model)
         let tall = window.timeline.table.rowsHeight
 
+        let drainedBeforeDeletion = model.statistics.recordsDrained
+
         // Act
-        // The live query can receive the deletion before sync returns. Count from before the write.
-        let drained = model.statistics.recordsDrained
         try await store.sync((0..<7).map { ListsMessage("$x\($0)", in: Self.room, from: ListsStore.alice, type: "m.room.redaction", content: #"{"redacts":"$d\#($0)"}"#, at: 1_756_100_000_000 + Int64($0)) })
-        await window.run { model.statistics.recordsDrained > drained }
+        await window.run { model.statistics.recordsDrained > drainedBeforeDeletion }
         _ = await window.settle(model)
         let pane = window.timeline.scrollView.contentView.bounds.height
         let places = window.visibleOffsets()
