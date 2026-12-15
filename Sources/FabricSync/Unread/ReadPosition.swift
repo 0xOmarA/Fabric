@@ -11,9 +11,8 @@ package import FabricStore
 /// the newest own message event in R and the own join transition. Only resolved keys are read, so a receipt
 /// naming an older or unplaced event moves nothing (C43), and the position never decreases.
 ///
-/// The own-event term is found by walking the scope newest first down to the receipt and join terms: the
-/// walk stops at the first own message event, so its cost is the number of events after the position, the
-/// same events counting has to classify anyway.
+/// Counting classifies events until it reaches this position. Readers that need only
+/// the position look up the newest own message without decoding the unread backlog.
 ///
 /// ```swift
 /// switch try ReadPosition.effective(room: nid, scope: .main, account: account, in: txn) {
@@ -27,8 +26,7 @@ package enum ReadPosition {
         room: RoomNid, scope: TimelineScope, account: UserId, in store: borrowing Store
     ) throws(StoreFailure) -> ReadPositionResult {
         let walk = try ScopeWalk.prepare(room: room, account: account, in: store)
-        let end = try walk.walk(scope, in: store) { _ throws(StoreFailure) in .continue }
-        return end.position
+        return try indexed(walk, scope: scope, in: store)
     }
 }
 

@@ -108,13 +108,13 @@ struct UnreadApplyWorkTests {
     /// R10: where a conversation's unread messages start (`UnreadStart`, what the New line and the landing read) costs
     /// about the same statement steps with 100 and with 5,000 unread messages: the own-message term uses a bounded
     /// recent slice and the sender index, and the scan after the position stops at the first event that counts.
-    /// Only the depth of the store's B-trees grows, so the bound is half again, which a read that passed every unread message breaks
-    /// many times over (the count's own walk, `ReadPosition.effective`, which the line read before: 3,665 and 175,672).
+    /// Notifications check the effective read position on each arrival. Neither
+    /// that check nor the New line should walk the unread backlog.
     @Test func whereUnreadStartsCostsTheSameStepsAtAHundredAndFiveThousandUnread() async throws {
         // Arrange
         let sizes = [100, 5_000]
         var steps: [Int: Int64] = [:]
-        var walked: [Int: Int64] = [:]
+        var positionSteps: [Int: Int64] = [:]
         var found: [Int: Bool] = [:]
 
         // Act
@@ -124,25 +124,25 @@ struct UnreadApplyWorkTests {
             try await store.fixture.receipt(room, from: UnreadFixture.me, at: try EventId("$w0-0"))
             let measured = try await store.fixture.read { snapshot throws(StoreFailure) -> StartCost in
                 guard case .interned(let nid) = try snapshot.lookup(room) else {
-                    return StartCost(steps: -1, walked: -1, found: false)
+                    return StartCost(steps: -1, positionSteps: -1, found: false)
                 }
                 let before = snapshot.statementSteps
                 let start = try UnreadStart.first(room: nid, roomId: room, account: UnreadFixture.me, in: snapshot)
                 let spent = snapshot.statementSteps - before
-                let walkStart = snapshot.statementSteps
+                let positionStart = snapshot.statementSteps
                 _ = try ReadPosition.effective(room: nid, scope: .main, account: UnreadFixture.me, in: snapshot)
-                return StartCost(steps: spent, walked: snapshot.statementSteps - walkStart, found: start != .nothingUnread)
+                return StartCost(steps: spent, positionSteps: snapshot.statementSteps - positionStart, found: start != .nothingUnread)
             }
             steps[size] = measured.steps
-            walked[size] = measured.walked
+            positionSteps[size] = measured.positionSteps
             found[size] = measured.found
         }
-        print("unread-start-steps: \(sizes.map { "\($0) unread: \(steps[$0] ?? -1) (the count's walk \(walked[$0] ?? -1))" }.joined(separator: "; "))")
+        print("unread-start-steps: \(sizes.map { "\($0) unread: \(steps[$0] ?? -1) (read position \(positionSteps[$0] ?? -1))" }.joined(separator: "; "))")
 
         // Assert
         #expect((steps[5_000] ?? .max) <= (steps[100] ?? 0) * 3 / 2, "\(steps)")
         #expect(sizes.allSatisfy { found[$0] == true }, "\(found)")
-        #expect((walked[5_000] ?? 0) > 10 * (walked[100] ?? 0), "\(walked)")
+        #expect((positionSteps[5_000] ?? .max) <= (positionSteps[100] ?? 0) * 3 / 2, "\(positionSteps)")
     }
 
     /// The newest own message is near the live end. Finding the New line must not decode and sort every earlier
@@ -176,6 +176,40 @@ struct UnreadApplyWorkTests {
         print("own-history-start-steps: \(steps)")
         #expect(found == [expected, expected])
         #expect(steps[1] <= steps[0] * 3 / 2)
+    }
+
+    /// A recent receipt already beats all my messages. Finding it should not query
+    /// and sort all my messages just because they fall outside the recent slice.
+    @Test func aRecentReceiptBoundsTheOwnHistoryLookup() async throws {
+        // Arrange
+        let room = try UnreadWorkStore.room(0)
+        let receipt = try EventId("$covered")
+        var steps: [Int64] = []
+        var matches: [Bool] = []
+
+        // Act
+        for size in [96, 1_024] {
+            let fixture = try await UnreadFixture.make()
+            try await fixture.join(room)
+            var events = (0..<size).map { UnreadEvent.message("$own\($0)", from: UnreadFixture.me) }
+            events += (0..<55).map { UnreadEvent.message("$other\($0)") }
+            events += [.message(receipt.rawValue), .message("$unread")]
+            try await fixture.sync(room, events, edges: try UnreadEdges.first())
+            try await fixture.receipt(room, from: UnreadFixture.me, at: receipt)
+            let result = try await fixture.read { snapshot throws(StoreFailure) -> (Int64, Bool) in
+                guard case .interned(let nid) = try snapshot.lookup(room) else { return (-1, false) }
+                let before = snapshot.statementSteps
+                let read = try ReadPosition.effective(room: nid, scope: .main, account: UnreadFixture.me, in: snapshot)
+                guard case .at(let position) = read else { return (-1, false) }
+                return (snapshot.statementSteps - before, position.term == .receipt)
+            }
+            steps.append(result.0)
+            matches.append(result.1)
+        }
+
+        // Assert
+        #expect(matches == [true, true])
+        #expect(steps[1] <= steps[0] * 3 / 2, "\(steps)")
     }
 
     /// Only an older main message is mine. Newer thread replies cross both page boundaries and must not
@@ -701,8 +735,8 @@ private enum WorkRowCopies: StoreStatement {
 private struct StartCost: Sendable {
     /// Steps of `UnreadStart.first`.
     let steps: Int64
-    /// Steps of the count's walk to the read position, for comparison.
-    let walked: Int64
+    /// Steps of the effective read position used by the notification ledger.
+    let positionSteps: Int64
     /// Whether it found an unread event.
     let found: Bool
 }

@@ -211,20 +211,31 @@ enum EventOriginQuery: StoreQuery {
 }
 
 extension ReadPosition {
-    /// The main timeline's effective read position, as `effective(room:scope:account:in:)` gives it, read without walking
-    /// the events after it: the receipt and join terms of `walk`, then the account's newest own message of the main
-    /// timeline after them. Only the order key and event number are needed, never the bodies of earlier messages.
-    static func indexed(_ walk: ScopeWalk, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReadPositionResult {
-        let bound = walk.bound(for: .main)
-        if walk.marked != nil, let bound {
+    /// The same boundary as a count's scope walk. A receipt or join wins ties
+    /// with an own message. The New line can also honor an explicit unread mark.
+    static func indexed<Store: UnreadReading & ~Copyable>(
+        _ walk: ScopeWalk, scope: TimelineScope = .main, in snapshot: borrowing Store
+    ) throws(StoreFailure) -> ReadPositionResult {
+        let bound = walk.bound(for: scope)
+        if scope == .main, walk.marked != nil, let bound {
             return .at(bound)
         }
         guard let main = walk.main, let own = walk.own else {
             return bound.map(ReadPositionResult.at) ?? .beforeEverything
         }
-        let bindings = Parameters(walk.room, own, main)
-        for query in [OwnMainEventsNewestQuery.recent, .ofRoom] {
-            guard let row = try snapshot.query(query, bindings).first else { continue }
+        let latest: OwnMainEventsNewestQuery.Row?
+        switch scope {
+        case .main:
+            let bindings = Parameters(walk.room, own, main, bound?.key)
+            if let recent = try snapshot.query(OwnMainEventsNewestQuery.recent, bindings).first {
+                latest = recent
+            } else {
+                latest = try snapshot.query(OwnMainEventsNewestQuery.ofRoom, bindings).first
+            }
+        case .thread(let root):
+            latest = try snapshot.query(OwnThreadEventQuery.latest, Parameters(root, main, own)).first
+        }
+        if let row = latest {
             if let bound, row.key <= bound.key { return .at(bound) }
             return .at(EffectiveReadPosition(key: row.key, term: .ownEvent(row.event)))
         }
@@ -267,13 +278,14 @@ enum MainItemsAfterQuery: StoreQuery {
 /// The newest own non-state event in the main sequence. As in `ScopeItemRow`, unresolved threads count as
 /// main until assigned to a thread (code 2). Event numbers alone never establish timeline order.
 enum OwnMainEventsNewestQuery: StoreQuery {
-    /// In a conversation we write to regularly, a fixed slice at the end usually holds the answer.
+    /// The newest own message, or a row at or below the receipt or join. In the
+    /// latter case the boundary wins and no older messages need to be sought.
     case recent
     /// For an infrequent sender, walk the sender index instead of paging back through everyone else's messages.
     case ofRoom
 
-    /// The room, the account's user and the main sequence.
-    typealias Bindings = Parameters<RoomNid, UserNid, SequenceID>
+    /// The room, the account's user, the main sequence and the known boundary.
+    typealias Bindings = Parameters<RoomNid, UserNid, SequenceID, OrderKey?>
     /// Only the position of the matching message.
     struct Row: SQLRowDecodable, Sendable {
         let key: OrderKey
@@ -294,8 +306,9 @@ enum OwnMainEventsNewestQuery: StoreQuery {
             FROM (SELECT order_key, event_nid FROM timeline_item
                   WHERE sequence_id = ?3 ORDER BY order_key DESC LIMIT 48) AS ti
             CROSS JOIN event AS e ON e.event_nid = ti.event_nid
-            LEFT JOIN event_thread AS et ON et.event_nid = e.event_nid
-            WHERE e.room_nid = ?1 AND e.sender_nid = ?2 AND e.state_key IS NULL AND et.thread IS NOT 2
+            WHERE ti.order_key <= ?4
+               OR (e.room_nid = ?1 AND e.sender_nid = ?2 AND e.state_key IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM event_thread AS et WHERE et.event_nid = e.event_nid AND et.thread = 2))
             ORDER BY ti.order_key DESC LIMIT 1
             """
         case .ofRoom:
@@ -305,7 +318,7 @@ enum OwnMainEventsNewestQuery: StoreQuery {
             CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
             LEFT JOIN event_thread AS et ON et.event_nid = e.event_nid
             WHERE e.room_nid = ?1 AND e.sender_nid = ?2 AND e.state_key IS NULL AND et.thread IS NOT 2
-              AND ti.sequence_id = ?3
+              AND ti.sequence_id = ?3 AND (?4 IS NULL OR ti.order_key > ?4)
             ORDER BY ti.order_key DESC LIMIT 1
             """
         }
@@ -313,5 +326,27 @@ enum OwnMainEventsNewestQuery: StoreQuery {
     /// `sync`.
     var module: SchemaModuleID { .sync }
     /// Runs when a conversation's window is read.
+    var heat: StatementHeat { .hot }
+}
+
+/// The newest own non-state event placed in this thread. Match exactly
+/// ThreadEventsNewestQuery's scope, without reading bodies or sorting other senders.
+enum OwnThreadEventQuery: StoreQuery {
+    case latest
+    typealias Bindings = Parameters<EventNid, SequenceID, UserNid>
+    typealias Row = OwnMainEventsNewestQuery.Row
+
+    var sql: StaticString {
+        """
+        SELECT ti.order_key, e.event_nid
+        FROM event_thread AS et
+        JOIN timeline_item AS ti ON ti.event_nid = et.event_nid
+        JOIN event AS e ON e.event_nid = et.event_nid
+        WHERE et.root_nid = ?1 AND et.thread = 2 AND ti.sequence_id = ?2
+          AND e.sender_nid = ?3 AND e.state_key IS NULL
+        ORDER BY ti.order_key DESC LIMIT 1
+        """
+    }
+    var module: SchemaModuleID { .sync }
     var heat: StatementHeat { .hot }
 }
