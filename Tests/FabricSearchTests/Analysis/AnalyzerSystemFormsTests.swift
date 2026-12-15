@@ -28,6 +28,27 @@ struct AnalyzerSystemFormsTests {
         #expect(germanForms.contains { $0.text == "kind" }, "system build \(build): \(germanForms.map(\.rendered))")
     }
 
+    /// Reusing the automatic tagger must leave no language, text or range behind, including when a query
+    /// forces a preferred language while documents are indexed.
+    @Test func documentsAndQueriesAcrossLanguagesMatchFreshTaggers() async {
+        // Arrange
+        let languages = ["de-DE", "en-US", "fr"]
+        let texts = ["Häuser", "we searched for the keys", "قريبًا", "🐾 Les enfants sont arrivés", "", "went", "子供たち", "Die Kinder suchten das Haus"]
+        let shared = SearchAnalyzer(forms: SystemWordForms(preferredLanguages: languages))
+        let documents = texts.map { SearchAnalyzer(forms: SystemWordForms(preferredLanguages: languages)).document($0) }
+        let queries = texts.map { SearchAnalyzer(forms: SystemWordForms(preferredLanguages: languages)).term($0, beginning: false) }
+
+        // Act
+        async let indexed = texts.map { shared.document($0) }
+        let searched = texts.reversed().map { shared.term($0, beginning: false) }
+        let tokens = await indexed
+
+        // Assert
+        #expect(tokens == documents, "system build \(build)")
+        #expect(searched == queries.reversed(), "system build \(build)")
+        #expect(texts.map { shared.document($0) } == documents)
+    }
+
     /// M17, M24 with the system's real forms: the name "Ana" typed alone finds no message that only holds "an",
     /// whatever base form the tagger gives a lone "Ana" (the yardstick's q199 listed and marked "an"). Fails if a
     /// short base form reaches the index or the term again.

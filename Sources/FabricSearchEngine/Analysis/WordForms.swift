@@ -1,5 +1,6 @@
 internal import Foundation
 internal import NaturalLanguage
+internal import Synchronization
 
 /// The word forms of a text: for each word the data knows, its range in the text and its form ("searching" → "search",
 /// "Häuser" → "Haus"). A word the data does not know is left out, never returned as itself
@@ -29,6 +30,22 @@ extension WordForms {
 /// SystemWordForms().forms(in: "searching")   // [(range of "searching", "search")]
 /// ```
 package struct SystemWordForms: WordForms {
+    /// Only calls running at the same time need separate taggers. Allocate them on first use.
+    private final class Lane: Sendable {
+        private let automatic = Mutex<NLTagger?>(nil)
+
+        func analyzeIfIdle(_ text: String) -> [(Range<String.Index>, String)]? {
+            automatic.withLockIfAvailable { spare in
+                let tagger = spare ?? NLTagger(tagSchemes: [.lemma])
+                spare = tagger
+                return SystemWordForms.forms(in: text, using: tagger)
+            }
+        }
+    }
+
+    /// Enough for a batch of history. A foreground query never queues behind those workers.
+    private let lanes = (0..<SearchDrainShape.standard.analysisLanes).map { _ in Lane() }
+
     /// Preferred languages with lemma data, in the system's order.
     private let queryLanguages: [NLLanguage]
 
@@ -52,22 +69,32 @@ package struct SystemWordForms: WordForms {
 
     /// The tagger's forms of the words of `text`; a word with no form is left out.
     package func forms(in text: String) -> [(Range<String.Index>, String)] {
-        Self.forms(in: text, language: nil)
+        guard !text.isEmpty else { return [] }
+        // Initialising the lemma scheme can cost several times the analysis of a short message.
+        for lane in lanes {
+            if let forms = lane.analyzeIfIdle(text) {
+                return forms
+            }
+        }
+        return Self.forms(in: text, using: NLTagger(tagSchemes: [.lemma]))
     }
 
     /// A short query can have too little context for auto-detection. Ask the same tagger in each supported preferred
     /// language too, so it can find forms already written by the message's sentence-level analysis.
     package func queryForms(in text: String) -> [(Range<String.Index>, String)] {
-        forms(in: text) + queryLanguages.flatMap { Self.forms(in: text, language: $0) }
+        guard !text.isEmpty else { return [] }
+        // Keep language overrides separate from the tagger that supplies index tokens.
+        return forms(in: text) + queryLanguages.flatMap {
+            Self.forms(in: text, using: NLTagger(tagSchemes: [.lemma]), language: $0)
+        }
     }
 
-    /// Tags the text using an explicit query language when one is supplied.
-    private static func forms(in text: String, language: NLLanguage?) -> [(Range<String.Index>, String)] {
-        guard !text.isEmpty else {
-            return []
-        }
-        let tagger = NLTagger(tagSchemes: [.lemma])
+    /// Release the message even when the analyser keeps the tagger for the next one.
+    private static func forms(
+        in text: String, using tagger: NLTagger, language: NLLanguage? = nil
+    ) -> [(Range<String.Index>, String)] {
         tagger.string = text
+        defer { tagger.string = nil }
         if let language {
             tagger.setLanguage(language, range: text.startIndex..<text.endIndex)
         }
