@@ -496,6 +496,13 @@ app_copy_webrtc "$APP" || fail "copying WebRTC failed"
 app_check_linkage "$APP" || fail "the linkage check failed"
 app_check_production_plist "$APP" || fail "the production Info.plist check failed"
 
+# Keep the SwiftPM products, their matching dSYMs and all profiling builds intact.
+# Only the two staged executables in an optimized release go through this step.
+if [[ "$BUILD_CHANNEL" == release && "$CONFIGURATION" == release ]]; then
+    /usr/bin/python3 -I -B "$SCRIPT_DIR/preview/trim.py" "$APP" || fail "preparing release executables failed"
+    check_compiled_channel "$APP/Contents/MacOS/Fabric" "$BUILD_CHANNEL"
+fi
+
 # 4. Sign inside out and verify (backbone 1.4; PN 1.2.2; ES 1.12 steps 7 and 8).
 sign_bundle "$APP" "$IDENTIFIER"
 verify_bundle "$APP"
