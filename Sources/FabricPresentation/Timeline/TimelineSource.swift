@@ -558,7 +558,15 @@ nonisolated struct TimelineSnapshot {
         -> TimelinePage
     {
         guard let main = try snapshot.query(TimelinePositionQuery.mainOfRoom, roomNid.value).first else {
-            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
+            // The server may have accepted a join while sync still owes us the first
+            // sequence. Local sends belong at this sealed end until history arrives.
+            var edge = LiveEdgeState.notAtLiveEnd
+            if parameters.anchor == .liveEnd || parameters.anchor == .readPosition,
+                case .known(.joined) = try RoomFacts(account: account).ownMembership(of: parameters.room, in: snapshot)
+            {
+                edge = .sealed
+            }
+            return TimelinePage(rows: [], liveEdge: edge, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
         }
         let count = Int64(parameters.rows.value)
         var windowRows: [TimelineRow]

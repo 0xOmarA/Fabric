@@ -182,6 +182,46 @@ struct InviteAcceptTests {
         #expect(refused.map { $0.line != AppCopy.invitedLine && $0.line != L10n.timelineWaitingJoin() && !$0.line.isEmpty } == true)
     }
 
+    /// A successful join can precede the next /sync by several seconds. During that time
+    /// the person can already send, and their first message must appear in the conversation.
+    @Test func aMessageSentAfterJoiningShowsBeforeTheNextSync() async throws {
+        // Arrange
+        let room = try RoomId("!paper:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: room, name: "Paper exchange", in: account.key)
+        }
+        let transport = open.scene.transport
+        let joins = ["/_matrix/client/v3/rooms/\(room.rawValue)/join", "/_matrix/client/v3/join/\(room.rawValue)"]
+        joins.forEach { transport.hold(.post, $0) }
+        await open.waitUntilOwned()
+        open.session.open(room, origin: .pointer)
+        let timeline = open.window.timeline
+        await open.scene.settle {
+            open.window.pane.standingBar?.shown.buttons.contains(.accept) == true && timeline.displayed.first?.id == .invitationStart
+        }
+
+        // Act
+        let bar = try #require(open.window.pane.standingBar)
+        bar.accept(nil)
+        await open.scene.settle { joins.contains { transport.count(.post, $0) == 1 } }
+        let path = try #require(joins.first { transport.count(.post, $0) == 1 })
+        transport.answerOnce(.post, path, status: 200, body: #"{"room_id":"!paper:fabric.test"}"#)
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        await open.scene.settle { bar.isHidden && open.window.pane.composer != nil }
+        let composer = try #require(open.window.pane.composer)
+        composer.textView.insertText("First proof", replacementRange: NSRange(location: NSNotFound, length: 0))
+        composer.send()
+        await open.scene.settle {
+            timeline.displayed.contains { if case .outgoing = $0.content { true } else { false } }
+        }
+        let rows = timeline.displayed
+        await open.close()
+
+        // Assert
+        #expect(!rows.contains { $0.id == .invitationStart })
+        #expect(rows.count(where: { if case .outgoing = $0.content { true } else { false } }) == 1)
+    }
+
     /// Selecting an invitation keeps Search closed; accepting puts the keyboard in the joined conversation.
     /// The join arrives as the server reports it: the app owns the store now, so the scene cannot write it directly.
     /// A click on the invitation's row gives the list the keyboard before the row opens, as the table takes a click.

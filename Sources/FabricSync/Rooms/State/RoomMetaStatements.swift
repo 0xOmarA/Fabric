@@ -247,7 +247,8 @@ enum InviteDelete: StoreStatement {
     var heat: StatementHeat { .hot }
 }
 
-/// Reads who invited the user to a room.
+/// Reads the inviter of a pending invitation. A successful join retains the
+/// stripped state for the room's name until sync supplies its full state.
 enum InviterQuery: StoreQuery {
     /// By room.
     case byRoom
@@ -259,7 +260,12 @@ enum InviterQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT r.user_id FROM room_invite AS i LEFT JOIN user_ref AS r ON r.user_nid = i.inviter_nid WHERE i.room_nid = ?"
+        """
+        SELECT r.user_id FROM room_invite AS i
+        JOIN room_meta AS m ON m.room_nid = i.room_nid AND m.own_membership = 2
+        LEFT JOIN user_ref AS r ON r.user_nid = i.inviter_nid
+        WHERE i.room_nid = ?
+        """
     }
     /// The sync module.
     var module: SchemaModuleID { .sync }

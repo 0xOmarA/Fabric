@@ -150,6 +150,8 @@ package final class TranscriptIntroModel: Observable {
     private let tasks: ModelTasks
     /// The feed subscription, owned here so it leaves the feed the moment the model goes.
     private let subscription: ChangeSubscription
+    /// A join can be recorded before sync supplies the room's state and summary.
+    private static let inputs: Set<InputKind> = [.summary, .roomState, .membership]
     /// The facts shown now.
     private var stored = TranscriptIntroState.unknown
     /// The read the listener repeats.
@@ -168,7 +170,7 @@ package final class TranscriptIntroModel: Observable {
         warm: (cache: WarmTimelines, key: TimelineKey)? = nil
     ) {
         tasks = ModelTasks(census: feed.census)
-        subscription = feed.subscribe([.summary, .roomState])
+        subscription = feed.subscribe(Self.inputs)
         reading = IntroRead(room: room, own: own, formatter: formatter, reader: reader)
         self.warm = warm
         if let warm, let kept = warm.cache.intro(for: warm.key) {
@@ -190,7 +192,8 @@ package final class TranscriptIntroModel: Observable {
         tasks.spawn { [weak self] in
             self?.apply(await reading.current())
             for await _ in wakeups {
-                _ = self?.subscription.drain()
+                guard let changes = self?.subscription.drain() else { return }
+                guard changes.contains(where: { ChangeMatch.touches($0.changes, kinds: Self.inputs, room: reading.room) }) else { continue }
                 self?.apply(await reading.current())
             }
         }
