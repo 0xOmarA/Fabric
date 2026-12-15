@@ -26,6 +26,42 @@ struct ThreadsPageCompositionTests {
     /// Alice's thread in Room 0, which only Alice answered.
     nonisolated static let others = try! EventId("$others:fabric.test")
 
+    /// Moving from the composer to the page and back must never open toolbar suggestions, even transiently.
+    @Test func changingPagesSkipsSearch() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let room = try #require(open.rooms.first)
+        try await open.showRoomWithRows(room)
+        let window = try #require(open.window.window)
+        window.layoutIfNeeded()
+        let editor = try #require(open.window.pane.composer?.textView)
+        #expect(window.makeFirstResponder(editor))
+        let suggestions = open.window.searchField.driver.panel
+        var presentations = 0
+        let changed = suggestions.selectionChanged
+        suggestions.selectionChanged = { [weak suggestions] in
+            if suggestions?.isHidden == false { presentations += 1 }
+            changed()
+        }
+
+        // Act
+        try Self.pressThreadsLink(in: open)
+        let page = try #require(open.window.threadsPage)
+        await open.scene.settle { page.threads.displayed.count == 2 }
+        let onPage = window.firstResponder === page.keyboardTarget
+        let entering = presentations
+        open.window.perform(.back)
+        await open.scene.settle { open.window.threadsPage == nil }
+        let leaving = presentations - entering
+        suggestions.selectionChanged = changed
+        await open.close()
+
+        // Assert
+        #expect(onPage)
+        #expect(entering == 0)
+        #expect(leaving == 0)
+    }
+
     /// The link puts the page over the conversation card: its header says Threads, and its cards are the account's two
     /// threads, the newest reply first, from both rooms, each headed by its room's name. Alice's thread the account took
     /// no part in has no card, and the link shows as the current one.
