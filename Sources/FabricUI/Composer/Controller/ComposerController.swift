@@ -81,10 +81,15 @@ package final class ComposerController: NSObject {
     package private(set) var attachments: [ComposerAttachment] = [] {
         didSet { attachmentSelectionChanged() }
     }
+    /// Identity of this editor's immutable selection, for reusing its previews across visits.
+    private(set) weak var selectedFiles: DraftFiles?
     /// Invalidate the chips even in New Message, where there may be no room to associate with the files yet.
     private func attachmentSelectionChanged() {
         attachmentsRevision &+= 1
-        if let draftKey { (drafts as? DraftKeeper)?.keepFiles(attachments, for: draftKey) }
+        if let draftKey, let keeper = drafts as? DraftKeeper {
+            keeper.keepFiles(attachments, for: draftKey)
+            selectedFiles = keeper.files(for: draftKey)
+        }
     }
     /// Counts every change of `attachments`, so a view rebuilds its chips only when they changed, without comparing
     /// pasted images' bytes on each keystroke.
@@ -182,6 +187,7 @@ package final class ComposerController: NSObject {
         if let key = configuration.draftKey, let keeper = configuration.drafts as? DraftKeeper,
             let files = keeper.files(for: key) {
             attachments = files.items
+            selectedFiles = files
         }
         sent = configuration.sent
         time = configuration.time

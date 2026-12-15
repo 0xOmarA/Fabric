@@ -244,6 +244,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var keyObservers: [NotificationObservation] = []
     /// The reads of video chips' first frames.
     private let thumbnailTasks = ModelTasks()
+    private let chipPreviews = ComposerChipPreviews()
     /// The text view's change and selection notifications.
     private var textObservers: [NotificationObservation] = []
     /// Whether the text view has the keyboard focus.
@@ -401,7 +402,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // while carrying different selections.
         if self.composer !== composer || composer == nil {
             shownAttachments = nil
-            if composer == nil, !chips.isEmpty { rebuildChips([]) }
+            if !chips.isEmpty { rebuildChips([]) }
         }
         if let previous = self.composer, previous !== composer {
             if previous.observer === self {
@@ -613,7 +614,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         textScroll.documentView = restingDraft?.view
         if restingDraft?.draft.files !== oldValue?.draft.files {
-            rebuildChips(restingDraft?.draft.files?.items ?? [])
+            let files = restingDraft?.draft.files
+            rebuildChips(files?.items ?? [], selection: files)
         }
         refresh()
     }
@@ -770,7 +772,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         if shownAttachments != composer.attachmentsRevision {
             shownAttachments = composer.attachmentsRevision
-            rebuildChips(composer.attachments)
+            rebuildChips(composer.attachments, selection: composer.selectedFiles)
         }
         let canUpload = refreshAttachmentLimitNotice(liveNotice: composer.notice) && composer.needsRecipient == nil
         plusButton.showActivity(
@@ -882,7 +884,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     /// Rebuilds the chips for the attachments, which changed: a chip already shown for the same attachment is kept with
     /// its thumbnail; a new chip reads its file's size once and its thumbnail off the main actor.
-    private func rebuildChips(_ attachments: [ComposerAttachment]) {
+    private func rebuildChips(_ attachments: [ComposerAttachment], selection: DraftFiles? = nil) {
         var kept: [ComposerAttachment: [ComposerChipView]] = [:]
         for chip in chips {
             kept[chip.attachment, default: []].append(chip)
@@ -900,12 +902,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
                 if content.isVisual {
                     let read = thumbnail
                     let length = videoLength
-                    thumbnailTasks.spawn { [weak chip] in
-                        let image = await read(attachment)
-                        var seconds: Double?
-                        if content.isVideo, case .file(let url) = attachment {
-                            seconds = await length(url)
-                        }
+                    thumbnailTasks.spawn { [weak chip, chipPreviews] in
+                        guard chip != nil else { return }
+                        let (image, seconds) = await chipPreviews.load(
+                            attachment, at: index, in: selection, video: content.isVideo, thumbnail: read, length: length)
                         chip?.showImage(image.map { NSImage(cgImage: $0, size: .zero) })
                         chip?.showLength(seconds)
                     }

@@ -3,6 +3,7 @@ import FabricComponents
 import FabricCore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Testing
 
@@ -90,6 +91,44 @@ struct ComposerSurfaceWorkTests {
         #expect(keystrokes.filter(\.grew).count >= 3)
         #expect(reads.count == 1)
         #expect(surface.chips.map(\.content.detail) == ["PDF"] && surface.chips.map(\.content.byteCount) == ["2.4 MB"])
+    }
+
+    @Test func returningToTheSameDraftReusesOnlyUnchangedPhotoPreviews() async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let keeper = DraftKeeper(store: fixture.drafts)
+        let configuration = ComposerConfiguration(
+            model: fixture.controller.model, draftKey: ComposerFixture.draftKey, drafts: keeper, suggestions: ListSuggestions(names: []),
+            time: fixture.time.timeSource, presentation: .offscreen(fixture.surfaces))
+        let first = ComposerController(configuration: configuration)
+        surface.bind(first)
+        let image = try Self.photo(side: 1_200)
+        let other = try Self.photo(side: 80)
+        let paste = ComposerAttachment.image(try Data(contentsOf: other), typeIdentifier: "public.png")
+        first.attach([.file(image), .file(other), paste])
+        await surface.thumbnailsSettled()
+        let original = surface.chips.map { $0.thumbnail != nil }
+
+        // Act
+        surface.bind(fixture.controller)
+        try Data("replaced".utf8).write(to: other, options: .atomic)
+        surface.thumbnail = { _ in nil }
+        let resumed = ComposerController(configuration: configuration)
+        surface.bind(resumed)
+        await surface.thumbnailsSettled()
+        let after = surface.chips.map { $0.thumbnail != nil }
+        resumed.removeAttachment(at: 2)
+        resumed.removeAttachment(at: 0)
+        resumed.removeAttachment(at: 0)
+        resumed.attach([.file(image), paste])
+        await surface.thumbnailsSettled()
+        let fresh = surface.chips.map { $0.thumbnail != nil }
+
+        // Assert
+        #expect(original == [true, true, true])
+        #expect(after == [true, false, true])
+        #expect(fresh == [false, false])
     }
 
     /// A photo's chip shows the photo glyph as soon as it is attached, its picture not decoded on the main actor while
