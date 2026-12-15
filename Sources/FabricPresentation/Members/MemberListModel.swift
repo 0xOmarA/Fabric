@@ -209,6 +209,13 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
 
     /// The page and the coverage.
     package func read(_ parameters: MemberListParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MemberListPage {
+        try read(parameters, prior: .nothingShown, in: snapshot)
+    }
+
+    /// Pass along only the previous search in this live list. Reuse is checked against the current read below.
+    package func read(
+        _ parameters: MemberListParameters, prior: Prior<MemberListOutput>, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> MemberListPage {
         guard case .interned(let nid) = try snapshot.lookup(parameters.room),
             let coverage = try snapshot.query(MemberCoverageQuery.ofRoom, nid.value).first
         else {
@@ -218,7 +225,7 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
         }
         let limit = try parameters.rows.limit()
         if !parameters.filter.isEmpty {
-            return try found(parameters, limit: limit.value, room: nid.value, completeness: coverage.completeness, in: snapshot)
+            return try found(parameters, prior: prior, limit: limit.value, room: nid.value, completeness: coverage.completeness, in: snapshot)
         }
         let rows = try snapshot.query(MemberPageQuery.present, FabricStore.Parameters(nid.value, limit.probe))
         let page = Array(rows.prefix(limit.value))
@@ -256,10 +263,18 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
     /// (the index seek on the room's memberships, as an `@` completion reads its members) and matched here, every group
     /// counted by its matches.
     private func found(
-        _ parameters: MemberListParameters, limit: Int, room: Int64, completeness: Completeness, in snapshot: borrowing ReadTransaction
+        _ parameters: MemberListParameters, prior: Prior<MemberListOutput>, limit: Int, room: Int64, completeness: Completeness, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> MemberListPage {
         let filter = parameters.filter
-        let present = try snapshot.query(MemberPageQuery.present, FabricStore.Parameters(room, Int64.max)).filter { filter.matches($0) }
+        let rows: [MemberPageRow]
+        if case .shown(let previous) = prior, let source = previous.searchRows,
+            source.room == parameters.room, source.version == snapshot.version
+        {
+            rows = source.members
+        } else {
+            rows = try snapshot.query(MemberPageQuery.present, FabricStore.Parameters(room, Int64.max))
+        }
+        let present = rows.filter { filter.matches($0) }
         let knocking = try snapshot.query(MemberPageQuery.knocking, FabricStore.Parameters(room, Int64.max)).filter { filter.matches($0) }
         var leading: [MemberListItem] = []
         for user in parameters.leading {
@@ -268,12 +283,18 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
             }
         }
         let invited = present.filter { $0.membership == .invite }.count
-        return MemberListPage(
+        var page = MemberListPage(
             members: try Self.items(Array(present.prefix(limit)), room: parameters.room, own: own, in: snapshot),
             knocking: try Self.items(Array(knocking.prefix(limit)), room: parameters.room, own: own, in: snapshot),
             completeness: completeness, present: .counted(Int64(present.count)), invited: invited, knocks: knocking.count,
             more: present.count > limit ? .available : .complete,
             pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot), leading: leading)
+        // Keep a single room's rows while Find is in use. An unfiltered page releases them.
+        // A larger roster is still searched in full, without extending the life of the array.
+        if rows.count <= MemberSearchRows.limit {
+            page.searchRows = MemberSearchRows(room: parameters.room, version: snapshot.version, members: rows)
+        }
+        return page
     }
 
     /// The items and their diff.
@@ -288,9 +309,11 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
             case .complete: .complete
             case .partial(let reason): .partial(reason)
             }
-        return MemberListOutput(
+        var output = MemberListOutput(
             items: page.members, knocking: page.knocking, diff: diff, coverage: coverage, present: page.present, invited: page.invited, knocks: page.knocks,
             more: page.more, pendingInvites: page.pendingInvites, leading: page.leading, filter: parameters.filter)
+        output.searchRows = page.searchRows
+        return output
     }
 }
 
@@ -337,6 +360,18 @@ nonisolated package struct MemberFilter: Sendable, Hashable {
     }
 }
 
+/// The rows this list decoded for its last nonempty filter. Requests to join can include arbitrary
+/// notes and are read afresh, as are leading roles and third-party invitations.
+nonisolated private struct MemberSearchRows: Sendable {
+    /// The most members retained by the open sheet.
+    static let limit = 16_384
+    /// The current list's room and exact store snapshot.
+    let room: RoomId
+    let version: StoreVersion
+    /// Joined and invited members, in display order.
+    let members: [MemberPageRow]
+}
+
 /// One snapshot's members.
 nonisolated package struct MemberListPage: Sendable {
     /// The page's members.
@@ -357,6 +392,8 @@ nonisolated package struct MemberListPage: Sendable {
     package let pendingInvites: PendingThirdPartyInvites
     /// The joined members the parameters lead with, in their order, wherever the page reaches.
     package var leading: [MemberListItem] = []
+    /// The rows the next filter may reuse if this snapshot is still current.
+    fileprivate var searchRows: MemberSearchRows?
 }
 
 /// One member as the list shows it.
@@ -445,6 +482,8 @@ nonisolated package struct MemberListOutput: Sendable {
     package let leading: [MemberListItem]
     /// The filter that produced these rows, even while another query is running.
     package let filter: MemberFilter
+    /// The previous search, scoped to this list.
+    fileprivate var searchRows: MemberSearchRows?
 
     /// An output of these parts.
     package init(

@@ -166,6 +166,50 @@ struct MemberListTests {
         await store.release()
     }
 
+    /// A second character reuses only the same room in the same snapshot. A later commit replaces
+    /// the matching rows, including a member who did not appear in the first search.
+    @Test func memberFilterReusesOnlyAnUnchangedRoster() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let room = try RoomId("!seen:example.org")
+        let other = try RoomId("!other:example.org")
+        let crowd = try (0..<320).map { try UserId("@person\($0):example.org") }
+        let new = try UserId("@personnew:example.org")
+        try await store.join(room, name: "Seen", members: crowd)
+        try await store.join(other, name: "Other", members: [PresentationStore.alice])
+        let definition = MemberListDefinition(own: PresentationStore.me)
+        let initial = MemberListParameters(room: room, rows: PageRows(clamping: 10), filter: MemberFilter("per"))
+        let next = MemberListParameters(room: room, rows: PageRows(clamping: 10), filter: MemberFilter("personnew"))
+        let elsewhere = MemberListParameters(room: other, rows: PageRows(clamping: 10), filter: MemberFilter("person"))
+
+        // Act
+        let prior = try await store.readers.read { snapshot throws(StoreFailure) in
+            let page = try definition.read(initial, in: snapshot)
+            return definition.build(page, parameters: initial, prior: .nothingShown)
+        }.value
+        let reads = try await store.readers.read { snapshot throws(StoreFailure) in
+            let start = snapshot.statementSteps
+            let reused = try definition.read(next, prior: .shown(prior), in: snapshot)
+            let middle = snapshot.statementSteps
+            let fresh = try definition.read(next, in: snapshot)
+            let end = snapshot.statementSteps
+            let otherRoom = try definition.read(elsewhere, prior: .shown(prior), in: snapshot)
+            return (reused.members, fresh.members, otherRoom.members, middle - start, end - middle)
+        }.value
+        try await store.join(room, name: "Seen", members: crowd + [new])
+        let after = try await store.readers.read { snapshot throws(StoreFailure) in
+            try definition.read(next, prior: .shown(prior), in: snapshot).members
+        }.value
+        await store.release()
+
+        // Assert
+        #expect(reads.0 == reads.1)
+        #expect(reads.0.isEmpty)
+        #expect(reads.2.isEmpty)
+        #expect(reads.3 * 4 < reads.4)
+        #expect(after.map(\.id) == [new])
+    }
+
     /// The list's output, once loaded.
     static func output(_ list: MemberListModel) -> MemberListOutput? {
         guard case .loaded(let output) = list.content else {
