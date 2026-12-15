@@ -62,11 +62,7 @@ extension TimelineViewController {
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let landsAtUnread = model.needsOpeningUnreadPlacement && target.contains { $0.content == .readMarker }
         // A box send's row arriving takes the list to its end, as Slack's does, wherever the reader was.
-        let waiting = model.echoesAwaitingDraw
-        let sendArrives = !waiting.isEmpty && target.contains { item in
-            guard case .item(.outgoing(let transaction)) = item.id else { return false }
-            return waiting.contains(transaction)
-        }
+        let sendArrives = showsBoxSend(in: target, model: model)
         let arrivals = shownReachLiveEnd ? newArrivals(in: target) : []
         let canHold = !arrivals.isEmpty && !landsAtUnread && !sendArrives && !model.needsLatestPlacement
             && activityRunAnchor == nil && (followsLiveEdge || liveActionAnchor != nil)

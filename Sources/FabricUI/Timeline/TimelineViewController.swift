@@ -1470,6 +1470,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
     }
 
+    /// A send from this composer that this update will show for the first time. Only such sends
+    /// move a reader back to the latest message, never an incoming message or an outside send.
+    func showsBoxSend(in target: [TimelineItem], model: TimelineModel) -> Bool {
+        let waiting = model.echoesAwaitingDraw
+        return !waiting.isEmpty && target.contains { item in
+            guard case .item(.outgoing(let transaction)) = item.id else { return false }
+            return waiting.contains(transaction)
+        }
+    }
+
     /// The rows of `target` an update inserts or changes where the person sees them: new or changed rows now on screen,
     /// and, while the list follows its newest row, the new or changed rows of the screen at its end. Their lines are
     /// typeset before the update applies, so a row that arrives or changes on screen never shows an empty body for a
@@ -1478,6 +1488,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private func arrivingShownRows(of target: [TimelineItem], width: LayoutWidth, model: TimelineModel) -> [TimelineItem] {
         guard !showsNoWindowRow else {
             return []
+        }
+        // A jump or a send from history pins the next frame to a different screen.
+        // Prepare that screen, including any kept rows whose lines are no longer cached.
+        // The old viewport can be hundreds of messages away from the sent row.
+        if model.holdsNewestRows && (model.needsLatestPlacement || (!followsLiveEdge && showsBoxSend(in: target, model: model))) {
+            return firstScreen(of: target, width: width, model: model)
         }
         let shown = Dictionary(displayed.map { ($0.id, $0) }) { first, _ in first }
         let changed = target.filter { shown[$0.id] != $0 }

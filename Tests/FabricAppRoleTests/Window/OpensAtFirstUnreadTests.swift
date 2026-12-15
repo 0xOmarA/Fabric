@@ -310,6 +310,7 @@ struct OpensAtFirstUnreadTests {
         // Assert
         #expect(!showing.isEmpty, "\(updates)")
         #expect(showing.allSatisfy { $0.ownRows == 1 && $0.ownIsLast && $0.ownShown }, "\(updates)")
+        #expect(showing.allSatisfy { $0.newestDrawn }, "The message just above the reply must already have its text. \(updates)")
         #expect(updates.allSatisfy { $0.ownRows <= 1 }, "\(updates)")
         #expect(recorder.rebuilt.isEmpty, "rows given a new view between two updates: \(recorder.rebuilt)")
     }
@@ -571,6 +572,8 @@ struct OpensAtFirstUnreadTests {
         let firstOffset: Double?
         /// Whether the newest unread message's top was on screen.
         let newestShown: Bool
+        /// Whether the newest incoming message actually had lines to draw in this update.
+        let newestDrawn: Bool
         /// How many rows of the account's own messages and sends the list held, apart from the one it was read up to.
         let ownRows: Int
         /// Whether the own row was the list's last message row.
@@ -581,7 +584,7 @@ struct OpensAtFirstUnreadTests {
         /// One line.
         var description: String {
             "line at top \(lineAtTop), first at \(firstOffset.map { String($0) } ?? "off screen"), newest shown \(newestShown), "
-                + "own rows \(ownRows) (last \(ownIsLast), shown \(ownShown))"
+                + "drawn \(newestDrawn), own rows \(ownRows) (last \(ownIsLast), shown \(ownShown))"
         }
     }
 
@@ -628,14 +631,17 @@ struct OpensAtFirstUnreadTests {
                 return TimelineRowHeader.header(of: item.content) != nil
             }
             let line = timeline.displayed.first { $0.content == .readMarker }?.id
+            let loaded = timeline.loadedRowViews()
+            let newest = timeline.displayed.firstIndex { $0.id == OpensAtFirstUnreadTests.newest }.flatMap { loaded[$0] }
             updates.append(
                 Update(
                     lineAtTop: line.flatMap { timeline.topOffset(of: $0) }.map { abs($0 - Double(timeline.newLineRest)) < 1 } ?? false,
                     firstOffset: timeline.showsTop(of: OpensAtFirstUnreadTests.first) ? timeline.topOffset(of: OpensAtFirstUnreadTests.first) : nil,
-                    newestShown: timeline.showsTop(of: OpensAtFirstUnreadTests.newest), ownRows: own.count,
+                    newestShown: timeline.showsTop(of: OpensAtFirstUnreadTests.newest),
+                    newestDrawn: newest.map { !$0.textView.isHidden && !$0.textView.lineFrames.isEmpty } ?? false, ownRows: own.count,
                     ownIsLast: own.first.map { $0.id == lastMessage?.id } ?? false, ownShown: own.first.map { timeline.showsTop(of: $0.id) } ?? false))
             var now: [TimelineRowID: ObjectIdentifier] = [:]
-            for (index, view) in timeline.loadedRowViews() {
+            for (index, view) in loaded {
                 guard timeline.displayed.indices.contains(index) else {
                     continue
                 }
