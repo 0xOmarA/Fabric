@@ -656,7 +656,7 @@ package final class SettingsPanes {
             }
             return .privacy(models.privacy, settings: settings, chooser: window.chooser, avatars: models.session.avatars) {
                 [weak session = models.session] dialog, parent, ended in
-                session?.ui.attach(dialog, to: parent, as: .form, trackDismissal: true, ended: ended) != nil
+                session?.ui.attach(dialog, to: parent, as: .form, ended: ended) != nil
             }
         case .agents:
             return .agents(agents)

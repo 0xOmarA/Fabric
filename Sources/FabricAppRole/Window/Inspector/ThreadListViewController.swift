@@ -1051,7 +1051,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             photos: services.people?.images ?? [:], source: source)
         sheet.fit(to: parent)
         let window = SheetWindow(fitting: sheet)
-        let presentation = scope.attach(window, to: parent, as: .form, trackDismissal: true) { [weak self, weak sheet] in
+        let presentation = scope.attach(window, to: parent, as: .form) { [weak self, weak sheet] in
             sheet?.stopFollowing()
             self?.receiptSheet = nil
             self?.receiptSheetWindow = nil

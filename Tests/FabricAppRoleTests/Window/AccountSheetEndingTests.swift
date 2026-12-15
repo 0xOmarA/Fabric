@@ -82,7 +82,36 @@ struct AccountSheetEndingTests {
         #expect(after.1)
     }
 
-    /// A details sheet the scope attaches while another account's message shows waits in the queue; the account's
+    /// Escape on a pushed profile can reach the sheet window directly, bypassing the close button.
+    /// The window must release its details before the next press on the conversation header.
+    @Test func aDirectlyDismissedSheetEndsImmediatelyAndOnlyOnce() throws {
+        // Arrange
+        let window = Self.window()
+        let sheets = QueuedSheets()
+        let scope = AccountUIScope(
+            account: Self.account, prompts: SheetPrompts(sheets: sheets, windows: .unrequested), presentation: .onScreen, tasks: ModelTasks(), sheets: sheets,
+            screen: WindowScreenPlacement(environment: [:], screens: { [] }), windows: .unrequested)
+        let details = Self.sheet()
+        var ended = 0
+        let shown = try #require(scope.attach(details, to: window, as: .detailsSheet) { ended += 1 })
+
+        // Act
+        sheets.endSheet(details, returnCode: .cancel)
+        let stillRegistered = shown.isRegistered
+        let onEscape = ended
+        let next = Self.sheet()
+        let reopened = try #require(scope.attach(next, to: window, as: .detailsSheet) { ended += 1 })
+        reopened.end()
+        sheets.endSheet(next, returnCode: .cancel)
+        scope.tearDown()
+
+        // Assert
+        #expect(!stillRegistered)
+        #expect(onEscape == 1)
+        #expect(ended == 1)
+    }
+
+    /// A details sheet the scope attaches while another account's message shows waits in the queue. The account's
     /// departure ends it there and runs its end, so once the message ends the window shows no sheet of the account that
     /// left.
     @Test func aDetailsSheetQueuedBehindAnAlertEndsWithItsAccount() {

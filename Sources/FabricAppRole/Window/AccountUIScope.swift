@@ -248,10 +248,11 @@ package final class AccountUIScope {
     /// of `parent` (an alert that was up when it began), so it never shows after the account left. On screen, `parent`
     /// is brought forward first where it must be (`PromptWindows.bringForward(toAskOn:)`): the sheet begins after a
     /// read, and the window may have been closed meanwhile. Nil once the account left.
-    /// With `trackDismissal`, closing the sheet directly also forgets the entry and reports its dismissal.
+    /// Escape or a window close can bypass the controller's button. Report that dismissal while the
+    /// registration is live. An owner that already ended its presentation handles its own close.
     @discardableResult
     package func attach(
-        _ sheet: SheetWindow, to parent: NSWindow?, as kind: AccountPresentationKind, trackDismissal: Bool = false,
+        _ sheet: SheetWindow, to parent: NSWindow?, as kind: AccountPresentationKind,
         ended: @escaping @MainActor () -> Void
     ) -> AccountPresentation? {
         guard isLive else {
@@ -277,14 +278,10 @@ package final class AccountUIScope {
             return entry
         }
         windows.bringForward(toAskOn: parent)
-        if trackDismissal {
-            sheets.begin(sheet, on: parent) { [weak entry] _ in
-                guard let entry, entry.isRegistered else { return }
-                entry.end()
-                ended()
-            }
-        } else {
-            sheets.begin(sheet, on: parent)
+        sheets.begin(sheet, on: parent) { [weak entry] _ in
+            guard let entry, entry.isRegistered else { return }
+            entry.end()
+            ended()
         }
         return entry
     }
