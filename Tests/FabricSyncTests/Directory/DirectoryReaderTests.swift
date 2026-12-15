@@ -5,6 +5,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -267,6 +268,54 @@ struct DirectoryReaderTests {
         // Assert
         #expect(peek.events.map(Self.eventId) == [try EventId("$only")])
         #expect(server.count(of: RoomInitialSync.self) == 1)
+    }
+
+    /// Both reads are in flight before either is allowed to finish. Cancelling ends the whole preview.
+    @Test func fallbackPreviewDoesNotQueueStateBehindMessages() async {
+        // Arrange
+        let server = AdminServer()
+        server.script(RoomInitialSync.self, always: .failure(.rejected(.notFound, status: 404)))
+        server.hangUnscripted()
+        let time = ManualTimeSource()
+        let reader = DirectoryReader(device: Self.device, sender: server)
+
+        // Act
+        let preview = time.activity.root("test.peek") {
+            await Self.failure { () async throws(NetworkFailure) in _ = try await reader.peek(AdminHarness.swiftRoom) }
+        }
+        await time.activity.quiescent()
+        let messages = server.count(of: GetRoomEvents.self)
+        let state = server.count(of: GetRoomState.self)
+        preview.cancel()
+        let failure = await preview.value
+
+        // Assert
+        #expect(messages == 1)
+        #expect(state == 1)
+        #expect(failure == .cancelled)
+    }
+
+    /// A refusal ends the preview even when the other half never answers. No partial data is returned.
+    @Test(arguments: [true, false]) func fallbackRefusalEndsBothReads(rejectState: Bool) async {
+        // Arrange
+        let server = AdminServer()
+        let denied = NetworkFailure.rejected(.forbidden, status: 403)
+        server.script(RoomInitialSync.self, always: .failure(.rejected(.unrecognized, status: 404)))
+        server.script(GetRoomEvents.self, always: rejectState ? .hang : .failure(denied))
+        server.script(GetRoomState.self, always: rejectState ? .failure(denied) : .hang)
+        let time = ManualTimeSource()
+        let reader = DirectoryReader(device: Self.device, sender: server)
+
+        // Act
+        let preview = time.activity.root("test.peek") {
+            await Self.failure { () async throws(NetworkFailure) in _ = try await reader.peek(AdminHarness.swiftRoom) }
+        }
+        await time.activity.quiescent()
+        preview.cancel()
+        let failure = await preview.value
+
+        // Assert
+        #expect(failure == denied)
     }
 
     /// A room the user may not see is the server's `M_FORBIDDEN`; it is never answered with an empty peek.

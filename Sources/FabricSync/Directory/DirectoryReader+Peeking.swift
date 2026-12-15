@@ -42,9 +42,46 @@ extension DirectoryReader {
 
     /// The same two things as `initialSync`, read through `/messages` backwards from the live end and `/state`.
     private func peekThroughHistory(_ room: RoomId, limit: Int64, options: ReadOptions) async throws(NetworkFailure) -> RoomPeek {
-        let history = try await sender.read(GetRoomEvents(roomId: room, dir: .b, limit: limit), scope: device.scope, options: options).value
-        let state = try await sender.read(GetRoomState(roomId: room), scope: device.scope, options: options).value
-        return RoomPeek(events: history.chunk.reversed(), state: state, end: nil)
+        // Neither read needs the other's result. Keep the preview private until both have succeeded
+        // and cancel the sibling on rejection, including when the server keeps one request open.
+        let result = await withTrackedTaskGroup(in: Activity.current, of: PeekPart.self) { group -> Result<RoomPeek, NetworkFailure> in
+            group.addTask("directory.peek.messages") {
+                do throws(NetworkFailure) {
+                    let request = GetRoomEvents(roomId: room, dir: .b, limit: limit)
+                    return .messages(try await sender.read(request, scope: device.scope, options: options).value.chunk)
+                } catch {
+                    return .failed(error)
+                }
+            }
+            group.addTask("directory.peek.state") {
+                do throws(NetworkFailure) {
+                    return .state(try await sender.read(GetRoomState(roomId: room), scope: device.scope, options: options).value)
+                } catch {
+                    return .failed(error)
+                }
+            }
+            var events: [ReceivedEvent]?
+            var state: [ReceivedEvent]?
+            while let part = await group.next() {
+                switch part {
+                case .messages(let chunk): events = chunk
+                case .state(let values): state = values
+                case .failed(let failure):
+                    group.cancelAll()
+                    return .failure(failure)
+                }
+            }
+            guard let events, let state else { return .failure(.cancelled) }
+            return .success(RoomPeek(events: events.reversed(), state: state, end: nil))
+        }
+        return try result.get()
+    }
+
+    /// The fallback's two independent reads.
+    private enum PeekPart: Sendable {
+        case messages([ReceivedEvent])
+        case state([ReceivedEvent])
+        case failed(NetworkFailure)
     }
 }
 
