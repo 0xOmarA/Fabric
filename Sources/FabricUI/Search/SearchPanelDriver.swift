@@ -28,6 +28,8 @@ package struct SearchPanelFeeds {
     package var resolveConversation: (String) async -> SearchConversation? = { _ in nil }
     /// The account's recently opened conversations, newest first.
     package var recentRooms: () -> [RoomId] = { [] }
+    /// The switcher can prepare the highlighted local conversation before Return confirms it.
+    package var prepareJump: (RoomId) -> Void = { _ in }
     /// Now, which date values count from and R12 weighs openings at.
     package var now: () -> Date = { Date() }
     /// The calendar dates are read in.
@@ -882,6 +884,12 @@ package final class SearchPanelDriver {
     private func showCompletion() {
         field.completion = completion() ?? ""
         field.editorShowsPrefix = panel.isHidden
+        guard jumpsToConversations else { return }
+        switch selectedShortcutRow {
+        case .conversation(let conversation, _), .recentConversation(let conversation):
+            feeds.prepareJump(conversation.room)
+        default: break
+        }
     }
 
     /// The completion `showCompletion` draws, if any.

@@ -100,19 +100,19 @@ open class SearchSuggestionRow: NSView {
     /// Whether the row is selected.
     package var selected = false {
         didSet {
-            selectionChanged()
+            if selected != oldValue { selectionChanged() }
         }
     }
     /// Whether the selection is Slack's quiet one: a grey fill, the words as they rest, and the Enter keycap.
     package var soft = false {
         didSet {
-            selectionChanged()
+            if soft != oldValue, selected { selectionChanged() }
         }
     }
     /// Whether the keyboard chose the row, so a soft selection shows Enter rather than the cross.
     package var keyed = true {
         didSet {
-            selectionChanged()
+            if keyed != oldValue, selected, soft { selectionChanged() }
         }
     }
     /// The Enter keycap a keyed soft selection shows; none without one.

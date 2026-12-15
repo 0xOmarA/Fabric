@@ -181,6 +181,12 @@ package final class SearchPanelView: NSView {
     /// so typing a letter never blanks or redraws what stays (the owner's report of 2026-11-18: the panel flickered with
     /// every letter).
     package func show(_ content: SearchPanelContent, selection: SearchPanelSelection) {
+        // Local matches and the directory can return the same rows. Keep their layout and
+        // let the field update its completion even when the selection hasn't moved.
+        if !isHidden, !content.isHidden, content == self.content {
+            select(selection, byPointer: selection == self.selection && selectedByPointer)
+            return
+        }
         self.content = content
         var keptRows = Dictionary(rowViews.map { (SearchPanelRowView.key(of: $0.row), $0) }, uniquingKeysWith: { first, _ in first })
         var keptHeaders = Dictionary(headerViews.map { ($0.header, $0) }, uniquingKeysWith: { first, _ in first })

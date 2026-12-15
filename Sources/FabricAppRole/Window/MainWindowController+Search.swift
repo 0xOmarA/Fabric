@@ -301,6 +301,9 @@ extension MainWindowController {
         feeds.recentRooms = { [weak self] in
             self?.recentRooms(of: key) ?? []
         }
+        feeds.prepareJump = { [weak session] room in
+            session?.prepareConversationJump(to: room)
+        }
         feeds.open = { [weak self, weak session] in
             self?.openPanelConversation(in: session)
         }

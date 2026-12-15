@@ -89,7 +89,7 @@ open class ToolbarBand: NSView {
     /// after it: the search field's suggestions panel stays inside it, so it never meets back, forward or Help (the
     /// owner's report of 2026-11-23, "the search bar at the top always sits above everything").
     package var clearSpan: ClosedRange<CGFloat> {
-        let field = searchControl.frame
+        let field = restingSearchFrame ?? searchControl.frame
         let before = titleControls.map(\.frame).filter { $0.maxX <= field.midX }.map(\.maxX).max() ?? bounds.minX
         let after = titleControls.map(\.frame).filter { $0.minX >= field.midX }.map(\.minX).min() ?? bounds.maxX
         return before...max(before, after)
@@ -103,13 +103,16 @@ open class ToolbarBand: NSView {
     package var windowWidth: CGFloat = 0 {
         didSet { if windowWidth != oldValue { needsLayout = true } }
     }
-    /// The requested search width while the live editor is the first row of the suggestions panel.
-    package var expandedSearchWidth: CGFloat? {
-        didSet { if expandedSearchWidth != oldValue { needsLayout = true } }
-    }
-    /// Where the expanded field starts, from the window's leading edge, and how far it drops; nil keeps its resting place.
-    package var expandedSearchPlace: (leading: CGFloat, drop: CGFloat)? {
-        didSet { if expandedSearchPlace?.leading != oldValue?.leading || expandedSearchPlace?.drop != oldValue?.drop { needsLayout = true } }
+    /// The field's normal frame in this band, even while the query editor is expanded.
+    package private(set) var restingSearchFrame: CGRect?
+    /// The panel's first row, measured from the window's leading edge and the field's normal height.
+    package var expandedSearchPlace: (leading: CGFloat, width: CGFloat, drop: CGFloat)? {
+        didSet {
+            if expandedSearchPlace?.leading != oldValue?.leading || expandedSearchPlace?.width != oldValue?.width
+                || expandedSearchPlace?.drop != oldValue?.drop {
+                needsLayout = true
+            }
+        }
     }
     /// Lets the host attach its window-specific search routing when AppKit mounts the toolbar item.
     package var onMove: () -> Void = {}
@@ -176,18 +179,18 @@ open class ToolbarBand: NSView {
         let top = ((bounds.height - height) / 2).rounded()
         /// Converts a leading coordinate in the full window into this toolbar item.
         func local(_ windowX: CGFloat) -> CGFloat { (windowX - origin).rounded() }
-        /// Places a control using the same hit rectangle in either writing direction.
-        func place(_ view: NSView, at leading: CGFloat, width: CGFloat) {
+        /// The same hit rectangle in either writing direction.
+        func position(at leading: CGFloat, width: CGFloat) -> CGRect {
             let x = rtl ? bounds.width - leading - width : leading
-            view.frame = CGRect(x: x.rounded(), y: top, width: max(width, 0), height: height)
+            return CGRect(x: x.rounded(), y: top, width: max(width, 0), height: height)
         }
         let helpLeading = min(local(windowWidth - metrics.helpTrailing - height / 2), bounds.width - height)
-        place(helpControl, at: helpLeading, width: height)
+        helpControl.frame = position(at: helpLeading, width: height)
         let leading = metrics.searchLeading(contentLeading: contentLeading)
         let end = helpLeading - metrics.searchBeforeHelp
         let floor = local(metrics.searchLeading(contentLeading: 0))
         var start = local(leading)
-        let wanted = expandedSearchWidth ?? metrics.searchWidth(leading: leading, windowWidth: windowWidth)
+        let wanted = metrics.searchWidth(leading: leading, windowWidth: windowWidth)
         var width = min(wanted, end - start)
         let least = max(min(metrics.searchWidths.lowerBound, end - floor), 0)
         if width < least {
@@ -196,20 +199,22 @@ open class ToolbarBand: NSView {
         }
         let forwardCentre = start - metrics.forwardCentreBeforeSearch
         if let historyControl {
-            place(historyControl, at: forwardCentre + metrics.arrowPitch - height / 2, width: height)
+            historyControl.frame = position(at: forwardCentre + metrics.arrowPitch - height / 2, width: height)
             if let side = metrics.historySide {
                 let inset = (height - side) / 2
                 historyControl.frame = historyControl.frame.insetBy(dx: inset, dy: inset)
             }
         }
-        place(history.forward, at: forwardCentre - height / 2, width: height)
-        place(history.back, at: forwardCentre - metrics.arrowPitch - height / 2, width: height)
+        history.forward.frame = position(at: forwardCentre - height / 2, width: height)
+        history.back.frame = position(at: forwardCentre - metrics.arrowPitch - height / 2, width: height)
+        let resting = position(at: start, width: width)
+        restingSearchFrame = resting
         if let expanded = expandedSearchPlace {
             let leading = local(expanded.leading)
-            place(searchControl, at: leading, width: min(wanted, end - leading))
-            searchControl.frame.origin.y += isFlipped ? expanded.drop : -expanded.drop
+            let field = position(at: leading, width: min(expanded.width, end - leading))
+            searchControl.frame = field.offsetBy(dx: 0, dy: isFlipped ? expanded.drop : -expanded.drop)
         } else {
-            place(searchControl, at: start, width: width)
+            searchControl.frame = resting
         }
     }
 

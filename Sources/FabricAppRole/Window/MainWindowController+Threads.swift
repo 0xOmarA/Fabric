@@ -186,7 +186,7 @@ extension MainWindowController {
         case .message(let event, let thread):
             showEvent(event, in: room, of: account, thread: thread)
         case .liveEnd:
-            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), interactive: true)
         case .unavailableMessage:
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] _ in
                 self?.refuse(.messageNotFound)

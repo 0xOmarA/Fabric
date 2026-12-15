@@ -1388,7 +1388,11 @@ package final class AccountSession {
     /// Prepared on this account only. The live watch takes over as soon as a room opens.
     private var preparedHeaders: [(facts: ShownConversationFacts, dirty: CommitLatch)] = []
     private var openingPreparation: ModelTask?
-    private var preparingRooms: [RoomId] = []
+    private struct OpeningCandidate: Equatable {
+        let room: RoomId
+        let anchor: TimelineAnchor?
+    }
+    private var preparingRooms: [OpeningCandidate] = []
     private var targetOpening: (room: RoomId, task: ModelTask)?
     private var preparingRailRoom: RoomId?
 
@@ -1441,13 +1445,19 @@ package final class AccountSession {
         prepareConversations(list.nearbyConversations, after: .milliseconds(75))
     }
 
-    private func prepareConversations(_ rooms: [RoomId], after delay: Duration) {
+    /// The switcher goes to the live end, even if selecting the sidebar row would restore a reading position.
+    /// Use the same cancellable local read as a hovered sidebar row without navigating or marking anything read.
+    func prepareConversationJump(to room: RoomId) {
+        prepareConversations([room], after: .milliseconds(50), at: .liveEnd)
+    }
+
+    private func prepareConversations(_ rooms: [RoomId], after delay: Duration, at target: TimelineAnchor? = nil) {
         guard drawsInWindow, !showsPreview else { return }
         preparedOpenings.removeAll { !$0.isCurrent }
         let candidates = rooms.filter { room in
-            room != shownRoom && !preparedOpenings.contains { $0.key.room == room }
+            room != shownRoom && !preparedOpenings.contains { $0.key.room == room && (target == nil || $0.anchor == target) }
                 && list.displayed.contains { $0.id == room && $0.standing == .member }
-        }
+        }.map { OpeningCandidate(room: $0, anchor: target) }
         guard !candidates.isEmpty, candidates != preparingRooms else { return }
         openingPreparation?.cancel()
         preparingRooms = candidates
@@ -1460,9 +1470,10 @@ package final class AccountSession {
                     self.openingPreparation = nil
                 }
             }
-            for room in candidates {
+            for candidate in candidates {
+                let room = candidate.room
                 guard !Task.isCancelled, self.drawsInWindow, room != self.shownRoom else { break }
-                let anchor = self.listAnchor(for: room)
+                let anchor = candidate.anchor ?? self.listAnchor(for: room)
                 guard let opening = await self.prepareOpening(of: room, at: anchor, speculative: true), !Task.isCancelled else { break }
                 await self.services.timeline.prepareOpening(opening)
                 guard !Task.isCancelled, opening.isCurrent else { break }
@@ -1751,7 +1762,7 @@ package final class AccountSession {
             }
         services.visited(HistoryEntry(account: surface.key, room: room, target: target), leaving)
         if interactive, case .loaded = model.content, !services.timeline.view.isHiddenOrHasHiddenAncestor {
-            if prepared != nil { services.pane.view.layoutSubtreeIfNeeded() }
+            if opening != nil { services.pane.view.layoutSubtreeIfNeeded() }
             services.timeline.drawNow()
         }
         readCallPeer(of: room)

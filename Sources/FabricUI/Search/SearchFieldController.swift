@@ -530,7 +530,6 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         defer { placingPanel = false }
         let panel = driver.panel
         guard !panel.isHidden, let host else {
-            band?.expandedSearchWidth = nil
             band?.expandedSearchPlace = nil
             if field.drawsAsPanelRow {
                 field.drawsAsPanelRow = false
@@ -538,12 +537,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             return
         }
         // The panel hangs centred from the field's resting place, as Slack's does from its title-bar field.
-        if band?.expandedSearchPlace != nil || band?.expandedSearchWidth != nil {
-            band?.expandedSearchPlace = nil
-            band?.expandedSearchWidth = nil
-            band?.layoutSubtreeIfNeeded()
+        band?.layoutSubtreeIfNeeded()
+        let resting: CGRect
+        if let band, let frame = band.restingSearchFrame {
+            resting = band.convert(frame, to: host)
+        } else {
+            resting = field.convert(field.bounds, to: host)
         }
-        let resting = field.convert(field.bounds, to: host)
         let inset = SearchPanelMetrics.fieldInset
         let boundary = host.bounds.insetBy(dx: SearchPanelMetrics.windowInset, dy: 0)
         var width = min(panel.neededWidth, boundary.width)
@@ -564,8 +564,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         let windowWidth = FormKit.window(of: host)?.frame.width ?? host.bounds.width
         let rtl = field.userInterfaceLayoutDirection == .rightToLeft
         let leading = rtl ? windowWidth - fieldLeft - fieldWidth : fieldLeft
-        band?.expandedSearchWidth = fieldWidth
-        band?.expandedSearchPlace = (leading, SearchPanelMetrics.fieldDrop)
+        band?.expandedSearchPlace = (leading, fieldWidth, SearchPanelMetrics.fieldDrop)
         band?.layoutSubtreeIfNeeded()
         let filterX = rtl ? field.frame.minX + 2 : field.frame.maxX - 30
         field.filters.frame = CGRect(x: filterX, y: field.frame.midY - 14, width: 28, height: 28)

@@ -325,6 +325,56 @@ struct SearchPanelWindowTests {
         await open.close()
     }
 
+    /// The switcher can prepare the highlighted room without leaving the draft. When the local
+    /// page is ready, Return must not draw a new header over an empty transcript.
+    @Test func returningOnASettledConversationDrawsItsMessagesImmediately() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch(rooms: 7, messages: 4)
+        let window = try #require(open.window.window as? ShellWindow)
+        let last = try EventId("$m6-3:fabric.test")
+        let opened = window.shortcuts.perform("navigation.switcher")
+        await Self.typeWithoutRefocusing("Room 6", open, field)
+        _ = await open.scene.rest()
+        let stayed = open.session.shownRoom == open.rooms[0]
+
+        // Act
+        field.driver.confirm()
+        let jumped = open.session.shownRoom == open.rooms[6]
+        let showingLast = open.window.timeline.displayed.contains { $0.shownEvent == last }
+        await open.close()
+
+        // Assert
+        #expect(opened && stayed && jumped)
+        #expect(showingLast)
+    }
+
+    /// A commit between the last letter and Return invalidates the suggested page.
+    @Test func aMessageArrivingUnderTheSwitcherIsInTheFirstConversationPage() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 3)
+        await open.waitUntilOwned()
+        open.session.open(open.rooms[1], origin: .keyboard)
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        let field = open.window.searchField
+        let window = try #require(open.window.window as? ShellWindow)
+        let opened = window.shortcuts.perform("navigation.switcher")
+        await Self.typeWithoutRefocusing("Room 0", open, field)
+        _ = await open.scene.rest()
+        let post = SceneMessage.text("$latest:fabric.test", in: open.rooms[0], body: "Added while typing", at: 1_700_000_200_000)
+        let latest = try EventId("$latest:fabric.test")
+        try await OpensAtFirstUnreadTests.commitUnread(in: open, messages: [post])
+
+        // Act
+        field.driver.confirm()
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] && open.window.timeline.displayed.contains { $0.shownEvent != nil } }
+        let included = open.window.timeline.displayed.contains { $0.shownEvent == latest }
+        await open.close()
+
+        // Assert
+        #expect(opened)
+        #expect(included)
+    }
+
     /// A keystroke overlapping the next local read cannot turn the start of a message into a longer search.
     @Test func returnImmediatelyAcceptsAStillHighlightedRoom() async throws {
         // Arrange
@@ -428,6 +478,31 @@ struct SearchPanelWindowTests {
         #expect(shown == target)
         #expect(!searched)
         #expect(findRow == .query("Room"))
+    }
+
+    /// Typing and receiving new matches update the rows beneath the editor without folding the field
+    /// back into the toolbar between answers.
+    @Test func theEditorStaysExpandedWhileSuggestionsChange() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch()
+        await Self.focus(open, field)
+        let expanded = field.field.frame
+        field.field.postsFrameChangedNotifications = true
+        var frames: [CGRect] = []
+        let observation = NotificationObservation(center: .default, names: [NSView.frameDidChangeNotification], object: field.field, delivery: .duringPost) {
+            frames.append(field.field.frame)
+        }
+
+        // Act
+        await Self.typeWithoutRefocusing("st", open, field)
+        await Self.typeWithoutRefocusing("stu", open, field)
+        observation.cancel()
+        let stillEditing = field.focused && field.field.frame == expanded
+        await open.close()
+
+        // Assert
+        #expect(stillEditing)
+        #expect(frames.allSatisfy { $0 == expanded }, "Editor moved through \(frames) while typing")
     }
 
     /// The field and the panel are one surface, as Slack's field grows into its panel (`search/005` to `search/008`):
