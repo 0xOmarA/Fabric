@@ -19,6 +19,156 @@ struct RoomPreviewModelTests {
     /// The second room previewed.
     private static let second = try! RoomId("!second:example.org")
 
+    /// The exact listing supplies the header immediately. A slow summary cannot hold up history or restart its poll.
+    @Test func directoryHistoryRunsAlongsideTheSummary() async throws {
+        // Arrange
+        let previews = ScriptedPreviews()
+        let listing = PreviewSamples.summary(Self.first, worldReadable: true)
+        let refreshed = PreviewSamples.summary(Self.first, worldReadable: true, membership: .invited)
+        previews.answer(.room(Self.first), summary: .success(refreshed), held: true)
+        previews.answerPeek(Self.first, .success(RoomPeek(events: [], state: [], end: "t1")))
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
+
+        // Act
+        model.open(.room(Self.first), via: [], listed: listing)
+        let immediate = model.state
+        await previews.untilHeld()
+        defer { previews.release() }
+        try #require(immediate.label == "peeking")
+        await previews.untilPolled(1)
+        let before = model.state.peek
+        previews.release()
+        await untilObserved {
+            guard case .showing(let current) = model.state else { return false }
+            return current.summary == refreshed && model.state.peek != nil
+        }
+        let shown = model.state
+        model.close()
+        await untilObserved { model.runningTasks == 0 }
+
+        // Assert
+        #expect(before?.end == "t1")
+        guard case .showing(let final) = shown else {
+            Issue.record("The listing disappeared")
+            return
+        }
+        #expect(final.summary == refreshed)
+        #expect(final.action == .acceptInvite)
+        #expect(previews.peekedRooms == [Self.first])
+        #expect(previews.polls.count == 1)
+    }
+
+    /// When visibility changes, stop a poll started on the strength of the listing and remove its events.
+    @Test func refreshedVisibilityStopsThePeek() async throws {
+        // Arrange
+        let previews = ScriptedPreviews()
+        let listing = PreviewSamples.summary(Self.first, worldReadable: true)
+        previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: false)), held: true)
+        previews.answerPeek(Self.first, .success(RoomPeek(events: [], state: [], end: "t1")))
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
+
+        // Act
+        model.open(.room(Self.first), via: [], listed: listing)
+        await previews.untilHeld()
+        defer { previews.release() }
+        try #require(model.state.label == "peeking" || model.state.label == "peeked")
+        await previews.untilPolled(1)
+        let before = model.state.peek
+        previews.release()
+        await untilObserved { model.state.label == "notPeekable" }
+        await untilObserved { model.runningTasks == 0 }
+
+        // Assert
+        #expect(before?.end == "t1")
+        #expect(model.state.peek == nil)
+        #expect(previews.polls.count == 1)
+    }
+
+    /// An unrelated directory entry cannot supply facts or authorize a preview when a summary fails.
+    @Test func aDifferentListingNeverSuppliesThePreview() async throws {
+        // Arrange
+        let previews = ScriptedPreviews()
+        let listing = PreviewSamples.summary(Self.second, worldReadable: true)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
+
+        // Act
+        model.open(.room(Self.first), via: [], listed: listing)
+        let immediate = model.state.label
+        await untilChanged({ model.state.label }, from: "loading")
+
+        // Assert
+        #expect(immediate == "loading")
+        #expect(model.state.label == "failed(notFound)")
+        #expect(previews.peekedRooms.isEmpty)
+    }
+
+    /// A failed peek can finish and be retried before the summary ever arrives.
+    @Test func retryingHistoryDoesNotInvalidateThePendingSummary() async throws {
+        // Arrange
+        let previews = ScriptedPreviews()
+        let listing = PreviewSamples.summary(Self.first, worldReadable: true)
+        let updated = PreviewSamples.summary(Self.first, worldReadable: true, membership: .joined)
+        previews.answer(.room(Self.first), summary: .success(updated), held: true)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
+        let message = PreviewSamples.message("$late", body: "Here now")
+
+        // Act
+        model.open(.room(Self.first), via: [], listed: listing)
+        await previews.untilHeld()
+        await untilChanged({ model.state.label }, from: "peeking")
+        let initial = model.state.label
+        previews.answerPeek(Self.first, .success(RoomPeek(events: [message], state: [], end: nil)))
+        model.retry()
+        model.retry()
+        await untilObserved { model.state.peek != nil }
+        previews.release()
+        await untilObserved {
+            guard case .showing(let current) = model.state else { return false }
+            return current.action == .alreadyJoined
+        }
+
+        // Assert
+        #expect(initial == "peekFailed(notFound)")
+        #expect(model.state.peek?.events == [message])
+        #expect(previews.peekedRooms == [Self.first, Self.first])
+        #expect(model.discardedResults == 0)
+    }
+
+    /// Updating details in place must not drop a message or repeat the live poll.
+    @Test func retryingTheSummaryKeepsThePollAndItsMessages() async throws {
+        // Arrange
+        let previews = ScriptedPreviews()
+        let listing = PreviewSamples.summary(Self.first, worldReadable: true)
+        let updated = PreviewSamples.summary(Self.first, worldReadable: true, membership: .invited)
+        let message = PreviewSamples.message("$latest", body: "Hello!")
+        previews.answerPeek(Self.first, .success(RoomPeek(events: [], state: [], end: "one")))
+        previews.answerPolls(Self.first, [.success(RoomPeek(events: [message], state: [], end: "two"))])
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
+
+        // Act
+        model.open(.room(Self.first), via: [], listed: listing)
+        await previews.untilPolled(2)
+        await untilObserved {
+            guard case .showing(let current) = model.state else { return false }
+            return current.summaryFailure == .notFound
+        }
+        previews.answer(.room(Self.first), summary: .success(updated))
+        model.retry()
+        model.retry()
+        await untilObserved {
+            guard case .showing(let current) = model.state else { return false }
+            return current.summaryFailure == nil && current.summary == updated
+        }
+        let peek = model.state.peek
+        model.close()
+        await untilObserved { model.runningTasks == 0 }
+
+        // Assert
+        #expect(peek?.events == [message])
+        #expect(previews.peekedRooms == [Self.first])
+        #expect(previews.polls == [PeekPoll(room: Self.first, token: "one"), PeekPoll(room: Self.first, token: "two")])
+    }
+
     /// A world-readable room shows its summary at once and its peek when the peek arrives, with the join action its
     /// rule gives.
     @Test func worldReadableRoomShowsItsSummaryThenItsPeek() async throws {

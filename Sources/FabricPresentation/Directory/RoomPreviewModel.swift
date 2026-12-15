@@ -8,7 +8,8 @@ internal import Observation
 ///
 /// The model opens one target at a time. A newer `open` makes the older one stale, so the summary or peek of a
 /// room the user already left behind never replaces what the pane shows (the sequence rule of Law 19). The
-/// summary arrives first and the pane shows it at once; a world-readable room is then peeked and its events appear
+/// directory already supplies a summary for a listed room ID. Its history can be requested alongside a fresh
+/// summary. For other targets the summary arrives first, then a world-readable room is peeked and events appear
 /// below the summary. While the peek is shown the model follows the room, as `room_previews.md` asks of a client
 /// viewing a room without joining it ("call GET /rooms/:room_id/initialSync, followed by GET /events"): it long-polls
 /// `GET /events?room_id=&from=` with the `end` token of the previous answer (`peeking_events.yaml`: the `end` "should
@@ -38,8 +39,8 @@ package final class RoomPreviewModel: Observable {
     private let clock: OpenedClock
     /// The sequence of the newest open.
     private var newest: UInt64 = 0
-    /// The target and its optional listed facts for a retry.
-    private var request: (target: RoomOrAlias, via: [ServerName], listed: RoomPreviewSummary?)?
+    /// The target and routing for a summary retry.
+    private var request: (target: RoomOrAlias, via: [ServerName])?
     /// The next unread batch when a follow request fails.
     private var retryToken: String?
     /// Whether a summary is already being read for the current request.
@@ -81,7 +82,13 @@ package final class RoomPreviewModel: Observable {
 
     /// Opens `target`; `via` names servers to ask when the user's homeserver knows nothing of the room.
     package func open(_ target: RoomOrAlias, via: [ServerName], listed: RoomPreviewSummary? = nil) {
-        request = (target, via, listed)
+        invalidate()
+        request = (target, via)
+        if let listed, target == .room(listed.id) {
+            show(listed)
+        } else {
+            setState(.loading(target))
+        }
         readSummary()
     }
 
@@ -89,16 +96,14 @@ package final class RoomPreviewModel: Observable {
     package func retry() {
         switch storedState {
         case .failed:
-            readSummary(keepShowing: true)
+            readSummary()
         case .showing(let preview):
             if preview.summaryFailure != nil {
-                readSummary(keepShowing: true)
+                readSummary()
             } else if case .peekFailed = preview.content, !readingPeek {
-                newest &+= 1
                 readPeek(of: preview.summary, sequence: newest)
             } else if let retryToken {
                 self.retryToken = nil
-                newest &+= 1
                 following.cancelAll()
                 follow(preview.summary, sequence: newest, from: retryToken)
             }
@@ -107,16 +112,11 @@ package final class RoomPreviewModel: Observable {
         }
     }
 
-    /// Starts the summary read and optionally leaves the last answer on the page.
-    private func readSummary(keepShowing: Bool = false) {
-        guard let (target, via, listed) = request, !keepShowing || !readingSummary else { return }
+    /// Refreshing the room details leaves any in-flight message read and its follow token intact.
+    private func readSummary() {
+        guard let (target, via) = request, !readingSummary else { return }
         readingSummary = true
-        readingPeek = false
-        newest &+= 1
-        following.cancelAll()
-        retryToken = nil
         let sequence = newest
-        if !keepShowing { setState(.loading(target)) }
         let source = source
         tasks.spawn { [weak self] in
             let result: Result<RoomPreviewSummary, NetworkFailure>
@@ -125,62 +125,60 @@ package final class RoomPreviewModel: Observable {
             } catch {
                 result = .failure(error)
             }
-            self?.summarised(target, listed: listed, sequence: sequence, result)
+            self?.summarised(target, sequence: sequence, result)
         }
     }
 
     /// Closes whatever is shown and makes every answer still on its way stale.
     package func close() {
-        newest &+= 1
-        following.cancelAll()
+        invalidate()
         request = nil
-        retryToken = nil
-        readingSummary = false
-        readingPeek = false
         setState(.idle)
     }
 
-    /// Takes a summary's end: shown only when it belongs to the newest open; a world-readable room is peeked next.
-    private func summarised(_ target: RoomOrAlias, listed: RoomPreviewSummary?, sequence: UInt64, _ result: Result<RoomPreviewSummary, NetworkFailure>) {
+    /// Stop following a previous room or a room whose history is no longer public.
+    private func invalidate() {
+        newest &+= 1
+        following.cancelAll()
+        retryToken = nil
+        readingSummary = false
+        readingPeek = false
+    }
+
+    /// Keep a directory listing useful while its details refresh. Only a change of room or
+    /// visibility affects the message stream, which the server authorizes independently.
+    private func summarised(_ target: RoomOrAlias, sequence: UInt64, _ result: Result<RoomPreviewSummary, NetworkFailure>) {
         guard sequence == newest else {
             discard()
             return
         }
         readingSummary = false
+        guard case .showing(let shown) = storedState else {
+            switch result {
+            case .success(let summary): show(summary)
+            case .failure(let failure): setState(.failed(target, RoomPreviewFailure(failure)))
+            }
+            return
+        }
         switch result {
         case .failure(let failure):
-            if let listed {
-                let previous: RoomPreviewContent
-                if case .showing(let shown) = storedState {
-                    previous = shown.content
-                } else {
-                    previous = .notPeekable
-                }
-                setState(.showing(UnjoinedRoomPreview(summary: listed, content: previous, summaryFailure: RoomPreviewFailure(failure))))
-                switch previous {
-                case .peeked(let peek):
-                    if let end = peek.end { follow(listed, sequence: sequence, from: end) }
-                case .notPeekable where listed.worldReadable, .peeking:
-                    readPeek(of: listed, sequence: sequence)
-                default:
-                    break
-                }
-            } else {
-                setState(.failed(target, RoomPreviewFailure(failure)))
-            }
+            setState(.showing(UnjoinedRoomPreview(
+                summary: shown.summary, content: shown.content, summaryFailure: RoomPreviewFailure(failure), followFailed: shown.followFailed)))
         case .success(let summary):
-            guard summary.worldReadable else {
-                setState(.showing(UnjoinedRoomPreview(summary: summary, content: .notPeekable)))
-                return
+            if shown.summary.id == summary.id, shown.summary.worldReadable == summary.worldReadable {
+                setState(.showing(UnjoinedRoomPreview(summary: summary, content: shown.content, followFailed: shown.followFailed)))
+            } else {
+                invalidate()
+                show(summary)
             }
-            if case .showing(let shown) = storedState, case .peeked(let peek) = shown.content, shown.summary.id == summary.id {
-                setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeked(peek))))
-                if let end = peek.end { follow(summary, sequence: sequence, from: end) }
-                return
-            }
-            setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeking)))
-            readPeek(of: summary, sequence: sequence)
         }
+    }
+
+    /// A matching public listing is enough to ask for history without waiting for the separate summary request.
+    private func show(_ summary: RoomPreviewSummary) {
+        let content: RoomPreviewContent = summary.worldReadable ? .peeking : .notPeekable
+        setState(.showing(UnjoinedRoomPreview(summary: summary, content: content)))
+        if summary.worldReadable { readPeek(of: summary, sequence: newest) }
     }
 
     /// Reads the first batch of a world-readable room.
@@ -194,23 +192,19 @@ package final class RoomPreviewModel: Observable {
             } catch {
                 peek = .failure(error)
             }
-            self?.peeked(summary, sequence: sequence, peek)
+            self?.peeked(sequence: sequence, peek)
         }
     }
 
     /// Takes a peek's end: shown only when it belongs to the newest open; a peek with an `end` token is then followed.
-    private func peeked(_ summary: RoomPreviewSummary, sequence: UInt64, _ result: Result<RoomPeek, NetworkFailure>) {
-        guard sequence == newest else {
+    private func peeked(sequence: UInt64, _ result: Result<RoomPeek, NetworkFailure>) {
+        guard sequence == newest, case .showing(let shown) = storedState else {
             discard()
             return
         }
         readingPeek = false
-        let summaryFailure: RoomPreviewFailure?
-        if case .showing(let shown) = storedState {
-            summaryFailure = shown.summaryFailure
-        } else {
-            summaryFailure = nil
-        }
+        let summary = shown.summary
+        let summaryFailure = shown.summaryFailure
         switch result {
         case .success(let peek):
             setState(.showing(UnjoinedRoomPreview(summary: summary, content: .peeked(peek), summaryFailure: summaryFailure)))
@@ -243,7 +237,8 @@ package final class RoomPreviewModel: Observable {
                 } catch {
                     result = .failure(error)
                 }
-                switch self?.followed(summary, sequence: sequence, after: token, result) ?? .stop {
+                guard !Task.isCancelled else { return }
+                switch self?.followed(sequence: sequence, after: token, result) ?? .stop {
                 case .stop:
                     return
                 case .continueFrom(let next):
@@ -267,12 +262,13 @@ package final class RoomPreviewModel: Observable {
     /// Takes one poll's answer for the open of `sequence`, asked from `token`: new events are appended to the shown
     /// peek; a stale open or a cancelled poll stops; a refusal stops and keeps what is shown; any other failure keeps
     /// what is shown and is tried again.
-    private func followed(_ summary: RoomPreviewSummary, sequence: UInt64, after token: String, _ result: Result<RoomPeek, NetworkFailure>)
+    private func followed(sequence: UInt64, after token: String, _ result: Result<RoomPeek, NetworkFailure>)
         -> FollowStep
     {
         guard sequence == newest, case .showing(let preview) = storedState, case .peeked(let shown) = preview.content else {
             return .stop
         }
+        let summary = preview.summary
         switch result {
         case .success(let next):
             retryToken = nil

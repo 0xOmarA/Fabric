@@ -547,9 +547,8 @@ struct RoomBrowserCompositionTests {
         #expect(joins == 1)
     }
 
-    /// While the room's summary is read the preview draws the directory's skeleton row in the card's place at once,
-    /// read by VoiceOver as loading, and no lone spinner (C-18).
-    @Test func aPreviewBeingReadDrawsItsSkeleton() async throws {
+    /// The listing stays on screen with its locally resolved offer even before room details arrive.
+    @Test func aListedRoomKeepsItsNameAndJoinButtonDuringRefresh() async throws {
         // Arrange
         let open = try await Self.launch()
         open.scene.transport.hold(.get, Self.summaryPath)
@@ -560,6 +559,29 @@ struct RoomBrowserCompositionTests {
 
         // Act
         #expect(row.accessibilityPerformPress())
+        let page = try #require(open.window.roomPreviewPage)
+        await Self.waitForOffer(in: page, open: open)
+        let listed = page.shownLines.contains("Directory Room")
+        let skeletons = FirstClickTests.views(of: SkeletonPlaceholderRow.self, in: page.view).count
+        let joins = open.scene.transport.count(.post, Self.joinPath)
+        await open.close()
+
+        // Assert
+        #expect(listed)
+        #expect(skeletons == 0)
+        #expect(joins == 0)
+    }
+
+    /// An unlisted link still needs its summary. VoiceOver announces the placeholder while the room loads (C-18).
+    @Test func aPreviewBeingReadDrawsItsSkeleton() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        open.scene.transport.hold(.get, Self.summaryPath)
+        open.scene.transport.hold(.get, Self.unstablePath)
+        let room = try RoomId("!directory:fabric.test")
+
+        // Act
+        open.window.presentRoomPreview(.room(room), via: [], in: open.session)
         let page = try #require(open.window.roomPreviewPage)
         page.view.layoutSubtreeIfNeeded()
         let skeletons = FirstClickTests.views(of: SkeletonPlaceholderRow.self, in: page.view).count
