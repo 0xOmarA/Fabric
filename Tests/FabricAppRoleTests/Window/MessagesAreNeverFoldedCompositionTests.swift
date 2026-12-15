@@ -30,6 +30,7 @@ struct MessagesAreNeverFoldedCompositionTests {
 
     /// The 60-line message in the Messages tab, the thread panel, a Threads tab card and Pins: in each its row offers no
     /// "Show More", its text view holds every line of the text and its row is at least as tall as the text.
+    /// Opening Pins inside the scene makes the controller's text preparation part of the manual clock's activity.
     @Test func aLongMessageShowsWholeWhereverItIsRead() async throws {
         // Arrange
         let open = try await Self.launch()
@@ -53,8 +54,6 @@ struct MessagesAreNeverFoldedCompositionTests {
         }
         let card = Self.faults(of: cardRow)
         let pinsTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabPins() })
-        // The press creates the Pins controller. Its text preparation must belong to the
-        // scene's activity so the manual clock cannot declare rest while the row is typesetting.
         await open.scene.settled { _ = pinsTab.accessibilityPerformPress() }
         let pinRow = await Self.settledRow(open) {
             window.pinsTab?.view.layoutSubtreeIfNeeded()

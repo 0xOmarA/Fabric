@@ -233,9 +233,10 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
                 continue
             }
             card.row.isHidden = false
+            let prepared = preparedText(of: item, width: width)
             card.row.configure(
                 TimelineRowConfiguration(
-                    item: item, prepared: preparedText(of: item, width: width), textHeight: textHeight(of: item, width: width),
+                    item: item, prepared: prepared, textHeight: textHeight(of: item, width: width, prepared: prepared),
                     image: rows.media.image(for: item.id), context: rowContext, handler: self, photos: rows.people?.images ?? [:]))
         }
         view.needsLayout = true
@@ -275,8 +276,8 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
     }
 
     /// The height of `item`'s text in its card: that of the lines it draws once prepared, the measured height before.
-    private func textHeight(of item: TimelineItem, width: LayoutWidth) -> Double {
-        preparedText(of: item, width: width)?.size.height ?? rows.textLayout.textHeight(of: item, in: rows.timeline, width: width) ?? 0
+    private func textHeight(of item: TimelineItem, width: LayoutWidth, prepared: PreparedText?) -> Double {
+        prepared?.size.height ?? rows.textLayout.textHeight(of: item, in: rows.timeline, width: width) ?? 0
     }
 
     /// The context the rows are drawn in: no history request, the transcript's names and locale, each time with its day.
@@ -303,7 +304,8 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         if case .shown(_, let item) = pin { item } else { nil }
     }
 
-    /// Measures and typesets the shown rows' text off the main actor, then draws the rows again.
+    /// Preparing the lines also caches their heights. A separate measurement pass would
+    /// typeset cold rows twice before the first draw.
     private func startTextLayout() {
         guard !layoutRunning, let width = layoutWidth else {
             return
@@ -311,14 +313,12 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
         let items = shownPins.compactMap(Self.item(of:))
         let layout = rows.textLayout
         let key = rows.timeline
-        let unmeasured = layout.unmeasured(items, in: key, width: width)
         let unprepared = layout.unprepared(items, in: key, width: width)
-        guard !unmeasured.isEmpty || !unprepared.isEmpty else {
+        guard !unprepared.isEmpty else {
             return
         }
         layoutRunning = true
         tasks.spawn { [weak self] in
-            await layout.measure(unmeasured, in: key)
             await layout.prepare(unprepared, in: key)
             guard let self else {
                 return
@@ -361,9 +361,17 @@ package final class PinsTabViewController: NSViewController, FrameClient, TabCon
             }
             let messageHeight: CGFloat?
             if let item = Self.item(of: pin), let width {
-                let text = textHeight(of: item, width: width)
-                let measurement = TimelineRowMetrics.measure(of: item, textHeight: text, textWidth: CGFloat(width.points), locale: rows.locale)
-                card.row.setMeasurement(measurement)
+                let prepared = preparedText(of: item, width: width)
+                let text = textHeight(of: item, width: width, prepared: prepared)
+                let column = CGFloat(width.points)
+                let measurement = TimelineRowMetrics.measure(of: item, textHeight: text, textWidth: column, locale: rows.locale)
+                // A previous width can already have its lines cached. No new preparation
+                // will finish to install them, so restore them alongside the row height.
+                if let prepared, card.row.textView.text !== prepared {
+                    _ = card.row.reflow(item, prepared: prepared, measurement: measurement, columnWidth: column)
+                } else {
+                    card.row.setMeasurement(measurement)
+                }
                 card.row.frame = layout.messageFrame(height: measurement.height)
                 card.row.userInterfaceLayoutDirection = direction
                 messageHeight = measurement.height

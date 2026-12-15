@@ -350,6 +350,39 @@ struct PinsTabCompositionTests {
         #expect(jumped == b)
     }
 
+    /// Revisiting a cached width needs to change the drawn lines as well as the row height, in the same frame.
+    @Test func returningToANarrowPinsTabWrapsTheTextAgain() async throws {
+        // Arrange
+        let event = try EventId("$wrap:fabric.test")
+        let body = "Use the blue paper for the foldout and the yellow one for the cover. Keep the back page blank."
+        let message = SceneMessage.text(event.rawValue, in: Self.room, body: body, at: 1_700_000_300_000)
+        let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$wrap:fabric.test"]"#)], extra: [message])
+        let window = try #require(open.window.window)
+        let narrow = NSSize(width: 512, height: 796)
+        let wide = NSSize(width: 1326, height: 796)
+        SearchWindowTests.resize(window, to: wide)
+        try await open.scene.settled(throwing: { try Self.press(L10n.headerTabPins(), in: open.window) })
+        let tab = try #require(open.window.pinsTab)
+        await open.scene.settle { tab.card(of: event)?.row.textView.text != nil }
+        let row = try #require(tab.card(of: event)?.row)
+        let original = try #require(row.textView.text?.lines.count)
+
+        // Act
+        SearchWindowTests.resize(window, to: narrow)
+        await open.scene.settle { (row.textView.text?.lines.count ?? 0) > original }
+        let wrapped = try #require(row.textView.text?.lines.count)
+        SearchWindowTests.resize(window, to: wide)
+        let expanded = row.textView.text?.lines.count
+        SearchWindowTests.resize(window, to: narrow)
+        let restored = row.textView.text?.lines.count
+        await open.close()
+
+        // Assert
+        #expect(wrapped > original)
+        #expect(expanded == original)
+        #expect(restored == wrapped)
+    }
+
     /// A pinned message of six lines shows all six in its card, as the transcript's row of the same message does, and its
     /// row is laid out for all of them: a message is never folded where it is read (DECISIONS "Folding").
     @Test func pinnedCardShowsTheWholeMessage() async throws {
