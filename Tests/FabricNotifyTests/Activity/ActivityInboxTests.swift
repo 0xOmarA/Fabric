@@ -327,6 +327,36 @@ struct ActivityInboxTests {
         #expect(after.badge == .none && after.groups.isEmpty && matching.isEmpty)
     }
 
+    /// The total covers all matching groups, even after a cursor, or if its final page disappears.
+    @Test(arguments: [false, true])
+    func pagedCountsIncludeEarlierGroups(oldestFirst: Bool) async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await owner.createRoom(Self.release, members: [Self.ben])
+        let messages = (0..<51).map { TestEvent.text("$page-\($0)", from: Self.ben, "Handoff", mentions: [LedgerFixture.me]) }
+        try await owner.sync(Self.release, messages, origin: LedgerOrigins.live())
+        var query = ActivityQuery()
+        query.oldestFirst = oldestFirst
+        let initial = query
+
+        // Act
+        let first = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(initial, in: snapshot) }
+        let boundary: ActivityCursor = try #require(first.more)
+        query.after = boundary
+        let next = query
+        let last = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(next, in: snapshot) }
+        let removed = try #require(last.groups.first?.members.first)
+        try await owner.redact(Self.release, EventId(removed))
+        let empty = try await owner.read { snapshot throws(StoreFailure) in try inbox.read(next, in: snapshot) }
+
+        // Assert
+        #expect(first.groups.count == 50 && first.matchingGroups == 51)
+        #expect(last.groups.count == 1 && last.matchingGroups == 51)
+        #expect(empty.groups.isEmpty && empty.matchingGroups == 50)
+        await owner.release()
+    }
+
     /// A search can reach later pages and an older matching member of a group with a newer nonmatching preview.
     @Test func retainedSearchFiltersMembersBeforeGroupingAndPagesMatchingRows() async throws {
         // Arrange
@@ -369,6 +399,38 @@ struct ActivityInboxTests {
 
     /// An Activity row's pills read the people's names in the conversation as Slack's "@Name" pills, and say where they
     /// stand; a person this Mac holds nothing of reads as their user ID.
+    @Test func searchingResolvesSenderNamesWithinEachRoomAndSnapshot() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        let art = try RoomId("!art:example.org")
+        try await owner.createRooms([Self.release, art], members: [Self.ben])
+        let work = TestEvent.text("$work", from: Self.ben, "Notes", mentions: [LedgerFixture.me])
+        let canvas = TestEvent.text("$canvas", from: Self.ben, "Paint", mentions: [LedgerFixture.me])
+        let frame = TestEvent.text("$frame", from: Self.ben, "Frame", mentions: [LedgerFixture.me])
+        try await owner.sync(Self.release, [work], origin: LedgerOrigins.live())
+        try await owner.sync(art, [canvas, frame], origin: LedgerOrigins.live())
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            let user = try txn.intern(Self.ben)
+            try txn.execute(MemberNameWrite.named, Parameters(try txn.intern(Self.release), user, "Ben"), effect: .changes([.membership: [.room(Self.release)]]))
+            try txn.execute(MemberNameWrite.named, Parameters(try txn.intern(art), user, "Benny"), effect: .changes([.membership: [.room(art)]]))
+        }
+        let filter: ActivitySearchPredicate = { $0.actorLabel == .name(UserText("Benny")) }
+
+        // Act
+        let before = try await owner.read { snapshot throws(StoreFailure) in try inbox.matching(ActivityQuery(), search: filter, in: snapshot) }
+        try await owner.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            let user = try txn.intern(Self.ben)
+            try txn.execute(MemberNameWrite.named, Parameters(try txn.intern(art), user, "B."), effect: .changes([.membership: [.room(art)]]))
+        }
+        let after = try await owner.read { snapshot throws(StoreFailure) in try inbox.matching(ActivityQuery(), search: filter, in: snapshot) }
+
+        // Assert
+        #expect(Set(before) == ["$canvas", "$frame"])
+        #expect(after.isEmpty)
+        await owner.release()
+    }
+
     @Test func pillsReadThePeoplesNamesInTheConversation() async throws {
         // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)

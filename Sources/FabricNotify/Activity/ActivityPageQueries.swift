@@ -23,9 +23,11 @@ enum ActivityGroupQuery: StoreQuery {
             AND (?5 IS NULL OR room_nid IN (SELECT value FROM json_each(?5)))
             AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
             AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
+        ), latest AS (
+          SELECT group_key, origin_ts, occurrence_id, count(*) OVER () AS total FROM matched WHERE newest = 1
         )
-        SELECT group_key, origin_ts, occurrence_id FROM matched WHERE newest = 1
-          AND (?9 IS NULL OR (?8 = 0 AND (origin_ts, occurrence_id, group_key) < (?9, ?10, ?11))
+        SELECT group_key, origin_ts, occurrence_id, total FROM latest
+          WHERE (?9 IS NULL OR (?8 = 0 AND (origin_ts, occurrence_id, group_key) < (?9, ?10, ?11))
                           OR (?8 = 1 AND (origin_ts, occurrence_id, group_key) > (?9, ?10, ?11)))
         ORDER BY
           CASE WHEN ?8 = 0 THEN origin_ts END DESC, CASE WHEN ?8 = 0 THEN occurrence_id END DESC,
@@ -40,10 +42,13 @@ enum ActivityGroupQuery: StoreQuery {
 struct ActivityGroupKey: Sendable, SQLRowDecodable {
     let group: String
     let cursor: ActivityCursor
+    /// Counted over all matching groups before the cursor and limit are applied.
+    let matchingGroups: Int64
 
     init(row: borrowing RowCursor) throws(StoreFailure) {
         group = try row.text(0)
         cursor = ActivityCursor(time: try row.int64(1), occurrence: try row.text(2), group: group)
+        matchingGroups = try row.int64(3)
     }
 }
 

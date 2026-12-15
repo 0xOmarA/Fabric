@@ -233,6 +233,11 @@ package struct NotificationContentBuilder: Sendable {
         guard type == "m.room.message", let content, let message = try? RoomMessageContent(json: content) else {
             return []
         }
+        return mentionedRooms(in: RichContent.document(for: message))
+    }
+
+    /// Room targets in an already parsed message, with each distinct link kept at its first appearance.
+    static func mentionedRooms(in document: RichDocument) -> [MentionTarget] {
         var rooms: [MentionTarget] = []
         func visit(_ inlines: [RichInline]) {
             for inline in inlines {
@@ -257,7 +262,7 @@ package struct NotificationContentBuilder: Sendable {
                 }
             }
         }
-        visit(RichContent.document(for: message).blocks)
+        visit(document.blocks)
         return rooms
     }
 
@@ -284,9 +289,9 @@ package struct NotificationContentBuilder: Sendable {
     }
 
     /// The preview of a room message.
-    private func preview(of message: RoomMessageContent, names: any MentionNameLookup) -> MessagePreview {
+    func preview(of message: RoomMessageContent, document: RichDocument? = nil, names: any MentionNameLookup) -> MessagePreview {
         let plain = { () -> UserText in
-            PlainProjection.text(of: RichContent.document(for: message), for: .notification(vocabulary), names: names)
+            PlainProjection.text(of: document ?? RichContent.document(for: message), for: .notification(vocabulary), names: names)
         }
         switch message.kind {
         case .text, .notice, .serverNotice, .unknown, .keyVerificationRequest: return .text(plain())

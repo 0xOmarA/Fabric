@@ -1,5 +1,6 @@
 package import FabricCore
 internal import FabricJSON
+internal import FabricProtocol
 package import FabricRichText
 package import FabricStore
 package import FabricSync
@@ -161,7 +162,15 @@ package struct ActivityInbox: Sendable {
             if let group = try group(row.group, members: members, builder: builder, in: snapshot) { groups.append(group) }
         }
         let cursor = groupRows.count > limit ? groupRows[limit - 1].cursor : nil
-        let matching = try snapshot.query(ActivityGroupCount.all, selection).first ?? 0
+        let matching: Int64
+        if let row = groupRows.first {
+            matching = row.matchingGroups
+        } else if query.after != nil {
+            // An exhausted page has no row to carry the total. Earlier groups may still exist.
+            matching = try snapshot.query(ActivityGroupCount.all, selection).first ?? 0
+        } else {
+            matching = 0
+        }
         return ActivityPage(commit: snapshot.version.commitSeq, groups: groups, badge: counts.0, tabs: counts.1, more: cursor,
                             matchingGroups: Int(clamping: matching))
     }
@@ -281,10 +290,11 @@ package struct ActivityInbox: Sendable {
         let builder = previewBuilder
         var positions: [String: Int] = [:]
         var groups: [ActivitySearchGroup] = []
+        let labels = ActivitySearchLabels()
         for candidate in try snapshot.query(ActivitySearchCandidates.all, Parameters(selection, published?.value)) {
             if Task.isCancelled { break }
             let member = candidate.member
-            guard let preview = try preview(member, builder: builder, includingAvatar: false, in: snapshot), search(preview) else { continue }
+            guard let preview = try preview(member, builder: builder, searchLabels: labels, in: snapshot), search(preview) else { continue }
             if let index = positions[candidate.group] {
                 groups[index].members.append(member)
             } else {
@@ -393,52 +403,66 @@ package struct ActivityInbox: Sendable {
     }
 
     private func preview(
-        _ row: ActivityMember, builder: NotificationContentBuilder, includingAvatar: Bool = true, in snapshot: borrowing ReadTransaction
+        _ row: ActivityMember, builder: NotificationContentBuilder, searchLabels: ActivitySearchLabels? = nil,
+        in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> ActivityPreview? {
-        guard let target = try target(for: row, in: snapshot),
-            case .interned(let room) = try snapshot.identifier(of: row.room)
-        else { return nil }
-        let mayDescribeRoom = target != .invitationUnavailable
-        let name = mayDescribeRoom ? try RoomSummaryRead.storedDisplayName(of: room, in: snapshot) ?? .roomId(room) : .empty(formerMembers: [])
+        guard let target = try target(for: row, in: snapshot) else { return nil }
+        let name: RoomDisplayName
         var actor: UserId?
         var avatar: MxcUri?
         var label: SenderLabel?
-        if mayDescribeRoom, let nid = row.actor, case .interned(let user) = try snapshot.identifier(of: nid) {
-            actor = user
-            if includingAvatar { avatar = try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot) }
-            switch try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) {
-            case .named(let named): label = .name(named)
-            case .notNamed: label = .userId(user)
+        switch target {
+        case .invitationUnavailable:
+            name = .empty(formerMembers: [])
+        case .invitation(let room), .message(let room, _, _):
+            if let known = searchLabels?.rooms[row.room] {
+                name = known
+            } else {
+                name = try RoomSummaryRead.storedDisplayName(of: room, in: snapshot) ?? .roomId(room)
+                searchLabels?.rooms[row.room] = name
+            }
+            if let nid = row.actor {
+                if let known = searchLabels?.actors[row.room]?[nid] {
+                    (actor, label) = known
+                } else if case .interned(let user) = try snapshot.identifier(of: nid) {
+                    actor = user
+                    if searchLabels == nil { avatar = try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot) }
+                    let sender: SenderLabel = switch try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) {
+                    case .named(let named): .name(named)
+                    case .notNamed: .userId(user)
+                    }
+                    label = sender
+                    searchLabels?.actors[row.room, default: [:]][nid] = (user, sender)
+                }
             }
         }
-        let (message, pills) = try message(target, builder: builder, in: snapshot)
+        let (message, pills) = try message(target, event: row.target, builder: builder, in: snapshot)
         return ActivityPreview(target: target, actor: actor, actorLabel: label, roomLabel: name, avatar: avatar,
                                time: ServerInstant(milliseconds: row.time), reasons: row.reasons, message: message, pills: pills,
                                reaction: row.reaction, invitation: row.invitation)
     }
 
     private func message(
-        _ target: ActivityTarget, builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
+        _ target: ActivityTarget, event: EventNid?, builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> (message: MessagePreview, pills: [ActivityPreviewPill]) {
-        guard case .message(let room, let event, _) = target,
-            case .interned(let reference) = try snapshot.lookup(event),
-            let original = try snapshot.query(StoredEventQuery.byNid, reference.nid).first,
+        guard case .message(let room, _, _) = target, let event,
+            let original = try snapshot.query(StoredEventQuery.byNid, event).first,
             original.redaction != .redacted
         else { return (.hidden, []) }
         let used: EventNid
         let edited: Bool
-        if let edit = try snapshot.query(EffectiveEditQuery.ofEvent, reference.nid).first?.edit {
+        if let edit = try snapshot.query(EffectiveEditQuery.ofEvent, event).first?.edit {
             used = edit
             edited = true
         } else {
-            used = reference.nid
+            used = event
             edited = false
         }
         let raw = if edited { try snapshot.query(StoredEventQuery.byNid, used).first } else { Optional(original) }
         guard let raw, raw.redaction != .redacted else { return (.hidden, []) }
         // An edit can change the preview only while the original message is also readable.
         if edited, original.type == "m.room.encrypted" {
-            guard case .decrypted = try plaintext.plaintext(of: reference.nid, in: snapshot) else { return (.hidden, []) }
+            guard case .decrypted = try plaintext.plaintext(of: event, in: snapshot) else { return (.hidden, []) }
         }
         let content: JSONView?
         let type: String
@@ -452,10 +476,16 @@ package struct ActivityInbox: Sendable {
             content = raw.envelope?.root["content"]
         }
         let shown = edited ? content?["m.new_content"] : content
+        guard type == "m.room.message", let shown, let message = try? RoomMessageContent(json: shown) else {
+            let names = ActivityPills.Names(people: [], names: [:], rooms: [:], own: user)
+            return ActivityPills.split(builder.preview(type: type, content: shown), names: names)
+        }
+        // Names, room links and the preview all describe the same checked, effective message.
+        let document = RichContent.document(for: message)
         // The pills read the names the conversation's rows give their people, as a notification's do; a person this Mac
         // holds nothing of reads as their user ID.
         var mentioned: [String: UserText] = [:]
-        let people = Array(NotificationContentBuilder.mentionedPeople(type: type, content: shown).prefix(16))
+        let people = Array(MentionExtractor.mentions(in: document).users.prefix(16))
         for person in people {
             if case .named(let name) = try RoomSummaryRead.memberName(of: person, in: room, snapshot: snapshot), name != UserText(person.rawValue) {
                 mentioned[person.rawValue] = name
@@ -463,7 +493,7 @@ package struct ActivityInbox: Sendable {
         }
         // A room's pill reads its name after "#", as the transcript's does.
         var rooms: [MentionTarget: UserText] = [:]
-        for target in NotificationContentBuilder.mentionedRooms(type: type, content: shown).prefix(16) {
+        for target in NotificationContentBuilder.mentionedRooms(in: document).prefix(16) {
             switch target {
             case .room(.id(let linked), _):
                 switch try RoomSummaryRead.storedDisplayName(of: linked, in: snapshot) {
@@ -478,8 +508,16 @@ package struct ActivityInbox: Sendable {
         }
         // Slack's Activity draws a person as an "@Name" pill and a room as a "#room" one; the row is told where they are.
         let names = ActivityPills.Names(people: people, names: mentioned, rooms: rooms, own: user)
-        return ActivityPills.split(builder.preview(type: type, content: shown, names: names), names: names)
+        return ActivityPills.split(builder.preview(of: message, document: document, names: names), names: names)
     }
+}
+
+/// Local to a single search over one snapshot. Member names can differ between rooms.
+private final class ActivitySearchLabels {
+    /// Names of rooms whose current membership allows describing them.
+    var rooms: [RoomNid: RoomDisplayName] = [:]
+    /// Room-local sender names and their Matrix identifiers.
+    var actors: [RoomNid: [UserNid: (UserId, SenderLabel)]] = [:]
 }
 
 /// One group of occurrences with matching text. Keeps no copies of source plaintext beyond a pending read.

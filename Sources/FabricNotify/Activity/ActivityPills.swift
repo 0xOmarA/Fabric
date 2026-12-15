@@ -16,6 +16,9 @@ enum ActivityPills {
         private let entries: [Entry]
         private let indices: [MentionTarget: Int]
 
+        /// No opening marker can name a person or room in this projection.
+        var isEmpty: Bool { entries.isEmpty }
+
         init(people: [UserId], names: [String: UserText], rooms: [MentionTarget: UserText], own: UserId?) {
             entries = people.map { user in
                 let words = names[user.rawValue].map { "@" + $0.revealForDisplay() } ?? user.rawValue
@@ -50,6 +53,7 @@ enum ActivityPills {
 
     /// Only an address named by this projection with matching words can form an interactive pill.
     static func split(_ text: String, names: Names) -> (String, [ActivityPreviewPill]) {
+        if names.isEmpty, !text.unicodeScalars.contains(close) { return (text, []) }
         var plain = String.UnicodeScalarView()
         var pills: [ActivityPreviewPill] = []
         var length = 0
