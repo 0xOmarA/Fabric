@@ -188,6 +188,55 @@ struct NewConversationComposerTests {
         #expect(fixture.sender.sent.map { $0.content["body"] } == ["two", "three"])
     }
 
+    /// A failure to record the queued text must keep its files with it. They cannot be
+    /// uploaded and then restored for a second send.
+    @Test func aFailedQueuedMessageKeepsItsChipsUntilItsTextIsRecorded() async {
+        // Arrange
+        let fixture = ComposerControllerFixture(failing: .diskFull)
+        let text = RichDocument(blocks: [.paragraph([.text("the cover")])])
+        let send = QueuedComposerSend(document: text, attachments: [.file(Self.file)], mode: .new)
+
+        // Act
+        fixture.controller.sendWaiting([send])
+        await fixture.controller.sendsSettled()
+
+        // Assert
+        #expect(fixture.host.sentAttachments.isEmpty)
+        #expect(fixture.controller.textView.string == "the cover")
+        #expect(fixture.controller.attachments == [.file(Self.file)])
+    }
+
+    /// The photo of a first message is still being staged. A smaller, later file cannot get
+    /// ahead of it, and text typed while the files are being recorded is still editable.
+    @Test func queuedBatchesTakeTurnsWithoutBlockingTheEditor() async throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let first = QueuedComposerSend(document: RichDocument(blocks: []), attachments: [.file(Self.file)], mode: .new)
+        let second = QueuedComposerSend(
+            document: RichDocument(blocks: [.paragraph([.text("notes")])]), attachments: [.file(Self.file)], mode: .new)
+        var finish: (@MainActor () -> Void)?
+        let sender = fixture.sender
+        var textsByBatch: [Int] = []
+        fixture.host.whenRecording = { composer in
+            textsByBatch.append(sender.sent.count)
+            if textsByBatch.count == 1 { finish = composer.recordingFiles() }
+        }
+
+        // Act
+        fixture.controller.sendWaiting([first, second])
+        let before = textsByBatch
+        fixture.controller.textView.setDocument(RichDocument(blocks: [.paragraph([.text("still writing")])]))
+        let done = try #require(finish)
+        done()
+        await fixture.controller.sendsSettled()
+
+        // Assert
+        #expect(before == [0])
+        #expect(textsByBatch == [0, 1])
+        #expect(fixture.controller.textView.string == "still writing")
+        #expect(fixture.host.sentAttachments == [[.file(Self.file)], [.file(Self.file)]])
+    }
+
     /// A file chip of the scenarios; never opened, since the starter only records it.
     nonisolated private static let file = URL(fileURLWithPath: "/Volumes/Plans/plan.pdf")
 }

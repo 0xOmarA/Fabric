@@ -770,12 +770,13 @@ package final class MainWindowController: NSWindowController {
         pane.saveMedia = { [weak self] item, timeline in
             self?.saveMedia(item, in: timeline)
         }
-        pane.sendFiles = { [weak self] files, room, placement, unrecorded in
+        pane.sendFiles = { [weak self] files, room, placement, account, unrecorded, finished in
             guard let self else {
                 files.forEach { unrecorded($0.transaction) }
+                finished()
                 return
             }
-            self.sendFiles(files, in: room, placement: placement, unrecorded: unrecorded)
+            self.sendFiles(files, in: room, placement: placement, for: account, finished: finished, unrecorded: unrecorded)
         }
         for composerSurface in [pane.composerSurface, threadCard.composerSurface] {
             composerSurface.openDrafts = { [weak self] in self?.presentDraftsPage() }

@@ -144,8 +144,14 @@ package final class RoomPaneController: NSViewController {
     /// Sends files as media messages of the composer's room (chips or text sent as a file), placed in its
     /// thread or as a reply as the composer's placement says, each with the transaction its send takes; each file whose
     /// send ends without being recorded (it could not be staged, or its command could not be recorded) is handed to the
-    /// last closure.
-    package var sendFiles: ([PlannedFileSend], RoomId, MessagePlacement, _ unrecorded: @escaping @MainActor (TransactionId) -> Void) -> Void = { _, _, _, _ in }
+    /// unrecorded closure. The last closure releases the next message after local recording ends.
+    package var sendFiles: (
+        [PlannedFileSend], RoomId, MessagePlacement, AccountKey?, _ unrecorded: @escaping @MainActor (TransactionId) -> Void,
+        _ finished: @escaping @MainActor () -> Void
+    ) -> Void = { files, _, _, _, unrecorded, finished in
+        files.forEach { unrecorded($0.transaction) }
+        finished()
+    }
     /// The timeline of the thread card whose composer is `composer`, if it is the thread card's: the thread model that
     /// composer came with, which the card's upload pill follows, so its files count as that card's uploads whether or not
     /// the card's timeline shows a model at the moment of the send.
@@ -1129,9 +1135,9 @@ extension RoomPaneController: ComposerHost {
         let planned = files.map { PlannedFileSend(file: $0, transaction: .generate()) }
         let card = composer === self.composer ? timeline.model : threadCardTimeline(composer)
         card?.noteCardUploads(planned.map(\.transaction))
-        sendFiles(planned, room, placement) { [weak card] transaction in
+        sendFiles(planned, room, placement, composer.draftKey?.account, { [weak card] transaction in
             card?.forgetCardUploads([transaction])
-        }
+        }, composer.recordingFiles())
     }
 
     /// A guest reached for an upload (a pasted or dropped file): the window explains that it needs a full account.

@@ -153,6 +153,8 @@ package final class ComposerController: NSObject {
     private let editors = NSHashTable<ComposerController>.weakObjects()
     /// Sends whose inbox write has not returned yet.
     var sendsInFlight = 0
+    /// Batches still being staged and recorded locally. Uploads continue independently after this.
+    var fileBatchesInFlight = 0
     /// Whether the box took typing before an edit's save began, while the save holds the box's text (`holdForSave()`);
     /// `nil` otherwise.
     var editableBeforeSave: Bool?

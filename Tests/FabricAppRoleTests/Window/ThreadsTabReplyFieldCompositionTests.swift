@@ -362,7 +362,8 @@ struct ThreadsTabReplyFieldCompositionTests {
         let other = ThreadsTabCardsCompositionTests.older
         var sent: [FileToSend] = []
         var places: [MessagePlacement] = []
-        open.window.pane.sendFiles = { files, _, placement, unrecorded in
+        open.window.pane.sendFiles = { files, _, placement, _, unrecorded, finished in
+            defer { finished() }
             sent += files.map(\.file)
             places.append(placement)
             files.forEach { unrecorded($0.transaction) }
@@ -409,7 +410,8 @@ struct ThreadsTabReplyFieldCompositionTests {
         var sent: [FileToSend] = []
         var destination: RoomId?
         var relation: MessagePlacement?
-        open.window.pane.sendFiles = { files, room, placement, unrecorded in
+        open.window.pane.sendFiles = { files, room, placement, _, unrecorded, finished in
+            defer { finished() }
             sent += files.map(\.file)
             destination = room
             relation = placement

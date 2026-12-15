@@ -53,7 +53,7 @@ extension ComposerController {
         guard !endUnchangedEdit(written) else {
             return
         }
-        guard case .editing = model.phase, queuedSends.isEmpty else {
+        guard case .editing = model.phase, queuedSends.isEmpty, sendsInFlight == 0 else {
             // An edit in place saves once; a second press while it is saved has nothing more to save.
             if !isEditing {
                 queue(written)
@@ -62,9 +62,8 @@ extension ComposerController {
         }
         let mode = model.mode
         lastSentMode = mode
-        let attached = sendAttachments()
         guard !written.blocks.isEmpty else {
-            if attached {
+            if sendAttachments() {
                 model.finishAttachmentSend()
                 onSent?()
             } else if isEditing {
@@ -84,6 +83,11 @@ extension ComposerController {
             submission = written
         }
         let occurrences = activityOccurrences(mode)
+        if !attachments.isEmpty {
+            // Keep the files with this text until it has been recorded. An especially small
+            // upload must not overtake a reply whose fallback is still being read.
+            queuedSends.append(QueuedComposerSend(document: RichDocument(blocks: []), attachments: takeAttachments(), mode: mode))
+        }
         let hold: Int?
         if isEditing {
             holdForSave()
@@ -107,7 +111,8 @@ extension ComposerController {
         lastSentMode = mode
         let occurrences = activityOccurrences(mode)
         // A press while an earlier send is recorded keeps its text in the box until its own row is drawn.
-        let hold = !document.blocks.isEmpty && model.room != nil && heldSend == nil ? holdForSend() : nil
+        // A large file can take longer than a frame to stage. Keep the editor available while it does.
+        let hold = !document.blocks.isEmpty && model.room != nil && heldSend == nil && fileBatchesInFlight == 0 ? holdForSend() : nil
         queuedSends.append(QueuedComposerSend(document: document, attachments: attachments, mode: mode, activityOccurrences: occurrences, hold: hold))
         if startingConversation { pendingFirstSend?(textView.string, attachments) }
         if !document.blocks.isEmpty, hold == nil {
@@ -116,23 +121,38 @@ extension ComposerController {
         stateChanged()
     }
 
-    /// Sends the oldest waiting send, once the one before it was recorded: its chips go to the host in its placement,
-    /// its text to the model in its mode; one with chips alone goes on to the next.
+    /// Keep each queued message together. Record its text before its files and all its files before
+    /// the next message. A host that stages a batch asynchronously takes a turn via `recordingFiles()`.
     private func sendNextQueued() {
-        guard case .editing = model.phase, !queuedSends.isEmpty else {
-            return
+        while sendsInFlight == 0, case .editing = model.phase, !queuedSends.isEmpty {
+            let next = queuedSends.removeFirst()
+            if next.document.blocks.isEmpty {
+                if !next.attachments.isEmpty {
+                    host?.composer(self, sendAttachments: next.attachments, placement: next.mode.placement ?? model.restingMode.placement ?? .main)
+                }
+                continue
+            }
+            if !next.attachments.isEmpty {
+                // The failure path restores the chips along with the text if recording fails.
+                queuedSends.insert(QueuedComposerSend(document: RichDocument(blocks: []), attachments: next.attachments, mode: next.mode), at: 0)
+            }
+            let source = suggestionSource
+            submit(next.document, holding: next.hold) { model, shown in
+                await model.send(
+                    await Self.linkingTypedRooms(next.document, from: source), in: next.mode,
+                    activityOccurrences: next.activityOccurrences, shown: shown)
+            }
         }
-        let next = queuedSends.removeFirst()
-        if !next.attachments.isEmpty {
-            host?.composer(self, sendAttachments: next.attachments, placement: next.mode.placement ?? model.restingMode.placement ?? .main)
-        }
-        guard !next.document.blocks.isEmpty else {
-            sendNextQueued()
-            return
-        }
-        let source = suggestionSource
-        submit(next.document, holding: next.hold) { model, shown in
-            await model.send(await Self.linkingTypedRooms(next.document, from: source), in: next.mode, activityOccurrences: next.activityOccurrences, shown: shown)
+    }
+
+    /// The host calls the returned closure once its local recording attempt ends, including on
+    /// failure. Only this composer waits, and it never waits for the network upload.
+    package func recordingFiles() -> @MainActor () -> Void {
+        sendsInFlight += 1
+        fileBatchesInFlight += 1
+        return { [self] in
+            fileBatchesInFlight -= 1
+            sendSettled()
         }
     }
 
@@ -451,11 +471,10 @@ extension ComposerController {
                 Log.ui.error("a draft's send could not be marked: \(cases: error)")
             }
         }
-        tasks.spawn { [weak self] in
+        // Keep the composer through local recording. Switching rooms during a send must
+        // not discard the queued files or the next Return.
+        tasks.spawn { [self] in
             let outcome = await operation(model, shown)
-            guard let self else {
-                return
-            }
             let recorded = Self.draftFate(after: outcome) == .usedUp
             if recorded {
                 await self.deleteDraft()
@@ -468,11 +487,6 @@ extension ComposerController {
             }
             self.handle(outcome, written: document, waiting: waiting, hold: hold)
             self.stateChanged()
-            // The next waiting send starts before this one counts as settled, so a waiter for every send never wakes
-            // between the two.
-            if recorded {
-                self.sendNextQueued()
-            }
             self.sendSettled()
         }
     }
@@ -492,6 +506,9 @@ extension ComposerController {
     /// One send finished.
     private func sendSettled() {
         sendsInFlight -= 1
+        // Start the next queued message before waking waiters. New Message hands its own
+        // waiting presses to the conversation once it exists.
+        if model.room != nil, sendsInFlight == 0 { sendNextQueued() }
         guard sendsInFlight == 0 else {
             return
         }

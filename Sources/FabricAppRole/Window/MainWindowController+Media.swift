@@ -175,33 +175,49 @@ extension MainWindowController {
     /// thread, or the reply being written); a file that could not be sent tells the user why. Each file whose send is
     /// never recorded (no room shown, not staged, or not recorded) is handed to `unrecorded`.
     func sendFiles(
-        _ files: [PlannedFileSend], in room: RoomId, placement: MessagePlacement, from origin: AccountSession? = nil,
+        _ files: [PlannedFileSend], in room: RoomId, placement: MessagePlacement, for account: AccountKey? = nil,
+        finished: @escaping @MainActor () -> Void = {},
         unrecorded: @escaping @MainActor (TransactionId) -> Void
     ) {
-        guard let session = origin ?? session else {
+        // Recording may outlive the pane that handed off the composer. A later batch
+        // must stay with the account that sent it, even if the user has switched.
+        var owner = session
+        if let account, owner?.surface.key != account {
+            owner = openedSessions().first { $0.surface.key == account }
+        }
+        guard let session = owner, session.ui.isLive else {
             files.forEach { unrecorded($0.transaction) }
+            finished()
             return
         }
+        session.ui.record({ [self] in
+            await recordFiles(files, in: room, placement: placement, from: session, unrecorded: unrecorded)
+            finished()
+        }, then: { _, _ in })
+    }
+
+    /// Prepare and durably enqueue each file. The account's send queue owns the transfer from there.
+    func recordFiles(
+        _ files: [PlannedFileSend], in room: RoomId, placement: MessagePlacement, from session: AccountSession,
+        unrecorded: @MainActor (TransactionId) -> Void
+    ) async {
         let sends = session.mediaSends
         let pictures = session.mediaInterest.kept
-        session.ui.spawn { [weak self] ui in
-            for planned in files {
-                let transaction = planned.transaction
-                let outcome = await sends.send(planned.file, in: room, placement: placement, caption: .none, transaction: transaction) { picture in
-                    pictures.keepUpload(picture, for: transaction)
-                }
-                self?.statistics.filesSent += outcome == .sent ? 1 : 0
-                switch outcome {
-                case .sent:
-                    break
-                case .notPrepared(let failure):
-                    unrecorded(planned.transaction)
-                    ui.inform(AppCopy.fileNotSent(failure), on: self?.window)
-                case .notRecorded:
-                    pictures.dropUpload(for: transaction)
-                    unrecorded(planned.transaction)
-                    ui.inform(AppCopy.fileNotRecorded, on: self?.window)
-                }
+        for planned in files {
+            let transaction = planned.transaction
+            let outcome = await sends.send(planned.file, in: room, placement: placement, caption: .none, transaction: transaction) { picture in
+                pictures.keepUpload(picture, for: transaction)
+            }
+            switch outcome {
+            case .sent:
+                statistics.filesSent += 1
+            case .notPrepared(let failure):
+                unrecorded(transaction)
+                session.ui.inform(AppCopy.fileNotSent(failure), on: window)
+            case .notRecorded:
+                pictures.dropUpload(for: transaction)
+                unrecorded(transaction)
+                session.ui.inform(AppCopy.fileNotRecorded, on: window)
             }
         }
     }

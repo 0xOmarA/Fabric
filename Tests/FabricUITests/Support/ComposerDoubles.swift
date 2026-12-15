@@ -378,11 +378,14 @@ final class RecordingComposerHost: ComposerHost {
 
     /// The placement of each attachment send, in order.
     private(set) var attachmentPlacements: [MessagePlacement] = []
+    /// A test may keep local recording unfinished while it sends the next message.
+    var whenRecording: ((ComposerController) -> Void)?
 
     /// Records the attachments sent and where they go.
     func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {
         sentAttachments.append(attachments)
         attachmentPlacements.append(placement)
+        whenRecording?(composer)
     }
 
     /// The messages the composer asked to edit in place, in order.

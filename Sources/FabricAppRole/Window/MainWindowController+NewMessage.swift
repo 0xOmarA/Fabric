@@ -501,24 +501,25 @@ extension MainWindowController {
             return
         }
         let waiting = draft.takeWaitingSends()
-        func submit(_ files: [ComposerAttachment]) {
+        func submit(_ files: [ComposerAttachment]) async {
             guard !files.isEmpty else { return }
             let planned = RoomPaneController.filesToSend(files).map { PlannedFileSend(file: $0, transaction: .generate()) }
-            sendFiles(planned, in: room, placement: .main, from: session) { _ in }
+            await recordFiles(planned, in: room, placement: .main, from: session) { _ in }
         }
-        submit(attachments)
+        await submit(attachments)
         if !waiting.isEmpty {
             let model = ComposerModel(
                 room: room, own: surface.account.userId, timeline: .main, sender: surface.sends,
                 fallback: StoredThreadFallback(readers: surface.readers), capabilities: session.capabilities)
             for (index, send) in waiting.enumerated() {
-                submit(send.attachments)
-                guard !send.document.blocks.isEmpty else { continue }
-                guard case .sent = await model.send(send.document) else {
-                    // Only the room's composer can ask about a command or resolve a failure.
-                    draft.recoverQueuedText(send.document, waiting: Array(waiting.dropFirst(index + 1)))
-                    break
+                if !send.document.blocks.isEmpty {
+                    guard case .sent = await model.send(send.document) else {
+                        // Only the room's composer can ask about a command or resolve a failure.
+                        draft.recoverQueuedText(RichDocument(blocks: []), waiting: Array(waiting[index...]))
+                        break
+                    }
                 }
+                await submit(send.attachments)
             }
         }
         if let draftKeeper { draft.keepFollowUp(for: key, in: draftKeeper) }
