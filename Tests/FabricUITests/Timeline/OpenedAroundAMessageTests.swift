@@ -14,6 +14,48 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct OpenedAroundAMessageTests {
+    /// An unresolved permalink initially has a loaded but empty window. Loading the
+    /// surrounding history must never announce those earlier messages as new.
+    @Test(arguments: [false, true])
+    func loadingALinkCountsJustTheLiveDelivery(duringFetch: Bool) async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!linked:example.org")
+        try await store.join(room, name: "Printing", members: [ListsStore.alice])
+        let messages = TimelineWorkTests.messages(190, in: room)
+        try await store.syncLimited(Array(messages[175...]), prevBatch: "before-175")
+        let window = TimelineWindow(store: store)
+        let latest = window.model(of: room)
+        window.timeline.show(latest, history: window.pagination)
+        _ = await window.settle(latest)
+        let gap = try OlderPagesArriveAboveTheNewestTests.gap(asked: window.pagination)
+        let event = try EventId("$w3-linked")
+        let model = window.model(of: room, anchor: .around(event))
+        window.timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        let awaiting = window.timeline.displayed
+
+        // Act
+        if duringFetch {
+            let drained = model.statistics.recordsDrained
+            try await store.sync(TimelineWorkTests.messages(1, in: room, from: 191))
+            await FoldedNewestStretchTests.untilTheCommitReaches(model, in: window, after: drained)
+            _ = await window.settle(model)
+        }
+        try await store.fill(gap, with: Array(messages[..<175]), in: room, end: nil)
+        await window.run { model.rows.contains { $0.id == .item(.event(event)) } }
+        _ = await window.settle(model)
+        let shown = window.timeline.displayed
+        let count = window.timeline.jumpPillCount
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(awaiting.isEmpty)
+        #expect(shown.contains { $0.id == .item(.event(event)) })
+        #expect(count == (duringFetch ? 1 : nil))
+    }
+
     /// The first frame can be empty while a search opens. Messages already in the store
     /// beyond the target belong to history. Only a later delivery should raise the pill.
     @Test func jumpingIntoHistoryCountsOnlySubsequentDeliveries() async throws {
@@ -25,7 +67,8 @@ struct OpenedAroundAMessageTests {
         let reader = GatedReader(store.readers)
         let window = TimelineWindow(store: store, reader: reader)
         reader.close()
-        let model = window.model(of: room, anchor: .around(try EventId("$w25-review")))
+        let selected = try EventId("$w25-review")
+        let model = window.model(of: room, anchor: .around(selected))
 
         // Act
         window.timeline.show(model, history: window.pagination)
@@ -34,7 +77,9 @@ struct OpenedAroundAMessageTests {
         _ = await window.settle(model)
 
         // Assert
-        #expect(!model.newestBeyond.isEmpty)
+        #expect(!model.reachesLiveEnd)
+        #expect(model.rows.contains { $0.id == .item(.event(selected)) })
+        #expect(model.newestBeyond.isEmpty)
         #expect(window.timeline.jumpPillCount == nil)
 
         let id = try EventId("$actuallyNew")

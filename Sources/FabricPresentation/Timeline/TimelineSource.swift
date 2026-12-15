@@ -367,6 +367,8 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
         var reading = UnreadHoldReading.reading
         /// The boundary captured before this window's own opening read cleared the sidebar.
         var selectedBoundary: UnreadHold?
+        /// The newest stored position when the reader moved away from the live end.
+        var historyTail: WindowCursor?
     }
 
     /// The state, behind a lock: reads run off the main actor.
@@ -405,6 +407,23 @@ nonisolated package final class UnreadHoldBox: Sendable, Equatable {
     func keepSelectedBoundary() {
         state.withLock { state in
             if case .held = state.hold { state.selectedBoundary = state.hold }
+        }
+    }
+
+    /// A linked message may be missing until /context returns. Capture the main
+    /// sequence's tail even in that first empty window. Filling a gap or extending
+    /// the window backward must never turn earlier history into new arrivals.
+    func arrivalsAfter(_ main: SequencePosition, edge: LiveEdgeState) -> OrderKey? {
+        state.withLock { state in
+            guard case .notAtLiveEnd = edge, let end = main.order else {
+                state.historyTail = nil
+                return nil
+            }
+            guard let tail = state.historyTail, tail.sequence == main.sequence else {
+                state.historyTail = WindowCursor(sequence: main.sequence, order: end)
+                return nil
+            }
+            return end > tail.order ? tail.order : nil
         }
     }
 
@@ -733,9 +752,10 @@ nonisolated struct TimelineSnapshot {
             try !snapshot.query(WindowRowsQuery.after, Parameters(last.cursor.sequence, last.cursor.order, 1)).isEmpty
         } ?? false
         var newestBeyond: [SourceRow] = []
-        if case .notAtLiveEnd = liveEdge, !windowRows.isEmpty {
+        if let after = parameters.unread?.arrivalsAfter(main, edge: liveEdge) {
             let shown = Set(windowRows.map(\.id))
-            for row in try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, Self.newestBeyondRows)).reversed() where !shown.contains(row.id) {
+            let newest = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, Self.newestBeyondRows))
+            for row in newest.prefix(while: { $0.cursor.order > after }).reversed() where !shown.contains(row.id) {
                 let content = try content(of: row, room: parameters.room, names: &names, depth: depth, clear: clear, in: snapshot)
                 newestBeyond.append(SourceRow(id: row.id, cursor: .main(row.cursor), content: content))
             }
