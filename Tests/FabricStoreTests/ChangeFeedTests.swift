@@ -32,6 +32,36 @@ struct ChangeFeedTests {
         #expect(second == [])
     }
 
+    /// A covered view can miss a wakeup just before hiding. Its single invalidation survives
+    /// the handoff, and a commit just after reopening is delivered normally alongside it.
+    @Test func aHeldSubscriptionCoalescesOnlyMatchingRecordsAndResumesInOrder() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let feed = ChangeFeed()
+        let subscription = feed.subscribe([.timeline])
+        let writer = try await fixture.writer(feed: feed)
+        _ = try await writer.insertProbe(label: "unrelated")
+        let first = try await writer.insertProbe(label: "changed")
+
+        // Act
+        subscription.coalesce { $0.commitSeq.value.isMultiple(of: 2) }
+        let atRest = subscription.drain()
+        _ = try await writer.insertProbe(label: "unrelated again")
+        let ignored = feed.heldRecordCount
+        let next = try await writer.insertProbe(label: "next")
+        for index in 0..<50 { _ = try await writer.insertProbe(label: "burst \(index)") }
+        let pending = feed.heldRecordCount
+        subscription.coalesce(whileHidden: nil)
+        let visible = try await writer.insertProbe(label: "visible")
+        let resumed = subscription.drain()
+
+        // Assert
+        #expect(atRest == [first])
+        #expect(ignored == 0)
+        #expect(pending == 1)
+        #expect(resumed == [next, visible])
+    }
+
     /// A subscriber receives only the records whose dirty set meets its interest set.
     @Test func subscriberReceivesOnlyRecordsOfItsInterest() async throws {
         // Arrange

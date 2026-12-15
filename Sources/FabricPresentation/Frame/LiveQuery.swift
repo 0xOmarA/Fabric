@@ -40,9 +40,10 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     private var lastJob: UInt64 = 0
     /// Whether the shown output may be out of date.
     private var demand = ReadDemand.needed
-    /// A covered tab needs one local result. While hidden it still drains the feed, but
-    /// a burst of writes costs one invalidation rather than a fresh scan per frame.
+    /// A covered tab needs one local result and at most one pending invalidation.
     private var preparing = false
+    private var listenerStarted = false
+    private var readOnWake = false
     /// The job of the current generation that is running, if any.
     private var running = JobSlot.idle
     private var runningTask: ModelTask?
@@ -99,20 +100,8 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
             return
         }
         delivery = .connected(deliver)
-        self.preparing = preparing
-        let wakeups = subscription.wakeups
-        tasks.spawn { [weak self] in
-            for await _ in wakeups {
-                guard let self else { return }
-                if self.preparing {
-                    self.collectChanges()
-                } else if readOnWake, case .idle = self.frameRequest, case .idle = self.running, case .empty = self.ready {
-                    self.readChanges()
-                } else {
-                    self.requestFrame()
-                }
-            }
-        }
+        self.readOnWake = readOnWake
+        if preparing { holdUpdates() } else { listen() }
         if readImmediately {
             startJob(verifying: opening)
         } else {
@@ -120,9 +109,31 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         }
     }
 
-    /// Keep an already loaded result for a return to the tab. The listener stays subscribed.
+    /// A tab prepared in the background only needs a listener once it is shown.
+    private func listen() {
+        guard !listenerStarted else { return }
+        listenerStarted = true
+        let wakeups = subscription.wakeups
+        tasks.spawn { [weak self] in
+            for await _ in wakeups {
+                guard let self else { return }
+                if self.preparing {
+                    self.collectChanges()
+                } else if self.readOnWake, case .idle = self.frameRequest, case .idle = self.running, case .empty = self.ready {
+                    self.readChanges()
+                } else {
+                    self.requestFrame()
+                }
+            }
+        }
+    }
+
+    /// Keep the subscription, including any commits that raced with covering the tab.
     package func holdUpdates() {
         preparing = true
+        subscription.coalesce { [definition, parameters] in
+            definition.touches($0.changes, parameters: parameters)
+        }
     }
 
     /// Keep a displayed snapshot only when there isn't a newer read or result on
@@ -137,6 +148,8 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     /// Resume live updates, checking for pending changes before revealing any content.
     package func openPrepared() -> Bool {
         preparing = false
+        subscription.coalesce(whileHidden: nil)
+        listen()
         return refreshPrepared()
     }
 
@@ -160,6 +173,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
             return
         }
         self.parameters = parameters
+        if preparing { holdUpdates() }
         generation &+= 1
         demand = .needed
         runningTask?.cancel()
@@ -232,7 +246,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         }
     }
 
-    /// Drain even while the owner is hidden so the feed never retains a growing backlog.
+    /// A held subscription hands back at most one matching record.
     private func collectChanges() {
         let records = subscription.drain()
         statistics.recordsDrained += records.count

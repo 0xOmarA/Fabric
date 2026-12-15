@@ -142,15 +142,19 @@ struct RailClickCompositionTests {
 
         // Act
         open.scene.transport.answerOnce(.get, TimelineActionsTests.syncPath, status: 200, body: edit)
-        await open.scene.settle { files.statistics.recordsDrained > before.recordsDrained }
+        await open.scene.settle {
+            open.scene.transport.requests(.get, TimelineActionsTests.syncPath).contains { $0.query("since") == "s2" }
+        }
         let whileAway = files.statistics
+        let tasks = files.queryTasks
         try await open.showRoomWithRows(room)
         await open.scene.settle { files.content.links.first?.url.rawValue == url }
         let links = files.content.links.map(\.url.rawValue)
         await open.close()
 
         // Assert
-        #expect(whileAway.recordsDrained > before.recordsDrained)
+        #expect(tasks == 0)
+        #expect(whileAway.recordsDrained == before.recordsDrained)
         #expect(whileAway.readsStarted == before.readsStarted)
         #expect(links == [url])
     }

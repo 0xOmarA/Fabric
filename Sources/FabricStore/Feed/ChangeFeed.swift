@@ -160,6 +160,13 @@ package final class ChangeSubscription: Sendable {
         mailbox.drain()
     }
 
+    /// While a view is hidden, remember just the first commit that invalidates it without
+    /// waking a listener. Pass nil before draining on return to resume ordinary delivery.
+    /// The predicate runs under this mailbox's lock and must only inspect the record.
+    package func coalesce(whileHidden matches: (@Sendable (CommitRecord) -> Bool)?) {
+        mailbox.coalesce(whileHidden: matches)
+    }
+
     /// Leaves the feed now and ends the wakeups, as its release does: a holder whose watch must end while a wait still
     /// holds the subscription (a picker closed while its loop waits for the next commit) calls this, and the wait ends.
     package func cancel() {
@@ -259,7 +266,12 @@ private final class Mailbox: FeedSink {
     /// What the subscriber cares about.
     private let interest: MailboxInterest
     /// Records not drained yet.
-    private let pending = Mutex<[CommitRecord]>([])
+    private let pending = Mutex(Pending())
+
+    private struct Pending: Sendable {
+        var records: [CommitRecord] = []
+        var invalidates: (@Sendable (CommitRecord) -> Bool)?
+    }
     /// The wakeup stream handed to the subscriber.
     let wakeups: TrackedStream<Void>
     /// Its continuation, buffering at most one wakeup.
@@ -281,23 +293,41 @@ private final class Mailbox: FeedSink {
         }
     }
 
-    /// Stores the record and wakes the subscriber.
+    /// Use the same mailbox across transitions. A publisher that already selected this
+    /// mailbox before the view opened or closed must still deliver to the new state.
     func deliver(_ record: CommitRecord) {
-        pending.withLock { $0.append(record) }
-        continuation.yield(())
+        let wake = pending.withLock { state in
+            if let invalidates = state.invalidates {
+                if state.records.isEmpty, invalidates(record) { state.records.append(record) }
+                return false
+            }
+            state.records.append(record)
+            return true
+        }
+        if wake { continuation.yield(()) }
+    }
+
+    /// Include records that arrived before the listener could drain the previous wakeup.
+    func coalesce(whileHidden matches: (@Sendable (CommitRecord) -> Bool)?) {
+        pending.withLock { state in
+            state.invalidates = matches
+            if let matches {
+                state.records = state.records.first(where: matches).map { [$0] } ?? []
+            }
+        }
     }
 
     /// Takes every pending record.
     func drain() -> [CommitRecord] {
-        pending.withLock { records in
-            defer { records.removeAll() }
-            return records
+        pending.withLock { state in
+            defer { state.records.removeAll() }
+            return state.records
         }
     }
 
     /// The records not drained yet.
     var heldRecords: Int {
-        pending.withLock { $0.count }
+        pending.withLock { $0.records.count }
     }
 
     /// Ends the wakeup stream.
