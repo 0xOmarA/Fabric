@@ -77,7 +77,7 @@ struct LinkPreviewHoverTests {
         let timeline = scene.window.timeline
         timeline.showJumpPill(adding: 3)
         scene.window.layout()
-        let pill = timeline.newMessagesPill
+        let pill = try #require(timeline.jumpPills[.newBelow])
         let pillFrame = pill.convert(pill.bounds, to: nil)
         let first = try #require(Self.visibleCards(in: scene).first)
         let firstFrame = first.convert(first.bounds, to: nil)

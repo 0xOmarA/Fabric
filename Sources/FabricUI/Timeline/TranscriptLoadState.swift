@@ -39,7 +39,7 @@ extension TimelineViewController {
     /// after C38's clear first 150 ms, or nothing.
     func updateLoadState(of model: TimelineModel) {
         let state = TranscriptLoadState.of(
-            slot: environment.slot, showsRows: !displayed.isEmpty, jumping: jumpStatus.status != .hidden, older: model.olderRows,
+            slot: environment.slot, showsRows: !displayed.isEmpty, jumping: (loadedJumpStatus?.status ?? .hidden) != .hidden, older: model.olderRows,
             arrivals: expectsArrivals && !model.showsOnlyHiddenActivity)
         let wanted = state == .waiting && !showsOpeningIndicator ? .hidden : state
         guard wanted != wantedLoadState else {

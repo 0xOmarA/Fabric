@@ -102,9 +102,11 @@ struct HoverThroughOverlaysTests {
         // Arrange
         let scene = try await HoverScene.make(direction: .leftToRight, messages: 40)
         let timeline = scene.window.timeline
+        #expect(timeline.jumpPills.isEmpty)
+        #expect(timeline.loadedJumpStatus == nil)
         timeline.showJumpPill(adding: 3)
         scene.window.layout()
-        let pill = timeline.newMessagesPill
+        let pill = try #require(timeline.jumpPills[.newBelow])
         let pillFrame = pill.convert(pill.bounds, to: nil)
         let pointer = PointerPath(window: scene.window.window, order: order)
         let beside = CGPoint(x: pillFrame.minX - 30, y: pillFrame.midY)

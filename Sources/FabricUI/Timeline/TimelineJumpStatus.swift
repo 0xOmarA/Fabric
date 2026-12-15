@@ -53,6 +53,7 @@ extension TimelineViewController {
     /// but stays hidden until the fetch has run `jumpLoadingGrace`. Every other status shows at once and drops a loading
     /// line still waiting.
     private func showJumpStatus(_ status: TimelineJumpStatus, text: String?) {
+        guard status != .hidden || loadedJumpStatus != nil else { return }
         guard status == .loading, jumpStatus.status != .loading || jumpLoadingReveal != nil else {
             jumpLoadingReveal?.cancel()
             jumpLoadingReveal = nil

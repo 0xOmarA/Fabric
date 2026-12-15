@@ -57,15 +57,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private var minuteTick: ModelTask?
     /// The table.
     package let table = TimelineTableView()
-    /// The "New below" jump pill [C62]: W14.1's glass capsule with the count of messages that arrived below a list
-    /// scrolled away from the live end.
-    let newMessagesPill = NewMessagesCapsule(count: 1)
-    /// The unread-above jump pill [C62]: "N new messages" with `arrow.up` while unread messages lie above the visible
-    /// rows; a click scrolls to the New line.
-    let unreadAbovePill = NewMessagesCapsule(count: 1, kind: .unreadAbove)
-    /// The mentions-above jump pill [C62]: `at` and the count of unseen highlighted messages above the visible rows; a
-    /// click jumps to the nearest.
-    let mentionsAbovePill = NewMessagesCapsule(count: 1, kind: .mentionsAbove)
+    /// Build each glass jump control only when this timeline has something to jump to.
+    private(set) var jumpPills: [JumpPillKind: NewMessagesCapsule] = [:]
     /// The bar over the top of the transcript while the conversation has unread messages (R10): "12 new messages since
     /// 9:14 AM", which scrolls to the New line, and Mark as Read. It says what the unread-above pill says, which gives way
     /// to it.
@@ -498,7 +491,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// keyboard user sees where the keyboard went (N28F-5); a chosen message's own ring replaces it.
     package let keyboardArrivalRing = KeyFocusRingView(radius: MessageRowMark.focusRadius)
     /// What the transcript says about the linked message it was opened at while that message is not on screen.
-    package let jumpStatus = TimelineJumpStatusView(retryTitle: L10n.timelineJumpTryAgain(), ink: FabricColor.color(.metaText))
+    private(set) var loadedJumpStatus: TimelineJumpStatusView?
+    package var jumpStatus: TimelineJumpStatusView {
+        if let loadedJumpStatus { return loadedJumpStatus }
+        let status = TimelineJumpStatusView(retryTitle: L10n.timelineJumpTryAgain(), ink: FabricColor.color(.metaText))
+        loadedJumpStatus = status
+        status.retry.target = self
+        status.retry.action = #selector(retryJump(_:))
+        view.addSubview(status, positioned: .above, relativeTo: loadState)
+        status.frame = loadState.frame
+        return status
+    }
     /// The loading line waiting out `jumpLoadingGrace` before it shows, if any.
     var jumpLoadingReveal: ModelTask?
     /// The root of `jumpLoadingReveal`, apart from `tasks` as `loadStateDelay` is: a wait on the window's clock is no work
@@ -633,15 +636,6 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.previews?.onCards = { [weak self] row in
             self?.previewsChanged(for: row)
         }
-        newMessagesPill.button.target = self
-        newMessagesPill.button.action = #selector(jumpToLatestRows(_:))
-        newMessagesPill.isHidden = true
-        unreadAbovePill.button.target = self
-        unreadAbovePill.button.action = #selector(jumpToNewLine(_:))
-        unreadAbovePill.isHidden = true
-        mentionsAbovePill.button.target = self
-        mentionsAbovePill.button.action = #selector(jumpToMention(_:))
-        mentionsAbovePill.isHidden = true
         unreadBar.jump.target = self
         unreadBar.jump.action = #selector(jumpToNewLine(_:))
         unreadBar.markRead.target = self
@@ -675,10 +669,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         stickyDate.menuSource = { [weak self] in self?.datePillActions() ?? [] }
         stickyDate.didCloseMenu = { [weak self] in self?.placeStickyDate() }
         container.addSubview(stickyDate)
-        jumpStatus.retry.target = self
-        jumpStatus.retry.action = #selector(retryJump(_:))
         container.addSubview(loadState)
-        container.addSubview(jumpStatus)
         installHoverBar(in: container)
         hoverProbe.timeline = self
         container.addSubview(hoverProbe)
@@ -731,7 +722,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let pinned = resized && isPinnedToLiveEdge
         scrollView.frame = frame
         keyboardArrivalRing.frame = frame
-        jumpStatus.frame = frame
+        loadedJumpStatus?.frame = frame
         loadState.frame = frame
         if pinned {
             scrollView.tile()
@@ -1850,20 +1841,36 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Includes departing capsules until their visual has faded.
     private var visibleJumpPills: [NewMessagesCapsule] {
-        [unreadAbovePill, mentionsAbovePill, newMessagesPill].filter { !$0.isHidden }
+        guard !jumpPills.isEmpty else { return [] }
+        return [JumpPillKind.unreadAbove, .mentionsAbove, .newBelow].compactMap { jumpPills[$0] }.filter { !$0.isHidden }
     }
 
     /// Shows the up pills of `pills`, each in the view only while it shows, and lays the row of pills out again.
     func showAbovePills(_ pills: AbovePills, animated: Bool = true) {
         abovePills = pills
         // The bar says what the unread pill would, and scrolls to the same place.
-        show(unreadAbovePill, count: unreadBar.isHidden ? pills.unread : nil, animated: animated)
-        show(mentionsAbovePill, count: pills.mentions.isEmpty ? nil : pills.mentions.count, animated: animated)
+        show(.unreadAbove, count: unreadBar.isHidden ? pills.unread : nil, animated: animated)
+        show(.mentionsAbove, count: pills.mentions.isEmpty ? nil : pills.mentions.count, animated: animated)
         layoutJumpPill()
     }
 
     /// Shows the new count or lets the visual leave its reserved position before the strip recentres.
-    private func show(_ pill: NewMessagesCapsule, count: Int?, animated: Bool = true) {
+    private func show(_ kind: JumpPillKind, count: Int?, animated: Bool = true) {
+        let pill: NewMessagesCapsule
+        if let existing = jumpPills[kind] {
+            pill = existing
+        } else {
+            guard let count else { return }
+            pill = NewMessagesCapsule(count: count, kind: kind)
+            pill.isHidden = true
+            pill.button.target = self
+            pill.button.action = switch kind {
+            case .newBelow: #selector(jumpToLatestRows(_:))
+            case .unreadAbove: #selector(jumpToNewLine(_:))
+            case .mentionsAbove: #selector(jumpToMention(_:))
+            }
+            jumpPills[kind] = pill
+        }
         if count == nil, pill.isOffered, Tooltips.shared.target === pill.button {
             Tooltips.shared.dismiss()
         }
@@ -2014,32 +2021,32 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The count the unread-above pill shows, or nil while it is hidden (tests and diagnostics).
     package var unreadAbovePillCount: Int? {
-        unreadAbovePill.isOffered ? abovePills.unread : nil
+        jumpPills[.unreadAbove]?.isOffered == true ? abovePills.unread : nil
     }
 
     /// The count the mentions-above pill shows, or nil while it is hidden (tests and diagnostics).
     package var mentionsAbovePillCount: Int? {
-        mentionsAbovePill.isOffered ? abovePills.mentions.count : nil
+        jumpPills[.mentionsAbove]?.isOffered == true ? abovePills.mentions.count : nil
     }
 
     /// Shows the jump pill with `count` more messages below. The pill is in the view only while it shows, so nothing
     /// that walks the view tree finds a hidden glass view.
     func showJumpPill(adding count: Int) {
         unseenBelow += count
-        show(newMessagesPill, count: unseenBelow)
+        show(.newBelow, count: unseenBelow)
         layoutJumpPill()
     }
 
     /// The count the jump pill shows, or nil while it is hidden (tests and diagnostics).
     package var jumpPillCount: Int? {
-        newMessagesPill.isOffered ? unseenBelow : nil
+        jumpPills[.newBelow]?.isOffered == true ? unseenBelow : nil
     }
 
     /// Hides the jump pill and forgets the unseen count.
     func hideJumpPill(animated: Bool = true) {
         liveActionAnchor = nil
         unseenBelow = 0
-        show(newMessagesPill, count: nil, animated: animated)
+        show(.newBelow, count: nil, animated: animated)
         layoutJumpPill()
     }
 
