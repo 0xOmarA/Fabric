@@ -33,15 +33,15 @@ package final class HeightCache {
     /// one's (a window resized, or a card opened beside, leaves a set at each width it passed through), and starts
     /// afresh only when this width's alone fill it: the rows shown keep their heights through a resize.
     package func store(_ measurement: TextMeasurement, for key: LayoutKey, in timeline: TimelineKey) {
-        var entries = store.touch(timeline) ?? [:]
-        if entries.count >= Self.entriesPerRoom {
-            entries = entries.filter { $0.key.width == key.width }
+        store.update(timeline, default: [:]) { entries in
             if entries.count >= Self.entriesPerRoom {
-                entries.removeAll(keepingCapacity: true)
+                entries = entries.filter { $0.key.width == key.width }
+                if entries.count >= Self.entriesPerRoom {
+                    entries.removeAll(keepingCapacity: true)
+                }
             }
+            entries[key] = measurement
         }
-        entries[key] = measurement
-        store.set(entries, for: timeline)
     }
 
     /// The rooms held.
@@ -81,11 +81,12 @@ package final class PreparedTextCache {
 
     /// Stores a prepared text and drops the least recently used rooms while over budget.
     package func store(_ text: PreparedText, for key: LayoutKey, in timeline: TimelineKey) {
-        var entries = store.touch(timeline) ?? [:]
         let cost = Self.cost(of: text)
-        bytes += cost - (entries[key]?.cost ?? 0)
-        entries[key] = CachedPreparedText(text: text, cost: cost)
-        for evicted in store.set(entries, for: timeline) {
+        let evictions = store.update(timeline, default: [:]) { entries in
+            let previous = entries.updateValue(CachedPreparedText(text: text, cost: cost), forKey: key)
+            bytes += cost - (previous?.cost ?? 0)
+        }
+        for evicted in evictions {
             bytes -= evicted.values.reduce(0) { $0 + $1.cost }
         }
         while bytes > Self.byteBudget, let evicted = store.removeOldest(keeping: timeline) {
@@ -150,6 +151,19 @@ struct RecencyStore<Key: Hashable, Value> {
     @discardableResult
     mutating func set(_ value: Value, for key: Key) -> [Value] {
         entries[key] = value
+        return inserted(key)
+    }
+
+    /// Changes the stored value in place. Reading a room dictionary out and writing it back would copy
+    /// every layout key on each insertion because the store still owns the original dictionary.
+    @discardableResult
+    mutating func update(_ key: Key, default initial: @autoclosure () -> Value, _ change: (inout Value) -> Void) -> [Value] {
+        change(&entries[key, default: initial()])
+        return inserted(key)
+    }
+
+    /// Marks a write as the latest use and returns any values displaced by it.
+    private mutating func inserted(_ key: Key) -> [Value] {
         moveToEnd(key)
         var dropped: [Value] = []
         while order.count > capacity, let oldest = order.first {
@@ -172,6 +186,7 @@ struct RecencyStore<Key: Hashable, Value> {
 
     /// Moves `key` to the most recently used end.
     private mutating func moveToEnd(_ key: Key) {
+        guard order.last != key else { return }
         if let index = order.firstIndex(of: key) {
             order.remove(at: index)
         }
