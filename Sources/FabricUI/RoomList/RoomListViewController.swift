@@ -1756,11 +1756,23 @@ package final class RoomListViewController: NSViewController, FrameClient {
         displayed = list
         if directMatches != nil { showDirectMatches() }
         if replacingScope {
+            let previousCount = rows.count
             rows = layoutRows()
             previewLines = measurePreviews(rows, earlier: previewLines)
             statistics.previewsTypeset += previewLines.typeset
             restoringSelection = .restoring
-            table.reloadData()
+            // reloadData discards AppKit's reuse pool. Replace the two sets of rows in a single
+            // unanimated transaction so a return to the sidebar can reuse its existing views.
+            RowHeightChange.commit {
+                table.beginUpdates()
+                if previousCount > 0 {
+                    table.removeRows(at: IndexSet(integersIn: 0..<previousCount), withAnimation: [])
+                }
+                if !rows.isEmpty {
+                    table.insertRows(at: IndexSet(integersIn: rows.indices), withAnimation: [])
+                }
+                table.endUpdates()
+            }
             restoreSidebarPosition()
             restoringSelection = .idle
             restoreSelection()

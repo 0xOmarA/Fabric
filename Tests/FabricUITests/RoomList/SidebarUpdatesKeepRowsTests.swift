@@ -14,6 +14,32 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SidebarUpdatesKeepRowsTests {
+    /// A visit to the other rail view should not destroy the whole pool of sidebar rows.
+    @Test func roundTripToDirectMessagesReusesRoomViews() async throws {
+        let store = try await ListsStore.make()
+        try await RoomListReorderTests.tenRooms(in: store)
+        let rooms = RoomListReorderTests.rooms
+        let direct = rooms.suffix(4).map { "\"\($0.rawValue)\"" }.joined(separator: ",")
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":[\#(direct)]}"#)
+        let window = RoomListWindow(store: store)
+        await window.run { window.shownRooms.count == rooms.count && window.scheduler.state == .paused }
+        var original: [RoomListRowView] = []
+        window.list.table.enumerateAvailableRowViews { view, _ in
+            if let row = view as? RoomListRowView { original.append(row) }
+        }
+        window.model.setFilter(.people)
+        await window.run { window.list.scope == .directMessages && window.scheduler.state == .paused }
+        #expect(window.shownRooms == Array(rooms.suffix(4).reversed()))
+        window.model.setFilter(.all)
+        await window.run { window.list.scope == .account && window.scheduler.state == .paused }
+        let visible = Self.views(of: window)
+        #expect(Set(window.shownRooms) == Set(rooms))
+        #expect(!visible.isEmpty)
+        #expect(!Set(original.map(ObjectIdentifier.init)).isDisjoint(with: visible.values.map(\.0)))
+        window.close()
+        await store.release()
+    }
+
     /// Alice writes in the sixth of ten conversations, not the one shown: its row takes the unread look and every
     /// other row keeps its view, its configuration and its pixels in every frame.
     @Test func aMessageArrivingTouchesNoOtherRow() async throws {
