@@ -26,6 +26,29 @@ struct EncryptedCreationOrderTests {
     /// The room the server creates.
     static let chat = try! RoomId("!created:example.org")
 
+    /// A brand-new chat has no possible lost response to reconcile, even on an account with other rooms.
+    @Test(arguments: [false, true])
+    func aFreshCreationDoesNotInspectEveryJoinedRoom(direct: Bool) async throws {
+        // Arrange
+        let harness = try await Self.harness()
+        let joined = "GET " + ScriptedSendServer.path(of: GetJoinedRooms())
+        harness.server.script(joined, first: [.json(#"{"joined_rooms":["!other:example.org"]}"#)])
+        if direct {
+            _ = try await harness.submit(OpenDMCommand(user: Self.carol, firstMessage: Self.message()), lane: .independent)
+        } else {
+            _ = try await harness.submit(CreateRoomCommand(request: CreateRoomRequest(name: "Notes")), lane: .independent)
+        }
+
+        // Act
+        _ = try await harness.importer.importPending()
+        try await harness.settle()
+
+        // Assert
+        #expect(!harness.server.requests.contains(joined))
+        #expect(!harness.server.requests.contains { $0.contains("/state/m.room.create") })
+        #expect(harness.server.roomCreations == 1)
+    }
+
     /// The agent tool's `message_person` and the owner's draft to a person with no chat both submit `OpenDMCommand` with
     /// the first message: sync shows the chat mid-creation, and nothing goes out; the rest of the creation arrives, and
     /// the message is planned encrypted.

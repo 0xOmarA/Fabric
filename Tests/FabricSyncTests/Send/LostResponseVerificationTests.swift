@@ -65,9 +65,9 @@ struct LostResponseVerificationTests {
         #expect(Set(harness.server.bodies(of: kick).map { String(decoding: $0, as: UTF8.self) }) == [#"{"user_id":"@bob:example.org"}"#])
     }
 
-    /// BB-A19 (C50): an imported creation is read back before its first post (the server lists no room then), `POST
-    /// /createRoom` reaches the server and its response is lost; after exactly the first backoff Fabric reads the joined
-    /// rooms back again and the `m.room.create` of each, finds the room whose create event carries the creation's
+    /// BB-A19 (C50): a new creation starts with `POST /createRoom`, which reaches the server but loses its response.
+    /// After exactly the first backoff Fabric reads the joined rooms and the `m.room.create` of each, finds
+    /// the room whose create event carries the creation's
     /// idempotency key (and not the other joined room, whose key is another's), records it, and once the store shows the
     /// join the creation succeeds naming that room. Only one creation is ever posted.
     @Test func lostRoomCreationIsFoundByItsKeyAndNeverPostedAgain() async throws {
@@ -102,12 +102,12 @@ struct LostResponseVerificationTests {
 
         // Assert
         #expect(readBackDeadline == Self.firstBackoff)
-        #expect(requestsBeforeTheBackoff == [joined, create])
+        #expect(requestsBeforeTheBackoff == [create])
         #expect(outcomeBeforeTheJoin == [nil])
         #expect(outcome == [.succeeded])
         #expect(room == .known(created))
         #expect(harness.server.requests.filter { $0 == create }.count == 1)
-        #expect(harness.server.requests.filter { $0 == joined }.count == 2)
+        #expect(harness.server.requests.filter { $0 == joined }.count == 1)
         #expect(harness.server.requests.filter { $0 == otherCreate || $0 == createdCreate } == [otherCreate, createdCreate])
     }
 }

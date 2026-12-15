@@ -18,7 +18,7 @@ package struct CreateRoomKind: IntentKind {
     /// The user sees it.
     package static let profile = RetryProfile.userVisible
     /// The first step.
-    package static let initialStep = RoomCreationStep.create
+    package static let initialStep = RoomCreationStep.prepare
     /// Only the hour without a connection waits for the user: a conversation made offline (with its invitations and its
     /// first message to someone new) that waited an hour is held, never made by itself (DESIGN 3.12.3).
     package static let userParking = UserParking.mayPark
@@ -30,7 +30,8 @@ package struct CreateRoomKind: IntentKind {
     package static let permittedLanes: Set<LaneKind> = [.independent]
     /// Version 2 adds the purpose `inSpace` (CR-W12-98); version 1 payloads read unchanged, and a build that knows only
     /// version 1 never runs a creation inside a space without placing the room there (backbone 4.2).
-    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
+    /// Version 3 starts at `prepare`. Older records still resume at their stored step.
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 3)
     /// Kept so the created room can be read.
     package static let succeededRetention = SucceededRetention.keepForDisplay
 
@@ -107,7 +108,7 @@ package struct OpenDMKind: IntentKind {
     /// The user sees it.
     package static let profile = RetryProfile.userVisible
     /// The first step.
-    package static let initialStep = RoomCreationStep.create
+    package static let initialStep = RoomCreationStep.prepare
     /// Only the hour without a connection waits for the user: a conversation made offline (with its invitations and its
     /// first message to someone new) that waited an hour is held, never made by itself (DESIGN 3.12.3).
     package static let userParking = UserParking.mayPark
@@ -120,7 +121,8 @@ package struct OpenDMKind: IntentKind {
     /// Version 2 adds the purpose `verificationRequest` and version 3 the first message (agent access 15.8); older
     /// payloads read unchanged, and a build that knows only an older version never runs a chat created for a
     /// verification without sending its request, or one created with a first message without sending it (backbone 4.2).
-    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 4)
+    /// Version 5 starts at `prepare`. Older records still resume at their stored step.
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 5)
     /// Kept so the created room can be read.
     package static let succeededRetention = SucceededRetention.keepForDisplay
 

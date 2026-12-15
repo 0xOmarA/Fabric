@@ -123,7 +123,7 @@ struct RoomCreationPlacementTests {
         #expect(purposeDecoded == purpose)
         #expect(purpose.jsonValue() == ["inSpace": "!space:example.org"])
         #expect(CreateRoomCommand.payloadVersions == DeclaredPayloadVersions(oldestReadable: 1, current: 3))
-        #expect(CreateRoomKind.payloadVersions == DeclaredPayloadVersions(oldestReadable: 1, current: 2))
+        #expect(CreateRoomKind.payloadVersions == DeclaredPayloadVersions(oldestReadable: 1, current: 3))
     }
 }
 

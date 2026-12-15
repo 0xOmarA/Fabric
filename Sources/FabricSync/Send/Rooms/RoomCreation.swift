@@ -9,6 +9,10 @@ internal import os
 
 /// The steps `sync.createRoom` and `sync.openDM` share (DC 12.1, 9.5, backbone 4.5, D11).
 ///
+/// `prepare` enters `create` in the engine that will post the request. Only that transition proves the first
+/// attempt is fresh. A recovered `create` still checks for a lost response before sending, including on older
+/// records that started directly at `create`.
+///
 /// `create` posts the request, whose `creation_content` carries `app.fabric.idempotency_key` (16 random bytes,
 /// base64). `POST /createRoom` is not idempotent, so after an unknown outcome the engine reads back first: a
 /// joined room whose `m.room.create` carries the key is the room the lost response named, and no second room is
@@ -46,6 +50,7 @@ struct RoomCreationSteps: Sendable {
     /// `create` is the non-idempotent request; `settle` is local.
     func placement(of step: RoomCreationStep) -> StepPlacement {
         switch step {
+        case .prepare: .local(.freezesRequest)
         case .create: .remote(.requiresVerification, .response)
         case .settle: .local(.ordinary)
         }
@@ -56,6 +61,9 @@ struct RoomCreationSteps: Sendable {
     func runLocal(_ step: RoomCreationStep, _ payload: RoomCreationPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<RoomCreationStep, RoomCreationPayload>
     {
+        if case .prepare = step, case .requested = payload.stage {
+            return .next(.create, payload)
+        }
         guard case .settle = step, case .created(let room) = payload.stage else {
             return .failed(.localFault)
         }
@@ -256,6 +264,8 @@ enum RoomCreationCrashPoints {
 
 /// The steps of the room-creation kinds.
 package enum RoomCreationStep: String, IntentStep {
+    /// Commit the transition to the first attempt before the request can leave.
+    case prepare
     /// `POST /createRoom`.
     case create
     /// The join and, for a direct chat, the `m.direct` edit; for a room inside a space, the space's child edit.
