@@ -325,17 +325,29 @@ package struct ActivityInbox: Sendable {
         var positions: [String: Int] = [:]
         var groups: [ActivitySearchGroup] = []
         let labels = ActivitySearchLabels()
-        for candidate in try snapshot.query(ActivitySearchCandidates.all, Parameters(selection, published?.value)) {
-            if Task.isCancelled { break }
-            let member = candidate.member
-            guard let preview = try preview(member, builder: builder, searchLabels: labels, in: snapshot), search(preview) else { continue }
-            if let index = positions[candidate.group] {
-                groups[index].members.append(member)
-            } else {
-                positions[candidate.group] = groups.count
-                let cursor = ActivityCursor(time: member.time, occurrence: member.id, group: candidate.group)
-                groups.append(ActivitySearchGroup(id: candidate.group, cursor: cursor, members: [member]))
+        // Cap the extra message bytes at one MiB. Resume on the time/ID index so a
+        // cancelled search stops after at most one batch even on a large account.
+        let batch = 256
+        var time = Int64.max
+        var occurrence: String?
+        while !Task.isCancelled {
+            let candidates = try snapshot.query(ActivitySearchCandidates.page, Parameters(selection, published?.value, time, occurrence, batch))
+            for candidate in candidates {
+                if Task.isCancelled { return [] }
+                let member = candidate.member
+                guard let preview = try preview(member, builder: builder, searchLabels: labels, plainMessage: candidate.plainMessage,
+                                                in: snapshot), search(preview) else { continue }
+                if let index = positions[candidate.group] {
+                    groups[index].members.append(member)
+                } else {
+                    positions[candidate.group] = groups.count
+                    let cursor = ActivityCursor(time: member.time, occurrence: member.id, group: candidate.group)
+                    groups.append(ActivitySearchGroup(id: candidate.group, cursor: cursor, members: [member]))
+                }
             }
+            guard candidates.count == batch, let last = candidates.last else { break }
+            time = last.member.time
+            occurrence = last.member.id
         }
         return groups
     }
@@ -452,7 +464,7 @@ package struct ActivityInbox: Sendable {
     }
 
     private func preview(
-        _ row: ActivityMember, builder: NotificationContentBuilder, searchLabels: ActivitySearchLabels? = nil,
+        _ row: ActivityMember, builder: NotificationContentBuilder, searchLabels: ActivitySearchLabels? = nil, plainMessage: [UInt8]? = nil,
         in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> ActivityPreview? {
         guard let target = try target(for: row, searchLabels: searchLabels, in: snapshot) else { return nil }
@@ -485,17 +497,21 @@ package struct ActivityInbox: Sendable {
                 }
             }
         }
-        let (message, pills) = try message(target, member: row, builder: builder, in: snapshot)
+        let (message, pills) = try message(target, member: row, plainMessage: plainMessage, builder: builder, in: snapshot)
         return ActivityPreview(target: target, actor: actor, actorLabel: label, roomLabel: name, avatar: avatar,
                                time: ServerInstant(milliseconds: row.time), reasons: row.reasons, message: message, pills: pills,
                                reaction: row.reaction, invitation: row.invitation)
     }
 
     private func message(
-        _ target: ActivityTarget, member: ActivityMember, builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
+        _ target: ActivityTarget, member: ActivityMember, plainMessage: [UInt8]?, builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> (message: MessagePreview, pills: [ActivityPreviewPill]) {
-        guard case .message(let room, _, _) = target, let event = member.target,
-            let original = try snapshot.query(StoredEventQuery.byNid, event).first,
+        guard case .message(let room, _, _) = target, let event = member.target else { return (.hidden, []) }
+        if let plainMessage {
+            let content = (try? JSONDocument.parse(plainMessage))?.root["content"]
+            return try render(type: "m.room.message", content: content, room: room, builder: builder, in: snapshot)
+        }
+        guard let original = try snapshot.query(StoredEventQuery.byNid, event).first,
             original.redaction != .redacted
         else { return (.hidden, []) }
         let edit: EventNid?
@@ -523,7 +539,12 @@ package struct ActivityInbox: Sendable {
             type = raw.type
             content = raw.envelope?.root["content"]
         }
-        let shown = edited ? content?["m.new_content"] : content
+        return try render(type: type, content: edited ? content?["m.new_content"] : content, room: room, builder: builder, in: snapshot)
+    }
+
+    private func render(
+        type: String, content shown: JSONView?, room: RoomId, builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> (message: MessagePreview, pills: [ActivityPreviewPill]) {
         guard type == "m.room.message", let shown, let message = try? RoomMessageContent(json: shown) else {
             let names = ActivityPills.Names(people: [], names: [:], rooms: [:], own: user)
             return ActivityPills.split(builder.preview(type: type, content: shown), names: names)

@@ -75,20 +75,24 @@ enum ActivityMembersQuery: StoreQuery {
 
 /// Reads candidate membership in newest-first order, before the search predicate groups any row.
 enum ActivitySearchCandidates: StoreQuery {
-    /// All retained members allowed by the current account, view and temporary filters.
-    case all
-    /// The ordinary Activity filter and, for bulk selection, the last published commit.
-    typealias Bindings = Parameters<ActivityFilterBindings, Int64?>
+    /// One batch of visible occurrences in descending cursor order.
+    case page
+    /// The Activity filter, optional publication boundary and exclusive position.
+    typealias Bindings = Parameters<ActivityFilterBindings, Int64?, Int64, String?, Int>
     /// A member and the group it would join if its rendered content matches.
     typealias Row = ActivitySearchCandidate
     /// The Activity schema owner.
     var module: SchemaModuleID { .notify }
-    /// Reads metadata only. Current searchable text resolves from each candidate's authorized source.
+    /// Small plain message envelopes travel with their metadata. Larger messages and encrypted
+    /// events still resolve individually. On the first page a blob sorts beyond every text ID,
+    /// including when an occurrence has the maximum representable timestamp.
     var sql: StaticString {
         """
         SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction, invitation_outcome, group_key,
                (SELECT event_id FROM event_ref WHERE event_nid = visible.target_nid),
-               (SELECT edit_nid FROM event_effective WHERE event_nid = visible.target_nid)
+               (SELECT edit_nid FROM event_effective WHERE event_nid = visible.target_nid),
+               (SELECT raw FROM event WHERE event_nid = visible.target_nid AND type = 'm.room.message'
+                  AND redaction = 1 AND length(raw) <= 4096)
         FROM activity_visible AS visible
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
           AND cleared = ?3 AND (?4 = 0 OR unread = 1)
@@ -96,7 +100,9 @@ enum ActivitySearchCandidates: StoreQuery {
           AND (?6 = 0 OR (?6 > 0 AND (reasons & ?6) <> 0) OR (?6 < 0 AND (reasons & -?6) = 0))
           AND (?7 IS NULL OR actor_nid IN (SELECT value FROM json_each(?7)))
           AND (?8 IS NULL OR (SELECT first_seen_commit FROM activity_occurrence WHERE occurrence_id = visible.occurrence_id) <= ?8)
+          AND (origin_ts, occurrence_id) < (?9, coalesce(?10, X''))
         ORDER BY origin_ts DESC, occurrence_id DESC
+        LIMIT ?11
         """
     }
 }
@@ -108,8 +114,10 @@ struct ActivitySearchCandidate: Sendable, SQLRowDecodable {
     /// The stable group ID.
     let group: String
 
-    /// Fetch the two small source keys in the same pass. Read the actual payload one at a time,
-    /// so the size of the search never multiplies the largest message's memory cost.
+    /// Scoped to the batch, never held in a matched group. Ignore an edited message's
+    /// original text so only the current, authorized version can match.
+    let plainMessage: [UInt8]?
+
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let source: ActivitySearchSource?
         if let text = try row.optionalText(11) {
@@ -118,6 +126,7 @@ struct ActivitySearchCandidate: Sendable, SQLRowDecodable {
         } else {
             source = nil
         }
+        plainMessage = if let source, source.edit == nil { try row.optionalBlob(13) } else { nil }
         member = try ActivityMember(row: row, source: source)
         group = try row.text(10)
     }

@@ -465,6 +465,40 @@ struct ActivityInboxTests {
         await owner.release()
     }
 
+    /// Equal timestamps can straddle a search batch. Include a large envelope that must
+    /// take the individual read path and verify the order and exact bulk membership.
+    @Test func searchingTiedOccurrencesKeepsEveryMatchExactlyOnce() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        let inbox = self.inbox(owner)
+        try await owner.createRoom(Self.release, members: [Self.ben])
+        let events = (0..<273).map { index in
+            let body = index == 15 ? "Proof " + String(repeating: "x", count: 5_000) : "Proof \(index)"
+            return TestEvent.text("$proof-\(index)", from: Self.ben, body, mentions: [LedgerFixture.me])
+        }
+        let expected = events.map(\.id.rawValue).sorted(by: >)
+        let matches: ActivitySearchPredicate = { preview in
+            guard case .text(let text) = preview.message else { return false }
+            return text.revealForDisplay().hasPrefix("Proof ")
+        }
+        try await owner.sync(Self.release, events, origin: LedgerOrigins.live())
+
+        // Act
+        let page = try await owner.read { snapshot throws(StoreFailure) in
+            try inbox.read(ActivityQuery(), matching: matches, keepingAtLeast: 300, in: snapshot)
+        }
+        let selection = try await owner.read { snapshot throws(StoreFailure) in
+            try inbox.matching(ActivityQuery(), search: matches, in: snapshot)
+        }
+        await owner.release()
+
+        // Assert
+        #expect(page.groups.flatMap(\.members) == expected)
+        #expect(page.matchingGroups == expected.count)
+        #expect(page.more == nil)
+        #expect(selection.sorted(by: >) == expected)
+    }
+
     /// An Activity row's pills read the people's names in the conversation as Slack's "@Name" pills, and say where they
     /// stand; a person this Mac holds nothing of reads as their user ID.
     @Test func searchingResolvesSenderNamesWithinEachRoomAndSnapshot() async throws {
