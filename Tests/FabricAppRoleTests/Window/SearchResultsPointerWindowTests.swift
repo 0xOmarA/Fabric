@@ -28,14 +28,17 @@ struct SearchResultsPointerWindowTests {
         await open.scene.settle { page.cards.count == 4 }
         let card = try #require(page.cards.first { $0.result.record.room == second })
         let target = card.result.record.event
+        window.contentView?.layoutSubtreeIfNeeded()
         let frame = card.convert(card.bounds, to: nil)
         let click = try #require(Self.mouse(.leftMouseDown, at: CGPoint(x: frame.midX, y: frame.midY), in: window))
         let release = try #require(Self.mouse(.leftMouseUp, at: CGPoint(x: frame.midX, y: frame.midY), in: window))
+        let hit = window.contentView?.hitTest(click.locationInWindow)
+        let receiver = try #require(hit as? SearchPageCardView, "\(String(describing: hit)) at \(frame)")
 
         // Act
         await open.scene.settled {
-            card.mouseDown(with: click)
-            card.mouseUp(with: release)
+            receiver.mouseDown(with: click)
+            receiver.mouseUp(with: release)
         }
         await open.scene.settle { open.session.shownRoom == second }
         let chosen = page.cards.filter(\.chosen).map(\.result.record.event)
