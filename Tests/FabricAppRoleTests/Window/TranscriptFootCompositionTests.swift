@@ -295,6 +295,7 @@ struct TranscriptFootCompositionTests {
     /// view on screen stays on its row and the newest message's view ends where the transcript ends, with nothing for
     /// the table to put back: rows that take new identities with the rows around them are placed right by AppKit; only a
     /// row replaced under its own identity out of sight is not (`TranscriptRowPlacementTests`).
+    /// The first join is older than the live opening. Load the local page containing it before filling the gap above it.
     @Test func pageLandingFarAboveFoldsARowAndKeepsEveryRowInPlace() async throws {
         // Arrange
         let day: Int64 = 1_699_700_000_000
@@ -318,8 +319,6 @@ struct TranscriptFootCompositionTests {
         await open.scene.settle { timeline.gapRequestsInFlight == 0 }
         open.window.window?.contentView?.layoutSubtreeIfNeeded()
         let solo = TimelineRowID.item(.event(try EventId("$solo:fabric.test")))
-        // The live opening is shorter than this fixture. Bring the older local rows
-        // into the table before delivering the page that folds their first join.
         if !timeline.displayed.contains(where: { $0.id == solo }) {
             timeline.model?.loadOlder()
             await open.scene.settle { timeline.displayed.contains { $0.id == solo } }
