@@ -11,7 +11,7 @@ internal import FabricStrings
 /// 3.29). The shortcut registry routes focus commands, while an input method keeps the keys during marked text.
 /// The key-view loop is Fabric's own (`KeyViewLoop`): the toolbar, then the regions
 /// `keyViewRegions` names in 3.32.5's order (the rail, the list pane, the cards), each in reading order, then whatever
-/// else the window draws. The window links it after layout and again before every Tab and ⇧Tab, so the
+/// else the window draws. The window links it after layout settles and again before every Tab and ⇧Tab, so the
 /// `nextKeyView` chain Full Keyboard Access and the key-view audits read is the one Tab walks, and a Tab no view used
 /// moves along it.
 ///
@@ -47,6 +47,8 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     package var keyViewRegions: () -> [[NSView]] = { [] }
     /// The stops the loop linked last, so a view that stops being one leaves the loop.
     private var linkedStops: [WeakKeyView] = []
+    /// The next turn will link the final geometry of this group of layouts.
+    private var keyWalkPending = false
     /// Relinks the loop once the window settles at the end of the drag.
     private var liveResizeEnd: NotificationObservation?
     private var scrollStart: NotificationObservation?
@@ -267,6 +269,7 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
     /// Links the key-view loop in 3.32.5's order over the views the window draws now: the toolbar's items, the regions
     /// of `keyViewRegions`, then every other stop of the content view (`KeyViewLoop`).
     override package func recalculateKeyViewLoop() {
+        keyWalkPending = false
         guard let content = contentView else {
             super.recalculateKeyViewLoop()
             return
@@ -288,13 +291,34 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         linkedStops = chain.stops.map(WeakKeyView.init)
     }
 
-    /// A table is a single keyboard stop. During a scroll or resize, leave the hierarchy
-    /// walk to Tab or to the end of the gesture. A detached scroll view no longer counts.
+    /// AppKit can ask for layout several times per display pass. Build the initial
+    /// loop immediately, then walk the final frames once. Tab and explicit relinks
+    /// always read the current geometry, even within the same turn.
     override package func layoutIfNeeded() {
         super.layoutIfNeeded()
-        guard !inLiveResize else { return }
-        if let scrolling, let contentView, scrolling.isDescendant(of: contentView) { return }
-        recalculateKeyViewLoop()
+        guard !keyWalkPending, !defersKeyWalkForGesture else { return }
+        // The viewer links only its own buttons. A transfer failure can add Retry
+        // during layout, so keep that short, self-contained loop synchronous.
+        if linkedStops.isEmpty || MediaViewer.showing(in: self) != nil {
+            recalculateKeyViewLoop()
+            return
+        }
+        keyWalkPending = true
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.keyWalkPending else { return }
+                self.keyWalkPending = false
+                if !self.defersKeyWalkForGesture { self.recalculateKeyViewLoop() }
+            }
+        }
+    }
+
+    /// A table is a single keyboard stop. During a scroll or resize, leave the walk
+    /// to Tab or the end of the gesture. A detached scroll view no longer counts.
+    private var defersKeyWalkForGesture: Bool {
+        if inLiveResize { return true }
+        guard let scrolling, let contentView else { return false }
+        return scrolling.isDescendant(of: contentView)
     }
 
     /// Tab: the loop is recalculated from the views' places first, so it holds the views the window shows now.

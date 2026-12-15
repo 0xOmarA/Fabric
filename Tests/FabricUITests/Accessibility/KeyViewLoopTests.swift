@@ -253,6 +253,35 @@ struct KeyViewLoopTests {
         #expect(rotated.0 == rotated.1)
     }
 
+    /// A single update can lay the window out for constraints, damage and display.
+    /// An immediate Tab must still find a control added during any of those passes.
+    @Test func repeatedLayoutsShareTheWalkButTabSeesANewControl() {
+        // Arrange
+        let window = ShellWindow(size: NSSize(width: 800, height: 600))
+        window.isReleasedWhenClosed = false
+        let content = Flipped(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        window.contentView = content
+        let first = Self.button("first", CGRect(x: 0, y: 0, width: 70, height: 28), in: content)
+        var walks = 0
+        window.keyViewRegions = { walks += 1; return [] }
+        window.layoutIfNeeded()
+        let before = walks
+
+        // Act
+        let next = Self.button("second", CGRect(x: 90, y: 0, width: 70, height: 28), in: content)
+        for _ in 0..<10 { window.layoutIfNeeded() }
+        let afterLayouts = walks
+        window.selectKeyView(following: first)
+        let afterTab = walks
+        let linked = KeyViewLoop.next(after: first)
+        window.close()
+
+        // Assert
+        #expect(afterLayouts - before <= 1)
+        #expect(afterTab > afterLayouts)
+        #expect(linked === next)
+    }
+
     @Test func scrollingDefersKeyViewWalksUntilNavigationOrTheEndOfTheGesture() {
         // Arrange
         let window = ShellWindow(size: NSSize(width: 800, height: 600))
