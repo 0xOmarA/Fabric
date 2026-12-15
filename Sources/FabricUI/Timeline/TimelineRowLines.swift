@@ -395,26 +395,33 @@ nonisolated package enum TimelineRowLines {
 
     /// Fits a single line and optionally preserves its distinguishing trailing characters.
     package static func fitted(_ name: String, font: NSFont, width: CGFloat, keepsEnd: Bool = false) -> String {
-        guard measure(name, font: font) > width else {
-            return name
-        }
-        guard width >= measure("…", font: font) else {
-            return ""
-        }
-        if keepsEnd {
-            var tail = ""
-            for character in name.reversed() {
-                let candidate = String(character) + tail
-                guard measure("…" + candidate, font: font) <= width else { break }
-                tail = candidate
+        fit(name, font: font, width: width, keepsEnd: keepsEnd).text
+    }
+
+    /// Keep the measurement for layout and hit testing. Search character boundaries so a long
+    /// name or disambiguator needs only a handful of text layouts and never splits a grapheme.
+    private static func fit(
+        _ name: String, font: NSFont, width: CGFloat, keepsEnd: Bool = false, measured: CGFloat? = nil
+    ) -> (text: String, width: CGFloat) {
+        let full = measured ?? measure(name, font: font)
+        guard full > width else { return (name, full) }
+        let ellipsis = measure("…", font: font)
+        guard width >= ellipsis else { return ("", 0) }
+        var best = ("…", ellipsis)
+        var low = 1
+        var high = name.count - 1
+        while low <= high {
+            let middle = low + (high - low) / 2
+            let text = keepsEnd ? "…" + String(name.suffix(middle)) : String(name.prefix(middle)) + "…"
+            let size = measure(text, font: font)
+            if size <= width {
+                best = (text, size)
+                low = middle + 1
+            } else {
+                high = middle - 1
             }
-            return "…" + tail
         }
-        var kept = name
-        while !kept.isEmpty, measure(kept + "…", font: font) > width {
-            kept.removeLast()
-        }
-        return kept + "…"
+        return best
     }
 
     /// The baseline of the name row and of a message's first body line, from the line's top: Slack's 22 pt line holds
@@ -493,7 +500,8 @@ nonisolated package enum TimelineRowLines {
             let nameFont = FabricFont.font(.senderName, scale: scale)
             let timeFont = FabricFont.font(.messageTime, scale: scale)
             let baseline = nameBaseline(at: scale, lead: lead)
-            let timeWidth = time.isEmpty ? 0 : ceil(measure(time, font: timeFont)) + 2
+            let timeInk = time.isEmpty ? 0 : measure(time, font: timeFont)
+            let timeWidth = time.isEmpty ? 0 : ceil(timeInk) + 2
             let warningWidth: CGFloat
             if case .sentInClear? = TimelineRowHeader.header(of: item.content)?.authenticity {
                 warningWidth = badgeSlotWidth(of: item) + nameToTime
@@ -502,27 +510,29 @@ nonisolated package enum TimelineRowLines {
             }
             // Preserve a readable piece of the name and the end of the identity when all three cannot fit in full.
             let headerWidth = max(textWidth - timeWidth - nameToTime - warningWidth, 0)
-            let senderWidth = min(ceil(measure(sender, font: nameFont)) + 1, headerWidth / 2)
-            let fittedAside = aside.map { fitted($0, font: timeFont, width: headerWidth - senderWidth - nameToTime - 1, keepsEnd: true) }
-            let shownAside = fittedAside.flatMap { $0.isEmpty || $0 == "…" ? nil : $0 }
-            let asideWidth = shownAside.map { ceil(measure($0, font: timeFont)) + 1 } ?? 0
+            let fullNameWidth = measure(sender, font: nameFont)
+            let senderWidth = min(ceil(fullNameWidth) + 1, headerWidth / 2)
+            let fittedAside = aside.map { fit($0, font: timeFont, width: headerWidth - senderWidth - nameToTime - 1, keepsEnd: true) }
+            let shownAside = fittedAside.flatMap { $0.text.isEmpty || $0.text == "…" ? nil : $0 }
+            let asideWidth = shownAside.map { ceil($0.width) + 1 } ?? 0
             let available = max(headerWidth - (shownAside == nil ? 0 : asideWidth + nameToTime), 0)
-            let shown = fitted(sender, font: nameFont, width: available - 1)
-            let nameWidth = min(ceil(measure(shown, font: nameFont)) + 1, available)
+            let shown = fit(sender, font: nameFont, width: available - 1, measured: fullNameWidth)
+            let nameWidth = min(ceil(shown.width) + 1, available)
             let nameHeight = ceil(nameFont.ascender - nameFont.descender) + 1
             drawing.lines.append(
-                RowLine(text: shown, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: baseline), width: nameWidth, height: nameHeight), style: .sender, font: nameFont))
+                RowLine(text: shown.text, frame: NSRect(x: leading, y: top(of: nameFont, onBaseline: baseline), width: nameWidth, height: nameHeight),
+                        style: .sender, font: nameFont, measuredWidth: shown.width))
             var timeX = leading + nameWidth + nameToTime
             if let aside = shownAside {
                 let asideHeight = ceil(timeFont.ascender - timeFont.descender) + 1
                 let frame = NSRect(x: timeX, y: top(of: timeFont, onBaseline: baseline), width: asideWidth, height: asideHeight)
-                drawing.lines.append(RowLine(text: aside, frame: frame, style: .secondary, font: timeFont))
+                drawing.lines.append(RowLine(text: aside.text, frame: frame, style: .secondary, font: timeFont, measuredWidth: aside.width))
                 timeX = frame.maxX + nameToTime
             }
             if !time.isEmpty {
                 let timeHeight = ceil(timeFont.ascender - timeFont.descender) + 1
                 let frame = NSRect(x: timeX, y: top(of: timeFont, onBaseline: baseline), width: timeWidth, height: timeHeight)
-                let line = RowLine(text: time, frame: frame, style: .secondary, font: timeFont)
+                let line = RowLine(text: time, frame: frame, style: .secondary, font: timeFont, measuredWidth: timeInk)
                 drawing.lines.append(line)
                 drawing.time = line
             }

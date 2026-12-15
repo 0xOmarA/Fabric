@@ -24,13 +24,20 @@ nonisolated package struct RowLine: TranscriptInkLine {
     /// The same font used for measurement and painting.
     package var font: NSFont { scaledFont ?? style.font }
 
+    /// The ink width, before padding, when fitting the line already measured it.
+    let measuredWidth: CGFloat?
+
     /// A line from its parts.
-    package init(text: String, frame: NSRect, style: RowLineStyle, alignment: RowLineAlignment = .leading, baseline: CGFloat? = nil, font: NSFont? = nil) {
+    package init(
+        text: String, frame: NSRect, style: RowLineStyle, alignment: RowLineAlignment = .leading,
+        baseline: CGFloat? = nil, font: NSFont? = nil, measuredWidth: CGFloat? = nil
+    ) {
         self.text = text
         self.frame = frame
         self.style = style
         self.alignment = alignment
         self.baseline = baseline
+        self.measuredWidth = measuredWidth
         scaledFont = font.flatMap { $0 == style.font ? nil : $0 }
     }
 

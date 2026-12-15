@@ -1435,7 +1435,8 @@ package final class TimelineRowView: TranscriptRowChrome {
 
     /// The part of `line`'s frame its text covers, where the line's alignment puts it.
     static func inkFrame(of line: RowLine) -> NSRect {
-        let width = min(ceil((line.text as NSString).size(withAttributes: [.font: line.font]).width), line.frame.width)
+        let measured = line.measuredWidth ?? TimelineRowLines.measure(line.text, font: line.font)
+        let width = min(ceil(measured), line.frame.width)
         let x = switch line.alignment {
         case .leading: line.frame.minX
         case .center: line.frame.midX - width / 2
