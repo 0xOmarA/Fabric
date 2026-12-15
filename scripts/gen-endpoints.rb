@@ -79,6 +79,8 @@ RATE_BY_FILE = {
 
 # Rate class by operation, where the file default is wrong.
 RATE_BY_OPERATION = {
+  # The public GET lists sign-in methods alongside auth metadata. The POST still uses the single authentication slot.
+  'getLoginFlows' => 'fetch',
   'uploadContent' => 'mediaUpload', 'uploadContentToMXC' => 'mediaUpload', 'createContent' => 'mediaUpload',
   'getContent' => 'mediaDownload', 'getContentOverrideName' => 'mediaDownload',
   'getContentThumbnail' => 'mediaDownload', 'getUrlPreview' => 'mediaDownload',

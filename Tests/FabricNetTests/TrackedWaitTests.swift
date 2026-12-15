@@ -10,6 +10,35 @@ import Testing
 /// task, and the deadline watch beside each exchange sleeps on the clock. `settle()` therefore returns with nothing
 /// running, and the activity's snapshot says exactly what each caller waits for.
 struct TrackedWaitTests {
+    /// After versions discovery, the two public reads describe independent sign-in methods. Neither
+    /// depends on the other or handles a credential.
+    @Test func anonymousDiscoveryStartsBothPublicSignInReadsTogether() async throws {
+        // Arrange
+        let fixture = try CoordinatorFixture()
+        let scope = RequestScope.anonymous(fixture.homeserver)
+        let metadata = fixture.call("test.metadata") { () throws(NetworkFailure) in
+            try await fixture.coordinator.read(GetAuthMetadata(), scope: scope, options: ReadOptions(base: fixture.options()))
+        }
+        let methods = fixture.call("test.methods") { () throws(NetworkFailure) in
+            try await fixture.coordinator.read(GetLoginFlows(), scope: scope, options: ReadOptions(base: fixture.options()))
+        }
+
+        // Act
+        await fixture.settle()
+        let running = fixture.transport.requests.count
+        for _ in 0..<2 {
+            await fixture.transport.next().respond(status: 404, headers: ["Content-Type": "application/json"], body: #"{"errcode":"M_UNRECOGNIZED"}"#)
+        }
+        _ = await metadata.value
+        _ = await methods.value
+        await fixture.settle()
+
+        // Assert
+        #expect(running == 2)
+        #expect(fixture.transport.requests.count == 2)
+        #expect(fixture.time.activity.snapshot?.live == 0)
+    }
+
     /// A request held by the test parks its caller as an external wait on the network, its deadline watch as a sleeper
     /// due at the first-byte deadline, and leaves nothing running.
     @Test func heldRequestParksItsCallerOnTheNetworkAndItsWatchOnTheClock() async throws {

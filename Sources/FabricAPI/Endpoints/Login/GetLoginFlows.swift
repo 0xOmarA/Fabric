@@ -17,7 +17,7 @@ package struct GetLoginFlows: SpecEndpoint, ReadEndpoint, Equatable {
     /// What repeating the request does on the server.
     package static let effect = EffectClass.read
     /// The coordinator pool the request belongs to.
-    package static let rateClass = RateClass.authentication
+    package static let rateClass = RateClass.fetch
     /// The prefix family of the path.
     package static let base = APIBase.clientV3
     /// The path template as the specification spells it, relative to the family prefix.

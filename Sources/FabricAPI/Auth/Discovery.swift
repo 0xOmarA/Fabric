@@ -1,8 +1,8 @@
 import FabricCore
 
 /// The spec's discovery algorithm as a pure state machine (ES 1.4.3, spec "Server discovery"): it never
-/// performs I/O. The sign-in executor (EI) makes the requests it names through `RequestSender` with
-/// `RateClass.authentication` and `TimeoutProfile.discovery`, feeds every answer back, and acts on the final
+/// performs I/O. The sign-in executor (EI) uses `RequestSender` with `TimeoutProfile.discovery`. The public
+/// login methods use the fetch pool so both sign-in reads can start together. It feeds each answer back and acts on the final
 /// `DiscoveryOutcome`; only the user's homeserver, its declared identity server and its declared
 /// authorisation server are ever named (A9). A declared identity server is validated like the homeserver (spec
 /// discovery step 6): an `https` base URL (identity-service-api.md:37-39) whose status check `GET /_matrix/identity/v2`

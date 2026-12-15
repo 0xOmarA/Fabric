@@ -980,7 +980,7 @@
       "base": "clientV3",
       "path": "/login",
       "effect": "read",
-      "rateClass": "authentication",
+      "rateClass": "fetch",
       "auth": "none",
       "specOperation": true,
       "deprecated": false
