@@ -56,16 +56,28 @@ extension MainWindowController {
             guard let session else {
                 return
             }
-            let profile = await session.personProfile(of: user)
             var stored: StoredMemberProfile?
             if let conversation {
                 stored = try? await readers.read { snapshot throws(StoreFailure) in
                     try StoredMemberNames.shown(of: user, in: conversation, snapshot: snapshot)
                 }.value
             }
-            let (name, photo) = Self.panelNaming(of: user, stored: stored, server: profile, keeping: nil)
+            // The message already has the room's identity. A server profile can supply the
+            // person's time zone later, but it cannot override the room's name or photo.
+            let name: String
+            let photo: MxcUri?
+            if let member = Self.memberIdentity(of: user, stored: stored) {
+                (name, photo) = member
+            } else {
+                let profile = await session.personProfile(of: user)
+                (name, photo) = Self.panelNaming(of: user, stored: nil, server: profile, keeping: nil)
+            }
             guard let photo else {
                 open(PrefetchedPerson(name: name, photo: nil, image: nil))
+                return
+            }
+            if let image = photos.keptPhoto(photo) {
+                open(PrefetchedPerson(name: name, photo: photo, image: image))
                 return
             }
             let arrival = PhotoArrival()
@@ -95,7 +107,8 @@ extension MainWindowController {
     /// one (`openPersonPanel`).
     private func openPersonPanelNow(of user: UserId, in session: AccountSession, namedIn conversation: RoomId?, prefetched: PrefetchedPerson?) {
         closeProfileCard()
-        closeDetails()
+        let replacingPanel = details.panel != nil
+        closeDetails(keepingPanelSpace: replacingPanel)
         let slot = PresentationSlot()
         slot.presentation = session.ui.own(.profilePanel) { [weak self] in
             guard let self, let shown = slot.presentation, self.details.presentation === shown else {
@@ -104,6 +117,7 @@ extension MainWindowController {
             self.closeDetails()
         }
         guard let presentation = slot.presentation else {
+            if replacingPanel { timeline.changingPane { split.showRightCard(false) } }
             return
         }
         let room = session.shownRoom
@@ -135,7 +149,8 @@ extension MainWindowController {
         releaseThreadForOtherContent()
         inspector.show(.profile(user), controller: panel)
         sideCard.slots.fill(.header, with: panel.headerController)
-        split.showRightCard(true)
+        timeline.changingPane { split.showRightCard(true) }
+        if let photo = prefetched?.photo { requestProfilePhoto(photo, in: session) }
         followPanelPresence(of: user, in: session)
         readGuestMessageAvailability(for: [user], in: session)
         if let room {
@@ -234,19 +249,22 @@ extension MainWindowController {
     /// a conversation and the store holds one (no photo there is no photo, as the conversation draws them); else the
     /// profile's, its name kept as `keeping` when the lookup failed.
     static func panelNaming(of user: UserId, stored: StoredMemberProfile?, server profile: ServerProfile, keeping: String?) -> (String, MxcUri?) {
-        if let stored, stored != StoredMemberProfile(name: .unnamed, photo: .noPhoto) {
-            var name = user.rawValue
-            if case .named(let named) = stored.name, let shown = RoomCopy.profileName(.found(named)) {
-                name = shown
-            }
-            return (name, stored.photo.uri)
-        }
+        if let member = memberIdentity(of: user, stored: stored) { return member }
         let name: String =
             switch profile.lookup {
             case .found: RoomCopy.profileName(profile.lookup) ?? user.rawValue
             case .notFound, .failed, .cancelled: keeping ?? RoomCopy.profileName(profile.lookup) ?? user.rawValue
             }
         return (name, profile.photo)
+    }
+
+    private static func memberIdentity(of user: UserId, stored: StoredMemberProfile?) -> (String, MxcUri?)? {
+        guard let stored, stored != StoredMemberProfile(name: .unnamed, photo: .noPhoto) else { return nil }
+        var name = user.rawValue
+        if case .named(let named) = stored.name, let shown = RoomCopy.profileName(.found(named)) {
+            name = shown
+        }
+        return (name, stored.photo.uri)
     }
 
     /// A new read of the pushed page's person: the name and photo the conversation's member event states for them and
