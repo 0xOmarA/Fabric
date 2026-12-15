@@ -221,6 +221,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var chipDocument: ComposerAttachmentBand.ChipDocument { chipScroll.chips }
     /// The chips shown, in order.
     package private(set) var chips: [ComposerChipView] = []
+    /// The next layout may bring another Remove under a stationary pointer.
+    private var lastRemoval: (index: Int, location: CGPoint)?
     /// The strip under the glass.
     package let strip = ComposerFlippedView()
     /// The typing line, on the strip's leading side ([C59]).
@@ -401,6 +403,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         // Revisions belong to one editor. Two fresh drafts can both be at zero
         // while carrying different selections.
         if self.composer !== composer || composer == nil {
+            lastRemoval = nil
             shownAttachments = nil
             if !chips.isEmpty { rebuildChips([]) }
         }
@@ -886,19 +889,18 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// its thumbnail; a new chip reads its file's size once and its thumbnail off the main actor.
     private func rebuildChips(_ attachments: [ComposerAttachment], selection: DraftFiles? = nil) {
         var kept: [ComposerAttachment: [ComposerChipView]] = [:]
-        for chip in chips {
+        for chip in chips.reversed() {
             kept[chip.attachment, default: []].append(chip)
         }
-        chips.forEach { $0.removeFromSuperview() }
         chips = attachments.enumerated().map { index, attachment in
             let chip: ComposerChipView
-            if let reused = kept[attachment]?.first {
-                kept[attachment]?.removeFirst()
+            if let reused = kept[attachment]?.popLast() {
                 chip = reused
             } else {
                 statistics.chipReads &+= 1
                 let content = ComposerChipContent(attachment: attachment, size: fileSize)
                 chip = ComposerChipView(content: content, attachment: attachment, image: nil)
+                chipDocument.append(chip)
                 if content.isVisual {
                     let read = thumbnail
                     let length = videoLength
@@ -916,7 +918,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             chip.remove.action = #selector(removeChip(_:))
             return chip
         }
-        chips.forEach(chipDocument.addSubview)
+        for group in kept.values {
+            for chip in group { chip.removeFromSuperview() }
+        }
     }
 
     /// The new-line hint as Slack writes it, "**Shift + Return** to add a new line": the whole line in the role's one grey,
@@ -1158,6 +1162,12 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             chipViews: chips, sizes: chips.map { $0.content.size },
             under: textFrame.offsetBy(dx: 0, dy: choices?.height ?? 0),
             height: ComposerLayout.chipBandHeight(chipRows: measured.chipRows), direction: userInterfaceLayoutDirection)
+        if let removal = lastRemoval {
+            lastRemoval = nil
+            if chips.indices.contains(removal.index) {
+                chips[removal.index].followRemoval(at: removal.location)
+            }
+        }
     }
 
     /// Centres the summary in the reserved space above the field so the transcript stays clear.
@@ -1690,7 +1700,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// A chip's remove button.
     @objc private func removeChip(_ sender: NSButton) {
         let index = sender.tag
-        (composer ?? resumePreview()?.composer)?.removeAttachment(at: index)
+        guard chips.indices.contains(index), chips[index].remove === sender else { return }
+        let event = focusEvent()
+        guard let editor = composer ?? resumePreview()?.composer else { return }
+        if let event, event.type == .leftMouseUp || event.type == .leftMouseDown,
+            sender.bounds.contains(sender.convert(event.locationInWindow, from: nil)) {
+            lastRemoval = (index, event.locationInWindow)
+        }
+        editor.removeAttachment(at: index)
     }
 
     /// A formatting cell does what its Format menu item does.

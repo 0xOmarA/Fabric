@@ -177,6 +177,48 @@ struct ComposerButtonStateTests {
         #expect(left)
     }
 
+    /// After a mouse removal the next action should already work under the stationary pointer.
+    @Test func removingAFileKeepsTheNextTargetUnderTheMouse() throws {
+        // Arrange
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 400), styleMask: .titled, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = try #require(window.contentView)
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        content.addSubview(surface)
+        fixture.controller.attach(["a", "b", "c"].map { .file(URL(fileURLWithPath: "/\($0).txt")) })
+        ComposerSurfaceTests.lay(surface)
+        let first = try #require(surface.chips.first)
+        let second = surface.chips[1]
+        let point = first.remove.convert(CGPoint(x: 14, y: 6), to: nil)
+        let number = window.windowNumber
+        let click = try #require(NSEvent.mouseEvent(
+            with: .leftMouseUp, location: point, modifierFlags: [], timestamp: 0, windowNumber: number,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+        surface.focusEvent = { click }
+        first.mouseEntered(with: try Self.hoverEvent(at: first.convert(CGPoint(x: 20, y: 30), to: nil)))
+        first.removeOverlay.mouseEntered(with: try Self.hoverEvent(at: point))
+        let active = content.hitTest(point) === first.remove
+
+        // Act
+        first.remove.performClick(nil)
+        ComposerSurfaceTests.lay(surface)
+        let next = content.hitTest(point) === second.remove
+        second.removeOverlay.mouseExited(with: try Self.hoverEvent(at: .zero))
+        let hidden = second.removeOverlay.alphaValue == 0
+        surface.focusEvent = { nil }
+        second.remove.performClick(nil)
+        ComposerSurfaceTests.lay(surface)
+
+        // Assert
+        #expect(active)
+        #expect(next)
+        #expect(hidden)
+        #expect(surface.chips.map(\.content.name) == ["c.txt"])
+        #expect(surface.chips.first?.removeOverlay.alphaValue == 0)
+    }
+
     /// The overhang is a sibling and can get its entry before or after the chip's
     /// exit. Neither order may hide the button on the way to its outer half.
     @Test(arguments: ["proof.png", "Gallery one review copy.pdf"])

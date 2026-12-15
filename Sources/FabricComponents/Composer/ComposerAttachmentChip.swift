@@ -325,6 +325,14 @@ open class ComposerAttachmentChip: ComposerSurfacePlate {
     /// AppKit's top-level hit test decides if the pointer can reach this chip through the clip view.
     package var receivesPointer: (CGPoint) -> Bool = { _ in true }
 
+    /// When the preceding chip disappears the pointer can remain still over the
+    /// same Remove position. Its overhang is clickable only while revealed.
+    package func followRemoval(at location: CGPoint) {
+        guard removeFrame.contains(convert(location, from: nil)) else { return }
+        removeControl.setHovered(true)
+        if !receivesPointer(location) { removeControl.setHovered(false) }
+    }
+
     /// Begins tracking from the chip's body.
     override public func mouseEntered(with event: NSEvent) { followPointer(event) }
 
