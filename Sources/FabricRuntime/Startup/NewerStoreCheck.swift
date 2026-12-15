@@ -25,7 +25,9 @@ internal import os
 /// ```
 package enum NewerStoreCheck {
     /// The first file under `paths` this build may not write, or `noneNewer`.
-    package static func survey(_ paths: FabricPaths, profile: ConnectionProfile, build: BuildNumber = BuildIdentity.buildNumber) async -> NewerStoreFinding {
+    package static func survey(
+        _ paths: FabricPaths, profile: ConnectionProfile, build: BuildNumber = BuildIdentity.buildNumber, keeping catalogs: LaunchCatalogs? = nil
+    ) async -> NewerStoreFinding {
         let accountModules: SchemaModuleSet
         do {
             accountModules = try AccountComposition.accountModules()
@@ -44,7 +46,7 @@ package enum NewerStoreCheck {
         for (file, url, kind, modules) in files {
             let reading: FileAccessReading
             do {
-                reading = try await StoreFileAccess.read(url, kind: kind, modules: modules, profile: profile, build: build)
+                reading = try await StoreFileAccess.read(url, kind: kind, modules: modules, profile: profile, build: build, keeping: catalogs)
             } catch {
                 Log.launch.error("a file could not be checked for a newer version: \(cases: file), \(cases: error)")
                 continue

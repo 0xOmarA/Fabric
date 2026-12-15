@@ -321,17 +321,18 @@ extension NSApplication: TerminationReplying {}
 /// Opening runs independently of the main actor. Even when the shell is slow to appear, a
 /// newer schema must be detected before opening a writer or changing any files.
 nonisolated enum StoreOpening: Sendable {
-    case opened(AppProcess)
+    case opened(AppProcess, LaunchCatalogs)
     case newer(NewerStoreFile, SchemaVersion)
     case failed(AppCompositionFailure)
 
     static func start(_ system: AppSystem) -> Task<StoreOpening, Never> {
         system.time.activity.root("app.openStores", priority: .userInitiated) {
-            if case .newer(let file, let version) = await NewerStoreCheck.survey(system.paths, profile: .app) {
+            let catalogs = LaunchCatalogs()
+            if case .newer(let file, let version) = await NewerStoreCheck.survey(system.paths, profile: .app, keeping: catalogs) {
                 return .newer(file, version)
             }
             do throws(AppCompositionFailure) {
-                return .opened(try await AppProcess.open(system))
+                return .opened(try await AppProcess.open(system), catalogs)
             } catch {
                 return .failed(error)
             }

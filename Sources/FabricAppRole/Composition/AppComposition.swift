@@ -259,8 +259,11 @@ package final class AppComposition {
         let result = await opening.value
         openingStores = nil
         let process: AppProcess
+        let catalogs: LaunchCatalogs
         switch result {
-        case .opened(let ready): process = ready
+        case .opened(let ready, let inspected):
+            process = ready
+            catalogs = inspected
         case .newer(let file, let version):
             return await stepAside(newer: file, at: version, in: window)
         case .failed(let error):
@@ -279,6 +282,7 @@ package final class AppComposition {
         window.attention.connect([process.environment.attention, receipts])
         window.publisher.observe(system.systemEvents)
         await showLaunchContent(process, in: window)
+        catalogs.close()
         let rooms = await firstFrame(in: window)
         parts.recording.record(.firstFrame(.now(), rooms: rooms))
         firstFrameDrawn = true

@@ -12,6 +12,37 @@ import Testing
 /// understands, or that an additive rule lets it keep writing, never stop it, and the check writes nothing.
 @Suite(.scratchDirectory)
 struct NewerStoreCheckTests {
+    /// An idle inspection keeps SQLite's WAL index available. Another opener must still see a later change.
+    /// Start with a regular inspection so SQLite has its empty log beside the newly created store.
+    @Test func launchReusesOnlyTheIndexAndReleasesEveryInspection() async throws {
+        // Arrange
+        let root = try await Self.root()
+        let file = root.store.store.paths.store
+        let modules = try AccountComposition.accountModules()
+        let census = ResourceCensus.standalone()
+        let connections = CensusMeasure.live(CensusName("sqlite.connections"))
+        let catalogs = LaunchCatalogs()
+        _ = try await StoreFileAccess.read(file, kind: .accountStore, modules: modules, profile: .app)
+        let before = try FolderDigest.of(root.paths.root)
+        let newer = NewerAccountStore.steppedForward
+
+        // Act
+        let access = try await StoreFileAccess.read(
+            file, kind: .accountStore, modules: modules, profile: .app, census: census, keeping: catalogs)
+        let after = try FolderDigest.of(root.paths.root)
+        let held = census.snapshot()[connections]
+        try RawFile.execute(newer.sql, on: file)
+        let finding = await NewerStoreCheck.survey(root.paths, profile: .app, keeping: catalogs)
+        catalogs.close()
+
+        // Assert
+        #expect(access == .present(.writable))
+        #expect(after == before)
+        #expect(held == 1)
+        #expect(finding == .newer(.accountStore(root.store.store.account), newer.version))
+        #expect(census.snapshot()[connections] == 0)
+    }
+
     /// The account store at this build's versions, and a registry, agent and UI file of this build's: nothing is newer.
     @Test func filesOfThisBuildAreNotNewer() async throws {
         // Arrange
