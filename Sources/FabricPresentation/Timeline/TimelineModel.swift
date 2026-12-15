@@ -623,6 +623,12 @@ package final class TimelineModel: Observable {
         await reactionsList.reactions(of: event)
     }
 
+    /// The account joined before its first sync of the room supplied a timeline.
+    package var awaitsFirstHistory: Bool {
+        guard let output = shownOutput else { return false }
+        return output.liveEdge == .sealed && output.cursors.isEmpty
+    }
+
     /// Whether the window shown reaches the live end, so rows that appear after its last row arrived (the jump pill
     /// counts them) rather than came with a page of history loaded forward.
     package var reachesLiveEnd: Bool {

@@ -579,13 +579,19 @@ nonisolated struct TimelineSnapshot {
         guard let main = try snapshot.query(TimelinePositionQuery.mainOfRoom, roomNid.value).first else {
             // The server may have accepted a join while sync still owes us the first
             // sequence. Local sends belong at this sealed end until history arrives.
-            var edge = LiveEdgeState.notAtLiveEnd
             if parameters.anchor == .liveEnd || parameters.anchor == .readPosition,
                 case .known(.joined) = try RoomFacts(account: account).ownMembership(of: parameters.room, in: snapshot)
             {
-                edge = .sealed
+                // Local echoes can already use the account's picture and name. A
+                // member record for this room takes precedence as soon as it exists.
+                let profile = try StoredMemberNames.profile(of: account, preferring: parameters.room, in: snapshot)
+                var page = TimelinePage(
+                    rows: [], liveEdge: .sealed, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
+                if case .named(let name) = profile.name { page.ownName = .named(name) }
+                page.ownAvatar = profile.photo.uri
+                return page
             }
-            return TimelinePage(rows: [], liveEdge: edge, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
+            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
         }
         let count = Int64(parameters.rows.value)
         var windowRows: [TimelineRow]

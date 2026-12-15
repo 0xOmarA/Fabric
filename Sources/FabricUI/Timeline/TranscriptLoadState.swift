@@ -41,7 +41,9 @@ extension TimelineViewController {
         let state = TranscriptLoadState.of(
             slot: environment.slot, showsRows: !displayed.isEmpty, jumping: (loadedJumpStatus?.status ?? .hidden) != .hidden, older: model.olderRows,
             arrivals: expectsArrivals && !model.showsOnlyHiddenActivity)
-        let wanted = state == .waiting && !showsOpeningIndicator ? .hidden : state
+        // Local room switches suppress the opening indicator. Once a join is
+        // confirmed the empty transcript can be waiting on a real network trip.
+        let wanted = state == .waiting && !showsOpeningIndicator && !model.awaitsFirstHistory ? .hidden : state
         guard wanted != wantedLoadState else {
             return
         }

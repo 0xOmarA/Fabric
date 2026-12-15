@@ -10,6 +10,7 @@ import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricWork
 import Testing
@@ -187,7 +188,9 @@ struct InviteAcceptTests {
     @Test func aMessageSentAfterJoiningShowsBeforeTheNextSync() async throws {
         // Arrange
         let room = try RoomId("!paper:fabric.test")
+        let photo = try MxcUri("mxc://fabric.test/press")
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.name(AppScene.me, "Noor", avatar: photo.rawValue, in: try RoomId("!room0:fabric.test"), of: account.key)
             try await scene.invite(to: room, name: "Paper exchange", in: account.key)
         }
         let transport = open.scene.transport
@@ -207,7 +210,9 @@ struct InviteAcceptTests {
         let path = try #require(joins.first { transport.count(.post, $0) == 1 })
         transport.answerOnce(.post, path, status: 200, body: #"{"room_id":"!paper:fabric.test"}"#)
         await open.scene.settled { await open.session.standingActionsSettled() }
-        await open.scene.settle { bar.isHidden && open.window.pane.composer != nil }
+        await open.scene.settle { bar.isHidden && open.window.pane.composer != nil && timeline.displayed.isEmpty }
+        await open.scene.time.advance(by: .seconds(1))
+        await open.scene.settle { timeline.drawsLoading }
         let composer = try #require(open.window.pane.composer)
         composer.textView.insertText("First proof", replacementRange: NSRange(location: NSNotFound, length: 0))
         composer.send()
@@ -215,9 +220,14 @@ struct InviteAcceptTests {
             timeline.displayed.contains { if case .outgoing = $0.content { true } else { false } }
         }
         let rows = timeline.displayed
+        let sender = rows.last?.placement.ownSender
+        let loadingAfterSend = timeline.drawsLoading
         await open.close()
 
         // Assert
+        #expect(sender?.label == .named(UserText("Noor")))
+        #expect(sender?.avatar == photo)
+        #expect(!loadingAfterSend)
         #expect(!rows.contains { $0.id == .invitationStart })
         #expect(rows.count(where: { if case .outgoing = $0.content { true } else { false } }) == 1)
     }
