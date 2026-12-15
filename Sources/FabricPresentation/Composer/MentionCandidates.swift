@@ -117,47 +117,52 @@ nonisolated package struct MentionCandidates: Sendable {
             return []
         }
         let typed = fold(text)
-        let matching = try snapshot.query(MentionMemberQuery.eligible, nid.value).compactMap { row -> MemberCandidate? in
-            row.user == own ? nil : candidate(row.user, name: row.name, displayName: row.displayName, typed: typed)
-        }
         var recency: [UserId: Int] = [:]
         for (index, speaker) in try snapshot.query(RecentSpeakerQuery.newest, Parameters(nid.value, speakerWindow)).enumerated()
         where recency[speaker.user] == nil {
             recency[speaker.user] = index
         }
-        let ordered = matching.sorted { left, right in
-            switch (recency[left.user], recency[right.user]) {
-            case (let l?, let r?): l < r
-            case (.some, .none): true
-            case (.none, .some): false
-            case (.none, .none): (fold(left.name), left.user.rawValue) < (fold(right.name), right.user.rawValue)
+        let rows = try snapshot.query(MentionMemberQuery.eligible, nid.value)
+        // A bare @ matches everyone. Compute the speaker rank and folded name once per match and
+        // keep only the best rows, even when the room has thousands of members.
+        var best: [(member: MemberCandidate, rank: (Int, String, String))] = []
+        for row in rows where row.user != own {
+            if Task.isCancelled { return [] }
+            let name = row.name.map(PersonName.alone) ?? row.displayName ?? row.user.rawValue
+            let folded = fold(name)
+            guard typed.isEmpty || matchesFolded(typed, in: folded) || matches(typed, user: row.user) else { continue }
+            let rank = (recency[row.user] ?? Int.max, folded, row.user.rawValue)
+            if best.count == limit, let last = best.last {
+                guard rank < last.rank else { continue }
+                best.removeLast()
             }
+            let index = best.firstIndex { rank < $0.rank } ?? best.endIndex
+            best.insert((MemberCandidate(user: row.user, name: name), rank), at: index)
         }
-        return Array(ordered.prefix(limit))
+        return best.map(\.member)
     }
 
     /// The account's own member of `room` in `snapshot`, when it matches `text`.
     static func ownMember(of room: RoomId, matching text: String, own: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> MemberCandidate?
     {
-        guard case .interned(let nid) = try snapshot.lookup(room) else {
+        guard case .interned(let nid) = try snapshot.lookup(room), case .interned(let user) = try snapshot.lookup(own),
+            let row = try snapshot.query(MentionWriterQuery.member, Parameters(nid.value, user.value)).first
+        else {
             return nil
         }
+        let name = row.name.map(PersonName.alone) ?? row.displayName ?? row.user.rawValue
         let typed = fold(text)
-        return try snapshot.query(MentionMemberQuery.eligible, nid.value).first { $0.user == own }.flatMap { row in
-            candidate(row.user, name: row.name, displayName: row.displayName, typed: typed)
-        }
+        guard typed.isEmpty || matches(typed, in: name) || matches(typed, user: own) else { return nil }
+        return MemberCandidate(user: own, name: name)
     }
 
-    /// The member `user` named as the room names them, when its name, localpart or address matches the folded `typed`.
-    private static func candidate(_ user: UserId, name roomName: String?, displayName: String?, typed: String) -> MemberCandidate? {
-        let name = roomName.map(PersonName.alone) ?? displayName ?? user.rawValue
-        let address = String(user.rawValue.dropFirst())
-        let localpart = String(address.prefix { $0 != ":" })
-        guard typed.isEmpty || matches(typed, in: name) || matches(typed, in: localpart) || fold(address).hasPrefix(typed) else {
-            return nil
-        }
-        return MemberCandidate(user: user, name: name)
+    /// A server name only matches as part of the full address. Without a colon a prefix of
+    /// the address is already a prefix of the local part.
+    private static func matches(_ typed: String, user: UserId) -> Bool {
+        let address = user.rawValue.dropFirst()
+        if typed.contains(":") { return fold(String(address)).hasPrefix(typed) }
+        return matches(typed, in: String(address.prefix { $0 != ":" }))
     }
 
     /// The joined rooms in `snapshot` that are not spaces or direct conversations and have a name, matching `text` by name or
@@ -167,53 +172,51 @@ nonisolated package struct MentionCandidates: Sendable {
             return []
         }
         let typed = fold(text)
-        let found = try channels(own: own, in: snapshot) { name, aliases in
+        return try channels(own: own, limit: limit, in: snapshot) { name, aliases in
             let matched = aliases.first { matches(typed, in: String($0.rawValue.dropFirst())) }
             return (typed.isEmpty || matches(typed, in: name) || matched != nil, matched)
         }
-        return Array(found.sorted { (fold($0.name), $0.room.rawValue) < (fold($1.name), $1.room.rawValue) }.prefix(limit))
     }
 
-    /// The joined rooms in `snapshot` whose name is exactly one of `names`, as `rooms(matching:limit:own:in:)` offers them.
+    /// Every exact match matters here. Two rooms with the same name prevent automatic linking.
     static func rooms(named names: Set<String>, own: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomCandidate] {
-        guard !names.isEmpty else {
-            return []
-        }
-        return try channels(own: own, in: snapshot) { name, _ in (names.contains(name), nil) }
+        guard !names.isEmpty else { return [] }
+        return try channels(own: own, limit: nil, in: snapshot) { name, _ in (names.contains(name), nil) }
     }
 
-    /// Slack's channels in `snapshot`: the joined rooms that are not spaces or direct conversations and have a name, each
-    /// kept when `keep` says so of its name and aliases, linked by its canonical alias, else the alias `keep` matched.
+    /// Find matches using just the projected names and aliases. Only the rooms that will be offered need their
+    /// access glyph and, for a room without an alias, its membership, power levels and server ACL for the link.
     private static func channels(
-        own: UserId, in snapshot: borrowing ReadTransaction, keep: (String, [RoomAlias]) -> (Bool, RoomAlias?)
+        own: UserId, limit: Int?, in snapshot: borrowing ReadTransaction, keep: (String, [RoomAlias]) -> (Bool, RoomAlias?)
     ) throws(StoreFailure) -> [RoomCandidate] {
         let facts = RoomFacts(account: own)
-        var found: [RoomCandidate] = []
+        var matches: [(room: RoomId, name: String, alias: RoomAlias?, folded: String)] = []
         for joined in try snapshot.query(JoinedRoomQuery.all, NoBindings()) {
-            let room = joined.room
-            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot), summary.kind == .room, summary.directness != .direct else {
-                continue
-            }
+            if limit != nil, Task.isCancelled { return [] }
             let name: String
-            switch summary.displayName {
+            switch joined.displayName {
             case .named(let text): name = text.revealForDisplay()
             case .alias(let alias): name = String(alias.rawValue.dropFirst().prefix { $0 != ":" })
             case .heroes, .empty, .invitedBy, .roomId: continue
             }
             var aliases: [RoomAlias] = []
             var canonical: RoomAlias?
-            if case .content(let view) = try facts.state("m.room.canonical_alias", of: room, in: snapshot), let content = try? CanonicalAliasContent(json: view) {
+            if joined.hasAlias, case .content(let view) = try facts.state("m.room.canonical_alias", of: joined.room, in: snapshot),
+                let content = try? CanonicalAliasContent(json: view)
+            {
                 canonical = content.alias
                 aliases = (content.alias.map { [$0] } ?? []) + (content.altAliases ?? [])
             }
             let (kept, matched) = keep(name, aliases)
-            guard kept else {
-                continue
-            }
-            let alias = canonical ?? matched
+            if kept { matches.append((joined.room, name, canonical ?? matched, limit == nil ? "" : fold(name))) }
+        }
+        if limit != nil { matches.sort { ($0.folded, $0.room.rawValue) < ($1.folded, $1.room.rawValue) } }
+        var found: [RoomCandidate] = []
+        for match in matches.prefix(limit ?? matches.count) {
+            if limit != nil, Task.isCancelled { return [] }
             found.append(RoomCandidate(
-                room: room, name: name, alias: alias, access: RoomAccessGlyph(joinRule: try facts.joinRule(of: room, in: snapshot)),
-                via: alias == nil ? try PermalinkServers.read(of: room, facts: facts, in: snapshot) : []))
+                room: match.room, name: match.name, alias: match.alias, access: RoomAccessGlyph(joinRule: try facts.joinRule(of: match.room, in: snapshot)),
+                via: match.alias == nil ? try PermalinkServers.read(of: match.room, facts: facts, in: snapshot) : []))
         }
         return found
     }
@@ -221,7 +224,11 @@ nonisolated package struct MentionCandidates: Sendable {
     /// Whether the folded `typed` starts `text` or one of its words (split at spaces, punctuation and the separators of
     /// user IDs and aliases), ignoring case and diacritics.
     static func matches(_ typed: String, in text: String) -> Bool {
-        let folded = fold(text)
+        matchesFolded(typed, in: fold(text))
+    }
+
+    /// Reuse a name already folded for its position in the result list.
+    private static func matchesFolded(_ typed: String, in folded: String) -> Bool {
         guard !folded.hasPrefix(typed) else {
             return true
         }
@@ -261,6 +268,32 @@ nonisolated package struct RoomCandidate: Sendable, Hashable {
     package let access: RoomAccessGlyph
     /// The servers a link by ID routes a join through.
     package let via: [ServerName]
+}
+
+/// The account's row by the primary key. Asking for a self-mention must not read the whole room again.
+nonisolated enum MentionWriterQuery: StoreQuery {
+    /// One joined or invited member.
+    case member
+
+    /// The room and user integers.
+    typealias Bindings = Parameters<Int64, Int64>
+    /// The writer's names.
+    typealias Row = MentionMemberRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT m.user_id, m.display_name, d.name
+        FROM room_member AS m
+        LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
+        WHERE m.room_nid = ?1 AND m.user_nid = ?2 AND m.membership IN (1, 2)
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// A single row per completion.
+    var heat: StatementHeat { .ordinary }
 }
 
 /// The joined and invited members of a room with their names (DC 9.3's `room_member` and `member_display`).
@@ -334,7 +367,7 @@ nonisolated enum RecentSpeakerQuery: StoreQuery {
     var heat: StatementHeat { .ordinary }
 }
 
-/// The rooms the account has joined.
+/// Names of joined channels, with an indexed check for alias state. Exclude spaces and direct conversations here.
 nonisolated enum JoinedRoomQuery: StoreQuery {
     /// All of them.
     case all
@@ -346,7 +379,14 @@ nonisolated enum JoinedRoomQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1"
+        """
+        SELECT r.room_id, s.display_name, a.event_nid IS NOT NULL
+        FROM room_meta AS m
+        JOIN room_ref AS r ON r.room_nid = m.room_nid
+        JOIN room_summary AS s ON s.room_nid = m.room_nid
+        LEFT JOIN room_state AS a ON a.room_nid = m.room_nid AND a.type = 'm.room.canonical_alias' AND a.state_key = ''
+        WHERE m.own_membership = 1 AND s.kind = 1 AND s.directness = 1
+        """
     }
 
     /// `sync`.
@@ -369,16 +409,23 @@ nonisolated struct MentionUserRow: SQLRowDecodable, Sendable {
     }
 }
 
-/// One room ID column.
+/// A joined channel name and whether its aliases need to be checked.
 nonisolated struct JoinedRoomRow: SQLRowDecodable, Sendable {
     /// The room.
     let room: RoomId
 
-    /// Decodes `room_id`; text that no longer parses is `corruptRow(.outOfRange)`.
+    /// The name the room list uses.
+    let displayName: RoomDisplayName
+    /// Whether the room has a canonical alias state event, possibly just alternative aliases.
+    let hasAlias: Bool
+
+    /// Decodes the room ID, display name and alias flag.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         guard let room = try? RoomId(try row.text(0)) else {
             throw row.failure(0, .outOfRange)
         }
         self.room = room
+        displayName = try EncodedRoomDisplayName(bytes: row.blob(1)).decoded()
+        hasAlias = try row.int64(2) != 0
     }
 }

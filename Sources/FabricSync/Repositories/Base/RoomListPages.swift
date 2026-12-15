@@ -118,6 +118,11 @@ package struct RoomListCursor: Sendable, Hashable {
 package struct EncodedRoomDisplayName: Sendable, Hashable {
     /// The encoding the summary projection defines.
     package let bytes: [UInt8]
+
+    /// The projected name read from room_summary.display_name.
+    package init(bytes: [UInt8]) {
+        self.bytes = bytes
+    }
 }
 
 /// A room's room-total unread row as the list shows it.

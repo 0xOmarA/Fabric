@@ -1,5 +1,5 @@
 import FabricCore
-import FabricPresentation
+@testable import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -24,6 +24,31 @@ struct MentionCandidatesTests {
     /// The names of the members of the room matching `text`.
     static func names(matching text: String, in store: PresentationStore, limit: Int = MentionCandidates.limit) async -> [String] {
         await MentionCandidates(readers: store.readers, own: PresentationStore.me).members(of: room, matching: text, limit: limit).map(\.name)
+    }
+
+    /// Reading the writer's own name for the first row should not decode everyone else a second time.
+    @Test func readingTheWriterDoesNotScanTheRoom() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let small = try RoomId("!few:example.org")
+        let members = try (0..<240).map { try UserId("@guest\($0):example.org") }
+        try await store.join(small, name: "Small", members: [PresentationStore.alice])
+        try await store.join(Self.room, name: "Crowd", members: members)
+
+        // Act
+        let result = try await store.readers.read { snapshot throws(StoreFailure) in
+            let start = snapshot.statementSteps
+            let first = try MentionCandidates.ownMember(of: small, matching: "me", own: PresentationStore.me, in: snapshot)
+            let next = snapshot.statementSteps
+            let second = try MentionCandidates.ownMember(of: Self.room, matching: "me", own: PresentationStore.me, in: snapshot)
+            return (first, second, next - start, snapshot.statementSteps - next)
+        }.value
+        await store.release()
+
+        // Assert
+        #expect(result.0?.user == PresentationStore.me)
+        #expect(result.0 == result.1)
+        #expect(result.3 <= result.2 + 10)
     }
 
     /// "al" finds Alice and Alfred by name, Zed.Ali and Zoë Ålund by a word (without the ring), not Kim, whose server is
@@ -102,6 +127,31 @@ struct MentionCandidatesTests {
 
         // Assert
         #expect(names == ["Alice", "Alice"])
+    }
+
+    /// The results limit applies before reading access rules and choosing servers from each room's members.
+    @Test func roomLinksOnlyReadRoutingForTheVisibleResults() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let first = try RoomId("!first:example.org")
+        let members = try (0..<180).map { try UserId("@guest\($0):example.org") }
+        try await store.join(first, name: "Art", members: [PresentationStore.alice])
+        try await store.join(Self.room, name: "Zine", members: members)
+
+        // Act
+        let result = try await store.readers.read { snapshot throws(StoreFailure) in
+            let start = snapshot.statementSteps
+            let narrow = try MentionCandidates.rooms(matching: "ar", limit: 1, own: PresentationStore.me, in: snapshot)
+            let next = snapshot.statementSteps
+            let broad = try MentionCandidates.rooms(matching: "", limit: 1, own: PresentationStore.me, in: snapshot)
+            return (narrow, broad, next - start, snapshot.statementSteps - next)
+        }.value
+        await store.release()
+
+        // Assert
+        #expect(result.0.first?.room == first)
+        #expect(result.1 == result.0)
+        #expect(result.3 <= result.2 + 10)
     }
 
     /// `#` offers every joined room that has a name, aliased or not, but never a direct conversation or a space: "pl"
