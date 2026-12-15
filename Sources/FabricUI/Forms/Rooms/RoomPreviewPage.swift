@@ -291,7 +291,7 @@ package final class RoomPreviewPageController: NSViewController {
     /// not known.
     private func showFooter(_ offer: RoomPreviewOffer?) {
         actionButton.isHidden = true
-        actionButton.isEnabled = true
+        actionButton.isEnabled = !actionInProgress
         caption.isHidden = true
         if requestSent {
             caption.stringValue = FormsCopy.requestSent

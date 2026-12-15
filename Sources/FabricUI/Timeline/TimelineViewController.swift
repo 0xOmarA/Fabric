@@ -382,29 +382,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package private(set) var showsFirstRows = false
     /// Called once the list draws its model's first rows after `show` handed it a new model.
     package var firstRowsShown: () -> Void = {}
-    /// Called after every update once the first rows show, so a picture waiting for the first screen to be whole
-    /// (`firstScreenWhole`) can look again.
+    /// Called after every update so a switch from a preview can show the destination when it is ready.
     package var firstScreenChanged: () -> Void = {}
 
-    /// Whether the list's first screen is whole: its first rows show and, in a conversation shorter than the list, nothing
-    /// is still on its way to its top: no gap of older history the list is filling by itself, and no intro whose facts
-    /// are not read yet (V3N-3: a conversation not opened before showed "Loading messages…" over its first messages and
-    /// its intro 77 ms later; the Motion rule wants every part final in the first frame that shows it).
-    package var firstScreenWhole: Bool {
-        guard showsFirstRows else {
-            return false
-        }
-        guard let model, table.rowsHeight < scrollView.contentView.bounds.height else {
-            return true
-        }
-        switch model.content {
-        case .loaded(let loaded), .failedKeeping(let loaded, _):
-            if case .gap = loaded.output.older {
-                return false
-            }
-        case .loading, .failed:
-            break
-        }
+    /// Keep the preview until local rows and any visible introduction are ready. An older gap may
+    /// need a server round trip. Its progress belongs above the new rows, with the composer usable.
+    package var firstScreenReady: Bool {
+        guard showsFirstRows else { return false }
+        if table.rowsHeight >= scrollView.contentView.bounds.height { return true }
         return rowContext.intro != .unknown || !displayed.contains(where: Self.showsIntro)
     }
     /// Called when the list's count of message rows (`messageRowCount`) goes from none to some or from some to none, and

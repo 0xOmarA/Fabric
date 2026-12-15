@@ -6,6 +6,7 @@ import FabricCore
 import FabricPresentation
 import FabricStrings
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Testing
 
@@ -511,9 +512,10 @@ struct RoomBrowserCompositionTests {
     }
 
     /// Only a recorded join replaces the preview and moves the keyboard.
-    @Test func joinStaysInThePreviewUntilMembershipAndThenFocusesTheComposer() async throws {
+    /// A gap left by sync can wait on the server. The composer must work before it fills, without advancing the clock.
+    @Test(arguments: [false, true]) func joinStaysInThePreviewUntilMembershipAndThenFocusesTheComposer(olderGap: Bool) async throws {
         // Arrange
-        let open = try await Self.launch()
+        let open = try await Self.launch(incremental: true, messages: 3)
         let room = try RoomId(Self.id)
         let window = try #require(open.window.window)
         open.window.perform(.joinRoom)
@@ -523,17 +525,29 @@ struct RoomBrowserCompositionTests {
         let preview = try #require(open.window.roomPreviewPage)
         await Self.waitForOffer(in: preview, open: open)
         open.scene.transport.hold(.post, Self.joinPath)
+        let body: String
+        if olderGap {
+            open.scene.transport.hold(.get, "/_matrix/client/v3/rooms/" + Self.id + "/messages")
+            body = Self.joinedSync.replacingOccurrences(of: #""limited":false"#, with: #""limited":true,"prev_batch":"older""#)
+        } else {
+            body = Self.joinedSync
+        }
 
         // Act
         preview.actionButton.performClick(nil)
         await open.scene.settle { open.scene.transport.count(.post, Self.joinPath) == 1 }
         let wasWaitingInPlace = open.window.roomPreviewPage === preview && !preview.actionButton.isEnabled
-        open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.joinedSync)
+        let acceptedAt = open.scene.time.timeSource.continuousNow
+        open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: body)
         open.scene.transport.answerOnce(.post, Self.joinPath, status: 200, body: #"{"room_id":"!directory:fabric.test"}"#)
         await open.scene.settle {
-            open.session.shownRoom == room && open.window.roomPreviewPage == nil && open.window.pane.composer != nil && !open.window.paneCurtainShows
+            open.session.shownRoom == room && open.window.roomPreviewPage == nil && open.window.pane.composer != nil
+                && open.window.shownFacts?.room == room && open.window.timeline.showsFirstRows && !open.window.paneCurtainShows
         }
         let focused = window.firstResponder === open.window.pane.composer?.textView
+        let elapsed = acceptedAt.duration(to: open.scene.time.timeSource.continuousNow)
+        let readyBeforeHistory = open.window.timeline.firstScreenReady
+        let stayedDisabled = !preview.actionButton.isEnabled
         let selected = open.session.list.selectedRoom
         let stillInCard = window.contentView.map { open.window.conversationCard.view.isDescendant(of: $0) } == true
         let joins = open.scene.transport.count(.post, Self.joinPath)
@@ -541,6 +555,9 @@ struct RoomBrowserCompositionTests {
 
         // Assert
         #expect(wasWaitingInPlace)
+        #expect(stayedDisabled)
+        #expect(readyBeforeHistory)
+        #expect(elapsed < MainWindowController.paneCurtainBound)
         #expect(focused)
         #expect(selected == room)
         #expect(stillInCard)
@@ -888,9 +905,9 @@ struct RoomBrowserCompositionTests {
     /// rooms of `crowdedIn`, and one public result.
     private static func launch(
         rule: String = "public", readable: Bool = false, space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
-        incremental: Bool = false
+        incremental: Bool = false, messages: Int = 0
     ) async throws -> OpenWindow {
-        let open = try await OpenWindow.launch(rooms: 2, space: space, spaceChildren: spaceChildren, crowdedIn: crowdedIn) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 2, messages: messages, space: space, spaceChildren: spaceChildren, crowdedIn: crowdedIn) { scene, account in
             // An incremental sync keeps the other rooms and space edges the scene already joined.
             if incremental { try await scene.syncGlobalAccountData(type: "org.fabric.test.position", content: "{}", in: account.key) }
             try await scene.recordFacts(versions: ["v1.15"], of: account.key)

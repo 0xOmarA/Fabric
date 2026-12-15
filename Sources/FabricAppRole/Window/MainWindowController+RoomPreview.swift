@@ -241,15 +241,20 @@ extension MainWindowController {
         session.ui.spawn { [weak self, weak page] _ in
             let answer = await links.join(room, via: via, access: access, known: known)
             guard let self, let page, self.roomPreviewPage === page else { return }
-            page.actionInProgress = false
             switch answer {
             case .joined:
+                // Keep the action held while the preview covers the first local read.
                 self.showJoinedPreview(room, of: account)
-            case .refused(let refusal): page.show(.refused(refusal, server: server))
+            case .refused(let refusal):
+                page.actionInProgress = false
+                page.show(.refused(refusal, server: server))
             case .notRecorded:
+                page.actionInProgress = false
                 page.show(.none)
                 page.actionNotice = RoomAdminCopy.failure(.storage)
-            case .stoppedWaiting: page.show(.none)
+            case .stoppedWaiting:
+                page.actionInProgress = false
+                page.show(.none)
             }
         }
     }
@@ -284,13 +289,15 @@ extension MainWindowController {
                 return
             }
             guard let self, let page, self.roomPreviewPage === page else { return }
-            page.actionInProgress = false
             switch result {
             case .knocked: page.requestSent = true
-            case .joined: self.showJoinedPreview(room, of: account)
+            case .joined:
+                self.showJoinedPreview(room, of: account)
+                return
             case .refused(let refusal): page.actionNotice = GuestCopy.joinRefusal(refusal, server: user.server.rawValue)
             case .stoppedWaiting: break
             }
+            page.actionInProgress = false
         }
     }
 
