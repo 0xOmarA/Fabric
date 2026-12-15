@@ -39,11 +39,30 @@ nonisolated package struct SymbolUse: Sendable, Hashable {
 /// let react = FabricSymbol.image(SymbolUse(.fabricFaceSmilingBadgePlus, 15))
 /// ```
 nonisolated package enum FabricSymbol {
+    /// One configured vector image serves many controls. Each control receives a copy so a tab can
+    /// change its accessibility description without changing the same symbol in a menu or toolbar.
+    @MainActor private static let configuredImages: NSCache<CacheKey, NSImage> = {
+        let images = NSCache<CacheKey, NSImage>()
+        images.countLimit = 384
+        return images
+    }()
+
+    private final class CacheKey: NSObject {
+        let use: SymbolUse
+
+        init(_ use: SymbolUse) { self.use = use }
+
+        override var hash: Int { use.hashValue }
+        override func isEqual(_ object: Any?) -> Bool { (object as? CacheKey)?.use == use }
+    }
+
     /// The image of `use`, configured; nil only when the symbol does not exist on this Mac, which `SymbolAudit` and
     /// the token test rule out for every name in the table, or when a custom symbol's catalogue is in no place
     /// `SymbolCatalogue` looks, which `productionBundleCarriesTheCustomSymbolsAndTheAccent` rules out for the app.
     @MainActor
     package static func image(_ use: SymbolUse) -> NSImage? {
+        let key = CacheKey(use)
+        if let image = configuredImages.object(forKey: key)?.copy() as? NSImage { return image }
         let base: NSImage?
         if use.name.isCustom {
             base = SymbolCatalogue.bundle.flatMap { NSImage(symbolName: use.name.rawValue, bundle: $0, variableValue: 1) }
@@ -61,6 +80,7 @@ nonisolated package enum FabricSymbol {
         }
         let configured = base.withSymbolConfiguration(configuration) ?? base
         configured.isTemplate = use.rendering == .template
+        if let copy = configured.copy() as? NSImage { configuredImages.setObject(copy, forKey: key) }
         return configured
     }
 

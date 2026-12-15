@@ -150,6 +150,24 @@ struct DesignTokenTests {
         #expect(customFromCatalogue.map(\.rawValue).sorted() == ["fabric.face.smiling", "fabric.face.smiling.badge.plus", "fabric.shield.dotted", "fabric.slash.square"])
     }
 
+    /// A tab can silence its icon without changing the same symbol in the next window.
+    @Test @MainActor func eachUseOwnsItsConfiguredSymbol() throws {
+        let use = SymbolUse(.arrowLeft, 18, .medium)
+        let first = try #require(FabricSymbol.image(use))
+        let original = first.accessibilityDescription
+        let size = first.size
+        first.accessibilityDescription = "Previous item"
+        first.isTemplate = false
+        let second = try #require(FabricSymbol.image(use))
+        let larger = try #require(FabricSymbol.image(SymbolUse(.arrowLeft, 32, .medium)))
+        let hierarchical = try #require(FabricSymbol.image(SymbolUse(.arrowLeft, 18, .medium, rendering: .hierarchical)))
+        #expect(second !== first)
+        #expect(second.accessibilityDescription == original)
+        #expect(second.isTemplate && !hierarchical.isTemplate)
+        #expect(second.size == size)
+        #expect(larger.size.width > size.width)
+    }
+
     /// A symbol given its colour in the configuration keeps the size and weight its use asks for: an 18 pt arrow in a
     /// colour is as large as the 18 pt arrow, not the system's 13 pt one.
     @Test @MainActor func aColouredSymbolKeepsItsSize() throws {
