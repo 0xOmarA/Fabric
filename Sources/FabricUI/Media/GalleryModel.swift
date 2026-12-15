@@ -71,6 +71,8 @@ package final class GalleryModel {
     private let tasks = ModelTasks()
     /// What the gallery shows.
     private var storedContent = GalleryContent.loading
+    /// Files & links reads a superset once. A filter only changes the projection of that same version.
+    private var localFilter: GalleryFilter = .all
     /// How many answers of the query were applied, so a caller can tell a new answer from the one shown before a filter change.
     package private(set) var answers = 0
     /// The backward history request.
@@ -84,6 +86,8 @@ package final class GalleryModel {
     /// chain instead of repeating itself.
     private var issuedAt: StoreVersion?
     private var defersHistory: Bool
+    /// A deeper scan of local history is running. Repeated presses must not replace it with a longer one.
+    package private(set) var scanningOlder = false
     /// Told after every change of what the model shows (the content, the backward request, an eviction), so a view
     /// can redraw and a test can wait on the change; the model never retains what it calls. FabricUI draws from
     /// this callback instead of Observation, which backbone 1.1 does not list among its frameworks.
@@ -102,21 +106,44 @@ package final class GalleryModel {
             definition: GalleryDefinition(own: context.own),
             parameters: GalleryParameters(room: room, filter: filter, depth: .initial, formatter: context.formatter, includesLinks: includesLinks),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler)
-        query.start(readImmediately: startImmediately) { [weak self] application in
+        query.start(readImmediately: startImmediately, preparing: defersHistory) { [weak self] application in
             self?.applied(application)
         }
+    }
+
+    /// Retain just the room tab's initial local listing. Never keep a deep scan, an
+    /// in-flight page request or a failed listing solely for a future visit.
+    package func holdForReopening() -> Bool {
+        guard case .loaded = storedContent, case .idle = storedBackward,
+            query.parameters.depth == .initial, query.parameters.filter == .all else { return false }
+        onUpdate = nil
+        localFilter = .all
+        defersHistory = true
+        query.holdUpdates()
+        return true
+    }
+
+    /// History sync has settled. Warm an invalidated local listing without following gaps.
+    package func refreshPreparation() {
+        if defersHistory, !query.refreshPrepared() { storedContent = .loading }
     }
 
     /// Lets a prepared gallery follow its gaps once the person opens it.
     package func openPrepared() {
         guard defersHistory else { return }
         defersHistory = false
+        if !query.openPrepared() { storedContent = .loading }
         continueHistory()
     }
 
     /// What the gallery shows.
     package var content: GalleryContent {
-        storedContent
+        guard localFilter != .all else { return storedContent }
+        switch storedContent {
+        case .loaded(let output, let version): return .loaded(output.filtered(by: localFilter), version)
+        case .failedKeeping(let output, let version, let failure): return .failedKeeping(output.filtered(by: localFilter), version, failure)
+        case .loading, .failed: return storedContent
+        }
     }
 
     /// The backward history request.
@@ -131,7 +158,7 @@ package final class GalleryModel {
 
     /// The kinds listed now.
     package var filter: GalleryFilter {
-        query.parameters.filter
+        query.parameters.filter == .all ? localFilter : query.parameters.filter
     }
 
     /// The query's counts (tests and diagnostics).
@@ -159,18 +186,27 @@ package final class GalleryModel {
 
     /// Lists another set of kinds.
     package func setFilter(_ filter: GalleryFilter) {
+        guard self.filter != filter else { return }
+        if query.parameters.includesLinks, query.parameters.filter == .all {
+            localFilter = filter
+            onUpdate?()
+            return
+        }
         query.update(query.parameters.filtered(by: filter), readImmediately: true)
     }
 
     /// Continues the search through older messages: fills the gap at the top, or lets the next read walk deeper
     /// when the scan budget ended first.
     package func loadOlder() {
-        guard case .loaded(let output, let version) = storedContent else {
+        guard !scanningOlder, case .loaded(let output, let version) = storedContent else {
             return
         }
         switch output.older {
         case .gap(let gap): requestHistory(gap, shownAt: version)
-        case .stored: query.update(query.parameters.scanning(query.parameters.depth.deeper))
+        case .stored:
+            scanningOlder = true
+            query.update(query.parameters.scanning(query.parameters.depth.deeper), readImmediately: true)
+            onUpdate?()
         case .boundary, .nothingStored: return
         }
     }
@@ -222,6 +258,7 @@ package final class GalleryModel {
 
     /// Takes one application of the query: shows it, and evicts the files it reports redacted.
     private func applied(_ application: FabricPresentation.QueryApplication<GalleryOutput>) {
+        scanningOlder = false
         let next: GalleryContent =
             switch (application, storedContent) {
             case (.output(let output, let version), _): .loaded(output, version)

@@ -27,43 +27,64 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
         self.own = own
     }
 
-    /// The inputs a gallery entry is made of: the timeline, relations (edits), redactions, decryption results and
-    /// summaries (sender names).
+    /// Room changes that can affect a gallery entry or its sender.
+    private static let roomInputs: Set<InputKind> = [.timeline, .relations, .redactions, .decryption, .summary, .membership]
+
+    /// The timeline also consults ignored users and device trust before it discloses a message.
     package var interest: Set<InputKind> {
-        [.timeline, .relations, .redactions, .decryption, .summary]
+        Self.roomInputs.union([.accountData, .trust])
     }
 
     /// Changes inside the room (or account-wide) concern the gallery.
     package func touches(_ changes: DirtySet, parameters: GalleryParameters) -> Bool {
-        ChangeMatch.touches(changes, kinds: interest, room: parameters.room)
+        ChangeMatch.touches(changes, kinds: Self.roomInputs, room: parameters.room)
+            || !changes.restricted(to: [.accountData], .room(parameters.room)).isEmpty
+            || ChangeMatch.touches(changes, kinds: [.trust])
     }
 
     /// The windows of the room's main sequence from the live end back to the first gap, the start of history or the
     /// scan budget, read in one snapshot.
     package func read(_ parameters: GalleryParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GalleryScan {
+        try read(parameters, prior: .nothingShown, in: snapshot)
+    }
+
+    /// Extend a listing from its oldest cursor only if it belongs to this exact snapshot.
+    /// Any intervening write, including an edit or removal, requires a walk from the live end.
+    package func read(
+        _ parameters: GalleryParameters, prior: Prior<GalleryOutput>, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> GalleryScan {
         let timeline = TimelineDefinition(own: own)
         var pages: [TimelinePage] = []
         var anchor = TimelineAnchor.liveEnd
-        while pages.count < parameters.depth.pages {
+        var remaining = parameters.depth.pages
+        var prefix: GalleryOutput?
+        if case .shown(let output) = prior, let continuation = output.continuation, continuation.version == snapshot.version,
+            continuation.parameters.depth.pages < remaining, continuation.parameters.scanning(parameters.depth) == parameters
+        {
+            prefix = output
+            anchor = .before(continuation.cursor)
+            remaining -= continuation.parameters.depth.pages
+        }
+        while pages.count < remaining {
             let page = try timeline.read(parameters.window(at: anchor), in: snapshot)
             pages.append(page)
-            guard let next = Self.cursorBefore(page) else {
+            guard !Task.isCancelled, let next = Self.cursorBefore(page) else {
                 break
             }
             anchor = .before(next)
         }
-        return GalleryScan(pages: pages)
+        return GalleryScan(pages: pages, prefix: prefix, version: snapshot.version)
     }
 
     /// The entries and redactions of the scan, newest first, and what lies before the oldest window.
     package func build(_ scan: GalleryScan, parameters: GalleryParameters, prior: Prior<GalleryOutput>) -> GalleryOutput {
         let timeline = TimelineDefinition(own: own)
-        var entries: [GalleryEntry] = []
-        var links: [GalleryLink] = []
-        var seenLinks: Set<GalleryLink> = []
-        var redacted: Set<EventId> = []
+        var entries = scan.prefix?.entries ?? []
+        var links = scan.prefix?.links ?? []
+        var seenLinks = Set(links)
+        var redacted = scan.prefix?.redacted ?? []
         var older = OlderHistory.nothingStored
-        var rows = 0
+        var rows = scan.prefix?.scannedRows ?? 0
         for page in scan.pages {
             let window = timeline.build(page, parameters: parameters.window(at: .liveEnd), prior: .nothingShown)
             rows += page.rows.count
@@ -89,7 +110,11 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
                 }
             }
         }
-        return GalleryOutput(entries: entries, redacted: redacted, older: older, scannedRows: rows, links: links)
+        var result = GalleryOutput(entries: entries, redacted: redacted, older: older, scannedRows: rows, links: links)
+        if case .stored = older, let last = scan.pages.last, let cursor = Self.cursorBefore(last) {
+            result.continuation = GalleryContinuation(parameters: parameters, version: scan.version, cursor: cursor)
+        }
+        return result
     }
 
     /// The cursor of the window's first row when more stored rows may lie before it: the first row is an event and
@@ -171,6 +196,17 @@ nonisolated package struct GalleryDepth: Sendable, Equatable {
 nonisolated package struct GalleryScan: Sendable {
     /// The windows, newest first.
     package let pages: [TimelinePage]
+    /// Already scanned output in the exact same snapshot, when looking further back.
+    let prefix: GalleryOutput?
+    /// The version shared by the prefix and every window.
+    let version: StoreVersion
+}
+
+/// The boundary of a listing that stopped at its scan budget.
+nonisolated struct GalleryContinuation: Sendable, Equatable {
+    let parameters: GalleryParameters
+    let version: StoreVersion
+    let cursor: WindowCursor
 }
 
 /// What a gallery shows.
@@ -185,4 +221,14 @@ nonisolated package struct GalleryOutput: Sendable, Equatable {
     package let scannedRows: Int
     /// Website links in the same order as the scanned messages.
     package var links: [GalleryLink] = []
+    /// Enough to continue the walk without retaining any timeline pages.
+    var continuation: GalleryContinuation?
+
+    /// Every segment shares the same scan boundary, edits and redactions.
+    func filtered(by filter: GalleryFilter) -> GalleryOutput {
+        if filter == .all { return self }
+        return GalleryOutput(
+            entries: filter == .links ? [] : entries.filter { filter.admits($0.kind) },
+            redacted: redacted, older: older, scannedRows: scannedRows, links: filter == .links ? links : [])
+    }
 }

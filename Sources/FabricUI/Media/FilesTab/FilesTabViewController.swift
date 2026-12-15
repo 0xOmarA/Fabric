@@ -82,8 +82,12 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     package let statusLabel = FilesTabControls.label()
     /// The footer's Load More.
     package let olderButton = FilesTabControls.action(titled: MediaStrings.loadMore)
+    /// The command is also available from the empty state's central action.
+    private var canLoadOlder = false
     /// The state shown in place of the grid (loading, empty, failed), if any.
     package private(set) var stateView: NSView?
+    /// Every segment shares the same older-history action until the scan advances.
+    private var earlierRows: Int?
     /// Whether the loading wait has passed while the first read has not ended.
     private var loadingShown = false
     /// Whether the tab shows nothing yet: no read ended and the loading wait has not passed (`TabContentWait`).
@@ -323,12 +327,14 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         if let selected, let path = dataSource?.indexPath(for: selected), grid.selectionIndexPaths != [path] {
             grid.selectionIndexPaths = [path]
         }
-        let footer = FilesTabFooter(content: content, backward: model.backward)
+        let footer = FilesTabFooter(content: content, backward: model.backward, scanningOlder: model.scanningOlder)
         statusLabel.stringValue = footer.text
-        olderButton.isHidden = !footer.offersOlder
         let state = FilesTabState(content: content, footer: footer, loadingShown: loadingShown, hasLinks: !links.isEmpty)
         let unmatched = !words.isEmpty && shownEntries.isEmpty && links.isEmpty
-        showState(unmatched && (state == .grid || state == .empty) ? .noMatches : state)
+        let visibleState: FilesTabState = unmatched && (state == .grid || state == .empty || state == .earlier) ? .noMatches : state
+        canLoadOlder = footer.offersOlder
+        olderButton.isHidden = !canLoadOlder || visibleState == .earlier
+        showState(visibleState, content: content)
         view.needsLayout = true
         hover.recompute(.layout)
     }
@@ -681,7 +687,14 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     }
 
     /// Shows `state` in place of the grid.
-    private func showState(_ state: FilesTabState) {
+    private func showState(_ state: FilesTabState, content: GalleryContent) {
+        let scanned: Int
+        switch content {
+        case .loaded(let output, _), .failedKeeping(let output, _, _): scanned = output.scannedRows
+        case .loading, .failed: scanned = 0
+        }
+        if state == .earlier, earlierRows == scanned { return }
+        earlierRows = state == .earlier ? scanned : nil
         stateView?.removeFromSuperview()
         stateView = nil
         let appearance = DesignAppearance(view.effectiveAppearance)
@@ -699,6 +712,10 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
                 FormKit.window(of: view)?.makeFirstResponder(searchField)
             }
             shown = TextStateView(title: L10n.searchNoResults(), body: L10n.designSearchNoResultsBody(), actions: [clear], appearance: appearance)
+        case .earlier:
+            let older = StateAction(title: L10n.filesTabSearchOlder()) { [weak self] in self?.loadOlder() }
+            let progress = L10n.filesTabOlderMatchesBody(count: scanned.formatted())
+            shown = TextStateView(title: L10n.filesTabNoRecentMatches(), body: progress, actions: [older], appearance: appearance)
         case .loading:
             shown = SkeletonPlaceholderView(shapes: skeletonShapes(), fade: .none, label: MediaStrings.loading, frame: gridArea.frame) { native in
                 FabricColor.resolved(SkeletonSurface.card.role, in: DesignAppearance(native)).color
@@ -744,7 +761,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         showsNothingYet =
             switch state {
             case .waiting: true
-            case .grid, .loading, .empty, .noMatches, .failed: false
+            case .grid, .loading, .empty, .earlier, .noMatches, .failed: false
             }
         mayShowSomething?()
     }
@@ -832,8 +849,11 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     private func applyFilter() {
         sizeItems(width: scroll.frame.width)
         grid.collectionViewLayout?.invalidateLayout()
-        model.setFilter(currentFilter)
-        redraw()
+        if model.filter == currentFilter {
+            redraw()
+        } else {
+            model.setFilter(currentFilter)
+        }
     }
 
     /// Shows the filter select in Media alone, reading the shown filter.
@@ -1040,7 +1060,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         })
         shortcuts.register(SearchCallFileShortcuts.openFile, isInScope: inTab, isEnabled: { [weak self] in self?.selectedEntry != nil },
                            perform: { [weak self] in self?.openSelection() })
-        shortcuts.register(SearchCallFileShortcuts.loadOlderFiles, isInScope: inTab, isEnabled: { [weak self] in self?.olderButton.isHidden == false },
+        shortcuts.register(SearchCallFileShortcuts.loadOlderFiles, isInScope: inTab, isEnabled: { [weak self] in self?.canLoadOlder == true },
                            perform: { [weak self] in self?.loadOlder() })
         shortcuts.register(SearchCallFileShortcuts.fileFilterMenu, isInScope: inTab, isEnabled: { [weak self] in self?.filterButton.isHidden == false },
                            perform: { [weak self] in self?.showFilterMenu() })
@@ -1308,7 +1328,11 @@ struct FilesTabFooter {
     let moreMayCome: Bool
 
     /// The footer of `content` while the backward request is `backward`.
-    init(content: GalleryContent, backward: PaginationActivity) {
+    init(content: GalleryContent, backward: PaginationActivity, scanningOlder: Bool = false) {
+        if scanningOlder {
+            (text, offersOlder, moreMayCome) = (MediaStrings.loadingHistory, false, true)
+            return
+        }
         switch content {
         case .loading, .failed:
             (text, offersOlder, moreMayCome) = ("", false, true)
@@ -1335,6 +1359,8 @@ enum FilesTabState: Equatable {
     case loading
     /// The segment's empty state.
     case empty
+    /// None of the messages searched so far matched. Older history is available on demand.
+    case earlier
     /// A nonempty search filtered out all visible entries.
     case noMatches
     /// The first read failed.
@@ -1345,7 +1371,11 @@ enum FilesTabState: Equatable {
         switch content {
         case .loading: self = loadingShown ? .loading : .waiting
         case .failed: self = .failed
-        case .loaded, .failedKeeping: self = content.entries.isEmpty && !hasLinks && !footer.moreMayCome && !footer.offersOlder ? .empty : .grid
+        case .loaded(let output, _), .failedKeeping(let output, _, _):
+            if !content.entries.isEmpty || hasLinks { self = .grid }
+            else if footer.moreMayCome { self = .loading }
+            else if footer.offersOlder, case .stored = output.older { self = .earlier }
+            else { self = .empty }
         }
     }
 }

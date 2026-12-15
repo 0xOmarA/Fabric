@@ -2777,6 +2777,16 @@
 /* Title of the Files tab's empty All view. */
 "filesTabNoFiles" = "No Files";
 
+/* Empty results when only the most recent part of the conversation has been searched. */
+"filesTabNoRecentMatches" = "No matches in recent messages";
+
+/* Progress after looking through a portion of the conversation. */
+/* @args count:text */
+"filesTabOlderMatchesBody" = "Checked %1$@ timeline entries so far.";
+
+/* Continues the Files & links scan into older conversation history. */
+"filesTabSearchOlder" = "Search older messages";
+
 /* Body of the Files tab's empty All view. */
 "filesTabNoFilesBody" = "Files, photos and videos shared here appear here.";
 

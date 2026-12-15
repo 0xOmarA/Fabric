@@ -2644,6 +2644,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of the Files tab's empty All view.
     case filesTabNoFiles
 
+    /// Empty results when only the most recent part of the conversation has been searched.
+    case filesTabNoRecentMatches
+
+    /// Progress after looking through a portion of the conversation.
+    case filesTabOlderMatchesBody
+
+    /// Continues the Files & links scan into older conversation history.
+    case filesTabSearchOlder
+
     /// Body of the Files tab's empty All view.
     case filesTabNoFilesBody
 
@@ -13414,6 +13423,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .filesTabNoFiles:
             return L10nTemplate(segments: [
                 .literal("No Files"),
+            ])
+        case .filesTabNoRecentMatches:
+            return L10nTemplate(segments: [
+                .literal("No matches in recent messages"),
+            ])
+        case .filesTabOlderMatchesBody:
+            return L10nTemplate(segments: [
+                .literal("Checked "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" timeline entries so far."),
+            ])
+        case .filesTabSearchOlder:
+            return L10nTemplate(segments: [
+                .literal("Search older messages"),
             ])
         case .filesTabNoFilesBody:
             return L10nTemplate(segments: [
@@ -31362,6 +31385,31 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func filesTabNoFiles(resolver: L10nResolver = .main) -> String {
         resolver.render(.filesTabNoFiles, arguments: [])
+    }
+
+    /// Empty results when only the most recent part of the conversation has been searched.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoRecentMatches(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoRecentMatches, arguments: [])
+    }
+
+    /// Progress after looking through a portion of the conversation.
+    ///
+    /// - Parameters:
+    ///   - count: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabOlderMatchesBody(count: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabOlderMatchesBody, arguments: [.plain(count)])
+    }
+
+    /// Continues the Files & links scan into older conversation history.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabSearchOlder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabSearchOlder, arguments: [])
     }
 
     /// Body of the Files tab's empty All view.

@@ -161,6 +161,7 @@ package final class WindowHealth {
         guard let session else {
             return
         }
+        let history = session.syncPage.overview?.activity
         withObservationTracking {
             _ = session.serverNotices.current
             _ = session.listModel.standing
@@ -174,6 +175,9 @@ package final class WindowHealth {
                     }
                     self.follow(session)
                     self.refresh()
+                    if history != .complete, session.syncPage.overview?.activity == .complete {
+                        self.window?.historySyncCompleted(in: session)
+                    }
                 }
             }
         }

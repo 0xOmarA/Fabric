@@ -33,6 +33,81 @@ struct GalleryTests {
             eviction: eviction, formatter: Self.formatter)
     }
 
+    /// The set of files we can disclose can change without a new message in this room.
+    @Test func galleryKeepsTrackOfTrustAndRoomAccountDataWhilePrepared() {
+        // Arrange
+        let definition = GalleryDefinition(own: GalleryStore.own)
+        let parameters = GalleryParameters(room: Self.room, filter: .all, depth: .initial, formatter: Self.formatter)
+        let other = GalleryIDs.room("elsewhere")
+
+        // Act
+        let trust = definition.touches(DirtySet([.trust: [.user(GalleryStore.me)]]), parameters: parameters)
+        let ignored = definition.touches(DirtySet([.accountData: [.room(Self.room)]]), parameters: parameters)
+        let unrelated = definition.touches(DirtySet([.timeline: [.room(other)]]), parameters: parameters)
+
+        // Assert
+        #expect(definition.interest.isSuperset(of: [.trust, .accountData]))
+        #expect(trust)
+        #expect(ignored)
+        #expect(!unrelated)
+    }
+
+    /// A hidden Files tab ignores bursts of history while its query keeps track of changes.
+    /// Opening must drop the invalid snapshot synchronously, even before a listener can run.
+    @Test func preparedGalleryRechecksTheStoreBeforeItCanExposeARedactedFile() async throws {
+        // Arrange
+        let store = try await GalleryStore.make()
+        try await store.join(Self.room)
+        let start = GalleryHistory.start
+        try await store.sync([.file("old", at: start)], in: Self.room)
+        let pagination = FillingPagination(store: store, room: Self.room, pages: [])
+        try await GalleryMediaHarness.with { media in
+            let frames = GalleryFrames()
+            let gallery = GalleryDriver(frames: frames, feed: store.feed) {
+                GalleryModel(
+                    context: context(store, frames: frames, pagination: pagination, eviction: media.repository),
+                    room: Self.room, defersHistory: true, includesLinks: true)
+            }
+            let model = gallery.model
+            await gallery.run("the first file is prepared") { model.content.entries.count == 1 }
+            let reads = model.statistics.readsStarted
+
+            // Act
+            for index in 1...8 {
+                try await store.sync([.text("note-\(index)", at: start + Int64(index))], in: Self.room)
+                if frames.hasRequests { frames.tick() }
+            }
+            try await store.sync([.redaction("remove", of: "old", at: start + 9), .file("new", at: start + 10)], in: Self.room)
+            let covered = model.statistics.readsStarted
+            model.openPrepared()
+            let immediate = model.content.entries
+            await gallery.run("the current file is listed") { model.content.entries.map(\.id) == [GalleryIDs.event("new")] }
+            let fresh = model.statistics.readsStarted
+            try await store.sync([.file("live", at: start + 11)], in: Self.room)
+            await gallery.run("the opened gallery stays live") { model.content.entries.count == 2 }
+            let updated = model.content.entries.map(\.id)
+            let held = model.holdForReopening()
+            let beforeImport = model.statistics.readsStarted
+            try await store.sync([.file("import", at: start + 12)], in: Self.room)
+            model.refreshPreparation()
+            await gallery.run("one read after import settles") { model.content.entries.count == 3 }
+            model.refreshPreparation()
+            model.openPrepared()
+            let ready = model.content.entries.map(\.id)
+            let afterImport = model.statistics.readsStarted
+
+            // Assert
+            #expect(covered == reads)
+            #expect(immediate.isEmpty)
+            #expect(fresh == reads + 1)
+            #expect(updated == [GalleryIDs.event("live"), GalleryIDs.event("new")])
+            #expect(held)
+            #expect(ready == ["import", "live", "new"].map { GalleryIDs.event($0) })
+            #expect(afterImport == beforeImport + 1)
+        }
+        await store.release()
+    }
+
     /// A room of 120 text messages and 6 files, of which the newest 30 events arrive in the live sync with a gap
     /// before them and the older 96 are served by the fake server in four pages. The gallery opened from that state
     /// fills the gap page by page until the start of history and lists exactly the 6 files, newest first, without
@@ -132,6 +207,24 @@ struct GalleryTests {
         }
         let walked = definition.build(scan.value, parameters: parameters, prior: .nothingShown)
         let walkEndedAtTheGap = if case .gap = walked.older { true } else { false }
+        let shallow = GalleryParameters(room: Self.room, filter: .all, depth: GalleryDepth(pages: 1), formatter: Self.formatter)
+        let recent = try await store.readers.read { snapshot throws(StoreFailure) in
+            try definition.read(shallow, in: snapshot)
+        }
+        let first = definition.build(recent.value, parameters: shallow, prior: .nothingShown)
+        let continued = try await store.readers.read { snapshot throws(StoreFailure) in
+            try definition.read(parameters, prior: .shown(first), in: snapshot)
+        }
+        let combined = definition.build(continued.value, parameters: parameters, prior: .shown(first))
+        let documents = GalleryParameters(room: Self.room, filter: .documents, depth: .initial, formatter: Self.formatter)
+        let filtered = try await store.readers.read { snapshot throws(StoreFailure) in
+            try definition.read(documents, prior: .shown(first), in: snapshot)
+        }
+        try await store.sync([.redaction("removed", of: "file-225", at: GalleryHistory.start + 1000)], in: Self.room)
+        let refreshed = try await store.readers.read { snapshot throws(StoreFailure) in
+            try definition.read(parameters, prior: .shown(first), in: snapshot)
+        }
+        let latest = definition.build(refreshed.value, parameters: parameters, prior: .shown(first))
         await store.release()
 
         // Assert
@@ -139,6 +232,13 @@ struct GalleryTests {
         #expect(scan.value.pages.count == 2)
         #expect(walked.entries.map(\.id) == ["file-225", "file-0"].map { GalleryIDs.event($0) })
         #expect(walked.scannedRows == 451)
+        #expect(first.scannedRows == 400)
+        #expect(continued.value.pages.count == 1)
+        #expect(combined == walked)
+        #expect(filtered.value.pages.count == 2)
+        #expect(refreshed.value.pages.count == 2)
+        #expect(latest.entries.map(\.id) == [GalleryIDs.event("file-0")])
+        #expect(latest.redacted.contains(GalleryIDs.event("file-225")))
         #expect(walkEndedAtTheGap, "the walk ended at \(walked.older)")
     }
 }

@@ -134,6 +134,11 @@ extension MainWindowController {
     /// Presents the chosen tab immediately and lets its local snapshot populate it.
     private func showTab(_ tab: HeaderTab) {
         searchField.giveWay()
+        if tab != .files, let files = filesTab, let key = timeline.model?.key, preparedTabs?.key == key,
+            files.model.room == key.room, files.model.holdForReopening()
+        {
+            preparedTabs?.files = files.model
+        }
         switch tab {
         case .messages:
             pane.showTabContent(nil)
@@ -152,6 +157,14 @@ extension MainWindowController {
             return
         }
         header.select(.messages)
+    }
+
+    /// Coalesce the initial history import into one refresh of the current room's covered tabs.
+    func historySyncCompleted(in session: AccountSession) {
+        guard self.session === session, lockedSlots.state == .active, let preparedTabs,
+            timeline.model?.key == preparedTabs.key, !publisher.showsSearchPreview else { return }
+        preparedTabs.threads?.refreshPreparation()
+        preparedTabs.files?.refreshPreparation()
     }
 
     /// Once Messages can be read, prepare the other tabs from the local store for this room only.

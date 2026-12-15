@@ -35,8 +35,19 @@ nonisolated package protocol LiveQueryDefinition: Sendable {
     /// The page for `parameters`, read inside one snapshot.
     func read(_ parameters: Parameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Page
 
+    /// A query that can extend the same snapshot may consult what is shown. It must
+    /// verify the version and the parameters before reusing any data from it.
+    func read(_ parameters: Parameters, prior: Prior<Output>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Page
+
     /// The view's output for `page`, with the diff from `prior`, the output the view shows now.
     func build(_ page: Page, parameters: Parameters, prior: Prior<Output>) -> Output
+}
+
+extension LiveQueryDefinition {
+    /// Most queries read a whole new page even when they have previous output.
+    nonisolated package func read(_ parameters: Parameters, prior: Prior<Output>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Page {
+        try read(parameters, in: snapshot)
+    }
 }
 
 /// The output a builder diffs against.

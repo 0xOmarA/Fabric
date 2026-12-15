@@ -95,7 +95,7 @@ package final class ThreadListModel: Observable {
             parameters: parameters,
             reader: reader,
             feed: feed, scheduler: scheduler)
-        query.start(readImmediately: cardReplies > 0) { [weak self] application in
+        query.start(readImmediately: cardReplies > 0, preparing: defersHistory) { [weak self] application in
             self?.applied(application)
         }
         if !defersHistory {
@@ -103,10 +103,16 @@ package final class ThreadListModel: Observable {
         }
     }
 
+    /// History sync has settled. Warm an invalidated local list without starting server work.
+    package func refreshPreparation() {
+        if defersHistory, !query.refreshPrepared() { storedThreads = .loading }
+    }
+
     /// Starts the server work for a locally prepared list when it is opened.
     package func openPrepared(through history: any ThreadHistoryRequesting) {
         guard defersHistory else { return }
         defersHistory = false
+        if !query.openPrepared() { storedThreads = .loading }
         if case .loaded(let output) = storedThreads {
             resolve(output)
         }

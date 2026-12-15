@@ -17,6 +17,34 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FilesTabCompositionTests {
+    /// A round trip to Messages keeps an unchanged file listing ready for the very next paint.
+    @Test func returningToFilesDoesNotScanTheSameHistoryAgain() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.photo(1)])
+        try await open.showRoomWithRows(open.rooms[0])
+        await open.scene.settle { open.window.shownFacts?.room == open.rooms[0] }
+        try PinsTabCompositionTests.press(L10n.headerTabFiles(), in: open.window)
+        await open.scene.settle { open.window.filesTab?.shownEntries.count == 1 }
+        let tab = try #require(open.window.filesTab)
+        await open.commandsSettled()
+        let model = tab.model
+        let before = model.statistics.readsStarted
+
+        // Act
+        try PinsTabCompositionTests.press(L10n.headerTabMessages(), in: open.window)
+        try PinsTabCompositionTests.press(L10n.headerTabFiles(), in: open.window)
+        let reopened = try #require(open.window.filesTab)
+        let immediate = reopened.shownEntries.count
+        _ = await open.scene.rest()
+        let after = reopened.model.statistics.readsStarted
+        await open.close()
+
+        // Assert
+        #expect(reopened.model === model)
+        #expect(immediate == 1)
+        #expect(before == after)
+    }
+
     /// A link that appears in the room's transcript also appears in All and in the Links filter.
     @Test func filesTabListsSharedLinksInAllAndLinks() async throws {
         // Arrange
@@ -34,14 +62,25 @@ struct FilesTabCompositionTests {
         let tab = try #require(open.window.filesTab)
         let all = tab.model.content.links.map(\.url.rawValue)
         let fileCount = tab.shownEntries.count
+        let reads = tab.model.statistics.readsStarted
         tab.choose(.links)
+        let immediate = tab.model.content.entries.isEmpty && tab.model.content.links.count == 1
         await open.scene.settle { tab.model.content.entries.isEmpty && tab.model.content.links.count == 1 }
         let filtered = tab.model.content.links.map(\.url.rawValue)
+        tab.choose(.documents)
+        let documents = tab.shownEntries.count
+        tab.choose(FilesTabSegment.photosAndVideos)
+        let media = tab.shownEntries.count
+        tab.choose(FilesTabSegment.all)
+        let restored = tab.shownEntries.count
+        let filteredReads = tab.model.statistics.readsStarted
         await open.close()
 
         // Assert
         #expect(all == [url] && filtered == [url])
         #expect(fileCount == 4)
+        #expect(immediate && documents == 1 && media == 3 && restored == 4)
+        #expect(filteredReads == reads)
     }
 
     /// Changed assignments reach the Files tab and each segment or media filter in its own window.

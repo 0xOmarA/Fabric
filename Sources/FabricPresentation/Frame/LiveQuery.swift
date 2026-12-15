@@ -40,6 +40,9 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     private var lastJob: UInt64 = 0
     /// Whether the shown output may be out of date.
     private var demand = ReadDemand.needed
+    /// A covered tab needs one local result. While hidden it still drains the feed, but
+    /// a burst of writes costs one invalidation rather than a fresh scan per frame.
+    private var preparing = false
     /// The job of the current generation that is running, if any.
     private var running = JobSlot.idle
     private var runningTask: ModelTask?
@@ -87,18 +90,21 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     /// With `readOnWake`, an incoming change to an idle view can do the same. Results still
     /// apply at a frame. A second call changes nothing.
     package func start(
-        readImmediately: Bool = false, readOnWake: Bool = false,
+        readImmediately: Bool = false, readOnWake: Bool = false, preparing: Bool = false,
         _ deliver: @escaping (QueryApplication<Definition.Output>) -> Void
     ) {
         guard case .unconnected = delivery else {
             return
         }
         delivery = .connected(deliver)
+        self.preparing = preparing
         let wakeups = subscription.wakeups
         tasks.spawn { [weak self] in
             for await _ in wakeups {
                 guard let self else { return }
-                if readOnWake, case .idle = self.frameRequest, case .idle = self.running, case .empty = self.ready {
+                if self.preparing {
+                    self.collectChanges()
+                } else if readOnWake, case .idle = self.frameRequest, case .idle = self.running, case .empty = self.ready {
                     self.readChanges()
                 } else {
                     self.requestFrame()
@@ -110,6 +116,30 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         } else {
             requestFrame()
         }
+    }
+
+    /// Keep an already loaded result for a return to the tab. The listener stays subscribed.
+    package func holdUpdates() {
+        preparing = true
+    }
+
+    /// Resume live updates, checking for pending changes before revealing any content.
+    package func openPrepared() -> Bool {
+        preparing = false
+        return refreshPrepared()
+    }
+
+    /// Coalesce a burst of history writes into one read. A commit may already be in
+    /// the mailbox even if the listener has not run. Return false when the owner
+    /// must drop its old content. A clean read in progress can finish normally.
+    package func refreshPrepared() -> Bool {
+        collectChanges()
+        guard case .needed = demand else { return true }
+        generation &+= 1
+        runningTask?.cancel()
+        shown = .nothingShown
+        startJob()
+        return false
     }
 
     /// Switches to a new generation. A user-initiated switch can start its read before the next display refresh.
@@ -185,13 +215,18 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     /// A busy query leaves the work to its frame, so a burst cannot keep launching reads
     /// or overwrite a pending diff before it has been displayed.
     private func readChanges() {
+        collectChanges()
+        if case .needed = demand, mayStartJob, !preparing || lastJob == 0 {
+            startJob()
+        }
+    }
+
+    /// Drain even while the owner is hidden so the feed never retains a growing backlog.
+    private func collectChanges() {
         let records = subscription.drain()
         statistics.recordsDrained += records.count
         if records.contains(where: { definition.touches($0.changes, parameters: parameters) }) {
             demand = .needed
-        }
-        if case .needed = demand, mayStartJob {
-            startJob()
         }
     }
 
@@ -296,7 +331,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         do throws(StoreFailure) {
             let page = try await reader.read { snapshot throws(StoreFailure) -> Definition.Page? in
                 guard !Task.isCancelled else { return nil }
-                return try definition.read(parameters, in: snapshot)
+                return try definition.read(parameters, prior: prior, in: snapshot)
             }
             guard let value = page.value, !Task.isCancelled else { return nil }
             let output = definition.build(value, parameters: parameters, prior: prior)
