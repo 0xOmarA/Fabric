@@ -148,6 +148,55 @@ struct TimelineTableTests {
         await store.release()
     }
 
+    /// Repeated scrolls may share a measured date until the calendar, language or geometry changes.
+    @Test func pinnedDayFollowsMidnightLocaleAndWidth() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Table", members: [ListsStore.alice])
+        try await store.sync(Self.messages(64))
+        let day = SteppedDay(.known(try DayStamp(year: 2023, month: 11, day: 14)))
+        let window = TimelineWindow(store: store, today: day)
+        _ = await window.show(Self.room)
+        let timeline = window.timeline
+        let scroll = timeline.scrollView
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: timeline.table.rect(ofRow: 16).minY))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        window.layout()
+        let initial = try #require(timeline.stickyDate.presentation.pill)
+        let english = Locale(identifier: "en_US")
+        let french = Locale(identifier: "fr_FR")
+        let later = TranscriptToday.known(try DayStamp(year: 2023, month: 11, day: 20))
+        func label(in locale: Locale) -> String? {
+            timeline.rowContext = TimelineRowContext(
+                backward: .idle, freshness: .neverLoaded, names: timeline.rowContext.names, locale: locale, today: later)
+            timeline.placeStickyDate()
+            return timeline.stickyDate.label
+        }
+
+        // Act
+        day.current = .known(try DayStamp(year: 2023, month: 11, day: 15))
+        window.frames.refresh()
+        window.layout()
+        let afterMidnight = timeline.stickyDate.label
+        let first = label(in: english)
+        let translated = label(in: french)
+        scroll.setFrameSize(NSSize(width: scroll.frame.width - 120, height: scroll.frame.height))
+        timeline.stickyDate.userInterfaceLayoutDirection = .rightToLeft
+        timeline.placeStickyDate()
+        let resized = try #require(timeline.stickyDate.presentation.pill)
+
+        // Assert
+        #expect(initial.label == "Today")
+        #expect(afterMidnight == "Yesterday")
+        #expect(first?.contains("November") == true)
+        #expect(translated?.contains("novembre") == true)
+        #expect(resized.label == translated)
+        #expect(resized.direction == .rightToLeft)
+        #expect(abs(resized.frame.midX - scroll.frame.width / 2) < 1)
+        window.close()
+        await store.release()
+    }
+
     /// The same date stays pinned through a touch, a nudge, a longer scroll and the return to rest.
     /// Moving a line beneath the pill must not cause a blink or change its day.
     @Test func stickyDateStaysPinnedAcrossScrollingAndRest() async throws {

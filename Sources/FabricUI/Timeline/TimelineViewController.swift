@@ -286,11 +286,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package internal(set) var displayed: [TimelineItem] = [] {
         didSet {
             readMarkerIndex = displayed.firstIndex { $0.id == .readMarker }
+            dayRows = displayed.indices.filter { Self.isDaySeparator(displayed[$0]) }
             if readMarkerIndex == nil, !readMarkerLabel.isHidden { readMarkerLabel.isHidden = true }
             displayedChanged()
         }
     }
     private var readMarkerIndex: Int?
+    /// The two dividers surrounding the viewport change far less often than its scroll position.
+    private(set) var dayRows: [Int] = []
+    private var measuredDay: (item: DaySeparatorItem, today: TranscriptToday, locale: Locale, width: CGFloat, layout: DatePillLayout)?
     /// The New label extends into both neighboring rows. It draws above the table inside the scroll clip.
     let readMarkerLabel = RowTextView()
     /// Hears that the rows shown changed (the composer's upload row reads the card's own uploads from them).
@@ -2173,8 +2177,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let probe = NSRect(x: visible.minX, y: visible.minY + stickyDate.metrics.stickyProbe, width: visible.width, height: 1)
         let first = table.rows(in: probe).location
         var placed: (separator: Int, top: CGFloat)?
-        if displayed.indices.contains(first), let separator = displayed[...first].lastIndex(where: Self.isDaySeparator) {
-            let next = displayed[(separator + 1)...].firstIndex(where: Self.isDaySeparator)
+        if displayed.indices.contains(first), let index = dayRows.lastIndex(where: { $0 <= first }) {
+            let separator = dayRows[index]
+            let next = index + 1 < dayRows.count ? dayRows[index + 1] : nil
             if let top = stickyDate.metrics.stickyTop(
                 separatorTop: table.rect(ofRow: separator).minY, nextSeparatorTop: next.map { table.rect(ofRow: $0).minY }, viewportTop: visible.minY)
             {
@@ -2183,14 +2188,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         let height = stickyDate.metrics.dividerHeight + FabricMetric[.space8]
         let top = view.isFlipped ? scrollView.frame.minY : scrollView.frame.maxY - height
-        stickyDate.frame = NSRect(x: scrollView.frame.minX, y: top, width: scrollView.frame.width, height: height)
+        let frame = NSRect(x: scrollView.frame.minX, y: top, width: scrollView.frame.width, height: height)
+        if stickyDate.frame != frame { stickyDate.frame = frame }
         let stuck = placed.map { displayed[$0.separator].id }
         if let placed, case .daySeparator(let separator) = displayed[placed.separator].content, visibleJumpPills.isEmpty,
             unreadBar.isHidden
         {
-            let label = DayDividerLabel.text(of: separator, today: rowContext.today, locale: rowContext.locale)
             // Slack keeps the day's pill pinned at the top at rest too, not only while scrolling.
-            showStickyDate(stickyDate.measure(label: label, top: placed.top))
+            showStickyDate(stickyLayout(of: separator, top: placed.top))
         } else {
             stickyDate.show(.hidden)
         }
@@ -2344,6 +2349,26 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return nil
         }
         return covered
+    }
+
+    /// Reformat when the calendar context changes. Only the inline handoff, a resize or a direction
+    /// change can move a given label within the pill view, whose font and metrics are fixed.
+    private func stickyLayout(of separator: DaySeparatorItem, top: CGFloat) -> DatePillLayout {
+        let today = rowContext.today
+        let locale = rowContext.locale
+        let width = stickyDate.bounds.width
+        let label: String
+        if let saved = measuredDay, saved.item == separator, saved.today == today, saved.locale == locale {
+            if saved.width == width, saved.layout.frame.minY == top, saved.layout.direction == stickyDate.userInterfaceLayoutDirection {
+                return saved.layout
+            }
+            label = saved.layout.label
+        } else {
+            label = DayDividerLabel.text(of: separator, today: today, locale: locale)
+        }
+        let layout = stickyDate.measure(label: label, top: top)
+        measuredDay = (separator, today, locale, width, layout)
+        return layout
     }
 
     /// Shows the measured date at once, whole (DECISIONS "Motion": no fade).

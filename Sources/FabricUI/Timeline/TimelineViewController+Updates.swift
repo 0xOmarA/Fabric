@@ -325,7 +325,9 @@ extension TimelineViewController {
     /// Reconfigures the day dividers, whose words follow the current day ("Today" becomes "Yesterday" at midnight); a
     /// divider's height never changes, so nothing is laid out again.
     func reconfigureDayDividers() {
-        reconfigure(rows: IndexSet(displayed.indices.filter { if case .daySeparator = displayed[$0].content { true } else { false } }))
+        reconfigure(rows: IndexSet(dayRows))
+        // The pinned date is outside the table and midnight need not cause a scroll.
+        placeStickyDate()
     }
 
     /// Reconfigures the conversation intro at the top of history, whose facts may have changed (DESIGN 3.8.1): its height
