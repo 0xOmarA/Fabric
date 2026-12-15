@@ -39,8 +39,11 @@ extension TimelineViewController {
             showJumpStatus(date.status, text: date.text)
             return
         }
-        let shown = Set(displayed.compactMap(\.shownEvent))
-        let status = TimelineJumpStatus.of(model.focus) { shown.contains($0) }
+        // Only an unresolved jump asks about a row, and it asks about one event.
+        // Leave ordinary frames, including every incoming message, out of the search.
+        let status = TimelineJumpStatus.of(model.focus) { event in
+            displayed.contains { $0.shownEvent == event }
+        }
         showJumpStatus(status, text: status.text)
     }
 
