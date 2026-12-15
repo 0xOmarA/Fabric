@@ -367,7 +367,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
     /// Skin Tone's chooser: Slack's six hands over the footer.
     package let toneChooser = ComposerFillView(fill: .cardBackground, radius: ComposerEmojiFrames.chooserRadius, edge: .hairline)
     /// The chooser's title.
-    private let toneTitle = ComposerPickerText.label(
+    private lazy var toneTitle = ComposerPickerText.label(
         font: FabricFont.font(size: ComposerPickerText.detailSize, weight: .bold, design: .standard), ink: FabricColor.color(.bodyText),
         text: L10n.emojiPickerChooseSkinTone())
     /// The chooser's six hands, the default first.
@@ -476,19 +476,6 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         skinToneButton.target = self
         skinToneButton.action = #selector(toggleToneChooser(_:))
         footer.addSubview(skinToneButton)
-        toneChooser.addSubview(toneTitle)
-        for tone in EmojiSkinTone.allCases {
-            let button = ContentButton(
-                title: tone.hand, style: .plain,
-                font: FabricFont.font(size: ComposerEmojiFrames.toneChoiceSize, weight: .regular, design: .standard))
-            button.target = self
-            button.action = #selector(toneChosen(_:))
-            button.setAccessibilityLabel(tone.label)
-            button.cell?.setAccessibilityLabel(tone.label)
-            button.tag = tone.rawValue
-            toneButtons.append(button)
-            toneChooser.addSubview(button)
-        }
         toneChooser.isHidden = true
         addSubview(toneChooser)
         grid.onChoose = { [weak self] entry in
@@ -550,7 +537,7 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
         toneHand.frame = frames.toneHand
         toneLabel.frame = frames.toneTitle
         toneChooser.frame = frames.chooser
-        toneTitle.frame = frames.chooserTitle
+        if !toneButtons.isEmpty { toneTitle.frame = frames.chooserTitle }
         for (button, rect) in zip(toneButtons, frames.toneChoices) { button.frame = rect }
     }
 
@@ -691,7 +678,26 @@ package final class ComposerEmojiPickerView: ComposerPickerCard {
 
     /// Skin Tone shows or hides the six hands.
     @objc func toggleToneChooser(_ sender: Any?) {
+        if toneButtons.isEmpty { buildToneButtons() }
         toneChooser.isHidden.toggle()
+    }
+
+    private func buildToneButtons() {
+        toneChooser.addSubview(toneTitle)
+        for tone in EmojiSkinTone.allCases {
+            let button = ContentButton(
+                title: tone.hand, style: .plain,
+                font: FabricFont.font(size: ComposerEmojiFrames.toneChoiceSize, weight: .regular, design: .standard))
+            button.target = self
+            button.action = #selector(toneChosen(_:))
+            button.setAccessibilityLabel(tone.label)
+            button.cell?.setAccessibilityLabel(tone.label)
+            button.tag = tone.rawValue
+            toneButtons.append(button)
+            toneChooser.addSubview(button)
+        }
+        needsLayout = true
+        layoutSubtreeIfNeeded()
     }
 
     /// A hand was picked.
@@ -951,16 +957,21 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
             NSAttributedString(string: item.title, attributes: heading)
                 .draw(at: CGPoint(x: item.frame.minX + Self.headingText.x, y: item.frame.minY + Self.headingText.y))
         }
-        let glyph: [NSAttributedString.Key: Any] = [.font: FabricFont.font(size: Self.glyphSize, weight: .regular, design: .standard)]
+        let font = FabricFont.font(size: Self.glyphSize, weight: .regular, design: .standard)
+        let context = NSGraphicsContext.current?.cgContext
+        let images = context.flatMap { EmojiCellImages.matching($0) }
         let lit = lit
         for (index, item) in layout.items.enumerated() where item.frame.intersects(dirtyRect) && needsToDraw(item.frame) {
             if index == lit || (index == pressed && pressInside) {
                 FabricColor.color(EmojiGridLayout.fills[item.fill]).setFill()
                 NSBezierPath(roundedRect: item.frame, xRadius: Self.fillRadius, yRadius: Self.fillRadius).fill()
             }
-            let text = NSAttributedString(string: item.entry.drawn(in: tone), attributes: glyph)
-            let size = text.size()
-            text.draw(at: CGPoint(x: item.frame.midX - size.width / 2, y: item.frame.midY - size.height / 2))
+            let emoji = item.entry.drawn(in: tone)
+            if let context, let images {
+                images.paint(emoji, font: font, in: item.frame, context: context)
+            } else {
+                EmojiCellImages.draw(emoji, font: font, in: item.frame)
+            }
         }
     }
 

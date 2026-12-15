@@ -183,6 +183,41 @@ struct EmojiPickerTests {
         }
     }
 
+    /// Drawing a toned hand must leave the adjacent water wave and the original hand's pixels intact.
+    @Test func changingToneRedrawsOnlyTheHandAndRestoresItsOriginalPixels() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        fixture.controller.openEmojiPicker(from: NSView(), preferences: ComposerFormattingPreference())
+        let view = try #require(fixture.controller.emojiPicker?.pickerView)
+        view.filter("wave")
+        let grid = view.grid
+        let hand = try #require(grid.layout.items.first { $0.entry.emoji == "👋" })
+        let water = try #require(grid.layout.items.first { $0.entry.emoji == "🌊" })
+        let size = CGSize(width: max(hand.frame.maxX, water.frame.maxX), height: grid.layout.height)
+        func cells(_ tone: EmojiSkinTone) throws -> (hand: Data, water: Data) {
+            grid.tone = tone
+            let pixels = try #require(FabricComponents.ComponentGallery.bitmap(size: size, appearance: .dark) { _ in grid })
+            let image = try #require(pixels.cgImage)
+            func cell(_ frame: CGRect) throws -> Data {
+                let area = frame.applying(CGAffineTransform(scaleX: 2, y: 2))
+                let crop = try #require(image.cropping(to: area))
+                return try #require(NSBitmapImageRep(cgImage: crop).representation(using: .png, properties: [:]))
+            }
+            return (try cell(hand.frame), try cell(water.frame))
+        }
+
+        // Act
+        let original = try cells(.none)
+        let changed = try cells(.mediumDark)
+        let restored = try cells(.none)
+
+        // Assert
+        #expect(changed.hand != original.hand)
+        #expect(changed.water == original.water)
+        #expect(restored.hand == original.hand)
+        #expect(restored.water == original.water)
+    }
+
     @Test func cancellingToneChoiceKeepsSearchAndSelectionUntilTheNextEscape() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
@@ -194,9 +229,13 @@ struct EmojiPickerTests {
         view.search.stringValue = "wave"
         view.filter("wave")
         view.grid.choose(index: 1)
+        let buttonsBeforeOpening = view.toneButtons.count
         view.skinToneButton.performClick(nil)
 
         // Assert
+        #expect(buttonsBeforeOpening == 0)
+        #expect(view.toneButtons.count == EmojiSkinTone.allCases.count)
+        #expect(view.toneButtons.allSatisfy { !$0.frame.isEmpty && view.toneChooser.bounds.contains($0.frame) })
         #expect(!view.toneChooser.isHidden)
         #expect(picker.handle(#selector(NSResponder.cancelOperation(_:))))
         #expect(picker.isShown && view.toneChooser.isHidden)
