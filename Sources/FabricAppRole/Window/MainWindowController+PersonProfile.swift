@@ -16,6 +16,16 @@ package import FabricUI
 /// sender) opens the profile card there, in Slack's own popover card (`CardPopover`), and a user link or the card's View Profile opens the person page in the
 /// profile panel, the right card slot the thread card uses, beside the shown conversation.
 extension MainWindowController {
+    /// The originating card already names the person and may have a picture. Open with that information
+    /// in this click, then let the usual profile read and higher-resolution subscription refresh the panel.
+    func openDirectoryProfile(_ person: SearchPerson, in session: AccountSession) {
+        details.personOpening &+= 1
+        let image = person.photo.flatMap { session.profilePhotos.keptPhoto($0) }
+        openPersonPanelNow(
+            of: person.user, in: session, namedIn: nil,
+            prefetched: PrefetchedPerson(name: person.name, photo: person.photo, image: image))
+    }
+
     /// The person page of `user` in the profile panel, beside the shown conversation (if any), which the panel belongs
     /// to and closes with: it opens at once under the user's ID, names and pictures the person from the one profile
     /// lookup once it answers, with the local time of the time zone that lookup shares, shows the presence and status
@@ -173,7 +183,8 @@ extension MainWindowController {
             if let room {
                 facts = await Self.readDetails(of: room, for: me, readers: readers)
             }
-            let (name, photo) = Self.panelNaming(of: user, stored: stored, server: profile, keeping: nil)
+            let (name, photo) = Self.panelNaming(
+                of: user, stored: stored, server: profile, keeping: prefetched?.name, previousPhoto: prefetched?.photo)
             // A person from another server named like someone the account shares a conversation with: the page says so.
             let lookAlike = (try? await readers.read { snapshot throws(StoreFailure) in
                 try PersonAsides.lookAlike(of: user, named: name, own: me, store: snapshot)
@@ -224,7 +235,7 @@ extension MainWindowController {
         guard details.panel != nil, let shown = details.panelPerson, shown.user == user else {
             return
         }
-        let (name, photo) = Self.panelNaming(of: user, stored: stored, server: profile, keeping: shown.name)
+        let (name, photo) = Self.panelNaming(of: user, stored: stored, server: profile, keeping: shown.name, previousPhoto: shown.photo)
         details.panelPerson = PanelPerson(
             user: user, name: name, photo: photo, serverUnavailable: Self.serverUnavailable(profile.lookup, keeping: shown.serverUnavailable))
         details.timeZones[user] = profile.timeZone
@@ -248,14 +259,18 @@ extension MainWindowController {
     /// The name and photo the person panel shows: the member event's that `stored` states, when the panel was opened from
     /// a conversation and the store holds one (no photo there is no photo, as the conversation draws them); else the
     /// profile's, its name kept as `keeping` when the lookup failed.
-    static func panelNaming(of user: UserId, stored: StoredMemberProfile?, server profile: ServerProfile, keeping: String?) -> (String, MxcUri?) {
+    static func panelNaming(
+        of user: UserId, stored: StoredMemberProfile?, server profile: ServerProfile, keeping: String?, previousPhoto: MxcUri? = nil
+    ) -> (String, MxcUri?) {
         if let member = memberIdentity(of: user, stored: stored) { return member }
-        let name: String =
-            switch profile.lookup {
-            case .found: RoomCopy.profileName(profile.lookup) ?? user.rawValue
-            case .notFound, .failed, .cancelled: keeping ?? RoomCopy.profileName(profile.lookup) ?? user.rawValue
-            }
-        return (name, profile.photo)
+        switch profile.lookup {
+        case .found:
+            return (RoomCopy.profileName(profile.lookup) ?? user.rawValue, profile.photo)
+        case .notFound:
+            return (keeping ?? user.rawValue, nil)
+        case .failed, .cancelled:
+            return (keeping ?? user.rawValue, previousPhoto)
+        }
     }
 
     private static func memberIdentity(of user: UserId, stored: StoredMemberProfile?) -> (String, MxcUri?)? {

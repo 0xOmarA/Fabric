@@ -82,7 +82,7 @@ package final class DirectoriesPageController: NSViewController {
         /// Previews an unjoined room; nil where the account may not preview.
         let previewRoom: ((PublicRoomSummary) -> Void)?
         /// Opens a person's profile.
-        let openPerson: (UserId) -> Void
+        let openPerson: (SearchPerson) -> Void
         /// Starts a new room; nil where the account may not make one.
         let createRoom: (() -> Void)?
         /// Offers a guest a full account; nil where the window has no upgrade.
@@ -94,7 +94,7 @@ package final class DirectoriesPageController: NSViewController {
 
         /// Actions from their parts.
         package init(
-            openRoom: @escaping (RoomLink) -> Void, previewRoom: ((PublicRoomSummary) -> Void)?, openPerson: @escaping (UserId) -> Void,
+            openRoom: @escaping (RoomLink) -> Void, previewRoom: ((PublicRoomSummary) -> Void)?, openPerson: @escaping (SearchPerson) -> Void,
             createRoom: (() -> Void)?, createAccount: (() -> Void)?, close: @escaping () -> Void, closeBanner: @escaping () -> Void = {}
         ) {
             self.closeBanner = closeBanner
@@ -236,7 +236,7 @@ package final class DirectoriesPageController: NSViewController {
         people.open = { [weak self] person in
             guard let self else { return }
             profileOrigin = people.focusedPerson
-            actions.openPerson(person.user)
+            actions.openPerson(person)
         }
         people.returnToSearch = { [weak self] in self?.focus() }
         for field in [peopleField, roomsField] {

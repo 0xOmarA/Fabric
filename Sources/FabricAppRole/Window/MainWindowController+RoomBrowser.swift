@@ -249,9 +249,9 @@ extension MainWindowController {
                 let via = page.model.state.query?.server.map { [$0] } ?? []
                 presentRoomPreview(.room(room.id), via: via, in: session, listed: room)
             } : nil,
-            openPerson: { [weak self, weak session] user in
-                guard let self, let session else { return }
-                openPersonPanel(of: user, in: session)
+            openPerson: { [weak self, weak session] person in
+                guard let self, let session, let page, directoryPage === page, self.session === session else { return }
+                openDirectoryProfile(person, in: session)
             },
             createRoom: offered(.createRoom, in: session) ? { [weak self] in self?.perform(.newRoom) } : nil,
             createAccount: processParts.map(\.guestUpgrades).flatMap { upgrades in

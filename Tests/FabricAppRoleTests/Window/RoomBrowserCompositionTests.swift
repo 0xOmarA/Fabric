@@ -179,6 +179,36 @@ struct RoomBrowserCompositionTests {
         #expect(replaced == "b")
     }
 
+    @Test func openingADirectoryProfileKeepsTheCardWhileItRefreshes() async throws {
+        // Arrange
+        let open = try await Self.launch(crowdedIn: [0])
+        open.window.presentDirectory(tab: .people)
+        let directory = try #require(open.window.directoryPage)
+        directory.peopleField.text = "alice"
+        directory.peopleField.onChange?("alice")
+        await open.scene.settle { directory.people.people.map(\.user) == [AppScene.alice] }
+        let listed = try #require(directory.people.people.first)
+        let profile = "/_matrix/client/v3/profile/" + listed.user.rawValue
+        let requests = open.scene.transport.count(.get, profile)
+        open.scene.transport.hold(.get, profile)
+
+        // Act
+        directory.peopleField.onReturn?()
+        let first = open.window.details.panelPerson
+        await open.scene.settle { open.scene.transport.count(.get, profile) > requests }
+        open.scene.transport.answerOnce(.get, profile, status: 200, body: #"{"displayname":"Alice Updated"}"#)
+        await open.scene.settle { open.window.details.panelPerson?.name == "Alice Updated" }
+        let refreshed = open.window.details.panelPerson
+        await open.close()
+
+        // Assert
+        #expect(first?.user == listed.user)
+        #expect(first?.name == listed.name)
+        #expect(first?.photo == listed.photo)
+        #expect(refreshed?.name == "Alice Updated")
+        #expect(refreshed?.photo == nil)
+    }
+
     @Test func escapeClosesADirectoryProfileBeforeClearingTheQuery() async throws {
         // Arrange
         let open = try await Self.launch(crowdedIn: [0])
