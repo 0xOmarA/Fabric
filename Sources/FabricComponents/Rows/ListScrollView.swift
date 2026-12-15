@@ -11,6 +11,16 @@ package final class ListScrollView: NSScrollView {
         super.scrollWheel(with: event)
     }
 
+    /// AppKit can claim the bottom inset while a row is still visible through it. Give that
+    /// part of the row its normal click, keeping the scroller and actual end padding intact.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        guard hit === self, contentInsets.bottom > 0, let documentView, let parent = unsafe superview else { return hit }
+        let location = contentView.convert(point, from: parent)
+        guard contentView.visibleRect.contains(location), documentView.frame.contains(location) else { return hit }
+        return documentView.hitTest(location) ?? hit
+    }
+
     /// Installs a list document with optional scrollable space after it and no scroller track or window insets.
     package func show(_ document: NSView, endInset: CGFloat = 0) {
         if endInset > 0 { contentView = SidebarClipView(frame: contentView.frame) }
