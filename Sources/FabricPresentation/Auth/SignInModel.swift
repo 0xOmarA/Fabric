@@ -37,8 +37,10 @@ package final class SignInModel: StateModel<SignInState> {
     /// The tracked tasks of the sheet's time source, which the probes and picture fetches run as, so a test that moves a
     /// manual clock past a delay reads the probe's next state when `advance` returns.
     private let activity: Activity
-    /// The probes' retries; separate from `tasks` so a sign-in attempt, or cancelling one, never stops them.
+    /// Retries have their own lifetime. A user submission never cancels a server's retry delay.
     private let probes = ModelTasks()
+    /// Only an in-flight registration check can occupy the authentication slot.
+    private var registrationRequest: ModelTask?
     /// The identity provider picture fetches, each bounded to 5 s; separate from `tasks` for the same reason.
     private let pictureFetches = ModelTasks()
     /// The number of the methods page whose probes and pictures may still change it; a new look-up makes older ones
@@ -46,9 +48,6 @@ package final class SignInModel: StateModel<SignInState> {
     private var probeRound = 0
     /// The methods page as its probes and pictures last left it, which every state showing that server's methods shows.
     private var methods: SignInOptions?
-    /// The look-up's own probes that have not answered yet: step 1 keeps "Looking up…" until this is empty, so the
-    /// methods page is drawn once and complete (DESIGN 3.22.5).
-    private var awaitedProbes: Set<PageProbe> = []
     /// The name of the server the user typed, which the user-name hint of a refused digits-only entry completes a
     /// Matrix ID with, and which the setup window's pages name ("Looking up example.org…", "Sign in to example.org").
     package private(set) var serverName: String?
@@ -445,17 +444,16 @@ package final class SignInModel: StateModel<SignInState> {
     /// Ends the methods page of the last server: its probes and picture fetches stop and their answers become stale.
     private func leaveMethods() {
         probeRound += 1
+        registrationRequest?.cancel()
+        registrationRequest = nil
         probes.cancelAll()
         pictureFetches.cancelAll()
         methods = nil
-        awaitedProbes = []
     }
 
-    /// Shows the methods page of `options` once its probes have answered (DESIGN 3.22.5's probe rule): a probe whose
-    /// link the page can draw is sent after discovery, so after `GET /login` and `GET /auth_metadata` answered, unless
-    /// the server's definitive answer is kept from an earlier look-up, and step 1 keeps "Looking up…" until it has
-    /// answered. The identity provider pictures are fetched beside them and fill in the
-    /// page as they arrive.
+    /// Discovery has already established how to sign in. Show those methods immediately. Only the
+    /// Create Account link depends on the registration probe, which can take five seconds or time out.
+    /// Reuse a definitive answer from this sheet and fill in provider pictures as they arrive.
     private func openMethods(_ options: SignInOptions) {
         var page = options
         var sending: [PageProbe] = []
@@ -470,10 +468,7 @@ package final class SignInModel: StateModel<SignInState> {
             page = page.applying(picture: result, of: icon)
         }
         methods = page
-        awaitedProbes = Set(sending)
-        if sending.isEmpty {
-            show(.choosing(page, nil))
-        }
+        show(.choosing(page, nil))
         for probe in sending {
             send(probe, on: page.homeserver, retry: 0, whenOffline: .failImmediately, after: nil)
         }
@@ -483,8 +478,8 @@ package final class SignInModel: StateModel<SignInState> {
     }
 
     /// Sends `probe` to `homeserver` (DESIGN 3.22's probe rule), after `delay` when one is given; retry 0 is the
-    /// look-up's own probe, which the sheet waits for in `.discovering`. A probe that may fail at once offline has no
-    /// answer after 5 s counts as a timeout; one that waits for the network has no such bound.
+    /// initial probe on the methods page. Five seconds without an answer counts as a timeout for a probe
+    /// that can fail immediately offline. One that waits for the network has no such bound.
     private func send(_ probe: PageProbe, on homeserver: HomeserverURL, retry: Int, whenOffline: OfflineBehavior, after delay: Duration?) {
         let round = probeRound
         let backend = backend
@@ -495,23 +490,20 @@ package final class SignInModel: StateModel<SignInState> {
             case .failImmediately: Self.probeLimit
             case .waitForPath: nil
             }
-        let work: @MainActor @Sendable () async -> Void = { [weak self] in
-            if let delay {
-                do {
-                    try await clock.sleep(for: delay)
-                } catch {
-                    return
-                }
+        if let delay {
+            probes.spawn(tracked: activity, probe.retryLabel) { [weak self] in
+                guard (try? await clock.sleep(for: delay)) != nil, !Task.isCancelled, self?.probeRound == round else { return }
+                self?.send(probe, on: homeserver, retry: retry, whenOffline: whenOffline, after: nil)
             }
+            return
+        }
+        let owner = retry == 0 ? tasks : probes
+        let label = retry == 0 ? probe.label : probe.retryLabel
+        registrationRequest = owner.spawnCancellable(tracked: activity, label) { [weak self] in
             let answer = await Self.bounded(within: limit, clock: clock, activity: activity, timeout: probe.timeout) {
                 await probe.ask(backend, on: homeserver, whenOffline: whenOffline)
             }
             self?.probed(answer, on: homeserver, retry: retry, round: round)
-        }
-        if retry == 0 {
-            tasks.spawn(tracked: activity, probe.label, work)
-        } else {
-            probes.spawn(tracked: activity, probe.retryLabel, work)
         }
     }
 
@@ -524,6 +516,7 @@ package final class SignInModel: StateModel<SignInState> {
             discardedResults += 1
             return
         }
+        registrationRequest = nil
         let gaveUp = retry >= Self.probeRetries
         let updated: SignInOptions
         let delay: ProbeDelay?
@@ -539,14 +532,7 @@ package final class SignInModel: StateModel<SignInState> {
             }
         }
         methods = updated
-        awaitedProbes.remove(answer.probe)
-        if case .discovering = state {
-            if awaitedProbes.isEmpty {
-                show(.choosing(updated, nil))
-            }
-        } else {
-            show(state)
-        }
+        show(state)
         guard let delay, !gaveUp else {
             return
         }
@@ -684,6 +670,9 @@ package final class SignInModel: StateModel<SignInState> {
 
     /// Starts `operation` as the current attempt of `work`.
     private func run(_ work: SignInWork, options: SignInOptions, _ operation: @escaping @Sendable () async -> SessionResult) {
+        // The two POSTs share a single slot. Cancellation of the optional check takes the
+        // normal temporary-failure path and can retry if the user stays on this page.
+        registrationRequest?.cancel()
         let mine = beginAttempt()
         show(.working(options, work))
         tasks.spawn { [weak self] in

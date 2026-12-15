@@ -114,6 +114,13 @@ package final class ModelTasks {
     /// the woken task has ended the attempt, so a test reads the timed-out state right after moving the clock. Only work
     /// that waits on tracked waits alone may be tracked: a task parked on anything else keeps the activity busy.
     package func spawn(tracked activity: Activity, _ label: String, _ operation: sending @escaping @MainActor () async -> Void) {
+        _ = spawnCancellable(tracked: activity, label, operation)
+    }
+
+    /// A named tracked task with a handle for stopping just this operation.
+    package func spawnCancellable(
+        tracked activity: Activity, _ label: String, _ operation: sending @escaping @MainActor () async -> Void
+    ) -> ModelTask {
         lastNumber &+= 1
         let number = lastNumber
         let live = live
@@ -123,7 +130,9 @@ package final class ModelTasks {
             live.closed()
             self?.finished(number)
         }
-        running[number] = activity.root(label, operation: body)
+        let task = activity.root(label, operation: body)
+        running[number] = task
+        return ModelTask(task: task)
     }
 
     /// Cancels every running task. Each stays counted until its operation returns.

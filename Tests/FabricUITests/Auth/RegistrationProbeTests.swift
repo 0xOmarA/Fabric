@@ -9,7 +9,7 @@ import Testing
 @testable import FabricUI
 
 /// The registration probe of the sign-in sheet's methods page (DESIGN 3.22.5, route 3 of Create Account…): sent only
-/// where the legacy form is the page's way to create an account, under the probe rule (waited for in step 1, bounded
+/// where the legacy form is the page's way to create an account, under the probe rule (alongside sign-in, bounded
 /// to 5 s, retried after 5, 15 and 45 s or the server's delay, given up after three, kept for the server once
 /// definitive), with its "Checking with example.org…" line under Create Account…. Time is the test's
 /// `ManualTimeSource`, whose sleepers each test reads and advances past.
@@ -114,9 +114,9 @@ struct RegistrationProbeTests {
         #expect(Self.page(.offered(Self.openFlows)).controls == [.passwordFields, .legacyRegistration])
     }
 
-    /// Step 1 keeps "Looking up…" until the registration probe answered, so the page is drawn once and complete; the
-    /// look-up and that probe are all the page sends, never a password change.
-    @Test func stepOneWaitsForTheRegistrationProbeAndSendsNothingElse() async throws {
+    /// Existing accounts can sign in while the server decides whether new accounts are allowed.
+    /// Create Account stays unavailable until the server offers registration.
+    @Test func registrationProbeGatesOnlyCreatingAnAccount() async throws {
         // Arrange
         let time = ManualTimeSource()
         let answer = EventLatch()
@@ -133,14 +133,51 @@ struct RegistrationProbeTests {
         _ = await arrived.wait()
         await time.settle()
         let waiting = model.state
+        model.requestRegistration()
+        let blocked = model.state
         answer.open()
         await model.settled()
 
         // Assert
-        #expect(waiting == .discovering)
+        #expect(waiting == .choosing(SignInOptions(Self.passwordServer), nil))
+        #expect(Self.options(of: waiting)?.controls == [.passwordFields, .legacyRegistration])
+        #expect(blocked == waiting)
         #expect(harness.backend.calls == [.discover(.serverName(try ServerName("example.org")))])
         #expect(harness.backend.registrationProbes == [.failImmediately])
         #expect(model.state == .choosing(Self.page(.offered(Self.openFlows)), nil))
+    }
+
+    /// A stalled registration request uses the same single HTTP slot as a password submission.
+    /// Submitting releases that slot. A failed sign-in still gets the registration retry.
+    @Test func passwordSubmissionPreemptsTheOptionalRegistrationCheck() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let entered = EventLatch()
+        let release = EventLatch()
+        let interrupted = Mutex(false)
+        let harness = Self.sheet(profile: Self.passwordServer, time: time) { _ in
+            entered.open()
+            _ = await release.wait()
+            interrupted.withLock { $0 = Task.isCancelled }
+            return .temporary(.unavailable)
+        }
+        let model = harness.model
+        model.submitServer("example.org")
+        _ = await entered.wait()
+
+        // Act
+        model.signIn(user: "alex", password: "incorrect")
+        await time.settle()
+        let yielded = interrupted.withLock { $0 }
+        release.open()
+        await model.settled()
+        await time.settle()
+        let retry = Self.pending(on: time)
+
+        // Assert
+        #expect(yielded)
+        #expect(model.state == .choosing(Self.page(.temporary(.unavailable)), .wrongCredentials))
+        #expect(retry == [.seconds(5)])
     }
 
     /// A definitive answer is kept for the server: going back and continuing with the same server sends no second
