@@ -20,6 +20,51 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SidebarListControllerTests {
+    /// A slot at the start of Home is a different conversation in DMs. The height,
+    /// target of a VoiceOver press and displayed identity must change in the same turn.
+    @Test func changingScopeMovesThePressTargetWithTheConversation() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let direct = Self.id("alice"), channel = Self.id("studio")
+        try await store.joinAll([ListsRoom(room: channel, name: "Studio"),
+                                 ListsRoom(room: direct, name: "Alice", members: [ListsStore.alice])])
+        try await store.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:example.org":["!alice:example.org"]}"#)
+        try await store.sync([ListsMessage("$photo", in: direct, from: ListsStore.alice, body: "Would you send the proofs?", at: 1_700_000_003_000)])
+        let window = RoomListWindow(store: store)
+        let list = window.list
+        list.setDensity(.compact)
+        await window.run { list.displayed.count == 2 && window.scheduler.state == .paused }
+        let first = try #require(list.row(of: channel))
+        let height = list.table.rect(ofRow: first).height
+
+        // Act
+        window.model.setFilter(.people)
+        await window.run { list.scope == .directMessages && window.scheduler.state == .paused }
+        let index = try #require(list.row(of: direct))
+        let person = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? RoomListRowView)
+        let dm = (person.item?.id, person.density, list.table.rect(ofRow: index).height)
+        try #require(person.pressTarget.accessibilityPerformPress())
+        await Self.nextMainQueueTurn()
+        let opened = window.opened.last?.room
+        window.model.setFilter(.all)
+        await window.run { list.scope != .directMessages && window.scheduler.state == .paused }
+        let returned = try #require(list.row(of: channel))
+        let room = try #require(list.table.rowView(atRow: returned, makeIfNecessary: true) as? RoomListRowView)
+        let home = (room.item?.id, room.density, list.table.rect(ofRow: returned).height)
+        try #require(room.pressTarget.accessibilityPerformPress())
+        await Self.nextMainQueueTurn()
+        let last = window.opened.last?.room
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(dm.0 == direct && dm.1 == .standard && dm.2 > height)
+        #expect(person.identifier != room.identifier)
+        #expect(opened == direct)
+        #expect(home.0 == channel && home.1 == .compact && home.2 == height)
+        #expect(last == channel)
+    }
+
     @Test func groupPreviewsNameTheSpeakerWithoutRepeatingOneToOneNames() async throws {
         // Arrange
         let store = try await ListsStore.make()

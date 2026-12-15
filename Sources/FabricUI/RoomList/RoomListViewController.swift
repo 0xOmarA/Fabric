@@ -2682,7 +2682,9 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             view.alphaValue = dragAlpha(of: rows[row])
             return view
         case .room(let item, _):
-            let view = tableView.makeView(withIdentifier: RoomListRowView.reuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
+            let identifier = rowDensity == .standard ? RoomListRowView.previewReuseIdentifier : RoomListRowView.reuseIdentifier
+            let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
+            if view.identifier != identifier { view.identifier = identifier }
             configure(view, with: item, at: row)
             view.heldSelected = heldSelection(for: rows[row].id)
             view.onAccessibilityFocus = { [weak self] focus in

@@ -352,6 +352,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The reuse identifier of room rows.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.row")
 
+    /// The larger avatar and preview labels can stay installed between visits to DMs.
+    static let previewReuseIdentifier = NSUserInterfaceItemIdentifier("roomList.preview")
+
     /// Subviews are framed from the top.
     package override var isFlipped: Bool {
         true
