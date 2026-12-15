@@ -395,8 +395,8 @@ struct ComposerFocusRealWindowTests {
     }
 
     /// B-100: the third choice keeps its geometry and focus as the next field appears, and Tab reveals it when clipped.
-    @Test(arguments: [700.0, 480.0])
-    func addingAPollChoiceKeepsTheActiveFieldAndTranscriptSteady(height: Double) async throws {
+    @Test(arguments: [700.0, 480.0], [false, true])
+    func addingAPollChoiceKeepsTheActiveFieldAndTranscriptSteady(height: Double, settleBeforeTab: Bool) async throws {
         // Arrange
         let open = try await Self.launch()
         let window = try #require(open.window as? ShellWindow)
@@ -418,7 +418,7 @@ struct ComposerFocusRealWindowTests {
 
         // Act
         window.sendEvent(try Self.key("z", window, code: 6))
-        window.layoutIfNeeded()
+        if settleBeforeTab { window.layoutIfNeeded() }
         let fourth = try #require(poll.fields.dropFirst(3).first)
         let stable = third.convert(third.bounds, to: nil) == before && open.controller.timeline.view.frame == transcript
             && poll.choiceList.contentView.bounds.origin == scrollPosition
@@ -431,7 +431,7 @@ struct ComposerFocusRealWindowTests {
 
         // Assert
         #expect(stable && editingThird)
-        #expect(height != 480 || !beforeTab, "The minimum window clips the new choice until Tab reveals it")
+        #expect(!settleBeforeTab || height != 480 || !beforeTab, "The minimum window clips the new choice until Tab reveals it")
         #expect(focusedFourth && afterTab)
     }
 

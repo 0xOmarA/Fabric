@@ -420,6 +420,12 @@ package final class ShellWindow: NSWindow, ShortcutWindowDispatching {
         if takesTypingForTheComposer(event), typing(event) == .handled {
             return
         }
+        // A native field editor can follow nextKeyView itself, before AppKit asks
+        // the window to select a key view. Include a field just added by typing.
+        if Self.tabDirection(of: event) != nil, (firstResponder as? NSTextView)?.isFieldEditor == true {
+            super.layoutIfNeeded()
+            recalculateKeyViewLoop()
+        }
         super.sendEvent(event)
     }
 
