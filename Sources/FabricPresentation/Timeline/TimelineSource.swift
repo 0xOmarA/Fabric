@@ -1135,7 +1135,7 @@ nonisolated struct SourceEventReader {
         let senderName = try names.name(of: columns.sender, in: room, snapshot: snapshot)
         let decryption = try decryption(of: columns, nid: nid, in: snapshot)
         let relational = Self.carriesRelations(columns, decryption: decryption.source)
-        let relation = Self.cleartextRelation(of: columns)
+        let (relation, rooting) = Self.cleartextRelation(of: columns)
         var reply = ReplySource.none
         if case .row = depth, relational, Self.isReadable(decryption.source), let target = relation.flatMap(Self.replyTarget) {
             let referenced = try SourceEventReader(room: room, own: own, clear: clear, names: names).referenced(target, in: snapshot)
@@ -1178,7 +1178,7 @@ nonisolated struct SourceEventReader {
             assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply,
             replacement: replacement, authenticity: authenticity,
             highlight: highlight, memberSubject: memberSubject, ignoredRing: ignoredRing, pendingRedaction: .none,
-            rooting: Self.rooting(of: columns), repliers: repliers,
+            rooting: rooting, repliers: repliers,
             keywords: highlight == .highlighted ? depth.keywords : .none,
             senderAvatar: try names.avatar(of: columns.sender, in: room, snapshot: snapshot))
         event.senderAside = try names.aside(of: columns.sender, in: room, own: own.user, snapshot: snapshot)
@@ -1243,19 +1243,6 @@ nonisolated struct SourceEventReader {
         }
     }
 
-    /// Whether a thread may start from the event (`threading.md` 14 to 18): only when its cleartext content has no
-    /// `m.relates_to.rel_type`, whatever the type, known or not; a rich reply (`m.in_reply_to` alone) may. Content that
-    /// does not parse may root none.
-    private static func rooting(of columns: EventColumns) -> ThreadRooting {
-        guard let document = try? JSONDocument.parse(columns.raw), let content = try? document.root.member("content") else {
-            return .related
-        }
-        guard let relation = try? content.member("m.relates_to") else {
-            return .mayRoot
-        }
-        return (try? relation.member("rel_type")) == nil ? .mayRoot : .related
-    }
-
     /// Whether the event is an `m.call.invite`, clear or decrypted, that is not redacted.
     private static func isCallInvite(_ columns: EventColumns, decryption: DecryptionSource) -> Bool {
         guard columns.redaction == .none else {
@@ -1294,11 +1281,17 @@ nonisolated struct SourceEventReader {
     /// The `m.relates_to` of the event's clear content: an encrypted event's relation is its cleartext copy, and a copy
     /// inside the payload is ignored (spec "Forming relationships between events", EI S7: EI removes it from the
     /// stored payload).
-    private static func cleartextRelation(of columns: EventColumns) -> RelatesToContent? {
+    /// Read thread eligibility from that same JSON tree. Any rel_type, even one we cannot decode,
+    /// excludes a root. A rich reply alone can root a thread (`threading.md` 14 to 18).
+    private static func cleartextRelation(of columns: EventColumns) -> (RelatesToContent?, ThreadRooting) {
         guard let document = try? JSONDocument.parse(columns.raw), let content = try? document.root.member("content") else {
-            return nil
+            return (nil, .related)
         }
-        return relation(inContent: content.raw.bytes)
+        guard let relation = try? content.member("m.relates_to") else {
+            return (nil, .mayRoot)
+        }
+        let rooting: ThreadRooting = (try? relation.member("rel_type")) == nil ? .mayRoot : .related
+        return (try? RelatesToContent(json: relation), rooting)
     }
 
     /// Whether the event is an edit and whether the relations index accepts it (DC 8.2): an edit whose validity is still
@@ -1337,14 +1330,6 @@ nonisolated struct SourceEventReader {
         case .notEncrypted, .decrypted: true
         case .undecryptable, .pending, .defective: false
         }
-    }
-
-    /// The `m.relates_to` of a content object, when it has a readable one.
-    private static func relation(inContent bytes: [UInt8]) -> RelatesToContent? {
-        guard let document = try? JSONDocument.parse(bytes), let relation = try? document.root.member("m.relates_to") else {
-            return nil
-        }
-        return try? RelatesToContent(json: relation)
     }
 
     /// The reply target a relation names, unless it is a thread's fallback for clients without threads: a thread
