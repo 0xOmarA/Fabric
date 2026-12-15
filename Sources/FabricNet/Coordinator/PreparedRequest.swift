@@ -173,12 +173,7 @@ struct PreparedRequest: Sendable {
     }
 
     /// The session that carries the request.
-    var session: SessionKind {
-        switch rateClass {
-        case .mediaDownload, .mediaUpload: .transfer
-        case .sync, .send, .pagination, .fetch, .keys, .maintenance, .authentication: .api
-        }
-    }
+    var session: SessionKind { rateClass.session }
 
     /// `?a=b&c=d`, or nothing without items.
     private static func queryText(_ query: [QueryItem]) -> String {

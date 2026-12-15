@@ -155,6 +155,16 @@ package enum SessionKind: Sendable, Hashable {
     case transfer
 }
 
+extension RateClass {
+    /// The session carrying this class, shared by routing and connection budgeting.
+    var session: SessionKind {
+        switch self {
+        case .mediaDownload, .mediaUpload: .transfer
+        case .sync, .send, .pagination, .fetch, .keys, .maintenance, .authentication: .api
+        }
+    }
+}
+
 /// Where a response body is collected.
 package enum BodyDestination: Sendable, Hashable {
     /// In memory.

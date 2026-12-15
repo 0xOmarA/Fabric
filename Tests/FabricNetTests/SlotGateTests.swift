@@ -1,11 +1,34 @@
 import FabricAPI
 import FabricCore
 @testable import FabricNet
+import Foundation
 import Testing
 
 /// The concurrency slots of `RateClassGate` driven directly, so issue and arrival can be interleaved with a
 /// release at a chosen point.
 struct SlotGateTests {
+    /// The long poll, two rooms' read receipts and markers, and a page of history
+    /// can occupy six HTTP/1 connections. An admitted send must still be able to start.
+    @Test func apiTransportDoesNotQueueAnAdmittedSendBehindBackgroundTraffic() async throws {
+        // Arrange
+        let gate = RateClassGate()
+        let scope = RequestScope.account(try AccountKey("0123456789abcdef0123456789abcdef"))
+        let classes: [RateClass] = [.sync, .send, .send, .send, .send, .pagination, .send]
+        var held: [SlotGrant] = []
+        defer { for grant in held { gate.release(grant) } }
+
+        // Act
+        for kind in classes {
+            held.append(try await gate.acquire(SlotKey(scope: scope, rateClass: kind), priority: .userInitiated))
+        }
+        let api = URLSessionTransport.configuration(for: .api, userAgent: "Test")
+        let transfer = URLSessionTransport.configuration(for: .transfer, userAgent: "Test")
+
+        // Assert
+        #expect(api.httpMaximumConnectionsPerHost >= held.count)
+        #expect(transfer.httpMaximumConnectionsPerHost == 10)
+    }
+
     /// A photo without a thumbnail shares its transfer with the grid. Opening it
     /// before or after that transfer reaches the queue must unlock the main slot.
     @Test(arguments: [RequestPriority.prefetch, .visible], [false, true])

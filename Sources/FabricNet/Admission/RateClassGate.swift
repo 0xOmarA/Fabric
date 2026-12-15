@@ -15,9 +15,13 @@ internal import Synchronization
 /// last slot for a visible page or an explicit action such as following a message link.
 /// Media keeps the last main download slot for an explicit action like opening a photo.
 final class RateClassGate: Sendable {
-    /// The transfer session carries uploads, visible downloads and prefetches. Its HTTP/1
-    /// connection limit must let the gate decide which transfer gets the next slot.
-    static let transferConnections = SlotPool.transferCapacity
+    /// A long poll, a history page and two pairs of read markers can fill a
+    /// six-connection HTTP/1 pool. Give already admitted requests room to
+    /// start without making URLSession a second scheduler. No connections
+    /// are opened in advance. The per-account class limits still apply.
+    static func connections(for session: SessionKind) -> Int {
+        SlotPool.capacity(for: session)
+    }
 
     /// Pools by key.
     private let pools = Mutex<[SlotKey: SlotPool]>([:])
@@ -353,7 +357,10 @@ private struct SlotPool {
     /// The media-download slots reserved for prefetches.
     private static let prefetchCapacity = 2
 
-    static let transferCapacity = mainCapacity(of: .mediaDownload) + prefetchCapacity + mainCapacity(of: .mediaUpload)
+    static func capacity(for session: SessionKind) -> Int {
+        let main = RateClass.allCases.filter { $0.session == session }.reduce(0) { $0 + mainCapacity(of: $1) }
+        return session == .transfer ? main + prefetchCapacity : main
+    }
 }
 
 /// A waiter that fits a free slot.

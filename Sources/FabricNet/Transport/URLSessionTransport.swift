@@ -36,7 +36,7 @@ package final class URLSessionTransport: HTTPTransport {
         self.trust = trust
         let system = ProcessInfo.processInfo.operatingSystemVersion
         userAgent = "Fabric/\(appVersion) (macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion))"
-        api = SessionPair(configuration: Self.configuration(maximumConnections: 6, userAgent: userAgent), trust: trust)
+        api = SessionPair(configuration: Self.configuration(for: .api, userAgent: userAgent), trust: trust)
     }
 
     /// A session retains its delegate until it is invalidated, so the transport that owns the sessions ends
@@ -93,7 +93,7 @@ package final class URLSessionTransport: HTTPTransport {
                 if let existing = transfer {
                     return existing
                 }
-                let configuration = Self.configuration(maximumConnections: RateClassGate.transferConnections, userAgent: userAgent)
+                let configuration = Self.configuration(for: .transfer, userAgent: userAgent)
                 let created = SessionPair(configuration: configuration, trust: trust)
                 transfer = created
                 return created
@@ -112,7 +112,7 @@ package final class URLSessionTransport: HTTPTransport {
     /// TLS 1.2 or later, a 7-day resource limit (no total deadline), system proxies untouched, and `Accept-Language: *`:
     /// left unset, URLSession sends the user's preferred languages (`tr-TR,tr;q=0.9` on a Mac set to Turkish), so every
     /// request's bytes would depend on the Mac's language (BB-A18, C105).
-    private static func configuration(maximumConnections: Int, userAgent: String) -> URLSessionConfiguration {
+    static func configuration(for session: SessionKind, userAgent: String) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
@@ -120,7 +120,7 @@ package final class URLSessionTransport: HTTPTransport {
         configuration.urlCredentialStorage = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.waitsForConnectivity = false
-        configuration.httpMaximumConnectionsPerHost = maximumConnections
+        configuration.httpMaximumConnectionsPerHost = RateClassGate.connections(for: session)
         configuration.tlsMinimumSupportedProtocolVersion = .TLSv12
         configuration.timeoutIntervalForResource = resourceLimit.secondsValue
         configuration.httpAdditionalHeaders = ["User-Agent": userAgent, "Accept-Language": acceptLanguage]
