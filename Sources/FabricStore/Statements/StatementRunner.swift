@@ -9,7 +9,14 @@ enum StatementRunner {
         _ statement: Statement, _ bindings: Statement.Bindings, on connection: SQLiteConnection
     ) throws(StoreFailure) {
         let prepared = try bound(statement, bindings, on: connection)
-        while try step(prepared) == .row {}
+        do throws(StoreFailure) {
+            while try step(prepared) == .row {}
+        } catch {
+            // A busy step can leave a cached write in progress even after ROLLBACK. End it
+            // now or the next transaction cannot commit, even if it only reads.
+            try? prepared.reset()
+            throw error
+        }
     }
 
     /// Runs a single-row insert and returns the rowid it assigned, read from the connection right after the step.

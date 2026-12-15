@@ -1,6 +1,6 @@
 import FabricCore
 import FabricSQLite
-import FabricStore
+@testable import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
@@ -63,6 +63,44 @@ struct SearchFileConnectionTests {
             try? store.execute("ROLLBACK")
             return false
         }
+    }
+
+    /// The checkpoint connection advances the metadata after a deferred transaction took its
+    /// snapshot. Its first write must fail. The next read must be able to commit on this same
+    /// connection before any retry runs the failed statement again.
+    @Test func aBusyWriteLeavesTheNextReadAbleToCommit() async throws {
+        // Arrange
+        let (files, connection) = try Self.opened("write-conflict")
+        let store = files.store
+        let attachment = SearchFileAttachment(file: files.search, key: SealedKeys.key(), sealedBefore: 0)
+
+        // Act
+        let failed: StoreFailure?
+        do throws(StoreFailure) {
+            try await connection.write { txn throws(StoreFailure) in
+                _ = try txn.query(SearchMetaTestRead.value, "appliedCommit")
+                let other = try SearchFileScratch.checkpointer(store, search: attachment)
+                defer { other.close() }
+                do throws(SQLiteFailure) {
+                    try other.execute("INSERT INTO search.search_meta (key, value) VALUES ('checkpointedCommit', 7)")
+                } catch {
+                    throw StoreFailure(error)
+                }
+                try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", Int64(9)))
+            }
+            failed = nil
+        } catch {
+            failed = error
+        }
+        let visible = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "checkpointedCommit").first }
+        try await connection.write { txn throws(StoreFailure) in try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", Int64(10))) }
+        let applied = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "appliedCommit").first }
+        await connection.close()
+
+        // Assert
+        #expect(failed == .busy)
+        #expect(visible == 7)
+        #expect(applied == 10)
     }
 
     /// A body that throws after writing leaves nothing behind, and the next transaction runs. Fails if the
