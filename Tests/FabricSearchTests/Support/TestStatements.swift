@@ -89,8 +89,10 @@ enum EventEviction: StoreStatement {
 
 /// Writes a room's main sequence and its first item.
 enum TimelineWrite: StoreStatement {
-    /// Removes the room's items, gaps and sequence.
+    /// Removes the room's timeline items.
     case clearItems
+    /// Removes the gap records left behind by those items.
+    case clearGaps
     /// Creates the main sequence.
     case mainSequence
     /// Creates one gap row.
@@ -106,6 +108,8 @@ enum TimelineWrite: StoreStatement {
         switch self {
         case .clearItems:
             "DELETE FROM timeline_item WHERE sequence_id IN (SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?)"
+        case .clearGaps:
+            "DELETE FROM timeline_gap WHERE sequence_id IN (SELECT sequence_id FROM timeline_sequence WHERE room_nid = ?)"
         case .mainSequence:
             "INSERT OR IGNORE INTO timeline_sequence (sequence_id, room_nid, role, membership_epoch, created_commit) VALUES (?1, ?1, 1, 1, 1)"
         case .gap:

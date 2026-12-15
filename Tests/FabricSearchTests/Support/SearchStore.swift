@@ -235,6 +235,7 @@ struct SearchStore {
         try await write { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
             try txn.execute(TimelineWrite.clearItems, roomNid, effect: .changes([.timeline: [.room(room)]]))
+            try txn.execute(TimelineWrite.clearGaps, roomNid, effect: .changes([.timeline: [.room(room)]]))
             try txn.execute(TimelineWrite.mainSequence, roomNid, effect: .changes([.timeline: [.room(room)]]))
             switch top {
             case .gap:
@@ -254,6 +255,7 @@ struct SearchStore {
         try await write { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
             try txn.execute(TimelineWrite.clearItems, roomNid, effect: .changes([.timeline: [.room(room)]]))
+            try txn.execute(TimelineWrite.clearGaps, roomNid, effect: .changes([.timeline: [.room(room)]]))
             try txn.execute(TimelineWrite.mainSequence, roomNid, effect: .changes([.timeline: [.room(room)]]))
             for (place, item) in items.enumerated() {
                 let key: [UInt8] = [UInt8(truncatingIfNeeded: place >> 8), UInt8(truncatingIfNeeded: place), 0x80]
