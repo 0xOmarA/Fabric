@@ -86,7 +86,9 @@ enum ActivitySearchCandidates: StoreQuery {
     /// Reads metadata only. Current searchable text resolves from each candidate's authorized source.
     var sql: StaticString {
         """
-        SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction, invitation_outcome, group_key
+        SELECT occurrence_id, room_nid, target_nid, actor_nid, root_nid, reasons & ?1, origin_ts, unread, reaction, invitation_outcome, group_key,
+               (SELECT event_id FROM event_ref WHERE event_nid = visible.target_nid),
+               (SELECT edit_nid FROM event_effective WHERE event_nid = visible.target_nid)
         FROM activity_visible AS visible
         WHERE (reasons & ?1) <> 0 AND (?2 = 0 OR (reasons & ?1 & ?2) <> 0)
           AND cleared = ?3 AND (?4 = 0 OR unread = 1)
@@ -106,11 +108,25 @@ struct ActivitySearchCandidate: Sendable, SQLRowDecodable {
     /// The stable group ID.
     let group: String
 
-    /// Decodes the same columns as a regular Activity member, followed by its group ID.
+    /// Fetch the two small source keys in the same pass. Read the actual payload one at a time,
+    /// so the size of the search never multiplies the largest message's memory cost.
     init(row: borrowing RowCursor) throws(StoreFailure) {
-        member = try ActivityMember(row: row)
+        let source: ActivitySearchSource?
+        if let text = try row.optionalText(11) {
+            guard let event = try? EventId(text) else { throw row.failure(11, .outOfRange) }
+            source = ActivitySearchSource(event: event, edit: try row.optionalEventNid(12))
+        } else {
+            source = nil
+        }
+        member = try ActivityMember(row: row, source: source)
         group = try row.text(10)
     }
+}
+
+/// The event and its effective edit as of this read. A nil edit means the original is current.
+struct ActivitySearchSource: Sendable {
+    let event: EventId
+    let edit: EventNid?
 }
 
 struct ActivityMember: Sendable, SQLRowDecodable {
@@ -125,8 +141,14 @@ struct ActivityMember: Sendable, SQLRowDecodable {
     let reaction: String?
     /// The currently actionable invitation or its retained neutral result, if this is an invite.
     let invitation: ActivityInvitationOutcome
+    let source: ActivitySearchSource?
 
     init(row: borrowing RowCursor) throws(StoreFailure) {
+        try self.init(row: row, source: nil)
+    }
+
+    init(row: borrowing RowCursor, source: ActivitySearchSource?) throws(StoreFailure) {
+        self.source = source
         id = try row.text(0)
         room = try row.roomNid(1)
         target = try row.optionalEventNid(2)

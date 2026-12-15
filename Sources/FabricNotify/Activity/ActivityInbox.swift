@@ -383,8 +383,17 @@ package struct ActivityInbox: Sendable {
                           scope, senderMask, actors)
     }
 
-    private func target(for member: ActivityMember, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ActivityTarget? {
-        guard case .interned(let room) = try snapshot.identifier(of: member.room) else { return nil }
+    private func target(
+        for member: ActivityMember, searchLabels: ActivitySearchLabels? = nil, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> ActivityTarget? {
+        let room: RoomId
+        if let known = searchLabels?.roomIDs[member.room] {
+            room = known
+        } else {
+            guard case .interned(let id) = try snapshot.identifier(of: member.room) else { return nil }
+            room = id
+            searchLabels?.roomIDs[member.room] = id
+        }
         if member.reasons.contains(.invitation) {
             switch member.invitation {
             case .pending: return .invitation(room)
@@ -396,7 +405,13 @@ package struct ActivityInbox: Sendable {
                 return .invitation(room)
             }
         }
-        guard let nid = member.target, case .interned(let event) = try snapshot.identifier(of: nid) else { return nil }
+        let event: EventId
+        if let source = member.source {
+            event = source.event
+        } else {
+            guard let nid = member.target, case .interned(let id) = try snapshot.identifier(of: nid) else { return nil }
+            event = id
+        }
         let root: EventId?
         if let rootNid = member.root, case .interned(let rootId) = try snapshot.identifier(of: rootNid) { root = rootId } else { root = nil }
         return .message(room, event, thread: root)
@@ -406,7 +421,7 @@ package struct ActivityInbox: Sendable {
         _ row: ActivityMember, builder: NotificationContentBuilder, searchLabels: ActivitySearchLabels? = nil,
         in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> ActivityPreview? {
-        guard let target = try target(for: row, in: snapshot) else { return nil }
+        guard let target = try target(for: row, searchLabels: searchLabels, in: snapshot) else { return nil }
         let name: RoomDisplayName
         var actor: UserId?
         var avatar: MxcUri?
@@ -436,28 +451,27 @@ package struct ActivityInbox: Sendable {
                 }
             }
         }
-        let (message, pills) = try message(target, event: row.target, builder: builder, in: snapshot)
+        let (message, pills) = try message(target, member: row, builder: builder, in: snapshot)
         return ActivityPreview(target: target, actor: actor, actorLabel: label, roomLabel: name, avatar: avatar,
                                time: ServerInstant(milliseconds: row.time), reasons: row.reasons, message: message, pills: pills,
                                reaction: row.reaction, invitation: row.invitation)
     }
 
     private func message(
-        _ target: ActivityTarget, event: EventNid?, builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
+        _ target: ActivityTarget, member: ActivityMember, builder: NotificationContentBuilder, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> (message: MessagePreview, pills: [ActivityPreviewPill]) {
-        guard case .message(let room, _, _) = target, let event,
+        guard case .message(let room, _, _) = target, let event = member.target,
             let original = try snapshot.query(StoredEventQuery.byNid, event).first,
             original.redaction != .redacted
         else { return (.hidden, []) }
-        let used: EventNid
-        let edited: Bool
-        if let edit = try snapshot.query(EffectiveEditQuery.ofEvent, event).first?.edit {
-            used = edit
-            edited = true
+        let edit: EventNid?
+        if let source = member.source {
+            edit = source.edit
         } else {
-            used = event
-            edited = false
+            edit = try snapshot.query(EffectiveEditQuery.ofEvent, event).first?.edit
         }
+        let used = edit ?? event
+        let edited = edit != nil
         let raw = if edited { try snapshot.query(StoredEventQuery.byNid, used).first } else { Optional(original) }
         guard let raw, raw.redaction != .redacted else { return (.hidden, []) }
         // An edit can change the preview only while the original message is also readable.
@@ -514,6 +528,7 @@ package struct ActivityInbox: Sendable {
 
 /// Local to a single search over one snapshot. Member names can differ between rooms.
 private final class ActivitySearchLabels {
+    var roomIDs: [RoomNid: RoomId] = [:]
     /// Names of rooms whose current membership allows describing them.
     var rooms: [RoomNid: RoomDisplayName] = [:]
     /// Room-local sender names and their Matrix identifiers.
