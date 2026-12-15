@@ -44,7 +44,8 @@ extension LedgerPass {
         try recordHistoryMentions(
             room: room, roomId: roomId, membership: meta.membership, marks: marks,
             intaken: { placement in placement.sequence == main && horizon?.admits(placement.key) == true }, in: &txn)
-        try reduce(room: room, roomId: roomId, reduction: &reduction, in: &txn)
+        let through = marks.needsFullReduction(roomId) ? nil : reduction.checkedMainThrough
+        try reduce(room: room, roomId: roomId, reduction: &reduction, mainThrough: through, in: &txn)
         try updateEdits(placed: placed, room: room, roomId: roomId, in: &txn)
         if marks.contextRooms.contains(roomId) {
             try updateSenderLabels(room: room, roomId: roomId, in: &txn)

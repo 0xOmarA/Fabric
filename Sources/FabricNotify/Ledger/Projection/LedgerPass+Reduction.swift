@@ -229,8 +229,15 @@ extension LedgerPass {
     /// Applies the reductions to the room's open candidates (PN 1.7.4 step 5, 1.7.8): membership ended, redaction,
     /// an ignored sender, and coverage by a read position or the read marker. The candidates and their events'
     /// sender and redaction come from one statement (`ReducibleCandidatesQuery`), since every marked room is reduced.
-    mutating func reduce(room: RoomNid, roomId: RoomId, reduction: inout RoomReduction, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let reducible = try txn.query(ReducibleCandidatesQuery.ofRoom, room)
+    mutating func reduce(
+        room: RoomNid, roomId: RoomId, reduction: inout RoomReduction, mainThrough: [UInt8]? = nil, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        let reducible: [ReducibleCandidateRow]
+        if let mainThrough {
+            reducible = try txn.query(CoveredCandidatesQuery.ofRoom, Parameters(room, mainThrough))
+        } else {
+            reducible = try txn.query(ReducibleCandidatesQuery.ofRoom, room)
+        }
         memory.read(candidates: reducible.count)
         for open in reducible {
             let row = open.candidate

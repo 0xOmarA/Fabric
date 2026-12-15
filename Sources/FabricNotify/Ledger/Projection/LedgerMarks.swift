@@ -14,6 +14,9 @@ struct LedgerMarks {
     let decryptedEvents: [RoomId: Set<EventId>]
     /// Rooms whose state or membership changed (push context, sender labels).
     let contextRooms: Set<RoomId>
+    /// A redaction can withdraw an alert beyond both read boundaries.
+    private let redactions: Set<RoomId>
+    private let allRedactions: Bool
     /// Rooms whose health records changed (quarantine).
     let healthRooms: Set<RoomId>
     /// Whether the account-wide account data changed (the ignored-user list and the invite permission among it).
@@ -48,9 +51,17 @@ struct LedgerMarks {
         self.timelineRooms = timelineRooms
         decryptedEvents = decrypted
         contextRooms = context
+        redactions = Self.rooms(dirty, [.redactions, .decryption])
+        allRedactions = dirty.scopes(of: .redactions).contains(.account)
         healthRooms = health
         ignoredUsersChanged = dirty.scopes(of: .accountData).contains(.account)
         trust = TrustMarks(dirty.scopes(of: .trust))
+    }
+
+    /// A change to an existing event, its sender or our membership requires
+    /// the complete reduction even alongside a new message.
+    func needsFullReduction(_ room: RoomId) -> Bool {
+        ignoredUsersChanged || contextRooms.contains(room) || allRedactions || redactions.contains(room)
     }
 
     /// The rooms the scopes of `kinds` lie in.

@@ -58,3 +58,31 @@ enum ReducibleCandidatesQuery: StoreQuery {
     /// Runs per dirty room.
     var heat: StatementHeat { .hot }
 }
+
+/// An ordinary arrival can only retire main alerts at or below the already
+/// resolved read boundary. Invites have the empty key and stay in that range.
+/// Thread alerts have independent receipts, so always visit them. Two seeks
+/// keep the unread suffix out of the join and the decoder.
+enum CoveredCandidatesQuery: StoreQuery {
+    case ofRoom
+    typealias Bindings = Parameters<RoomNid, [UInt8]>
+    typealias Row = ReducibleCandidateRow
+
+    var sql: StaticString {
+        """
+        SELECT c.room_nid, c.subject_nid, c.source, c.placement, c.thread_kind, c.thread_root_nid, c.stream_order, c.arrival_commit, c.arrival,
+               c.episode, c.age_known, c.age_ms, c.state, c.presentation, c.summary_gen, c.summary_rev, c.reason, e.sender_nid, e.redaction
+        FROM (
+            SELECT * FROM notify_candidate INDEXED BY notify_candidate_open
+            WHERE room_nid = ?1 AND state IN (1, 2, 3, 4, 5, 6)
+              AND thread_kind = 1 AND thread_root_nid IS NULL AND stream_order <= ?2
+            UNION ALL
+            SELECT * FROM notify_candidate INDEXED BY notify_candidate_open
+            WHERE room_nid = ?1 AND state IN (1, 2, 3, 4, 5, 6) AND thread_kind = 2
+        ) AS c LEFT JOIN event AS e ON c.source = 1 AND e.event_nid = c.subject_nid
+        ORDER BY c.stream_order
+        """
+    }
+    var module: SchemaModuleID { .notify }
+    var heat: StatementHeat { .hot }
+}

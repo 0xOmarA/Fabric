@@ -30,6 +30,15 @@ struct RoomReduction {
         self.membership = membership
     }
 
+    /// Intake has already resolved both boundaries for a normal main-timeline
+    /// arrival. No later main alert can be covered in this transaction.
+    var checkedMainThrough: [UInt8]? {
+        guard membership == .joined, let position = positions[.main], case .read(let marker) = fullyRead else { return nil }
+        let key = marker ?? OrderBytes.start
+        if case .at(let at) = position, OrderBytes.precedes(key, at.key.bytes) { return at.key.bytes }
+        return key
+    }
+
     /// What covers a candidate of `thread` at `order`, if anything: a read position (the own-event term reads as
     /// "own later event"), or for the main timeline the read marker.
     mutating func coverage(order: [UInt8], thread: EventNid?, in txn: borrowing WriteTransaction) throws(StoreFailure) -> ReadCoverage? {
