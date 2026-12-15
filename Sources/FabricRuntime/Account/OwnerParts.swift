@@ -143,7 +143,9 @@ struct OwnerParts: Sendable {
         } catch {
             throw .composition(error)
         }
-        try await firstTransaction(context: context, environment: environment, writer: writer, assembly: assembly, retired: retired)
+        try await firstTransaction(
+            context: context, environment: environment, writer: writer, assembly: assembly, retired: retired,
+            searchSalt: searchFile?.file.identity.salt)
         let reconciler = PresentationReconciler(
             parts: ReconcilerParts(
                 account: context.key, presenter: environment.presenter, authorization: environment.authorization, ledger: composition.ledger,
@@ -247,7 +249,8 @@ struct OwnerParts: Sendable {
     /// transaction. The history bundles a store before `e2ee` version 15 left clear are sealed here, so their keys never
     /// outlive the first ownership after the upgrade (EI 1.30).
     private static func firstTransaction(
-        context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter, assembly: OwnerAssembly, retired: RetiredStores
+        context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter, assembly: OwnerAssembly, retired: RetiredStores,
+        searchSalt: SearchFileSalt?
     ) async throws(AccountStartFailure) {
         let boot: BootSessionID
         do {
@@ -277,6 +280,9 @@ struct OwnerParts: Sendable {
             _ = try await writer.write(.job(Self.acquisitionJob, TraceID.random()), context: plainContext(environment.time)) { txn throws(StoreFailure) in
                 _ = try gate.onAcquire(bootSession: boot, evidence: evidence, in: &txn)
                 try PendingBundleStore.sealClearFiles(in: &txn)
+                if let searchSalt {
+                    try SearchMoveMirror.finishIfEmpty(searchSalt, in: &txn)
+                }
                 if case .member = profile, case .found = try GuestUpgradeRecord.read(in: txn) {
                     try held.publish(in: &txn)
                     try GuestUpgradeRecord.delete(in: &txn)

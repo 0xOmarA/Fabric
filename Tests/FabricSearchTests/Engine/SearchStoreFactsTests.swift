@@ -8,6 +8,32 @@ import Testing
 /// conversations have a coverage gap, and whether the current file's move is mirrored as finished.
 @Suite(.scratchDirectory)
 struct SearchStoreFactsTests {
+    /// A first acquisition may skip an empty move only. An opening counts even in a room without messages.
+    @Test(arguments: [false, true])
+    func existingHistoryStillNeedsItsMove(openingOnly: Bool) async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let room = TestIDs.room("history")
+        let first = try await store.write { txn throws(StoreFailure) in try SearchFileGenerations.startNew(in: &txn) }
+        if openingOnly {
+            try await store.setRoom(room, own: .joined)
+            try await store.write { txn throws(StoreFailure) in
+                guard case .interned(let nid) = try txn.lookup(room) else { return }
+                try txn.execute(TestOpenedWrite.opened, Parameters(nid, Int64(12_345)), effect: .bookkeeping)
+            }
+        } else {
+            try await store.store([TestEvent.text("first", "old message", at: 42)], in: room)
+        }
+
+        // Act
+        try await store.write { txn throws(StoreFailure) in try SearchMoveMirror.finishIfEmpty(first.salt, in: &txn) }
+        let moved = try await store.read { snapshot throws(StoreFailure) in try SearchMoveMirror.moved(in: snapshot) }
+        await store.close()
+
+        // Assert
+        #expect(moved == nil)
+    }
+
     /// A conversation with a message eviction took before the file held it (`notInFile`) has a gap; one whose evicted
     /// message the file holds (`current`) has none, nor has one with no kept row. Asked by room and for every
     /// conversation, the answer is the same. Fails if a `current` row counted as a gap (the gate would never cover a

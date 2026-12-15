@@ -160,7 +160,12 @@ struct OwnershipRetryTests {
         let owned = await rig.state()
         let handed = await rig.runtime.coordinator.runtime(of: rig.account)?.searchFile
         var handedVersion: Int64?
+        var readyForLiveMessages = false
         if let handed {
+            let file = handed.file
+            readyForLiveMessages = try await file.readers.read { snapshot throws(StoreFailure) in
+                try SearchMoveMirror.moved(in: snapshot) == file.identity.salt
+            }.value
             let connection = try handed.writerConnection()
             handedVersion = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchFileVersionQuery.version, NoBindings()).first }
             await connection.close()
@@ -179,6 +184,7 @@ struct OwnershipRetryTests {
         #expect(created)
         #expect(searchTablesInTheStore == .integer(0))
         #expect(handedVersion == 1)
+        #expect(readyForLiveMessages)
     }
 
     /// The agent's store stays busy: every binding read fails, so the custody check is run again on the growing backoff
