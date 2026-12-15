@@ -30,6 +30,8 @@ final class ActivityInboxController: NSViewController {
     private var following: ModelTask?
     private var presented = false
     private var refreshOnPresentation = false
+    /// Coalesces changes to a retained text search until the user returns or the burst ends.
+    private var hiddenSearchRefresh: ModelTask?
     private var renderOnPresentation = false
     /// A commit arrived while a page read was still in flight.
     private var refreshAfterRead = false
@@ -190,10 +192,10 @@ final class ActivityInboxController: NSViewController {
 
     func resume() {
         guard !presented, let session, session.ui.isLive else { return }
+        cancelHiddenSearchRefresh()
         presented = true
         followChanges()
         if refreshOnPresentation || (page == nil && reading == nil) {
-            refreshOnPresentation = false
             refreshFromStoreChange()
         }
         if isViewLoaded, renderOnPresentation { render() }
@@ -211,21 +213,58 @@ final class ActivityInboxController: NSViewController {
         following = tasks.spawnCancellable { [weak self] in
             for await _ in subscription.wakeups {
                 let records = subscription.drain()
+                guard !records.isEmpty else { continue }
                 guard let visible = self?.presented else { break }
-                if !visible && !records.contains(where: { ChangeMatch.touches($0.changes, kinds: [.activityInbox, .redactions]) }) {
-                    self?.refreshOnPresentation = true
-                    continue
+                if !visible, let self {
+                    let urgent: Set<InputKind> = self.search.isEmpty ? [.redactions] : [.redactions, .trust, .accountData]
+                    let sensitive = records.contains { ChangeMatch.touches($0.changes, kinds: urgent) }
+                    let activity = records.contains { ChangeMatch.touches($0.changes, kinds: [.activityInbox]) }
+                    if !sensitive && !self.search.isEmpty && (activity || self.hiddenSearchRefresh != nil) {
+                        self.coalesceHiddenSearchRefresh()
+                        continue
+                    }
+                    if !sensitive && !activity {
+                        self.refreshOnPresentation = true
+                        continue
+                    }
                 }
                 guard (try? await clock.sleep(for: .milliseconds(40))) != nil, !Task.isCancelled else { break }
                 _ = subscription.drain()
-                self?.refreshOnPresentation = false
                 self?.refreshFromStoreChange()
             }
         }
     }
 
+    /// A burst of messages should not search every retained notification once per message while the
+    /// user is writing elsewhere. Start the first read immediately so a click on a new badge opens fresh
+    /// results. Combine subsequent updates until a pause, a privacy change or the user returning.
+    private func coalesceHiddenSearchRefresh() {
+        if hiddenSearchRefresh == nil, reading == nil {
+            refreshOnPresentation = false
+            refresh(quietly: true)
+        } else {
+            refreshOnPresentation = true
+        }
+        cancelHiddenSearchRefresh()
+        let clock = OpenedClock.continuous(of: timeSource)
+        hiddenSearchRefresh = tasks.spawnCancellable { [weak self] in
+            try? await clock.sleep(for: .milliseconds(650))
+            guard !Task.isCancelled, let self, !self.presented else { return }
+            self.hiddenSearchRefresh = nil
+            if self.refreshOnPresentation { self.refreshFromStoreChange() }
+        }
+    }
+
+    /// Cancel only the background timer. Presentation still owes a read until a new one is requested.
+    private func cancelHiddenSearchRefresh() {
+        hiddenSearchRefresh?.cancel()
+        hiddenSearchRefresh = nil
+    }
+
     /// Live traffic must not cancel a page just before it becomes usable.
     private func refreshFromStoreChange() {
+        cancelHiddenSearchRefresh()
+        refreshOnPresentation = false
         if reading != nil {
             refreshAfterRead = true
         } else {
@@ -254,6 +293,7 @@ final class ActivityInboxController: NSViewController {
 
     func pause() {
         hide()
+        cancelHiddenSearchRefresh()
         searchFeedback?.cancel()
         searchFeedback = nil
         refreshOnPresentation = true
