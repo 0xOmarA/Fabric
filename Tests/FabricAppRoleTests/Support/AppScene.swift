@@ -337,11 +337,12 @@ final class AppScene {
         return ScenarioLaunch(composition: composition, recording: recording, meter: meter)
     }
 
-    /// Prepares `composition`'s window as `applicationWillFinishLaunching` does and starts its run as a tracked task of
+    /// Opens the stores alongside the launch window and starts the composition's run as a tracked task of
     /// the scene's clock, so the scene sees the launch's work as the composition's. The census's `sqlite.runs` tally
     /// starts recording first, so each milestone reads the statements the launch ran before it.
     func launch(_ composition: AppComposition) -> Task<AppRunEnd, Never> {
         system.census.tally(CensusName("sqlite.runs")).start()
+        composition.prepareStores(system)
         composition.prepareWindow()
         let system = system
         let run: @MainActor () async -> AppRunEnd = { await composition.run(system) }

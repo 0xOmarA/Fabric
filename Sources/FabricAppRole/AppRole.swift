@@ -189,6 +189,7 @@ package enum AppRole {
             withExtendedLifetime(interface) {}
             exit(EX_CONFIG)
         }
+        composition.prepareStores(system)
         Task {
             await interface.run(system, replying: application)
             withExtendedLifetime(lock) {}

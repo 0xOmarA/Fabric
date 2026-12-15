@@ -22,9 +22,10 @@ internal import os
 ///
 /// 1. Before `finishLaunching` (the role's entry point): `.accessory`, `app.lock`, `.regular`, the notification
 ///    response router installed with this composition's activation queue and deferred account access.
-/// 2. `applicationWillFinishLaunching`: the main menu and the window shell (`prepareWindow()`).
-/// 3. `run(_:)`: open the registry, `agent.sqlite`, `ui.sqlite` and the shown account's reader pool (all local, query
-///    only), read the last selection, and put the room list and the selected room's timeline into the window.
+/// 2. Check the local stores and open the process databases alongside AppKit's main menu and
+///    window shell (`prepareWindow()` in `applicationWillFinishLaunching`).
+/// 3. `run(_:)`: use the opened stores to read the last selection, open the shown account's reader
+///    pool, and put the room list and the selected room's timeline into the window.
 /// 4. The first display refresh with the room list populated ends `launch.firstFrame` (`FirstFrameGate`). No request,
 ///    decryption, Keychain prompt, WebRTC factory or SwiftUI view precedes it (C83, C74).
 /// 5. Then: queued destinations and activation requests open (`ActivationQueue.windowReady`), and the runtime starts
@@ -33,7 +34,7 @@ internal import os
 ///
 /// A store that cannot be opened is a visible state with its message, never an empty or memory-only UI (C81).
 ///
-/// Before step 3 opens anything, `NewerStoreCheck` reads every file's catalog read-only: when a newer copy of Fabric
+/// Before step 2 opens anything, `NewerStoreCheck` reads every file's catalog read-only: when a newer copy of Fabric
 /// already changed one past this build, the window shows the older-version page with Quit and nothing is opened,
 /// registered or written, so the background part stays the newer copy's.
 ///
@@ -55,6 +56,8 @@ package final class AppComposition {
     private let interval: ActiveSignpost
     /// The main window, from `applicationWillFinishLaunching` on.
     package private(set) var window: MainWindowController?
+    /// Local startup work shared by the role's entry point and the composition.
+    private var openingStores: Task<StoreOpening, Never>?
     /// The process parts, once opened.
     package private(set) var process: AppProcess?
     /// Where the composition stands.
@@ -240,17 +243,27 @@ package final class AppComposition {
         window?.orderInAtLaunchEnd()
     }
 
+    /// After admission and the app lock, the stores can open while AppKit creates the window.
+    /// The runtime still waits for the first frame, including when these reads finish first.
+    package func prepareStores(_ system: AppSystem) {
+        guard phase == .launching, process == nil, openingStores == nil else { return }
+        openingStores = StoreOpening.start(system)
+    }
+
     /// Composes the process over `system`, draws the first frame from the store, then runs the runtime until the app
     /// quits; returns how the run ended.
     package func run(_ system: AppSystem) async -> AppRunEnd {
+        let opening = openingStores ?? StoreOpening.start(system)
+        openingStores = opening
         let window = prepareWindow()
-        if case .newer(let file, let version) = await NewerStoreCheck.survey(system.paths, profile: .app) {
-            return await stepAside(newer: file, at: version, in: window)
-        }
+        let result = await opening.value
+        openingStores = nil
         let process: AppProcess
-        do {
-            process = try await AppProcess.open(system)
-        } catch {
+        switch result {
+        case .opened(let ready): process = ready
+        case .newer(let file, let version):
+            return await stepAside(newer: file, at: version, in: window)
+        case .failed(let error):
             Log.launch.fault("the app role could not be composed: \(cases: error)")
             await deferred.fail()
             window.showStatus(AppCopy.startupFailed)
@@ -1343,6 +1356,27 @@ nonisolated private struct AccountHelpers: Sendable {
                 }
             }
             group.cancelAll()
+        }
+    }
+}
+
+/// Opening runs independently of the main actor. Even when the shell is slow to appear, a
+/// newer schema must be detected before opening a writer or changing any files.
+nonisolated private enum StoreOpening: Sendable {
+    case opened(AppProcess)
+    case newer(NewerStoreFile, SchemaVersion)
+    case failed(AppCompositionFailure)
+
+    static func start(_ system: AppSystem) -> Task<StoreOpening, Never> {
+        system.time.activity.root("app.openStores", priority: .userInitiated) {
+            if case .newer(let file, let version) = await NewerStoreCheck.survey(system.paths, profile: .app) {
+                return .newer(file, version)
+            }
+            do throws(AppCompositionFailure) {
+                return .opened(try await AppProcess.open(system))
+            } catch {
+                return .failed(error)
+            }
         }
     }
 }
