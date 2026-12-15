@@ -40,7 +40,7 @@ enum ActivityReply {
         for room in rooms {
             guard case .interned(let nid) = try txn.lookup(room) else { continue }
             try txn.execute(ActivityReplyUpdate.forRoom, Parameters(nid, OutgoingPhaseCode.sent, OutgoingPhaseCode.blocked),
-                            effect: .changes([.activityInbox: [.room(room)]]))
+                            effectIfMatched: .changes([.activityInbox: [.room(room)]]))
         }
     }
 

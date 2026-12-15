@@ -46,6 +46,31 @@ struct ActivityInboxTests {
         #expect(unrelated.reasons.isEmpty)
     }
 
+    @Test func onlyReceiptsThatMoveInboxAttentionRefreshActivity() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make(projectsActivity: true)
+        try await owner.createRoom(Self.release, members: [Self.ben])
+        let routine = TestEvent.text("$routine", from: Self.ben, "Meeting at noon")
+        let mention = TestEvent.text("$personal", from: Self.ben, "Can you join?", mentions: [LedgerFixture.me])
+        try await owner.sync(Self.release, [routine, mention], origin: LedgerOrigins.live())
+
+        // Act
+        let earlier = try await owner.receipt(Self.release, at: routine.id)
+        let unread = try await owner.read { snapshot throws(StoreFailure) in try ActivityInbox.badge(in: snapshot) }
+        let changed = try await owner.receipt(Self.release, at: mention.id)
+        let read = try await owner.read { snapshot throws(StoreFailure) in try ActivityInbox.badge(in: snapshot) }
+        let replay = try await owner.receipt(Self.release, at: mention.id)
+        await owner.release()
+
+        // Assert
+        #expect(earlier.scopes(of: .receipts).contains(.room(Self.release)))
+        #expect(earlier.scopes(of: .activityInbox).isEmpty)
+        #expect(unread == .count(1))
+        #expect(changed.scopes(of: .activityInbox).contains(.room(Self.release)))
+        #expect(read == .none)
+        #expect(replay.scopes(of: .activityInbox).isEmpty)
+    }
+
     @Test func ordinaryRoomTrafficAndReplayDoNotInflateTheInbox() async throws {
         // Arrange
         let owner = try await LedgerFixture.make(projectsActivity: true)

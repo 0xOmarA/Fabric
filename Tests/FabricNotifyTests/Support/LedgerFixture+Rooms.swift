@@ -194,15 +194,17 @@ extension LedgerFixture {
     }
 
     /// Records the user's unthreaded `m.read` receipt at `event`, resolved to its key.
-    func receipt(_ room: RoomId, at event: EventId, origin: CommitOrigin = .commandImport(.random())) async throws {
-        try await write(origin) { txn throws(StoreFailure) in
+    @discardableResult
+    func receipt(_ room: RoomId, at event: EventId, origin: CommitOrigin = .commandImport(.random())) async throws -> DirtySet {
+        let context = CommitContext(attention: .none, now: instants.now, receivedAt: instants.now)
+        return try await writer.write(origin, context: context) { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
             let user = try txn.intern(Self.me)
             guard case .interned(let reference) = try txn.lookup(event), let key = try txn.query(TestItemKeyQuery.ofEvent, reference.nid).first else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "receipt at an unplaced event"))
             }
             try txn.execute(TestReceiptWrite.unthreaded, Parameters(nid, user, reference.nid, key), effect: .changes([.receipts: [.room(room)]]))
-        }
+        }.record.changes
     }
 
     /// Marks `event` redacted.

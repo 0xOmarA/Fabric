@@ -95,6 +95,20 @@ package struct WriteTransaction: ~Copyable {
         record(effect)
     }
 
+    /// For a conditional write to a table whose only effect is on the rows it matches. Check the projection
+    /// stage even if the predicate matches nothing. Ordinary writes keep their unconditional marks.
+    package mutating func execute<S: StoreStatement>(
+        _ statement: S, _ bindings: S.Bindings, effectIfMatched effect: StatementEffect
+    ) throws(StoreFailure) {
+        try checkStage(of: effect)
+        try StatementRunner.run(statement, bindings, on: connection)
+        do {
+            if try connection.changes() > 0 { record(effect) }
+        } catch {
+            throw StoreFailure(error)
+        }
+    }
+
     /// Runs a query; reads see this transaction's own writes.
     package func query<S: StoreQuery>(_ statement: S, _ bindings: S.Bindings) throws(StoreFailure) -> [S.Row] {
         try StatementRunner.rows(statement, bindings, on: connection)

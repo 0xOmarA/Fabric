@@ -69,7 +69,7 @@ struct ActivityIntake {
             return
         }
         if receiptsChanged {
-            try txn.execute(ActivityReceiptAdvance(), Parameters(room, own), effect: effect)
+            try txn.execute(ActivityReceiptAdvance(), Parameters(room, own), effectIfMatched: effect)
         }
         guard !events.isEmpty else { return }
         let facts = try RoomPushFacts.read(room: room, account: configuration.account, own: own, in: txn)
