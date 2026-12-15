@@ -669,9 +669,19 @@ nonisolated struct TimelineSnapshot {
             held: try OutgoingHeld.relations(in: parameters.room, in: snapshot),
             pinned: Set(pins), pinner: try pinner(of: roomNid, room: parameters.room, pins: pins, in: snapshot))
         let clear = try ClearArrival.room(roomNid, in: snapshot)
+        let plain: Set<EventNid>
+        if case .conversation = purpose {
+            let events = windowRows.compactMap { row -> EventNid? in
+                if case .event(let event) = row.content { return event.nid }
+                return nil
+            }
+            plain = try RelationsRead.plainMainEvents(among: events, in: snapshot)
+        } else {
+            plain = []
+        }
         var names = SenderNames()
         func readRow(_ row: TimelineRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SourceRow {
-            let content = try content(of: row, room: parameters.room, names: &names, depth: depth, clear: clear, in: snapshot)
+            let content = try content(of: row, room: parameters.room, names: &names, depth: depth, clear: clear, plain: plain, in: snapshot)
             return SourceRow(id: Self.name(of: row.id, showing: content), cursor: .main(row.cursor), content: Self.marking(content, with: marks))
         }
         var rows: [SourceRow]
@@ -1091,7 +1101,7 @@ nonisolated struct TimelineSnapshot {
     /// The content of one main-sequence row.
     private func content(
         of row: TimelineRow, room: RoomId, names: inout SenderNames, depth: ReadDepth, clear: ClearArrivalRoom,
-        in snapshot: borrowing ReadTransaction
+        plain: Set<EventNid> = [], in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> SourceContent {
         switch row.content {
         case .gap(let gap):
@@ -1103,7 +1113,7 @@ nonisolated struct TimelineSnapshot {
                 id: event.id, sender: event.sender, type: event.type, timestamp: event.originTimestamp, decode: event.decode,
                 redaction: event.redaction, raw: event.raw)
             let read = try SourceEventReader(room: room, own: own, clear: clear, names: names)
-                .read(columns, nid: event.nid, depth: depth, in: snapshot)
+                .read(columns, nid: event.nid, depth: depth, plainMain: plain.contains(event.nid), in: snapshot)
             names = read.names
             return .event(read.event)
         }
@@ -1237,9 +1247,9 @@ nonisolated struct SourceEventReader {
 
     /// The event of `columns`; a row's event follows its reply target once, a referenced event follows nothing and
     /// reads no reactions, thread summary or highlight, which a quote does not show.
-    fileprivate func read(_ columns: EventColumns, nid: EventNid, depth: ReadDepth, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> SourceEventRead
-    {
+    fileprivate func read(
+        _ columns: EventColumns, nid: EventNid, depth: ReadDepth, plainMain: Bool = false, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> SourceEventRead {
         var names = names
         let senderName = try names.name(of: columns.sender, in: room, snapshot: snapshot)
         let decryption = try decryption(of: columns, nid: nid, in: snapshot)
@@ -1272,19 +1282,20 @@ nonisolated struct SourceEventReader {
         // A removed root keeps its thread: its removal row keeps the replies bar, the only way into the replies the
         // conversation hides (DESIGN.md 3.9, "Root removed").
         let removedRow = depth.isRow && columns.redaction != .none
-        let thread = rowRelations || removedRow ? try RelationsRead.threadSummary(of: nid, in: snapshot) : .noReplies
+        let thread = !plainMain && (rowRelations || removedRow) ? try RelationsRead.threadSummary(of: nid, in: snapshot) : .noReplies
         var repliers: ThreadRepliers?
         if case .summary = thread {
             repliers = try ThreadRepliersRead.repliers(of: nid.value, in: room, names: &names, snapshot: snapshot)
         }
-        let edited = relational ? try edit(of: nid, in: snapshot) : (source: EditSource.unedited, at: nil)
+        let edited = !plainMain && relational ? try edit(of: nid, in: snapshot) : (source: EditSource.unedited, at: nil)
+        let readReactions = !plainMain && (rowRelations || (relational && depth.readsReactions))
         var event = SourceEvent(
             id: columns.id, sender: columns.sender, senderName: senderName, type: columns.type, timestamp: columns.timestamp,
             decode: columns.decode, redaction: columns.redaction, raw: columns.raw, decryption: decryption.source,
             edit: edited.source,
-            reactions: rowRelations || (relational && depth.readsReactions) ? try RelationsRead.reactions(on: nid, in: snapshot) : [],
+            reactions: readReactions ? try RelationsRead.reactions(on: nid, in: snapshot) : [],
             thread: thread,
-            assignment: try RelationsRead.threadAssignment(of: nid, in: snapshot), reply: reply,
+            assignment: plainMain ? .main : try RelationsRead.threadAssignment(of: nid, in: snapshot), reply: reply,
             replacement: replacement, authenticity: authenticity,
             highlight: highlight, memberSubject: memberSubject, ignoredRing: ignoredRing, pendingRedaction: .none,
             rooting: rooting, repliers: repliers,

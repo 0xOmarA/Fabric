@@ -246,6 +246,33 @@ enum OutgoingRelationQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
+/// Main-timeline events for which four separate relation reads would all return
+/// defaults. Drive the primary-key probes from the supplied page, even in a room
+/// whose ignored senders leave widely separated rows in that page.
+enum PlainMainEventsQuery: StoreQuery {
+    case page
+
+    /// A JSON array of event integers and the main assignment code.
+    typealias Bindings = Parameters<String, ThreadAssignmentKind>
+    typealias Row = EventNid
+
+    var sql: StaticString {
+        """
+        SELECT a.event_nid
+        FROM json_each(?1) AS wanted
+        CROSS JOIN event_thread AS a ON a.event_nid = wanted.value
+        CROSS JOIN event_effective AS e ON e.event_nid = a.event_nid
+        WHERE a.thread = ?2 AND a.root_nid IS NULL AND a.waits_on IS NULL
+          AND e.edit_nid IS NULL AND e.pending_edit_txn IS NULL
+          AND NOT EXISTS (SELECT 1 FROM reaction_aggregate AS r WHERE r.target_nid = a.event_nid)
+          AND NOT EXISTS (SELECT 1 FROM thread_summary AS s WHERE s.root_nid = a.event_nid)
+        """
+    }
+
+    var module: SchemaModuleID { .sync }
+    var heat: StatementHeat { .hot }
+}
+
 /// The stored thread assignment of one event (hot).
 enum StoredAssignmentQuery: StoreQuery {
     /// The row.

@@ -12,6 +12,15 @@ package import FabricStore
 /// let groups = try RelationsRead.reactions(on: event, in: snapshot)
 /// ```
 package enum RelationsRead {
+    /// The subset of this page known to belong to the main timeline with no edit,
+    /// reactions or replies. Uncomputed events still take the full read path. The
+    /// answer, like the page, is valid only in the snapshot that supplied it.
+    package static func plainMainEvents(among events: [EventNid], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<EventNid> {
+        guard !events.isEmpty else { return [] }
+        let numbers = "[" + events.map { String($0.value) }.joined(separator: ",") + "]"
+        return Set(try snapshot.query(PlainMainEventsQuery.page, Parameters(numbers, ThreadAssignmentKind.main)))
+    }
+
     /// The effective content pointer of `event`.
     package static func effectiveContent(of event: EventId, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> EffectiveContentRead
