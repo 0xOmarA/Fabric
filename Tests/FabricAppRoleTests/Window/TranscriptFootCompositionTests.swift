@@ -318,6 +318,13 @@ struct TranscriptFootCompositionTests {
         await open.scene.settle { timeline.gapRequestsInFlight == 0 }
         open.window.window?.contentView?.layoutSubtreeIfNeeded()
         let solo = TimelineRowID.item(.event(try EventId("$solo:fabric.test")))
+        // The live opening is shorter than this fixture. Bring the older local rows
+        // into the table before delivering the page that folds their first join.
+        if !timeline.displayed.contains(where: { $0.id == solo }) {
+            timeline.model?.loadOlder()
+            await open.scene.settle { timeline.displayed.contains { $0.id == solo } }
+            open.window.window?.contentView?.layoutSubtreeIfNeeded()
+        }
         let soloRow = try #require(timeline.displayed.firstIndex { $0.id == solo })
         let soloHeight = timeline.table.rect(ofRow: soloRow).height
         let clip = timeline.scrollView.contentView.bounds
