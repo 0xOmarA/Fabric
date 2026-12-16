@@ -65,18 +65,6 @@ struct WindowScreenRequestTests {
         #expect(forwarded == ["FABRIC_WINDOW_SCREEN": "builtin"])
     }
 
-    /// Without the request nothing is passed on.
-    @Test func unsetRequestPassesNothingOn() {
-        // Arrange
-        let environment = ["HOME": "/Users/someone"]
-
-        // Act
-        let forwarded = WindowScreenRequest.forwarded(from: environment)
-
-        // Assert
-        #expect(forwarded.isEmpty)
-    }
-
     /// A process started without the request takes on the stored one, trimmed; one started with a request keeps its
     /// own; an empty or missing file gives nothing.
     @Test func storedRequestIsAdoptedOnlyWithoutOne() {

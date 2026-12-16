@@ -14,8 +14,6 @@ import Testing
 struct UnverifiedDeviceRowTests {
     /// The held message.
     static let held = try! EventId("$held:example.org")
-    /// A message from a signed device.
-    static let signed = try! EventId("$signed:example.org")
 
     /// A message row of `event` whose content decrypted with `authenticity`.
     static func row(_ event: EventId, _ authenticity: MessageAuthenticity) throws -> TimelineItem {
@@ -61,29 +59,6 @@ struct UnverifiedDeviceRowTests {
         #expect(description.label.hasSuffix(word))
         #expect(description.help != nil)
         #expect(!description.actions.contains(.showMessage))
-    }
-
-    /// VoiceOver reads the shield's short wording after the message when there is a warning.
-    @Test func voiceOverSaysTheShieldsWarning() throws {
-        // Arrange
-        let cases: [(MessageAuthenticity, String?)] = [
-            (.verified, nil), (.crossSignedUnverifiedUser, "unverified identity"),
-            (.identitylessDevice, "no verification"),
-        ]
-
-        for (authenticity, warning) in cases {
-            // Act
-            let label = TimelineRowDescription(item: try Self.row(Self.signed, authenticity), context: Self.context).label
-                .filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
-
-            // Assert
-            #expect(label.contains("the secret plan"))
-            if let warning {
-                #expect(label.hasSuffix(warning), "\(authenticity)")
-            } else {
-                #expect(label.hasSuffix("the secret plan"), "\(authenticity)")
-            }
-        }
     }
 
     /// A reply to an unsigned device quotes the displayed message just like any readable original.

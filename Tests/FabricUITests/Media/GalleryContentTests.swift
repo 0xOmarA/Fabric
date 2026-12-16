@@ -78,12 +78,14 @@ struct GalleryContentTests {
         let model = gallery.model
         await gallery.run("the six files are listed") { model.content.entries.count == 6 }
         let pixels = try TargetPixels(200)
+        let image = try #require(model.content.entries.first { $0.id.rawValue == "$plain" })
 
         // Act
         let plans = Dictionary(
             uniqueKeysWithValues: model.content.entries.map { ($0.id.rawValue, GalleryMediaRequests.thumbnail(of: $0, pixels: pixels)) })
         let thumbnailed = plans["$thumbnailed"]
         let plain = plans["$plain"]
+        let limited = GalleryMediaRequests.thumbnail(of: image, pixels: pixels, automaticLimit: 65_536)
 
         // Assert
         guard case .request(let senderThumbnail)? = thumbnailed, case .request(let original)? = plain else {
@@ -96,6 +98,11 @@ struct GalleryContentTests {
         #expect(original.key.variant == .original)
         #expect(original.key.uri == GalleryHistory.uri(of: "plain"))
         #expect(original.demand == .automaticUpTo(try ByteCount(5 << 20), declared: .valid(try ByteCount(64))))
+        guard case .request(let custom) = limited else {
+            Issue.record("expected the custom download limit to apply to the original")
+            return
+        }
+        #expect(custom.demand == .automaticUpTo(try ByteCount(65_536), declared: .valid(try ByteCount(64))))
         #expect(plans["$clip"] == .symbolOnly)
         #expect(plans["$song"] == .symbolOnly)
         #expect(plans["$paper"] == .symbolOnly)
@@ -153,31 +160,6 @@ struct GalleryContentTests {
         #expect(filesMark.image != nil)
         #expect(filesFrame == NSRect(x: 38, y: 38, width: 44, height: 44))
         #expect(filesTint == FabricColor.resolved(.mediaDim, in: appearance).color.cgColor)
-    }
-
-    /// The automatic download limit Settings › Media chose is the limit an image without a sender thumbnail is drawn
-    /// under.
-    @Test func imageWithoutAThumbnailIsDrawnUnderTheChosenAutomaticLimit() async throws {
-        // Arrange
-        let store = try await GalleryStore.make()
-        try await store.join(Self.room)
-        try await store.sync(GalleryEvent.thumbnailCases(), in: Self.room)
-        let frames = GalleryFrames()
-        let gallery = makeGallery(store, frames: frames)
-        let model = gallery.model
-        await gallery.run("the six files are listed") { model.content.entries.count == 6 }
-        let plain = try #require(model.content.entries.first { $0.id.rawValue == "$plain" })
-
-        // Act
-        let plan = GalleryMediaRequests.thumbnail(of: plain, pixels: try TargetPixels(200), automaticLimit: 5_242_880)
-
-        // Assert
-        guard case .request(let original) = plan else {
-            Issue.record("expected a request, got \(plan)")
-            return
-        }
-        #expect(original.demand == .automaticUpTo(try ByteCount(5_242_880), declared: .valid(try ByteCount(64))))
-        await store.release()
     }
 
     /// A message with a thumbnail has two content URIs, and redacting it evicts both exactly once: a later,

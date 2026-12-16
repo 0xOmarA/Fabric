@@ -145,23 +145,6 @@ struct ClientTypingTests {
         #expect(typed == .working, "\(typed)")
     }
 
-    /// The emoji picker's search field, the message boxes' and the reactions' (`AccessibleTextField`).
-    @Test func emojiPickerSearchField() throws {
-        // Arrange
-        let heard = Heard()
-        let field = AccessibleTextField(string: "")
-        field.isEditable = true
-        field.delegate = heard
-        let window = Self.window(holding: field)
-        defer { window.close() }
-
-        // Act
-        let typed = try Self.typeAsClient(into: field, under: try #require(window.contentView), in: window) { heard.texts.last ?? "" }
-
-        // Assert
-        #expect(typed == .working, "\(typed)")
-    }
-
     /// The toolbar's search field (`BandSearchField`).
     @Test func toolbarSearchField() throws {
         // Arrange

@@ -40,6 +40,7 @@ struct FoldedNewestStretchTests {
         let rows = window.timeline.displayed
 
         // Assert
+        #expect(run.updates.count > 1, "the window grew: \(run.updates.count) updates")
         #expect(run.problems.isEmpty, "\(run.problems)")
         #expect(model.anchor == .liveEnd)
         #expect(Self.isFoldedLine(rows.last))

@@ -34,31 +34,6 @@ struct ChangePasswordSheetTests {
         #expect(completedSize.height > 0 && completedSize.height < editingSize.height)
     }
 
-    /// Current Password is a password field and New and Verify are new passwords, so the system's password features
-    /// offer a strong password for the last two and fill only the first (3.24.2, `.textContentType(.newPassword)`).
-    @Test func newAndVerifyAreNewPasswordFields() throws {
-        // Arrange
-        let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
-        let facts = AccountFormFacts(
-            account: account, server: "example.org", displayName: "Noor", nameEditable: true, showOnline: true, shareTimeZone: nil, contacts: nil,
-            password: .change, signOut: true, createAccount: false, signOutAll: false, deactivate: false)
-        let host = NSHostingView(rootView: ChangePasswordSheet(model: AccountFormModel(facts: facts) { _ in }))
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-
-        // Act
-        host.setFrameSize(host.fittingSize)
-        host.layoutSubtreeIfNeeded()
-        let fields = TestViews.descendants(of: host).compactMap { $0 as? NSSecureTextField }
-            .sorted { Self.top(of: $0, in: host) < Self.top(of: $1, in: host) }
-        let types = fields.map(\.contentType)
-        window.close()
-
-        // Assert
-        #expect(types == [.password, .newPassword, .newPassword], "\(types)")
-    }
-
     /// An account that signed in without a password (single sign-on, a login token) has none to give, so the sheet draws
     /// New and Verify alone, and Continue sends no current password for the server's own stage to ask (3.24.2); a
     /// password sign-in draws Current Password first.

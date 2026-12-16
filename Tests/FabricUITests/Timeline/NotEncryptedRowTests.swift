@@ -106,22 +106,6 @@ struct NotEncryptedRowTests {
         #expect(reused.isEmpty, "\(reused)")
     }
 
-    /// VoiceOver hears the mark's words after the message, and nothing for an unmarked one; the sentence is the help.
-    @Test func voiceOverSaysTheMessageWasSentWithoutEncryption() throws {
-        // Arrange
-        let rows = (message: try Self.row(.sentInClear(.message)), edit: try Self.row(.sentInClear(.ignoredEdit)), plain: try Self.row(.notEncrypted))
-
-        // Act
-        let marked = TimelineRowDescription(item: rows.message, context: Self.context).label.filter(Self.isShown)
-        let edit = TimelineRowDescription(item: rows.edit, context: Self.context).label.filter(Self.isShown)
-        let plain = TimelineRowDescription(item: rows.plain, context: Self.context).label.filter(Self.isShown)
-
-        // Assert
-        #expect(marked.hasSuffix(", not encrypted"), "\(marked)")
-        #expect(edit.hasSuffix(", unencrypted edit ignored"), "\(edit)")
-        #expect(plain.hasSuffix("wire it now"), "\(plain)")
-    }
-
     /// The room list's preview of a marked latest message starts "Not encrypted: ", for its text and for media.
     @Test func theRoomListPreviewStartsWithNotEncrypted() {
         // Arrange

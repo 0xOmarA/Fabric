@@ -42,25 +42,6 @@ struct ShortContentSitsAtTheBottomTests {
         await store.release()
     }
 
-    /// A conversation whose newest stretch folds to one line shows that line alone at first, then the messages before
-    /// it as its window grows: the folded line stays at the pane's bottom the whole time, and no row on screen moves.
-    @Test func olderRowsLoadingAboveAShortListMoveNoRow() async throws {
-        // Arrange
-        let store = try await FoldedNewestStretchTests.store(messages: 150, joins: 450)
-        let window = TimelineWindow(store: store)
-        let model = window.model(of: FoldedNewestStretchTests.room)
-
-        // Act
-        window.timeline.show(model, history: window.pagination)
-        let run = await window.settle(model)
-
-        // Assert
-        #expect(run.updates.count > 1, "the window grew: \(run.updates.count) updates")
-        #expect(run.problems.isEmpty, "\(run.problems)")
-        window.close()
-        await store.release()
-    }
-
     /// A conversation of 8 long messages, taller than the pane, seven of them then deleted at once: each becomes its
     /// one-line removal row, the list becomes shorter than its pane, and its newest row's bottom is the pane's bottom.
     @Test func aDeletionThatMakesTheListShortLeavesItAtTheBottom() async throws {
