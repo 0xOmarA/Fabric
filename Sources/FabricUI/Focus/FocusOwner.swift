@@ -39,6 +39,4 @@ nonisolated package enum TransientSurface: Sendable, Hashable {
     case reactionPicker
     /// A sheet of the window (settings pane, verification, create room, invite, report).
     case sheet
-    /// A prompt of the composer (unknown command, send as file, link).
-    case composerPrompt
 }

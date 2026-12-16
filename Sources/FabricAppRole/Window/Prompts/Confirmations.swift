@@ -340,12 +340,18 @@ nonisolated package struct Confirmation: Sendable, Equatable {
         case damagedFileRemoval
         /// Signing out a device from the open account's Devices pane.
         case deviceSignOut
+        /// Sending an unrecognized slash command as a message.
+        case sendAsText
+        /// Attaching a paste that exceeds the message limit.
+        case sendAsFile
 
         /// The configurable commands of the native answer buttons.
         var commands: (cancel: ShortcutCommand, confirm: ShortcutCommand) {
             switch self {
             case .damagedFileRemoval: (SearchCallFileShortcuts.cancelDamagedRemoval, SearchCallFileShortcuts.confirmDamagedRemoval)
             case .deviceSignOut: (SearchCallFileShortcuts.cancelDeviceSignOut, SearchCallFileShortcuts.confirmDeviceSignOut)
+            case .sendAsText: (ComposerShortcuts.cancelPrompt, ComposerShortcuts.sendUnknownCommand)
+            case .sendAsFile: (ComposerShortcuts.cancelPrompt, ComposerShortcuts.sendLongPaste)
             }
         }
     }
@@ -779,6 +785,7 @@ extension SheetPrompts {
             question: question, fields: [(L10n.composerLinkText(), words), (L10n.composerLinkAddress(), address)], focused: text.isEmpty ? 0 : 1,
             width: Self.linkSheetWidth)
         _ = sheet.view
+        sheet.registerAnswerShortcuts(cancel: ComposerShortcuts.cancelPrompt, confirm: ComposerShortcuts.applyLink)
         let validate = { (text: String) in (try? LinkURL(text)) == nil ? L10n.composerLinkInvalid() : nil }
         var rejectedAddress = false
         sheet.confirms = { sheet in

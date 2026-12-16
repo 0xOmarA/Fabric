@@ -4,10 +4,9 @@ package import AppKit
 /// them on screen, while in-process tests and the app scene record them off screen, so no test depends on the attached
 /// displays, the window server's load or another test's panels.
 ///
-/// The autocomplete popup and the composer's sheets take one value from their owner. Off screen a
-/// panel still becomes the home of the first responder (focus works without a window device) and its content is laid
-/// out; only the ordering is replaced by an entry in the recorder, and a sheet waits in the recorder for the test to
-/// answer it. The app role's windows use the same value through `InterfaceParts.presentation`.
+/// Off screen a panel still hosts its first responder and lays out its content. The recorder tracks
+/// visibility in place of ordering the panel. The app role shares this setting through
+/// `InterfaceParts.presentation`. Its prompts use the window's sheet queue.
 ///
 /// ```swift
 /// let recorder = SurfaceRecorder()
@@ -39,8 +38,6 @@ nonisolated package enum PresentedSurface: Sendable, Hashable {
     case emojiPicker
     /// The composer's sticker picker popover (DESIGN.md C57).
     case stickerPicker
-    /// A question of the composer as a sheet (unknown command, send as file, link address).
-    case composerPrompt
     /// The app's main window, brought forward (and opened when closed) by a route from outside it: the Dock and its
     /// menu, Window › Fabric, the last state of an activation, the call window's name capsule.
     case mainWindow
@@ -137,35 +134,19 @@ nonisolated package enum SurfaceEvent: Sendable, Equatable {
     case shown(PresentedSurface)
     /// The surface would have been ordered out.
     case hidden(PresentedSurface)
-    /// The surface's sheet would have begun on its window; it waits for `answerSheet(with:)`.
-    case sheetBegan(PresentedSurface)
-    /// The test answered the surface's sheet with the response.
-    case sheetAnswered(PresentedSurface, NSApplication.ModalResponse)
     /// This page would have opened in the default browser (an account-management link, a browser step's page).
     case openedInBrowser(URL)
 }
 
-/// How `SurfaceRecorder.answerSheet(with:)` ended.
-nonisolated package enum SheetAnswer: Sendable, Equatable {
-    /// The oldest pending sheet got the response.
-    case answered(PresentedSurface)
-    /// No sheet was pending.
-    case noSheetPending
-}
-
-/// What the panels and sheets of an off-screen presentation did (ES 1.13): which surfaces show, every show, hide and
-/// sheet in order, the pages that would have opened in the default browser, and the sheets still waiting for an
-/// answer, which a test gives in place of the user.
+/// Surfaces shown off screen and pages requested in the default browser.
 ///
 /// A test asserts `isVisible(_:)` instead of a panel's `isVisible` and never reads `NSApp.windows`, which another
 /// concurrently running test's panels would change.
 package final class SurfaceRecorder {
-    /// Every show, hide and sheet, oldest first.
+    /// Recorded events, oldest first.
     package private(set) var events: [SurfaceEvent] = []
     /// The surfaces shown and not hidden since.
     private var visible: Set<PresentedSurface> = []
-    /// The sheets begun and not answered yet, oldest first.
-    private var sheets: [RecordedSheet] = []
     /// Ask to Join's popover while it would show (`showPopover`), which a test fills and sends.
     package fileprivate(set) var askToJoin: AskToJoinPopoverController?
     /// Poll Details while it would show (`showPollDetails`).
@@ -177,24 +158,6 @@ package final class SurfaceRecorder {
     /// Whether `surface` was shown and not hidden since.
     package func isVisible(_ surface: PresentedSurface) -> Bool {
         visible.contains(surface)
-    }
-
-    /// The alert of the oldest sheet waiting for an answer, absent when none waits; a test fills its accessory field
-    /// before answering.
-    package var pendingSheet: NSAlert? {
-        sheets.first?.alert
-    }
-
-    /// Answers the oldest pending sheet with `response`, as the user's click would, and runs its completion.
-    @discardableResult
-    package func answerSheet(with response: NSApplication.ModalResponse) -> SheetAnswer {
-        guard !sheets.isEmpty else {
-            return .noSheetPending
-        }
-        let sheet = sheets.removeFirst()
-        events.append(.sheetAnswered(sheet.surface, response))
-        sheet.completion(response)
-        return .answered(sheet.surface)
     }
 
     /// Records that `surface` would have been ordered front.
@@ -223,20 +186,4 @@ package final class SurfaceRecorder {
             return nil
         }
     }
-
-    /// Records a sheet of `surface` showing `alert`; `completion` runs when the test answers it.
-    func recordSheet(_ surface: PresentedSurface, alert: NSAlert, completion: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
-        sheets.append(RecordedSheet(surface: surface, alert: alert, completion: completion))
-        events.append(.sheetBegan(surface))
-    }
-}
-
-/// One sheet waiting in a `SurfaceRecorder`.
-private struct RecordedSheet {
-    /// The surface whose sheet it is.
-    let surface: PresentedSurface
-    /// The alert shown.
-    let alert: NSAlert
-    /// Runs with the answer.
-    let completion: @MainActor (NSApplication.ModalResponse) -> Void
 }

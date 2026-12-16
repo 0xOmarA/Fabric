@@ -11661,9 +11661,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerParagraphStyleSmallHeading: return .literal("Small heading")
         case .composerUnknownCommandTitle:
             return L10nTemplate(segments: [
-                .literal("“/"),
+                .literal("/"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("” isn't a command. Send it as text?"),
+                .literal(" isn't a command. Send it as text?"),
             ])
         case .timelineRunNamesTwo:
             return L10nTemplate(segments: [

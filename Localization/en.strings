@@ -3682,7 +3682,7 @@
 
 /* Title of the prompt shown when the user sends an unknown slash command; the argument is the command name. */
 /* @args command:text */
-"composerUnknownCommandTitle" = "“/%1$@” isn't a command. Send it as text?";
+"composerUnknownCommandTitle" = "/%1$@ isn't a command. Send it as text?";
 
 /* A folded run of membership changes (Slack's quiet row, "Ava Chen and 2 others joined."): two people who did the same thing. */
 /* @args first:user, second:user */

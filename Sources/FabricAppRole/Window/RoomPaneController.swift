@@ -1176,12 +1176,12 @@ extension RoomPaneController: ComposerHost {
 extension RoomPaneController: ComposerPrompting {
     /// "/name isn't a command. Send it as text?"
     package func composerAsksToSendUnknownCommand(_ name: String, answer: @escaping @MainActor (PromptAnswer) -> Void) {
-        ask("/\(name) isn't a command. Send it as text?", confirm: "Send as Text", answer: answer)
+        ask(L10n.composerUnknownCommandTitle(command: name), confirm: L10n.composerSendAsText(), shortcuts: .sendAsText, answer: answer)
     }
 
     /// "This text is too long to paste. Send it as a file?"
     package func composerAsksToSendAsFile(byteCount: Int, answer: @escaping @MainActor (PromptAnswer) -> Void) {
-        ask("This text is too long to paste. Send it as a file?", confirm: "Send as File", answer: answer)
+        ask(L10n.composerSendAsFileTitle(), confirm: L10n.composerSendAsFile(), shortcuts: .sendAsFile, answer: answer)
     }
 
     /// Slack's Add link sheet on the window for the account whose composer asks: the link's words, starting as `text`,
@@ -1196,12 +1196,14 @@ extension RoomPaneController: ComposerPrompting {
 
     /// A yes-or-no sheet on the window for the account whose composer asks (`accountUI`), or a cancellation when the
     /// pane is not in a window or shows no account; the sheet goes, unanswered, when that account leaves.
-    private func ask(_ question: String, confirm: String, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+    private func ask(
+        _ question: String, confirm: String, shortcuts: Confirmation.ShortcutContext, answer: @escaping @MainActor (PromptAnswer) -> Void
+    ) {
         guard let window = hostWindow, let ui = accountUI() else {
             answer(.cancelled)
             return
         }
-        ui.confirm(Confirmation(message: question, detail: "", confirmTitle: confirm), on: window, answer: answer)
+        ui.confirm(Confirmation(message: question, detail: "", confirmTitle: confirm, shortcuts: shortcuts), on: window, answer: answer)
     }
 }
 

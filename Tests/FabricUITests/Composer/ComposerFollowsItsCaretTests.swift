@@ -11,6 +11,27 @@ import Testing
 @MainActor
 @Suite
 struct ComposerFollowsItsCaretTests {
+    /// The composer reports a caret rectangle once laid out in a window, at the caret's line. The two lines are one
+    /// committed insertion: the caret's place, not the typing, is the subject.
+    @Test func caretRectFollowsTheCaret() throws {
+        // Arrange
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let harness = ComposerHarness()
+        window.contentView = harness.view
+        harness.commit("one\ntwo")
+
+        // Act
+        let end = try #require(harness.view.caretRect())
+        harness.view.setSelectedRange(NSRange(location: 0, length: 0))
+        let start = try #require(harness.view.caretRect())
+
+        // Assert
+        #expect(end.minY > start.minY)
+        #expect(end.minX > start.minX)
+    }
+
     /// One change that moves the caret.
     enum Case: String, CaseIterable, Sendable, CustomTestStringConvertible {
         /// Shift-Return in plain text.

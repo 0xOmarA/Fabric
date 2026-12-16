@@ -52,9 +52,9 @@ struct PromptSheetTests {
         #expect(sheets.sheets.isEmpty)
     }
 
-    /// The Settings commands answer the native Storage and Devices questions through their visible buttons.
-    @Test(arguments: [FabricAppRole.Confirmation.ShortcutContext.damagedFileRemoval, .deviceSignOut], [false, true])
-    func settingsShortcutsAnswerTheShownQuestion(context: FabricAppRole.Confirmation.ShortcutContext, confirm: Bool) throws {
+    /// Each question registers the right commands while its sheet is open.
+    @Test(arguments: [FabricAppRole.Confirmation.ShortcutContext.damagedFileRemoval, .deviceSignOut, .sendAsText, .sendAsFile], [false, true])
+    func shortcutsAnswerTheShownQuestion(context: FabricAppRole.Confirmation.ShortcutContext, confirm: Bool) throws {
         // Arrange
         let parent = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
@@ -62,6 +62,8 @@ struct PromptSheetTests {
         let commands: (cancel: ShortcutCommand, confirm: ShortcutCommand) = switch context {
         case .damagedFileRemoval: (SearchCallFileShortcuts.cancelDamagedRemoval, SearchCallFileShortcuts.confirmDamagedRemoval)
         case .deviceSignOut: (SearchCallFileShortcuts.cancelDeviceSignOut, SearchCallFileShortcuts.confirmDeviceSignOut)
+        case .sendAsText: (ComposerShortcuts.cancelPrompt, ComposerShortcuts.sendUnknownCommand)
+        case .sendAsFile: (ComposerShortcuts.cancelPrompt, ComposerShortcuts.sendLongPaste)
         }
         let command = confirm ? commands.confirm : commands.cancel
         let question = Confirmation(
@@ -116,12 +118,13 @@ struct PromptSheetTests {
         let address = try #require(sheet.fields.last)
 
         // Act
+        let empty = sheet.window.shortcuts.perform(ComposerShortcuts.applyLink.id)
         let labels = sheet.fields.map { $0.field.accessibilityLabel() }
         let width = sheet.view.fittingSize.width
         let focused = sheet.window.initialFirstResponder === address.field
         address.field.stringValue = "javascript:alert(1)"
         address.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: address.field))
-        sheet.confirmButton?.performClick(nil)
+        let invalid = sheet.window.shortcuts.perform(ComposerShortcuts.applyLink.id)
         let afterInvalid = (held: sheets.sheets.count, error: sheet.errorLabel?.isHidden == false ? sheet.errorLabel?.stringValue : nil, links: links)
         address.field.stringValue = "https://example.org/notes"
         address.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: address.field))
@@ -129,6 +132,7 @@ struct PromptSheetTests {
         sheet.confirmButton?.performClick(nil)
 
         // Assert
+        #expect(!empty && invalid)
         #expect(sheet.fields.count == 2)
         #expect(sheet.fields.first?.field.stringValue == "release notes")
         #expect(width == SheetPrompts.linkSheetWidth, "\(width)")
