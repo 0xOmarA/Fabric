@@ -229,6 +229,11 @@ struct ModerationCommandsCompositionTests {
         let encryptedMenu = Self.menuActions(of: open)
 
         await open.sendInComposer("hello")
+        // Recording can finish before the frame that replaces the text with its outgoing row.
+        await open.scene.settle {
+            !open.scene.prompts.informations.isEmpty || open.window.pane.composer?.textView.string.isEmpty == true
+        }
+        let outgoing = open.window.timeline.displayed.count { if case .item(.outgoing) = $0.id { true } else { false } }
         let kept = open.window.pane.composer?.textView.string
         let told = open.scene.prompts.informations
         await open.close()
@@ -237,6 +242,7 @@ struct ModerationCommandsCompositionTests {
         #expect(sendItems.map { encryptedMenu.contains($0) } == entry.encryptedMenu)
         #expect(sendItems.map { unencryptedMenu.contains($0) } == entry.unencryptedMenu)
         #expect(kept == entry.keptText)
+        #expect(outgoing == (entry.keptText.isEmpty ? 1 : 0))
         #expect(told == entry.told)
     }
 
