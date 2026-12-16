@@ -6,21 +6,13 @@ package import FabricCore
 ///
 /// `GET /_matrix/client/v3/rooms/{roomId}/state`
 package struct GetRoomState: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = [ReceivedEvent]
-    /// The operation.
     package static let operation = OperationID.getRoomState
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.fetch
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/rooms/{roomId}/state"
 
     /// The room to look up the state for.
@@ -29,7 +21,6 @@ package struct GetRoomState: SpecEndpoint, ReadEndpoint, Equatable {
     /// How long the request may wait for bytes; chosen by the caller.
     package let profile: TimeoutProfile
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         roomId: RoomId,
         profile: TimeoutProfile = .computed(attempt: 0)
@@ -38,7 +29,6 @@ package struct GetRoomState: SpecEndpoint, ReadEndpoint, Equatable {
         self.profile = profile
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,

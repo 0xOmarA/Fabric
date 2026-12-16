@@ -7,39 +7,28 @@ package import FabricProtocol
 ///
 /// `POST /_matrix/client/v3/account/3pid/delete`
 package struct Delete3pidFromAccount: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = Delete3pidFromAccountResponse
-    /// The operation.
     package static let operation = OperationID.delete3pidFromAccount
-    /// The HTTP method.
     package static let method = HTTPMethod.post
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.idempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.send
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/account/3pid/delete"
 
     /// The JSON request body.
     package let request: Delete3pidFromAccountRequest
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         request: Delete3pidFromAccountRequest
     ) {
         self.request = request
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("account"), .literal("3pid"), .literal("delete")])
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.jsonValue()))
     }
@@ -61,7 +50,6 @@ package struct Delete3pidFromAccountRequest: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         idServer: String? = nil,
         medium: Delete3pidFromAccountRequestMedium,
@@ -106,7 +94,6 @@ package struct Delete3pidFromAccountResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         idServerUnbindResult: Delete3pidFromAccountResponseIdServerUnbindResult,
         extensions: JSONObject = JSONObject()

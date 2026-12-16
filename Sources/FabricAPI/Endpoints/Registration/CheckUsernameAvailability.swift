@@ -6,39 +6,28 @@ package import FabricJSON
 ///
 /// `GET /_matrix/client/v3/register/available`
 package struct CheckUsernameAvailability: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = CheckUsernameAvailabilityResponse
-    /// The operation.
     package static let operation = OperationID.checkUsernameAvailability
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.none
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.authentication
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/register/available"
 
     /// The username to check the availability of.
     package let username: String
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         username: String
     ) {
         self.username = username
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("register"), .literal("available")])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             QueryItem(name: "username", value: username)
@@ -55,7 +44,6 @@ package struct CheckUsernameAvailabilityResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         available: Bool? = nil,
         extensions: JSONObject = JSONObject()

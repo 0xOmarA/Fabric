@@ -8,21 +8,13 @@ package import FabricProtocol
 ///
 /// `POST /_matrix/client/v3/register`
 package struct Register: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = RegisterResponse
-    /// The operation.
     package static let operation = OperationID.register
-    /// The HTTP method.
     package static let method = HTTPMethod.post
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.none
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.nonIdempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.authentication
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/register"
 
     /// The kind of account to register. Defaults to user.
@@ -31,7 +23,6 @@ package struct Register: SpecEndpoint, Equatable {
     /// The JSON request body.
     package let request: RegisterRequest
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         kind: RegisterKind? = nil,
         request: RegisterRequest = RegisterRequest()
@@ -40,19 +31,16 @@ package struct Register: SpecEndpoint, Equatable {
         self.request = request
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("register")])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             kind.map { QueryItem(name: "kind", value: $0.wireValue) }
         ] as [QueryItem?]).compactMap(\.self)
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.jsonValue()))
     }
@@ -90,7 +78,6 @@ package struct RegisterRequest: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         auth: UIAAuthData? = nil,
         username: String? = nil,
@@ -169,7 +156,6 @@ package struct RegisterResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         userId: UserId,
         accessToken: AccessToken? = nil,

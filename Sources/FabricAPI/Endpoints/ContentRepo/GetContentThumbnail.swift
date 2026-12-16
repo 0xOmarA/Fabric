@@ -9,21 +9,13 @@ package import FabricProtocol
 ///
 /// Deprecated by the specification.
 package struct GetContentThumbnail: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = MediaContent
-    /// The operation.
     package static let operation = OperationID.getContentThumbnail
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.none
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.mediaDownload
-    /// The prefix family of the path.
     package static let base = APIBase.mediaV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/thumbnail/{serverName}/{mediaId}"
 
     /// The server name from the mxc:// URI (the authority component).
@@ -60,7 +52,6 @@ package struct GetContentThumbnail: SpecEndpoint, ReadEndpoint, Equatable {
     /// instead of the common static image/png or image/jpeg content types.
     package let animated: Bool?
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         serverName: ServerName,
         mediaId: String,
@@ -83,7 +74,6 @@ package struct GetContentThumbnail: SpecEndpoint, ReadEndpoint, Equatable {
         self.animated = animated
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -94,7 +84,6 @@ package struct GetContentThumbnail: SpecEndpoint, ReadEndpoint, Equatable {
             ])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             QueryItem(name: "width", value: String(width)),

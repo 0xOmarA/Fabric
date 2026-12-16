@@ -7,21 +7,13 @@ package import FabricJSON
 ///
 /// `GET /_matrix/client/v1/mutual_rooms`
 package struct GetMutualRooms: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = GetMutualRoomsResponse
-    /// The operation.
     package static let operation = OperationID.getMutualRooms
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.fetch
-    /// The prefix family of the path.
     package static let base = APIBase.clientV1
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/mutual_rooms"
 
     /// The MXID of the user to check for mutual rooms with.
@@ -31,7 +23,6 @@ package struct GetMutualRooms: SpecEndpoint, ReadEndpoint, Equatable {
     /// this endpoint. If not provided, the server will return the first batch of results.
     package let from: String?
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         userId: UserId,
         from: String? = nil
@@ -40,12 +31,10 @@ package struct GetMutualRooms: SpecEndpoint, ReadEndpoint, Equatable {
         self.from = from
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("mutual_rooms")])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             QueryItem(name: "user_id", value: userId.rawValue),
@@ -71,7 +60,6 @@ package struct GetMutualRoomsResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         joined: [RoomId],
         count: Int64,

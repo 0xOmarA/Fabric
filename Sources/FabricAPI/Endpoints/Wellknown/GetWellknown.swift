@@ -6,27 +6,17 @@
 ///
 /// `GET /.well-known/matrix/client`
 package struct GetWellknown: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = ClientWellKnown
-    /// The operation.
     package static let operation = OperationID.getWellknown
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.none
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.authentication
-    /// The prefix family of the path.
     package static let base = APIBase.wellKnown
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/client"
 
-    /// Creates the request; a missing required parameter does not compile.
     package init() {}
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("client")])
     }

@@ -8,21 +8,13 @@ package import FabricCore
 ///
 /// Added in Matrix v1.1.
 package struct GetRoomKeyBySessionId: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = KeyBackupData
-    /// The operation.
     package static let operation = OperationID.getRoomKeyBySessionId
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.keys
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/room_keys/keys/{roomId}/{sessionId}"
 
     /// The ID of the room that the requested key is for.
@@ -34,7 +26,6 @@ package struct GetRoomKeyBySessionId: SpecEndpoint, ReadEndpoint, Equatable {
     /// The backup from which to retrieve the key.
     package let version: BackupVersionID
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         roomId: RoomId,
         sessionId: String,
@@ -45,7 +36,6 @@ package struct GetRoomKeyBySessionId: SpecEndpoint, ReadEndpoint, Equatable {
         self.version = version
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -57,7 +47,6 @@ package struct GetRoomKeyBySessionId: SpecEndpoint, ReadEndpoint, Equatable {
             ])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             QueryItem(name: "version", value: version.rawValue)

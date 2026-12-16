@@ -7,21 +7,13 @@ package import FabricJSON
 ///
 /// `GET /_matrix/client/v3/rooms/{roomId}/context/{eventId}`
 package struct GetEventContext: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = GetEventContextResponse
-    /// The operation.
     package static let operation = OperationID.getEventContext
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.pagination
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/rooms/{roomId}/context/{eventId}"
 
     /// The room to get events from.
@@ -40,7 +32,6 @@ package struct GetEventContext: SpecEndpoint, ReadEndpoint, Equatable {
     /// applied before or/and after the limit parameter - whichever the homeserver prefers.
     package let filter: String?
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         roomId: RoomId,
         eventId: EventId,
@@ -53,7 +44,6 @@ package struct GetEventContext: SpecEndpoint, ReadEndpoint, Equatable {
         self.filter = filter
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -65,7 +55,6 @@ package struct GetEventContext: SpecEndpoint, ReadEndpoint, Equatable {
             ])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             limit.map { QueryItem(name: "limit", value: String($0)) },
@@ -97,7 +86,6 @@ package struct GetEventContextResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         start: String? = nil,
         end: String? = nil,

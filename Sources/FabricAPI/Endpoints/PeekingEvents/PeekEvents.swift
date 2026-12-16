@@ -7,21 +7,13 @@ package import FabricJSON
 ///
 /// `GET /_matrix/client/v3/events`
 package struct PeekEvents: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = PeekEventsResponse
-    /// The operation.
     package static let operation = OperationID.peekEvents
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.pagination
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/events"
 
     /// The room ID for which events should be returned.
@@ -34,7 +26,6 @@ package struct PeekEvents: SpecEndpoint, ReadEndpoint, Equatable {
     /// The maximum time in milliseconds to wait for an event.
     package let serverTimeout: Duration?
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         roomId: RoomId,
         from: String? = nil,
@@ -45,12 +36,10 @@ package struct PeekEvents: SpecEndpoint, ReadEndpoint, Equatable {
         self.serverTimeout = serverTimeout
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("events")])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             QueryItem(name: "room_id", value: roomId.rawValue),
@@ -76,7 +65,6 @@ package struct PeekEventsResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         start: String? = nil,
         end: String? = nil,

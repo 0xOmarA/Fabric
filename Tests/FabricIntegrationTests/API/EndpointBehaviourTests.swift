@@ -67,7 +67,7 @@ struct EndpointBehaviourTests {
                     roomId: room, eventType: try EventType("m.room.topic"), stateKey: StateKey(""),
                     content: JSONObject(members: [JSONObject.Member(key: "topic", value: "Fabric behaviour")])), as: alice)
             let history = try await executor.expect(GetRoomEvents(roomId: room, dir: .b, limit: 20), as: alice)
-            let members = try await executor.expect(GetJoinedMembersByRoom(roomId: room), as: alice)
+            let members = try await executor.expect(GetMembersByRoom(roomId: room, membership: .join), as: alice)
             _ = try await executor.expect(
                 SetRoomTag(userId: alice.userID, roomId: room, tag: "m.favourite", request: RoomTagEntry(order: .number(try JSONNumber("0.25")))), as: alice)
             let tags = try await executor.expect(GetRoomTags(userId: alice.userID, roomId: room), as: alice)
@@ -82,7 +82,7 @@ struct EndpointBehaviourTests {
                     userId: alice.userID, keyName: "displayname",
                     content: JSONObject(members: [JSONObject.Member(key: "displayname", value: "Alice Fabric")])), as: alice)
             let profile = try await executor.expect(GetUserProfile(userId: alice.userID), as: alice)
-            let pushRules = try await executor.expect(GetPushRules(), as: alice)
+            let pushRules = try await executor.expect(GetPushRulesGlobal(), as: alice)
             _ = try await executor.expect(
                 SetTyping(userId: alice.userID, roomId: room, request: SetTypingRequest(typing: true, timeout: 5_000)), as: alice)
             let redaction = try await executor.expect(
@@ -100,11 +100,14 @@ struct EndpointBehaviourTests {
                 return event.eventId
             }
             #expect(eventIds.contains(sent.eventId))
-            #expect(members.joined?.entries.keys.contains(JSONKey(alice.userID.rawValue)) == true)
+            #expect(members.chunk?.contains { received in
+                guard case .valid(let event, _) = received.event else { return false }
+                return event.category == .state(StateKey(alice.userID.rawValue))
+            } == true)
             #expect(tags.tags?.entries[JSONKey("m.favourite")] != nil)
             #expect(accountData.jsonValue() == .object(JSONObject(members: [JSONObject.Member(key: "answer", value: 42)])))
             #expect(profile.displayname == "Alice Fabric")
-            #expect(!(pushRules.global.override ?? []).isEmpty)
+            #expect(!(pushRules.override ?? []).isEmpty)
             #expect(redaction.eventId != sent.eventId)
             #expect(joined.joinedRooms.contains(room))
             #expect(try syncDocument.root.member("next_batch").string().isEmpty == false)
@@ -130,20 +133,21 @@ struct EndpointBehaviourTests {
                         type: .password, identifier: identifier, password: Passphrase(alice.password),
                         initialDeviceDisplayName: "Second device", refreshToken: false)))
             let before = try await executor.expect(GetDevices(), as: alice)
-            let attempt = try await executor.send(DeleteDevice(deviceId: second.deviceId), as: alice)
+            let devices = [second.deviceId.rawValue]
+            let attempt = try await executor.send(DeleteDevices(request: DeleteDevicesRequest(devices: devices)), as: alice)
             let challenge = try attempt.challenge()
             let step = UIAPlanner.next(
                 for: challenge, supported: .fabric, context: UIAContext(homeserver: executor.homeserver, user: identifier))
             let wrong = try await executor.send(
-                DeleteDevice(
-                    deviceId: second.deviceId,
-                    request: DeleteDeviceRequest(
+                DeleteDevices(
+                    request: DeleteDevicesRequest(
+                        devices: devices,
                         auth: UIAAuthData(session: challenge.session, stage: .password(identifier: identifier, password: Passphrase("wrong"))))),
                 as: alice)
             _ = try await executor.expect(
-                DeleteDevice(
-                    deviceId: second.deviceId,
-                    request: DeleteDeviceRequest(
+                DeleteDevices(
+                    request: DeleteDevicesRequest(
+                        devices: devices,
                         auth: UIAAuthData(session: challenge.session, stage: .password(identifier: identifier, password: Passphrase(alice.password))))),
                 as: alice)
             let after = try await executor.expect(GetDevices(), as: alice)

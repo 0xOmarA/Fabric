@@ -6,21 +6,13 @@ package import FabricCore
 ///
 /// `GET /_matrix/client/v3/publicRooms`
 package struct GetPublicRooms: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = PublicRoomsResponse
-    /// The operation.
     package static let operation = OperationID.getPublicRooms
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.optionalToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.fetch
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/publicRooms"
 
     /// Limit the number of results returned.
@@ -34,7 +26,6 @@ package struct GetPublicRooms: SpecEndpoint, ReadEndpoint, Equatable {
     /// The server to fetch the published room directory from. Defaults to the local server. Case sensitive.
     package let server: ServerName?
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         limit: Int64? = nil,
         since: String? = nil,
@@ -45,12 +36,10 @@ package struct GetPublicRooms: SpecEndpoint, ReadEndpoint, Equatable {
         self.server = server
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("publicRooms")])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             limit.map { QueryItem(name: "limit", value: String($0)) },

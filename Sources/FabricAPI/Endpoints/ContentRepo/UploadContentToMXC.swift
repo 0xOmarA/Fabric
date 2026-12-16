@@ -9,21 +9,13 @@ package import FabricJSON
 ///
 /// Added in Matrix v1.7.
 package struct UploadContentToMXC: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = JSONObject
-    /// The operation.
     package static let operation = OperationID.uploadContentToMXC
-    /// The HTTP method.
     package static let method = HTTPMethod.put
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.idempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.mediaUpload
-    /// The prefix family of the path.
     package static let base = APIBase.mediaV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/upload/{serverName}/{mediaId}"
 
     /// The server name from the mxc:// URI (the authority component).
@@ -38,7 +30,6 @@ package struct UploadContentToMXC: SpecEndpoint, Equatable {
     /// The staged file streamed as the request body with a known Content-Length.
     package let file: StagedFile
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         serverName: ServerName,
         mediaId: String,
@@ -51,7 +42,6 @@ package struct UploadContentToMXC: SpecEndpoint, Equatable {
         self.file = file
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -62,14 +52,12 @@ package struct UploadContentToMXC: SpecEndpoint, Equatable {
             ])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             filename.map { QueryItem(name: "filename", value: $0) }
         ] as [QueryItem?]).compactMap(\.self)
     }
 
-    /// The request body.
     package var body: RequestBody {
         .file(file)
     }

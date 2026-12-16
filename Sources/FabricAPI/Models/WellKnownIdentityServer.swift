@@ -10,7 +10,6 @@ package struct WellKnownIdentityServer: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         baseUrl: String,
         extensions: JSONObject = JSONObject()

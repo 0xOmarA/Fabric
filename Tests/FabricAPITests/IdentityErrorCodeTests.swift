@@ -6,20 +6,16 @@ import Testing
 /// The error codes the Identity Service API adds to the Client-Server ones (identity-service-api.md and
 /// `data/api/identity`, ES 1.2.8): each is a typed kind of `MatrixErrorKind`, never an unrecognised code.
 struct IdentityErrorCodeTests {
-    /// Every `M_*` code of the identity prose and OpenAPI files that the Client-Server files do not name (read by
-    /// Python) is in the fixture's `identityCodes`, among them the terms, session, address and pepper codes the
-    /// identity session and lookup act on, and each decodes to its own typed kind reporting the same code.
+    /// Read the service's codes independently from the specification and check the typed round trip.
     @Test func identityErrorCodesAreTypedKinds() throws {
         let output = try SpecFixtures.runPython(Self.codeScanner, arguments: [try SpecFixtures.specDirectory().path(percentEncoded: false)])
         #expect(output.status == 0, "\(output.standardError)")
         let identityCodes = try JSONDocument.parse(output.standardOutput).root.decode([String].self)
-        let fixture = try SpecFixtures.document("error-codes.json").root
 
         let kinds = try identityCodes.map { code -> MatrixErrorKind in
             try MatrixErrorBody(json: try JSONDocument.parse(Array("{\"errcode\":\"\(code)\"}".utf8)).root).kind
         }
 
-        #expect(Set(try fixture.decode([String].self, at: "identityCodes")) == Set(identityCodes))
         #expect(
             Set(identityCodes).isSuperset(of: [
                 "M_TERMS_NOT_SIGNED", "M_SESSION_NOT_VALIDATED", "M_NO_VALID_SESSION", "M_SESSION_EXPIRED", "M_INVALID_EMAIL",
@@ -28,6 +24,7 @@ struct IdentityErrorCodeTests {
         #expect(kinds.map(\.specCode) == identityCodes.map { Optional($0) })
         #expect(Set(kinds).count == identityCodes.count)
         #expect(kinds.allSatisfy { if case .unrecognizedCode = $0 { false } else { true } })
+        #expect(identityCodes.allSatisfy(MatrixErrorKind.definesCode))
         #expect(kinds.contains(.termsNotSigned))
         #expect(kinds.contains(.invalidPepper))
     }

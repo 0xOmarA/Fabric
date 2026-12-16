@@ -46,11 +46,8 @@ struct PerEntryEndpointEditTests {
         }
     }
 
-    /// Actions set through the editor land through `PUT .../actions` and show in tuwunel's ruleset; Fabric's
-    /// single-rule reads (`GET` of the rule, of `/enabled` and of `/actions`) answer what was written; setting
-    /// the actions of a rule that does not exist fails with the typed precondition failure without any write;
-    /// and each single-rule read of a missing rule is the typed `M_NOT_FOUND`.
-    @Test func pushRuleActionsAndSingleRuleReadsMatchTuwunel() async throws {
+    /// Check the server's ruleset after a successful edit and ensure a missing rule is rejected before any write.
+    @Test func pushRuleActionsMatchTuwunel() async throws {
         try await DocumentFixture.with { fixture in
             let word = PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID("fabric.word"))
             let missing = PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID("fabric.missing"))
@@ -62,30 +59,15 @@ struct PerEntryEndpointEditTests {
             let setActions = try await fixture.run(try await fixture.submit(.pushRule(word, .setActions(written))))
             let disabled = try await fixture.run(try await fixture.submit(.pushRule(word, .setEnabled(.disabled))))
             let refused = try await fixture.run(try await fixture.submit(.pushRule(missing, .setActions(written))))
-            let listed = try await fixture.serverContentRule("fabric.word")
-            let rule = try await fixture.read(GetPushRule(kind: .content, ruleId: "fabric.word"))
-            let enabled = try await fixture.read(IsPushRuleEnabled(kind: .content, ruleId: "fabric.word"))
-            let actions = try await fixture.read(GetPushRuleActions(kind: .content, ruleId: "fabric.word"))
-            let missingRule = await fixture.readFailure(GetPushRule(kind: .content, ruleId: "fabric.missing"))
-            let missingEnabled = await fixture.readFailure(IsPushRuleEnabled(kind: .content, ruleId: "fabric.missing"))
-            let missingActions = await fixture.readFailure(GetPushRuleActions(kind: .content, ruleId: "fabric.missing"))
+            let listed = try await fixture.serverRules().first { $0.ruleId == "fabric.word" }
 
             #expect([added, setActions, disabled] == [.succeeded, .succeeded, .succeeded])
             #expect(try await fixture.fabricRequests("PUT", to: "/_matrix/client/v3/pushrules/global/content/fabric.word/actions") == 1)
             #expect(listed?.actions == expected)
             #expect(listed?.enabled == false)
-            #expect(rule.ruleId == "fabric.word")
-            #expect(rule.actions == expected)
-            #expect(rule.enabled == false)
-            #expect(rule.default == false)
-            #expect(rule.pattern == "fabric")
-            #expect(enabled.enabled == false)
-            #expect(actions.actions == expected)
+            #expect(listed?.pattern == "fabric")
             #expect(refused == .failed(.preconditionFailed))
             #expect(try await fixture.fabricRequests("PUT", to: "/_matrix/client/v3/pushrules/global/content/fabric.missing/actions") == 0)
-            #expect(missingRule == .rejected(.notFound, status: 404))
-            #expect(missingEnabled == .rejected(.notFound, status: 404))
-            #expect(missingActions == .rejected(.notFound, status: 404))
         }
     }
 
@@ -120,50 +102,15 @@ private struct ListedRule: Equatable {
 }
 
 extension DocumentFixture {
-    /// The user-defined content rules of Alice's ruleset in priority order, read straight from tuwunel.
     fileprivate func userContentRules() async throws -> [ListedRule] {
-        let ruleset = try await serverDocument(GetPushRulesGlobal().target)
-        guard case .some(.array(let rules)) = ruleset["content"] else {
-            return []
-        }
-        return rules.compactMap { value -> ListedRule? in
-            guard case .object(let rule) = value, case .some(.string(let id)) = rule["rule_id"], case .some(.bool(false)) = rule["default"],
-                case .some(.bool(let enabled)) = rule["enabled"]
-            else {
-                return nil
-            }
-            let pattern: String? =
-                switch rule["pattern"] {
-                case .some(.string(let text)): text
-                default: nil
-                }
-            return ListedRule(id: id, enabled: enabled, pattern: pattern)
-        }
+        try await serverRules().map { ListedRule(id: $0.ruleId, enabled: $0.enabled, pattern: $0.pattern) }
     }
-}
 
-extension DocumentFixture {
-    /// The user-defined content rule `id` of Alice's ruleset as tuwunel lists it, read straight from the server
-    /// and decoded with the typed ruleset model so actions compare as actions, not as key-ordered JSON.
-    fileprivate func serverContentRule(_ id: String) async throws -> PushRuleEntry? {
+    /// Read the ruleset directly from the server, independently of the client's local state.
+    fileprivate func serverRules() async throws -> [PushRuleEntry] {
         let path = GetPushRulesGlobal().target
         let response = try await net.server.request(RawAdminRequest(method: .get, path: path), as: net.alice).requiring(status: 200..<300, path: path)
         let ruleset = try PushRulesetEntry(json: try response.document().root)
-        return ruleset.content?.first { $0.ruleId == id && !$0.default }
-    }
-
-    /// The decoded answer of `endpoint` sent through Fabric's own coordinator and proxy, as the client reads.
-    fileprivate func read<E: Endpoint>(_ endpoint: E) async throws -> E.Response {
-        try await net.coordinator.send(endpoint, scope: net.scope, options: net.options()).value
-    }
-
-    /// The typed failure of `endpoint` sent through Fabric's coordinator; `nil` when the server answered.
-    fileprivate func readFailure<E: Endpoint>(_ endpoint: E) async -> NetworkFailure? {
-        do throws(NetworkFailure) {
-            _ = try await net.coordinator.send(endpoint, scope: net.scope, options: net.options())
-            return nil
-        } catch {
-            return error
-        }
+        return ruleset.content?.filter { !$0.default } ?? []
     }
 }

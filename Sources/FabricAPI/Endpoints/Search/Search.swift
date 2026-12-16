@@ -8,21 +8,13 @@ package import FabricProtocol
 ///
 /// `POST /_matrix/client/v3/search`
 package struct Search: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = SearchResponse
-    /// The operation.
     package static let operation = OperationID.search
-    /// The HTTP method.
     package static let method = HTTPMethod.post
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.maintenance
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/search"
 
     /// The point to return events from. If given, this should be a next_batch result from a previous call to
@@ -32,7 +24,6 @@ package struct Search: SpecEndpoint, ReadEndpoint, Equatable {
     /// The JSON request body.
     package let request: SearchRequest
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         nextBatch: String? = nil,
         request: SearchRequest
@@ -41,19 +32,16 @@ package struct Search: SpecEndpoint, ReadEndpoint, Equatable {
         self.request = request
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("search")])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             nextBatch.map { QueryItem(name: "next_batch", value: $0) }
         ] as [QueryItem?]).compactMap(\.self)
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.jsonValue()))
     }
@@ -107,7 +95,6 @@ package struct SearchRequestSearchCategoriesRoomEventsFilter: JSONCodable, Equat
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         limit: Int64? = nil,
         notSenders: [UserId]? = nil,
@@ -188,7 +175,6 @@ package struct SearchRequestSearchCategoriesRoomEventsEventContext: JSONCodable,
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         beforeLimit: Int64? = nil,
         afterLimit: Int64? = nil,
@@ -230,7 +216,6 @@ package struct SearchRequestSearchCategoriesRoomEventsGroupingsGroupBy: JSONCoda
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         key: SearchRequestSearchCategoriesRoomEventsGroupingsGroupByKey? = nil,
         extensions: JSONObject = JSONObject()
@@ -262,7 +247,6 @@ package struct SearchRequestSearchCategoriesRoomEventsGroupings: JSONCodable, Eq
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         groupBy: [SearchRequestSearchCategoriesRoomEventsGroupingsGroupBy]? = nil,
         extensions: JSONObject = JSONObject()
@@ -312,7 +296,6 @@ package struct SearchRequestSearchCategoriesRoomEvents: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         searchTerm: String,
         keys: [SearchRequestSearchCategoriesRoomEventsKeys]? = nil,
@@ -370,7 +353,6 @@ package struct SearchRequestSearchCategories: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         roomEvents: SearchRequestSearchCategoriesRoomEvents? = nil,
         extensions: JSONObject = JSONObject()
@@ -402,7 +384,6 @@ package struct SearchRequest: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         searchCategories: SearchRequestSearchCategories,
         extensions: JSONObject = JSONObject()
@@ -438,7 +419,6 @@ package struct SearchResponseSearchCategoriesRoomEventsResultsContextProfileInfo
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         displayname: String? = nil,
         avatarUrl: String? = nil,
@@ -488,7 +468,6 @@ package struct SearchResponseSearchCategoriesRoomEventsResultsContext: JSONCodab
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         start: String? = nil,
         end: String? = nil,
@@ -544,7 +523,6 @@ package struct SearchResponseSearchCategoriesRoomEventsResults: JSONCodable, Equ
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         rank: JSONValue? = nil,
         result: ReceivedEvent? = nil,
@@ -593,7 +571,6 @@ package struct SearchResponseSearchCategoriesRoomEventsGroupsValueValue: JSONCod
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         nextBatch: String? = nil,
         order: Int64? = nil,
@@ -652,7 +629,6 @@ package struct SearchResponseSearchCategoriesRoomEvents: JSONCodable, Equatable 
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         count: Int64? = nil,
         highlights: [String]? = nil,
@@ -706,7 +682,6 @@ package struct SearchResponseSearchCategories: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         roomEvents: SearchResponseSearchCategoriesRoomEvents? = nil,
         extensions: JSONObject = JSONObject()
@@ -738,7 +713,6 @@ package struct SearchResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         searchCategories: SearchResponseSearchCategories,
         extensions: JSONObject = JSONObject()

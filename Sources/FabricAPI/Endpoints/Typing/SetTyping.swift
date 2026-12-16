@@ -7,21 +7,13 @@ package import FabricJSON
 ///
 /// `PUT /_matrix/client/v3/rooms/{roomId}/typing/{userId}`
 package struct SetTyping: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = JSONObject
-    /// The operation.
     package static let operation = OperationID.setTyping
-    /// The HTTP method.
     package static let method = HTTPMethod.put
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.idempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.send
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/rooms/{roomId}/typing/{userId}"
 
     /// The user who has started to type.
@@ -33,7 +25,6 @@ package struct SetTyping: SpecEndpoint, Equatable {
     /// The JSON request body.
     package let request: SetTypingRequest
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         userId: UserId,
         roomId: RoomId,
@@ -44,7 +35,6 @@ package struct SetTyping: SpecEndpoint, Equatable {
         self.request = request
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -56,7 +46,6 @@ package struct SetTyping: SpecEndpoint, Equatable {
             ])
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.jsonValue()))
     }
@@ -73,7 +62,6 @@ package struct SetTypingRequest: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         typing: Bool,
         timeout: Int64? = nil,

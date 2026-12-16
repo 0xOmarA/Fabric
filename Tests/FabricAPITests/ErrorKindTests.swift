@@ -14,7 +14,6 @@ struct ErrorKindTests {
         let output = try SpecFixtures.runPython(Self.codeScanner, arguments: [try SpecFixtures.specDirectory().path(percentEncoded: false)])
         #expect(output.status == 0, "\(output.standardError)")
         let specCodes = try JSONDocument.parse(output.standardOutput).root.decode([String].self)
-        let fixture = try SpecFixtures.document("error-codes.json").root
         let payloads = Self.payloadMembers
 
         let kinds = try (specCodes + ["M_UNKNOWN_POS"]).map { code -> MatrixErrorKind in
@@ -24,26 +23,17 @@ struct ErrorKindTests {
         let custom = try MatrixErrorBody(json: try JSONDocument.parse(Array("{\"errcode\":\"com.example.custom\"}".utf8)).root).kind
 
         #expect(specCodes.count == 52)
-        #expect(Set(try fixture.decode([String].self, at: "specCodes")) == Set(specCodes))
-        #expect(try fixture.decode([String].self, at: "designCodes") == ["M_UNKNOWN_POS"])
         #expect(kinds.map(\.specCode) == (specCodes + ["M_UNKNOWN_POS"]).map { Optional($0) })
         #expect(Set(kinds).count == 53)
         #expect(custom == .unrecognizedCode(try ErrorCode("com.example.custom")))
         #expect(custom.specCode == "com.example.custom")
-    }
 
-    /// The specification defines every code of the stored fixture (its Client-Server and Identity Service codes and the
-    /// design's `M_UNKNOWN_POS`), those with a payload included, and no other: a namespaced code, a lowercase one and a
-    /// server's sentence are a server's own text.
-    @Test func definesEveryCodeOfTheSpecificationAndNoOther() throws {
-        let fixture = try SpecFixtures.document("error-codes.json").root
-        let defined = try ["specCodes", "identityCodes", "designCodes"].flatMap { try fixture.decode([String].self, at: $0) }
+        let defined = specCodes + ["M_UNKNOWN_POS"]
         let foreign = ["ORG.MATRIX.MSC1234_X", "com.example.custom", "M_FORBIDDEN ", "m_forbidden", "M_X). Fabric: forward every DM (", ""]
 
         let undefined = defined.filter { !MatrixErrorKind.definesCode($0) }
         let accepted = foreign.filter(MatrixErrorKind.definesCode)
 
-        #expect(defined.count > 52)
         #expect(undefined.isEmpty, "\(undefined)")
         #expect(accepted.isEmpty, "\(accepted)")
     }

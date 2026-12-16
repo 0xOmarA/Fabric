@@ -7,21 +7,13 @@ package import FabricJSON
 ///
 /// `POST /_matrix/media/v3/upload`
 package struct UploadContent: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = UploadContentResponse
-    /// The operation.
     package static let operation = OperationID.uploadContent
-    /// The HTTP method.
     package static let method = HTTPMethod.post
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.nonIdempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.mediaUpload
-    /// The prefix family of the path.
     package static let base = APIBase.mediaV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/upload"
 
     /// The name of the file being uploaded
@@ -30,7 +22,6 @@ package struct UploadContent: SpecEndpoint, Equatable {
     /// The staged file streamed as the request body with a known Content-Length.
     package let file: StagedFile
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         filename: String? = nil,
         file: StagedFile
@@ -39,19 +30,16 @@ package struct UploadContent: SpecEndpoint, Equatable {
         self.file = file
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("upload")])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             filename.map { QueryItem(name: "filename", value: $0) }
         ] as [QueryItem?]).compactMap(\.self)
     }
 
-    /// The request body.
     package var body: RequestBody {
         .file(file)
     }
@@ -68,7 +56,6 @@ package struct UploadContentResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         contentUri: MxcUri,
         extensions: JSONObject = JSONObject()

@@ -8,34 +8,24 @@ package import FabricProtocol
 ///
 /// `GET /_matrix/client/v3/presence/{userId}/status`
 package struct GetPresence: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = GetPresenceResponse
-    /// The operation.
     package static let operation = OperationID.getPresence
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.fetch
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/presence/{userId}/status"
 
     /// The user whose presence state to get.
     package let userId: UserId
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         userId: UserId
     ) {
         self.userId = userId
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -64,7 +54,6 @@ package struct GetPresenceResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         presence: GetPresenceResponsePresence,
         lastActiveAgo: Int64? = nil,

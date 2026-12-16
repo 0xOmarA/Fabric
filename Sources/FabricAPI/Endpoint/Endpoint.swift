@@ -1,11 +1,8 @@
 package import FabricJSON
 package import Foundation
 
-/// A Client-Server or OAuth operation with typed request and response.
-///
-/// Every operation of the specification is one conforming type whose stored properties are exactly its
-/// path, query and body parameters, so a request missing a required parameter does not compile
-/// (`scripts/gen-endpoints.rb` generates them; ES 1.2.1).
+/// A request with a typed success response. For the Matrix operations Fabric uses,
+/// `scripts/gen-endpoints.rb` turns required path, query and body parameters into required arguments.
 package protocol Endpoint: Sendable {
     /// Decoded success response.
     associatedtype Response: Sendable

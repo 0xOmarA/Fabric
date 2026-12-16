@@ -9,32 +9,21 @@ package import FabricJSON
 ///
 /// Added in Matrix v1.7.
 package struct CreateContent: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = CreateContentResponse
-    /// The operation.
     package static let operation = OperationID.createContent
-    /// The HTTP method.
     package static let method = HTTPMethod.post
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.nonIdempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.mediaUpload
-    /// The prefix family of the path.
     package static let base = APIBase.mediaV1
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/create"
 
-    /// Creates the request; a missing required parameter does not compile.
     package init() {}
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("create")])
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(.object(JSONObject())))
     }
@@ -52,7 +41,6 @@ package struct CreateContentResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         contentUri: MxcUri,
         unusedExpiresAt: Int64? = nil,

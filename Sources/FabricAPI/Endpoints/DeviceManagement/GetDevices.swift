@@ -6,27 +6,17 @@ package import FabricJSON
 ///
 /// `GET /_matrix/client/v3/devices`
 package struct GetDevices: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = GetDevicesResponse
-    /// The operation.
     package static let operation = OperationID.getDevices
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.fetch
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/devices"
 
-    /// Creates the request; a missing required parameter does not compile.
     package init() {}
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("devices")])
     }
@@ -40,7 +30,6 @@ package struct GetDevicesResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         devices: [ClientDevice]? = nil,
         extensions: JSONObject = JSONObject()

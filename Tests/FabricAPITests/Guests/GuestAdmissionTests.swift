@@ -38,7 +38,7 @@ struct GuestAdmissionTests {
     /// Every operation of the generated catalog, as a guest token's request: an entry of the list is `listed` (with the
     /// profile operations only for `displayname`), an operation that needs no token, or an optional-token read, is
     /// `anonymous`, and every other one is `refused`, including the optional-token writes `changePassword` and
-    /// `deactivateAccount`; the peeking `/events` is listed and the deprecated `getEvents` on the same path is not.
+    /// `deactivateAccount`.
     @Test func everyOperationHasTheAdmissionItsAuthAndTheListGive() {
         let listed = Set(GuestListedOperation.allCases.map(\.operation))
 
@@ -59,7 +59,6 @@ struct GuestAdmissionTests {
         #expect(displayName == .listed)
         #expect(avatar == .refused)
         #expect(timeZone == .refused)
-        #expect(GuestAdmission.of(operation: .getEvents, auth: .accessToken, effect: .read, profileField: nil) == .refused)
         #expect(GuestAdmission.of(operation: .changePassword, auth: .optionalToken, effect: .nonIdempotentWrite, profileField: nil) == .refused)
     }
 

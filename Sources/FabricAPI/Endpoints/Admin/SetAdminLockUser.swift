@@ -9,21 +9,13 @@ package import FabricJSON
 ///
 /// Added in Matrix v1.18.
 package struct SetAdminLockUser: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = SetAdminLockUserResponse
-    /// The operation.
     package static let operation = OperationID.setAdminLockUser
-    /// The HTTP method.
     package static let method = HTTPMethod.put
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.idempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.send
-    /// The prefix family of the path.
     package static let base = APIBase.clientV1
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/admin/lock/{userId}"
 
     /// The user to change the locked status of.
@@ -32,7 +24,6 @@ package struct SetAdminLockUser: SpecEndpoint, Equatable {
     /// The JSON request body.
     package let request: SetAdminLockUserRequest
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         userId: UserId,
         request: SetAdminLockUserRequest
@@ -41,7 +32,6 @@ package struct SetAdminLockUser: SpecEndpoint, Equatable {
         self.request = request
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -52,7 +42,6 @@ package struct SetAdminLockUser: SpecEndpoint, Equatable {
             ])
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.jsonValue()))
     }
@@ -66,7 +55,6 @@ package struct SetAdminLockUserRequest: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         locked: Bool,
         extensions: JSONObject = JSONObject()
@@ -98,7 +86,6 @@ package struct SetAdminLockUserResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         locked: Bool,
         extensions: JSONObject = JSONObject()

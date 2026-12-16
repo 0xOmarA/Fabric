@@ -7,21 +7,13 @@ package import FabricProtocol
 ///
 /// `DELETE /_matrix/client/v3/pushrules/global/{kind}/{ruleId}`
 package struct DeletePushRule: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = JSONObject
-    /// The operation.
     package static let operation = OperationID.deletePushRule
-    /// The HTTP method.
     package static let method = HTTPMethod.delete
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.idempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.send
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/pushrules/global/{kind}/{ruleId}"
 
     /// The kind of rule
@@ -30,7 +22,6 @@ package struct DeletePushRule: SpecEndpoint, Equatable {
     /// The identifier for the rule.
     package let ruleId: String
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         kind: DeletePushRuleKind,
         ruleId: String
@@ -39,7 +30,6 @@ package struct DeletePushRule: SpecEndpoint, Equatable {
         self.ruleId = ruleId
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,

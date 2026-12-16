@@ -2,25 +2,17 @@
 # frozen_string_literal: true
 # Matrix examples and documentation are adapted under Tests/Fixtures/spec/LICENSE and NOTICE.
 
-# Generates FabricAPI's endpoint types and the checked-in spec fixtures from the Matrix specification
-# (PLAN W2.1, ES 1.2.1; owned by W2.1): every operation of `data/api/client-server` and of `data/api/identity`
-# (the Identity Service API, ES 1.2.8, PLAN 2.3). Identity operations get type names prefixed `Identity`,
-# `OperationID` cases prefixed `identity` with raw values `identity.<operationId>`, and the
-# `AuthRequirement.identityToken` requirement whenever the spec lets them carry a token, so no identity
-# request can ever be sent with the homeserver's token.
+# Generate the Matrix requests Fabric sends. Identity operations live in their own namespace and
+# use the identity token, never the homeserver token.
 #
-# Usage:
-#   scripts/gen-endpoints.rb [--spec DIR]                write Sources/FabricAPI/{Endpoints,Models,Generated}
-#                                                        plus the inventories in Sources/FabricTestServer/Generated,
-#                                                        Tests/FabricAPITests/Generated and Tests/Fixtures/spec/*.json
-#   scripts/gen-endpoints.rb [--spec DIR] --manifest     print manifest.json to standard output
-#   scripts/gen-endpoints.rb [--spec DIR] --error-codes  print error-codes.json to standard output
-#   scripts/gen-endpoints.rb [--spec DIR] --examples     print examples.json to standard output
+# scripts/gen-endpoints.rb [--spec DIR]              regenerate Swift
+# scripts/gen-endpoints.rb [--spec DIR] --check      verify the checked-in Swift without writing
+# scripts/gen-endpoints.rb [--spec DIR] --examples   print the supported operations' OpenAPI examples
 #
 # The spec checkout defaults to $FABRIC_SPEC_DIR, else <repository>/.tools/matrix-spec. The script uses only
 # the system Ruby (Psych) and keeps every decision that is not in the OpenAPI files (effect classes, rate
 # classes, authentication overrides, type overrides) in the tables below, so a spec update shows up as a
-# failing stamp test and a regenerated diff, never as silent drift.
+# failing check and a regenerated diff, never as silent drift.
 
 require 'fileutils'
 require 'json'
@@ -41,7 +33,6 @@ unless [].respond_to?(:filter_map)
 end
 
 REPOSITORY = File.expand_path('..', __dir__)
-SPEC_VERSION = 'v1.19'
 
 # ---------------------------------------------------------------------------------------------------------
 # Decisions that are not in the OpenAPI files (ES 3.1).
@@ -54,9 +45,8 @@ NON_IDEMPOTENT = %w[
   createRoom register login refresh uploadContent createContent claimKeys upgradeRoom generateLoginToken
   requestOpenIdToken defineFilter requestTokenTo3PIDEmail requestTokenTo3PIDMSISDN
   requestTokenToResetPasswordEmail requestTokenToResetPasswordMSISDN requestTokenToRegisterEmail
-  requestTokenToRegisterMSISDN reportRoom reportEvent reportUser pingAppservice postRoomKeysVersion
-  identity.registerAccount identity.emailRequestTokenV2 identity.msisdnRequestTokenV2 identity.storeInviteV2
-  identity.blindlySignStuffV2
+  requestTokenToRegisterMSISDN reportRoom reportEvent reportUser postRoomKeysVersion
+  identity.registerAccount identity.emailRequestTokenV2 identity.msisdnRequestTokenV2
 ].freeze
 
 # POSTs the spec defines as queries (no server-side effect).
@@ -74,7 +64,7 @@ RATE_BY_FILE = {
   'registration' => 'authentication', 'registration_tokens' => 'authentication',
   'versions' => 'authentication', 'wellknown' => 'authentication', 'whoami' => 'authentication',
   'oauth_server_metadata' => 'authentication', 'password_management' => 'authentication',
-  'identity/versions' => 'authentication', 'identity/v2_ping' => 'authentication',
+  'identity/v2_ping' => 'authentication',
   'identity/v2_auth' => 'authentication', 'identity/v2_terms' => 'authentication'
 }.freeze
 
@@ -96,7 +86,7 @@ RATE_BY_OPERATION = {
 # sign-in, which is anonymous, does not.
 AUTH_OVERRIDES = {
   'getPublicRooms' => 'optionalToken', 'getUserProfile' => 'optionalToken',
-  'getProfileField' => 'optionalToken', 'getRoomSummary' => 'optionalToken'
+  'getRoomSummary' => 'optionalToken'
 }.freeze
 
 # POST and PUT operations that send no body although they are writes, by API, keyed the way the generator
@@ -106,19 +96,11 @@ AUTH_OVERRIDES = {
 # a (potentially empty) JSON object", and lists the media uploads (which have file bodies) and
 # `POST /logout` and `POST /logout/all` ("which take an empty request body"). identity-service-api.md:41-45
 # states the same rule with `POST /_matrix/identity/v2/account/logout` (operation `logout`) as its only
-# exception, so an identity-service generator applies `EmptyObjectBody.required?` with the `identity` row.
+# exception.
 BODYLESS_WRITES = {
   'client-server' => %w[logout logout_all].freeze,
   'identity' => %w[logout].freeze
 }.freeze
-
-# The spec rule above as one predicate, so every generator of a Matrix HTTP API applies it the same way.
-module EmptyObjectBody
-  # Whether an operation of `api` with `method` and `operation_id` and no spec request body sends `{}`.
-  def self.required?(api:, method:, operation_id:)
-    %w[POST PUT].include?(method) && !BODYLESS_WRITES.fetch(api).include?(operation_id)
-  end
-end
 
 # Timeout profile by operation (`.standard` otherwise).
 TIMEOUT_BY_OPERATION = {
@@ -131,7 +113,7 @@ TIMEOUT_BY_OPERATION = {
   'getContent' => '.transfer', 'getContentOverrideName' => '.transfer', 'getContentThumbnail' => '.transfer',
   'getContentAuthed' => '.transfer', 'getContentOverrideNameAuthed' => '.transfer',
   'getContentThumbnailAuthed' => '.transfer',
-  'identity.getVersions' => '.discovery', 'identity.pingV2' => '.discovery',
+  'identity.pingV2' => '.discovery',
   'refresh' => '.tokenRotation'
 }.freeze
 
@@ -209,30 +191,14 @@ BINARY_RESPONSES = %w[
   getContentThumbnailAuthed
 ].freeze
 
-# The four OAuth server endpoints are not Client-Server operations. They are hand-written in
-# Sources/FabricAPI/Auth/OAuthEndpoints.swift and listed here so `OperationID` and the manifest have them.
-OAUTH_OPERATIONS = [
-  { id: 'oauthRegister', method: 'POST', doc: 'Dynamic client registration at the authorisation server.',
-    effect: 'nonIdempotentWrite', body: 'json' },
-  { id: 'oauthToken', method: 'POST', doc: 'Token endpoint: code exchange, refresh and device grants.',
-    effect: 'nonIdempotentWrite', body: 'form' },
-  { id: 'oauthRevoke', method: 'POST', doc: 'Token revocation endpoint.', effect: 'idempotentWrite',
-    body: 'form' },
-  { id: 'oauthDeviceAuthorization', method: 'POST', doc: 'Device authorisation endpoint.',
-    effect: 'nonIdempotentWrite', body: 'form' }
-].freeze
-
-# The `submit_url` of a third-party validation (`RequestTokenResponse.submitUrl`) is not a Client-Server path either:
-# the homeserver names an absolute address that takes the Identity Service API's `POST /validate/*/submitToken`
-# body. It is hand-written in Sources/FabricAPI/Auth/ValidationTokenSubmission.swift and listed here so
-# `OperationID` and the manifest have it.
-VALIDATION_OPERATIONS = [
-  { id: 'submitValidationToken', method: 'POST', doc: 'Third-party validation token at a `submit_url`.',
-    effect: 'idempotentWrite', body: 'json' }
-].freeze
-
 # Every operation that goes to an absolute address instead of a Client-Server path.
-ABSOLUTE_OPERATIONS = (OAUTH_OPERATIONS + VALIDATION_OPERATIONS).freeze
+ABSOLUTE_OPERATIONS = [
+  { id: 'oauthRegister', body: 'json', doc: 'Dynamic client registration at the authorisation server.' },
+  { id: 'oauthToken', body: 'form', doc: 'Token endpoint: code exchange, refresh and device grants.' },
+  { id: 'oauthRevoke', body: 'form', doc: 'Token revocation endpoint.' },
+  { id: 'oauthDeviceAuthorization', body: 'form', doc: 'Device authorisation endpoint.' },
+  { id: 'submitValidationToken', body: 'json', doc: 'Third-party validation token at a `submit_url`.' }
+].freeze
 
 # Operations whose resident servers travel as `via` from v1.12 and as `server_name` before it (CR-W14-24, N05):
 # joining.yaml and knocking.yaml add `via` in v1.12, the v1.12 changelog deprecates `server_name` (MSC4156) and the
@@ -436,6 +402,37 @@ BASES = [
   ['/_matrix/identity/v2', 'identityV2'], ['/_matrix/identity', 'identityUnversioned']
 ].freeze
 
+# Only build requests Fabric sends. Spec names include the API prefix for identity operations.
+OPERATIONS = %w[
+  setAccountData getAccountData setAccountDataPerRoom getAccountDataPerRoom deactivateAccount getWhoIs
+  getAdminSuspendUser setAdminSuspendUser getAdminLockUser setAdminLockUser getAccount3PIDs add3PID bind3PID
+  delete3pidFromAccount unbind3pidFromAccount requestTokenTo3PIDEmail requestTokenTo3PIDMSISDN
+  getContentAuthed getContentOverrideNameAuthed getContentThumbnailAuthed getUrlPreviewAuthed getConfigAuthed
+  ban unban getCapabilities uploadContent uploadContentToMXC createContent getContent getContentOverrideName
+  getContentThumbnail getUrlPreview createRoom uploadCrossSigningKeys uploadCrossSigningSignatures getDevices
+  getDevice updateDevice deleteDevices setRoomAlias getRoomIdByAlias deleteRoomAlias getLocalAliases
+  getEventContext defineFilter getFilter inviteUser joinRoomById joinRoom postRoomKeysVersion
+  getRoomKeysVersionCurrent putRoomKeysVersion deleteRoomKeysVersion getRoomKeyBySessionId
+  getRoomKeysByRoomId putRoomKeys uploadKeys queryKeys claimKeys getKeysChanges kick knockRoom leaveRoom
+  forgetRoom getJoinedRooms getRoomVisibilityOnDirectory setRoomVisibilityOnDirectory getPublicRooms
+  queryPublicRooms getLoginFlows login generateLoginToken logout logout_all getRoomEvents getMutualRooms
+  getNotifications getAuthMetadata requestOpenIdToken changePassword requestTokenToResetPasswordEmail
+  requestTokenToResetPasswordMSISDN peekEvents getWellknownPolicy setPresence getPresence setProfileField
+  deleteProfileField getUserProfile getPushers postPusher getPushRulesGlobal deletePushRule setPushRule
+  setPushRuleEnabled setPushRuleActions setReadMarker postReceipt redactEvent refresh register
+  requestTokenToRegisterEmail requestTokenToRegisterMSISDN checkUsernameAvailability
+  registrationTokenValidity getRelatingEvents reportRoom reportEvent reportUser getEventByTimestamp
+  roomInitialSync sendMessage setRoomStateWithKey getRoomSummary upgradeRoom getOneRoomEvent
+  getRoomStateWithKey getRoomState getMembersByRoom search getSpaceHierarchy redirectToSSO redirectToIdP
+  getWellknownSupport sync getRoomTags setRoomTag deleteRoomTag getProtocols getProtocolMetadata
+  queryLocationByProtocol queryUserByProtocol queryLocationByAlias queryUserByID inviteBy3PID getThreadRoots
+  sendToDevice setTyping searchUserDirectory getVersions getTurnServer getWellknown getTokenOwner
+  identity.registerAccount identity.getAccount identity.logout identity.emailRequestTokenV2
+  identity.emailSubmitTokenPostV2 identity.getHashDetails identity.lookupUsersV2
+  identity.msisdnRequestTokenV2 identity.msisdnSubmitTokenPostV2 identity.pingV2 identity.getTerms
+  identity.agreeToTerms
+].to_set.freeze
+
 class OperationReader
   def initialize(loader, api = CLIENT_SERVER_API)
     @loader = loader
@@ -455,6 +452,8 @@ class OperationReader
     (doc['paths'] || {}).flat_map do |path, methods|
       methods.filter_map do |method, raw|
         next unless %w[get put post delete].include?(method)
+
+        next unless OPERATIONS.include?(@api.raw_prefix + raw.fetch('operationId'))
 
         build(stem, file, base_path, path.strip, method.upcase, raw)
       end
@@ -892,7 +891,7 @@ class Planner
   # The body of an operation whose spec gives no `requestBody`: the empty JSON object for a POST or PUT
   # (BODYLESS_WRITES), nothing otherwise.
   def bodyless_plan(op)
-    required = EmptyObjectBody.required?(api: op.api.name, method: op.method, operation_id: op.spec_id)
+    required = %w[POST PUT].include?(op.method) && !BODYLESS_WRITES.fetch(op.api.name).include?(op.spec_id)
     BodyPlan.new(kind: required ? :empty_object : :none)
   end
 
@@ -1019,7 +1018,7 @@ class SwiftEmitter
   end
 
   def model_init(props)
-    out = ['    /// Creates the value; optional members default to absent.']
+    out = []
     params = props.map do |prop|
       default = prop.required ? '' : ' = nil'
       "        #{esc(prop.name)}: #{property_spelling(prop)}#{default}"
@@ -1157,27 +1156,19 @@ class SwiftEmitter
     op = plan.operation
     response = plan.response.type
     [
-      '    /// The decoded success response.',
       "    package typealias Response = #{response}",
-      '    /// The operation.',
       "    package static let operation = OperationID.#{esc(op.case_name)}",
-      '    /// The HTTP method.',
       "    package static let method = HTTPMethod.#{op.method.downcase}",
-      '    /// How the operation authenticates.',
       "    package static let auth = AuthRequirement.#{op.auth}",
-      '    /// What repeating the request does on the server.',
       "    package static let effect = EffectClass.#{op.effect}",
-      '    /// The coordinator pool the request belongs to.',
       "    package static let rateClass = RateClass.#{op.rate}",
-      '    /// The prefix family of the path.',
       "    package static let base = APIBase.#{op.base}",
-      '    /// The path template as the specification spells it, relative to the family prefix.',
       "    package static let pathTemplate = #{swift_string(op.template)}"
     ].join("\n")
   end
 
   def endpoint_init(plan)
-    out = ['    /// Creates the request; a missing required parameter does not compile.']
+    out = []
     if plan.stored.empty?
       out << '    package init() {}'
       return out.join("\n")
@@ -1203,8 +1194,7 @@ class SwiftEmitter
         ".parameter(#{parameters.fetch(value)})"
       end
     end
-    out = ['    /// The path built from the stored parameters, with parameters percent-encoded when rendered.']
-    out << '    package var path: EndpointPath {'
+    out = ['    package var path: EndpointPath {']
     single = "        EndpointPath(base: Self.base, segments: [#{segments.join(', ')}])"
     if single.length <= 110
       out << single
@@ -1220,8 +1210,7 @@ class SwiftEmitter
     return if query.empty?
 
     lists, scalars = query.partition { |s| %i[array map routing].include?(s.type.kind) }
-    out = ['    /// The query items, formatted without a locale.']
-    out << '    package var query: [QueryItem] {'
+    out = ['    package var query: [QueryItem] {']
     out << "        #{scalar_items(scalars, lists.empty? ? '' : ' +')}"
     lists.each_with_index { |s, i| out << list_items(s, i == lists.length - 1) }
     out << '    }'
@@ -1265,7 +1254,7 @@ class SwiftEmitter
     body = plan.body
     return if body.kind == :none
 
-    out = ['    /// The request body.', '    package var body: RequestBody {']
+    out = ['    package var body: RequestBody {']
     out <<
       case body.kind
       when :empty_object then '        .json(EncodedJSON(.object(JSONObject())))'
@@ -1304,35 +1293,13 @@ class SwiftEmitter
 end
 
 # ---------------------------------------------------------------------------------------------------------
-# Fixtures: manifest, error codes, examples.
+# Matrix error codes and OpenAPI examples.
 # ---------------------------------------------------------------------------------------------------------
 
 class Fixtures
   def initialize(loader, plans)
     @loader = loader
     @plans = plans
-  end
-
-  # The Client-Server operations and the OAuth endpoints under `operations`, as before; the Identity Service API's
-  # under `identityOperations`, by the spec's own `operationId`.
-  def manifest
-    spec, identity = @plans.map(&:operation).partition { |op| op.api == CLIENT_SERVER_API }.map do |ops|
-      ops.map do |op|
-        {
-          'operationId' => op.spec_id, 'file' => File.basename(op.file), 'method' => op.method, 'base' => op.base,
-          'path' => op.template, 'effect' => op.effect, 'rateClass' => op.rate, 'auth' => op.auth,
-          'specOperation' => true, 'deprecated' => op.deprecated
-        }
-      end
-    end
-    absolute = ABSOLUTE_OPERATIONS.map do |entry|
-      {
-        'operationId' => entry[:id], 'file' => nil, 'method' => entry[:method], 'base' => 'absolute',
-        'path' => 'absolute', 'effect' => entry[:effect], 'rateClass' => 'authentication',
-        'auth' => 'none', 'specOperation' => false, 'deprecated' => false
-      }
-    end
-    JSON.pretty_generate('specVersion' => SPEC_VERSION, 'operations' => spec + absolute, 'identityOperations' => identity)
   end
 
   # Every `M_*` code the Client-Server specification mentions (prose and OpenAPI), minus the placeholder of
@@ -1345,12 +1312,11 @@ class Fixtures
     codes = files.sort.flat_map { |f| File.read(f).scan(/M_[A-Z_]+/) }.uniq.sort - ['M_EXAMPLE_ERROR']
     identity_files = [File.join(root, 'content/identity-service-api.md')] + Dir[File.join(root, IDENTITY_API.dir, '**/*.yaml')]
     identity = identity_files.sort.flat_map { |f| File.read(f).scan(/M_[A-Z_]+/) }.uniq.sort - codes - ['M_EXAMPLE_ERROR']
-    JSON.pretty_generate('specCodes' => codes, 'identityCodes' => identity, 'designCodes' => ['M_UNKNOWN_POS'])
+    codes + identity + ['M_UNKNOWN_POS']
   end
 
   def examples
-    entries = @plans.flat_map { |plan| examples_of(plan.operation) }
-    JSON.pretty_generate(entries)
+    @plans.flat_map { |plan| examples_of(plan.operation) }
   end
 
   private
@@ -1391,7 +1357,7 @@ class Fixtures
       found << ['schema.example', schema['example']] if schema.key?('example')
       (schema['examples'] || []).each_with_index { |value, i| found << ["schema.examples.#{i}", value] } if schema['examples'].is_a?(Array)
     end
-    found.map { |name, value| [name, JSON.parse(JSON.generate(value))] }
+    found
   end
 end
 
@@ -1405,10 +1371,8 @@ class CatalogEmitter
   end
 
   def operation_id
-    out = ['/// Every Client-Server operation of v1.19, every Identity Service API operation, the four OAuth server',
-           '/// endpoints and the `submit_url` of a third-party validation; the raw value is the spec `operationId`,',
-           '/// prefixed `identity.` for the Identity Service API (generated by `scripts/gen-endpoints.rb`).',
-           'package enum OperationID: String, Sendable, Hashable, CaseIterable {']
+    out = ['/// Requests Fabric sends. Identity service operation IDs are prefixed with `identity.`.',
+           'package enum OperationID: String, Sendable, Hashable {']
     @plans.each do |plan|
       op = plan.operation
       out << "    /// `#{op.method} #{op.full_path}`."
@@ -1418,36 +1382,19 @@ class CatalogEmitter
       out << "    /// #{entry[:doc]}"
       out << "    case #{entry[:id]}"
     end
-    out << ''
-    out << '    /// Whether the operation is one of the specification (the OAuth endpoints and the `submit_url` are not).'
-    out << '    package var isSpecOperation: Bool {'
-    out << '        switch self {'
-    out << "        case #{ABSOLUTE_OPERATIONS.map { |e| ".#{e[:id]}" }.join(', ')}: false"
-    out << '        default: true'
-    out << '        }'
-    out << '    }'
-    out << ''
-    out << '    /// Whether the operation is one of the Identity Service API, sent only to an identity server.'
-    out << '    package var isIdentityServiceOperation: Bool {'
-    out << '        switch self {'
-    identity = @plans.map(&:operation).select { |op| op.api == IDENTITY_API }
-    out << "        case #{identity.map { |op| ".#{esc(op.case_name)}" }.join(', ')}: true"
-    out << '        default: false'
-    out << '        }'
-    out << '    }'
     out << '}'
     "#{out.join("\n")}\n"
   end
 
-  # The guest and manifest tests need the inventory of endpoint types. The app never enumerates them.
+  # The guest and endpoint tests need the inventory of endpoint types. The app never enumerates them.
   def catalog
     out = ['package import FabricAPI', '', '/// The endpoint types in specification order.', 'package enum EndpointCatalog {']
-    out << '    /// Every Client-Server operation.'
+    out << '    /// Client-Server requests.'
     out << '    package static let specEndpoints: [any SpecEndpoint.Type] = ['
     @plans.each { |plan| out << "        #{plan.operation.type_name}.self," if plan.operation.api == CLIENT_SERVER_API }
     out << '    ]'
     out << ''
-    out << '    /// Every Identity Service operation.'
+    out << '    /// Identity Service requests.'
     out << '    package static let identityEndpoints: [any IdentityServiceEndpoint.Type] = ['
     @plans.each { |plan| out << "        #{plan.operation.type_name}.self," if plan.operation.api == IDENTITY_API }
     out << '    ]'
@@ -1477,8 +1424,7 @@ class CatalogEmitter
     "#{out.join("\n")}\n"
   end
 
-  def error_kind(codes)
-    spec_codes = codes['specCodes'] + codes['identityCodes'] + codes['designCodes']
+  def error_kind(spec_codes)
     payload = {
       'M_UNKNOWN_TOKEN' => ['unknownToken', '(SoftLogout)'],
       'M_LIMIT_EXCEEDED' => ['limitExceeded', '(retryAfter: RetryDelay)'],
@@ -1490,8 +1436,7 @@ class CatalogEmitter
     out = ['package import FabricCore', '',
            '/// The Matrix error codes of the specification (v1.19: the Client-Server API, then the codes only the',
            '/// Identity Service API names), plus `M_UNKNOWN_POS` of MSC4186, with the',
-           '/// payloads their code defines, and the cases the transport adds (generated by',
-           '/// `scripts/gen-endpoints.rb` from `Tests/Fixtures/spec/error-codes.json`).',
+           '/// payloads their code defines, and the cases the transport adds.',
            'package enum MatrixErrorKind: Sendable, Hashable {']
     spec_codes.each do |code|
       name, payload_text = payload[code] || [lower_camel(code.sub(/\AM_/, '')), '']
@@ -1543,6 +1488,9 @@ class Generator
     @loader = SpecLoader.new(spec_dir)
     @resolver = TypeResolver.new(@loader)
     operations = SPEC_APIS.flat_map { |api| OperationReader.new(@loader, api).read_all }
+    missing = OPERATIONS - operations.map(&:id)
+    raise "missing Matrix operations: #{missing.to_a.join(', ')}" unless missing.empty?
+
     planner = Planner.new(@loader, @resolver)
     @plans = operations.map { |op| planner.plan(op) }
     @emitter = SwiftEmitter.new(@resolver)
@@ -1550,21 +1498,13 @@ class Generator
     @catalog = CatalogEmitter.new(@plans)
   end
 
-  def manifest
-    @fixtures.manifest
-  end
-
-  def error_codes
-    @fixtures.error_codes
-  end
-
   def examples
     @fixtures.examples
   end
 
-  def write_all(root)
+  def generate(root, check:)
     sources = File.join(root, 'Sources/FabricAPI')
-    %w[Endpoints Models Generated].each { |dir| FileUtils.rm_rf(File.join(sources, dir)) }
+    @files = {}
     declarations = (@resolver.models.values + @resolver.enums.values).group_by(&:owner)
     @plans.each do |plan|
       op = plan.operation
@@ -1578,21 +1518,28 @@ class Generator
     write(File.join(sources, 'Generated/OperationID.swift'), @catalog.operation_id)
     write(File.join(root, 'Sources/FabricTestServer/Generated/EndpointCatalog.swift'), @catalog.catalog)
     write(File.join(root, 'Tests/FabricAPITests/Generated/OperationModels.swift'), @catalog.operation_models)
-    write(File.join(sources, 'Generated/MatrixErrorKind.swift'), @catalog.error_kind(JSON.parse(error_codes)))
-    fixtures = File.join(root, 'Tests/Fixtures/spec')
-    write(File.join(fixtures, 'manifest.json'), "#{manifest}\n")
-    write(File.join(fixtures, 'error-codes.json'), "#{error_codes}\n")
-    write(File.join(fixtures, 'examples.json'), "#{examples}\n")
+    write(File.join(sources, 'Generated/MatrixErrorKind.swift'), @catalog.error_kind(@fixtures.error_codes))
+
+    previous = Dir[File.join(sources, '{Endpoints,Models,Generated}', '**/*.swift')]
+    stale = previous - @files.keys
+    changed = @files.keys.reject { |path| File.exist?(path) && File.read(path) == @files[path] }
+    if check
+      abort "Regenerate with scripts/gen-endpoints.rb:\n#{(stale + changed).join("\n")}" unless stale.empty? && changed.empty?
+      return
+    end
+
+    stale.each { |path| File.delete(path) }
+    changed.each do |path|
+      FileUtils.mkdir_p(File.dirname(path))
+      File.write(path, @files.fetch(path))
+    end
     warn "generated #{@plans.length} endpoints, #{@resolver.models.length} models, #{@resolver.enums.length} enums"
   end
 
   private
 
-  GENERATED_HEADER = "// Generated by scripts/gen-endpoints.rb from the Matrix specification. Edit the generator, not this file.\n\n"
-
   def write(path, text)
-    FileUtils.mkdir_p(File.dirname(path))
-    File.write(path, path.end_with?('.swift') ? GENERATED_HEADER + text : text)
+    @files[path] = "// Generated by scripts/gen-endpoints.rb from the Matrix specification. Edit the generator, not this file.\n\n#{text}"
   end
 
   def emit(decl)
@@ -1604,18 +1551,13 @@ class Generator
   end
 end
 
-options = { spec: ENV['FABRIC_SPEC_DIR'] || File.join(REPOSITORY, '.tools/matrix-spec'), mode: :write }
+options = { spec: ENV['FABRIC_SPEC_DIR'] || File.join(REPOSITORY, '.tools/matrix-spec') }
 OptionParser.new do |parser|
   parser.on('--spec DIR') { |dir| options[:spec] = dir }
-  parser.on('--manifest') { options[:mode] = :manifest }
-  parser.on('--error-codes') { options[:mode] = :error_codes }
-  parser.on('--examples') { options[:mode] = :examples }
+  parser.on('--check') { options[:check] = true }
+  parser.on('--examples') { options[:examples] = true }
 end.parse!
 
 generator = Generator.new(options[:spec])
-case options[:mode]
-when :manifest then puts generator.manifest
-when :error_codes then puts generator.error_codes
-when :examples then puts generator.examples
-else generator.write_all(REPOSITORY)
-end
+generator.generate(REPOSITORY, check: options[:check]) if options[:check] || !options[:examples]
+puts JSON.generate(generator.examples) if options[:examples]

@@ -7,34 +7,24 @@ package import FabricJSON
 ///
 /// `GET /_matrix/client/v3/directory/room/{roomAlias}`
 package struct GetRoomIdByAlias: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = GetRoomIdByAliasResponse
-    /// The operation.
     package static let operation = OperationID.getRoomIdByAlias
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.none
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.fetch
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/directory/room/{roomAlias}"
 
     /// The room alias. Its format is defined in the appendices.
     package let roomAlias: RoomAlias
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         roomAlias: RoomAlias
     ) {
         self.roomAlias = roomAlias
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -57,7 +47,6 @@ package struct GetRoomIdByAliasResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         roomId: RoomId? = nil,
         servers: [ServerName]? = nil,

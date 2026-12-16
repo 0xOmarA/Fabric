@@ -7,39 +7,28 @@ package import FabricProtocol
 ///
 /// `POST /_matrix/client/v3/pushers/set`
 package struct PostPusher: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = JSONObject
-    /// The operation.
     package static let operation = OperationID.postPusher
-    /// The HTTP method.
     package static let method = HTTPMethod.post
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.idempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.send
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/pushers/set"
 
     /// The JSON request body.
     package let request: PostPusherRequest
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         request: PostPusherRequest
     ) {
         self.request = request
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("pushers"), .literal("set")])
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.jsonValue()))
     }
@@ -60,7 +49,6 @@ package struct PostPusherRequestData: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         url: String? = nil,
         format: PostPusherRequestDataFormat? = nil,
@@ -132,7 +120,6 @@ package struct PostPusherRequest: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         pushkey: String,
         kind: String,

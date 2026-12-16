@@ -8,21 +8,13 @@ package import FabricProtocol
 ///
 /// Added in Matrix v1.1.
 package struct RedirectToIdP: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = EmptyResponse
-    /// The operation.
     package static let operation = OperationID.redirectToIdP
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.none
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.fetch
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/login/sso/redirect/{idpId}"
 
     /// The id of the IdP from the m.login.sso identity_providers array denoting the user's selection.
@@ -34,7 +26,6 @@ package struct RedirectToIdP: SpecEndpoint, ReadEndpoint, Equatable {
     /// The action that the user wishes to take at the SSO redirect.
     package let action: RedirectToIdPAction?
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         idpId: String,
         redirectUrl: String,
@@ -45,7 +36,6 @@ package struct RedirectToIdP: SpecEndpoint, ReadEndpoint, Equatable {
         self.action = action
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -57,7 +47,6 @@ package struct RedirectToIdP: SpecEndpoint, ReadEndpoint, Equatable {
             ])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             QueryItem(name: "redirectUrl", value: redirectUrl),

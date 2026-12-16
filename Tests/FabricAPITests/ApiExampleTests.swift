@@ -5,9 +5,8 @@ import Testing
 
 /// The examples of the specification's OpenAPI files through the generated models.
 struct ApiExampleTests {
-    /// Every request and response example of the specification decodes into its model and encodes back to
-    /// the same members, so no member of any example is lost or invented. Error examples go through the
-    /// error body and the UIA challenge, which are the models those statuses carry.
+    /// Supported operations must round-trip their examples without dropping extension fields.
+    /// Error examples go through the error body or UIA challenge for their status.
     @Test func everySpecExampleRequestAndResponseRoundTrips() throws {
         let examples = try SpecFixtures.examples()
 

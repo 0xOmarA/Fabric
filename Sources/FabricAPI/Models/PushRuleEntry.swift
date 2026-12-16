@@ -3,7 +3,7 @@
 package import FabricJSON
 package import FabricProtocol
 
-/// An element of the content list of GetPushRulesResponseGlobal.
+/// An element of the content list of PushRulesetEntry.
 package struct PushRuleEntry: JSONCodable, Equatable {
     /// The actions to perform when this rule is matched.
     package let actions: [PushAction]
@@ -27,7 +27,6 @@ package struct PushRuleEntry: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         actions: [PushAction],
         `default`: Bool,

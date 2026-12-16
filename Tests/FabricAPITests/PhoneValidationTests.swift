@@ -74,7 +74,6 @@ struct PhoneValidationTests {
         #expect(SubmitValidationToken.method == .post)
         #expect(SubmitValidationToken.auth == .none)
         #expect(SubmitValidationToken.operation == .submitValidationToken)
-        #expect(!SubmitValidationToken.operation.isSpecOperation)
         #expect(body.map { String(decoding: $0, as: UTF8.self) } == "{\"sid\":\"1234\",\"client_secret\":\"monkeys_are_GREAT\",\"token\":\"atoken\"}")
         #expect(accepted.success)
         #expect(!refused.success)

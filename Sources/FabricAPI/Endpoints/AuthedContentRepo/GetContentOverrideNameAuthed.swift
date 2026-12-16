@@ -8,21 +8,13 @@ package import FabricCore
 ///
 /// Added in Matrix v1.11.
 package struct GetContentOverrideNameAuthed: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = MediaContent
-    /// The operation.
     package static let operation = OperationID.getContentOverrideNameAuthed
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.mediaDownload
-    /// The prefix family of the path.
     package static let base = APIBase.clientV1
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/media/download/{serverName}/{mediaId}/{fileName}"
 
     /// The server name from the mxc:// URI (the authority component).
@@ -40,7 +32,6 @@ package struct GetContentOverrideNameAuthed: SpecEndpoint, ReadEndpoint, Equatab
     /// the timeout.
     package let serverTimeout: Duration?
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         serverName: ServerName,
         mediaId: String,
@@ -53,7 +44,6 @@ package struct GetContentOverrideNameAuthed: SpecEndpoint, ReadEndpoint, Equatab
         self.serverTimeout = serverTimeout
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -66,7 +56,6 @@ package struct GetContentOverrideNameAuthed: SpecEndpoint, ReadEndpoint, Equatab
             ])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             serverTimeout.map { QueryItem(name: "timeout_ms", value: String($0.wholeMilliseconds)) }

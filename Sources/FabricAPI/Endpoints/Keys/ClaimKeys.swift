@@ -7,39 +7,28 @@ package import FabricJSON
 ///
 /// `POST /_matrix/client/v3/keys/claim`
 package struct ClaimKeys: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = ClaimKeysResponse
-    /// The operation.
     package static let operation = OperationID.claimKeys
-    /// The HTTP method.
     package static let method = HTTPMethod.post
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.nonIdempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.keys
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/keys/claim"
 
     /// The JSON request body.
     package let request: ClaimKeysRequest
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         request: ClaimKeysRequest
     ) {
         self.request = request
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("keys"), .literal("claim")])
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.jsonValue()))
     }
@@ -57,7 +46,6 @@ package struct ClaimKeysRequest: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         timeout: Int64? = nil,
         oneTimeKeys: JSONMap<JSONMap<String>>,
@@ -100,7 +88,6 @@ package struct ClaimKeysResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         failures: JSONMap<JSONObject>? = nil,
         oneTimeKeys: JSONMap<JSONMap<JSONMap<JSONValue>>>,

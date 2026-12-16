@@ -7,21 +7,13 @@ package import FabricJSON
 ///
 /// `PUT /_matrix/client/v3/user/{userId}/rooms/{roomId}/tags/{tag}`
 package struct SetRoomTag: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = JSONObject
-    /// The operation.
     package static let operation = OperationID.setRoomTag
-    /// The HTTP method.
     package static let method = HTTPMethod.put
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.idempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.send
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/user/{userId}/rooms/{roomId}/tags/{tag}"
 
     /// The id of the user to add a tag for. The access token must be authorised to make requests for this
@@ -37,7 +29,6 @@ package struct SetRoomTag: SpecEndpoint, Equatable {
     /// The JSON request body.
     package let request: RoomTagEntry
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         userId: UserId,
         roomId: RoomId,
@@ -50,7 +41,6 @@ package struct SetRoomTag: SpecEndpoint, Equatable {
         self.request = request
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -64,7 +54,6 @@ package struct SetRoomTag: SpecEndpoint, Equatable {
             ])
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.jsonValue()))
     }

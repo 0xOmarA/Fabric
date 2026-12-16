@@ -8,21 +8,13 @@ package import FabricProtocol
 ///
 /// `GET /_matrix/client/v3/rooms/{roomId}/messages`
 package struct GetRoomEvents: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = GetRoomEventsResponse
-    /// The operation.
     package static let operation = OperationID.getRoomEvents
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.pagination
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/rooms/{roomId}/messages"
 
     /// The room to get events from.
@@ -49,7 +41,6 @@ package struct GetRoomEvents: SpecEndpoint, ReadEndpoint, Equatable {
     /// A JSON RoomEventFilter to filter returned events with.
     package let filter: String?
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         roomId: RoomId,
         dir: GetRoomEventsDir,
@@ -66,7 +57,6 @@ package struct GetRoomEvents: SpecEndpoint, ReadEndpoint, Equatable {
         self.filter = filter
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -77,7 +67,6 @@ package struct GetRoomEvents: SpecEndpoint, ReadEndpoint, Equatable {
             ])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             QueryItem(name: "dir", value: dir.wireValue),
@@ -113,7 +102,6 @@ package struct GetRoomEventsResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         start: String,
         end: String? = nil,

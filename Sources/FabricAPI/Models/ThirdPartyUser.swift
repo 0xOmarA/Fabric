@@ -16,7 +16,6 @@ package struct ThirdPartyUser: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         userid: String,
         `protocol`: String,

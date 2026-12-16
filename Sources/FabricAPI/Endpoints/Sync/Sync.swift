@@ -7,21 +7,13 @@ package import FabricProtocol
 ///
 /// `GET /_matrix/client/v3/sync`
 package struct Sync: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = RawResponseBody
-    /// The operation.
     package static let operation = OperationID.sync
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.sync
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/sync"
 
     /// The ID of a filter created using the filter API or a filter JSON object encoded as a string. The
@@ -52,7 +44,6 @@ package struct Sync: SpecEndpoint, ReadEndpoint, Equatable {
     /// How long the request may wait for bytes; chosen by the caller.
     package let profile: TimeoutProfile
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         filter: String? = nil,
         since: SyncToken? = nil,
@@ -71,12 +62,10 @@ package struct Sync: SpecEndpoint, ReadEndpoint, Equatable {
         self.profile = profile
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("sync")])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             filter.map { QueryItem(name: "filter", value: $0) },

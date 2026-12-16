@@ -8,21 +8,13 @@ package import FabricProtocol
 ///
 /// `GET /_matrix/client/v3/user/{userId}/filter/{filterId}`
 package struct GetFilter: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = SyncFilter
-    /// The operation.
     package static let operation = OperationID.getFilter
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.fetch
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/user/{userId}/filter/{filterId}"
 
     /// The user ID to download a filter for.
@@ -31,7 +23,6 @@ package struct GetFilter: SpecEndpoint, ReadEndpoint, Equatable {
     /// The filter ID to download.
     package let filterId: FilterID
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         userId: UserId,
         filterId: FilterID
@@ -40,7 +31,6 @@ package struct GetFilter: SpecEndpoint, ReadEndpoint, Equatable {
         self.filterId = filterId
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -77,7 +67,6 @@ package struct SyncFilterPresence: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         limit: Int64? = nil,
         notSenders: [UserId]? = nil,
@@ -143,7 +132,6 @@ package struct SyncFilterAccountData: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         limit: Int64? = nil,
         notSenders: [UserId]? = nil,
@@ -234,7 +222,6 @@ package struct SyncFilterRoomEphemeral: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         limit: Int64? = nil,
         notSenders: [UserId]? = nil,
@@ -348,7 +335,6 @@ package struct SyncFilterRoomState: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         limit: Int64? = nil,
         notSenders: [UserId]? = nil,
@@ -462,7 +448,6 @@ package struct SyncFilterRoomTimeline: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         limit: Int64? = nil,
         notSenders: [UserId]? = nil,
@@ -576,7 +561,6 @@ package struct SyncFilterRoomAccountData: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         limit: Int64? = nil,
         notSenders: [UserId]? = nil,
@@ -672,7 +656,6 @@ package struct SyncFilterRoom: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         notRooms: [RoomId]? = nil,
         rooms: [RoomId]? = nil,

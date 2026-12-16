@@ -8,21 +8,13 @@ package import FabricProtocol
 ///
 /// `GET /_matrix/client/v3/notifications`
 package struct GetNotifications: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = GetNotificationsResponse
-    /// The operation.
     package static let operation = OperationID.getNotifications
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.fetch
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/notifications"
 
     /// Pagination token to continue from. This should be the next_token returned from an earlier call to this
@@ -36,7 +28,6 @@ package struct GetNotifications: SpecEndpoint, ReadEndpoint, Equatable {
     /// notification had the highlight tweak set.
     package let only: String?
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         from: String? = nil,
         limit: Int64? = nil,
@@ -47,12 +38,10 @@ package struct GetNotifications: SpecEndpoint, ReadEndpoint, Equatable {
         self.only = only
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("notifications")])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             from.map { QueryItem(name: "from", value: $0) },
@@ -85,7 +74,6 @@ package struct GetNotificationsResponseNotifications: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         actions: [PushAction],
         event: ReceivedEvent,
@@ -143,7 +131,6 @@ package struct GetNotificationsResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         nextToken: String? = nil,
         notifications: [GetNotificationsResponseNotifications],

@@ -55,7 +55,6 @@ struct EndpointEncodingTests {
         #expect(encoded.allSatisfy { !$0.contains("/") && !$0.contains("#") && !$0.contains("?") })
     }
 
-    /// An empty literal segment at the end renders the trailing slash two spec paths carry.
     /// `GET /mutual_rooms` (`mutual_rooms.yaml`) names the other user in `user_id` and, for a later page, the previous
     /// page's `next_batch` in `from`; the first page carries no `from` (R045).
     @Test func mutualRoomsQueryCarriesUserIdAndFrom() throws {
@@ -69,11 +68,11 @@ struct EndpointEncodingTests {
     }
 
     @Test func trailingEmptySegmentRendersTrailingSlash() {
-        let request = GetPushRules()
+        let request = GetPushRulesGlobal()
 
         let target = request.target
 
-        #expect(target == "/_matrix/client/v3/pushrules/")
+        #expect(target == "/_matrix/client/v3/pushrules/global/")
     }
 
     /// Array parameters repeat their name, in the order given.

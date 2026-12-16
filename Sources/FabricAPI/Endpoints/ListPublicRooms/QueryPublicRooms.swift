@@ -7,21 +7,13 @@ package import FabricJSON
 ///
 /// `POST /_matrix/client/v3/publicRooms`
 package struct QueryPublicRooms: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = PublicRoomsResponse
-    /// The operation.
     package static let operation = OperationID.queryPublicRooms
-    /// The HTTP method.
     package static let method = HTTPMethod.post
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.fetch
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/publicRooms"
 
     /// The server to fetch the published room directory from. Defaults to the local server. Case sensitive.
@@ -30,7 +22,6 @@ package struct QueryPublicRooms: SpecEndpoint, ReadEndpoint, Equatable {
     /// The JSON request body.
     package let request: QueryPublicRoomsRequest
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         server: ServerName? = nil,
         request: QueryPublicRoomsRequest = QueryPublicRoomsRequest()
@@ -39,19 +30,16 @@ package struct QueryPublicRooms: SpecEndpoint, ReadEndpoint, Equatable {
         self.request = request
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("publicRooms")])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             server.map { QueryItem(name: "server", value: $0.rawValue) }
         ] as [QueryItem?]).compactMap(\.self)
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.jsonValue()))
     }
@@ -69,7 +57,6 @@ package struct QueryPublicRoomsRequestFilter: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         genericSearchTerm: String? = nil,
         roomTypes: [JSONValue]? = nil,
@@ -123,7 +110,6 @@ package struct QueryPublicRoomsRequest: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         limit: Int64? = nil,
         since: String? = nil,

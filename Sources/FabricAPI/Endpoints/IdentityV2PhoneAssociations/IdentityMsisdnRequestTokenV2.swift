@@ -6,34 +6,24 @@ import FabricJSON
 ///
 /// `POST /_matrix/identity/v2/validate/msisdn/requestToken`
 package struct IdentityMsisdnRequestTokenV2: IdentityServiceEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = IdentitySid
-    /// The operation.
     package static let operation = OperationID.identityMsisdnRequestTokenV2
-    /// The HTTP method.
     package static let method = HTTPMethod.post
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.identityToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.nonIdempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.send
-    /// The prefix family of the path.
     package static let base = APIBase.identityV2
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/validate/msisdn/requestToken"
 
     /// The JSON request body.
     package let request: IdentityRequestMsisdnValidation?
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         request: IdentityRequestMsisdnValidation? = nil
     ) {
         self.request = request
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -44,7 +34,6 @@ package struct IdentityMsisdnRequestTokenV2: IdentityServiceEndpoint, Equatable 
             ])
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.map { $0.jsonValue() } ?? .object(JSONObject())))
     }

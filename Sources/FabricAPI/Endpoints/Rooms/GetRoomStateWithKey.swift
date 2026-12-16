@@ -8,21 +8,13 @@ package import FabricProtocol
 ///
 /// `GET /_matrix/client/v3/rooms/{roomId}/state/{eventType}/{stateKey}`
 package struct GetRoomStateWithKey: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = JSONValue
-    /// The operation.
     package static let operation = OperationID.getRoomStateWithKey
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.fetch
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/rooms/{roomId}/state/{eventType}/{stateKey}"
 
     /// The room to look up the state in.
@@ -40,7 +32,6 @@ package struct GetRoomStateWithKey: SpecEndpoint, ReadEndpoint, Equatable {
     /// fields like event ID, sender and timestamp.
     package let format: GetRoomStateWithKeyFormat?
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         roomId: RoomId,
         eventType: EventType,
@@ -53,7 +44,6 @@ package struct GetRoomStateWithKey: SpecEndpoint, ReadEndpoint, Equatable {
         self.format = format
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -66,7 +56,6 @@ package struct GetRoomStateWithKey: SpecEndpoint, ReadEndpoint, Equatable {
             ])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             format.map { QueryItem(name: "format", value: $0.wireValue) }

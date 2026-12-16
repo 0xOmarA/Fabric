@@ -8,21 +8,13 @@ package import FabricProtocol
 ///
 /// `GET /_matrix/client/v1/rooms/{roomId}/relations/{eventId}`
 package struct GetRelatingEvents: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = GetRelatingEventsResponse
-    /// The operation.
     package static let operation = OperationID.getRelatingEvents
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.pagination
-    /// The prefix family of the path.
     package static let base = APIBase.clientV1
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/rooms/{roomId}/relations/{eventId}"
 
     /// The ID of the room containing the parent event.
@@ -52,7 +44,6 @@ package struct GetRelatingEvents: SpecEndpoint, ReadEndpoint, Equatable {
     /// related to the given event via two or more direct relationships.
     package let recurse: Bool?
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         roomId: RoomId,
         eventId: EventId,
@@ -71,7 +62,6 @@ package struct GetRelatingEvents: SpecEndpoint, ReadEndpoint, Equatable {
         self.recurse = recurse
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -83,7 +73,6 @@ package struct GetRelatingEvents: SpecEndpoint, ReadEndpoint, Equatable {
             ])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             from.map { QueryItem(name: "from", value: $0.rawValue) },
@@ -116,7 +105,6 @@ package struct GetRelatingEventsResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         nextBatch: String? = nil,
         prevBatch: String? = nil,

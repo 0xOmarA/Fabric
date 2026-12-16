@@ -9,21 +9,13 @@ package import FabricJSON
 ///
 /// Added in Matrix v1.1.
 package struct PutRoomKeys: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = KeyBackupRoomKeysUpdateResponse
-    /// The operation.
     package static let operation = OperationID.putRoomKeys
-    /// The HTTP method.
     package static let method = HTTPMethod.put
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.idempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.keys
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/room_keys/keys"
 
     /// The backup in which to store the keys. Must be the current backup.
@@ -32,7 +24,6 @@ package struct PutRoomKeys: SpecEndpoint, Equatable {
     /// The JSON request body.
     package let request: PutRoomKeysRequest
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         version: BackupVersionID,
         request: PutRoomKeysRequest
@@ -41,19 +32,16 @@ package struct PutRoomKeys: SpecEndpoint, Equatable {
         self.request = request
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("room_keys"), .literal("keys")])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             QueryItem(name: "version", value: version.rawValue)
         ] as [QueryItem?]).compactMap(\.self)
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.jsonValue()))
     }
@@ -67,7 +55,6 @@ package struct PutRoomKeysRequestRoomsValue: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         sessions: JSONMap<KeyBackupData>,
         extensions: JSONObject = JSONObject()
@@ -99,7 +86,6 @@ package struct PutRoomKeysRequest: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         rooms: JSONMap<PutRoomKeysRequestRoomsValue>,
         extensions: JSONObject = JSONObject()

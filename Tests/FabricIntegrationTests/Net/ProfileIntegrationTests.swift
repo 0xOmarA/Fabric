@@ -15,8 +15,7 @@ import Testing
 /// room with the account (SEARCH-06).
 @Suite(.scratchDirectory)
 struct ProfileIntegrationTests {
-    /// Bob sets a display name; reading it field by field and as a whole profile returns it, a field Bob never set is a
-    /// typed `M_NOT_FOUND`, people search for Bob's pasted user ID returns Bob with that name although Alice shares no
+    /// People search for Bob's pasted user ID returns Bob with his profile's display name although Alice shares no
     /// room with him, and a user the server does not know is `notFound`, the second time from the coordinator's
     /// negative cache without a request.
     @Test
@@ -34,11 +33,7 @@ struct ProfileIntegrationTests {
             let search = PeopleSearch(directory: DirectorySearch(readers: store.readers, damage: IgnoredDamage()), server: server)
             let read = ReadOptions(base: fixture.options())
 
-            let field = try await fixture.coordinator.read(GetProfileField(userId: bob.userID, keyName: "displayname"), scope: fixture.scope, options: read)
             let profile = try await fixture.coordinator.read(GetUserProfile(userId: bob.userID), scope: fixture.scope, options: read)
-            let missing = await netOutcome { () throws(NetworkFailure) in
-                try await fixture.coordinator.read(GetProfileField(userId: bob.userID, keyName: "org.fabric.never_set"), scope: fixture.scope, options: read)
-            }
             let people = try await search.people(matching: UserText(bob.userID.rawValue))
             let unknown = await server.profile(of: nobody)
             let requestsAfterFirst = Self.profileRequests(of: "nobody", in: try await fixture.proxy.counters().requests)
@@ -46,9 +41,7 @@ struct ProfileIntegrationTests {
             let requestsAfterSecond = Self.profileRequests(of: "nobody", in: try await fixture.proxy.counters().requests)
             await store.close()
 
-            #expect(field.value[JSONKey("displayname")] == .string("Bob Builder"))
             #expect(profile.value.displayname == "Bob Builder")
-            #expect(missing.networkFailure == .rejected(.notFound, status: 404))
             #expect(people.people == [PersonResult(user: bob.userID, displayName: UserText("Bob Builder"), source: .profile)])
             #expect(people.serverFailure == nil)
             #expect(unknown == .notFound)

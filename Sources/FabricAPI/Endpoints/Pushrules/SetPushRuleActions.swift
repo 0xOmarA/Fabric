@@ -7,21 +7,13 @@ package import FabricProtocol
 ///
 /// `PUT /_matrix/client/v3/pushrules/global/{kind}/{ruleId}/actions`
 package struct SetPushRuleActions: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = JSONObject
-    /// The operation.
     package static let operation = OperationID.setPushRuleActions
-    /// The HTTP method.
     package static let method = HTTPMethod.put
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.idempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.send
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/pushrules/global/{kind}/{ruleId}/actions"
 
     /// The kind of rule
@@ -33,7 +25,6 @@ package struct SetPushRuleActions: SpecEndpoint, Equatable {
     /// The JSON request body.
     package let request: SetPushRuleActionsRequest
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         kind: SetPushRuleActionsKind,
         ruleId: String,
@@ -44,7 +35,6 @@ package struct SetPushRuleActions: SpecEndpoint, Equatable {
         self.request = request
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -57,7 +47,6 @@ package struct SetPushRuleActions: SpecEndpoint, Equatable {
             ])
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.jsonValue()))
     }
@@ -71,7 +60,6 @@ package struct SetPushRuleActionsRequest: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         actions: [PushAction],
         extensions: JSONObject = JSONObject()

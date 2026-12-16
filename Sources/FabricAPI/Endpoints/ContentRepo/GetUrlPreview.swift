@@ -9,21 +9,13 @@ package import FabricJSON
 ///
 /// Deprecated by the specification.
 package struct GetUrlPreview: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = GetUrlPreviewResponse
-    /// The operation.
     package static let operation = OperationID.getUrlPreview
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.mediaDownload
-    /// The prefix family of the path.
     package static let base = APIBase.mediaV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/preview_url"
 
     /// The URL to get a preview of.
@@ -33,7 +25,6 @@ package struct GetUrlPreview: SpecEndpoint, ReadEndpoint, Equatable {
     /// not have the requested version available.
     package let ts: Int64?
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         url: String,
         ts: Int64? = nil
@@ -42,12 +33,10 @@ package struct GetUrlPreview: SpecEndpoint, ReadEndpoint, Equatable {
         self.ts = ts
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(base: Self.base, segments: [.literal("preview_url")])
     }
 
-    /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         ([
             QueryItem(name: "url", value: url),
@@ -67,7 +56,6 @@ package struct GetUrlPreviewResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         matrixImageSize: Int64? = nil,
         ogImage: String? = nil,

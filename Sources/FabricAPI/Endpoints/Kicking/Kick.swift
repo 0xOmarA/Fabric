@@ -7,21 +7,13 @@ package import FabricJSON
 ///
 /// `POST /_matrix/client/v3/rooms/{roomId}/kick`
 package struct Kick: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = JSONObject
-    /// The operation.
     package static let operation = OperationID.kick
-    /// The HTTP method.
     package static let method = HTTPMethod.post
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.idempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.send
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/rooms/{roomId}/kick"
 
     /// The room identifier (not alias) from which the user should be kicked.
@@ -30,7 +22,6 @@ package struct Kick: SpecEndpoint, Equatable {
     /// The JSON request body.
     package let request: KickRequest
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         roomId: RoomId,
         request: KickRequest
@@ -39,7 +30,6 @@ package struct Kick: SpecEndpoint, Equatable {
         self.request = request
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -50,7 +40,6 @@ package struct Kick: SpecEndpoint, Equatable {
             ])
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(request.jsonValue()))
     }
@@ -68,7 +57,6 @@ package struct KickRequest: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         userId: UserId,
         reason: String? = nil,

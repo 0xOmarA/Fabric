@@ -7,21 +7,13 @@ package import FabricJSON
 ///
 /// `GET /_matrix/client/v3/user/{userId}/rooms/{roomId}/tags`
 package struct GetRoomTags: SpecEndpoint, ReadEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = GetRoomTagsResponse
-    /// The operation.
     package static let operation = OperationID.getRoomTags
-    /// The HTTP method.
     package static let method = HTTPMethod.get
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.read
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.fetch
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/user/{userId}/rooms/{roomId}/tags"
 
     /// The id of the user to get tags for. The access token must be authorised to make requests for this user
@@ -31,7 +23,6 @@ package struct GetRoomTags: SpecEndpoint, ReadEndpoint, Equatable {
     /// The ID of the room to get tags for.
     package let roomId: RoomId
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         userId: UserId,
         roomId: RoomId
@@ -40,7 +31,6 @@ package struct GetRoomTags: SpecEndpoint, ReadEndpoint, Equatable {
         self.roomId = roomId
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -62,7 +52,6 @@ package struct GetRoomTagsResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         tags: JSONMap<RoomTagEntry>? = nil,
         extensions: JSONObject = JSONObject()

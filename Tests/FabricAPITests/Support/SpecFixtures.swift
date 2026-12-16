@@ -15,7 +15,7 @@ enum FixtureError: Error {
     case malformed(String)
 }
 
-/// The checked-in fixtures under `Tests/Fixtures/spec` and the counterparts that check them.
+/// Reference data from the pinned Matrix specification and independent checks.
 enum SpecFixtures {
     /// The repository root, derived from this file's location.
     static let repositoryRoot = URL(filePath: #filePath)
@@ -56,52 +56,15 @@ enum SpecFixtures {
         return URL(filePath: path, directoryHint: .isDirectory)
     }
 
-    /// The bytes of a file under `Tests/Fixtures/spec`.
-    static func fixture(_ name: String) throws -> [UInt8] {
-        [UInt8](try Data(contentsOf: repositoryRoot.appending(path: "Tests/Fixtures/spec/\(name)")))
+    /// Check the generated code and read the matching request and response examples once.
+    private static let checkedExamples = Result {
+        let script = repositoryRoot.appending(path: "scripts/gen-endpoints.rb").path(percentEncoded: false)
+        let spec = try specDirectory().path(percentEncoded: false)
+        let output = try run(URL(filePath: "/usr/bin/ruby"), arguments: [script, "--spec", spec, "--check", "--examples"])
+        guard output.status == 0 else { throw FixtureError.generatorFailed(output.standardError) }
+        return try JSONDocument.parse(output.standardOutput)
     }
 
-    /// The parsed document of a fixture.
-    static func document(_ name: String) throws -> JSONDocument {
-        try JSONDocument.parse(try fixture(name))
-    }
-
-    /// One operation of `manifest.json`.
-    struct ManifestOperation: Equatable {
-        /// The spec `operationId`.
-        let operationId: String
-        /// The OpenAPI file stem, or `nil` for the OAuth endpoints.
-        let file: String?
-        /// `GET`, `PUT`, `POST` or `DELETE`.
-        let method: String
-        /// The prefix family name.
-        let base: String
-        /// The path template relative to the prefix family.
-        let path: String
-        /// The effect class name.
-        let effect: String
-        /// The rate class name.
-        let rateClass: String
-        /// The authentication requirement name.
-        let auth: String
-        /// Whether the operation is in the specification.
-        let specOperation: Bool
-    }
-
-    /// The operations of `manifest.json`.
-    static func manifest() throws -> [ManifestOperation] {
-        try document("manifest.json").root.member("operations").elements().map { entry in
-            ManifestOperation(
-                operationId: try entry.decode(String.self, at: "operationId"),
-                file: try entry.decodeOptional(String.self, at: "file"),
-                method: try entry.decode(String.self, at: "method"), base: try entry.decode(String.self, at: "base"),
-                path: try entry.decode(String.self, at: "path"), effect: try entry.decode(String.self, at: "effect"),
-                rateClass: try entry.decode(String.self, at: "rateClass"), auth: try entry.decode(String.self, at: "auth"),
-                specOperation: try entry.decode(Bool.self, at: "specOperation"))
-        }
-    }
-
-    /// One example of `examples.json`.
     struct Example {
         /// The spec `operationId`.
         let operation: OperationID
@@ -115,9 +78,8 @@ enum SpecFixtures {
         let value: JSONValue
     }
 
-    /// The examples of `examples.json`.
     static func examples() throws -> [Example] {
-        try document("examples.json").root.elements().map { entry in
+        try checkedExamples.get().root.elements().map { entry in
             let id = try entry.decode(String.self, at: "operationId")
             guard let operation = OperationID(rawValue: id) else { throw FixtureError.malformed(id) }
             return Example(

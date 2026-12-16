@@ -3,7 +3,7 @@
 import FabricCore
 package import FabricJSON
 
-/// The 200 response of putRoomKeyBySessionId.
+/// The 200 response of putRoomKeys.
 package struct KeyBackupRoomKeysUpdateResponse: JSONCodable, Equatable {
     /// The new etag value representing stored keys in the backup.
     package let etag: String
@@ -14,7 +14,6 @@ package struct KeyBackupRoomKeysUpdateResponse: JSONCodable, Equatable {
     /// Members the specification does not define here, kept verbatim so re-encoding loses nothing.
     package let extensions: JSONObject
 
-    /// Creates the value; optional members default to absent.
     package init(
         etag: String,
         count: Int64,

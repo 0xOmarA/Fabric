@@ -7,21 +7,13 @@ package import FabricJSON
 ///
 /// `PUT /_matrix/client/v3/profile/{userId}/{keyName}`
 package struct SetProfileField: SpecEndpoint, Equatable {
-    /// The decoded success response.
     package typealias Response = JSONObject
-    /// The operation.
     package static let operation = OperationID.setProfileField
-    /// The HTTP method.
     package static let method = HTTPMethod.put
-    /// How the operation authenticates.
     package static let auth = AuthRequirement.accessToken
-    /// What repeating the request does on the server.
     package static let effect = EffectClass.idempotentWrite
-    /// The coordinator pool the request belongs to.
     package static let rateClass = RateClass.send
-    /// The prefix family of the path.
     package static let base = APIBase.clientV3
-    /// The path template as the specification spells it, relative to the family prefix.
     package static let pathTemplate = "/profile/{userId}/{keyName}"
 
     /// The user whose profile field should be set.
@@ -34,7 +26,6 @@ package struct SetProfileField: SpecEndpoint, Equatable {
     /// The JSON request body, kept as the caller built it.
     package let content: JSONObject
 
-    /// Creates the request; a missing required parameter does not compile.
     package init(
         userId: UserId,
         keyName: String,
@@ -45,7 +36,6 @@ package struct SetProfileField: SpecEndpoint, Equatable {
         self.content = content
     }
 
-    /// The path built from the stored parameters, with parameters percent-encoded when rendered.
     package var path: EndpointPath {
         EndpointPath(
             base: Self.base,
@@ -56,7 +46,6 @@ package struct SetProfileField: SpecEndpoint, Equatable {
             ])
     }
 
-    /// The request body.
     package var body: RequestBody {
         .json(EncodedJSON(content.jsonValue()))
     }
